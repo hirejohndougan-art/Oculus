@@ -404,6 +404,12 @@ export interface PublicPageHooks {
   item(site: PublicSite, view: PublicItemView): Promise<PageReply | undefined>;
   /** The site's page-not-found page (the same bytes as for any unknown path). */
   notFound(site: PublicSite): Promise<PageReply | undefined>;
+  /**
+   * A picture the page would show can't be shown yet (S-1421): its public
+   * copy isn't made, or its file can't be read just now. A page drawn then
+   * isn't kept for the next visitors, or they would miss it for hours.
+   */
+  pictureMissed?(): void;
 }
 
 export interface PublicApiOptions {
@@ -1441,6 +1447,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       .readThumbnail(organizationId, file.sha256, size, key)
       .catch(() => undefined);
     if (cached instanceof Uint8Array) return read ? cached : "made";
+    if (cached !== "none") options.pages?.pictureMissed?.();
     const waiting =
       cached === "none" ||
       (cached !== undefined && Date.now() - cached.timedOutAt < THUMBNAIL_RETRY_MS);
@@ -1456,6 +1463,17 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
     }
     return undefined;
   };
+
+  /** `imageServiceOf` for one of an item's scans: one that fails leaves the others, and the page isn't kept. */
+  const scanImageOf = (
+    site: PublicSite,
+    id: string,
+    file: PublicFile,
+  ): Promise<PublicImageService | undefined> =>
+    imageServiceOf(site, id, file).catch(() => {
+      options.pages?.pictureMissed?.();
+      return undefined;
+    });
 
   /**
    * A file's image service as the item page shows it (T-058d, D-163): what
@@ -1506,7 +1524,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       },
       `${site.origin}${service}`,
     );
-    if (!info.ok) return undefined;
+    if (!info.ok) {
+      if (info.problem === "missing_copy" || info.problem === "busy") {
+        options.pages?.pictureMissed?.();
+      }
+      return undefined;
+    }
     const tile = info.value.tiles[0];
     if (tile === undefined) return undefined;
     // Loaded only for a picture with a recipe shown directly (never at start-up).
@@ -3055,7 +3078,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     for (const f of scanFiles) {
                       let image: PublicImageService | undefined;
                       if (images < MAX_PAGE_IMAGES) {
-                        image = await imageServiceOf(site, scanId, f).catch(() => undefined);
+                        image = await scanImageOf(site, scanId, f);
                         if (image !== undefined) images++;
                       }
                       if (f.adjust !== undefined) adjustedIds.add(f.id);
@@ -3340,7 +3363,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                     for (const f of scan.files) {
                       let image: PublicImageService | undefined;
                       if (images < MAX_PAGE_IMAGES) {
-                        image = await imageServiceOf(store, scanId, f).catch(() => undefined);
+                        image = await scanImageOf(store, scanId, f);
                         if (image !== undefined) images++;
                       }
                       shownFiles.push({

@@ -201,6 +201,8 @@ export {
   changeWorkflowState,
   publishCheckIssues,
   readPublicRecord,
+  readPublicRecords,
+  MAX_PUBLIC_RECORDS,
   readSharedPublicRecord,
   PUBLIC_READ_TIME_LIMIT_MS,
   POOL_WAIT_NOTICED_MS,

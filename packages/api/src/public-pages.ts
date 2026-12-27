@@ -128,6 +128,7 @@ import {
   type SitePage,
   type Theme,
   type ThemeColorRole,
+  type PublicOutput,
   type RecordId,
   type ThemeFont,
   artifactIconFor,
@@ -187,6 +188,7 @@ import {
   isDecade,
   isFacetValue,
   readPublicRecord,
+  readPublicRecords,
   readPublicSiteEmbedOrigins,
   readPublicRecordContents,
   recordsDescribedWith,
@@ -362,6 +364,7 @@ import {
   pageDirection,
   pt,
   typeWords,
+  languagesOfPage,
   visitorLanguageOf,
   visitorRequest,
 } from "./public-words.js";
@@ -1212,6 +1215,27 @@ function iconVersionOf(stored: PublicSiteLook): { readonly iconVersion?: number 
  */
 const BROWSE_MIXES = "Disallow: /browse?*&";
 
+/**
+ * What a robot gains nothing from, on a site that wants to be found (S-1427):
+ * each record's page links to itself in other forms (its data, its tabs, its
+ * library format), to a form about it and to searches of its subjects, every
+ * one drawn when asked and never kept. Robots followed them all, several for
+ * each record. Its page, pictures and files stay open to them, and every
+ * record is in the sitemap.
+ */
+const NOT_FOR_ROBOTS = [
+  "Disallow: /records/*?",
+  "Disallow: /records/*/mods",
+  "Disallow: /records/*/ead",
+  "Disallow: /records/*/marc",
+  "Disallow: /records/*/eac-cpf",
+  "Disallow: /iiif/",
+  "Disallow: /search?",
+  "Disallow: /site/messages/",
+  "Disallow: /site/transcribe/",
+  "Disallow: /site/account",
+];
+
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
 export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
@@ -1228,6 +1252,7 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
         "User-agent: *",
         "Allow: /",
         BROWSE_MIXES,
+        ...NOT_FOR_ROBOTS,
         // S-440d: the XML sitemap, which carries each address's last-changed day.
         ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",
@@ -7031,7 +7056,7 @@ function sendDeedCopy(
   context: ServiceContext,
   submissionId: string,
   log: ((record: ApiLogRecord) => void) | undefined,
-): void {
+): Promise<void> {
   const note = (code: string): void => {
     try {
       log?.({ event: "mail_refused", operation: "deed_copy", code });
@@ -7039,7 +7064,7 @@ function sendDeedCopy(
       // Logging can't stop anything here.
     }
   };
-  void (async () => {
+  return (async () => {
     const copy = await forms.deedCopyForDonor(context, submissionId);
     if (!copy.ok) {
       note("no_copy");
@@ -7538,6 +7563,13 @@ export function publicPages(options: PublicPageOptions): {
     /** For counting the page (S-626): a request without it isn't counted. */
     readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
+  /**
+   * Resolves once every donor's copy asked for so far is made and handed to
+   * the mailer (S-1420): in one-request mode the process, and its database
+   * connections, end right after the reply, so the server waits for it as it
+   * closes. Never rejects.
+   */
+  readonly settled: () => Promise<void>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
     ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
@@ -7581,6 +7613,8 @@ export function publicPages(options: PublicPageOptions): {
   const clock = options.clock ?? Date.now;
   const deedSeal = options.formSeal ?? new FormSeal();
   const deedCounter = new DeedFormCounter(clock);
+  /** Donors' copies being made after their replies (S-1420). */
+  const deedCopies = new Set<Promise<void>>();
   // One-request mode (T-111b, D-236): the deed form's limits counted in the
   // database, so they hold across requests (a fixed window there).
   const deedTake = (key: string, limit: number, windowMs: number): Promise<boolean> =>
@@ -7738,6 +7772,27 @@ export function publicPages(options: PublicPageOptions): {
     return { ok: true, value: await inTheirLanguage(site, read.value) };
   };
 
+  /** A list's public records as this visitor reads them, read together (S-1421); any other is left out. */
+  const readShownList = async (
+    site: PublicSite,
+    ids: readonly string[],
+    having?: Parameters<typeof readShown>[2],
+  ): Promise<Map<string, PublicOutput>> => {
+    const read = await readPublicRecords(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      ids.filter((id) => isRecordId(id)),
+      { baseUrl: `${site.origin}/records/`, ...timeLimit },
+    );
+    const shown = new Map<string, PublicOutput>();
+    for (const [id, output] of read) {
+      if (having?.(output.dublinCore) === false) continue;
+      shown.set(id, await inTheirLanguage(site, output));
+    }
+    return shown;
+  };
+
   const readLook = async (site: PublicSite): Promise<PublicSiteLook | undefined> => {
     // The words the pages show (T-139a3), loaded when the first page is made.
     await loadPublicWords();
@@ -7786,22 +7841,32 @@ export function publicPages(options: PublicPageOptions): {
    * and the identifier (never the page's own address). The same one read as
    * its title; `undefined` when its output doesn't read.
    */
-  const partText = async (
-    site: PublicSite,
-    id: string,
-  ): Promise<
-    | {
-        readonly title: string;
-        readonly date?: string;
-        readonly medium?: string;
-        readonly identifier?: string;
-      }
-    | undefined
-  > => {
+  const partText = async (site: PublicSite, id: string): Promise<PartText | undefined> => {
     if (!isRecordId(id)) return undefined;
     const out = await readShown(site, id);
-    if (!out.ok) return undefined;
-    const dc = out.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    return out.ok ? partTextFrom(site, id, out.value) : undefined;
+  };
+
+  /** `partText` for a page of a unit's parts, read together (S-1421); one that isn't public is left out. */
+  const partTexts = async (
+    site: PublicSite,
+    parts: readonly { readonly id: string }[],
+  ): Promise<ReadonlyMap<string, PartText>> => {
+    const shown = await readShownList(
+      site,
+      parts.map((p) => p.id),
+    );
+    return new Map([...shown].map(([id, output]) => [id, partTextFrom(site, id, output)] as const));
+  };
+
+  interface PartText {
+    readonly title: string;
+    readonly date?: string;
+    readonly medium?: string;
+    readonly identifier?: string;
+  }
+  const partTextFrom = (site: PublicSite, id: string, output: PublicOutput): PartText => {
+    const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
     const format = dc.format?.[0]?.trim();
     const type = dc.type?.[0];
@@ -7860,7 +7925,8 @@ export function publicPages(options: PublicPageOptions): {
             (f) =>
               MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
           )?.id;
-      let checks = 0;
+      const byScan: { readonly id: RecordId; readonly scan: RecordId; readonly fileId: string }[] =
+        [];
       for (const id of parts) {
         const own = firstImage(id);
         if (own !== undefined) {
@@ -7868,19 +7934,22 @@ export function publicPages(options: PublicPageOptions): {
           continue;
         }
         const scan = scans.get(id);
-        const scanFile = scan === undefined ? undefined : firstImage(scan);
-        if (scan === undefined || scanFile === undefined || checks >= most) {
-          continue;
+        const fileId = scan === undefined ? undefined : firstImage(scan);
+        if (scan !== undefined && fileId !== undefined && byScan.length < most) {
+          byScan.push({ id, scan, fileId });
         }
-        checks += 1;
-        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, scan, {
-          baseUrl: `${site.origin}/records/`,
-          ...timeLimit,
-        });
-        if (out.ok) found.set(id, { fileId: scanFile, pictureOf: scan });
+      }
+      // The scans' own public output, read together (S-1421).
+      const readable = await readShownList(
+        site,
+        byScan.map((s) => s.scan),
+      );
+      for (const { id, scan, fileId } of byScan) {
+        if (readable.has(scan)) found.set(id, { fileId, pictureOf: scan });
       }
     } catch {
-      // No pictures: the entries still show.
+      // No pictures: the entries still show, on a page that isn't saved.
+      picturesMissedAt = now();
     }
     return found;
   };
@@ -7997,11 +8066,10 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * CONTENTS_CARDS, limit: CONTENTS_CARDS, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const entries: BrowseEntry[] = [];
-        for (const child of contents.children) {
-          const entry = await entryOf(site, child.id);
-          if (entry !== undefined) entries.push(entry);
-        }
+        const entries = await entriesOf(
+          site,
+          contents.children.map((child) => child.id),
+        );
         const pictures = await partPictures(
           site,
           entries.map((e) => e.id),
@@ -8037,11 +8105,11 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const parts: ContentsPart[] = [];
-        for (const child of contents.children) {
-          const text = await partText(site, child.id);
-          if (text !== undefined) parts.push({ id: child.id, ...text });
-        }
+        const texts = await partTexts(site, contents.children);
+        const parts: ContentsPart[] = contents.children.flatMap((child) => {
+          const text = texts.get(child.id);
+          return text === undefined ? [] : [{ id: child.id, ...text }];
+        });
         return {
           ...(first.level === null ? {} : { level: first.level }),
           kind: "list",
@@ -8086,6 +8154,7 @@ export function publicPages(options: PublicPageOptions): {
           if (view === undefined) cut = true;
           else next = true;
         }
+        const texts = await partTexts(site, contents.children.slice(0, Math.max(0, reads)));
         const parts: ContentsPart[] = [];
         let more = contents.more;
         for (const child of contents.children) {
@@ -8095,7 +8164,7 @@ export function publicPages(options: PublicPageOptions): {
             break;
           }
           reads -= 1;
-          const text = await partText(site, child.id);
+          const text = texts.get(child.id);
           if (text === undefined) continue;
           budget -= 1;
           const below =
@@ -8402,8 +8471,39 @@ export function publicPages(options: PublicPageOptions): {
   ): Promise<BrowseEntry | undefined> => {
     if (!isRecordId(id)) return undefined;
     const result = await readShown(site, id, having);
-    if (!result.ok) return undefined;
-    const dc = result.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    return result.ok ? entryFrom(site, id, result.value) : undefined;
+  };
+
+  /** `entryOf` for a page's list, in its order, read together (S-1421). */
+  const entriesOf = async (
+    site: PublicSite,
+    ids: readonly string[],
+    having?: Parameters<typeof readShown>[2],
+  ): Promise<BrowseEntry[]> => {
+    const shown = await readShownList(site, ids, having);
+    return ids.flatMap((id) => {
+      const output = shown.get(id);
+      return output === undefined ? [] : [entryFrom(site, id, output)];
+    });
+  };
+
+  /** The first `most` of `ids` that are public, reading no more of them than it must (S-1421). */
+  const firstEntriesOf = async (
+    site: PublicSite,
+    ids: readonly string[],
+    most: number,
+  ): Promise<BrowseEntry[]> => {
+    const entries: BrowseEntry[] = [];
+    for (let at = 0; at < ids.length && entries.length < most;) {
+      const some = ids.slice(at, at + most - entries.length);
+      at += some.length;
+      entries.push(...(await entriesOf(site, some)));
+    }
+    return entries;
+  };
+
+  const entryFrom = (site: PublicSite, id: string, output: PublicOutput): BrowseEntry => {
+    const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const type = dc.type?.[0];
     const date = dc.date?.[0] ?? dc.created?.[0];
     // The item's own number, never its page's address (S-183).
@@ -8774,11 +8874,7 @@ export function publicPages(options: PublicPageOptions): {
               b.kind,
             );
           });
-          const cards: HomeCard[] = [];
-          for (const id of ids) {
-            const entry = await entryOf(site, id);
-            if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-          }
+          const cards = await cardsOf(site, await entriesOf(site, ids));
           random.set(index, await withPlaceholders(site, cards));
         } catch (error) {
           log({
@@ -8838,14 +8934,14 @@ export function publicPages(options: PublicPageOptions): {
           limit: Math.min(recentCount * 2, BROWSE_PAGE_SIZE + 1),
           skipScans: true,
         });
-        for (const candidate of shown) {
-          if (recent.length >= recentCount) break;
-          const entry = await entryOf(site, candidate.id);
-          // A card with the record's main photo, as on Browse (S-193); the
-          // placeholders for all of them in one read below (S-416).
-          if (entry !== undefined) recent.push(await cardOf(site, entry, false));
-        }
-        recent.splice(0, recent.length, ...(await withPlaceholders(site, recent)));
+        const entries = await firstEntriesOf(
+          site,
+          shown.map((candidate) => candidate.id),
+          recentCount,
+        );
+        // Each a card with the record's main photo, as on Browse (S-193); the
+        // placeholders for all of them in one read (S-416).
+        recent.push(...(await withPlaceholders(site, await cardsOf(site, entries))));
       }
       if ((wantsFacets || wantsDecades) && listDb !== undefined) {
         const counted = { gone: await goneNow(site, listDb), ...timeLimit };
@@ -8861,10 +8957,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       if (placeIds.length > 0) {
         const places = new Map<string, BrowseEntry>();
-        for (const id of placeIds) {
-          const entry = await entryOf(site, id);
-          if (entry !== undefined) places.set(id, entry);
-        }
+        for (const entry of await entriesOf(site, placeIds)) places.set(entry.id, entry);
         const points = new Map<string, MapPoint>();
         for (const p of await readPublicPlacePoints(
           options.db,
@@ -9364,9 +9457,80 @@ export function publicPages(options: PublicPageOptions): {
       // No picture: a hidden asset's placeholder when one stands for it (T-132c).
       if (placeholder && (await inPersonFor(site, entry.id))) return { ...entry, inPerson: true };
     } catch {
-      // No picture: the card still shows.
+      // No picture: the card still shows, on a page that isn't saved.
+      picturesMissedAt = now();
     }
     return { ...entry };
+  };
+
+  /**
+   * `cardOf` for a page's list of entries just read through the public
+   * reader (S-1421): their files in one read, and those of the first scan of
+   * each that has no picture of its own in another. A scan's picture shows
+   * only when the scan's own public output reads, as in `cardOf`, which is
+   * asked for the few whose first scan can't be shown. Placeholders are the
+   * caller's (`withPlaceholders`). When a read fails the cards still show,
+   * without pictures, and the page isn't saved for the next visitors.
+   */
+  const cardsOf = async (
+    site: PublicSite,
+    entries: readonly BrowseEntry[],
+  ): Promise<HomeCard[]> => {
+    const files = options.files;
+    const cards: HomeCard[] = entries.map((e) => ({ ...e }));
+    if (files === undefined || cards.length === 0) return cards;
+    const firstImages = async (ids: readonly string[]): Promise<ReadonlyMap<string, string>> => {
+      const images = new Map<string, string>();
+      const wanted = ids.filter((id) => isRecordId(id));
+      for (let at = 0; at < wanted.length; at += MAX_FILES_BATCH) {
+        const listed = await readPublicRecordsFiles(
+          options.db,
+          site.organizationId,
+          site.siteId,
+          wanted.slice(at, at + MAX_FILES_BATCH),
+          timeLimit,
+        );
+        for (const [id, list] of listed) {
+          const first = list.find(
+            (f) =>
+              MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
+          );
+          if (first !== undefined) images.set(id, first.id);
+        }
+      }
+      return images;
+    };
+    try {
+      const own = await firstImages(cards.map((c) => c.id));
+      const bare = cards.filter((c) => !own.has(c.id)).map((c) => c.id);
+      const scans =
+        options.listDb === undefined || bare.length === 0
+          ? new Map<string, RecordId>()
+          : ((await listFirstScanCandidates(
+              options.listDb,
+              site.organizationId,
+              site.siteId,
+              bare,
+            )) as ReadonlyMap<string, RecordId>);
+      const scanIds = [...new Set(scans.values())];
+      const readable = await readShownList(site, scanIds);
+      const theirs = await firstImages(scanIds.filter((id) => readable.has(id)));
+      const out: HomeCard[] = [];
+      for (const card of cards) {
+        const fileId = own.get(card.id);
+        const scan = scans.get(card.id);
+        const scanFile = scan === undefined ? undefined : theirs.get(scan);
+        if (fileId !== undefined) out.push({ ...card, fileId });
+        else if (scan === undefined) out.push(card);
+        else if (scanFile !== undefined) {
+          out.push({ ...card, fileId: scanFile, pictureOf: scan });
+        } else out.push(await cardOf(site, card, false));
+      }
+      return out;
+    } catch {
+      picturesMissedAt = now();
+      return cards;
+    }
   };
 
   /**
@@ -9435,6 +9599,7 @@ export function publicPages(options: PublicPageOptions): {
       }
       return cards.map((c) => (shown.has(c.id) ? { ...c, inPerson: true } : c));
     } catch {
+      picturesMissedAt = now();
       return [...cards];
     }
   };
@@ -9469,12 +9634,7 @@ export function publicPages(options: PublicPageOptions): {
       if (found === undefined) return undefined;
       const collection = await entryOf(site, found.parentId);
       if (collection === undefined) return undefined;
-      const entries: BrowseEntry[] = [];
-      for (const id of found.ids) {
-        if (entries.length >= MORE_FROM_COUNT) break;
-        const entry = await entryOf(site, id);
-        if (entry !== undefined) entries.push(entry);
-      }
+      const entries = await firstEntriesOf(site, found.ids, MORE_FROM_COUNT);
       if (entries.length === 0) return undefined;
       const pictures = await partPictures(
         site,
@@ -9646,11 +9806,8 @@ export function publicPages(options: PublicPageOptions): {
               Math.max(HOME_RANDOM_COUNT, randomAtLeast),
             );
           });
-          for (const id of ids) {
-            const entry = await entryOf(site, id);
-            if (entry !== undefined) random.push(await cardOf(site, entry, false));
-          }
-          random.splice(0, random.length, ...(await withPlaceholders(site, random)));
+          const cards = await cardsOf(site, await entriesOf(site, ids));
+          random.push(...(await withPlaceholders(site, cards)));
         } catch {
           random.length = 0;
         }
@@ -10349,11 +10506,7 @@ export function publicPages(options: PublicPageOptions): {
     if (!slots.take()) throw new Refusal(503, "busy");
     try {
       const ids = await embedCache.get(`${site.siteId} ${key}`, list);
-      const cards: HomeCard[] = [];
-      for (const id of ids.slice(0, EMBED_PAGE_SIZE)) {
-        const entry = await entryOf(site, id);
-        if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-      }
+      const cards = await cardsOf(site, await entriesOf(site, ids.slice(0, EMBED_PAGE_SIZE)));
       return { cards: cards.map(embedCardOf), more: ids.length > EMBED_PAGE_SIZE };
     } catch (error) {
       if (error instanceof Refusal) throw error;
@@ -10629,7 +10782,14 @@ export function publicPages(options: PublicPageOptions): {
     // After the form is stored, off the reply's path: the donor's copy
     // (T-067f4b). Nothing here can change or hold up the reply.
     if (options.deliverDeedCopy !== undefined) {
-      sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
+      const sending = sendDeedCopy(
+        forms,
+        options.deliverDeedCopy,
+        context,
+        result.value.id,
+        log,
+      ).finally(() => deedCopies.delete(sending));
+      deedCopies.add(sending);
     }
     if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName, words);
     return deedReceivedPage(
@@ -12006,18 +12166,15 @@ export function publicPages(options: PublicPageOptions): {
             pages = read1.lastPage;
             const shown = read1.found;
             if (page <= pages) {
-              for (const candidate of shown) {
-                const entry = await entryOf(
-                  site,
-                  candidate.id,
-                  filtered === undefined
-                    ? undefined
-                    : (dc) => narrowing?.stillHas(chosen, dc) === true,
-                );
-                if (entry !== undefined) cards.push(await cardOf(site, entry, false));
-              }
-              // The page's placeholders in one read (S-416).
-              cards.splice(0, cards.length, ...(await withPlaceholders(site, cards)));
+              // Read together (S-1421), and the page's placeholders in one read (S-416).
+              const entries = await entriesOf(
+                site,
+                shown.map((candidate) => candidate.id),
+                filtered === undefined
+                  ? undefined
+                  : (dc) => narrowing?.stillHas(chosen, dc) === true,
+              );
+              cards.push(...(await withPlaceholders(site, await cardsOf(site, entries))));
             }
           } catch (error) {
             throw failed("browse", error);
@@ -12685,12 +12842,8 @@ export function publicPages(options: PublicPageOptions): {
               ...timeLimit,
             });
             more = ids.length > RESULTS_PAGE_SIZE;
-            for (const id of ids.slice(0, RESULTS_PAGE_SIZE)) {
-              const entry = await entryOf(site, id);
-              if (entry !== undefined) {
-                entries.push(format === "csv" ? entry : await cardOf(site, entry, false));
-              }
-            }
+            const read = await entriesOf(site, ids.slice(0, RESULTS_PAGE_SIZE));
+            entries.push(...(format === "csv" ? read : await cardsOf(site, read)));
             // The page's placeholders in one read (S-416).
             if (format !== "csv") {
               entries.splice(0, entries.length, ...(await withPlaceholders(site, entries)));
@@ -13563,6 +13716,9 @@ export function publicPages(options: PublicPageOptions): {
       },
     ]),
     hooks: {
+      pictureMissed() {
+        picturesMissedAt = now();
+      },
       async item(site, shown) {
         const stored = await read(site);
         if (stored === undefined) return undefined;
@@ -13688,6 +13844,9 @@ export function publicPages(options: PublicPageOptions): {
           : notFoundPage(siteLook(stored, logoServed(stored), now()));
       },
     },
+    settled: async () => {
+      await Promise.allSettled([...deedCopies]);
+    },
     gate,
     pageBody(request, page) {
       const site = siteAt(request.protocol, request.host);
@@ -13775,6 +13934,7 @@ export function publicPages(options: PublicPageOptions): {
           visit = { ...place, kind: "page", subject: list };
         }
       } else if (address !== undefined) visit = { ...place, kind: "page", subject: address };
+      const shownIn = languagesOfPage(stored.languages, options.draftLanguages === true);
       const note: PageCopyNote = {
         seconds: Math.max(
           1,
@@ -13784,7 +13944,7 @@ export function publicPages(options: PublicPageOptions): {
           ),
         ),
         // Drawn in the language this visitor's browser asked for (T-139a4b).
-        ...(visitorRequest()?.shown === undefined ? {} : { languages: true as const }),
+        ...(shownIn === undefined ? {} : { languages: shownIn }),
         ...(options.usage === undefined || visit === undefined
           ? {}
           : { visit, bots: BOT_AGENT.source }),

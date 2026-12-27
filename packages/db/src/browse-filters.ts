@@ -91,6 +91,15 @@ export async function browseFiltered(
   });
 }
 
+/**
+ * What `PUBLIC_NOW` asks of, and it, for a sitemap's records (S-1420): the
+ * same rule as Browse's, so the two never disagree, and thousands of records
+ * are asked about in one piece of work.
+ */
+export function publicNow(organizationId: string): { readonly from: Sql; readonly rule: Sql } {
+  return { from: hiding(organizationId), rule: PUBLIC_NOW };
+}
+
 /** What holds a record back whatever state it is stored in, by ID: `held` and `guarded`, for `PUBLIC_NOW`. */
 function hiding(organizationId: string): Sql {
   return sql`held(id) AS (

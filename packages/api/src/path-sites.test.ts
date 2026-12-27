@@ -164,6 +164,9 @@ describe("where a request goes", () => {
       "__Host-oculus_visitor-cemetery-walk=theirs",
       "__Host-oculus_editor-cemetery-walk=bar",
       "__Host-oculus_editor-archives=mybar",
+      "__Host-oculus_language-archives=es",
+      "__Host-oculus_language-cemetery-walk=fr",
+      "__Host-oculus_language=planted",
       "other=1",
     ].join("; ");
     const archives = routePathSite(p, "/archives/", { cookie });
@@ -171,7 +174,7 @@ describe("where a request goes", () => {
       kind: "site",
       headers: {
         cookie:
-          "__Host-oculus_session=staff; __Host-oculus_visitor=mine; __Host-oculus_editor=mybar; other=1",
+          "__Host-oculus_session=staff; __Host-oculus_visitor=mine; __Host-oculus_editor=mybar; __Host-oculus_language=es; other=1",
       },
     });
     const cemetery = routePathSite(p, "/cemetery-walk/", { cookie });
@@ -179,7 +182,7 @@ describe("where a request goes", () => {
       kind: "site",
       headers: {
         cookie:
-          "__Host-oculus_session=staff; __Host-oculus_visitor=theirs; __Host-oculus_editor=bar; other=1",
+          "__Host-oculus_session=staff; __Host-oculus_visitor=theirs; __Host-oculus_editor=bar; __Host-oculus_language=fr; other=1",
       },
     });
     // Only other sites' cookies: none left, and no Cookie header at all.

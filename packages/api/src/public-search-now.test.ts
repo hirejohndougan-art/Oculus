@@ -11,6 +11,8 @@ import {
   facetsOfSite,
   insertIdentifierType,
   insertTemplateVersion,
+  listSitemapDays,
+  listSitemapRecords,
   publicTermCountsForStaff,
   searchShownOnSite,
   sql,
@@ -97,8 +99,21 @@ async function expectHidden(): Promise<void> {
   expect(/>\s*Boats\s*<\/a\s*>\s*(?:<[^>]*>)?\(?\d+/.exec(all[LISTS] ?? "")?.[0]).toMatch(/\(?1$/);
   const now = await notPublicNow(f.w.db, f.w.a, f.w.a1);
   expect(await countSearch(f.w.db, f.w.a, f.w.a1, "invented", { gone: now })).toBe(1);
+  // Nor in a sitemap, by the same rule (S-1420).
+  expect(await sitemapTitles()).not.toContain("Invented secret chair");
+}
+/** The titles of what the site's sitemaps list, the same in both. */
+async function sitemapTitles(): Promise<string[]> {
+  const { records } = await listSitemapDays(f.w.db, f.w.a, f.w.a1);
+  const ids = records.map((r) => r.id);
+  expect(await listSitemapRecords(f.w.db, f.w.a, f.w.a1)).toEqual(ids);
+  const rows = await f.w.db.rows<{ title: string }>(
+    sql`SELECT title FROM public.records WHERE id = ANY(${ids}::uuid[])`,
+  );
+  return rows.map((r) => r.title);
 }
 async function expectShown(): Promise<void> {
+  expect(await sitemapTitles()).toContain("Invented secret chair");
   const all = await bodies();
   for (const [url, value] of [
     [LISTS, "Secret chairs"],

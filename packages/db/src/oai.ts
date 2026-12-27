@@ -790,18 +790,22 @@ export async function listSitemapRecords(
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_SITEMAP_RECORDS) bad();
   const timeLimitMs = options.timeLimitMs ?? 10_000;
   if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
+  // Browse's own rule, loaded when a sitemap is asked for (S-1420): asking
+  // `record_public_on_site` of each record cost half a second a thousand.
+  const now = (await import("./browse-filters.js")).publicNow(organizationId);
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION READ ONLY`);
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
     const rows = await tx.rows<{ id: string }>(sql`
+      WITH RECURSIVE ${now.from}
       SELECT d.record_id::text AS id
       FROM public.oai_datestamps d
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND NOT d.deleted
-        AND public.record_public_on_site(r, d.site_id)
+        AND ${now.rule}
       ORDER BY d.record_id
       LIMIT ${limit}`);
     return rows.map((row) => row.id).filter((id) => isRecordId(id));
@@ -988,12 +992,16 @@ export async function listSitemapDays(
   if (!Number.isInteger(timeLimitMs) || timeLimitMs < 1 || timeLimitMs > 60_000) bad();
   const { range } = options;
   if (range !== undefined && !(isIdStart(range.from) && isIdStart(range.to))) bad();
+  // Browse's own rule, loaded when a sitemap is asked for (S-1420): asking
+  // `record_public_on_site` of each record cost half a second a thousand.
+  const now = (await import("./browse-filters.js")).publicNow(organizationId);
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET TRANSACTION READ ONLY`);
     await tx.execute(
       sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
     );
     const rows = await tx.rows<{ id: string; day: string | null }>(sql`
+      WITH RECURSIVE ${now.from}
       SELECT d.record_id::text AS id, to_char(m.day, 'YYYY-MM-DD') AS day
       FROM public.oai_datestamps d
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
@@ -1008,7 +1016,7 @@ export async function listSitemapDays(
             : sql`AND d.record_id BETWEEN ${`${range.from}00000-0000-0000-0000-000000000000`}::uuid
                 AND ${`${range.to}fffff-ffff-ffff-ffff-ffffffffffff`}::uuid`
         }
-        AND public.record_public_on_site(r, d.site_id)
+        AND ${now.rule}
       ORDER BY d.record_id
       LIMIT ${limit}`);
     const pages = await tx.rows<{ id: string; day: string }>(sql`

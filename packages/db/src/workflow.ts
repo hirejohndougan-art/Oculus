@@ -544,11 +544,25 @@ async function readSnapshot(
   return buildSnapshot(db, org, recordId, tableSource(db, org, lock));
 }
 
+/** `read`'s answer, kept in `once` for the next record of the same transaction. */
+async function onceOf<T>(
+  once: Map<string, unknown> | undefined,
+  key: string,
+  read: () => Promise<T>,
+): Promise<T> {
+  if (once?.has(key) === true) return once.get(key) as T;
+  const value = await read();
+  once?.set(key, value);
+  return value;
+}
+
 async function buildSnapshot(
   db: Queryable,
   org: OrganizationId,
   recordId: RecordId,
   source: SnapshotSource,
+  /** What this transaction has read already for another record (`readPublicRecords`). */
+  once?: Map<string, unknown>,
 ): Promise<Validated<Snapshot>> {
   const chainRows = await source.closure([recordId]);
   if (chainRows === undefined) return refused([], "too_many_records", CANT_CHECK);
@@ -600,10 +614,12 @@ async function buildSnapshot(
   // through organization_local_day, which the public reader may run too.
   // The holds of stored accessions (T-018c, D-114): only their deed
   // status, access restriction and which of these records they produced.
-  const [day] = await db.rows<{ today: string | null }>(
-    sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
-  );
-  const today = day?.today ?? "";
+  const today = await onceOf(once, "today", async () => {
+    const [day] = await db.rows<{ today: string | null }>(
+      sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
+    );
+    return day?.today ?? "";
+  });
   const holds = await source.holds(records.map((r) => r.id));
   // Holds that can't be read refuse, never "none" (D-114).
   if (holds === undefined) return refused(["accessions"], "unreadable_accessions", CANT_CHECK);
@@ -1298,7 +1314,105 @@ export async function readPublicRecord(
   recordId: RecordId,
   options: PublicRecordOptions,
 ): Promise<Validated<PublicOutput>> {
-  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+  if (!isRecordId(recordId)) return { ok: false, issues: NOT_AVAILABLE };
+  return publicRecordsRead(
+    db,
+    organizationId,
+    siteId,
+    options,
+    async (q, baseUrl, mappings, given) => {
+      const read = await publicRecordIn(
+        q,
+        organizationId,
+        siteId,
+        recordId,
+        baseUrl,
+        mappings,
+        given,
+      );
+      return read.ok ? { ok: true, value: read.value.output } : read;
+    },
+  );
+}
+
+/** The most records `readPublicRecords` reads together. */
+export const MAX_PUBLIC_RECORDS = 200;
+/** How many are asked for in one statement, each statement within the time limit. */
+const PUBLIC_RECORDS_AT_ONCE = 20;
+
+/**
+ * `readPublicRecord` for a page's list of records (S-1421): each by every one
+ * of its rules, all in one transaction. A list read a record at a time cost
+ * a shared host about 13 statements a record, and PostgreSQL planned
+ * `public_record_snapshot` anew for each; here the records are asked for
+ * together, and what they share (the day, a template's mapping and hidden
+ * fields) once. The answer names only the records that may be shown; one
+ * that is refused is left out, as `readPublicRecord` refuses it.
+ */
+export async function readPublicRecords(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordIds: readonly RecordId[],
+  options: PublicRecordOptions,
+): Promise<ReadonlyMap<RecordId, PublicOutput>> {
+  const wanted = [...new Set(recordIds.filter((id) => isRecordId(id)))];
+  if (wanted.length > MAX_PUBLIC_RECORDS) throw new RangeError("Too many records.");
+  const out = new Map<RecordId, PublicOutput>();
+  if (wanted.length === 0) return out;
+  const read = await publicRecordsRead(
+    db,
+    organizationId,
+    siteId,
+    options,
+    async (q, baseUrl, mappings, given) => {
+      const once = new Map<string, unknown>();
+      for (let at = 0; at < wanted.length; at += PUBLIC_RECORDS_AT_ONCE) {
+        const some = wanted.slice(at, at + PUBLIC_RECORDS_AT_ONCE);
+        const rows = await q.rows<PublicRecordRow & { id: string }>(sql`
+          SELECT w.id::text AS id,
+            public.public_record_snapshot(${organizationId}::uuid, ${siteId}::uuid, w.id) AS snapshot,
+            public.public_record_labels(${organizationId}::uuid, ${siteId}::uuid, w.id) AS labels
+          FROM unnest(${some}::uuid[]) AS w(id)`);
+        const found = new Map(rows.map((row) => [row.id, row] as const));
+        for (const id of some) {
+          const row = found.get(id);
+          if (row === undefined) continue;
+          const one = await publicRecordIn(q, organizationId, siteId, id, baseUrl, mappings, {
+            ...given,
+            row,
+            once,
+          });
+          if (one.ok) out.set(id, one.value.output);
+        }
+      }
+      return { ok: true, value: out };
+    },
+  );
+  // Options no caller gives are a mistake here, never an empty page.
+  if (!read.ok && read.issues.some((i) => i.code === "invalid_options")) {
+    throw new RangeError(read.issues[0]?.message ?? "Bad options.");
+  }
+  return out;
+}
+
+/**
+ * The options of a public read checked, then `work` in one Repeatable Read,
+ * read-only transaction under their limits.
+ */
+async function publicRecordsRead<T>(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  options: PublicRecordOptions,
+  work: (
+    q: Queryable,
+    baseUrl: string,
+    mappings: readonly unknown[] | undefined,
+    given: { readonly siteFieldToggles: boolean },
+  ) => Promise<Validated<T>>,
+): Promise<Validated<T>> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) {
     return { ok: false, issues: NOT_AVAILABLE };
   }
   const baseUrl = ownValue(options, "baseUrl");
@@ -1363,18 +1477,12 @@ export async function readPublicRecord(
       clock,
       budgetCut || waitNoticed(clock() - asked, budgetMs),
     );
-    const read = await publicRecordIn(
-      timed.q,
-      organizationId,
-      siteId,
-      recordId,
-      baseUrl,
-      mappings as readonly unknown[] | undefined,
-      { siteFieldToggles: toggles !== false },
-    );
+    const read = await work(timed.q, baseUrl, mappings as readonly unknown[] | undefined, {
+      siteFieldToggles: toggles !== false,
+    });
     // The output's JS work came after the last statement: bounded before the COMMIT.
     timed.check();
-    return read.ok ? { ok: true, value: read.value.output } : read;
+    return read;
   });
 }
 
@@ -1531,6 +1639,12 @@ export interface PublicRecordRead {
   readonly mapping: unknown;
 }
 
+/** What the database answers for one record's public output. */
+interface PublicRecordRow {
+  readonly snapshot: PublicSnapshotRow | null;
+  readonly labels: unknown;
+}
+
 /**
  * `readPublicRecord`'s work inside the caller's transaction, which must
  * already be Repeatable Read and read only (`publicTermCounts` reads many
@@ -1545,11 +1659,21 @@ export async function publicRecordIn(
   recordId: RecordId,
   baseUrl: string,
   mappings: readonly unknown[] | undefined,
-  options: { readonly siteFieldToggles?: boolean } = {},
+  options: {
+    readonly siteFieldToggles?: boolean;
+    /** This record's row, read in this transaction with others' (`readPublicRecords`). */
+    readonly row?: PublicRecordRow;
+    /** What this transaction has read already for another record of the same site. */
+    readonly once?: Map<string, unknown>;
+  } = {},
 ): Promise<Validated<PublicRecordRead>> {
-  const [found] = await tx.rows<{ snapshot: PublicSnapshotRow | null }>(sql`
-    SELECT public.public_record_snapshot(${organizationId}::uuid, ${siteId}::uuid,
-                                         ${recordId}::uuid) AS snapshot`);
+  const { once } = options;
+  const [found]: readonly Pick<PublicRecordRow, "snapshot">[] =
+    options.row === undefined
+      ? await tx.rows<{ snapshot: PublicSnapshotRow | null }>(sql`
+          SELECT public.public_record_snapshot(${organizationId}::uuid, ${siteId}::uuid,
+                                               ${recordId}::uuid) AS snapshot`)
+      : [options.row];
   const row = found?.snapshot ?? null;
   if (row === null) return { ok: false, issues: NOT_AVAILABLE };
   if (row.tooMany === true) return refused([], "too_many_records", CANT_CHECK);
@@ -1558,6 +1682,7 @@ export async function publicRecordIn(
     organizationId,
     recordId,
     publicSource(organizationId, row),
+    once,
   );
   if (!snapshot.ok) return snapshot;
   const s = snapshot.value;
@@ -1578,12 +1703,14 @@ export async function publicRecordIn(
   if (view === undefined) return refused([], "unreadable_record", CANT_CHECK);
   let mapping: unknown;
   if (mappings === undefined) {
-    // The stored one, from the same snapshot (Repeatable Read, the caller's).
-    const [stored] = await tx.rows<{ mapping: unknown }>(sql`
-      SELECT public.public_dublin_core_mapping(${organizationId}::uuid, ${siteId}::uuid,
-                                               ${recordId}::uuid) AS mapping`);
-    mapping = stored?.mapping ?? undefined;
-    if (mapping === null) mapping = undefined;
+    // The stored one, from the same snapshot (Repeatable Read, the caller's):
+    // its template's, asked by a record that is public here.
+    mapping = await onceOf(once, `mapping ${record.templateKey}`, async () => {
+      const [stored] = await tx.rows<{ mapping: unknown }>(sql`
+        SELECT public.public_dublin_core_mapping(${organizationId}::uuid, ${siteId}::uuid,
+                                                 ${recordId}::uuid) AS mapping`);
+      return stored?.mapping ?? undefined;
+    });
   } else {
     mapping = mappings.find((m) => ownValue(m, "template") === record.templateKey);
   }
@@ -1598,12 +1725,14 @@ export async function publicRecordIn(
   if (options.siteFieldToggles !== false) {
     // T-082b (D-164, D-026): the fields this site hides for the template are
     // never read, so they are in no form of the output. Same snapshot.
-    const [toggled] = await tx.rows<{ hidden: unknown }>(sql`
-      SELECT public.public_site_hidden_fields(${organizationId}::uuid, ${siteId}::uuid,
-                                              ${record.templateKey}) AS hidden`);
-    hidden = Array.isArray(toggled?.hidden)
-      ? (toggled.hidden as unknown[]).filter((k): k is string => typeof k === "string")
-      : [];
+    hidden = await onceOf(once, `hidden ${record.templateKey}`, async () => {
+      const [toggled] = await tx.rows<{ hidden: unknown }>(sql`
+        SELECT public.public_site_hidden_fields(${organizationId}::uuid, ${siteId}::uuid,
+                                                ${record.templateKey}) AS hidden`);
+      return Array.isArray(toggled?.hidden)
+        ? (toggled.hidden as unknown[]).filter((k): k is string => typeof k === "string")
+        : [];
+    });
     mapping = withoutHiddenFields(mapping, hidden);
   }
   const output = publicOutput(view, mapping, {
@@ -1620,9 +1749,12 @@ export async function publicRecordIn(
   if (!output.ok) return output;
   // Its TK and BC Labels and Notices (T-173b, D-600), same snapshot. Core's
   // list of them is loaded only when the record carries one (start-up, S-188).
-  const [labelled] = await tx.rows<{ labels: unknown }>(sql`
-    SELECT public.public_record_labels(${organizationId}::uuid, ${siteId}::uuid,
-                                       ${recordId}::uuid) AS labels`);
+  const [labelled]: readonly Pick<PublicRecordRow, "labels">[] =
+    options.row === undefined
+      ? await tx.rows<{ labels: unknown }>(sql`
+          SELECT public.public_record_labels(${organizationId}::uuid, ${siteId}::uuid,
+                                             ${recordId}::uuid) AS labels`)
+      : [options.row];
   const stored = Array.isArray(labelled?.labels) ? (labelled.labels as unknown[]) : [];
   let withLabels = output.value;
   if (stored.length > 0) {

@@ -35,7 +35,7 @@ import { OCULUS_COOKIES } from "./cookies.js";
 /**
  * A public site's own cookies (S-413, D-423): a visitor's unlock, their
  * sign-in (T-172c), the edit
- * bar, closed popups, the search view. On its own host each is the site's
+ * bar, closed popups, the search view, the language chosen (S-1422). On its own host each is the site's
  * alone; path sites share the admin's host, and a `__Host-` cookie must be
  * `Path=/`, so in the browser each is named by its site
  * (`__Host-oculus_visitor-archives`): unlocking or opening the bar on one
@@ -50,6 +50,7 @@ export const PATH_SITE_COOKIES: readonly string[] = Object.freeze([
   OCULUS_COOKIES.editor,
   OCULUS_COOKIES.popups,
   OCULUS_COOKIES.searchView,
+  OCULUS_COOKIES.language,
   OCULUS_COOKIES.insights,
   OCULUS_COOKIES.insightsChoice,
 ]);

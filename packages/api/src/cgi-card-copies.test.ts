@@ -16,8 +16,17 @@ let web: string;
 beforeAll(async () => {
   web = mkdtempSync(join(tmpdir(), "oculus-s258-cgi-"));
   ({ app } = await testServer({}, [
-    { method: "GET", path: "/x", handler: () => ({ ok: true }) },
-    { method: "POST", path: "/x", handler: () => ({ ok: true }) },
+    { method: "GET", path: "/api/x", handler: () => ({ ok: true }) },
+    { method: "POST", path: "/api/x", handler: () => ({ ok: true }) },
+    {
+      method: "POST",
+      path: "/api/read",
+      machine: true,
+      handler: (_request, reply) => {
+        reply.header("x-oculus-unchanged", "1");
+        return { ok: true };
+      },
+    },
   ]));
 });
 
@@ -33,7 +42,7 @@ const ask = (method: string, env: Record<string, string>) =>
     undefined,
     { kind: "other" },
     method,
-    { method, url: "/x", headers: { host: "localhost" } },
+    { method, url: "/api/x", headers: { host: "localhost" } },
     undefined,
     undefined,
     env,
@@ -50,5 +59,24 @@ describe("card copies after a change (S-258)", () => {
     await ask("POST", { OCULUS_WEB_DIR: web });
     expect(existsSync(card())).toBe(false);
     expect(existsSync(join(web, "oculus-cache", ".cards-gen"))).toBe(true);
+  });
+
+  it("leaves them after an answer that says it only read, and tells only a front that asked", async () => {
+    mkdirSync(card(), { recursive: true });
+    const read = (more: object) =>
+      answerWithServer(
+        app,
+        undefined,
+        { kind: "other" },
+        "POST",
+        { method: "POST", url: "/api/read", headers: { host: "localhost" }, ...more },
+        undefined,
+        undefined,
+        { OCULUS_WEB_DIR: web },
+      );
+    const old = await read({});
+    expect([old.status, old.headers["x-oculus-unchanged"]]).toEqual([200, undefined]);
+    expect((await read({ unchangedMarks: true })).headers["x-oculus-unchanged"]).toBe("1");
+    expect(existsSync(card())).toBe(true);
   });
 });
