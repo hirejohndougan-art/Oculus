@@ -49,6 +49,37 @@ Measured on the build machine, **not SiteGround**: read the numbers against each
 - **A sign-in hashes a password once, not twice:** each process made a stand-in hash at start for unknown addresses, then checked the real one. About 45 ms of processor time less for each sign-in.
 - **An email leaves before its process ends.** The process waits for it, 20 seconds at most (`MAIL_WAIT_MS`). Asking for a new password answers after 8 seconds for every address (8,165 to 8,217 ms in three tries), known or not, so the time says nothing about who has an account. The always-running app still answers at once.
 
+## The simulated shared host and its baseline (review run 3, 2026-12-27)
+
+`npm run build && node scripts/shared-host-pages.mjs --records 1000 --times 5` (`--cores 2` for a second processor) runs the real `index.php`, which starts Node for each request it can't answer from a copy, as SiteGround does. Each process is held to what the Society's plan allows one (measured 2026-12-25): 2,025,138 KB of memory, 120 seconds of processor time and 4,096 open files, all on one processor. The 80 processes and threads are counted, not enforced (the build machine is root). 1,000 invented records, a third of them pictures. It is **not SiteGround**, whose own start takes about 3 seconds where this one took 0.8: read the numbers against each other. The live site is to be timed after John's next update.
+
+The middle of five tries, before (main at 00f4f08) and after the fixes held as S-1420:
+
+| What is asked | Before | After | Database statements | Most memory |
+|---|---|---|---|---|
+| Starting and answering at all (`/health`) | 794 ms | 491 ms | 30 | 160 to 125 MB |
+| Home, first visit after a change | 1,659 ms | 934 ms | 783 to 105 | 178 to 152 MB |
+| Browse, first visit | 1,267 ms | 752 ms | 409 to 70 | 178 to 146 MB |
+| Browse with one filter | 1,306 ms | 763 ms | 383 to 61 | 177 to 147 MB |
+| A record, first visit | 952 ms | 619 ms | 100 | 172 to 137 MB |
+| Any of these again (a kept page) | 2 to 8 ms | 2 to 8 ms | 0 | no Node |
+| Search | 1,238 ms | 758 ms | 367 to 87 | 177 to 143 MB |
+| People, Places, Subjects, Exhibits | 810 to 837 ms | 525 to 549 ms | 46 to 64 | 166 to 130 MB |
+| The sitemap | 1,251 ms | 524 ms | 58 | 162 to 127 MB |
+| The form about a record | 818 ms | 518 ms | 48 | 166 to 130 MB |
+| A collection of 60, first page | not measured | 955 ms | 127 | 151 MB |
+| A card's picture, first | 830 ms | 514 ms | 45 | 162 to 126 MB |
+| A card's picture, kept | 2 ms | 2 ms | 0 | no Node |
+| Staff: open a record | not measured | 502 ms | 45 | 126 MB |
+| Staff: save a new record | not measured | 557 ms | 59 | 126 MB |
+| Staff: publish it | not measured | 578 ms | 65 | 130 MB |
+| The background job, nothing new | 2.3 s of processor | 2.1 s of processor | 161 | 184 to 168 MB |
+
+- **Nothing came near a limit:** the most memory used was 213 MB, by the background job's first run (5.7 s of processor for 1,000 new records). Fourteen pictures asked for at once, none kept yet, had 24 processes and threads running (7.5 seconds for all, on one processor), as `index.php` starts at most six at a time.
+- **What was costing:** the router learned all of Oculus's routes at every start (about 100 ms, and 27 MB of memory with what it built); every start read the admin's whole build, 11 MB in 410 files, for a visitor's page too; and lists read each record by itself, about 13 statements each.
+- **What is left is starting:** about 0.45 of a page's 0.5 to 0.9 seconds. Of that, about 160 ms is loading the one-file server from its kept compiled code, 90 ms making the server and 25 ms the check of the database account.
+- **Two times that don't show here:** a slow shared disk makes reading 410 files cost far more than on this machine; and a site whose staff work through Claude lost its kept pages at every message, so its visitors met first visits all day.
+
 ## Budgets the gate checks (S-188b, S-550)
 
 | What | Today (2026-12-23) | Budget |
