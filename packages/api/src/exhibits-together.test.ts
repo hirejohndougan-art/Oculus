@@ -36,7 +36,7 @@ const order = (page: string, ...marks: readonly string[]) =>
   marks.filter((m) => page.includes(m)).sort((a, b) => page.indexOf(a) - page.indexOf(b));
 
 describe("an item's page with everything built for it", () => {
-  const PARTS = ['"item-download"', "item-rights", 'id="item-more-from"', 'id="item-seen"'];
+  const PARTS = ['"item-download"', "item-rights", 'id="item-more-from"', 'id="item-panel-seen"'];
   let item = { id: "", file: "" };
 
   beforeAll(async () => {
@@ -109,10 +109,10 @@ describe("an item's page with everything built for it", () => {
     expect(order(page, ...PARTS)).toEqual([
       '"item-download"',
       "item-rights",
-      'id="item-seen"',
+      'id="item-panel-seen"',
       'id="item-more-from"',
     ]);
-    for (const part of ['"item-download"', 'id="item-seen"', 'id="item-more-from"'])
+    for (const part of ['"item-download"', 'id="item-panel-seen"', 'id="item-more-from"'])
       expect([part, page.split(part)]).toEqual([part, expect.objectContaining({ length: 2 })]);
     expect(page).toContain('<a href="/exhibits/station">Station life</a>');
     expect(page).toContain("An invented guard&#39;s flag");
@@ -143,7 +143,7 @@ describe("an item's page with everything built for it", () => {
     const rest = usual.filter((key) => !four.includes(key));
     expect(order(await arrange([...four, ...rest]), ...PARTS)).toEqual([
       'id="item-more-from"',
-      'id="item-seen"',
+      'id="item-panel-seen"',
       "item-rights",
       '"item-download"',
     ]);
@@ -157,7 +157,7 @@ describe("an item's page with everything built for it", () => {
     expect(order(await body(`/records/${item.id}`), ...PARTS)).toEqual([
       '"item-download"',
       "item-rights",
-      'id="item-seen"',
+      'id="item-panel-seen"',
       'id="item-more-from"',
     ]);
   });
@@ -166,7 +166,9 @@ describe("an item's page with everything built for it", () => {
     const page = await body(`/exhibits/station/touch/items/${item.id}`);
     expect(page).toContain("An invented ticket punch");
     expect(page).toContain("item-rights");
-    expect(page).not.toMatch(/item-download|item-seen|item-more-from|guard&#39;s flag/);
+    expect(page).not.toMatch(
+      /item-download|item-seen|item-panel-seen|item-more-from|guard&#39;s flag/,
+    );
   });
 });
 

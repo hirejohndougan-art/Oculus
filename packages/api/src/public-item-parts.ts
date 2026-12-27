@@ -34,7 +34,7 @@ import { assetVersion } from "./static-cache.js";
 import { dateWords, pt, typeWords } from "./public-words.js";
 
 /** The item page's folds, in the order they are drawn (tabs until T-204j, and `?tab=` still). */
-export const ITEM_TABS = ["about", "subjects", "rights", "citations", "details"] as const;
+export const ITEM_TABS = ["about", "subjects", "rights", "citations", "details", "seen"] as const;
 export type ItemTab = (typeof ITEM_TABS)[number];
 
 /** The fold an address asks for (`?tab=rights`); none for anything else. */
@@ -348,6 +348,7 @@ export function itemTabLabels(
     rights: pt(language, "public.item.tab_rights"),
     citations: pt(language, "public.item.tab_citations"),
     details: labels.details ?? pt(language, "public.item.tab_details"),
+    seen: pt(language, "public.item.seen_in"),
   };
 }
 

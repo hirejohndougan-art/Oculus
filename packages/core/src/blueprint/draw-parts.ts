@@ -50,6 +50,8 @@ export interface DrawSite {
   readonly here?: PageName;
   /** The site's pages, in its order, for a trail and a list of them. */
   readonly pages?: readonly PageName[];
+  /** Sections drawn as one box: a picture and the words beside it, in an exhibit (S-2410). */
+  readonly boxed?: ReadonlySet<string>;
   /** This year, for a copyright line. */
   readonly year: number;
   readonly search: { readonly action: string; readonly name: string; readonly value: string };

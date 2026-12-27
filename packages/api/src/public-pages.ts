@@ -313,8 +313,9 @@ import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
-import type { ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
-import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
+import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
+import type { ShownExhibit } from "@oculus/db/on-demand";
+import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
 import { TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
@@ -473,10 +474,13 @@ const SIGN_ASSETS: Readonly<Record<string, ReturnType<typeof scriptAsset>>> = Ob
       .map(([language, words]) => [language, scriptAsset(signScript(words.script))]),
   ),
 );
+/** How many times an Exhibits page asks for 50 more: 500 exhibits, and as many past ones. */
+const EXHIBIT_READS = 10;
 /** The item page's deep zoom (T-058d, D-163), made once. */
 const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
+const LISTS_ASSET = scriptAsset(LISTS_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 /**
@@ -487,6 +491,7 @@ const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
 const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
 const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
+const LISTS_VERSION = assetVersion(LISTS_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
 /** The version of `siteCss(look)`, worked out once per look. */
@@ -1543,17 +1548,21 @@ export function siteCss(look: Look): string {
     `.home-cards a>.home-card-empty{display:flex;align-items:center;justify-content:center;padding:0;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.home-card-empty img{width:35%;max-width:6rem;height:auto;opacity:0.85}.home-cards a{padding:0;overflow:hidden}.home-cards a>span{padding:0 ${unit(0.75)}}.home-cards a>span:last-child{padding-bottom:${unit(0.75)}}`,
     `.home-card-picture{display:block;box-sizing:border-box;width:100%;max-width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)};margin-bottom:${unit(0.5)}}`,
     // Search: centered, a wide box, and the advanced search (S-193).
-    `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};max-width:48rem;margin:${unit(1.25)} auto}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
+    `.site-search,.page-search{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:${unit(0.5)};margin:${unit(1.25)} auto}.page-search{max-width:48rem}.site-search label,.page-search label{flex-basis:100%;text-align:center;font-weight:700}`,
     `.site-search input,.page-search input{flex:1 1 26rem;min-width:0;box-sizing:border-box;font:inherit;font-size:1.1rem;padding:${unit(0.7)} ${unit(1)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.site-search button,.page-search button,.adv-go button{font:inherit;font-weight:700;padding:${unit(0.7)} ${unit(1.5)};background:${color(c.accent)};color:${color(c.onAccent)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};cursor:pointer}`,
     `.search-advanced-link{text-align:center;margin:${unit(0.5)} 0 0;font-size:0.95rem}`,
-    `.advanced-search{max-width:48rem;margin:0 auto ${unit(1.5)};text-align:left}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
+    `.advanced-search{margin:0 auto ${unit(1.5)};text-align:left}.page-search~.advanced-search{max-width:48rem}.advanced-search summary{text-align:center;cursor:pointer;color:${color(c.link)};font-weight:600}`,
     `.adv-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:${unit(0.25)} ${unit(1)};margin-top:${unit(0.75)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(1)}}`,
     `.adv-field{margin:0}.adv-field label{display:block;font-weight:600;margin-bottom:${unit(0.25)}}.adv-field input,.adv-field select{width:100%;box-sizing:border-box;font:inherit;padding:${unit(0.5)} ${unit(0.6)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.adv-go{grid-column:1/-1;text-align:center;margin:${unit(0.5)} 0 0}`,
     // The browse page's page numbers (S-193).
     `.page-numbers{margin:${unit(2)} 0 ${unit(1)}}.page-numbers ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:${unit(0.5)}}`,
     `.page-numbers a,.page-numbers span{display:inline-block;min-width:2.5rem;box-sizing:border-box;text-align:center;padding:${unit(0.4)} ${unit(0.75)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.surface)}}`,
     `.page-numbers a{color:${color(c.link)};text-decoration:none;font-weight:600}.page-numbers a:hover{border-color:${color(c.link)}}.page-numbers .pn-here{background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)};font-weight:700}.page-numbers .pn-off{color:${color(c.muted)}}.page-numbers .pn-gap{border-color:transparent;background:transparent}`,
+    // A list's search or box to narrow it, and cards or a plain list (S-2480, S-2490).
+    `.list-tools{display:flex;flex-wrap:wrap;gap:${unit(0.75)} ${unit(1.5)};align-items:flex-end;justify-content:space-between;margin:${unit(1)} 0 ${unit(1.25)}}.list-tools[hidden]{display:none}.list-tools form,.list-narrow{display:flex;flex-wrap:wrap;gap:${unit(0.5)};align-items:center;flex:1 1 20rem;max-width:36rem;margin:0}.list-tools label{flex-basis:100%;font-weight:700}.list-tools input[type=search]{flex:1 1 12rem;min-width:0;min-height:2.75rem;box-sizing:border-box;font:inherit;padding:${unit(0.4)} ${unit(0.75)};background:${color(c.inputBackground)};color:${color(c.text)};border:2px solid ${color(c.inputBorder)};border-radius:${px(look.shape.corner, 0, 12)}}.list-tools form button{min-height:2.75rem;margin:0}.list-said{flex-basis:100%;margin:0}.list-said:empty{display:none}`,
+    `.list-views{display:flex}.list-views :is(a,button){display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.75rem;margin:0 0 0 -2px;padding:0 ${unit(1)};font:inherit;font-weight:600;text-decoration:none;color:${color(c.link)};background:${color(c.surface)};border:2px solid ${color(c.link)};border-radius:0;cursor:pointer}.list-views :is([aria-current],[aria-pressed=true]){color:${color(c.surface)};background:${color(c.link)}}`,
+    `.collection-cards.as-list{gap:0;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));column-gap:${unit(2)}}.as-list>.collection-card{background:none;border:0;border-bottom:1px solid ${color(c.border)};border-radius:0}.as-list :is(.collection-card-picture,.in-person,.collection-card-view,.collection-card-body>p){display:none}.as-list .collection-card-body{padding:${unit(0.6)} 0}.collection-card[hidden]{display:none}`,
     `.collection-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))}`,
     `.collection-card{display:flex;flex-direction:column;overflow:hidden;background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}`,
     `.collection-card-picture{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:${color(c.border)}}.collection-card-empty{display:flex;align-items:center;justify-content:center;background:${color(c.page)};border-bottom:1px solid ${color(c.border)}}.collection-card-empty img{width:30%;max-width:5rem;height:auto;opacity:0.85}`,
@@ -1603,6 +1612,8 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    // The list of its pages (S-2420), and each picture with the words beside it (S-2410), in a box.
+    `.exhibit-menu,.bpb-boxed>.bpb-container{box-sizing:border-box;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};padding:clamp(1rem,3vw,1.75rem)}.exhibit-menu>h2:first-child{margin-top:0}.exhibit-menu>:last-child{margin-bottom:0}`,
     // Its pages by chapter (S-2300): side by side with room, each opened at a tap
     // without. A browser that can't show a closed one's pages keeps the taps.
     `.exhibit-chapters{display:grid;gap:0 ${unit(2)}}.exhibit-chapters h3{display:none;margin:${unit(0.75)} 0 0}.exhibit-chapters summary{box-sizing:border-box;min-height:44px;padding:${unit(0.6)} 0;border-top:1px solid ${color(c.border)};font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.exhibit-chapters summary::after{content:"";flex:none;width:0.45em;height:0.45em;margin:0 0.4em 0.2em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.exhibit-chapters [open]>summary::after{transform:rotate(225deg);margin-bottom:-0.2em}.exhibit-chapters summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.exhibit-chapters ul{list-style:none;margin:0 0 ${unit(1)};padding:0}.exhibit-chapters li{margin:0}.exhibit-chapters li a{display:inline-block;padding:${unit(0.35)} 0}`,
@@ -2476,6 +2487,7 @@ export function collectionCardsHtml(
   if (cards === undefined || cards.length === 0) return "";
   return html`<section class="page-collections">
     ${heading === undefined ? "" : html`<h2>${heading}</h2>`}
+    ${cards.length < FEWEST_TO_NARROW ? "" : collectionTools(language)}
     <ul class="collection-cards">
       ${cards.map(
         (c) =>
@@ -2508,7 +2520,35 @@ export function collectionCardsHtml(
           </li>`,
       )}
     </ul>
+    ${cards.length < FEWEST_TO_NARROW ? "" : html`<script src="/site/lists.js?v=${LISTS_VERSION}"></script>`}
   </section>`;
+}
+
+/** Fewer collections than this are seen at a glance, with nothing to narrow them by. */
+const FEWEST_TO_NARROW = 5;
+
+/** The box that narrows the collections, and cards or a plain list (S-2490): shown by /site/lists.js. */
+function collectionTools(language?: string): SafeHtml {
+  return html`<div
+    class="list-tools"
+    data-list-tools
+    data-shown="${pt(language, "public.list_tools.shown", { n: "{n}", total: "{total}" })}"
+    hidden
+  >
+    <p class="list-narrow">
+      <label for="collections-q">${pt(language, "public.list_tools.collections")}</label>
+      <input id="collections-q" type="search" maxlength="100" autocomplete="off" />
+    </p>
+    <div class="list-views" role="group" aria-label="${pt(language, "public.list_tools.view")}">
+      <button type="button" data-view="cards" aria-pressed="true">
+        ${pt(language, "public.list_tools.cards")}
+      </button>
+      <button type="button" data-view="list" aria-pressed="false">
+        ${pt(language, "public.list_tools.list")}
+      </button>
+    </div>
+    <p class="list-said muted" aria-live="polite"></p>
+  </div>`;
 }
 
 /** What a page's map blocks show (T-086b1, D-179). */
@@ -3392,6 +3432,7 @@ export function sitePage(
           : { page: { url: `${origin}${page.address}`, title: page.title } }),
         here: { title: page.title, address: page.address },
         ...(found.pages === undefined ? {} : { pages: found.pages }),
+        ...(found.exhibit === undefined ? {} : { inExhibit: true }),
       })}
     </div>`;
   };
@@ -3505,7 +3546,9 @@ export function sitePage(
         : {}),
       // A search box's advanced panel (S-196) loads /site/search.js; exhibits' cards that fade, their own (S-1320).
       ...(blocks.some((b) =>
-        /class="advanced-search"|data-random-more|class="xcards-bar"/.test(b.toString()),
+        /class="advanced-search"|data-random-more|data-list-tools|class="xcards-bar"/.test(
+          b.toString(),
+        ),
       )
         ? { script: true }
         : {}),
@@ -5198,6 +5241,7 @@ export function itemPage(
   const today = new Date(now).toISOString().slice(0, 10);
   const subjects = subjectsPanel(dc, relations);
   const rights = rightsPanel(dc, relations, look.language);
+  const seen = elsewhereModule?.seenInHtml(extras?.seenIn ?? [], look.language) ?? "";
   const panels: readonly ItemPanel[] = [
     // An empty fold is left out, never shown blank (S-625).
     ...(fields === "" && shownIn === ""
@@ -5210,6 +5254,8 @@ export function itemPage(
       body: citationsPanel(citationSource(dc, look.siteName, ownUrl, today), look.language),
     },
     { tab: "details", body: details },
+    // The published exhibits that use it, beside the rest (S-2500).
+    ...(seen === "" ? [] : [{ tab: "seen" as const, body: seen }]),
   ];
   const hasScript = true;
   const arranged = arrangedPage(
@@ -5258,8 +5304,6 @@ export function itemPage(
     labels: culturalLabelsHtml(look, view.culturalLabels),
     community: communityRecordsHtml(look, view.communityRecords),
     recordings: recordingsHtml(look, view.recordId, recordings),
-    seen:
-      elsewhereModule?.seenInHtml(extras?.seenIn ?? [], language, arranged?.words("seen")) ?? "",
     texts: pageTextsHtml(view, language),
     newspaper: extras?.newspaper ?? "",
     contents:
@@ -5321,9 +5365,9 @@ export function itemPage(
                   </div>
                 </div>
                 ${parts.description} ${parts.labels} ${parts.community} ${parts.recordings}
-                ${itemFolds(view.tab, panels, labels)} ${parts.seen} ${parts.texts}
-                ${parts.newspaper} ${parts.contents} ${parts.related} ${parts.photos_of}
-                ${parts.transcribe} ${parts.messages} ${parts.reading} ${parts.more_from}`
+                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
+                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
+                ${parts.messages} ${parts.reading} ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -8447,6 +8491,67 @@ export function publicPages(options: PublicPageOptions): {
       : exhibitCardsOf(site, elements, found.pageAddresses, look);
   };
 
+  /** How an exhibit's card is read: as the exhibit's own page is. */
+  const cardReads = (
+    site: PublicSite,
+    pageAddresses: Readonly<Record<string, string>>,
+    look: Look,
+  ): CardReads => ({
+    addressOf: (id) => pageAddresses[id],
+    onView: async () => {
+      if (!slots.take()) return [];
+      try {
+        const { readPublicExhibits } = await import("@oculus/db/on-demand");
+        const { organizationId: org, siteId } = site;
+        const asked = { now: new Date(now()), past: false };
+        return (await readPublicExhibits(options.db, org, siteId, asked, timeLimit)).exhibits.map(
+          (e) => e.address,
+        );
+      } finally {
+        slots.give();
+      }
+    },
+    exhibitAt: async (address) => {
+      const at = await readPage(site, address);
+      if (at === undefined || at === "unavailable" || at.exhibit === undefined) return undefined;
+      const id = passedPart("exhibit", at.exhibit.exhibit)?.id;
+      const own = at.exhibit.own ?? (id === undefined ? undefined : await readExhibitOf(site, id));
+      if (own === undefined || own === "unavailable") return undefined;
+      const exhibit = passedPart("exhibit", own.exhibit);
+      const main = at.exhibit.at === 0 ? passedPart("page", at.page) : undefined;
+      if (exhibit === undefined || !isPageAddress(own.cover.address)) return undefined;
+      return {
+        exhibit,
+        address: own.cover.address,
+        publicRecords: new Set(own.publicRecords),
+        ...(main === undefined
+          ? {}
+          : { first: { blocks: pageBlocksWithGlobals(main, at), records: recordsOf(at) } }),
+      };
+    },
+    pictures: async (blocks, records) => {
+      const images = await imagesOf(site, blocks, records);
+      const media = await mediaOf(site, blocks);
+      return {
+        images: images === "unavailable" ? new Map() : images,
+        media: media === "unavailable" ? new Map() : media,
+      };
+    },
+    src: (records, image) => pictureSrc(records, image.recordId, image.fileId),
+    look,
+    lookOf: (own) => {
+      const its = withExhibitLook(look, own);
+      return its === look ? undefined : its;
+    },
+    failed: (error) => {
+      log({
+        event: "service_error",
+        operation: "pageExhibitCards",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+    },
+  });
+
   const exhibitCardsOf = async (
     site: PublicSite,
     elements: readonly WidgetElement[],
@@ -8454,62 +8559,7 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
   ): Promise<NonNullable<PageCollections["exhibitCards"]>> => {
     const cards = await loadExhibitCards();
-    const byElement = await cards.readExhibitCards(elements, {
-      addressOf: (id) => pageAddresses[id],
-      onView: async () => {
-        if (!slots.take()) return [];
-        try {
-          const { readPublicExhibits } = await import("@oculus/db/on-demand");
-          const { organizationId: org, siteId } = site;
-          const asked = { now: new Date(now()), past: false };
-          return (await readPublicExhibits(options.db, org, siteId, asked, timeLimit)).exhibits.map(
-            (e) => e.address,
-          );
-        } finally {
-          slots.give();
-        }
-      },
-      exhibitAt: async (address) => {
-        const at = await readPage(site, address);
-        if (at === undefined || at === "unavailable" || at.exhibit === undefined) return undefined;
-        const id = passedPart("exhibit", at.exhibit.exhibit)?.id;
-        const own =
-          at.exhibit.own ?? (id === undefined ? undefined : await readExhibitOf(site, id));
-        if (own === undefined || own === "unavailable") return undefined;
-        const exhibit = passedPart("exhibit", own.exhibit);
-        const main = at.exhibit.at === 0 ? passedPart("page", at.page) : undefined;
-        if (exhibit === undefined || !isPageAddress(own.cover.address)) return undefined;
-        return {
-          exhibit,
-          address: own.cover.address,
-          publicRecords: new Set(own.publicRecords),
-          ...(main === undefined
-            ? {}
-            : { first: { blocks: pageBlocksWithGlobals(main, at), records: recordsOf(at) } }),
-        };
-      },
-      pictures: async (blocks, records) => {
-        const images = await imagesOf(site, blocks, records);
-        const media = await mediaOf(site, blocks);
-        return {
-          images: images === "unavailable" ? new Map() : images,
-          media: media === "unavailable" ? new Map() : media,
-        };
-      },
-      src: (records, image) => pictureSrc(records, image.recordId, image.fileId),
-      look,
-      lookOf: (own) => {
-        const its = withExhibitLook(look, own);
-        return its === look ? undefined : its;
-      },
-      failed: (error) => {
-        log({
-          event: "service_error",
-          operation: "pageExhibitCards",
-          name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
-        });
-      },
-    });
+    const byElement = await cards.readExhibitCards(elements, cardReads(site, pageAddresses, look));
     return {
       byElement,
       draw: cards.exhibitCardsHtml,
@@ -13144,6 +13194,14 @@ export function publicPages(options: PublicPageOptions): {
           return RANDOM_ASSET;
         },
       },
+      {
+        method: "GET",
+        path: "/site/lists.js",
+        handler: (request) => {
+          siteOf(request);
+          return LISTS_ASSET;
+        },
+      },
       // Exhibits' cards (S-1320): their look with the site's colours, and what
       // fades several, both linked only by a page that shows them.
       {
@@ -13820,20 +13878,23 @@ export function publicPages(options: PublicPageOptions): {
     const asked = exhibitsPageAsked(url);
     if (asked === undefined) return undefined;
     if (!slots.take()) return "unavailable";
+    let found: { readonly current: ShownExhibit[]; readonly past: ShownExhibit[] };
     try {
       const { readPublicExhibits } = await import("@oculus/db/on-demand");
       // Those still on view, or with no last day, and those that closed (T-207g), by one clock.
+      const { organizationId: org, siteId } = site;
       const today = new Date(now());
-      const listed = (past: boolean) =>
-        readPublicExhibits(
-          options.db,
-          site.organizationId,
-          site.siteId,
-          { now: today, past, page: past ? asked.past : asked.page },
-          timeLimit,
-        );
-      const [current, past] = [await listed(false), await listed(true)];
-      return exhibitsPage(look, { current, past }, asked);
+      const listed = async (past: boolean) => {
+        const all: ShownExhibit[] = [];
+        for (let page = 1; page <= EXHIBIT_READS; page++) {
+          const which = { now: today, past, page };
+          const some = await readPublicExhibits(options.db, org, siteId, which, timeLimit);
+          all.push(...some.exhibits);
+          if (some.exhibits.length === 0 || all.length >= some.total) break;
+        }
+        return all;
+      };
+      found = { current: await listed(false), past: await listed(true) };
     } catch (error) {
       log({
         event: "service_error",
@@ -13844,6 +13905,9 @@ export function publicPages(options: PublicPageOptions): {
     } finally {
       slots.give();
     }
+    const cards = await loadExhibitCards();
+    const shownAt = cards.cardReader(cardReads(site, {}, look));
+    return exhibitsPage(look, found, asked, { ...cards, shownAt });
   }
 
   /** One of the site's own pages, drawn with its exhibit's header if it has one; `undefined`: can't be read now. */

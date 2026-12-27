@@ -28,13 +28,13 @@ export const CARD_LIMITS = Object.freeze({ most: 12, usual: 7, shortest: 4, long
 /** How many of the main page's pictures are tried for an exhibit with none chosen. */
 const FIRST_PICTURES = 4;
 
-interface Photo {
+export interface Photo {
   readonly src: string;
   readonly alt: string;
   readonly focus: "top" | "middle" | "bottom";
 }
 
-interface Shown {
+export interface Shown {
   readonly id: string;
   readonly address: string;
   readonly name: string;
@@ -163,15 +163,10 @@ function chosenPages(settings: WidgetElement["settings"]): readonly string[] {
   return [...new Set(ids)];
 }
 
-/** What each of a page's Exhibit Card elements shows, by its ID. */
-export async function readExhibitCards(
-  elements: readonly WidgetElement[],
-  reads: CardReads,
-): Promise<ReadonlyMap<string, ExhibitCards>> {
-  const out = new Map<string, ExhibitCards>();
-  // Read once each, however many elements show it.
+/** Reads the card of the exhibit at an address: once each, however many elements show it. */
+export function cardReader(reads: CardReads): (address: string) => Promise<Shown | undefined> {
   const read = new Map<string, Promise<Shown | undefined>>();
-  const shownAt = (address: string): Promise<Shown | undefined> => {
+  return (address) => {
     const known = read.get(address);
     if (known !== undefined) return known;
     const asked = (async () => {
@@ -186,6 +181,15 @@ export async function readExhibitCards(
     read.set(address, asked);
     return asked;
   };
+}
+
+/** What each of a page's Exhibit Card elements shows, by its ID. */
+export async function readExhibitCards(
+  elements: readonly WidgetElement[],
+  reads: CardReads,
+): Promise<ReadonlyMap<string, ExhibitCards>> {
+  const out = new Map<string, ExhibitCards>();
+  const shownAt = cardReader(reads);
   let onView: readonly string[] | undefined;
   for (const { id, settings } of elements) {
     let addresses: readonly string[];
@@ -271,6 +275,8 @@ const RULES = [
   ".xcards-dot[aria-current]::before{width:1.75rem;background:currentColor}",
   ".xcards .xcards-play{min-height:2.75rem;margin:0;padding:0 1rem;border:1px solid currentColor;border-radius:4px;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}",
   ".xcards :is(.xcards-dot,.xcards-play):focus-visible{outline:3px solid currentColor;outline-offset:2px}",
+  // Side by side on the Exhibits page (S-2480), as many as fit.
+  ".xcards-grid{list-style:none;margin:1rem 0 1.5rem;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}.xcards-grid>li{display:flex;flex-direction:column;margin:0;min-width:0}.xcards-grid .xcard{flex:1 1 auto;height:auto}.xcards-grid .xcard-photos{flex:0 0 auto}.xcards-grid .xcard-words{flex:1 1 auto}.xcards-grid .xcard-go{margin-top:auto}.xcards-grid .xcard-name{font-size:1.35rem}.xcards-grid h2,.xcards-grid h3{margin:0;font:inherit;display:flex;flex:1 1 auto}.xcards-grid .muted{margin:.4rem 0 0}",
   "@media (prefers-reduced-motion:reduce){.xcard-photos img,.xcards-fading .xcards-item{transition:none}}",
 ].join("");
 
@@ -326,16 +332,11 @@ function cardHtml(card: Shown, later: boolean, language?: string): SafeHtml {
   </a>`;
 }
 
-/** One element's cards. */
-export function exhibitCardsHtml(shown: ExhibitCards, language?: string): SafeHtml {
-  const { cards, seconds, look } = shown;
+/** The stylesheets cards need: the site's, and each exhibit's own colours and fonts. */
+export function cardSheets(cards: readonly Shown[], look: Look): SafeHtml {
   const styles = new Map(
     cards.flatMap((c) => (c.look === undefined ? [] : [[c.id, cardCss(c.id, c.look)] as const])),
   );
-  const several = cards.length > 1;
-  // One card with one photo never moves, so it has nothing to pause.
-  const moves = several || cards.some((c) => c.photos.length > 1);
-  const pause = pt(language, "public.exhibit_cards.pause");
   return html`<link
       rel="stylesheet"
       href="/site/exhibit-cards.css?v=${assetVersion(cardsCss(look))}"
@@ -346,7 +347,21 @@ export function exhibitCardsHtml(shown: ExhibitCards, language?: string): SafeHt
           rel="stylesheet"
           href="/site/exhibit-styles/${id}-card.css?v=${assetVersion(css)}"
         />`,
-    )}
+    )}`;
+}
+
+/** One card standing still, with its first photo only: the Exhibits page's (S-2480). */
+export const stillCard = (card: Shown, later: boolean, language?: string): SafeHtml =>
+  cardHtml({ ...card, style: "top", photos: card.photos.slice(0, 1) }, later, language);
+
+/** One element's cards. */
+export function exhibitCardsHtml(shown: ExhibitCards, language?: string): SafeHtml {
+  const { cards, seconds, look } = shown;
+  const several = cards.length > 1;
+  // One card with one photo never moves, so it has nothing to pause.
+  const moves = several || cards.some((c) => c.photos.length > 1);
+  const pause = pt(language, "public.exhibit_cards.pause");
+  return html`${cardSheets(cards, look)}
     <section
       class="xcards"
       aria-label="${pt(language, "public.exhibit_cards.label")}"

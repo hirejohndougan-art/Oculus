@@ -93,6 +93,41 @@ export interface DrawOwn {
   /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
   readonly here?: PageName;
   readonly pages?: readonly PageName[];
+  /** An exhibit's page: each picture and the words beside it stand in one box (S-2410). */
+  readonly inExhibit?: boolean;
+}
+
+const PICTURES: ReadonlySet<string> = new Set(["image", "image-box", "image-hotspot"]);
+const PICTURE_BLOCKS: ReadonlySet<unknown> = new Set(["image", "media", "featured"]);
+const WORDS: ReadonlySet<string> = new Set(["text-editor", "heading"]);
+/** What gives a section a look of its own: it keeps that, and gets no box. */
+const OWN_LOOK = ["background", "_background", "border", "_border", "text_color", "heading_color"];
+
+function holds(elements: readonly PageElement[], is: (w: WidgetElement) => boolean): boolean {
+  return elements.some((e) => (e.elType === "widget" ? is(e) : holds(e.elements, is)));
+}
+const isPicture = ({ widgetType, settings }: WidgetElement): boolean =>
+  PICTURES.has(widgetType) ||
+  (widgetType === "oculus-block" &&
+    PICTURE_BLOCKS.has((settings.block as { readonly type?: unknown } | undefined)?.type));
+
+/**
+ * The sections of an exhibit's page that hold a picture with words beside it
+ * (S-2410; John, 2026-12-27: "you know that fire in a box car goes with the
+ * box car image"): two columns or more, a picture in one and words in another.
+ */
+export function pairedSections(elements: readonly PageElement[]): ReadonlySet<string> {
+  const paired = elements.filter((section) => {
+    if (section.elType !== "section" || section.elements.length < 2) return false;
+    if (OWN_LOOK.some((key) => section.settings[key] !== undefined)) return false;
+    const columns = section.elements.map((c) => c.elements);
+    return columns.some(
+      (one, at) =>
+        holds(one, isPicture) &&
+        columns.some((other, n) => n !== at && holds(other, (w) => WORDS.has(w.widgetType))),
+    );
+  });
+  return new Set(paired.map((s) => s.id));
 }
 
 /** The elements' markup. */
@@ -111,6 +146,7 @@ export function blueprintHtml(
     ...(draw.page === undefined ? {} : { page: draw.page }),
     ...(draw.here === undefined ? {} : { here: draw.here }),
     ...(draw.pages === undefined ? {} : { pages: draw.pages }),
+    ...(draw.inExhibit === true ? { boxed: pairedSections(page.elements) } : {}),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),

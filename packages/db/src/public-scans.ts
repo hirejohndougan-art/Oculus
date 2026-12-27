@@ -109,7 +109,7 @@ export async function representedCandidate(
 }
 
 /** The most collections a Collections block lists (S-370). */
-export const MAX_SITE_COLLECTIONS = 60;
+export const MAX_SITE_COLLECTIONS = 150;
 /** The most records below a collection looked at for its card's picture (S-370). */
 export const MAX_COLLECTION_PICTURE_TRIES = 3;
 

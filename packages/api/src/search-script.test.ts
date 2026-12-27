@@ -5,7 +5,7 @@
 // its italics (and no other markup) for a word processor.
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
+import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
 
 function load(body: string): void {
   document.body.innerHTML = body;
@@ -138,5 +138,38 @@ describe("a random block's script (S-1004)", () => {
       for (const card of now) seen.add(card);
     }
     expect(seen.size).toBeGreaterThan(30);
+  });
+});
+
+describe("a long list's box and its plain list (S-2490)", () => {
+  it("leaves the cards with every word typed, says how many, and switches to a list", () => {
+    document.body.innerHTML = `<div data-list-tools data-shown="{n} de {total}" hidden>
+        <input type="search" />
+        <button data-view="cards" aria-pressed="true"></button><button data-view="list" aria-pressed="false"></button>
+        <p aria-live="polite"></p>
+      </div>
+      <ul><li>Railroad papers</li><li>José's railroad album</li><li>Church records</li></ul>`;
+    runInThisContext(LISTS_SCRIPT);
+    const tools = document.querySelector<HTMLElement>("[data-list-tools]");
+    const box = document.querySelector("input") as HTMLInputElement;
+    const shown = () =>
+      [...document.querySelectorAll("li")].filter((li) => !li.hidden).map((li) => li.textContent);
+    expect(tools?.hidden).toBe(false);
+    const type = (words: string) => {
+      box.value = words;
+      box.dispatchEvent(new Event("input"));
+    };
+    type("RAIL jose");
+    expect(shown()).toEqual(["José's railroad album"]);
+    expect(document.querySelector("[aria-live]")?.textContent).toBe("1 de 3");
+    type("  ");
+    expect(shown()).toHaveLength(3);
+    expect(document.querySelector("[aria-live]")?.textContent).toBe("");
+    const [cards, list] = document.querySelectorAll("button");
+    list?.click();
+    expect(document.querySelector("ul")?.className).toBe("as-list");
+    expect([cards, list].map((b) => b?.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    cards?.click();
+    expect(document.querySelector("ul")?.className).toBe("");
   });
 });

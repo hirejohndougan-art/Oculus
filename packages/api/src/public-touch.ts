@@ -234,7 +234,7 @@ const GONE_PARTS = new Set([
   "map-credit",
 ]);
 /** The folds of an item's page that are for someone at their own desk. */
-const GONE_FOLDS = new Set(["citations", "details"]);
+const GONE_FOLDS = new Set(["citations", "details", "seen"]);
 /** Its own scripts that a touch screen runs. */
 const SCRIPTS = /^\/site\/(?:zoom|tags)\.js(?:\?|$)/;
 /** Attributes that hold an address of something loaded. */
