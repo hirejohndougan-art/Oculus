@@ -20,6 +20,14 @@ const WIDTHS = [
 const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+// It opens many public pages, and the server lets an address have 300 a
+// minute: the tests after this one start with a fresh minute, not with what
+// is left of this one's.
+test.afterAll(async () => {
+  test.setTimeout(90_000);
+  await new Promise((resolve) => setTimeout(resolve, 61_000));
+});
+
 test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) => {
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
