@@ -552,6 +552,8 @@ export interface FileStoreLease {
   readonly epoch: string;
   readonly kind: "bind" | "renew" | "adopt" | "purge";
   readonly madeAt: string;
+  /** How long ago that was, by the database's clock, in milliseconds. */
+  readonly ageMs: number;
   /** The last `files:adopt` (events before it are unknown to the purge), or null. */
   readonly since: string | null;
   /** The catalog fingerprint the database stamped on this epoch's row (null before S-052). */
@@ -577,8 +579,10 @@ export async function readFileStoreLease(db: Queryable): Promise<FileStoreLease 
     made_at: string;
     since: string | null;
     fingerprint: string | null;
+    age_ms: number;
   }>(sql`
-    SELECT e.epoch::text AS epoch, e.kind, e.catalog_fingerprint AS fingerprint,
+    SELECT (extract(epoch FROM clock_timestamp() - e.made_at) * 1000)::float8 AS age_ms,
+      e.epoch::text AS epoch, e.kind, e.catalog_fingerprint AS fingerprint,
       to_char(e.made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS made_at,
       (SELECT to_char(max(a.made_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
        FROM public.file_store_epochs a WHERE a.kind = 'adopt') AS since
@@ -594,9 +598,18 @@ export async function readFileStoreLease(db: Queryable): Promise<FileStoreLease 
     epoch: row.epoch,
     kind: row.kind,
     madeAt: row.made_at,
+    ageMs: row.age_ms,
     since: row.since,
     fingerprint: row.fingerprint,
   });
+}
+
+/** How long ago the last purge took the lease, in milliseconds; undefined when none has. */
+export async function millisecondsSincePurge(db: Queryable): Promise<number | undefined> {
+  const [row] = await db.rows<{ ms: number | null }>(sql`
+    SELECT (extract(epoch FROM clock_timestamp() - max(made_at)) * 1000)::float8 AS ms
+    FROM public.file_store_epochs WHERE kind = 'purge'`);
+  return row?.ms ?? undefined;
 }
 
 /**

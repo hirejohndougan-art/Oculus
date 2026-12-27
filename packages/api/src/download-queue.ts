@@ -302,6 +302,8 @@ export function startDownloadWorker(options: {
   ) => Promise<{ readonly ok: boolean; readonly result: unknown }>;
   /** How often it looks without a kick; `undefined`: only when kicked. */
   readonly everyMs?: number;
+  /** Asked before each job: `true` leaves the rest to the next run (S-1444). */
+  readonly enough?: () => boolean;
   readonly onError?: (error: unknown) => void;
 }): DownloadWorker {
   const stopping = new AbortController();
@@ -316,7 +318,7 @@ export function startDownloadWorker(options: {
   async function loop(): Promise<void> {
     for (;;) {
       again = false;
-      if (Date.now() > drainUntil) return;
+      if (Date.now() > drainUntil || options.enough?.() === true) return;
       let job: DownloadJob | undefined;
       try {
         job = await options.queue.claim();

@@ -128,8 +128,13 @@ export async function runFullRestoreCli(
     );
     if (filesInto !== undefined && !databaseOnly) {
       safe.out(
-        `Put back ${String(result.files)} stored files (${String(result.bytes)} bytes) into ${filesInto}. Set OCULUS_FILES_DIR to it, start Oculus, and if System settings › Removed files says the folder belongs to another database, run npm run files:adopt.`,
+        `Put back ${String(result.files)} stored files (${String(result.bytes)} bytes) into ${filesInto}. Set OCULUS_FILES_DIR to it and start Oculus: the folder is tied to this database already.`,
       );
+      if (result.damaged > 0) {
+        safe.out(
+          `${String(result.damaged)} of them were damaged already when the backup was made, and were put back as they were. System settings › Problems names them once Oculus has checked its files.`,
+        );
+      }
     }
     safe.out(
       "Everything changed since the backup is undone, including passwords and roles: check People before people sign in again. Set the settings marked “left out” in the backup's settings.txt again on this server.",

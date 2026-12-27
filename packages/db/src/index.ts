@@ -634,6 +634,7 @@ export {
   readFileStoreLease,
   lockFileStoreLease,
   insertFileStoreEpoch,
+  millisecondsSincePurge,
   databaseIdentity,
   identityKnown,
   currentFingerprint,

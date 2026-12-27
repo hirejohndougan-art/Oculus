@@ -210,6 +210,47 @@ describe("putting a full backup back", () => {
 });
 
 describe("parts and the command", () => {
+  it("puts everything back when an original was damaged already as it was backed up, and says so", async () => {
+    const dir = join(home, "damaged-files");
+    const at = (...parts: string[]) => {
+      const path = join(dir, ORG, ...parts);
+      mkdirSync(join(path, ".."), { recursive: true });
+      return path;
+    };
+    const bad = "b".repeat(64);
+    writeFileSync(at("sha256", HASH.slice(0, 2), HASH), ORIGINAL);
+    writeFileSync(at("sha256", "bb", bad), "no longer what it was");
+    // Left by hand among the stored files: never Oculus's, and never backed up.
+    writeFileSync(at("sha256", "bb", "Thumbs.db"), "x");
+    writeFileSync(at("sha256", "list.txt"), "x");
+    const file = join(home, "backups", "damaged.oculus-full.tar");
+    const { manifest } = await fullBackup({
+      connectionString: "postgresql://invented@localhost/none",
+      file,
+      filesDir: dir,
+      env: {},
+      databaseBytes: 1000,
+      makeDatabase: (to) => {
+        writeFileSync(to, "a database backup", { mode: 0o600 });
+        return Promise.resolve();
+      },
+    });
+    expect(manifest.damaged).toEqual([`oculus-full/files/${ORG}/sha256/bb/${bad}`]);
+    expect(manifest.skipped).toBe(2);
+    const into = join(home, "damaged-restored");
+    const result = await restoreFullBackup({
+      connectionString: "postgresql://invented@localhost/none",
+      file,
+      filesInto: into,
+      restoreDatabase: () => Promise.resolve({} as never),
+    });
+    expect(result).toMatchObject({ files: 2, damaged: 1 });
+    expect(readFileSync(join(into, ORG, "sha256", HASH.slice(0, 2), HASH), "utf8")).toBe(ORIGINAL);
+    expect(readFileSync(join(into, ORG, "sha256", "bb", bad), "utf8")).toBe(
+      "no longer what it was",
+    );
+  });
+
   it("joins every part and refuses when one is missing", async () => {
     const whole = readFileSync(made);
     const dir = join(home, "parts");

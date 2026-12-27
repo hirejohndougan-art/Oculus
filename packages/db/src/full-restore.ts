@@ -17,23 +17,29 @@
  *   (`--files-into`), never over anything, each checked again as it is
  *   written. `--database-only` restores just the database.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, mkdir, open, readdir, rm, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { hashEntry, listArchive, type ArchiveEntry } from "./backup-archive.js";
+import { openDatabase } from "./client.js";
+import {
+  databaseIdentity,
+  insertFileStoreEpoch,
+  lockFileStoreLease,
+  readFileStoreBinding,
+} from "./stored-files.js";
 import { restore, type RestoreOptions, type RestoreResult } from "./backup.js";
 import {
   FULL_FORMAT,
   FULL_FORMAT_VERSION,
   FULL_ROOT,
   FullBackupError,
-  STORE_AREAS,
+  storedFileParts,
   type FullManifest,
 } from "./full-backup.js";
 
 const PART_NAME = /^(.+)\.part-(\d{3,6})-of-(\d{3,6})$/;
-const ORG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{64}$/;
 const FIXED = new Set([
   `${FULL_ROOT}/README.txt`,
@@ -124,18 +130,8 @@ export async function isArchive(file: string): Promise<boolean> {
 export function storedFileTarget(path: string): { readonly parts: readonly string[] } | undefined {
   const prefix = `${FULL_ROOT}/files/`;
   if (!path.startsWith(prefix)) return undefined;
-  const parts = path.slice(prefix.length).split("/");
-  const [org, area, ...rest] = parts;
-  if (org === undefined || !ORG.test(org)) return undefined;
-  if (area === undefined || !(STORE_AREAS as readonly string[]).includes(area)) return undefined;
-  if (rest.length === 0 || rest.length > 6) return undefined;
-  if (area === "sha256") {
-    const [two, hash] = rest;
-    if (rest.length !== 2 || hash === undefined || !SHA.test(hash) || two !== hash.slice(0, 2)) {
-      return undefined;
-    }
-  }
-  return { parts };
+  const parts = storedFileParts(path.slice(prefix.length));
+  return parts === undefined ? undefined : { parts };
 }
 
 /** The manifest, when it has a full backup's shape (each entry's fields typed). */
@@ -158,6 +154,9 @@ function manifestOf(value: unknown): FullManifest {
     createdAt: typeof m.createdAt === "string" ? m.createdAt : "",
     entries,
     skipped: typeof m.skipped === "number" ? m.skipped : 0,
+    ...(Array.isArray(m.damaged)
+      ? { damaged: (m.damaged as unknown[]).filter((d) => typeof d === "string") }
+      : {}),
   };
 }
 
@@ -234,13 +233,15 @@ export async function checkFullBackup(
         }
       }
     }
+    // Named by the backup as damaged already when it was made (S-1440).
+    const damaged = new Set(manifest.damaged ?? []);
     for (const [i, e] of listed.entries()) {
       const sha = await hashEntry(handle, e, signal);
       if (sha !== manifest.entries[i]?.sha256) {
         throw bad(`${e.path} has changed since the backup was made (its checksum differs)`);
       }
       const target = storedFileTarget(e.path);
-      if (target?.parts[1] === "sha256" && target.parts.at(-1) !== sha) {
+      if (target?.parts[1] === "sha256" && target.parts.at(-1) !== sha && !damaged.has(e.path)) {
         throw bad(`${e.path} isn't the file its name says (its checksum differs)`);
       }
     }
@@ -319,6 +320,39 @@ export interface FullRestoreResult {
   readonly database: RestoreResult;
   readonly files: number;
   readonly bytes: number;
+  /** Originals put back as the backup had them, already damaged when it was made. */
+  readonly damaged: number;
+}
+
+/**
+ * Ties the files just put back to the database just restored (S-1440), as
+ * `npm run files:adopt` would: the folder's marker, which a backup leaves
+ * out, names the install the database holds, and a new `adopt` epoch says
+ * no earlier removal counts towards a clean-up. Without it Oculus refuses
+ * to start on the folder. The marker's form is the file store's
+ * (service `file-store.ts`). Nothing for a database that never had a folder.
+ */
+async function bindRestoredFiles(connectionString: string, dir: string): Promise<void> {
+  const db = openDatabase(connectionString, { max: 1 });
+  try {
+    const storeId = await readFileStoreBinding(db);
+    if (storeId === undefined) return;
+    const identity = await databaseIdentity(db);
+    const epoch = randomUUID();
+    await db.transaction(async (tx) => {
+      await lockFileStoreLease(tx);
+      await insertFileStoreEpoch(tx, epoch, "adopt", identity);
+    });
+    const marker = await open(join(dir, ".oculus-store-id"), "wx", 0o600);
+    try {
+      await marker.writeFile(`${storeId}\n${identity}\n${epoch}\n`);
+      await marker.sync();
+    } finally {
+      await marker.close();
+    }
+  } finally {
+    await db.close();
+  }
 }
 
 /** Checks a full backup, then restores its database and its stored files. */
@@ -371,8 +405,13 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
         files++;
         bytes += e.size;
       }
+      // A test's stand-in restores no database to tie them to.
+      if (options.restoreDatabase === undefined) {
+        await bindRestoredFiles(options.connectionString, options.filesInto);
+      }
     }
-    return { database, files, bytes };
+    const damaged = files === 0 ? 0 : (checked.manifest.damaged ?? []).length;
+    return { database, files, bytes, damaged };
   } finally {
     await archive.close();
     await rm(dbFile, { force: true });
