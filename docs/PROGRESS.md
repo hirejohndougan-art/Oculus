@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 1:59 PM CT · S-1428, S-1436, S-1430a and S-1430 merged (John: "Build and merge")
+
+- Lighter visitor counting, sets with deleted records, a restored record's work stage, and review run 4's fixes. Database updates 1170 and 1171, so the live site needs its SSH update.
+- 14,558 tests and 55 browser tests passed on both databases.
+
 ## 2026-12-27 1:36 PM CT · Review run 5 done: files, backups and restores, updates, the background job
 
 - Read for bugs, security and shared-host cost: the file store, adding, removing and returning files, the clean-up of removed files, a site's pictures, file replies; scheduled backups, their download, the full backup and its restore; `update.sh`, the Updates tab's requests and the hand-over of the owner's password; the background job, its cron run and what it starts, downloads for Claude, thumbnails, the second location's copies and the checks of stored files.

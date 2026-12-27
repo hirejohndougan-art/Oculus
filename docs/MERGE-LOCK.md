@@ -150,5 +150,6 @@ LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line
 MERGED WITH JOHN'S LEAVE: S-2600 · autopilot/merge-1227d · 2026-12-27 7:38 AM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 7:38 AM CT
 MERGED WITH JOHN'S LEAVE: S-2410 to S-2520 and S-1420 · autopilot/merge-1227e · 2026-12-27 11:03 AM CT
-NEXT IN LINE (not the merge turn): S-1428, S-1436 and S-1430a on autopilot/small-fixes, which holds S-1430 (merge-1227f) and main, in its full test (John: "Build and merge", 2026-12-27 11:17 AM CT). Migration 1171, D-1172, D-1173. If its test passes first, it merges S-1430 too. T-210 takes a migration above 1171.
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 11:03 AM CT
+MERGED WITH JOHN'S LEAVE: S-1428, S-1436, S-1430a and S-1430 · autopilot/small-fixes · 2026-12-27 1:59 PM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 1:59 PM CT
