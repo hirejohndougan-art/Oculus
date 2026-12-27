@@ -519,6 +519,7 @@ export {
 export type {
   BookPlaceKey,
   InstitutionKey,
+  PublicPlaceHistory,
   PublishOptions,
   PublicOutput,
   PublicLinkRelation,

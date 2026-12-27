@@ -355,7 +355,7 @@ describe("the tools (T-210d, T-210e)", () => {
       "move_notes",
       "date_source",
     ]);
-    // A date is kept and checked, but on no public page yet.
+    // A date is kept and checked, and on the place's own page (T-212).
     const now = ok(await w.service.readRecord(as(), cafe as never));
     ok(
       await w.service.updateRecord(
@@ -369,8 +369,9 @@ describe("the tools (T-210d, T-210e)", () => {
       ),
     );
     const after = (await get(`/records/${cafe}`)).body;
-    expect(after).not.toContain("1922");
-    expect(after.length).toBe(before.length);
+    expect(before).not.toContain("1922");
+    expect(after).toMatch(/<dt>Opened<\/dt>\s*<dd>[^<]*1922/);
+    expect(after).not.toMatch(/move_notes|date_source/);
     await expect(tool("plan_place_fields", { templateKey: "t-photo" })).rejects.toThrow(
       "not_place_template",
     );

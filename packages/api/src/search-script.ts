@@ -281,3 +281,56 @@ export const LISTS_SCRIPT = `"use strict";
   })(all[i]);
 })();
 `;
+
+/**
+ * The map by year's slider (T-211), `/site/year-map.js`, right after it:
+ * beside the year box, a slider that shows a year's map and list without
+ * leaving the page. Each year is the page the box and button would open, so
+ * without scripts, or when a read fails, those do the same.
+ */
+export const YEAR_MAP_SCRIPT = `"use strict";
+(function () {
+  var form = document.querySelector("form[data-year-map]");
+  if (!form || !window.fetch || !window.DOMParser) return;
+  var box = form.querySelector("input[name=year]");
+  var place = form.querySelector("[data-year-slider]");
+  if (!box || !place) return;
+  var map = form.parentNode;
+  var slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = box.min;
+  slider.max = box.max;
+  slider.value = box.value || box.max;
+  slider.setAttribute("aria-label", place.getAttribute("data-year-slider"));
+  place.appendChild(slider);
+  place.hidden = false;
+  var asked = 0;
+  var wait;
+  function show() {
+    var mine = ++asked;
+    var address = form.action + "?view=map&year=" + encodeURIComponent(slider.value);
+    fetch(address, { headers: { accept: "text/html" }, credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
+      .then(function (text) {
+        if (mine !== asked) return;
+        var page = new DOMParser().parseFromString(text, "text/html");
+        ["[data-year-shown]", "[data-year-said]"].forEach(function (which) {
+          var from = page.querySelector(which);
+          var to = map.querySelector(which);
+          if (!from || !to) throw new Error();
+          var parts = [].slice.call(from.childNodes).map(function (n) { return document.importNode(n, true); });
+          to.textContent = "";
+          parts.forEach(function (n) { to.appendChild(n); });
+        });
+        if (window.history && history.replaceState) history.replaceState(null, "", address);
+      })
+      .catch(function () { if (mine === asked) form.submit(); });
+  }
+  slider.addEventListener("input", function () {
+    box.value = slider.value;
+    clearTimeout(wait);
+    wait = setTimeout(show, 400);
+  });
+  box.addEventListener("input", function () { if (box.value && box.validity.valid) slider.value = box.value; });
+})();
+`;

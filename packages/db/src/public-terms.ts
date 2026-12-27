@@ -356,6 +356,8 @@ async function countIn(
               // A holding institution's details (S-492), only when it has
               // them, so other records' prints stay as they were.
               ...(output.institution === undefined ? [] : [output.institution]),
+              // When a place stood (T-212), only when it says.
+              ...(output.placeHistory === undefined ? [] : [output.placeHistory]),
               // A dictionary entry's parts (T-175b), only when it has them.
               ...(output.dictionaryEntry === undefined ? [] : [output.dictionaryEntry]),
               // Its values in other languages (S-468), only when it has them.

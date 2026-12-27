@@ -779,3 +779,43 @@ export async function readPublicPlacePoints(
     return Object.freeze(out);
   });
 }
+
+/** A public place of a site, with where it is (T-211, 1173). */
+export interface PublicSitePlace {
+  readonly id: string;
+  readonly lat?: number;
+  readonly lng?: number;
+  /** Its position isn't marked exact. */
+  readonly approximate?: true;
+  /** A town, street or neighborhood, not one spot. */
+  readonly area?: true;
+}
+
+/** Every place public on the site, by title (at most 1,000). */
+export async function readPublicSitePlaces(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<readonly PublicSitePlace[]> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) return [];
+  return publicRead(db, options, async (tx) => {
+    const rows = await tx.rows<{ found: unknown }>(
+      sql`SELECT public.public_site_places(${organizationId}::uuid, ${siteId}::uuid) AS found`,
+    );
+    const found = rows[0]?.found;
+    return (Array.isArray(found) ? (found as Record<string, unknown>[]) : []).flatMap((p) => {
+      if (!isRecordId(p.id)) return [];
+      const at =
+        typeof p.lat === "number" && typeof p.lng === "number" ? { lat: p.lat, lng: p.lng } : {};
+      return [
+        {
+          id: p.id,
+          ...at,
+          ...(p.approximate === true ? { approximate: true as const } : {}),
+          ...(p.area === true ? { area: true as const } : {}),
+        },
+      ];
+    });
+  });
+}

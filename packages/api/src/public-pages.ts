@@ -318,7 +318,8 @@ import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
-import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
+import type { PlaceParts } from "./public-places.js";
+import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT, YEAR_MAP_SCRIPT } from "./search-script.js";
 import { EXHIBIT_SCRIPT, TAGS_SCRIPT, ZOOM_SCRIPT } from "./zoom-script.js";
 import { multipartBoundary } from "./body.js";
 import { Refusal } from "./errors.js";
@@ -487,6 +488,7 @@ const ZOOM_ASSET = scriptAsset(ZOOM_SCRIPT);
 const SEARCH_ASSET = scriptAsset(SEARCH_SCRIPT);
 const RANDOM_ASSET = scriptAsset(RANDOM_SCRIPT);
 const LISTS_ASSET = scriptAsset(LISTS_SCRIPT);
+const YEAR_MAP_ASSET = scriptAsset(YEAR_MAP_SCRIPT);
 const EXHIBIT_ASSET = scriptAsset(EXHIBIT_SCRIPT);
 /** "Who's in this photo"'s outlines (T-195b), made once. */
 const TAGS_ASSET = scriptAsset(TAGS_SCRIPT);
@@ -499,6 +501,7 @@ const ZOOM_VERSION = assetVersion(ZOOM_SCRIPT);
 const SEARCH_VERSION = assetVersion(SEARCH_SCRIPT);
 const RANDOM_VERSION = assetVersion(RANDOM_SCRIPT);
 const LISTS_VERSION = assetVersion(LISTS_SCRIPT);
+const YEAR_MAP_VERSION = assetVersion(YEAR_MAP_SCRIPT);
 const EXHIBIT_VERSION = assetVersion(EXHIBIT_SCRIPT);
 const TAGS_VERSION = assetVersion(TAGS_SCRIPT);
 const cssVersions = new WeakMap<Look, string>();
@@ -1609,7 +1612,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -3131,6 +3134,9 @@ const recordsOf = (found: PublicSitePage): PageRecords =>
 let elsewhereModule: typeof import("./public-elsewhere.js") | undefined;
 const loadElsewhere = async () => (elsewhereModule ??= await import("./public-elsewhere.js"));
 
+/** A place's page and the map by year, once a page needs them (T-211, T-212). */
+type PlacePages = ReturnType<typeof import("./public-places.js").placePages>;
+
 /** How the site arranged a page; undefined when it didn't, and the page is drawn as usual. */
 export function arrangedPage(look: Look, key: ArrangedPageKey): Arranged | undefined {
   const entries = look.pageParts?.[key];
@@ -3994,6 +4000,8 @@ export function listPage(
     readonly status?: 200 | 404 | 503;
     /** It loads one of the site's own scripts. */
     readonly script?: boolean;
+    /** Where its map's tiles come from (T-211). */
+    readonly imageOrigin?: string | undefined;
     /** Its other parts, in their usual order. */
     readonly parts: Pieces;
   },
@@ -4020,7 +4028,10 @@ export function listPage(
           ? html`${Object.values(pieces).map((piece) => html`${piece} `)}`
           : arranged.draw("arrangedList", pieces),
     }),
-    page.script === true ? { script: true } : {},
+    {
+      ...(page.script === true ? { script: true } : {}),
+      ...(page.imageOrigin === undefined ? {} : { imageOrigin: page.imageOrigin }),
+    },
   );
 }
 
@@ -4131,6 +4142,8 @@ export function eventPage(look: Look, event: SiteEvent, timeZone: string): PageR
  * its own first image, or for an item its first scan's (S-182, S-189).
  */
 export type HomeCard = BrowseEntry & {
+  /** How far it is from the place whose page shows it (T-213). */
+  readonly away?: string;
   readonly fileId?: string;
   /**
    * No picture shown because a published asset standing for it is hidden
@@ -4366,6 +4379,7 @@ function homeCards(
             ${e.type === undefined ? "" : html`<span class="home-card-type">${facetLabel("type", e.type, language)}</span>`}
             <span class="home-card-title">${e.title}</span>
             ${e.date === undefined ? "" : html`<span class="muted">${dateWords(e.date, language)}</span>`}
+            ${e.away === undefined ? "" : html`<span class="muted">${e.away}</span>`}
           </a>
         </li>`,
     )}
@@ -5254,6 +5268,8 @@ export function itemPage(
     readonly more?: MoreFromCollection;
     /** The published exhibits that use it (T-207k). */
     readonly seenIn?: readonly SeenIn[];
+    /** A place's dates, map, photos, people, stories and what is near (T-212). */
+    readonly place?: PlaceParts;
   },
   now = Date.now(),
 ): PageReply {
@@ -5405,7 +5421,7 @@ export function itemPage(
       language,
       arranged?.off("citations") !== true,
     ),
-    facts: itemFacts(dc, language),
+    facts: html`${itemFacts(dc, language)}${extras?.place?.facts ?? ""}`,
     rights_beside: itemRights(dc, language),
     book_place: bookPlaceHtml(language, view),
     photo_tags: tagged === undefined ? "" : photoTagsHtml(language, view, tagged.tags),
@@ -5422,7 +5438,18 @@ export function itemPage(
     related:
       naming === undefined
         ? ""
-        : namingHtml(view.recordId, naming, language, arranged?.words("related")),
+        : html`${extras?.place?.sections ?? ""}${namingHtml(
+            view.recordId,
+            extras?.place === undefined
+              ? naming
+              : {
+                  ...naming,
+                  // Those shown above as photos or people aren't listed again.
+                  records: naming.records.filter((r) => extras.place?.shown.has(r.id) !== true),
+                },
+            language,
+            arranged?.words("related"),
+          )}`,
     photos_of: tagged?.photosOf === undefined ? "" : photosOfHtml(language, tagged.photosOf),
     transcribe: extras?.transcribe === true ? transcribeLinkHtml(language, view.recordId) : "",
     messages: extras?.messages === true ? messageLinkHtml(language, view.recordId) : "",
@@ -5495,6 +5522,9 @@ export function itemPage(
     {
       script: hasScript,
       recordings: recordings.length > 0,
+      ...(extras?.place?.imageOrigin === undefined
+        ? {}
+        : { imageOrigin: extras.place.imageOrigin }),
       // A shared item's record is its home site's to edit, not this one's.
       ...(view.sharedFrom === undefined
         ? { editRecord: editedRecord(view, contents, naming) }
@@ -6344,6 +6374,21 @@ export function portalPage(
   );
 }
 
+/** The places page's two views (T-211): the list and the map by year. */
+function placeViewsHtml(now: "list" | "map", language?: string): SafeHtml {
+  const one = (view: "list" | "map", href: string) =>
+    view === now
+      ? html`<li>
+          <strong aria-current="true">${pt(language, `public.yearmap.view_${view}`)}</strong>
+        </li>`
+      : html`<li><a href="${href}">${pt(language, `public.yearmap.view_${view}`)}</a></li>`;
+  return html`<nav aria-label="${pt(language, "public.yearmap.views")}">
+    <ul class="decade-bar">
+      ${one("list", "/places")} ${one("map", "/places?view=map")}
+    </ul>
+  </nav>`;
+}
+
 export function browsePage(
   look: Look,
   cards: readonly HomeCard[],
@@ -6376,7 +6421,10 @@ export function browsePage(
     script: suggests,
     parts: {
       ...(narrowed.filters === undefined ? {} : { filters: narrowed.filters }),
-      list: html`<nav aria-label="${say("public.listing.records")}">${list}</nav>`,
+      list: html`${
+          listing.key === "places" && cards.length > 0 ? placeViewsHtml("list", look.language) : ""
+        }
+        <nav aria-label="${say("public.listing.records")}">${list}</nav>`,
       page_numbers: html`${pageNumbers(
         page,
         // Nor how many there would be, where none can be shown.
@@ -8568,6 +8616,47 @@ export function publicPages(options: PublicPageOptions): {
       titleOn: async (home, id) => (await asAnyone(() => entryOf(home, id)))?.title,
     }));
 
+  let placeRules: PlacePages | undefined;
+  const placesOf = async (): Promise<PlacePages> =>
+    (placeRules ??= (await import("./public-places.js")).placePages({
+      db: options.db,
+      listDb: options.listDb,
+      ...timeLimit,
+      read: readShownList,
+      entry: entryFrom,
+      cards: cardsOf,
+      drawCards: (cards, language) => homeCards(cards, undefined, language),
+      exhibitsOf: async (site, id) => (await elsewhere()).exhibitsOf(site, id),
+    }));
+
+  /** What a place's page adds (T-212); a failure leaves the page as any other name's. */
+  const placeParts = async (
+    site: PublicSite,
+    view: PublicItemView,
+    language: string | undefined,
+  ): Promise<PlaceParts | undefined> => {
+    if (!slots.take()) return undefined;
+    try {
+      return await (
+        await placesOf()
+      ).parts(
+        site,
+        {
+          id: view.recordId,
+          title: view.dublinCore.title?.[0] ?? pt(language, "public.embed.untitled"),
+          ...(view.placeHistory === undefined ? {} : { history: view.placeHistory }),
+          first: (view.contentsPage ?? 1) === 1,
+        },
+        language,
+      );
+    } catch (error) {
+      failed("placeParts", error);
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The published exhibits that use a record (T-207k); a failure leaves them out, never the page. */
   const seenIn = async (site: PublicSite, recordId: string): Promise<readonly SeenIn[]> => {
     if (!slots.take()) return [];
@@ -9176,6 +9265,45 @@ export function publicPages(options: PublicPageOptions): {
       });
     }
     return cards;
+  };
+
+  /** The places page's map by year (T-211): `?view=map`, with `&year=1925` for one year. */
+  const yearMapPage = async (
+    site: PublicSite,
+    listing: Listing,
+    query: Readonly<Record<string, unknown>>,
+  ): Promise<PageReply> => {
+    const { view, year: asked = "" } = query;
+    const thisYear = new Date(now()).getUTCFullYear();
+    if (view !== "map" || typeof asked !== "string" || !/^(?:[1-9]\d{0,3})?$/.test(asked)) {
+      throw new Refusal(404, "not_found");
+    }
+    const year = asked === "" ? undefined : Number(asked);
+    if (year !== undefined && year > thisYear) throw new Refusal(404, "not_found");
+    const stored = await read(site);
+    if (stored === undefined) throw new Refusal(503, "unavailable");
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const look = siteLook(stored, logoServed(stored), now());
+      const { language } = look;
+      const map = await (
+        await placesOf()
+      ).yearMap(site, year, thisYear, language, YEAR_MAP_VERSION);
+      const say = (key: string) => pt(language, key);
+      return listPage(look, listing.key, {
+        title: say(listing.heading),
+        tab: say("public.yearmap.heading"),
+        ...(year === undefined ? {} : { suffix: ` · ${String(year)}` }),
+        lead: say("public.yearmap.lead"),
+        script: true,
+        imageOrigin: map.imageOrigin,
+        parts: { list: html`${placeViewsHtml("map", language)}${map.body}` },
+      });
+    } catch (error) {
+      throw failed("yearMap", error);
+    } finally {
+      slots.give();
+    }
   };
 
   const failed = (operation: string, error: unknown): Refusal => {
@@ -12121,6 +12249,9 @@ export function publicPages(options: PublicPageOptions): {
           }
           const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
           if (page === "bad") throw new Refusal(404, "not_found");
+          if (listing.key === "places" && request.query.view !== undefined) {
+            return yearMapPage(site, listing, request.query);
+          }
           // Browse's filters (S-1060), loaded with the first Browse page.
           const narrowing =
             listing.key === "browse" ? await import("./public-browse-filters.js") : undefined;
@@ -13433,6 +13564,15 @@ export function publicPages(options: PublicPageOptions): {
           return LISTS_ASSET;
         },
       },
+      // The map by year's slider (T-211), loaded only by that map.
+      {
+        method: "GET",
+        path: "/site/year-map.js",
+        handler: (request) => {
+          siteOf(request);
+          return YEAR_MAP_ASSET;
+        },
+      },
       // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
       {
         method: "GET",
@@ -13791,6 +13931,8 @@ export function publicPages(options: PublicPageOptions): {
           view.sharedFrom === undefined && contents === undefined
             ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
             : undefined;
+        const place =
+          naming?.noun === "place" ? await placeParts(site, view, look.language) : undefined;
         // The exhibitions a published object was in (S-274), when the site chose to show them.
         const exhibitions =
           view.sharedFrom === undefined && look.search?.exhibitionHistory === true
@@ -13860,6 +14002,7 @@ export function publicPages(options: PublicPageOptions): {
             save: look.visitorSignIn === true && view.sharedFrom === undefined,
             ...(newspaper === undefined ? {} : { newspaper }),
             ...(more === undefined ? {} : { more }),
+            ...(place === undefined ? {} : { place }),
             // Another organization's item is never in this one's exhibits.
             ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },

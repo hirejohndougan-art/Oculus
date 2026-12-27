@@ -1131,6 +1131,7 @@ export type { StoredSiteHeaderFooter } from "./site-header-footers.js";
 export {
   readPublicMapTiles,
   readPublicPlacePoints,
+  readPublicSitePlaces,
   listPublicPages,
   readBorrowedRecords,
   readRecordExhibits,
@@ -1146,6 +1147,7 @@ export {
   type PublicSiteMedia,
   type ExhibitPart,
 } from "./public-look.js";
+export type { PublicSitePlace } from "./public-look.js";
 export {
   SITE_FIELD_DISPLAY_TABLE_PRIVILEGES,
   readSiteFieldDisplay,

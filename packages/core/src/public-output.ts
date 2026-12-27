@@ -177,7 +177,7 @@ import {
   validateDublinCoreMapping,
   type DublinCoreTerm,
 } from "./dublin-core.js";
-import { parseEdtf } from "./edtf.js";
+import { isEdtf, parseEdtf } from "./edtf.js";
 import { isOtherOrganizationsChecker, publicIdentifierTypesOf } from "./field-checkers.js";
 import { RIGHTS_FIELD_KEY, RIGHTS_REQUIRED_KINDS, rightsTerm } from "./rights.js";
 import { isRecordId, type RecordId } from "./record-id.js";
@@ -351,6 +351,22 @@ export const INSTITUTION_KEYS = [
 export type InstitutionKey = (typeof INSTITUTION_KEYS)[number];
 /** The longest value one of them gives, in characters; a longer one is cut. */
 export const MAX_INSTITUTION_CHARS = 2000;
+
+/**
+ * When a place stood (T-212, D-1201): the public values of the Place
+ * preset's date fields and "What became of it" (presets.ts, T-210e). Dates
+ * are EDTF as written. For a place's own page and the map by year; never in
+ * the three forms.
+ */
+export interface PublicPlaceHistory {
+  readonly opened?: string;
+  readonly closed?: string;
+  readonly moved?: readonly string[];
+  readonly standing?: "standing" | "moved" | "gone" | "unknown";
+}
+const PLACE_STANDINGS = ["standing", "moved", "gone", "unknown"] as const;
+const MAX_PLACE_MOVES = 20;
+
 const MAX_HIDDEN_OPTION_KEYS = 2000;
 
 /** Dublin Core as term → values, in order (see the module header). */
@@ -389,6 +405,8 @@ export interface PublicOutput {
    * there are none (any record whose template lacks these fields).
    */
   readonly institution?: Readonly<Partial<Record<InstitutionKey, string>>>;
+  /** When a place stood (T-212); absent when nothing of it is public, held and shown here. */
+  readonly placeHistory?: PublicPlaceHistory;
   /**
    * A dictionary entry's parts (T-175b): only for a record of the
    * `DICTIONARY_TEMPLATE_KEY` template, from its public fields the site
@@ -907,6 +925,8 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
   const jsonLdText = writeJson(jsonLd);
   const bookPlace = bookPlaceOf(entries, byKey, hiddenFields, budget);
   const institution = institutionOf(entries, byKey, hiddenFields, budget);
+  const placeHistory =
+    view.kind === "place" ? placeHistoryOf(entries, byKey, hiddenFields, budget) : undefined;
   const detail = (of: "bookPlace" | "institution", held: object | undefined, max: number): void => {
     for (const key of Object.keys(held ?? {})) {
       for (const t of inLanguages.get(key) ?? []) {
@@ -936,6 +956,7 @@ function build(view: PublicRecord, mapping: unknown, options: PublishOptions): P
     staffWarnings,
     ...(bookPlace === undefined ? {} : { bookPlace }),
     ...(institution === undefined ? {} : { institution }),
+    ...(placeHistory === undefined ? {} : { placeHistory }),
     ...(dictionaryEntry === undefined ? {} : { dictionaryEntry }),
     ...(relations.length === 0 ? {} : { relations: Object.freeze(relations) }),
     ...(translations.length === 0 ? {} : { translations: Object.freeze(translations) }),
@@ -1687,6 +1708,48 @@ function institutionOf(
     any = true;
   }
   return any ? Object.freeze(out) : undefined;
+}
+
+/** When a place stood (T-212): each of its dates the template has as a public date, held and not hidden. */
+function placeHistoryOf(
+  entries: ReadonlyMap<string, JsonValue>,
+  byKey: ReadonlyMap<string, FieldDefinition>,
+  hidden: ReadonlySet<string>,
+  budget: Budget,
+): PublicPlaceHistory | undefined {
+  const shown = (key: string, kind: FieldDefinition["kind"]): JsonValue | undefined => {
+    const def = byKey.get(key);
+    return def?.visibility === "public" && def.kind === kind && !hidden.has(key)
+      ? entries.get(key)
+      : undefined;
+  };
+  const date = (key: string): string | undefined => {
+    const value = shown(key, "date");
+    return isEdtf(value) ? safeText(value, ["fields", key], budget) : undefined;
+  };
+  const opened = date("opened");
+  const closed = date("closed");
+  const held = shown("moved", "date");
+  const moved = (Array.isArray(held) ? held : [held])
+    .filter(isEdtf)
+    .slice(0, MAX_PLACE_MOVES)
+    .map((value) => safeText(value, ["fields", "moved"], budget));
+  const became = shown("standing", "list");
+  const standing = PLACE_STANDINGS.find((one) => one === became);
+  if (
+    opened === undefined &&
+    closed === undefined &&
+    moved.length === 0 &&
+    standing === undefined
+  ) {
+    return undefined;
+  }
+  return Object.freeze({
+    ...(opened === undefined ? {} : { opened }),
+    ...(closed === undefined ? {} : { closed }),
+    ...(moved.length === 0 ? {} : { moved: Object.freeze(moved) }),
+    ...(standing === undefined ? {} : { standing }),
+  });
 }
 
 /**

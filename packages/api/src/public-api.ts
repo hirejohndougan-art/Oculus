@@ -107,6 +107,7 @@ import {
   type MarcFileFormat,
   withEadSettings,
   type BookPlaceKey,
+  type PublicPlaceHistory,
   type PublicTranslation,
   type DublinCoreValues,
   type PublicCulturalLabel,
@@ -304,6 +305,8 @@ export interface PublicItemView {
    * shelf, from the public output (minus the fields the site hides).
    */
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
+  /** When a place stood (T-212). */
+  readonly placeHistory?: PublicPlaceHistory;
   /** Its values in other languages (S-468): the page shows the visitor's. */
   readonly translations?: readonly PublicTranslation[];
   /**
@@ -3274,6 +3277,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(wordHits === undefined ? {} : { wordHits }),
                 ...(inPerson ? { inPerson } : {}),
                 ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
+                ...(out.placeHistory === undefined ? {} : { placeHistory: out.placeHistory }),
                 ...(relations.length === 0 ? {} : { relations }),
                 ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
                 ...(communityRecords.length === 0 ? {} : { communityRecords }),

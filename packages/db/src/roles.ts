@@ -1423,6 +1423,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_community_records(uuid, uuid, uuid)",
   // S-493 (D-637): the public points of a site's records, blurred and hidden applied.
   "public.public_record_points(uuid, uuid)",
+  // Every place of a site with where it is (T-211, 1173).
+  "public.public_site_places(uuid, uuid)",
   // T-172c (D-658): whether a site lets the public sign in, and whether the
   // visitor whose session this transaction names may see a protocol's records.
   "public.public_visitor_sign_in(uuid, uuid)",
