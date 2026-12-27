@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 4:52 AM CT · S-2300 and S-2400 merged (John: "Merge what can be merged")
+
+- An exhibit's page list can be grouped by chapter, and an exhibit card keeps its shape when pointed at. No database update.
+- 14,500 tests and 54 browser tests passed on both databases.
+
 ## 2026-12-27 4:49 AM CT · Review run 3 done: public pages, kept pages and public forms
 
 - The simulated shared host is built (`scripts/shared-host-pages.mjs`) and its baseline is in SHARED-HOSTING.md: the real `index.php`, Node started for each request, held to the plan's memory and processor limits, 1,000 invented records.
