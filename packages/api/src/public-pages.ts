@@ -3447,7 +3447,7 @@ export function sitePage(
           : { page: { url: `${origin}${page.address}`, title: page.title } }),
         here: { title: page.title, address: page.address },
         ...(found.pages === undefined ? {} : { pages: found.pages }),
-        ...(found.exhibit === undefined ? {} : { inExhibit: true }),
+        ...(passedPart("exhibit", found.exhibit?.exhibit) === undefined ? {} : { inExhibit: true }),
       })}
     </div>`;
   };
@@ -3534,7 +3534,7 @@ export function sitePage(
         : html`<h1>${page.title}</h1>
             ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
             ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
-            ${exhibit.bottom}${popup}${found.exhibit === undefined ? "" : exhibitScript(look.language)}`,
+            ${exhibit.bottom}${popup}${passedPart("exhibit", found.exhibit?.exhibit) === undefined ? "" : exhibitScript(look.language)}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
