@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, seed, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -76,9 +76,14 @@ test("an exhibit's pages lead on and back with buttons", async ({ page, browser 
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  await page.locator('a[href^="/sites/"]').first().click();
-  await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
-  const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
+  // By its name: another test may have made a second site.
+  const { siteName } = seed();
+  const siteId = await page.evaluate(async (name) => {
+    const me = (await (await fetch("/api/me")).json()) as {
+      sites: { siteId: string; siteName: string }[];
+    };
+    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
+  }, siteName);
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
   const exhibit = `/sites/${siteId}/design/exhibits/${uuid(9)}`;
   const text = (words: string) => [{ type: "text", paragraphs: [words] }];
