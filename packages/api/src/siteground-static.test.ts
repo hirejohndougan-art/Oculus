@@ -236,6 +236,7 @@ describe.skipIf(PHP_MODULE === undefined)(
         ["site/in-person.css", "text/css; charset=utf-8"],
         ["site/exhibit-cards.css", "text/css; charset=utf-8"],
         ["site/exhibit-cards.js", "text/javascript; charset=utf-8"],
+        ["site/slides.js", "text/javascript; charset=utf-8"],
       ] as const) {
         const at = `/${SITE}/${name}`;
         expect((await get(`${at}?v=${VERSION}`)).body).toBe(CSS);

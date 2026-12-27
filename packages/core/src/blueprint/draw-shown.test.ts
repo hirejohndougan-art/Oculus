@@ -55,6 +55,8 @@ const site: DrawSite = {
     compare: "Compare before and after images",
     beforeShown: (percent) => `${percent}% of the before image shown`,
     previous: "Previous",
+    pause: "Pause",
+    play: "Play",
     next: "Next",
     slideOf: (number, total) => `${number} of ${total}`,
     slides: "Slides",

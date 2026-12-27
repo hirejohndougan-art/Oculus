@@ -214,6 +214,7 @@ import {
   listCollectionPictureCandidates,
   listFirstScanCandidates,
   listScanCandidates,
+  listNamedCandidates,
   listTopCollectionCandidates,
   listShownOnSite,
   countShownOnSite,
@@ -1844,8 +1845,8 @@ export function siteCss(look: Look): string {
     ...(["header", "footer"] as const).flatMap((part) => {
       const built = look.headerFooter?.built?.[part];
       if (built === undefined) return [];
-      const with_ = part === "footer" ? { ...look, ...look.siteLook } : look;
-      return [layoutEngine().layoutCss(built, styleThemeOf(with_))];
+      const linked = part === "footer" ? { ...look, ...look.siteLook } : look;
+      return [layoutEngine().layoutCss(built, styleThemeOf(linked))];
     }),
     // What the footer would take from the page around it, in the site's own look (T-207h).
     ...(look.siteLook === undefined
@@ -2145,7 +2146,7 @@ export function layout(
     const addresses = built?.addresses ?? {};
     return html`<div class="bpb">
       ${blueprintEngine().blueprintHtml(
-        page,
+        part === "header" ? blueprintEngine().headerPage(page) : page,
         look,
         {
           href: (l) => hrefOf(l, records, addresses),
@@ -2211,6 +2212,14 @@ export function layout(
     </header>`;
   };
   const stayClass = stays ? " header-stays" : "";
+  const builtHeader =
+    built?.blueprint?.header === undefined
+      ? undefined
+      : drawBlueprintPart(built.blueprint.header, "header");
+  // Slides that turn by themselves (S-2510): their script, where there are any.
+  const turning = [builtHeader, page.main].some((part) =>
+    String(part ?? "").includes(' data-turns="'),
+  );
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -2247,9 +2256,9 @@ export function layout(
         <div class="site-shell">
           ${stays && behind !== "" ? html`<div class="header-room"></div>` : ""}
           ${
-            built?.blueprint?.header !== undefined
+            builtHeader !== undefined
               ? html`<header class="site-header site-header-bp${stayClass}" role="banner">
-                  ${drawBlueprintPart(built.blueprint.header, "header")}
+                  ${builtHeader}
                 </header>`
               : built?.header === undefined
                 ? usualHeader()
@@ -2287,6 +2296,7 @@ export function layout(
             ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
           </footer>
         </div>
+        ${turning ? html`<script src="/site/slides.js?v=${blueprintEngine().SLIDES_VERSION}"></script>` : ""}
       </body>
     </html> `;
 }
@@ -13258,6 +13268,16 @@ export function publicPages(options: PublicPageOptions): {
           return (await loadExhibitCards()).CARDS_ASSET;
         },
       },
+      // What turns slides by themselves (S-2510), linked only by a page that has some.
+      {
+        method: "GET",
+        path: "/site/slides.js",
+        handler: async (request) => {
+          siteOf(request);
+          await loadBlueprintEngine();
+          return blueprintEngine().SLIDES_ASSET;
+        },
+      },
       // Visitor analytics (T-203, D-970): the script a counted page loads, its
       // one message, the visitor's answer to the notice, and the click map
       // for those who may change the site's design (the edit bar's cookie).
@@ -13945,13 +13965,56 @@ export function publicPages(options: PublicPageOptions): {
     return exhibitsPage(look, found, asked, { ...cards, shownAt });
   }
 
+  /**
+   * An exhibit's page with the names in its text linked to their records
+   * (S-2450), each asked of the public reader first. As it was when the
+   * exhibit has that off, or when the names can't be read now.
+   */
+  async function withNames(
+    site: PublicSite,
+    page: SitePage,
+    found: PublicSitePage,
+  ): Promise<readonly [SitePage, PublicSitePage]> {
+    const { listDb } = options;
+    const { blueprint } = page;
+    const exhibit = passedPart("exhibit", found.exhibit?.exhibit);
+    if (listDb === undefined || blueprint === undefined || exhibit === undefined) {
+      return [page, found];
+    }
+    if (exhibit.linkNames === false || !slots.take()) return [page, found];
+    try {
+      const { linkNames, nameIndex, namedOn } = await import("./public-name-links.js");
+      const { organizationId, siteId } = site;
+      const index = nameIndex(await listNamedCandidates(listDb, organizationId, siteId));
+      const known = new Set(found.publicRecords);
+      const shown: string[] = [];
+      for (const id of namedOn(blueprint, index)) {
+        if (known.has(id)) shown.push(id);
+        else if (isRecordId(id) && (await readShown(site, id)).ok) shown.push(id);
+      }
+      if (shown.length === 0) return [page, found];
+      const linked: PublicSitePage = {
+        ...found,
+        publicRecords: [...new Set([...found.publicRecords, ...shown])],
+      };
+      const from = elsewhereRead.get(found);
+      if (from !== undefined) elsewhereRead.set(linked, from);
+      return [{ ...page, blueprint: linkNames(blueprint, index, new Set(shown)) }, linked];
+    } catch (error) {
+      failed("nameLinks", error);
+      return [page, found];
+    } finally {
+      slots.give();
+    }
+  }
+
   /** One of the site's own pages, drawn with its exhibit's header if it has one; `undefined`: can't be read now. */
   async function ownPage(
     site: PublicSite,
     stored: PublicSiteLook,
     siteLook: Look,
-    page: SitePage,
-    found: PublicSitePage,
+    pageAsStored: SitePage,
+    foundAsStored: PublicSitePage,
     request: { readonly url?: string; readonly cookie?: string },
     /** A lesson's printable version (T-209d). */
     print = false,
@@ -13960,6 +14023,7 @@ export function publicPages(options: PublicPageOptions): {
     /** How many records a random block's page carries at least (S-1004). */
     randomAtLeast = 0,
   ): Promise<PageReply | undefined> {
+    const [page, found] = await withNames(site, pageAsStored, foundAsStored);
     const own = found.exhibit?.own;
     // An exhibit's page has the exhibit's own header and menus (T-207c).
     const look =

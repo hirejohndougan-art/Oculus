@@ -337,7 +337,7 @@ export function checkHeaderFooterBlueprint(
         ? undefined
         : widget === "site-link"
           ? "Only an exhibit's header has a link back to the main site."
-          : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers, and a header pictures too; forms and collection widgets go on pages.",
+          : "A header or footer holds the logo, a menu, a search box, headings, text, buttons, lists, social icons, a copyright line, spacers and dividers, and a header pictures, slides, icons, boxes, opening hours and notices too; forms and collection widgets go on pages.",
   });
   if (!checked.ok) found.push(...checked.issues);
   else {
@@ -351,12 +351,12 @@ export function checkHeaderFooterBlueprint(
       );
     }
     for (const b of elementBlocks(checked.value.elements)) {
-      // A picture of its own is an element's "image"; anything else is a background.
+      // A header's pictures are an element's own, or in its list of slides or
+      // logos; one behind an element (`background`, `_background` …) is refused.
       const picture = b.block.type === "image" || b.block.type === "media";
-      if (
-        picture &&
-        !(part === "header" && b.path.at(-1) === "image" && b.path.at(-2) === "settings")
-      ) {
+      const setting = b.path[b.path.lastIndexOf("settings") + 1];
+      const own = ["image", "slides", "gallery", "logos"].includes(String(setting));
+      if (picture && !(part === "header" && own)) {
         found.push(
           issue(["elements", ...b.path], "not_here", `A ${part} can't have a background picture.`),
         );

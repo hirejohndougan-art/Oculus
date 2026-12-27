@@ -137,6 +137,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       compare: t("builder.bp.compare"),
       beforeShown: (percent) => t("builder.bp.before_shown", { percent }),
       previous: t("builder.bp.previous"),
+      pause: t("builder.bp.pause"),
+      play: t("builder.bp.play"),
       next: t("builder.bp.next"),
       slides: t("builder.bp.slides"),
       contents: t("builder.bp.contents"),

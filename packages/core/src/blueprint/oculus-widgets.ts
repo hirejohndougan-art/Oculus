@@ -617,8 +617,26 @@ export const HEADER_FOOTER_ELEMENTS: ReadonlySet<string> = new Set([
   "oculus-block",
 ]);
 
-/** What a header holds besides (T-206b): pictures. */
-export const HEADER_ELEMENTS: ReadonlySet<string> = new Set([...HEADER_FOOTER_ELEMENTS, "image"]);
+/**
+ * What a header holds besides: pictures (T-206b), slides (S-2510), and what
+ * Elementor's headers hold too and is short enough for the top of every page
+ * (S-2520).
+ */
+export const HEADER_ELEMENTS: ReadonlySet<string> = new Set([
+  ...HEADER_FOOTER_ELEMENTS,
+  "image",
+  "slides",
+  "image-carousel",
+  "logo-carousel",
+  "image-box",
+  "icon",
+  "icon-box",
+  "call-to-action",
+  "dual-heading",
+  "text-path",
+  "business-hours",
+  "notification-bar",
+]);
 /** What an exhibit's header holds besides (T-207c): its link back to the main site. */
 export const EXHIBIT_HEADER_ELEMENTS: ReadonlySet<string> = new Set([
   ...HEADER_ELEMENTS,

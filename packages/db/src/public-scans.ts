@@ -142,6 +142,38 @@ export async function listTopCollectionCandidates(
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
 }
 
+/** The most people, groups and places whose names an exhibit's text is searched for (S-2450). */
+export const MAX_SITE_NAMES = 5_000;
+
+/**
+ * The people, groups and places published on the site, by the names the
+ * catalog gives them (S-2450). Candidates only, as the rest of this file:
+ * the public page asks the public reader about each before it names one.
+ */
+export async function listNamedCandidates(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+): Promise<
+  readonly {
+    readonly id: string;
+    readonly kind: string;
+    readonly title: string;
+    readonly agentType: string | null;
+  }[]
+> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
+  return db.rows(sql`
+    SELECT r.id::text AS id, r.kind::text AS kind, r.title, r.agent_type::text AS "agentType"
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND r.site_id = ${siteId}::uuid
+      AND r.kind IN ('agent', 'place')
+      AND r.workflow_state = 'published'
+    ORDER BY r.id
+    LIMIT ${MAX_SITE_NAMES}`);
+}
+
 /**
  * A few published records filed directly in `recordId` on the site, by
  * title (S-370): where a collection's card looks for a picture when the

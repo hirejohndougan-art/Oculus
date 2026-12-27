@@ -966,6 +966,7 @@ export {
   listCollectionPictureCandidates,
   listFirstScanCandidates,
   listScanCandidates,
+  listNamedCandidates,
   listTopCollectionCandidates,
   representedCandidate,
 } from "./public-scans.js";

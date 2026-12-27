@@ -9,6 +9,10 @@ import { MAX_LIST_ENTRIES } from "./settings.js";
 
 /** Oculus's own rules: hiding by device, columns on small screens, the fade-in, and forms of address. */
 const OWN_RULES = [
+  // Slides that turn by themselves (S-2510): their Pause button, in a corner over them.
+  ".bpb-carousel__pause{position:absolute;inset-block-start:.5rem;inset-inline-end:.5rem;z-index:3;min-height:2.75rem;min-width:2.75rem;padding:.25rem .75rem;font:inherit;font-size:.875rem;cursor:pointer;border:1px solid var(--bpb-c-inputBorder);border-radius:.25rem;background-color:var(--bpb-c-page);color:var(--bpb-c-text)}.bpb-carousel__pause[hidden]{display:none}.bpb-carousel__pause:focus-visible{outline:3px solid var(--bpb-c-accent);outline-offset:2px}",
+  // In a header, slides are lower, and words over a picture stand on their slide's own color.
+  ".bpb-slides__slide{background-color:var(--bpb-slide-ground,#1f4d3f)}.site-header .bpb-slides{--bpb-slides-h:320px}:where(.site-header .bpb-slides__slide--image) .bpb-slides__content{width:auto;padding:1rem 1.25rem;border-radius:.25rem;background-color:var(--bpb-slide-ground,#1f4d3f)}",
   // The edge of a box to type in is the theme's, which can be seen (WCAG 1.4.11).
   ".bpb-search__box{border-color:var(--bpb-c-inputBorder)}",
   // The accent is only sure to be read under the theme's text for it: as words, the link colour is.

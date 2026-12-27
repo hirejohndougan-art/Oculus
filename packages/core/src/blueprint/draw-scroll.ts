@@ -117,6 +117,12 @@ function carousel(
   const arrows = yes(s, "arrows");
   const dots = yes(s, "dots");
   const total = String(slides.length);
+  // Turned by /site/slides.js (S-2510); without it they are slides to scroll.
+  const every = Number((s.turn_every as { readonly size?: unknown } | undefined)?.size ?? 7);
+  const turns =
+    yes(s, "turn") && slides.length > 1 && Number.isFinite(every)
+      ? String(Math.min(30, Math.max(4, every)))
+      : undefined;
   const drawn = slides
     .map(
       (slide, i) =>
@@ -124,7 +130,10 @@ function carousel(
     )
     .join("");
   return (
-    `<div class="bpb-carousel ${className}${arrows ? " bpb-carousel--arrows" : ""}${arrows && s.arrows_position === "outside" ? " bpb-carousel--arrows-outside" : ""}${dots ? " bpb-carousel--dots" : ""}${dots && s.dots_position === "inside" ? " bpb-carousel--dots-inside" : ""}">` +
+    `<div class="bpb-carousel ${className}${arrows ? " bpb-carousel--arrows" : ""}${arrows && s.arrows_position === "outside" ? " bpb-carousel--arrows-outside" : ""}${dots ? " bpb-carousel--dots" : ""}${dots && s.dots_position === "inside" ? " bpb-carousel--dots-inside" : ""}"${attributes({ "data-turns": turns })}>` +
+    (turns === undefined
+      ? ""
+      : `<button${attributes({ type: "button", class: "bpb-carousel__pause", hidden: "", "data-pause": site.words.pause, "data-play": site.words.play })}>${escapeText(site.words.pause)}</button>`) +
     `<div${attributes({
       class: "bpb-carousel__viewport",
       role: "region",

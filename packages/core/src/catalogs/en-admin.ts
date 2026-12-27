@@ -8047,6 +8047,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.editor.parts": "This exhibit",
   "exhibit.saved": "Saved in the exhibit's draft. Publish it to show it.",
   "exhibit.overview.save": "Save overview",
+  "exhibit.overview.link_names": "Link names to their records",
+  "exhibit.overview.link_names_help":
+    "The first time a page's text names a person, group or place that has a public record, the name becomes a link to it. You can also link words yourself in the page builder.",
   "exhibit.menu.title": "In the main site's menu",
   "exhibit.menu.explore": "Explore",
   "exhibit.menu.not_in": "This exhibit isn't in the main site's menu.",

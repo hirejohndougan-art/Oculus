@@ -34,34 +34,20 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     ...{ key, label, kind, required: false, repeatable: false },
     ...{ visibility: "public", inherited: false },
   });
-  const template = "/api/templates/reading_scan";
-  const fields = [
-    field("rights", "Rights statement", "rights"),
-    field("description", "Description", "long_text"),
-  ];
-  await ask(
-    page,
-    siteId,
-    "PUT",
-    template,
-    {
-      template: { key: "reading_scan", label: "Scan", appliesTo: ["digital_asset"], fields },
-    },
-    { "if-none-match": "*" },
-  );
-  await ask(
-    page,
-    siteId,
-    "PUT",
-    `${template}/dublin-core`,
-    {
-      mapping: {
-        template: "reading_scan",
-        entries: fields.map(({ key }) => ({ field: key, term: key })),
-      },
-    },
-    { "if-none-match": "*" },
-  );
+  /** A template whose fields visitors can see. */
+  const template = async (key: string, kind: string, fields: readonly { key: string }[]) => {
+    const at = `/api/templates/${key}`;
+    const fresh = { "if-none-match": "*" };
+    const of = { template: { key, label: key, appliesTo: [kind], fields } };
+    await ask(page, siteId, "PUT", at, of, fresh);
+    const entries = fields.map((f) => ({ field: f.key, term: f.key }));
+    const mapping = { mapping: { template: key, entries } };
+    await ask(page, siteId, "PUT", `${at}/dublin-core`, mapping, fresh);
+  };
+  const description = field("description", "Description", "long_text");
+  const rights = field("rights", "Rights statement", "rights");
+  await template("reading_scan", "digital_asset", [rights, description]);
+  await template("reading_name", "agent", [description]);
   const made = await ask(page, siteId, "POST", "/api/records", {
     record: {
       kind: "digital_asset",
@@ -98,6 +84,23 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     );
   await publishIt(photo, sent.version ?? made.version);
 
+  // A published person, and one still a draft, both named in the text (S-2450).
+  const person = async (title: string) => {
+    const one = await ask(page, siteId, "POST", "/api/records", {
+      record: {
+        kind: "agent",
+        agentType: "person",
+        title,
+        templateKey: "reading_name",
+        fields: {},
+      },
+    });
+    return { id: (one.record as { id: string }).id, version: one.version };
+  };
+  const ada = await person("Lampwright, Ada Invented, 1866-1934");
+  await publishIt(ada.id, ada.version);
+  await person("Wickham, Hidden");
+
   const at = "/exhibits/invented-fires";
   const words = (id: string, text: string, link = false) => ({
     ...{ id, elType: "widget", widgetType: "text-editor" },
@@ -125,7 +128,13 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
       {
         ...{ id: "s1", elType: "section", settings: { gap: "no" } },
         elements: [
-          column("c1", words("w1", "The invented depot burned, and a boxcar stood in for it.")),
+          column(
+            "c1",
+            words(
+              "w1",
+              "The invented depot burned, and Ada Lampwright and Hidden Wickham brought a boxcar.",
+            ),
+          ),
           column(
             "c2",
             {
@@ -182,6 +191,34 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
         summary: "Embers of old.",
         coverPageId: uuid(1),
         pageIds: [uuid(2)],
+        // A header of its own with slides that turn (S-2510).
+        header: {
+          blocks: [],
+          blueprint: {
+            v: 1,
+            elements: [
+              {
+                ...{ id: "hd", elType: "container", settings: {} },
+                elements: [
+                  { id: "hd1", elType: "widget", widgetType: "nav-menu", settings: {} },
+                  { id: "hd2", elType: "widget", widgetType: "site-link", settings: {} },
+                  {
+                    ...{ id: "hd3", elType: "widget", widgetType: "slides" },
+                    settings: {
+                      turn: "yes",
+                      turn_every: { size: 4, unit: "s" },
+                      height: { size: 260, unit: "px" },
+                      slides: [
+                        { _id: "a", title: "The first engine", image: { recordId: photo } },
+                        { _id: "b", title: "The last train" },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
       },
       { id: uuid(9), title: "The Aqueduct", coverPageId: uuid(3), pageIds: [uuid(4)] },
     ],
@@ -214,6 +251,25 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     expect([size, (await fits(visitor)) <= 0]).toEqual([size, true]);
     await accessible(visitor, `An exhibit's page with a photo in its box (${size})`);
     await visitor.screenshot({ path: join(SHOTS, `box-${size}.png`), fullPage: true });
+
+    // Someone the text names: a link to her record; one that isn't public is only words.
+    const named = visitor.getByRole("link", { name: /^Ada Lampwright/ });
+    await expect(named).toHaveAttribute("href", new RegExp(`/records/${ada.id}$`));
+    await expect(box).toContainText("Hidden Wickham");
+    await expect(visitor.getByRole("link", { name: /Hidden Wickham/ })).toHaveCount(0);
+
+    // The header's slides turn by themselves until paused.
+    const slides = visitor.getByRole("banner").locator(".bpb-carousel__viewport");
+    const moved = () => slides.evaluate((e) => e.scrollLeft);
+    await expect.poll(moved, { timeout: 15_000 }).toBeGreaterThan(100);
+    await visitor.getByRole("banner").getByRole("button", { name: "Pause" }).click();
+    await expect(visitor.getByRole("banner").getByRole("button", { name: "Play" })).toBeVisible();
+    await slides.evaluate((e) => {
+      e.scrollTo({ left: 0, behavior: "instant" });
+    });
+    await visitor.waitForTimeout(5000);
+    expect(await moved()).toBe(0);
+    await visitor.screenshot({ path: join(SHOTS, `slides-${size}.png`) });
 
     // The photo, full screen and zoomed; closed, the keyboard is back where it was.
     const larger = visitor.getByRole("button", { name: "View larger: An invented boxcar" });
@@ -342,6 +398,15 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     `/api/records/${photo}/withdraw`,
     {},
     { "if-match": `"v${String(now.version)}"` },
+  );
+  const { version } = await ask(page, siteId, "GET", `/api/records/${ada.id}`, undefined);
+  await ask(
+    page,
+    siteId,
+    "POST",
+    `/api/records/${ada.id}/withdraw`,
+    {},
+    { "if-match": `"v${String(version)}"` },
   );
   expect(errors).toEqual([]);
 });

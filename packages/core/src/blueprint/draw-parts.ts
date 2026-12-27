@@ -108,6 +108,9 @@ export interface DrawSite {
     /** Where the line between two pictures is: "30% of the before image shown". */
     readonly beforeShown: (percent: string) => string;
     readonly previous: string;
+    /** What stops and starts slides that turn by themselves (S-2510). */
+    readonly pause: string;
+    readonly play: string;
     readonly next: string;
     /** A dot under a carousel: "2 of 5". */
     readonly slideOf: (number: string, total: string) => string;

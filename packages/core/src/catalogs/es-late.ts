@@ -110,6 +110,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.compare": "Comparar las imágenes de antes y después",
   "builder.bp.before_shown": "Se muestra el {percent}% de la imagen de antes",
   "builder.bp.previous": "Anterior",
+  "builder.bp.pause": "Pausar",
+  "builder.bp.play": "Reproducir",
   "builder.bp.next": "Siguiente",
   "builder.bp.slides": "Diapositivas",
   "builder.bp.contents": "Índice",

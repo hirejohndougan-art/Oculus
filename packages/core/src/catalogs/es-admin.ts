@@ -8200,6 +8200,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.editor.parts": "Esta exhibición",
   "exhibit.saved": "Guardado en el borrador de la exhibición. Publíquela para mostrarlo.",
   "exhibit.overview.save": "Guardar resumen",
+  "exhibit.overview.link_names": "Enlazar los nombres a sus registros",
+  "exhibit.overview.link_names_help":
+    "La primera vez que el texto de una página nombra a una persona, un grupo o un lugar con registro público, el nombre se convierte en un enlace a él. También puede enlazar palabras usted mismo en el editor de páginas.",
   "exhibit.menu.title": "En el menú del sitio principal",
   "exhibit.menu.explore": "Explorar",
   "exhibit.menu.not_in": "Esta exhibición no está en el menú del sitio principal.",

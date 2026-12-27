@@ -151,7 +151,8 @@ describe("a long list's box and its plain list (S-2490)", () => {
       <ul><li>Railroad papers</li><li>José's railroad album</li><li>Church records</li></ul>`;
     runInThisContext(LISTS_SCRIPT);
     const tools = document.querySelector<HTMLElement>("[data-list-tools]");
-    const box = document.querySelector("input")!;
+    const box = document.querySelector("input");
+    if (box === null) throw new Error("no box to narrow with");
     const shown = () =>
       [...document.querySelectorAll("li")].filter((li) => !li.hidden).map((li) => li.textContent);
     expect(tools?.hidden).toBe(false);
