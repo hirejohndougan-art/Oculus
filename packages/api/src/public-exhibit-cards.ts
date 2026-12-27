@@ -244,7 +244,10 @@ const RULES = [
   ".xcards{container-type:inline-size}",
   ".xcards-list{list-style:none;margin:0;padding:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}",
   ".xcards-item{flex:0 0 100%;min-width:0;margin:0;scroll-snap-align:start}",
-  ".xcard,.xcard:hover,.xcard:visited{display:flex;flex-direction:column;box-sizing:border-box;height:100%;overflow:hidden;border-radius:6px;background:var(--xc-ground);color:var(--xc-words);font-family:var(--xc-body);text-decoration:none}",
+  ".xcard{display:flex;flex-direction:column;box-sizing:border-box;height:100%;overflow:hidden;border-radius:6px;background:var(--xc-ground);font-family:var(--xc-body);transition:box-shadow .2s ease}",
+  // Only what the site's links change: a layout here would undo a style's own when pointed at (S-2400).
+  ".xcard,.xcard:hover,.xcard:visited{color:var(--xc-words);text-decoration:none}",
+  ".xcard:hover{box-shadow:0 3px 12px rgb(0 0 0/.28)}",
   ".xcard:focus-visible{outline:3px solid var(--xc-words);outline-offset:-6px}",
   ".xcard-photos{position:relative;flex:1 1 auto;aspect-ratio:3/2;max-height:26rem;overflow:hidden}",
   ".xcard-photos img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity 1.1s ease}",

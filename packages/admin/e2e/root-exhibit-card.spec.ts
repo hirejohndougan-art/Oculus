@@ -134,6 +134,20 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
     await visitor.screenshot({ path: join(SHOTS, `page-${size}.png`), fullPage: true });
     await cards.getByRole("button", { name: "Show Invented wharves" }).click();
     await expect(other).toBeVisible();
+    // Pointed at, it keeps its shape (side by side here) and gains a shadow (S-2400).
+    const shape = () =>
+      other.evaluate((card) =>
+        [card, ...card.children].map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round);
+        }),
+      );
+    await visitor.mouse.move(0, 0);
+    await visitor.waitForTimeout(1300);
+    const before = await shape();
+    await other.hover();
+    expect([size, await shape()]).toEqual([size, before]);
+    await expect(other).not.toHaveCSS("box-shadow", "none");
     // Its photo came, though only asked for now.
     await expect
       .poll(() => other.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
