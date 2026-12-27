@@ -4,13 +4,18 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 9:40 PM CT · S-1320 merged (John: "Merge when safe")
+
+- Exhibits have a Card tab (photos, name, short text, three styles, dark or light), and the page builder has an Exhibit Card element that shows one card or fades between several. No database update.
+- 14,422 tests and 54 browser tests passed. The header's browser tests now start in a minute of their own: after S-1300's, they ran into the public site's 300 requests a minute.
+
 ## 2026-12-26 9:45 PM CT · Review run 2 done: the Claude connector and sign-in
 
 - Read for bugs, security and shared-host cost: the connector's sign-in, keys, levels, tools, uploads and downloads; the Claude panel; passwords, two-step sign-in, sessions, resets, invitations, people and roles, sign-in with Google, Microsoft and others, and visitor accounts (server code and their migrations; not the admin screens).
 - Nine problems found and fixed, held as S-1410 on autopilot/review-2 (D-1160, D-1161; no migration). The largest: in one-request mode, which SiteGround runs, no email from a page was ever sent, because the process ended first.
 - After the merge, a Claude connection made before its person set up two-step sign-in must be connected again.
 - R1's failed gate was a test's timing, not the queue's lock: fixed on autopilot/review-1. The full gate now passes there on both database versions.
-- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate is running again.
+- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate then passed on both, 53 of 53 browser tests.
 - Filed: S-1411 (a lost answer ends a connection), S-1412 (an email whose first try fails isn't tried again in one-request mode).
 - Left in this area: the admin's sign-in and connection screens, and the older sign-in migrations.
 
@@ -1922,3 +1927,12 @@ The item page's Where and Topics lists moved from the side panel into the About 
 ## 2026-12-26 10:00 PM CT · John's progress chat · S-2100 to S-2103
 - John's list for the public pages, built on autopilot/S-2100 and held: tabs, collection cards and pages, 1,280-pixel pages, short Browse filters, the whole advanced search.
 - With his leave, on DHS Archives itself (settings only): the home page's title band, the menu bar's color, the menu's order.
+
+## 2026-12-26 9:52 PM CT · John's review chat · S-2200, S-2210, S-2220, S-2230 and S-2240
+- Five things John found on the live site, built and held, each on its own branch on autopilot/merge-1226g; joined on autopilot/batch-1226h for the full test.
+- S-2210 has migration 1130, so nothing numbered 1117 to 1129 may merge after it.
+
+## 2026-12-26 9:52 PM CT · S-1330, S-1290, S-1260, S-1310 and S-1400 merged (John)
+
+- More of the public site's fixed files are sent without starting Oculus, a featured item's picture shows to someone given one exhibit, the Subjects page counts only what is public, and the first review's fixes are in. No database update.
+- 14,442 tests and 54 browser tests passed.
