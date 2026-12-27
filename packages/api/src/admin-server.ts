@@ -2547,6 +2547,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         });
       },
       onClose: async () => {
+        // A donor's copy still being made is handed to the mailer first (S-1420).
+        await pages?.settled();
         // The cron run stays until every queued download has run (D-246).
         await downloadWorker?.stop({ drain: cronRun });
         await cardPictures?.stop();

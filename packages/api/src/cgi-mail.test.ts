@@ -10,7 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import { grantWriterRole, openDatabase, sql } from "@oculus/db";
+import {
+  grantPublicReaderRole,
+  grantWriterRole,
+  openDatabase,
+  sealKeyFor,
+  sql,
+} from "@oculus/db";
 import {
   FAKE_TEST_SECRET_KEY,
   giveTestFactor,
@@ -19,8 +25,9 @@ import {
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { runCgiCron } from "./cgi-cron.js";
 import { answerCgiRequest, RESET_HOLD_MS } from "./cgi.js";
+import { FormSeal } from "./deed-form-page.js";
 import { parseMail, startFakeSmtp, type FakeSmtp } from "./smtp-server.fixtures.js";
-import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 import { CSRF_HEADER } from "./staff-api.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 
@@ -31,13 +38,14 @@ let files: string;
 let email: string;
 let writerUrl: string;
 const writer = `oculus_test_cgimail_${String(process.pid)}`;
+const reader = `oculus_test_cgimail_r_${String(process.pid)}`;
 
-/** Makes or drops the plain writer role the server insists on (D-067). */
-async function asOwner(statement: string): Promise<void> {
+/** Makes or drops the plain writer role the server insists on (D-067), or the public reader (D-080). */
+async function asOwner(statement: string, role = writer): Promise<void> {
   const admin = openDatabase(testServerUrl(), { max: 1 });
   try {
     await admin.transaction(async (q) => {
-      await q.rows(sql`SELECT set_config('oculus_test.role', ${writer}, true),
+      await q.rows(sql`SELECT set_config('oculus_test.role', ${role}, true),
                               set_config('oculus_test.statement', ${statement}, true)`);
       await q.execute(sql`DO $$ BEGIN
         EXECUTE format(current_setting('oculus_test.statement'), current_setting('oculus_test.role'));
@@ -77,6 +85,7 @@ afterAll(async () => {
   await w.db.close();
   await w.testDb.drop();
   await asOwner("DROP ROLE IF EXISTS %I");
+  await asOwner("DROP ROLE IF EXISTS %I", reader);
   rmSync(files, { recursive: true, force: true });
 });
 
@@ -167,4 +176,65 @@ describe("email from one-request mode", () => {
       expect(one.ms).toBeLessThan(RESET_HOLD_MS + 5_000);
     }
   }, 90_000);
+
+  it("sends a donor their copy of the deed form, made after the reply, before the process ends", async () => {
+    await asOwner("CREATE ROLE %I LOGIN", reader);
+    await w.db.transaction((q) => grantPublicReaderRole(q, reader));
+    const readerUrl = new URL(w.testDb.url);
+    readerUrl.username = reader;
+    const donors = { organizationId: w.a, actor: actorOf(w.donor) };
+    const made = ok(
+      await w.service.createDeedTemplate(donors, { copyOf: { starter: "standard-deed" } }),
+    );
+    const approved = ok(
+      await w.service.approveDeedTemplate(donors, made.id, {
+        expectedVersion: 1,
+        recentlySignedIn: true,
+      }),
+    );
+    ok(
+      await w.service.setSiteDeedTemplates({ organizationId: w.a, actor: actorOf(w.root) }, w.a1, {
+        templateIds: [made.id],
+      }),
+    );
+    const key = { siteId: w.a1, templateId: made.id, version: approved.approvedVersion ?? 1 };
+    const fields = {
+      seal: new FormSeal(sealKeyFor(testKeyring(), "deed form")).seal(key, Date.now() - 60_000),
+      website: "",
+      "a.donor-name": "Invented Ada Example",
+      "a.donor-email": "ada.invented@example.org",
+      "a.donor-address": "1 Invented Lane",
+      "a.items.0.description": "Invented family letters",
+      "a.restriction": "none",
+      "a.disposal": "return",
+      "a.ownership": "yes",
+      "a.electronic-signature-consent": "yes",
+      "a.donor-signature": "Invented Ada Example",
+    };
+    const sent = await answerCgiRequest(
+      {
+        method: "POST",
+        url: `/archives/deed-of-gift/${made.id}`,
+        headers: {
+          host: "oculus.example.org",
+          "content-type": "application/x-www-form-urlencoded",
+          origin: ADMIN,
+          accept: "text/html",
+        },
+        body: Buffer.from(new URLSearchParams(fields).toString()).toString("base64"),
+        remoteAddress: "10.62.0.20",
+        https: true,
+      },
+      {
+        ...env(),
+        OCULUS_PUBLIC_DATABASE_URL: readerUrl.toString(),
+        OCULUS_PATH_SITES: `archives=${w.a1}`,
+      },
+      () => undefined,
+      new Map(),
+    );
+    const page = Buffer.from(sent.body, "base64").toString("utf8");
+    expect(sent.status, page).toBe(200);
+    expect(smtp.messages.map((m) => m.to)).toEqual([["ada.invented@example.org"]]);
+  }, 60_000);
 });

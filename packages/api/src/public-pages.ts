@@ -6879,7 +6879,7 @@ function sendDeedCopy(
   context: ServiceContext,
   submissionId: string,
   log: ((record: ApiLogRecord) => void) | undefined,
-): void {
+): Promise<void> {
   const note = (code: string): void => {
     try {
       log?.({ event: "mail_refused", operation: "deed_copy", code });
@@ -6887,7 +6887,7 @@ function sendDeedCopy(
       // Logging can't stop anything here.
     }
   };
-  void (async () => {
+  return (async () => {
     const copy = await forms.deedCopyForDonor(context, submissionId);
     if (!copy.ok) {
       note("no_copy");
@@ -7378,6 +7378,13 @@ export function publicPages(options: PublicPageOptions): {
     /** For counting the page (S-626): a request without it isn't counted. */
     readonly visit?: UsageRequest;
   }) => Promise<PageReply | undefined>;
+  /**
+   * Resolves once every donor's copy asked for so far is made and handed to
+   * the mailer (S-1420): in one-request mode the process, and its database
+   * connections, end right after the reply, so the server waits for it as it
+   * closes. Never rejects.
+   */
+  readonly settled: () => Promise<void>;
   /** The gate for `buildServer({ publicGate })` (T-080f3); `undefined` without `accessDb`. */
   readonly gate:
     ((request: PublicGateRequest) => Promise<PublicGateAnswer | undefined>) | undefined;
@@ -7421,6 +7428,8 @@ export function publicPages(options: PublicPageOptions): {
   const clock = options.clock ?? Date.now;
   const deedSeal = options.formSeal ?? new FormSeal();
   const deedCounter = new DeedFormCounter(clock);
+  /** Donors' copies being made after their replies (S-1420). */
+  const deedCopies = new Set<Promise<void>>();
   // One-request mode (T-111b, D-236): the deed form's limits counted in the
   // database, so they hold across requests (a fixed window there).
   const deedTake = (key: string, limit: number, windowMs: number): Promise<boolean> =>
@@ -10463,7 +10472,14 @@ export function publicPages(options: PublicPageOptions): {
     // After the form is stored, off the reply's path: the donor's copy
     // (T-067f4b). Nothing here can change or hold up the reply.
     if (options.deliverDeedCopy !== undefined) {
-      sendDeedCopy(forms, options.deliverDeedCopy, context, result.value.id, log);
+      const sending = sendDeedCopy(
+        forms,
+        options.deliverDeedCopy,
+        context,
+        result.value.id,
+        log,
+      ).finally(() => deedCopies.delete(sending));
+      deedCopies.add(sending);
     }
     if (tabletOf(request)) return deedHandBackPage(look, form.value.organizationName, words);
     return deedReceivedPage(
@@ -13441,6 +13457,9 @@ export function publicPages(options: PublicPageOptions): {
           ? undefined
           : notFoundPage(siteLook(stored, logoServed(stored), now()));
       },
+    },
+    settled: async () => {
+      await Promise.allSettled([...deedCopies]);
     },
     gate,
     pageBody(request, page) {
