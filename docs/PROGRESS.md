@@ -1943,3 +1943,7 @@ The item page's Where and Topics lists moved from the side panel into the About 
 
 ## 2026-12-27 12:35 AM CT · John's review chat · S-1340, S-1311, S-1411 and S-1412
 - The last four small tasks, built and held on autopilot/S-2250; joined on autopilot/merge-1227a for the full test. Migrations 1131 and 1132, D-1190.
+
+## 2026-12-27 2:00 AM CT · John's Time Machine chat · T-210
+
+- Places made ready for the Time Machine, on autopilot/T-210, on top of merge-1227b. Migration 1133, D-1200. Its own tests passed (8 fail without the change). Part 2 is on the roadmap, not approved.
