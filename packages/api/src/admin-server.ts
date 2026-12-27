@@ -2401,6 +2401,25 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ? []
       : publicSubjectsRoutes({
           subjects: publicSubjects,
+          // What stopped being public since the last pass (S-1310), on the
+          // server's own pool: the counts' one connection may be busy counting.
+          now: async (origin) => {
+            const site = publicSites.find((s) => s.origin === origin);
+            if (site === undefined || !publicSlots.take()) return undefined;
+            try {
+              const { subjectsNow } = await import("@oculus/db/browse-filters");
+              return await subjectsNow(options.db, site.organizationId, site.siteId);
+            } catch (error) {
+              log({
+                event: "service_error",
+                operation: "subjectsNow",
+                name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+              });
+              return undefined;
+            } finally {
+              publicSlots.give();
+            }
+          },
           ...(pages === undefined ? {} : { page: pages.subjectsPage }),
         })),
     ...(pages === undefined ? [] : pages.routes),
