@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 8:44 PM CT · Chat C11: S-1290 and S-1260 built and held (S-1270 merged since)
+
+- S-1270 (merged by John's redesign chat): search's and the home page's lists leave out a record at once when it is withdrawn, held back, restricted or deleted. S-1290: the web server sends more of a page's files itself, and a site's own icon. S-1260: someone given one exhibit sees a featured item's picture in the page builder.
+- Full gate passed on all three with S-1300: 14,418 tests and 53 browser tests, 0 failed, 13 skipped as this machine lacks what they need. S-1300's browser test failed once in the full run (it took the first of several sites); mended on its branch, as the merge had already done on main, so that commit (9910fdcf1) needs no merging.
+- No database update. New small task: S-1311, the site's own pictures for the same editor.
+
 ## 2026-12-26 6:28 PM CT · S-1300 and S-1270 merged (John: "Merge")
 
 - Exhibit buttons and search counts that follow a withdrawal at once are on main. No database update. 14,393 tests and 53 browser tests passed; S-1300's own browser test was mended for a second site.
