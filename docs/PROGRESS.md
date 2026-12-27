@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 4:50 AM CT · John's exhibit list built and held (S-2410 to S-2520)
+
+- Eleven of the twelve are on autopilot/exhibit-list, in one full test. No database update.
+- S-2460 is the live site only: the four Depot pages are saved as drafts without their doubled buttons, not published.
+
 ## 2026-12-27 3:19 AM CT · John's exhibit chat: twelve new tasks filed
 
 - S-2410 to S-2520, John's list for exhibits, public pages and the header. None is started: they wait for his go-ahead.
