@@ -96,6 +96,16 @@ describe("drop-down menus on the public pages", () => {
     expect(css).toContain(".has-sub");
   });
 
+  it("opens to the left at the screen's right edge, where the browser can (S-2600)", () => {
+    const css = siteCss(look);
+    const rule = /@supports \(anchor-scope:--a\)[^@]*@media \(min-width:48rem\)\{(.*?)\}\}\}/.exec(
+      css,
+    )?.[1];
+    expect(rule).toContain("position-try-fallbacks:flip-inline");
+    // A menu the builder scales, and one in a side header, keep opening under their heading.
+    expect(rule).toContain(":where(:not(.bpb-has-transform *,.header-sidebar *))");
+  });
+
   it("draws no triangle on a drop-down, or on anything else that opens (S-983)", () => {
     const css = siteCss(look);
     expect(css).toContain("summary{list-style:none}");
