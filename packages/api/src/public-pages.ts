@@ -253,6 +253,7 @@ import {
   type ShownRecord,
   type PublicFile,
   type PublicSiteMedia,
+  type ExhibitPart,
   type PageInExhibit,
   type PublicExhibit,
   type PublicSitePage,
@@ -1602,6 +1603,11 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
+    // Its pages by chapter (S-2300): side by side with room, each opened at a tap
+    // without. A browser that can't show a closed one's pages keeps the taps.
+    `.exhibit-chapters{display:grid;gap:0 ${unit(2)}}.exhibit-chapters h3{display:none;margin:${unit(0.75)} 0 0}.exhibit-chapters summary{box-sizing:border-box;min-height:44px;padding:${unit(0.6)} 0;border-top:1px solid ${color(c.border)};font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.exhibit-chapters summary::after{content:"";flex:none;width:0.45em;height:0.45em;margin:0 0.4em 0.2em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.exhibit-chapters [open]>summary::after{transform:rotate(225deg);margin-bottom:-0.2em}.exhibit-chapters summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.exhibit-chapters ul{list-style:none;margin:0 0 ${unit(1)};padding:0}.exhibit-chapters li{margin:0}.exhibit-chapters li a{display:inline-block;padding:${unit(0.35)} 0}`,
+    "@media (min-width:48rem){.exhibit-chapters{grid-template-columns:repeat(auto-fit,minmax(max(13rem,28%),1fr))}}",
+    "@supports selector(::details-content){@media (min-width:48rem){.exhibit-chapters h3{display:block}.exhibit-chapters li a{padding:0.05rem 0}.exhibit-chapters ul{margin-bottom:0.5rem}.exhibit-chapters summary{display:none}.exhibit-chapters details::details-content{content-visibility:visible;display:block}}}",
     // Its pages' Previous and Next, as buttons (S-1300): the last is always the
     // way on, so it is the filled one. Each colour pair is one a theme is checked for.
     `.exhibit-pager{display:flex;justify-content:space-between;gap:${unit(1)}}.exhibit-pager a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;max-width:calc(50% - ${unit(0.5)});padding:${unit(0.5)} ${unit(1.25)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.link)};font-weight:700;text-align:center;text-decoration:none;overflow-wrap:anywhere}`,
@@ -3571,12 +3577,67 @@ function exhibitPagesHtml(
   if (exhibit === undefined || pages.length === 0) return "";
   const said = typeof heading === "string" ? heading.trim() : "";
   const label = pt(language, "public.exhibit.label", { title: exhibit.title });
+  const top = html`<h2>${said === "" ? pt(language, "public.exhibit.contents") : said}</h2>`;
+  const linkOf = (p: ExhibitPart) => html`<li><a href="${p.address}">${p.title}</a></li>`;
+  const chapters = exhibitChapters(exhibit.menu, pages, pt(language, "public.exhibit.more_pages"));
+  if (chapters === undefined) {
+    return html`<nav class="exhibit-menu" aria-label="${label}">
+      ${top}
+      <ol>
+        ${pages.map(linkOf)}
+      </ol>
+    </nav>`;
+  }
+  // One of the heading and the summary shows: the heading where there is room
+  // for every chapter open, the summary where each opens at a tap.
   return html`<nav class="exhibit-menu" aria-label="${label}">
-    <h2>${said === "" ? pt(language, "public.exhibit.contents") : said}</h2>
-    <ol>
-      ${pages.map((p) => html`<li><a href="${p.address}">${p.title}</a></li>`)}
-    </ol>
+    ${top}
+    <div class="exhibit-chapters">
+      ${chapters.map(
+        (c) =>
+          html`<div>
+            <h3>${c.name}</h3>
+            <details>
+              <summary>${c.name}</summary>
+              <ul>
+                ${c.pages.map(linkOf)}
+              </ul>
+            </details>
+          </div>`,
+      )}
+    </div>
   </nav>`;
+}
+
+/**
+ * An exhibit's pages by chapter (S-2300): each drop-down of its menu is one,
+ * with the live pages under it in the menu's order, and pages in none come
+ * last, under `rest`. Every page is there once. Undefined with fewer than two
+ * drop-downs that hold pages, when one plain list says as much.
+ */
+function exhibitChapters(
+  menu: Exhibit["menu"],
+  pages: readonly ExhibitPart[],
+  rest: string,
+): readonly { readonly name: string; readonly pages: readonly ExhibitPart[] }[] | undefined {
+  const left = new Map(pages.map((p) => [p.id, p]));
+  const chapters: { name: string; pages: ExhibitPart[] }[] = [];
+  for (const { label, link, children } of menu ?? []) {
+    const its: ExhibitPart[] = [];
+    // The drop-down's own page first, then those under it.
+    const links =
+      children === undefined || children.length === 0 ? [] : [link, ...children.map((c) => c.link)];
+    for (const to of links) {
+      const page = to?.type === "page" ? left.get(to.pageId) : undefined;
+      if (page === undefined) continue;
+      left.delete(page.id);
+      its.push(page);
+    }
+    if (its.length > 0) chapters.push({ name: label, pages: its });
+  }
+  if (chapters.length < 2) return undefined;
+  if (left.size > 0) chapters.push({ name: rest, pages: [...left.values()] });
+  return chapters;
 }
 
 /**
@@ -7324,6 +7385,8 @@ export interface PreviewInput {
     readonly id: string;
     readonly title: string;
     readonly pages: PageInExhibit["parts"];
+    /** Its header and menu as drafted, for the list of its pages (S-2300). */
+    readonly parts?: Pick<Exhibit, "header" | "menu">;
   };
   /** The colours and fonts of the exhibit this page is in, as drafted (T-207h). */
   readonly exhibitLook?: ExhibitLook;
@@ -11158,8 +11221,8 @@ export function publicPages(options: PublicPageOptions): {
     if (pageAddresses === "unavailable") return undefined;
     let exhibit: PageInExhibit | undefined;
     if (input.mainPageOf !== undefined) {
-      const { id, title, pages } = input.mainPageOf;
-      exhibit = { exhibit: { id, title }, at: 0, of: pages.length - 1, parts: pages };
+      const { id, title, pages, parts } = input.mainPageOf;
+      exhibit = { exhibit: { id, title, ...parts }, at: 0, of: pages.length - 1, parts: pages };
       await letIn("exhibit", exhibit.exhibit, undefined);
     }
     const found: PublicSitePage = {
