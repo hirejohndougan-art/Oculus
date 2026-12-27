@@ -6966,7 +6966,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.save_logo": "Save logo",
   "admin.sitedesign.site_design.menus": "Menus",
   "admin.sitedesign.site_design.pages": "Pages",
-  "admin.sitedesign.site_design.exhibits": "Exhibits",
   "admin.sitedesign.site_design.theme_settings": "Theme settings",
   "admin.sitedesign.site_design.headers_and_footers": "Headers and Footers",
   "admin.sitedesign.site_design.redirects": "Redirects",
@@ -8094,6 +8093,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.header.sites_only":
     "This exhibit is shown with the main site's header and menus. A site manager can give it its own.",
   "exhibit.pages.deleted": "{name} will be deleted when you save.",
+  "exhibits.of_site": "Exhibits of {site}",
   "my_exhibits.title": "Your exhibits",
   "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
   "header.home.own_site": "The home page has its own header",
