@@ -425,6 +425,40 @@ describe("updating records already here (T-116, D-646)", () => {
     expect((await read(pot)).version).toBe(1);
   });
 
+  it("leaves a place on the map someone changed, or hid, since the update (S-1439)", async () => {
+    const urn = await numbered("U-15", "Urn");
+    const set = async (latitude: number, precision: string) =>
+      ok(
+        await w.service.setRecordPosition(at(), urn, {
+          position: { latitude, longitude: -95.05, precision },
+        }),
+      );
+    const where = async () => ok(await w.service.recordPosition(at(), urn)).position;
+    const update = async (latitude: string) => {
+      const csv = `No,Name,Note,Tags,Lat,Lng,Box\nU-15,,,,${latitude},-95.05,\n`;
+      const run = randomUUID();
+      await apply(csv, named((await plan(csv)).rows), run, placed());
+      return run;
+    };
+    const undo = async (run: string) =>
+      (await call("POST", `/updates/${run}/undo`, { body: { movedOn: DAY } })).json
+        .results as Result[];
+    await set(29.1, "exact");
+    const first = await update("29.2");
+    // Hidden since, for a reason of its own: the undo must not show it again.
+    await set(29.2, "hidden");
+    const left = (await undo(first))[0];
+    expect(left?.outcome).toBe("undone");
+    expect(left?.problems).toEqual([
+      "Its place on the map was changed since, so it stays as it is.",
+    ]);
+    expect(await where()).toMatchObject({ latitude: 29.2, precision: "hidden" });
+    // One nobody touched goes back, as before.
+    await set(29.1, "exact");
+    expect((await undo(await update("29.3")))[0]).toMatchObject({ outcome: "undone" });
+    expect(await where()).toMatchObject({ latitude: 29.1, precision: "exact" });
+  });
+
   it("leaves alone a record changed since the check, and one changed since the update", async () => {
     const pin = await numbered("U-20", "Pin");
     const csv = "No,Name,Note,Tags,Lat,Lng,Box\nU-20,Hat pin,,,,,\n";

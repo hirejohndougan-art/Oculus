@@ -467,7 +467,7 @@ export async function applyUpdate(
         const set = await service.setRecordPosition(context, recordId, { position: row.position });
         if (!set.ok) problems.push(...messages(set.issues));
         else {
-          steps.set(at, { ...step, position: before.value });
+          steps.set(at, { ...step, position: before.value, positioned: row.position });
           if (outcome === "unchanged") outcome = "saved";
         }
       }
@@ -647,8 +647,19 @@ async function undoPlaces(
   const id = step.recordId as RecordId;
   const left: string[] = [];
   if (step.position !== undefined) {
-    const set = await service.setRecordPosition(context, id, { position: step.position });
-    if (!set.ok) left.push(...messages(set.issues));
+    // Set again since, or hidden from visitors: that stands (S-1439), as a later move does.
+    const now = step.positioned === undefined ? undefined : await positionOf(service, context, id);
+    if (now?.ok === false) left.push(...messages(now.issues));
+    else if (
+      now !== undefined &&
+      step.positioned !== undefined &&
+      positionText(now.value) !== positionText(step.positioned)
+    ) {
+      left.push("Its place on the map was changed since, so it stays as it is.");
+    } else {
+      const set = await service.setRecordPosition(context, id, { position: step.position });
+      if (!set.ok) left.push(...messages(set.issues));
+    }
   }
   if (step.moved !== undefined) {
     const { from, to } = step.moved;

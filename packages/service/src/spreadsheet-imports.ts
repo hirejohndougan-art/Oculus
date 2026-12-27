@@ -57,6 +57,8 @@ export interface SheetUpdateStep {
   readonly changeId?: string;
   /** Its position on a map before, null for none, when the row set one. */
   readonly position?: SheetRowPosition | null;
+  /** The position the row set (S-1439); left out by an update before it was kept. */
+  readonly positioned?: SheetRowPosition;
   /** Where it was before (null: never placed) and went, when the row moved it. */
   readonly moved?: { readonly from: string | null; readonly to: string };
   /** Undone. */
@@ -141,11 +143,23 @@ function view(stored: StoredSheetMapping): SavedSheetMapping | undefined {
   });
 }
 
+/** A position as a row gives one. */
+const isPosition = (value: unknown): boolean =>
+  hasOnly(value, ["latitude", "longitude", "precision"]) &&
+  typeof own(value, "latitude") === "number" &&
+  typeof own(value, "longitude") === "number" &&
+  typeof own(value, "precision") === "string";
+
 function isStep(value: unknown): value is SheetUpdateStep {
-  if (!hasOnly(value, ["recordId", "row", "saved", "changeId", "position", "moved"])) return false;
+  if (
+    !hasOnly(value, ["recordId", "row", "saved", "changeId", "position", "positioned", "moved"])
+  ) {
+    return false;
+  }
   const saved = own(value, "saved");
   const changeId = own(value, "changeId");
   const position = own(value, "position");
+  const positioned = own(value, "positioned");
   const moved = own(value, "moved");
   return (
     isRecordId(own(value, "recordId")) &&
@@ -155,12 +169,8 @@ function isStep(value: unknown): value is SheetUpdateStep {
         isVersion(own(saved, "from")) &&
         isVersion(own(saved, "to")))) &&
     (changeId === undefined || isRecordId(changeId)) &&
-    (position === undefined ||
-      position === null ||
-      (hasOnly(position, ["latitude", "longitude", "precision"]) &&
-        typeof own(position, "latitude") === "number" &&
-        typeof own(position, "longitude") === "number" &&
-        typeof own(position, "precision") === "string")) &&
+    (position === undefined || position === null || isPosition(position)) &&
+    (positioned === undefined || (position !== undefined && isPosition(positioned))) &&
     (moved === undefined ||
       (hasOnly(moved, ["from", "to"]) &&
         (own(moved, "from") === null || isLocationId(own(moved, "from"))) &&
