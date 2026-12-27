@@ -445,7 +445,9 @@ describe("Browse's filters (S-1060)", () => {
       for (const url of pages) {
         const r = await get(url);
         expect(r.statusCode, url).toBe(200);
-        expect(r.body, url).not.toMatch(/secret|1880/i);
+        // A public record's random id can hold "1880"; the hidden records' ids are looked for below.
+        const words = r.body.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "");
+        expect(words, url).not.toMatch(/secret|1880/i);
         for (const name of hidden) expect(r.body, `${url} ${name}`).not.toContain(ids[name]);
       }
       const all = offered((await get("/browse")).body);
