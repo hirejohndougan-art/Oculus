@@ -32,6 +32,7 @@ import { PublicSubjects } from "./public-subjects.js";
 import {
   INC,
   actorOf,
+  atLocalHour,
   field,
   makeAs,
   makeWorld,
@@ -106,6 +107,8 @@ async function pass(): Promise<void> {
 
 beforeAll(async () => {
   w = await makeWorld();
+  // Not in the day's last hour, whenever this runs: a copy is never kept past its day (S-1330).
+  await atLocalHour(w.db, w.a, 9);
   readerRole = `oculus_s1060_reader_${newSiteId().slice(0, 8)}`;
   staffRole = `oculus_s1060_staff_${newSiteId().slice(0, 8)}`;
   const server = openDatabase(testServerUrl(), { max: 1 });
