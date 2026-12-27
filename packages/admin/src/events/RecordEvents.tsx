@@ -11,6 +11,7 @@
  * Staff-only. The panel is shown only when the server answers (it decides
  * who may read). Every value is rendered as text by React, never as HTML.
  */
+import { localToday } from "../localDay";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
@@ -84,12 +85,7 @@ export function eventName(event: Pick<CollectionEvent, "type" | "label">): strin
   return EVENT_TYPE_LABELS[event.type] ?? event.type;
 }
 
-/** Today in the browser's time zone, `YYYY-MM-DD` (the server checks against the organization's). */
-export function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
+export { localToday };
 
 export interface EventForm {
   readonly type: string;

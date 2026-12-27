@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1132_unsent_mail.sql";
+export const CATALOG_DETAIL_MIGRATION = "1170_deletion_keeps_beside.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -858,7 +858,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_events: "e850654fe6f4b138",
     deletion_file_parts: "ddf47696884f587b",
     deletion_files: "e0ad9696903c7424",
-    deletion_record_parts: "b371823e9640a044",
+    deletion_record_parts: "b36cac45882f71ed",
     deletion_sets: "e8db2e82484a874a",
     desktop_install: "df01f57c9c12e1fa",
     documentation_plans: "3438e52657d1d82a",
@@ -1614,7 +1614,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     definition_versions_append_only: "f2651b980ada3489",
     deleted_record_days: "1e27840b8f8e9e4c",
     deletion_files_check: "60dc65460524c714",
-    deletion_parts_true: "ef669aa2d90d3e36",
+    deletion_parts_true: "1cc877a130807feb",
     deletion_sets_check: "af7b297bbed67644",
     desktop_install_marked: "7c504bf0b27e3951",
     documentation_guard: "368e97347771acdc",
@@ -1773,7 +1773,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     reading_room_checkouts_guard: "f6d3df2f6d5d2dc6",
     reading_room_copies_guard: "1925b3f6a429c94a",
     rebuild_search_documents: "0e61c3c7227c17a4",
-    record_care_needs_guard: "70a198667e033b49",
+    record_care_needs_guard: "41c6d098768e68fc",
     record_identifier_snapshot: "de283c6064d1d345",
     record_identifier_type_snapshot: "4e7369f1675cc7b6",
     record_identifiers_require_version: "f0711b696a555fd5",
@@ -1835,7 +1835,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     report_share_replies_guard: "56885467ae6f1d7e",
     report_share_reply_files_check: "ff3914872ea2511e",
     report_shares_guard: "360ef37c974dac36",
-    reproduction_details_guard: "e4affd5732458b25",
+    reproduction_details_guard: "323c0eed69a138a5",
     reproduction_requests_guard: "d086d1d3b3d0fdd3",
     researcher_events_stamp: "7c93a7e9b8e8c7c3",
     researcher_visits_guard: "af53d7f13e182837",

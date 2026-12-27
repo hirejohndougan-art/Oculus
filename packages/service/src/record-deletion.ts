@@ -58,12 +58,14 @@ import {
   noteDeletionFiles,
   putFilePartsBack,
   readItemHoldings,
+  readLinksTo,
   restoreDeletedRecord,
   scansDeletedWith,
   unreviewedPages,
   type DeletionFile,
   type ItemHoldings,
   type ItemScan,
+  type LinksFound,
 } from "@oculus/db/on-demand";
 import { nagpraKeepsFiles, nagpraViewer, type RecordAccess } from "./access.js";
 import type { FileStore } from "./file-store.js";
@@ -144,6 +146,7 @@ export interface DeletionSteps {
     recordId: RecordId,
     version: number,
     reason: string,
+    links?: LinksFound,
   ): Promise<ServiceResult<RecordDeletion>>;
   /** An ordinary save of the record. */
   save(
@@ -197,20 +200,19 @@ export async function readQuestion(
       ? []
       : (await listStoredFiles(tx, who.organizationId, id)).map(asked);
   const scans: DeletionQuestion["scans"][number][] = [];
-  let hiddenScans = 0;
-  for (const scan of held.scans) {
-    const may = await steps.mayRead(scan.id);
-    if (!may.ok) {
-      hiddenScans += 1;
-      continue;
-    }
-    if (scans.length >= MAX_ASKED_SCANS) continue;
+  // Who may see each, asked at once (S-1432): an item may have thousands.
+  const seen = await item.checker.allowedAmongUnlocked(
+    held.scans.map((s) => s.id),
+    [],
+  );
+  for (const scan of held.scans.filter((s) => seen.has(s.id)).slice(0, MAX_ASKED_SCANS)) {
+    const may = scan.fileIds.length === 0 ? undefined : await steps.mayRead(scan.id);
     scans.push(
       Object.freeze({
         id: scan.id,
         title: scan.title,
         state: scan.state,
-        files: await filesOf(scan.id, may),
+        files: may?.ok === true ? await filesOf(scan.id, may) : [],
       }),
     );
   }
@@ -221,7 +223,7 @@ export async function readQuestion(
     version: item.place.version,
     scanCount: held.scans.length,
     fileCount: held.fileIds.length + held.scans.reduce((n, s) => n + s.fileIds.length, 0),
-    hiddenScans,
+    hiddenScans: held.scans.length - seen.size,
     scans: Object.freeze(scans),
     files: held.fileIds.length === 0 ? [] : await filesOf(recordId, item),
   });
@@ -380,10 +382,19 @@ async function deleteScans(
   await lockOrganizationFiles(tx, org);
   const gone: { recordId: RecordId; version: number }[] = [];
   let files = itemFiles.length;
+  // Who links to them, found for all of them at once (S-1438); a few are asked one by one.
+  const links =
+    going.length > 5
+      ? await readLinksTo(
+          tx,
+          org,
+          going.map((g) => g.scan.id),
+        )
+      : undefined;
   const scanReason = reason ?? "Deleted with the item it showed.";
   for (const { scan, files: mine } of going) {
     await takeFilesOff(tx, who, scan.id, mine, steps);
-    const deleted = await steps.deleteOne(scan.id, scan.version, scanReason);
+    const deleted = await steps.deleteOne(scan.id, scan.version, scanReason, links);
     if (!deleted.ok) {
       problems.push(...ofScan(scan, deleted.issues));
       continue;

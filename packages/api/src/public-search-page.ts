@@ -1552,7 +1552,11 @@ export function spellingSuggestion(
     .split(/\s+/)
     .slice(0, 12)
     .map((word) => {
-      const lower = word.toLowerCase();
+      // The site's words have no accents (S-1433), so neither has this one here.
+      const lower = word
+        .normalize("NFKD")
+        .replace(/\p{M}+/gu, "")
+        .toLowerCase();
       if (!/^\p{L}{3,30}$/u.test(lower) || known.has(lower)) return word;
       const max = lower.length < 5 ? 1 : 2;
       let best: string | undefined;

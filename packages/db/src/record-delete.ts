@@ -103,6 +103,49 @@ function refused(path: readonly (string | number)[], code: string, message: stri
 
 const CHANGE_KEYS: ReadonlySet<string> = new Set(["expectedVersion", "actor", "reason"]);
 
+/** How many records link to each of some, found in one search (`readLinksTo`). */
+export interface LinksFound {
+  to(recordId: RecordId): number;
+  /** The record is deleted: its own links count no more. */
+  gone(recordId: RecordId): void;
+}
+
+/**
+ * Finds who links to each of `ids` in one search of the organization's
+ * records, for deleting many of them (S-1438): a search for each reads every
+ * record's fields as many times over. The caller holds the rows of `ids`
+ * `FOR UPDATE`, so no new link to them can be saved before it ends (a save
+ * locks what it links to).
+ */
+export async function readLinksTo(
+  db: Queryable,
+  organizationId: OrganizationId,
+  ids: readonly RecordId[],
+): Promise<LinksFound> {
+  if (!isOrganizationId(organizationId) || !ids.every(isRecordId)) {
+    throw new TypeError("not an ID");
+  }
+  const rows = await db.rows<{ linker: string; target: string }>(sql`
+    SELECT DISTINCT r.id::text AS linker, l.id #>> '{}' AS target
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_path_query(r.fields,
+      'strict $.** ? (@.recordId.type() == "string").recordId') AS l(id)
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND l.id #>> '{}' = ANY (${[...ids]}::text[]) AND l.id #>> '{}' <> r.id::text`);
+  const linkers = new Map<string, Set<string>>();
+  for (const { linker, target } of rows) {
+    const known = linkers.get(target);
+    if (known === undefined) linkers.set(target, new Set([linker]));
+    else known.add(linker);
+  }
+  return {
+    to: (id) => linkers.get(id)?.size ?? 0,
+    gone: (id) => {
+      for (const from of linkers.values()) from.delete(id);
+    },
+  };
+}
+
 /**
  * Deletes the organization's record, storing its deletion version (module
  * header). `change` is as for `updateRecord`: the version the person was
@@ -115,6 +158,8 @@ export async function deleteRecord(
   organizationId: OrganizationId,
   recordId: RecordId,
   change: RecordUpdate,
+  /** Who links to it, when `readLinksTo` found that for many at once (S-1438). */
+  links?: LinksFound,
 ): Promise<RecordDeletionResult> {
   if (!isOrganizationId(organizationId)) {
     return refused(
@@ -199,10 +244,14 @@ export async function deleteRecord(
          WHERE ${where} AND represents_id = ${recordId}::uuid) AS scans,
         (SELECT count(*)::integer FROM public.identifier_holdings
          WHERE ${where} AND record_id = ${recordId}::uuid) AS numbers,
-        (SELECT count(*)::integer FROM public.records r
+        ${
+          links !== undefined
+            ? sql`${links.to(recordId)}::integer`
+            : sql`(SELECT count(*)::integer FROM public.records r
          WHERE r.organization_id = ${org}::uuid AND r.id <> ${recordId}::uuid
            AND jsonb_path_exists(r.fields, '$.** ? (@.recordId == $id)',
-                                 jsonb_build_object('id', ${recordId}::text))) AS linkers,
+                                 jsonb_build_object('id', ${recordId}::text)))`
+        } AS linkers,
         (SELECT count(*)::integer FROM public.role_assignments
          WHERE ${where} AND scope_record_id = ${recordId}::uuid) AS grants,
         (SELECT count(*)::integer FROM public.stored_files
@@ -616,6 +665,7 @@ export async function deleteRecord(
         to_char(recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS recorded_at`);
     if (tombstone === undefined) throw new Error("The deletion version was not stored.");
     await db.execute(sql`DELETE FROM public.records WHERE ${where} AND id = ${recordId}::uuid`);
+    links?.gone(recordId);
     return {
       ok: true,
       value: Object.freeze({

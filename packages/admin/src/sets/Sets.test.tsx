@@ -160,6 +160,68 @@ describe("Sets", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("takes two changes of the same record back one after the other, the last first (S-1435)", async () => {
+    let version = 5;
+    const sent = server({
+      [`POST /api/sets/${SET}/batch-edit/preview`]: () => [
+        200,
+        {
+          rows: [
+            {
+              id: R1,
+              title: "Invented lantern",
+              version,
+              editable: true,
+              changes: [{ field: "note", before: "old", after: "new" }],
+              issues: [],
+            },
+          ],
+          total: 1,
+        },
+      ],
+      [`POST /api/sets/${SET}/batch-edit/apply`]: () => {
+        version += 1;
+        return [200, { results: [{ id: R1, outcome: "saved", from: version - 1, to: version }] }];
+      },
+      // As the server has it: a record is named once, at the version it is at.
+      [`POST /api/sets/${SET}/batch-edit/undo`]: (request) => {
+        const { steps } = request.body as { steps: { id: string; to: number }[] };
+        if (steps.length !== 1 || steps[0]?.to !== version) {
+          return [422, { error: "invalid", issues: [] }];
+        }
+        version += 1;
+        return [200, { results: [{ id: R1, outcome: "restored" }] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const panel = (
+      await screen.findByRole("heading", { name: "Change a field across the set" })
+    ).closest("section");
+    if (panel === null) throw new Error("no panel");
+    await user.click(within(panel).getByRole("button", { name: /Field$/ }));
+    await user.click(await screen.findByRole("option", { name: "Note (note)" }));
+    for (const typed of ["new", "er"]) {
+      await user.type(within(panel).getByRole("textbox", { name: "Value" }), typed);
+      await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
+      await user.click(
+        await within(panel).findByRole("button", { name: "Save the 1 ticked record" }),
+      );
+      expect(await within(panel).findByText(/: Saved/)).toBeTruthy();
+    }
+    const name = "Undo this batch (1 record)";
+    await user.click(within(panel).getByRole("button", { name }));
+    expect(await within(panel).findByText(/: Put back/)).toBeTruthy();
+    await user.click(within(panel).getByRole("button", { name }));
+    await vi.waitFor(() => {
+      expect(within(panel).queryByRole("button", { name })).toBeNull();
+    });
+    expect(sent.filter((s) => s.path.endsWith("/batch-edit/undo")).map((s) => s.body)).toEqual([
+      { steps: [{ id: R1, from: 6, to: 7 }] },
+      { steps: [{ id: R1, from: 5, to: 8 }] },
+    ]);
+  });
+
   it("sends the ticked records in calls as big as the server's limit, and again those it didn't reach (S-425)", async () => {
     const R3 = "33333333-3333-4333-8333-333333333333";
     const row = (id: string, title: string) => ({

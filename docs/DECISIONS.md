@@ -7043,3 +7043,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Only POST, PUT, PATCH and DELETE to an address under `/api/`, `/site/`, `/deed-of-gift/` or `/shared-report/` take copies away; a test asks this of every route that takes a change, so a new one elsewhere fails it. A message to the Claude connector takes them away only when it called a tool that may change something, which Oculus says with `x-oculus-unchanged`; Oculus itself still clears them as each change is made.
 - A site with several languages keeps one copy of a page in each, the language worked out by index.php as core does, from what Oculus last said the site offers; a page whose language the two don't agree on isn't kept.
 - A path site's language choice is that site's alone, like its other cookies (S-413). Another site's cookies, and the search view, no longer keep a visitor from saved pages.
+
+## D-1170: What is kept beside a record comes back with it: its place on the map, care needs, rescue priority, details as a copy and place among its scans (S-1431; 2026-12-27, review run 4; amends D-586, D-991)
+- Migration 1170 widens `deletion_record_parts` with five kinds. A record whose place was `hidden` came back without that row, so a public map then showed the place it links to, exactly.
+- The database checks that a kept part is the row as it stands, and that a saved version of care needs or of a copy's details keeps its own date only when it is one that was kept. All are emptied when the record is back or its deletion is final.
+- Still not brought back: showings on other sites, visitors' messages, their lists, work stages, invitations and merges (S-1430's line says so).
+
+## D-1171: Public search doesn't mind accents, by staff search's own rule (S-1433; 2026-12-27, review run 4; amends D-153)
+- Both the index and the query go through 0007's `search_fold`. No migration: each site's index is written again by the background job's next count, within the hour of an update; until then a word typed with an accent may miss.
+- A community's own descriptions are still matched as written (0810's generated column).

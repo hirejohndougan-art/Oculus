@@ -10,6 +10,7 @@
  * the one exception to keeping organizations apart) and imports a copy this
  * site owns; nothing stays linked.
  */
+import { localToday } from "../localDay";
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
@@ -135,11 +136,10 @@ interface PostForm {
   readonly state: State;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
 const emptyPost = (): PostForm => ({
   title: "",
   slug: "",
-  date: today(),
+  date: localToday(),
   text: "",
   state: "draft",
 });

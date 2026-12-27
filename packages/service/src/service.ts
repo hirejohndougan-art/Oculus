@@ -434,6 +434,7 @@ import {
 // Loaded only when a merge is made or undone (one-request mode's start-up budget).
 import type * as AuthorityMerges from "@oculus/db/authority-merges";
 import type { MergeChange } from "@oculus/db/authority-merges";
+import type { LinksFound } from "@oculus/db/on-demand";
 import type { SiteRunner } from "./authorities.js";
 
 /** db's authority-merges module, loaded on first use. */
@@ -3467,6 +3468,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       readonly expectedVersion: number;
       readonly reason?: string;
       readonly dropNumbers: boolean;
+      readonly links?: LinksFound;
     },
   ): Promise<ServiceResult<RecordDeletion>> {
     // Visitors' files on its messages go with it (S-485, D-610): each
@@ -3490,11 +3492,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // review would be lost from the queue without a word, so it is reviewed first.
     const waiting = await messages.unreviewedPagesOfRecord(tx, who.organizationId, recordId);
     await messages.keepRecordParts(tx, who.organizationId, recordId);
-    const deleted = await deleteStoredRecord(tx, who.organizationId, recordId, {
-      expectedVersion: how.expectedVersion,
-      actor: who.actor,
-      ...(how.reason === undefined ? {} : { reason: how.reason }),
-    });
+    const deleted = await deleteStoredRecord(
+      tx,
+      who.organizationId,
+      recordId,
+      {
+        expectedVersion: how.expectedVersion,
+        actor: who.actor,
+        ...(how.reason === undefined ? {} : { reason: how.reason }),
+      },
+      how.links,
+    );
     if (deleted.ok) {
       for (const file of files) {
         const stamp = await options.files?.copyStamp(who.organizationId, file.sha256);
@@ -5936,7 +5944,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           }
           const time = now();
           if (!time.ok) return time;
-          const today = time.value.slice(0, 10);
+          // The organization's own day (D-103), as every other date staff read.
+          const today = (await organizationDay(tx, org)) ?? time.value.slice(0, 10);
           const mergedTemplate = await readTemplate(tx, org, mergedStored.value.record.templateKey);
           if (hasField(mergedTemplate, "maintenance_notes", "long_text")) {
             const m = mergedStored.value.record;
@@ -6149,10 +6158,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         // the check at its place as it stays until COMMIT.
         const allowed = await mayChange(tx, who, recordId, "update", ["records.delete"]);
         if (!allowed.ok) return allowed;
-        const one = (id: RecordId, version: number, why: string | undefined) =>
+        const one = (id: RecordId, version: number, why: string | undefined, links?: LinksFound) =>
           deleteOneRecord(tx, who, id, allowed.checker, {
             expectedVersion: version,
             dropNumbers: dropNumbers === true,
+            ...(links === undefined ? {} : { links }),
             ...(why === undefined ? {} : { reason: why }),
           });
         // Its own version and state said first: the deletion below refuses.
@@ -6490,8 +6500,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!allowed.ok) return allowed;
         // In the order staff set (S-878, D-950), then the rest by title, as
         // the public pages list them (public-scans.ts).
-        const rows = await tx.rows<{ id: RecordId }>(sql`
-          SELECT r.id::text AS id FROM public.records r
+        const rows = await tx.rows<{
+          id: RecordId;
+          title: string;
+          media_type: string;
+          state: WorkflowState;
+        }>(sql`
+          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state
+          FROM public.records r
           LEFT JOIN public.scan_order o
             ON o.organization_id = r.organization_id AND o.scan_id = r.id
                AND o.item_id = r.represents_id
@@ -6500,25 +6516,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             AND r.kind = 'digital_asset'
           ORDER BY o.position NULLS LAST, r.title COLLATE "C", r.created_at, r.id
           LIMIT ${MAX_LISTED_SCANS}`);
-        const scans: ScanSummary[] = [];
-        for (const row of rows) {
-          // Each scan as readRecord checks it: one the person may not view is left out.
-          const mine = await mayChange(tx, who, row.id, "share", []);
-          if (!mine.ok) continue;
-          const stored = await readStoredRecord(tx, who.organizationId, row.id);
-          if (stored?.ok !== true) continue;
-          const state = await readWorkflowState(tx, who.organizationId, row.id);
-          if (state === undefined) continue;
-          const record = stored.value.record;
-          scans.push(
-            Object.freeze({
-              id: row.id,
-              title: record.title,
-              ...(record.kind === "digital_asset" ? { mediaType: record.mediaType } : {}),
-              state: state.state,
-            }),
+        // One the person may not view is left out, all of them asked at once
+        // (S-1432): asking about each took some 1,400 queries for 200 scans.
+        const seen = await allowed.checker.allowedAmongUnlocked(
+          rows.map((r) => r.id),
+          [],
+        );
+        const scans = rows
+          .filter((r) => seen.has(r.id))
+          .map((r): ScanSummary =>
+            Object.freeze({ id: r.id, title: r.title, mediaType: r.media_type, state: r.state }),
           );
-        }
         return { ok: true, value: Object.freeze({ scans: Object.freeze(scans) }) };
       });
     },

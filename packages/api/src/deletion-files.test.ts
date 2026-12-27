@@ -5,7 +5,7 @@
 // between the question and the answer; restore with everything still tied;
 // the purge while the deletion can be undone and after; the refusals that
 // hold; the logs; and the connector's delete_record. Everything is invented.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ import { createService, openFileStore, type FileStore, type RecordService } from
 import { eraseVolunteerEmail, markFinalDeletions } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { readNagpraMark, writeNagpraMark } from "../../db/src/nagpra.js";
-import { testServerUrl } from "../../db/src/test-database.fixtures.js";
+import { storeDirectVersion, testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { makePng } from "../../service/src/images.fixtures.js";
 import { actorOf, grant } from "../../service/src/people.fixtures.js";
 import { ASSISTANT_TOOLS } from "./assistant-tools.js";
@@ -1243,6 +1243,169 @@ describe("over HTTP and through Claude", () => {
       ok: true,
       value: { recordId: plain },
     });
+  });
+});
+
+describe("an item with many scans (S-1438)", () => {
+  it("is searched for links once, not once for each scan, and every link still counts", async () => {
+    let searches = 0;
+    const each = (q: Queryable): Queryable => ({
+      ...q,
+      rows: (statement) => {
+        // The whole of every record's fields, gone through.
+        if (statement.text.includes("$.**")) searches += 1;
+        return q.rows(statement);
+      },
+    });
+    const counted = createService(
+      {
+        ...writer,
+        transaction: (work, ...rest) => writer.transaction((q) => work(each(q)), ...rest),
+      },
+      { files: store },
+    );
+    const item = await objectOf("Invented thick album");
+    const scans: RecordId[] = [];
+    for (let n = 0; n < 8; n += 1) scans.push(await scanOf(item, `Page ${String(n)}`));
+    const [linked] = scans;
+    const linker = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title: "Invented linker",
+      templateKey: "t-object",
+      fields: { rights: { uri: INC } },
+    });
+    const link = (id: string | undefined) =>
+      w.db.transaction(async (q) => {
+        await q.execute(sql`
+        UPDATE public.records SET version = version + 1,
+          fields = fields || ${JSON.stringify({ see: [{ deep: { recordId: id } }] })}::jsonb
+        WHERE id = ${linker}::uuid`);
+        await storeDirectVersion(q, w.a, linker);
+      });
+    await link(linked);
+    const ask = async () => ok(await counted.askBeforeDeleting(ctx(), item));
+    const first = await ask();
+    const refused = await counted.deleteRecord(ctx(), item, {
+      expectedVersion: 1,
+      files: "delete",
+      seen: first.seen,
+    });
+    expect(codes(refused)).toEqual(["linked_from"]);
+    expect(words(refused)).toContain("Page 0");
+    expect(await lives(item, ...scans)).toBe(9);
+    await link(randomUUID());
+    searches = 0;
+    ok(
+      await counted.deleteRecord(ctx(), item, {
+        expectedVersion: 1,
+        files: "delete",
+        seen: (await ask()).seen,
+      }),
+    );
+    // Once for the scans, once for the item.
+    expect(searches).toBe(2);
+    expect(await lives(item, ...scans)).toBe(0);
+  });
+});
+
+describe("what is kept beside a record comes back with it (S-1431)", () => {
+  /** Everything of these records kept in tables of its own, as stored. */
+  const beside = async (...ids: string[]) =>
+    w.db.rows(sql`
+      SELECT 'position' AS kind, to_jsonb(p) AS row FROM public.record_positions p
+      WHERE p.record_id = ANY (${ids}::uuid[])
+      UNION ALL SELECT 'care', to_jsonb(p) FROM public.record_care_needs p
+      WHERE p.record_id = ANY (${ids}::uuid[])
+      UNION ALL SELECT 'salvage', to_jsonb(p) FROM public.salvage_priorities p
+      WHERE p.record_id = ANY (${ids}::uuid[])
+      UNION ALL SELECT 'copy', to_jsonb(p) FROM public.reproduction_details p
+      WHERE p.record_id = ANY (${ids}::uuid[])
+      UNION ALL SELECT 'scan', to_jsonb(p) FROM public.scan_order p
+      WHERE p.scan_id = ANY (${ids}::uuid[])
+      ORDER BY 1, 2`);
+  const kept = async () =>
+    (
+      await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.deletion_record_parts`)
+    )[0]?.n;
+
+  /** A lantern with a hidden position, care notes saved twice, a rescue priority and its scans in order. */
+  async function kitted(title: string) {
+    const l = await lantern(title);
+    ok(
+      await service.setRecordPosition(ctx(), l.item, {
+        position: { latitude: 29.460912, longitude: -95.051234, precision: "hidden" },
+      }),
+    );
+    const needs = { hazards: "", handling: "", packing: "", storage: "", display: "" };
+    ok(
+      await service.saveCareNeeds(
+        ctx(),
+        l.item,
+        { ...needs, hazards: "Arsenic.", nextCheckOn: null },
+        0,
+      ),
+    );
+    ok(
+      await service.saveCareNeeds(
+        ctx(),
+        l.item,
+        { ...needs, hazards: "Arsenic and lead.", nextCheckOn: "2031-02-03" },
+        1,
+      ),
+    );
+    ok(
+      await service.setSalvagePriority(
+        ctx(),
+        { recordId: l.item },
+        { priority: 1, note: "First out." },
+      ),
+    );
+    ok(await service.setScanOrder(ctx(), l.item, { scans: [l.back, l.front] }));
+    await w.db.execute(sql`
+      INSERT INTO public.reproduction_details
+        (organization_id, record_id, version, definition, saved_by)
+      VALUES (${w.a}::uuid, ${l.front}::uuid, 1, '{"reason": "Invented"}'::jsonb, ${w.root}::uuid)`);
+    return l;
+  }
+
+  it("a hidden place on the map stays hidden, and care, rescue, copy details and order are as they were", async () => {
+    const l = await kitted("Invented kitted lantern");
+    const before = await beside(l.item, l.front, l.back);
+    expect(before).toHaveLength(7);
+    ok(await answer(l.item, "delete"));
+    expect(await beside(l.item, l.front, l.back)).toEqual([]);
+    ok(await service.restoreDeletedRecord(ctx(), l.item));
+    expect(await beside(l.item, l.front, l.back)).toEqual(before);
+    expect(await kept()).toBe(0);
+  });
+
+  it("goes for good once the deletion is final", async () => {
+    const l = await kitted("Invented forgotten lantern");
+    ok(await answer(l.item, "delete"));
+    expect(await kept()).toBe(7);
+    await ageDeletions(40, l.item, l.front, l.back);
+    await markFinalDeletions(w.db);
+    expect(await kept()).toBe(0);
+  });
+
+  it("the database still dates a save itself, and keeps only what is there", async () => {
+    const item = await objectOf("Invented dated lantern");
+    const save = (at: string) => sql`
+      INSERT INTO public.record_care_needs
+        (organization_id, record_id, version, hazards, saved_by, saved_at)
+      VALUES (${w.a}::uuid, ${item}::uuid, 1, 'Mercury.', ${w.root}::uuid, ${at}::timestamptz)`;
+    await expect(
+      w.db.execute(sql`
+        INSERT INTO public.deletion_record_parts (organization_id, record_id, kind, part, content)
+        VALUES (${w.a}::uuid, ${item}::uuid, 'care', 1,
+                '{"version": 1, "hazards": "Mercury.", "saved_at": "2001-01-01T00:00:00Z"}'::jsonb)`),
+    ).rejects.toThrow();
+    await w.db.execute(save("2001-01-01T00:00:00Z"));
+    const [row] = await w.db.rows<{ old: boolean }>(sql`
+      SELECT saved_at < now() - interval '1 day' AS old FROM public.record_care_needs
+      WHERE record_id = ${item}::uuid`);
+    expect(row?.old).toBe(false);
   });
 });
 

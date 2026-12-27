@@ -22,7 +22,15 @@ import { StageBatchPanel } from "../stages/StageBatch";
 import { LabelPrinter } from "../storage/Labels";
 import { t } from "../i18n";
 import { setKey, type SetView } from "./queries";
-import { DEFAULT_CALL_SIZE, callSizeOf, sendInCalls } from "./batch-calls";
+import {
+  DEFAULT_CALL_SIZE,
+  afterUndo,
+  callSizeOf,
+  sendInCalls,
+  withSteps,
+  type UndoBatch,
+  type UndoStep,
+} from "./batch-calls";
 
 interface Issue {
   readonly path: readonly (string | number)[];
@@ -74,10 +82,6 @@ type ApplyResult =
   | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
   /** The call's time ran out first (S-424); the screen sends it again, and shows this only if it never got through. */
   | { readonly id: string; readonly outcome: "not_reached" };
-
-type UndoStep =
-  | { readonly id: string; readonly from: number; readonly to: number }
-  | { readonly id: string; readonly changeId: string };
 
 type Op = "set" | "clear" | "add" | "replace";
 
@@ -213,7 +217,8 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [results, setResults] = useState<readonly ApplyResult[] | undefined>();
-  const [undo, setUndo] = useState<readonly UndoStep[]>([]);
+  const [batches, setBatches] = useState<readonly UndoBatch[]>([]);
+  const undo = batches.at(-1)?.steps ?? [];
   const [undone, setUndone] = useState<readonly ApplyResult[] | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -307,7 +312,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
               : [],
         );
       let shown: readonly ApplyResult[] = [];
-      let steps: readonly UndoStep[] = undo;
+      let made = batches;
       try {
         await sendInCalls(
           records,
@@ -330,9 +335,9 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
           (done) => {
             // What each call did is shown and can be undone even if a later call fails.
             shown = [...shown, ...done];
-            steps = [...steps, ...undoSteps(done)];
+            made = withSteps(made, { edit: JSON.stringify(e), field }, undoSteps(done));
             setResults(shown);
-            setUndo(steps);
+            setBatches(made);
           },
         );
       } finally {
@@ -342,7 +347,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
 
   const takeBack = (confirmMadePublic: boolean) =>
     attempt(async () => {
-      let left = [...undo];
+      let left = batches;
       const out: ApplyResult[] = [];
       await sendInCalls(
         undo,
@@ -354,17 +359,19 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
               {
                 method: "POST",
                 site: siteId,
-                body: { steps, ...(confirmMadePublic ? { confirmMadePublic: [field] } : {}) },
+                body: {
+                  steps,
+                  ...(confirmMadePublic ? { confirmMadePublic: [batches.at(-1)?.field] } : {}),
+                },
               },
             )
           ).results,
         (done) => {
           // A step the calls had no time for (S-424) was sent again above; a refused one stays to be taken back.
           out.push(...done);
-          const taken = new Set(done.filter((r) => r.outcome !== "refused").map((r) => r.id));
-          left = left.filter((s) => !taken.has(s.id));
+          left = afterUndo(left, done);
           setUndone([...out]);
-          setUndo(left);
+          setBatches(left);
         },
       );
     });

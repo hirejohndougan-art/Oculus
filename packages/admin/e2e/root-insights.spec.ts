@@ -96,6 +96,8 @@ test("visitors are counted, mapped and may say no", async ({ page }) => {
   await one.shown.screenshot({ path: join(shots, "notice.png") });
   await one.shown.getByRole("button", { name: "OK" }).click();
   await expect(one.shown.locator("#oculus-notice")).toBeHidden();
+  const clicked = await one.shown.locator("script[data-layout]").getAttribute("data-layout");
+  expect(clicked).toMatch(/^[0-9a-f]{16}$/);
   await one.shown.locator("main h1").click();
   await one.shown.locator("main h1").click();
   await one.shown.getByRole("link", { name: "Browse" }).first().click();
@@ -141,7 +143,15 @@ test("visitors are counted, mapped and may say no", async ({ page }) => {
   await expect(map.locator("#map-clicks")).toHaveText("3");
   const canvas = map.frameLocator("#map-frame").locator("canvas");
   await expect(canvas).toHaveAttribute("data-points", /^[1-9]/);
-  await expect(map.locator("#map-note")).toBeHidden();
+  // The background job may have given the home page another list since the
+  // clicks (its first pass over the records the tests before made): the map
+  // says so then, and only then.
+  const drawn = map.frameLocator("#map-frame").locator("#oculus-map");
+  if ((await drawn.getAttribute("data-layout")) === clicked) {
+    await expect(map.locator("#map-note")).toBeHidden();
+  } else {
+    await expect(map.locator("#map-note")).toHaveText(/^The page's layout has changed/);
+  }
   await map.screenshot({ path: join(shots, "heatmap.png") });
   // The clicks are drawn over the heading that was clicked.
   const over = await map.evaluate(() => {

@@ -263,6 +263,29 @@ describe("batch preview pages follow the install's limit (S-425)", () => {
     expect(state.json.next).toBeDefined();
   }, 120_000);
 
+  it("say so when the record to go on from has left the set, never that the set has ended", async () => {
+    const setId = await makeSet("Invented changing jars");
+    const steps = [
+      ["batch-edit", { edits }],
+      ["batch-state", { action: "publish" }],
+      ["batch-file", { action: "file", collectionId: jars[0]?.id }],
+      ["batch-box", { action: "into", containerId: randomUUID() }],
+    ] as const;
+    for (const [step, body] of steps) {
+      const reply = await call("shared", "POST", `/api/sets/${setId}/${step}/preview`, {
+        ...body,
+        after: randomUUID(),
+      });
+      if (step === "batch-file") {
+        // Its collection is asked about first.
+        expect(reply.json).toMatchObject({ issues: [{ code: "unknown_collection" }] });
+        continue;
+      }
+      expect(reply.status, step).toBeGreaterThanOrEqual(400);
+      expect(reply.json).toMatchObject({ issues: [{ code: "set_changed", path: ["after"] }] });
+    }
+  });
+
   it("stop between records when the time is spent, and name the next page from the last one read", async () => {
     const setId = await makeSet("Invented slow preview");
     const spent = { perCall: 25, budgetMs: 0 };

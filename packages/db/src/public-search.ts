@@ -18,6 +18,8 @@
  *
  * Words are PostgreSQL's `simple` configuration (lower-cased, no stemming
  * and no stop words): the same in every language a site's records are in.
+ * Accents are folded on both sides by 0007's `search_fold`, as in staff
+ * search (S-1433): "Jose" finds "José", and "José" finds "Jose".
  * The query is `websearch_to_tsquery`, which never fails on what a visitor
  * types (quotes for a phrase, `or`, `-` to leave a word out). An empty query
  * with a facet chosen lists everything with that value.
@@ -270,16 +272,22 @@ function checkQuery(query: unknown): void {
   }
 }
 
-/** The query as one tsquery expression, or undefined when it holds no words. */
-function tsQueryOf(query: SearchQuery): Sql | undefined {
+/**
+ * The query as one tsquery expression, or undefined when it holds no words.
+ * Folded as the index is (S-1433): staff search's own rule, so accents don't
+ * matter on either side. `asTyped` is for words stored unfolded.
+ */
+function tsQueryOf(query: SearchQuery, asTyped = false): Sql | undefined {
   const q = wordsOf(query);
+  const words = (text: string) =>
+    asTyped ? sql`${text}::text` : sql`public.search_fold(${text}::text)`;
   const web = (text: string) =>
-    sql`pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${text})`;
+    sql`pg_catalog.websearch_to_tsquery('pg_catalog.simple'::regconfig, ${words(text)})`;
   let expr: Sql | undefined =
     q.words.trim() === ""
       ? undefined
       : q.exact === true
-        ? sql`pg_catalog.phraseto_tsquery('pg_catalog.simple'::regconfig, ${q.words})`
+        ? sql`pg_catalog.phraseto_tsquery('pg_catalog.simple'::regconfig, ${words(q.words)})`
         : web(q.words);
   for (const c of q.conditions ?? []) {
     if (c.words.trim() === "") continue;
@@ -511,18 +519,18 @@ async function upsert(
        title_words, description_words, creator_words, subject_words, identifier_words,
        sort_fields)
     SELECT ${organizationId}::uuid, ${siteId}::uuid, i.record_id,
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.words)),
            ARRAY(SELECT jsonb_array_elements_text(i.types)),
            ARRAY(SELECT jsonb_array_elements_text(i.subjects)),
            ARRAY(SELECT jsonb_array_elements_text(i.decades)::integer),
            ARRAY(SELECT jsonb_array_elements_text(i.places)),
            ARRAY(SELECT jsonb_array_elements_text(i.collections)),
            i.has_image, i.sort_title, i.sort_identifier, i.year_from, i.year_to,
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.title_words),
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.description_words),
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.creator_words),
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.subject_words),
-           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, i.identifier_words),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.title_words)),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.description_words)),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.creator_words)),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.subject_words)),
+           pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.identifier_words)),
            i.sort_fields
     FROM unnest(${ids}::uuid[], ${texts}::text[], ${json((d) => d.types)}::jsonb[],
                 ${json((d) => d.subjects)}::jsonb[], ${json((d) => d.decades)}::jsonb[],
@@ -707,7 +715,8 @@ export async function recordsDescribedWith(
 ): Promise<readonly string[]> {
   if (!hasWords(query)) return [];
   const limitMs = checkSearch(organizationId, siteId, query, {}, options.timeLimitMs);
-  const words = tsQueryOf(query);
+  // A community record's words are stored as they were written (0810).
+  const words = tsQueryOf(query, true);
   if (words === undefined) return [];
   const session = visitorSessionHash(options.visitorSession);
   return db.transaction(async (tx) => {

@@ -1,7 +1,15 @@
 // S-425: a batch is sent in calls as big as the server's limit, and the
 // records a call had no time for are sent again. Every id here is invented.
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CALL_SIZE, MAX_CALL_SIZE, callSizeOf, sendInCalls } from "./batch-calls";
+import {
+  DEFAULT_CALL_SIZE,
+  MAX_CALL_SIZE,
+  afterUndo,
+  callSizeOf,
+  sendInCalls,
+  withSteps,
+  type UndoBatch,
+} from "./batch-calls";
 
 interface Item {
   id: string;
@@ -76,5 +84,54 @@ describe("sendInCalls", () => {
       Promise.resolve(chunk.map((i): Result => ({ id: i.id, outcome: "not_reached" }))),
     );
     expect(out.map((r) => r.outcome)).toEqual(["not_reached", "not_reached"]);
+  });
+});
+
+describe("what a set's changes can be taken back with (S-1435)", () => {
+  const note = { edit: "note", field: "note" };
+  const place = { edit: "place", field: "place" };
+  const none: readonly UndoBatch[] = [];
+
+  it("keeps the pages of one change together, and each change apart", () => {
+    const one = withSteps(none, note, [{ id: "a", from: 1, to: 2 }]);
+    const two = withSteps(one, note, [{ id: "b", from: 4, to: 5 }]);
+    expect(two).toEqual([
+      { ...note, steps: [...(one[0]?.steps ?? []), { id: "b", from: 4, to: 5 }] },
+    ]);
+    const three = withSteps(two, place, [{ id: "a", from: 2, to: 3 }]);
+    expect(three.map((b) => b.steps.length)).toEqual([2, 1]);
+    // The same change of the same record again (it was changed between) is one of its own.
+    expect(withSteps(two, note, [{ id: "a", from: 3, to: 4 }])).toHaveLength(2);
+    expect(withSteps(two, place, [])).toBe(two);
+  });
+
+  it("takes the last back first, and the one before from the version that wrote", () => {
+    const both: readonly UndoBatch[] = [
+      {
+        ...note,
+        steps: [
+          { id: "a", from: 1, to: 2 },
+          { id: "b", from: 4, to: 5 },
+        ],
+      },
+      { ...place, steps: [{ id: "a", from: 2, to: 3 }] },
+    ];
+    const left = afterUndo(both, [{ id: "a", outcome: "restored" }]);
+    expect(left).toEqual([
+      {
+        ...note,
+        steps: [
+          { id: "a", from: 1, to: 4 },
+          { id: "b", from: 4, to: 5 },
+        ],
+      },
+    ]);
+    expect(
+      afterUndo(left, [
+        { id: "a", outcome: "refused", issues: [{ code: "public_field_restored" }] },
+        { id: "b", outcome: "refused", issues: [{ code: "version_conflict" }] },
+      ]),
+    ).toEqual([{ ...note, steps: [{ id: "a", from: 1, to: 4 }] }]);
+    expect(afterUndo(none, [])).toBe(none);
   });
 });

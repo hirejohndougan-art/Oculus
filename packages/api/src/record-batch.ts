@@ -126,6 +126,25 @@ function previewBudget(limits: BatchLimits | undefined): () => boolean {
   return limits === undefined ? () => false : budgetOf(limits);
 }
 
+/** Where the page after the record `after` starts; undefined when that record left the set meanwhile. */
+function startOf(all: readonly { readonly id: string }[], after?: string): number | undefined {
+  if (after === undefined) return 0;
+  const at = all.findIndex((r) => r.id === after);
+  return at < 0 ? undefined : at + 1;
+}
+
+/**
+ * The record a preview was to go on from was deleted, or left the set, since
+ * the page before (S-1434): said, never answered as the end of the set, or
+ * the records after it would be passed over in silence.
+ */
+const setChanged = (): Refusal =>
+  refusal(
+    ["after"],
+    "set_changed",
+    "This set changed since the page before. Preview it again from the start.",
+  );
+
 const notReached = (id: string) => ({ id, outcome: "not_reached" as const });
 
 export interface BatchPreviewRow {
@@ -286,9 +305,9 @@ export async function previewBatchEdit(
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const all = set.value.records;
-  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page =
-    start <= 0 && after !== undefined ? [] : all.slice(start, start + previewSize(limits));
+  const start = startOf(all, after);
+  if (start === undefined) return setChanged();
+  const page = all.slice(start, start + previewSize(limits));
   const rows: BatchPreviewRow[] = [];
   const outOfTime = previewBudget(limits);
   let done = 0;
@@ -649,9 +668,9 @@ export async function previewBatchState(
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const all = set.value.records;
-  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page =
-    start <= 0 && after !== undefined ? [] : all.slice(start, start + previewSize(limits));
+  const start = startOf(all, after);
+  if (start === undefined) return setChanged();
+  const page = all.slice(start, start + previewSize(limits));
   const rows: BatchStatePreviewRow[] = [];
   const outOfTime = previewBudget(limits);
   let done = 0;
@@ -906,8 +925,9 @@ export async function previewBatchFile(
   const collection = await readCollection(service, context, input.collectionId);
   if (!collection.ok) return collection;
   const all = set.value.records;
-  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const start = startOf(all, after);
+  if (start === undefined) return setChanged();
+  const page = all.slice(start, start + MAX_BATCH_PREVIEW);
   const rows: BatchFilePreviewRow[] = [];
   for (const listed of page) {
     const read = await service.readRecord(context, listed.id as RecordId);
@@ -1207,8 +1227,9 @@ export async function previewBatchBox(
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const all = set.value.records;
-  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const start = startOf(all, after);
+  if (start === undefined) return setChanged();
+  const page = all.slice(start, start + MAX_BATCH_PREVIEW);
   const shown: { id: RecordId; title: string }[] = [];
   for (const listed of page) {
     const read = await service.readRecord(context, listed.id as RecordId);
@@ -1407,8 +1428,9 @@ export async function previewBatchShow(
   if (!shown.ok) return shown;
   const onShow = new Set<string>(shown.value.exhibition.objects.map((o) => o.recordId));
   const all = set.value.records;
-  const start = after === undefined ? 0 : all.findIndex((r) => r.id === after) + 1;
-  const page = start <= 0 && after !== undefined ? [] : all.slice(start, start + MAX_BATCH_PREVIEW);
+  const start = startOf(all, after);
+  if (start === undefined) return setChanged();
+  const page = all.slice(start, start + MAX_BATCH_PREVIEW);
   const rows: BatchShowPreviewRow[] = [];
   for (const listed of page) {
     const read = await service.readRecord(context, listed.id as RecordId);

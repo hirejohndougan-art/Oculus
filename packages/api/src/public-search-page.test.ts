@@ -140,6 +140,8 @@ describe("the spelling suggestion (S-203)", () => {
     expect(spellingSuggestion("depot", words)).toBeUndefined();
     expect(spellingSuggestion("zebra", words)).toBeUndefined();
     expect(spellingSuggestion("ab", words)).toBeUndefined();
+    // An accent isn't a mistake: the search doesn't mind it (S-1433).
+    expect(spellingSuggestion("dépôt", words)).toBeUndefined();
   });
 });
 

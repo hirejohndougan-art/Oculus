@@ -56,3 +56,76 @@ export async function sendInCalls<
   }
   return final;
 }
+
+/** What takes one record of a batch edit back: the version before and after, or the proposal made. */
+export type UndoStep =
+  | { readonly id: string; readonly from: number; readonly to: number }
+  | { readonly id: string; readonly changeId: string };
+
+/** One change made across the set, a page of it or more, and what takes it back. */
+export interface UndoBatch {
+  /** The edit as it was sent: another page of the same one joins it. */
+  readonly edit: string;
+  readonly field: string;
+  readonly steps: readonly UndoStep[];
+}
+
+/**
+ * The changes that can be taken back, the last first to go, with `steps`
+ * done (S-1435). Each change is a batch of its own: an undo names a record
+ * once, so two changes of one record can't go in one, and the later has to
+ * be taken back before the earlier.
+ */
+export function withSteps(
+  batches: readonly UndoBatch[],
+  edit: { readonly edit: string; readonly field: string },
+  steps: readonly UndoStep[],
+): readonly UndoBatch[] {
+  if (steps.length === 0) return batches;
+  const last = batches.at(-1);
+  const ids = new Set(steps.map((s) => s.id));
+  return last?.edit === edit.edit && !last.steps.some((s) => ids.has(s.id))
+    ? [...batches.slice(0, -1), { ...last, steps: [...last.steps, ...steps] }]
+    : [...batches, { ...edit, steps }];
+}
+
+/** Refusals no later undo gets past. */
+const OVER: ReadonlySet<string> = new Set(["version_conflict", "no_changes"]);
+
+/**
+ * The batches after these results of undoing the last: what was taken back
+ * goes from it, and an earlier change of a record put back now starts from
+ * the version that wrote. One saved since by someone else, or as it
+ * was already, can't be taken back any more: it goes too, so it doesn't stand
+ * before earlier changes.
+ */
+export function afterUndo(
+  batches: readonly UndoBatch[],
+  results: readonly {
+    readonly id: string;
+    readonly outcome: string;
+    readonly issues?: readonly { readonly code: string }[];
+  }[],
+): readonly UndoBatch[] {
+  const last = batches.at(-1);
+  if (last === undefined) return batches;
+  const by = new Map(results.map((r) => [r.id, r]));
+  const written = new Map<string, readonly [number, number]>();
+  const steps = last.steps.filter((s) => {
+    const r = by.get(s.id);
+    if (r === undefined) return true;
+    if (r.outcome === "restored" && "to" in s) written.set(s.id, [s.from, s.to + 1]);
+    return (
+      r.outcome === "not_reached" ||
+      (r.outcome === "refused" && r.issues?.some((i) => OVER.has(i.code)) !== true)
+    );
+  });
+  const earlier = batches.slice(0, -1).map((b) => ({
+    ...b,
+    steps: b.steps.map((s) => {
+      const now = written.get(s.id);
+      return now !== undefined && "to" in s && s.to === now[0] ? { ...s, to: now[1] } : s;
+    }),
+  }));
+  return steps.length === 0 ? earlier : [...earlier, { ...last, steps }];
+}

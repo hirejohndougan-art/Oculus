@@ -777,6 +777,45 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect(codes(await service.undoAuthorityMerge(c, merge.mergeId))).toEqual(["already_undone"]);
   });
 
+  it("notes the merge on the organization's own day, not the server's (S-1437)", async () => {
+    await ready();
+    const w = await world();
+    // Whatever the time now, one of these zones is on another day than UTC.
+    const zone = new Date().getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
+    await s.owner.execute(
+      sql`UPDATE public.organizations SET time_zone = ${zone} WHERE id = ${w.org}::uuid`,
+    );
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-kept",
+        organizationId: w.org,
+        label: "Kept notes",
+        appliesTo: ["agent"],
+        fields: [field("maintenance_notes", "long_text", { visibility: "staff" })],
+      }),
+    );
+    const c = at(w.org, w.cataloger, w.s1);
+    const make = async (title: string) =>
+      ok(
+        await service.createRecord(c, {
+          kind: "agent",
+          agentType: "person",
+          title,
+          templateKey: "t-kept",
+          fields: {},
+        }),
+      ).record.id;
+    const keptId = await make("Invented Ada");
+    const mergedId = await make("Invented Ada again");
+    ok(await service.mergeAuthorities(c, { keptId, mergedId, keptVersion: 1, mergedVersion: 1 }));
+    const [day] = await s.owner.rows<{ day: string }>(
+      sql`SELECT public.organization_local_day(${w.org}::uuid) AS day`,
+    );
+    expect(ok(await service.readRecord(c, mergedId)).record.fields.maintenance_notes).toBe(
+      `Merged into Invented Ada (${keptId}) on ${String(day?.day)}.`,
+    );
+  });
+
   it("refuses while an exhibition names the merged record as a curator (S-275)", async () => {
     await ready();
     const w = await world();
