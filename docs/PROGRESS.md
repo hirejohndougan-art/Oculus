@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 6:28 PM CT · S-1300 and S-1270 merged (John: "Merge")
+
+- Exhibit buttons and search counts that follow a withdrawal at once are on main. No database update. 14,393 tests and 53 browser tests passed; S-1300's own browser test was mended for a second site.
+- New small task: S-1340, a click map test that failed once by timing.
+
 ## 2026-12-26 5:21 PM CT · John's progress chat: S-1330 built and held
 
 - The filtered Browse's saved-page test now runs at 9 AM local time whatever the hour, as the other saved-page tests do. Oculus itself is unchanged.
