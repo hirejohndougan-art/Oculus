@@ -35,7 +35,7 @@ const WORKER = `
 import { appendFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-const [, , modulePath, dir, mode, roundsText, crashText, staleText] = process.argv;
+const [, , modulePath, dir, mode, roundsText, crashText, staleText, stalls] = process.argv;
 const { leaseLock } = await import(modulePath);
 const lock = leaseLock({
   root: dir,
@@ -49,6 +49,9 @@ const holder = join(dir, "holder");
 const rounds = Number(roundsText);
 const crashAt = Number(crashText);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let stalled = false;
+const stall = () =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(staleText) * 0.6);
 for (let i = 0; i < rounds; i++) {
   await lock.withLock(async (held) => {
     if (mode === "pause") {
@@ -58,8 +61,19 @@ for (let i = 0; i < rounds; i++) {
       const still = await held();
       writeFileSync(join(dir, "paused-held"), String(still));
       if (!still) return;
-    } else if (!(await held())) {
-      return;
+    } else {
+      // One worker of each wave stops past half the stale time, as a busy
+      // machine may stop any of them.
+      if (i === 1 && stalls === "stall" && !stalled) {
+        stalled = true;
+        stall();
+      }
+      // Too old to trust: nothing done, and the round is taken again.
+      if (!(await held())) {
+        appendFileSync(join(dir, "lost.log"), process.pid + "\\n");
+        i--;
+        return;
+      }
     }
     try {
       writeFileSync(holder, String(process.pid), { flag: "wx" });
@@ -90,7 +104,12 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function start(mode: "normal" | "pause", rounds: number, crashAt: number): ChildProcess {
+function start(
+  mode: "normal" | "pause",
+  rounds: number,
+  crashAt: number,
+  stalls = false,
+): ChildProcess {
   return spawn(
     process.execPath,
     [
@@ -103,6 +122,7 @@ function start(mode: "normal" | "pause", rounds: number, crashAt: number): Child
       String(rounds),
       String(crashAt),
       String(STALE_MS),
+      stalls ? "stall" : "steady",
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
@@ -128,7 +148,9 @@ describe("the lease lock across processes in other containers (R4-M1/M2)", () =>
     let expected = 0;
     for (let wave = 0; wave < 3; wave++) {
       const crashes = [2, -1, -1, 6, -1, -1, -1, -1];
-      const codes = await Promise.all(crashes.map((at) => exited(start("normal", rounds, at))));
+      const codes = await Promise.all(
+        crashes.map((at, i) => exited(start("normal", rounds, at, i === 1))),
+      );
       crashes.forEach((at, i) => {
         expected += at === -1 ? rounds : at + 1;
         expect(codes[i]).toBe(at === -1 ? 0 : 9);
@@ -137,6 +159,9 @@ describe("the lease lock across processes in other containers (R4-M1/M2)", () =>
     expect(readdirSync(dir).filter((n) => n.startsWith("overlap-"))).toEqual([]);
     const holds = readFileSync(join(dir, "holds.log"), "utf8").trim().split("\n");
     expect(holds).toHaveLength(expected);
+    // The three that stopped too long did nothing that time, and held it later.
+    const lost = readFileSync(join(dir, "lost.log"), "utf8").trim().split("\n");
+    expect(lost.length).toBeGreaterThanOrEqual(3);
   }, 240_000);
 
   it("a holder stopped past the stale time resumes to find held() false, and does nothing", async () => {
