@@ -115,6 +115,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.breadcrumbs": "Ruta de navegación",
   "builder.bp.site_name": "Nombre del sitio",
   "builder.bp.this_page": "Esta página",
+  "builder.bp.no_contents":
+    "Todavía no hay nada que mostrar. Agregue un elemento de encabezado a la página o elija Agregar en Sus líneas.",
   "builder.bp.no_pages":
     "Todavía no hay nada que enumerar. Agregue una sección o publique algunas páginas.",
   "builder.bp.changed_elsewhere": "Otra persona guardó esta página después de que usted la abrió.",

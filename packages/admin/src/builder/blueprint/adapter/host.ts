@@ -148,6 +148,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       siteName: t("builder.bp.site_name"),
       thisPage: t("builder.bp.this_page"),
       noPages: t("builder.bp.no_pages"),
+      noContents: t("builder.bp.no_contents"),
       noFigures: t("builder.bp.no_figures"),
       chart: (what) => t("builder.bp.chart", { what }),
       figures: t("builder.bp.figures"),
