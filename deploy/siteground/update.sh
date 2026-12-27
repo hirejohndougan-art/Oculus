@@ -206,6 +206,26 @@ older_build() {
   return 1
 }
 
+# The backups this script made (S-1446): after an update that finished, only
+# the newest OCULUS_KEEP_UPDATE_BACKUPS (5) of them are kept, or a server
+# updated often fills its disk with them. Only names written down here are
+# ever removed: never one made before this was, by hand, or by another copy
+# of Oculus using the same folder.
+BACKUPS_MADE="$STATE/.oculus-update-backups"
+prune_backups() {
+  local keep="${OCULUS_KEEP_UPDATE_BACKUPS:-5}" old
+  { [[ "$keep" =~ ^[0-9]{1,4}$ ]] && [ "$keep" -ge 1 ]; } || keep=5
+  [ -f "$BACKUPS_MADE" ] && [ ! -L "$BACKUPS_MADE" ] || return 0
+  head -n "-$keep" "$BACKUPS_MADE" | while IFS= read -r old; do
+    if [[ "${old##*/}" =~ ^before-[0-9a-f]{8}-[0-9]{8}T[0-9]{6}Z\.oculus-backup$ ]] &&
+      [ -f "$old" ] && [ ! -L "$old" ]; then
+      rm -f -- "$old" && log "update: removed the older backup $old (the newest $keep made before an update are kept)."
+    fi
+  done
+  tail -n "$keep" "$BACKUPS_MADE" > "$BACKUPS_MADE.next" 2>/dev/null &&
+    mv -f "$BACKUPS_MADE.next" "$BACKUPS_MADE"
+}
+
 log() { printf '%s %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" >> "$LOG"; }
 say() { log "$*"; printf '%s\n' "$*"; }
 
@@ -585,6 +605,7 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
       BACKUP_SHOWN="$(basename "$BACKUP_FILE")"
     fi
     say "update: the database is backed up in $BACKUP_FILE."
+    printf '%s\n' "$BACKUP_FILE" >> "$BACKUPS_MADE" 2>/dev/null
   elif [ -n "$HOST_BACKUP_CONFIRMED" ]; then
     say "update: Oculus couldn't back up the database (details in $LOG); going on because you confirmed your host's own backup (--host-backup-confirmed)."
   else
@@ -611,15 +632,17 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
   fi
 elif [ -n "$PROGRESS_CODE" ] && [ -n "$CODE_BACKUP" ]; then
   # Install, for an update with no database changes, asked to back up
-  # first (S-365): as the site's own database user, as the scheduled
-  # backups are (T-130), into the same private folder. Without one, nothing
-  # changes.
+  # first (S-365): over the connection the scheduled backups use (T-130),
+  # since the site's own database user may not read every sequence and
+  # pg_dump then refuses (S-1445), into the same private folder. Without
+  # one, nothing changes.
   BACKUP_DIR="${OCULUS_BACKUP_DIR:-$HOME/oculus-backups}"
   BACKUP_FILE="$BACKUP_DIR/before-${NEW:0:8}-$(date -u '+%Y%m%dT%H%M%SZ').oculus-backup"
   STEP=backing_up
   db_progress backing_up
   if [ -r "$ENV_FILE" ] && (umask 077 && mkdir -p "$BACKUP_DIR") && chmod 700 "$BACKUP_DIR" &&
     "$NODE" "$NEXT/packages/api/dist/with-env.js" "$ENV_FILE" -- \
+      bash -c 'OCULUS_DATABASE_URL="${OCULUS_BACKUP_DATABASE_URL:-${OCULUS_UPDATE_MIGRATE_DATABASE_URL:-${OCULUS_DATABASE_URL:-}}}" exec "$@"' oculus-backup \
       "$NODE" "$NEXT/packages/db/dist/backup-cli.js" backup "$BACKUP_FILE" >>"$LOG" 2>&1 &&
     [ -s "$BACKUP_FILE" ]; then
     if [[ "$BACKUP_FILE" =~ ^[A-Za-z0-9._/~-]+$ ]] && [[ "$BACKUP_FILE" != *..* ]]; then
@@ -628,8 +651,9 @@ elif [ -n "$PROGRESS_CODE" ] && [ -n "$CODE_BACKUP" ]; then
       BACKUP_SHOWN="$(basename "$BACKUP_FILE")"
     fi
     say "update: the database is backed up in $BACKUP_FILE."
+    printf '%s\n' "$BACKUP_FILE" >> "$BACKUPS_MADE" 2>/dev/null
   else
-    say "update: Oculus couldn't back up the database (details in $LOG), so nothing changed and the site stays on ${CUR:0:8}. Install again without the backup, or look at System settings > Backups."
+    say "update: Oculus couldn't back up the database (details in $LOG), so nothing changed and the site stays on ${CUR:0:8}. Install again without the backup, or set OCULUS_BACKUP_DATABASE_URL (the owner's connection), as System settings > Backups needs too."
     exit 1
   fi
 fi
@@ -702,6 +726,7 @@ if [ -z "$FROM_ADMIN" ] && [ -z "$PROGRESS_CODE" ] && [ -f "$DB_PROGRESS_FILE" ]
   rm -f "$DB_PROGRESS_FILE"
 fi
 rm -f "$HELD"
+prune_backups
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."
 
 # The web server must be able to read the web folder's index.php and

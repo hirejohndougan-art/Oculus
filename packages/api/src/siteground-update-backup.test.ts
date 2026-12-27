@@ -47,7 +47,7 @@ if (require.main === module) {
 `;
 const BACKUP_CLI = `const fs = require("fs");
 if (process.env.FAKE_BACKUP !== "ok") { console.error("Backup refused (no_tools): Could not find pg_dump."); process.exit(1); }
-fs.writeFileSync(process.argv[3], "backup of " + process.env.OCULUS_DATABASE_URL_LABEL, { mode: 0o600, flag: "wx" });
+fs.writeFileSync(process.argv[3], "backup of " + (process.env.OCULUS_DATABASE_URL || process.env.OCULUS_DATABASE_URL_LABEL), { mode: 0o600, flag: "wx" });
 console.log("Backed up.");
 `;
 const MIGRATE_CLI = `require("fs").writeFileSync(process.env.HOME + "/migrated", "yes");
@@ -144,6 +144,34 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh --migrate backs up first
     expect(r.stderr).not.toMatch(/No such file|oculus-always-on\.pid|Usage:/);
   });
 
+  it("keeps the newest five it made, and nothing else is removed (S-1446)", () => {
+    const dir = join(home, "oculus-backups");
+    mkdirSync(dir, { mode: 0o700 });
+    const names = [1, 2, 3, 4, 5, 6].map(
+      (day) => `before-0a1b2c3d-2026010${String(day)}T000000Z.oculus-backup`,
+    );
+    const others = ["oculus-database-20260101T000000Z-0a1b2c3d.oculus-backup", "mine.txt"];
+    // Not on the list: made before Oculus kept one, or by another copy.
+    const unlisted = "before-0a1b2c3d-20250101T000000Z.oculus-backup";
+    for (const name of [...names, ...others, unlisted]) writeFileSync(join(dir, name), "x");
+    writeFileSync(
+      join(home, ".oculus-update-backups"),
+      [...names.map((n) => join(dir, n)), ""].join("\n"),
+    );
+    const failed = runUpdate(["--migrate", join(home, "owner.env")]);
+    expect(failed.status).toBe(1);
+    expect(backups()).toHaveLength(9);
+    const r = runUpdate(["--migrate", join(home, "owner.env")], { FAKE_BACKUP: "ok" });
+    expect(r.status).toBe(0);
+    const left = backups();
+    expect(left).toHaveLength(8);
+    expect(left).toEqual(expect.arrayContaining([...others, unlisted, ...names.slice(2)]));
+    expect(readFileSync(join(home, ".oculus-update-backups"), "utf8").trim().split("\n")).toEqual([
+      ...names.slice(2).map((n) => join(dir, n)),
+      expect.stringMatching(/oculus-backups\/before-[0-9a-f]{8}-/),
+    ]);
+  });
+
   it("without a backup, changes nothing and says how to go on", () => {
     const r = runUpdate(["--migrate", join(home, "owner.env")]);
     expect(r.status).toBe(1);
@@ -230,6 +258,23 @@ describe.skipIf(!has("git") || !has("bash"))(
       expect(p.kind).toBe("code");
       expect(p.backup).toContain("oculus-backups/before-");
       expect(p.steps.map((s) => s.step)).toContain("backing_up");
+    });
+
+    it("backs up over the backups' own connection when there is one (S-1445)", () => {
+      ask(true);
+      writeFileSync(
+        join(home, "site.env"),
+        [
+          "OCULUS_DATABASE_URL=postgresql://writer@localhost/invented",
+          "OCULUS_BACKUP_DATABASE_URL=postgresql://owner@localhost/invented",
+          "",
+        ].join("\n"),
+      );
+      const r = runUpdate([], { FAKE_BACKUP: "ok", OCULUS_ENV_FILE: join(home, "site.env") });
+      expect(r.status).toBe(0);
+      expect(readFileSync(join(home, "oculus-backups", backups()[0] ?? ""), "utf8")).toBe(
+        "backup of postgresql://owner@localhost/invented",
+      );
     });
 
     it("changes nothing when the backup can't be made", () => {

@@ -154,6 +154,33 @@ describe("the worker", () => {
     expect(await q.state(grant, ids[1])).toMatchObject({ state: "done", ok: false });
   });
 
+  it("leaves the rest to the next run once it has used enough of its time (S-1444)", async () => {
+    const q = new DownloadQueue(dir, keyring);
+    const ids: string[] = [];
+    for (const n of [1, 2, 3]) {
+      ids.push(
+        (await q.add({
+          grantId: grant,
+          url: `https://files.example/${String(n)}`,
+          target,
+        })) ?? "",
+      );
+    }
+    let ran = 0;
+    const worker = startDownloadWorker({
+      queue: q,
+      run: () => {
+        ran += 1;
+        return Promise.resolve({ ok: true, result: {} });
+      },
+      enough: () => ran >= 2,
+    });
+    await worker.stop({ drain: true });
+    expect(ran).toBe(2);
+    const states = await Promise.all(ids.map(async (id) => (await q.state(grant, id)).state));
+    expect(states.sort()).toEqual(["done", "done", "waiting"]);
+  });
+
   it("puts the running job back when stopped without draining", async () => {
     const q = new DownloadQueue(dir, keyring);
     const id = (await q.add({ grantId: grant, url: "https://files.example/slow", target })) ?? "";
