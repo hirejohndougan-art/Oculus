@@ -40,6 +40,11 @@ export interface InventedHost {
 
 const STREETS = ["Quay", "Mill", "Station", "Orchard", "Lantern", "Bayou", "Ferry", "School"];
 
+async function* oneChunk(bytes: Uint8Array): AsyncIterable<Uint8Array> {
+  await Promise.resolve();
+  yield bytes;
+}
+
 /** `records` records, every `pictureEvery`th a picture made of `jpeg(n)`. */
 export async function inventedHost(input: {
   readonly filesDir: string;
@@ -49,7 +54,8 @@ export async function inventedHost(input: {
 }): Promise<InventedHost> {
   const store = await openFileStore({ dir: input.filesDir, maxFileBytes: 32 * 1024 * 1024 });
   const w = await makeWorld({ files: store });
-  ok(await w.service.bindFileStore());
+  const bound = await w.service.bindFileStore();
+  if (!bound.ok) throw new Error(JSON.stringify(bound.problem));
   await atLocalHour(w.db, w.a, 9);
   const mark = newSiteId().slice(0, 8);
   const roles = { writer: `oculus_host_writer_${mark}`, reader: `oculus_host_reader_${mark}` };
@@ -94,12 +100,9 @@ export async function inventedHost(input: {
     { field: "about", term: "subject" },
   ];
   ok(
-    await w.service.saveDublinCoreMapping(
-      as,
-      "t-paper",
-      { entries } as never,
-      { expectedVersion: 0 },
-    ),
+    await w.service.saveDublinCoreMapping(as, "t-paper", { entries } as never, {
+      expectedVersion: 0,
+    }),
   );
   const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
   const records: string[] = [];
@@ -124,7 +127,7 @@ export async function inventedHost(input: {
     );
     const id = record.id as RecordId;
     if (picture) {
-      const received = await store.receive(w.a, [input.jpeg(n)], {
+      const received = await store.receive(w.a, oneChunk(input.jpeg(n)), {
         signal: new AbortController().signal,
         usedBytes: 0,
         maxBytes: 32 * 1024 * 1024,

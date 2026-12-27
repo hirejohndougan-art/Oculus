@@ -10,13 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import {
-  grantPublicReaderRole,
-  grantWriterRole,
-  openDatabase,
-  sealKeyFor,
-  sql,
-} from "@oculus/db";
+import { grantPublicReaderRole, grantWriterRole, openDatabase, sealKeyFor, sql } from "@oculus/db";
 import {
   FAKE_TEST_SECRET_KEY,
   giveTestFactor,

@@ -128,7 +128,11 @@ export async function measurePages(options, say = console.log) {
   process.env.OCULUS_TEST_DATABASE_URL = database.url;
   const home = mkdtempSync(join(tmpdir(), "oculus-shared-pages-"));
   // Beside the packages, so the bundled fixtures find them.
-  const bundled = join(ROOT, "packages/api/dist", `shared-host-pages.${randomBytes(4).toString("hex")}.mjs`);
+  const bundled = join(
+    ROOT,
+    "packages/api/dist",
+    `shared-host-pages.${randomBytes(4).toString("hex")}.mjs`,
+  );
   let php;
   let host;
   try {
@@ -308,7 +312,8 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
           env: { PATH: process.env.PATH, HOME: home, UV_THREADPOOL_SIZE: "1" },
         },
       );
-      if (done.status !== 0) throw new Error(`The job ended ${String(done.status)}: ${done.stderr}`);
+      if (done.status !== 0)
+        throw new Error(`The job ended ${String(done.status)}: ${done.stderr}`);
       const queries = statementsIn(readFileSync(pgLog).subarray(from).toString("utf8"));
       const [kb = 0, user = 0, system = 0] = readFileSync(used, "utf8")
         .slice(before)
@@ -323,7 +328,11 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
     job("the background job, first run");
     job("the background job, nothing new");
     /** Asks `run(i)` some times, each from no copies unless `kept`. */
-    const measure = async (name, run, { kept = false, times = options.times, status = 200 } = {}) => {
+    const measure = async (
+      name,
+      run,
+      { kept = false, times = options.times, status = 200 } = {},
+    ) => {
       const ms = [];
       let last;
       let queries;
@@ -336,13 +345,17 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
         const before = existsSync(used) ? readFileSync(used, "utf8").length : 0;
         last = await run(i);
         if (last.status !== status) {
-          say(`${name} answers ${String(last.status)}, not ${String(status)}: ${last.text.slice(0, 120)}`);
+          say(
+            `${name} answers ${String(last.status)}, not ${String(status)}: ${last.text.slice(0, 120)}`,
+          );
           failures.push(name);
           return last;
         }
         ms.push(last.ms);
         queries = statementsIn(readFileSync(pgLog).subarray(from).toString("utf8"));
-        for (const line of (existsSync(used) ? readFileSync(used, "utf8").slice(before) : "").split("\n")) {
+        for (const line of (existsSync(used) ? readFileSync(used, "utf8").slice(before) : "").split(
+          "\n",
+        )) {
           const m = /^(\d+) ([\d.]+) ([\d.]+)$/.exec(line);
           if (m === null) continue;
           kb = Math.max(kb, Number(m[1]));
@@ -375,7 +388,9 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
     await measure("home, kept", () => ask("/archives/"), { kept: true });
     const browse = await measure("Browse, first visit", () => ask("/archives/browse"));
     await measure("Browse, kept", () => ask("/archives/browse"), { kept: true });
-    const onPage = new Set([...browse.text.matchAll(/\/records\/([0-9a-f-]{36})/g)].map((m) => m[1])).size;
+    const onPage = new Set(
+      [...browse.text.matchAll(/\/records\/([0-9a-f-]{36})/g)].map((m) => m[1]),
+    ).size;
     await measure("Browse, last page", () =>
       ask(`/archives/browse?page=${String(Math.ceil(options.records / onPage))}`),
     );
@@ -398,7 +413,9 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
       await measure(name, () => ask(uri), { times: 3, status: status ?? 200 });
     }
     const cards = picturesOn(browse).slice(0, 24);
-    say(`(${String(picturesOn(home1).length)} pictures on home, ${String(cards.length)} on Browse)`);
+    say(
+      `(${String(picturesOn(home1).length)} pictures on home, ${String(cards.length)} on Browse)`,
+    );
     if (cards.length > 0) {
       await measure("one card's picture, first", (i) => ask(cards[i % cards.length]));
       await measure("one card's picture, kept", () => ask(cards[0]), { kept: true });
@@ -415,7 +432,9 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
       );
     }
     await measure("staff: who am I", () => ask("/api/me", { headers: session }));
-    await measure("staff: the record list", () => ask("/api/records?limit=50", { headers: session }));
+    await measure("staff: the record list", () =>
+      ask("/api/records?limit=50", { headers: session }),
+    );
     await measure("staff: open a record", () => ask(`/api/records/${plain}`, { headers: session }));
     return { rows, failures };
   } finally {

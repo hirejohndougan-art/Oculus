@@ -1,0 +1,209 @@
+// The public pages' lists read together (review run 3, S-1421): the records
+// of a page of Browse, the home page and search are asked for in a few
+// statements, not a dozen each, and answer exactly what each record's own
+// read answers. A page drawn while its pictures couldn't be read isn't saved
+// for the next visitors. Every record is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  readPublicRecord,
+  readPublicRecords,
+  sql,
+  MAX_PUBLIC_RECORDS,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
+import { newRecordId, type RecordId } from "@oculus/core";
+import { makeJpeg } from "../../service/src/images.fixtures.js";
+import {
+  hasPhpCurl,
+  listOnBrowse,
+  makeSavedFront,
+  type SavedFront,
+} from "./saved-front.fixtures.js";
+import {
+  INC,
+  makeAs,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
+import { clearCardCopies } from "./static-cache.js";
+
+/** `db` with its statements counted. */
+function counted(db: Database): { readonly db: Database; count(): number } {
+  let n = 0;
+  const count = <T extends Queryable>(q: T): T =>
+    new Proxy(q, {
+      get(target, name) {
+        const value: unknown = Reflect.get(target, name);
+        if (typeof value !== "function") return value;
+        if (name === "transaction") {
+          return (work: (tx: Queryable) => Promise<unknown>, ...rest: unknown[]) =>
+            (value as (...a: unknown[]) => unknown).call(
+              target,
+              (tx: Queryable) => work(count(tx)),
+              ...rest,
+            );
+        }
+        return (...args: unknown[]) => {
+          if (name === "rows" || name === "execute") n += 1;
+          return (value as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+  return { db: count(db), count: () => n };
+}
+
+describe("records read together", () => {
+  let w: World;
+  const ids: RecordId[] = [];
+  beforeAll(async () => {
+    w = await makeWorld();
+    const as = { organizationId: w.a, actor: `user:${w.root}` as never };
+    for (const template of ["t-object", "t-unit"]) {
+      ok(
+        await w.service.saveDublinCoreMapping(
+          as,
+          template,
+          {
+            entries: [
+              { field: "rights", term: "rights" },
+              ...(template === "t-object" ? [{ field: "note", term: "description" }] : []),
+            ],
+          },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    for (let i = 0; i < 24; i += 1) {
+      const { id } = await makeObject(w, w.a, w.a1, `Invented thing ${String(i)}`);
+      await publishAs(w, w.a, id);
+      ids.push(id as RecordId);
+    }
+    // One of each that may not be shown, or only in part.
+    const box = await makeAs(w, w.a, w.a1, {
+      kind: "archival_unit",
+      level: "series",
+      title: "An invented series",
+      templateKey: "t-unit",
+      fields: { rights: { uri: INC } },
+    });
+    await publishAs(w, w.a, box);
+    const draft = await makeObject(w, w.a, w.a1, "An invented draft");
+    const elsewhere = await makeObject(w, w.a, w.a2, "On the other site");
+    await publishAs(w, w.a, elsewhere.id);
+    const theirs = await makeObject(w, w.b, w.b1, "Another organization's");
+    await publishAs(w, w.b, theirs.id);
+    const gone = await makeObject(w, w.a, w.a1, "Withdrawn since");
+    await publishAs(w, w.a, gone.id);
+    ok(await w.service.withdraw(as, gone.id as never, { expectedVersion: 2 }));
+    ids.push(
+      box as RecordId,
+      ...([draft.id, elsewhere.id, theirs.id, gone.id] as RecordId[]),
+      newRecordId(),
+    );
+  }, 120_000);
+  afterAll(async () => {
+    await w.db.close();
+    await w.testDb.drop();
+  });
+  const options = { baseUrl: "https://archives.example.org/records/" };
+
+  it("answers what each one's own read answers, and leaves out those it refuses", async () => {
+    const together = await readPublicRecords(w.db, w.a, w.a1, [...ids, ...ids], options);
+    const alone = new Map<string, unknown>();
+    for (const id of ids) {
+      const one = await readPublicRecord(w.db, w.a, w.a1, id, options);
+      if (one.ok) alone.set(id, one.value);
+    }
+    expect(alone.size).toBe(25);
+    expect([...together.keys()].sort()).toEqual([...alone.keys()].sort());
+    for (const [id, output] of together) expect(output).toEqual(alone.get(id));
+  });
+
+  it("hides what the site hides from every one of them", async () => {
+    const as = { organizationId: w.a, actor: `user:${w.root}` as never };
+    ok(
+      await w.service.saveSiteFieldDisplayDraft(
+        as,
+        w.a1,
+        { hidden: { "t-object": ["note"] } },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as, w.a1));
+    const together = await readPublicRecords(w.db, w.a, w.a1, ids, options);
+    expect(together.size).toBe(25);
+    for (const [id, output] of together) {
+      const one = await readPublicRecord(w.db, w.a, w.a1, id, options);
+      expect(one).toEqual({ ok: true, value: output });
+    }
+  });
+
+  it("asks the database a few things for a page, not a dozen for each record", async () => {
+    const watched = counted(w.db);
+    await readPublicRecords(watched.db, w.a, w.a1, ids.slice(0, 24), options);
+    // The transaction's own, two pages of records, the day, one template's two.
+    expect(watched.count()).toBeLessThanOrEqual(9);
+  });
+
+  it("refuses more than a page could ask for, and reads nothing for none", async () => {
+    const watched = counted(w.db);
+    expect((await readPublicRecords(watched.db, w.a, w.a1, [], options)).size).toBe(0);
+    expect(watched.count()).toBe(0);
+    const many = Array.from({ length: MAX_PUBLIC_RECORDS + 1 }, () => newRecordId());
+    await expect(readPublicRecords(w.db, w.a, w.a1, many, options)).rejects.toBeInstanceOf(
+      RangeError,
+    );
+    await expect(readPublicRecords(w.db, w.a, w.a1, ids, {} as never)).rejects.toBeInstanceOf(
+      RangeError,
+    );
+  });
+});
+
+describe.skipIf(!hasPhpCurl())("a page whose pictures couldn't be read", () => {
+  let f: SavedFront;
+  beforeAll(async () => {
+    f = await makeSavedFront();
+    const id = await makeAs(f.w, f.w.a, f.w.a1, {
+      kind: "digital_asset",
+      mediaType: "image/jpeg",
+      title: "An invented photograph",
+      templateKey: "t-asset",
+      fields: { rights: { uri: INC } },
+    });
+    const sent = await f.staff(f.w.root, "POST", `/api/records/${id}/files`, makeJpeg(60, 40), {
+      "x-oculus-file-name": "invented.jpg",
+      "if-match": '"v1"',
+    });
+    expect(sent.status, sent.body).toBe(201);
+    await publishAs(f.w, f.w.a, id);
+    await listOnBrowse(f, [id]);
+    clearCardCopies(f.web);
+  }, 180_000);
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it("isn't saved for the next visitors", async () => {
+    const picture = /<img[^>]*\/site\/images\//;
+    await f.w.db.execute(
+      sql`ALTER FUNCTION public.public_record_files(uuid, uuid, uuid) RENAME TO invented_away`,
+    );
+    try {
+      const first = await f.ask("/archives/browse");
+      expect([first.status, first.body.includes("An invented photograph")]).toEqual([200, true]);
+      expect(first.body).not.toMatch(picture);
+      expect(f.pages()).toEqual([]);
+    } finally {
+      await f.w.db.execute(
+        sql`ALTER FUNCTION public.invented_away(uuid, uuid, uuid) RENAME TO public_record_files`,
+      );
+    }
+    const next = await f.ask("/archives/browse");
+    expect([next.status, next.saved]).toEqual([200, false]);
+    expect(next.body).toMatch(picture);
+  });
+});
