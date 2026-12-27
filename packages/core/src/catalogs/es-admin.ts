@@ -4360,6 +4360,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.screens.move_to_authenticator.starting": "Iniciando…",
   "admin.screens.move_to_authenticator.start_setting_up": "Empezar la configuración",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Inicio de sesión en dos pasos",
+  "two_step.wrong_codes":
+    "Se escribieron códigos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días, la última el {when}, por alguien que ya había dado la contraseña correcta. Si fue usted, elija «Fui yo» en la notificación y desaparecerá. Si no, elija una contraseña nueva con «¿Olvidó su contraseña?» en la pantalla de inicio de sesión y avise a su administrador del sistema.",
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "Aquí no hay nada que cambiar: su inicio de sesión en dos pasos ya usa una aplicación de autenticación, o su organización solo usa códigos enviados por correo. Para cambiarlo, pida a un administrador del sistema que lo restablezca.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -7152,7 +7154,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.save_logo": "Guardar logotipo",
   "admin.sitedesign.site_design.menus": "Menús",
   "admin.sitedesign.site_design.pages": "Páginas",
-  "admin.sitedesign.site_design.exhibits": "Exhibiciones en línea",
   "admin.sitedesign.site_design.theme_settings": "Configuración del tema",
   "admin.sitedesign.site_design.headers_and_footers": "Encabezados y pies de página",
   "admin.sitedesign.site_design.redirects": "Redirecciones",
@@ -8248,6 +8249,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.header.sites_only":
     "Esta exhibición se muestra con el encabezado y los menús del sitio principal. Un administrador del sitio puede darle los suyos.",
   "exhibit.pages.deleted": "{name} se eliminará cuando guarde.",
+  "exhibits.of_site": "Exhibiciones en línea de {site}",
   "my_exhibits.title": "Sus exhibiciones",
   "my_exhibits.lead":
     "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",
@@ -12899,6 +12901,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.close": "Cerrar",
   "notifications.clear": "Descartar",
   "notifications.clear_one": "Descartar: {what}",
+  "notifications.was_me": "Fui yo",
+  "notifications.was_me_one": "Fui yo: {what}",
   "notifications.clear_group": "Descartar grupo",
   "notifications.clear_group_named": "Descartar grupo: {group}",
   "notifications.restore": "Recuperar",
@@ -12944,7 +12948,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, =0 {Ninguna seleccionada} one {# seleccionada} other {# seleccionadas}}",
   "notifications.mark_read": "Marcar como leídas",
   "notifications.urgent_stay":
-    "Las urgentes se pueden posponer, pero permanecen hasta que se resuelvan.",
+    "Las urgentes se pueden posponer, pero permanecen hasta que se resuelvan. Una alerta de inicio de sesión desaparece cuando usted indica que fue usted.",
   "notifications.none_match": "Ninguna notificación coincide.",
   "notifications.show_more": "Mostrar más (quedan {count})",
   "notifications.home": "Volver a sus sitios",

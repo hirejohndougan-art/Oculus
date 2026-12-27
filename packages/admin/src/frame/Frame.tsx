@@ -279,13 +279,19 @@ export function Frame() {
   const creates = (kind: string) => siteLinks && may?.createKinds.includes(kind) === true;
   const manager = siteLinks && may?.design === true;
   const link = (on: boolean, entry: NavEntry): NavEntry[] => (on ? [entry] : []);
-  // Design has a place of its own straight below the site selector, always
-  // in view (S-636), for the same people as before: the site's managers.
+  // Design and Exhibits have places of their own straight below the site
+  // selector, always in view (S-636, S-2240), for the same people as before: the site's managers.
   const pinnedLinks: NavEntry[] = [
     ...link(manager, {
       to: `${site}/design`,
       label: t("frame.nav.design"),
       icon: "brayer",
+    }),
+    // The site's exhibits, out of Design's tabs (S-2240): the same people, at the same address.
+    ...link(manager, {
+      to: `${site}/design/exhibits`,
+      label: t("frame.nav.site_exhibits"),
+      icon: "picture-frame",
     }),
     // Someone given an exhibit of the site to edit, and not the site (T-207f).
     ...link(siteLinks && may?.exhibits === true, {

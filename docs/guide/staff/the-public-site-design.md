@@ -48,7 +48,7 @@ A site made before the page builder is moved to it by itself, in the background,
 
 ## Exhibits
 
-An exhibit is a small site within the site: a main page, other pages in order, and its own header and menu. **Design**, then **Exhibits** lists them. The footer is always the main site's.
+An exhibit is a small site within the site: a main page, other pages in order, and its own header and menu. **Exhibits**, in the left menu below Design, lists them. The footer is always the main site's.
 
 - **New exhibit**: type its name and choose **Make the exhibit**. It gets a main page at `/exhibits/<its name>`, a first page, a copy of the site's header and a menu. The main page starts with an introduction to write and a list of the exhibit's pages; both always stay on it, and can be moved and reworded. **How its first page starts** gives that page places to fill in: a **photo essay** (pictures with words beside them), a **timeline**, a **map tour** (a map, then its stops), or **one object in depth** (a large picture, the facts, a detail, and what it tells us). They are ordinary elements: reword, move or take off any of them. What is still in [square brackets] is for you to write, and would show to visitors; a picture or map with nothing chosen doesn't. To use a page you already have as its main page, choose it first.
 - **Overview**: its title, summary and dates, and whether the main site's menu links to it. **Add to main menu, under Explore** or **Add at the top level** puts the link in the site's own draft, so publish the site too.

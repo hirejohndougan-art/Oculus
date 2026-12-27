@@ -55,8 +55,14 @@ describe("a person's marks", () => {
   });
 
   it("never clear an urgent one", () => {
-    const urgent: NotificationFact = { ...fact, kind: "sign_in_alert" };
+    const urgent: NotificationFact = { ...fact, kind: "backup_failed" };
     expect(mark({ clearedLevel: 99 }, urgent)).toMatchObject({ urgent: true, cleared: false });
+  });
+
+  it("clear a wrong-codes alert the person answers for, until there is a newer one (S-2200)", () => {
+    const alert: NotificationFact = { ...fact, kind: "sign_in_alert", level: 5 };
+    expect(mark({ clearedLevel: 5 }, alert)).toMatchObject({ urgent: true, cleared: true });
+    expect(mark({ clearedLevel: 5 }, { ...alert, level: 6 }).cleared).toBe(false);
   });
 });
 

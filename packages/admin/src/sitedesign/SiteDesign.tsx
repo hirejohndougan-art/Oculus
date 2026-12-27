@@ -130,12 +130,6 @@ export const TABS = [
     },
   },
   {
-    path: "exhibits",
-    get label() {
-      return t("admin.sitedesign.site_design.exhibits");
-    },
-  },
-  {
     path: "themes",
     get label() {
       return t("admin.sitedesign.site_design.themes");
@@ -227,8 +221,12 @@ export function SiteDesign() {
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
   const pages = usePagesSummary(siteId, { enabled: theme.data !== undefined && tab === "menus" });
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
+  // The exhibits are at this address but aren't one of Design's tabs: the left menu has them (S-2240).
+  const exhibits = tab === "exhibits";
   const known = TABS.find((t) => t.path === tab);
-  const heading = (
+  const heading = exhibits ? (
+    <h1 className={records.pageTitle}>{t("exhibits.of_site", { site: site?.siteName ?? "" })}</h1>
+  ) : (
     <div>
       <h1 className={records.pageTitle}>
         {t("admin.sitedesign.site_design.design_what", {
@@ -255,20 +253,25 @@ export function SiteDesign() {
       {site === undefined ? null : (
         <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
       )}
-      {theme.data === undefined ? null : <OpenSiteButton siteId={siteId} />}
-      {drafts.data === undefined ? null : <DraftBar siteId={siteId} draft={drafts.data.draft} />}
-      <nav aria-label={t("admin.sitedesign.site_design.design")}>
-        <ul className={styles.designTabs}>
-          {TABS.map((t) => (
-            <li key={t.path}>
-              <NavLink className={styles.designTab} to={`/sites/${siteId}/design/${t.path}`}>
-                {t.label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {known === undefined ? (
+      {/* An exhibit is published by itself: the site's own changes wait in Design. */}
+      {theme.data === undefined || exhibits ? null : <OpenSiteButton siteId={siteId} />}
+      {drafts.data === undefined || exhibits ? null : (
+        <DraftBar siteId={siteId} draft={drafts.data.draft} />
+      )}
+      {exhibits ? null : (
+        <nav aria-label={t("admin.sitedesign.site_design.design")}>
+          <ul className={styles.designTabs}>
+            {TABS.map((t) => (
+              <li key={t.path}>
+                <NavLink className={styles.designTab} to={`/sites/${siteId}/design/${t.path}`}>
+                  {t.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {known === undefined && !exhibits ? (
         <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
       ) : theme.data === undefined || drafts.data === undefined ? (
         theme.error === null && drafts.error === null ? (
@@ -278,6 +281,8 @@ export function SiteDesign() {
             {problemText(theme.error ?? drafts.error)}
           </Note>
         )
+      ) : known === undefined ? (
+        <ExhibitsTab key={siteId} siteId={siteId} />
       ) : known.path === "themes" ? (
         // Keyed by the site: nothing typed or chosen for one site is ever
         // carried to another (the route's element stays mounted).
@@ -320,8 +325,6 @@ export function SiteDesign() {
         />
       ) : known.path === "pages" ? (
         <PagesTab key={siteId} siteId={siteId} />
-      ) : known.path === "exhibits" ? (
-        <ExhibitsTab key={siteId} siteId={siteId} />
       ) : known.path === "page-templates" ? (
         <>
           <PageTemplatesTab

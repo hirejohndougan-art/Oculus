@@ -196,7 +196,6 @@ describe("who sees Design", () => {
     ).toEqual([
       "Menus",
       "Pages",
-      "Exhibits",
       "Themes",
       "Theme settings",
       "Page templates",

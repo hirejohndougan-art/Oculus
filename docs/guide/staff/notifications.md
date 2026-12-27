@@ -25,6 +25,8 @@ None of this changes the thing itself, or anyone else's list. A notification als
 
 **Urgent** ones (a failed backup, updates that have stopped, wrong two-step codes) also show in a yellow box above every page. They can be snoozed, but not cleared until they are over.
 
+**Wrong two-step codes** say when the last one was typed. If it was you, choose **That was me** and it goes for good; it comes back only if another wrong code is typed. If it wasn't you, choose a new password and tell your system manager.
+
 ## Every notification
 
 **View all**, at the foot of the panel, opens a page with every notification. There you can:

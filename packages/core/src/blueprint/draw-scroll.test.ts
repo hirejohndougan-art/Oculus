@@ -66,6 +66,7 @@ const site: DrawSite = {
     siteName: "Site name",
     thisPage: "This page",
     noPages: "No pages",
+    noContents: "No contents",
     noFigures: "No figures",
     chart: (what) => `Chart: ${what}`,
     figures: "The figures",
@@ -264,6 +265,46 @@ describe("galleries, carousels and a table of contents, with no script (T-200c)"
     expect(pageHeadings(page.slice(1))).toEqual([]);
     expect(drawBlueprint(page.slice(1), site)).not.toContain("bpb-h-");
     expect(drawBlueprint([contents()], site)).not.toContain("bpb-toc");
+  });
+
+  it("lists the lines a person adds to a table of contents, after the headings or alone (S-2220)", () => {
+    const spot = { spot: "map" };
+    const own = {
+      entries: [
+        { _id: "a", text: "The museum", link: home },
+        { _id: "b", text: "Its hours", link: away, under: "yes" },
+        { _id: "c", text: "Still to come" },
+        { _id: "d", text: "A hidden record", link: hidden },
+        { _id: "e", text: " ", link: home },
+        { _id: "f", text: "The map", link: spot },
+      ],
+    };
+    const words = (html: string) => [...html.matchAll(/bpb-toc__text">([^<]*)</g)].map((m) => m[1]);
+    const page = [heading("h1", "The town"), heading("h2", "The  Depot", "h3")];
+    const both = drawBlueprint([contents(own), ...page], site);
+    const mine = ["The museum", "Its hours", "Still to come", "The map"];
+    expect(words(both)).toEqual(["The town", "The Depot", ...mine]);
+    const alone = drawBlueprint([contents({ ...own, source: "own" }), ...page], site);
+    expect(words(alone)).toEqual(mine);
+    expect(alone).toContain('href="https://example.org/a" target="_blank" rel="noopener"');
+    // Under the line above it; and words with no link are words.
+    expect(alone).toMatch(
+      /The museum<\/span><\/a><ol class="bpb-toc__list"><li[^>]*><a[^>]*><span[^>]*>Its hours/,
+    );
+    expect(alone).toContain(
+      '<span class="bpb-toc__link"><span class="bpb-toc__text">Still to come<',
+    );
+    // A heading left out by its words, however it is spaced or capitalized.
+    const without = drawBlueprint([contents({ leave_out: "the depot\nNot here" }), ...page], site);
+    expect(words(without)).toEqual(["The town"]);
+    expect(elementBlocks([widget("table-of-contents", own)]).map((b) => b.block.type)).toContain(
+      "links",
+    );
+  });
+
+  it("says in the canvas that a table of contents has nothing to list yet, never to visitors (S-2220)", () => {
+    expect(drawBlueprint([contents()], { ...site, editor: true })).toContain("No contents");
+    expect(drawBlueprint([contents()], site)).not.toContain("No contents");
   });
 
   it("tells the site's rules which pictures, headings and links it uses", () => {

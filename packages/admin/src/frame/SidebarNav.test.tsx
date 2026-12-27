@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The short menu (T-204a, D-980): one link per area in order, the area's pages
 // as tabs, the Add menu, abilities still deciding what shows.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
@@ -282,5 +282,31 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
         .getAllByRole("link")
         .map((l) => l.textContent),
     ).toEqual(["Design"]);
+  });
+
+  it("has Exhibits right below Design, and only the one you are in is current (S-2240)", async () => {
+    server({
+      "GET /api/working-site": [
+        200,
+        { createKinds: ["object"], review: true, design: true, view: true },
+      ],
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
+    });
+    const { router } = renderAt(`/sites/${SITE_1}/design/exhibits`);
+    const nav = await screen.findByRole("navigation", { name: "Oculus" });
+    const exhibits = await within(nav).findByRole("link", { name: "Exhibits" });
+    const pinned = [...nav.querySelectorAll("[data-pinned] a")];
+    expect(pinned.map((a) => a.textContent)).toEqual(["Design", "Exhibits"]);
+    expect(exhibits.getAttribute("href")).toBe(`/sites/${SITE_1}/design/exhibits`);
+    const current = () =>
+      [...nav.querySelectorAll('[aria-current="page"]')].map((a) => a.textContent);
+    expect(current()).toEqual(["Exhibits"]);
+    // The screen is its own: named for the exhibits, without Design's tabs.
+    expect(await screen.findByRole("heading", { level: 1, name: /^Exhibits of/ })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Design" })).toBeNull();
+    await act(() => router.navigate(`/sites/${SITE_1}/design/exhibits/e1/pages`));
+    expect(current()).toEqual(["Exhibits"]);
+    await act(() => router.navigate(`/sites/${SITE_1}/design/menus`));
+    expect(current()).toEqual(["Design"]);
   });
 });

@@ -171,19 +171,10 @@ describe("the password alone over HTTP", () => {
     expect(wrong.statusCode).toBe(403);
   });
 
-  it("asks a system manager in no organization to choose one, then signs them in", async () => {
+  it("signs a system manager in no organization straight in (S-2210)", async () => {
     await setRule(["password", "authenticator"]);
-    const waiting = await password(w.root);
-    expect(waiting.body.next).toBe("password");
-    const choose = await send("POST", "/api/sign-in/password", {}, waiting);
-    expect(choose.statusCode).toBe(409);
-    expect(choose.json<{ error: string }>().error).toBe("choose_organization");
-    const done = await send("POST", "/api/sign-in/password", { organizationId: w.a }, waiting);
-    expect(done.statusCode).toBe(200);
-    const session = {
-      cookie: cookieOf(done) ?? "",
-      csrf: done.json<{ session: { csrfToken: string } }>().session.csrfToken,
-    };
+    const session = await password(w.root);
+    expect(session.body.next).toBe("signed_in");
     // With the password alone, they reset someone with no authenticator
     // without a code, never someone with one.
     const plain = await w.member(w.a, "ResetByPasswordPerson");
@@ -246,19 +237,7 @@ describe("the password alone over HTTP", () => {
 
   it('refuses "emailed code only" in the new form while mail isn\'t set up, not with the password alone', async () => {
     await setRule(["password", "authenticator"]);
-    const waiting = await password(w.root, noMail);
-    const done = await send(
-      "POST",
-      "/api/sign-in/password",
-      { organizationId: w.a },
-      { ...waiting, app: noMail },
-    );
-    expect(done.statusCode).toBe(200);
-    const session = {
-      cookie: cookieOf(done) ?? "",
-      csrf: done.json<{ session: { csrfToken: string } }>().session.csrfToken,
-      app: noMail,
-    };
+    const session = { ...(await password(w.root, noMail)), app: noMail };
     const version = await readSystemSettings(w.db);
     if (!version.ok) throw new Error("unreadable settings");
     const put = (rule: unknown) =>
@@ -319,12 +298,7 @@ describe("setting up from a signed-in account over HTTP (S-318)", () => {
 
   it("after a reset, offers it with the set-up code from the link, and takes only that code (S-390)", async () => {
     await setRule(["password", "authenticator"]);
-    const waiting = await password(w.root);
-    const admin = await send("POST", "/api/sign-in/password", { organizationId: w.a }, waiting);
-    const adminSession = {
-      cookie: cookieOf(admin) ?? "",
-      csrf: admin.json<{ session: { csrfToken: string } }>().session.csrfToken,
-    };
+    const adminSession = await password(w.root);
     const person = await w.member(w.a, "ResetThenAccountPerson");
     const email = await emailOf(person);
     const reset = await send("POST", `/api/people/${person}/reset-two-step`, {}, adminSession);

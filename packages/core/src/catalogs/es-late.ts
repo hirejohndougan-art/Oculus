@@ -28,6 +28,11 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.back_to_pages": "Volver a Páginas",
   "builder.kept":
     "«{name}» siempre permanece en esta página. Puede moverlo y cambiar su texto, pero no quitarlo ni ocultarlo.",
+  "builder.menu.main": "Menú principal",
+  "builder.menu.footer": "Menú del pie de página",
+  "builder.menu.exhibit": "El menú principal de esta exhibición",
+  "builder.menu.footer_of_site": "El menú del pie del sitio (no es de esta exhibición)",
+  "builder.menu.not_here": "Un menú que no está en esta exhibición",
   "builder.keep.ask":
     "¿Es esta una de las partes que esta página siempre debe conservar? Márquela y nadie podrá quitarla por error.",
   "builder.keep.undo": "Retirar esta marca",
@@ -115,6 +120,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.breadcrumbs": "Ruta de navegación",
   "builder.bp.site_name": "Nombre del sitio",
   "builder.bp.this_page": "Esta página",
+  "builder.bp.no_contents":
+    "Todavía no hay nada que mostrar. Agregue un elemento de encabezado a la página o elija Agregar en Sus líneas.",
   "builder.bp.no_pages":
     "Todavía no hay nada que enumerar. Agregue una sección o publique algunas páginas.",
   "builder.bp.changed_elsewhere": "Otra persona guardó esta página después de que usted la abrió.",

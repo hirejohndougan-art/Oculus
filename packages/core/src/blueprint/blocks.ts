@@ -322,6 +322,9 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
         return;
       case "table-of-contents":
         title(s.title, s.title_tag, "div", ["title"]);
+        entries(s.entries).forEach((e, i) => {
+          link(e.link, words(e.text), ["entries", i, "link"]);
+        });
         return;
       case "device-mockup":
       case "scrolling-image": {

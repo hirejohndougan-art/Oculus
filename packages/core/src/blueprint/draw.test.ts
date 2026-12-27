@@ -71,6 +71,7 @@ const site = (over: Partial<DrawSite> = {}): DrawSite => ({
     siteName: "Site name",
     thisPage: "This page",
     noPages: "No pages",
+    noContents: "No contents",
     noFigures: "No figures",
     chart: (what) => `Chart: ${what}`,
     figures: "The figures",
