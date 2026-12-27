@@ -37,7 +37,7 @@ Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** 
 
 - **Read only**: search and read. **Read and make changes**: also create and edit records and drafts. **Everything my Claude level allows**: also publish, withdraw, delete and change site settings; Claude asks you before each of these.
 - Claude never does more than you can, nor more than your level. Sites with a site password stay locked to it.
-- No key or password is ever pasted into Claude. Oculus gives Claude a pass that lasts an hour and renews itself; it stops when you disconnect, change your password, or lose your membership.
+- No key or password is ever pasted into Claude. Oculus gives Claude a pass that lasts an hour and renews itself; it stops when you disconnect, change your password, set up two-step sign-in, or lose your membership, and, for someone who signed in with only a password, when the sign-in rules start asking for a code. Then connect again.
 - **Your connections:** account menu › **Claude connections**, with **Disconnect**. System managers see everyone's under System settings › Claude.
 - Everything Claude does through the connector is in **What Claude has done**, like the panel's.
 
