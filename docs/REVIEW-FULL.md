@@ -89,4 +89,5 @@ The rules in [REVIEW-PLAN.md](REVIEW-PLAN.md) hold here too: one run at a time, 
 - **Database changes (F11 to F14):** an old migration is never edited. Judge what the database ends up with; a fix is a new migration.
 - **Copied code** (Blueprint's editor, F41 and F42): a bug that Blueprint has too gets a roadmap line that says so.
 - **When done,** also: push the marks in review/files.tsv and the run's row here ("Done", the date, problems fixed) with the other docs.
+- **John's table** (the Sheet "Oculus full review", https://claude.ai/artifact/WFkV3GTAhbt2rXXZa45hmq): with the Claude Docs tools, set your row's Status, Lines read and Problems fixed when you start and when you finish. Change no other row. If it can't be reached, say so and go on: this file and the checker are the record.
 - **F56** runs the checker, reads what changed since it was read and what belongs to no run, runs `npm audit`, joins every held review branch with main on `autopilot/full-all`, and runs the full gate there. The review is done when the checker says nothing is left.
