@@ -15,7 +15,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 - Nine problems found and fixed, held as S-1410 on autopilot/review-2 (D-1160, D-1161; no migration). The largest: in one-request mode, which SiteGround runs, no email from a page was ever sent, because the process ended first.
 - After the merge, a Claude connection made before its person set up two-step sign-in must be connected again.
 - R1's failed gate was a test's timing, not the queue's lock: fixed on autopilot/review-1. The full gate now passes there on both database versions.
-- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate is running again.
+- Full gate on autopilot/review-2: 14,412 tests passed on both database versions, and 52 of 53 browser tests. The one that failed, the header's second menu, fails on main too since S-1300: the test before it uses up the 300 public pages a minute one address may ask for. Put right on the branch (084453350); the full gate then passed on both, 53 of 53 browser tests.
 - Filed: S-1411 (a lost answer ends a connection), S-1412 (an email whose first try fails isn't tried again in one-request mode).
 - Left in this area: the admin's sign-in and connection screens, and the older sign-in migrations.
 
