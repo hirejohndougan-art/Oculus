@@ -361,6 +361,7 @@ import {
   pageDirection,
   pt,
   typeWords,
+  languagesOfPage,
   visitorLanguageOf,
   visitorRequest,
 } from "./public-words.js";
@@ -13649,6 +13650,7 @@ export function publicPages(options: PublicPageOptions): {
           visit = { ...place, kind: "page", subject: list };
         }
       } else if (address !== undefined) visit = { ...place, kind: "page", subject: address };
+      const shownIn = languagesOfPage(stored.languages, options.draftLanguages === true);
       const note: PageCopyNote = {
         seconds: Math.max(
           1,
@@ -13658,7 +13660,7 @@ export function publicPages(options: PublicPageOptions): {
           ),
         ),
         // Drawn in the language this visitor's browser asked for (T-139a4b).
-        ...(visitorRequest()?.shown === undefined ? {} : { languages: true as const }),
+        ...(shownIn === undefined ? {} : { languages: shownIn }),
         ...(options.usage === undefined || visit === undefined
           ? {}
           : { visit, bots: BOT_AGENT.source }),

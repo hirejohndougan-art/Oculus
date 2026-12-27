@@ -106,6 +106,14 @@ export const CARD_COPY_HEADER = "x-oculus-card-copy";
 export const PAGE_COPY_HEADER = "x-oculus-page-copy";
 export const PAGE_KEEP_HEADER = "x-oculus-page-keep";
 
+/**
+ * Set by the Claude connector (S-1425) when everything it was asked was only
+ * read: its messages are all POSTs, dozens in one conversation, and each took
+ * every saved page and card away though nothing had changed. The front keeps
+ * the copies for such an answer and never sends this on.
+ */
+export const UNCHANGED_HEADER = "x-oculus-unchanged";
+
 /** What the front is told about a page it may save (S-1004). */
 export interface PageCopyNote {
   /** How long the copy may be shown, in seconds, however little changes. */
@@ -119,8 +127,18 @@ export interface PageCopyNote {
   };
   /** The agents that are not visitors (usage-counter.ts), as a pattern PHP reads too. */
   readonly bots?: string;
-  /** The site offers its visitors more than one language: a copy for each way of asking for one. */
-  readonly languages?: true;
+  /**
+   * The site offers its visitors more than one language (S-1422): which,
+   * the one for a browser that asks for none of them, and the one this page
+   * was drawn in. index.php works out a visitor's from these as Oculus does
+   * (`bestLanguage`) and keeps one copy for each language, never one for each
+   * way a browser may ask, which anyone could make up without end.
+   */
+  readonly languages?: {
+    readonly offered: readonly string[];
+    readonly fallback: string;
+    readonly shown: string;
+  };
 }
 
 /** Lists and the site's own pages: an hour, as the cards' backstop (S-258). */
@@ -405,15 +423,21 @@ export function clearCardCopiesFromEnv(env: Readonly<Record<string, string | und
 
 /**
  * A request that can change no public page, so it takes no copy away
- * (S-1004): one for a program Oculus has never had (`/wp-login.php`), as bots
- * send all day (never under `/api/`); and visitor analytics' own messages
- * (T-203), sent as each page is left, which would otherwise take every copy
- * away at every visit. index.php's oculusIsStray asks the same.
+ * (S-1004): visitor analytics' own messages (T-203), sent as each page is
+ * left; anything but a change's four methods, such as a browser's or a
+ * robot's OPTIONS (S-1424); and one to an address no change is ever sent to,
+ * as robots try all day (`/wp-login.php`, `/`, `/archives/login`): every
+ * change Oculus takes is under `/api/`, `/site/`, `/deed-of-gift/` or
+ * `/shared-report/`, after a path site's name or not, which
+ * stray-requests.test.ts asks of every route.
+ * index.php's oculusIsStray asks the same.
  */
-export function isStrayRequest(url: string): boolean {
+export function isStrayRequest(url: string, method = "POST"): boolean {
+  if (!/^(?:POST|PUT|PATCH|DELETE)$/.test(method)) return true;
   if (/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?site\/insights\/(?:hit|choice)$/.test(url)) return true;
   // Never one spelled with a %, which a route may read as another address.
-  return /^\/(?!api\/)[^?#%;]{0,300}\.(?:php[0-9]?|aspx?|jsp|cgi)(?:[/?#]|$)/i.test(url);
+  if (!/^\/[^?#%;]{0,300}(?:[?#]|$)/.test(url)) return false;
+  return !/^\/(?:[^/?#]+\/)?(?:api|site|deed-of-gift|shared-report)(?:[/?#]|$)/i.test(url);
 }
 
 /** The mark that turns saved pages off (System settings › Health, S-1004). */

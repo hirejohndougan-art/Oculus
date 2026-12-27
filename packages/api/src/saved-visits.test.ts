@@ -205,14 +205,23 @@ describe("turning saved pages off and clearing them (S-1004)", () => {
       "/x.PHP7",
       "/archives/site/insights/hit",
       "/site/insights/choice",
+      // Nor any address no change is ever sent to (S-1424).
+      "/",
+      "/archives/",
+      "/archives/login",
+      "/a.phpx",
+      "/x?y=/api/records",
+      "/archives/exhibits/site/one",
     ]) {
       expect(isStrayRequest(url), url).toBe(true);
     }
     for (const url of [
       "/api/x.php",
+      "/api/x?y=a.php",
+      "/API/records/1",
       "/archives/site/forms/1",
-      "/x?y=a.php",
-      "/a.phpx",
+      "/archives/deed-of-gift/link?t=1",
+      "/site/unlock",
       "/api/mcp",
       // Spelled so a route may still read it as the staff API's.
       "/%61pi/records/1/withdraw/x.php",
@@ -220,6 +229,9 @@ describe("turning saved pages off and clearing them (S-1004)", () => {
       "/archives/x;.php",
     ]) {
       expect(isStrayRequest(url), url).toBe(false);
+      for (const method of ["GET", "HEAD", "OPTIONS", "PROPFIND"]) {
+        expect(isStrayRequest(url, method), `${method} ${url}`).toBe(true);
+      }
     }
     const web = join(dir, "stray");
     const card = join(web, "oculus-cache", "archives", "card");
@@ -239,7 +251,7 @@ describe("turning saved pages off and clearing them (S-1004)", () => {
         );
       await post("/wp-login.php");
       expect(existsSync(card)).toBe(true);
-      await post("/anything");
+      await post("/api/anything");
       expect(existsSync(card)).toBe(false);
     } finally {
       await app.close();

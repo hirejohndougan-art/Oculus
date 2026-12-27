@@ -313,8 +313,36 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     answerWith("no", {}, { status: 404 });
     await ask("/wp-login.php", {}, "POST");
     await ask("/archives/xmlrpc.php", {}, "POST");
+    // Nor for an address nothing changes at, nor asking what may be done (S-1424).
+    await ask("/", {}, "POST");
+    await ask("/archives/login?next=/api/", {}, "POST");
+    await ask("/api/records/1", {}, "OPTIONS");
+    await ask("/archives/about", {}, "OPTIONS");
     expect(pages()).toHaveLength(1);
     await ask("/api/x.php", {}, "POST");
+    expect(pages()).toEqual([]);
+  });
+
+  it("keeps them through the Claude connector's messages that only read (S-1425)", async () => {
+    answerWith("before", savable());
+    await ask("/archives/about");
+    answerWith("{}", { "x-oculus-unchanged": "1" });
+    const read = await ask("/api/mcp", {}, "POST");
+    expect([read.status, read.headers.get("x-oculus-unchanged")]).toEqual([200, null]);
+    expect(pages()).toHaveLength(1);
+    // Only the connector's word is taken, and only when it gives it.
+    await ask("/api/records/1", {}, "POST");
+    expect(pages()).toEqual([]);
+    answerWith("before", savable());
+    await ask("/archives/about");
+    answerWith("{}");
+    await ask("/api/mcp", {}, "POST");
+    expect(pages()).toEqual([]);
+    // Nor when Oculus dies on it.
+    answerWith("before", savable());
+    await ask("/archives/about");
+    writeFileSync(join(home, "answer.json"), "");
+    expect((await ask("/api/mcp", {}, "POST")).status).toBe(502);
     expect(pages()).toEqual([]);
   });
 

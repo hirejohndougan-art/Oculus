@@ -415,6 +415,46 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
     expect(lang(await save("/archives/browse", spanish))).toBe("es");
     expect(lang(await save("/archives/browse", english))).toBe("en");
     expect(lang(await save("/archives/browse"))).toBe("en");
+    // One copy in each, however a browser asks: nobody can make them without end (S-1422).
+    const copies = () => f.pages().filter((name) => name.endsWith(".json")).length;
+    expect(copies()).toBe(2);
+    for (const [asked, shown] of [
+      ["es", "es"],
+      ["ES-ar;q=0.7, en;q=0.3", "es"],
+      ["en;q=0.3,es-419;q=0.7", "es"],
+      ["en;q=0.7,es;q=0.7", "en"],
+      ["fr-CA,fr;q=0.9,es;q=0.1", "es"],
+      ["es;q=0,en;q=0.1", "en"],
+      ["es;q=2,en;q=0.1", "en"],
+      ["zz, es_MX", "es"],
+      ["*", "en"],
+      ["fr", "en"],
+      [`${"x".repeat(1200)},es`, "en"],
+      ...Array.from({ length: 6 }, (_, i) => [`x${String.fromCharCode(97 + i)}-made`, "en"]),
+    ] as const) {
+      const drawn = await f.ask("/archives/browse", { "accept-language": asked ?? "" });
+      expect([asked, drawn.saved, lang(drawn.body)]).toEqual([asked, true, shown]);
+    }
+    expect(copies()).toBe(2);
+    // The same choice Oculus makes for itself: a copy is never another language's.
+    clearCardCopies(f.web);
+    expect(lang((await f.ask("/archives/browse", { "accept-language": "fr,es-MX" })).body)).toBe(
+      "es",
+    );
+    expect(lang((await f.ask("/archives/browse", spanish)).body)).toBe("es");
+    // A language taken off since is never read from what was offered before.
+    const version = ok(await f.w.service.readSiteLanguages(f.as, f.w.a1)).version;
+    ok(
+      await f.w.service.saveSiteLanguages(
+        f.as,
+        f.w.a1,
+        { offered: ["en"], default: "en" },
+        { expectedVersion: version },
+      ),
+    );
+    clearCardCopies(f.web);
+    await new Promise((r) => setTimeout(r, 2100));
+    expect(lang(await save("/archives/browse", spanish))).toBe("en");
   });
 
   it("no copy outlives the day, when an item's season may end", async () => {

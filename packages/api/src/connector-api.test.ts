@@ -152,8 +152,11 @@ async function register(): Promise<string> {
     token_endpoint_auth_method: "none",
   });
   expect(made.status).toBe(201);
-  return made.json.client_id as string;
+  lastClient = made.json.client_id as string;
+  return lastClient;
 }
+/** The last app registered: one address may register only so many an hour. */
+let lastClient = "";
 
 /** Runs the whole sign-in as `as` at `access`; answers the tokens. */
 async function connect(as: string, access: "read" | "build" | "full", clientId?: string) {
@@ -742,5 +745,48 @@ describe("tokens and connections", () => {
         WHERE id = ${w.cataloger}::uuid`,
     );
     expect((await mcp(t.access, "ping")).status).toBe(401);
+  });
+});
+
+describe("the pages saved for visitors (S-1425)", () => {
+  const mark = (reply: Awaited<ReturnType<typeof mcp>>) => reply.res.headers["x-oculus-unchanged"];
+  it("may stay after a message that only reads, never after one that may change something", async () => {
+    const { access } = await connect("manager", "full", lastClient);
+    const call = (name: string, args: unknown = {}) => ({ name, arguments: args });
+    for (const [method, params] of [
+      ["initialize", {}],
+      ["ping", {}],
+      ["tools/list", {}],
+      ["tools/call", call("my_access")],
+      ["tools/call", call("search_records", { words: "lantern" })],
+      ["tools/call", call("no_such_tool")],
+    ] as const) {
+      const reply = await mcp(access, method, params);
+      expect([method, params, reply.status, mark(reply)]).toEqual([method, params, 200, "1"]);
+    }
+    for (const name of ["update_record", "create_record", "publish_record", "delete_record"]) {
+      const reply = await mcp(access, "tools/call", call(name));
+      expect([name, reply.status, mark(reply)]).toEqual([name, 200, undefined]);
+    }
+    // A picture's settings: read without a change named, a change with one.
+    expect(mark(await mcp(access, "tools/call", call("adjust_image", { recordId: "x" })))).toBe(
+      "1",
+    );
+    const message = (id: number, name: string) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: call(name),
+    });
+    const both = await machine("/api/mcp", [message(1, "my_access"), message(2, "update_record")], {
+      token: access,
+    });
+    expect([both.status, both.res.headers["x-oculus-unchanged"]]).toEqual([200, undefined]);
+    const reads = await machine("/api/mcp", [message(1, "my_access"), message(2, "list_sites")], {
+      token: access,
+    });
+    expect([reads.status, reads.res.headers["x-oculus-unchanged"]]).toEqual([200, "1"]);
+    // Refused at the door: nothing says it only read.
+    expect(mark(await mcp("not-a-token", "ping"))).toBeUndefined();
   });
 });

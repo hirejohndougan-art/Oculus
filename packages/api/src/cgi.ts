@@ -65,6 +65,7 @@ import {
   PATH_SITE_HEADER,
   STATIC_MARK_HEADER,
   CARD_COPY_HEADER,
+  UNCHANGED_HEADER,
   isAtItsVersion,
   PAGE_COPY_HEADER,
   PAGE_KEEP_HEADER,
@@ -131,6 +132,8 @@ export interface CgiRequest {
   readonly pathSiteMarks?: unknown;
   /** The front saves whole pages (S-1004): it takes `PAGE_KEEP_HEADER` off and keeps the copy. */
   readonly pageCopies?: unknown;
+  /** The front keeps its copies for an answer with `UNCHANGED_HEADER` and takes it off (S-1425). */
+  readonly unchangedMarks?: unknown;
   /**
    * S-560: set by index.php when the one-file bundle died without an answer
    * and this run of the unbundled files is answering the same request again;
@@ -415,13 +418,17 @@ export async function answerWithServer(
   /** The settings (`OCULUS_WEB_DIR`, S-258); default this process's. */
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CgiAnswer> {
+  let unchanged = false;
   try {
-    return await answerRouted(app, paths, route, method, request, spooled, answerDir);
+    const answer = await answerRouted(app, paths, route, method, request, spooled, answerDir);
+    const { [UNCHANGED_HEADER]: mark, ...headers } = answer.headers;
+    unchanged = mark === "1";
+    return unchanged && request.unchangedMarks !== true ? { ...answer, headers } : answer;
   } finally {
     // S-258 (D-390): any change takes the web server's card copies away
     // once Oculus has finished it (its transaction committed), whatever
     // happens to the PHP front meanwhile; index.php also does, around it.
-    if (method !== "GET" && method !== "HEAD" && !isStrayRequest(request.url)) {
+    if (!unchanged && !isStrayRequest(request.url, method)) {
       const web = cardCopiesDir(env);
       if (web !== undefined) clearCardCopies(web);
     }

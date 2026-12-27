@@ -124,6 +124,9 @@ const HANDLER_HEADERS: ReadonlyMap<string, (value: string) => boolean> = new Map
   // A public site's sitemap the web server may keep (S-440b, S-258's mark):
   // only ever "1"; the front takes it off and never sends it on.
   ["x-oculus-card-copy", (v: string) => v === "1"],
+  // The Claude connector's answer when all that was asked of it was read
+  // (S-1425): only ever "1"; the front takes it off and never sends it on.
+  ["x-oculus-unchanged", (v: string) => v === "1"],
 ]);
 
 /** The header names `header()` accepts, lowercase. */
