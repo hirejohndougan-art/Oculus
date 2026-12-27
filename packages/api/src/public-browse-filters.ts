@@ -7,6 +7,7 @@
  * Loaded on first use, never at start-up.
  */
 import {
+  MAX_FACET_VALUE,
   MAX_SHOWN_OFFSET,
   isSearchFilters,
   publicSearchDocument,
@@ -19,6 +20,9 @@ import { pt } from "./public-words.js";
 import { BROWSE_FILTERS } from "./static-cache.js";
 
 type Filter = keyof BrowseFilters;
+
+/** The types and subjects a list shows before "Show all" (John, 2026-12-26, S-1413). */
+export const BROWSE_VALUES_FIRST = 6;
 
 /**
  * What an address asks for: "bad" for one no page of ours makes (a value
@@ -143,27 +147,82 @@ export function browseFilters(
         </div>`;
   const folds = offered.map(([name, values]) => {
     const own = filters[name];
+    const link = (v: FacetCount) => {
+      const value = name === "decade" ? Number(v.value) : v.value;
+      const here = value === own;
+      return html`<li>
+        <a
+          href="${browseHref(withValue(filters, name, value))}"
+          rel="nofollow"
+          ${here ? html`aria-current="true"` : ""}
+          >${valueLabel(name, value, language)}</a
+        >
+        <span class="muted">(${say("public.search.count", { n: v.count })})</span>
+      </li>`;
+    };
+    // Decades are short words: all of them, in columns. One left over is shown, not folded.
+    const first =
+      name === "decade" || values.length <= BROWSE_VALUES_FIRST + 1
+        ? values.length
+        : BROWSE_VALUES_FIRST;
+    const rest = values.slice(first);
     return html`<details name="browse-filters">
       <summary>${say(`public.search.${name}`)}</summary>
-      <ul class="facet-values">
-        ${values.map((v) => {
-          const value = name === "decade" ? Number(v.value) : v.value;
-          const here = value === own;
-          return html`<li>
-            <a
-              href="${browseHref(withValue(filters, name, value))}"
-              rel="nofollow"
-              ${here ? html`aria-current="true"` : ""}
-              >${valueLabel(name, value, language)}</a
-            >
-            <span class="muted">(${say("public.search.count", { n: v.count })})</span>
-          </li>`;
-        })}
-        ${name === "subject" ? html`<li><a href="/subjects">${say("public.listing.browse.all_subjects")}</a></li>` : ""}
+      ${name === "subject" ? subjectBox(filters, language) : ""}
+      <ul class="facet-values${name === "decade" ? " facet-decades" : ""}">
+        ${values.slice(0, first).map(link)}
       </ul>
+      ${
+        rest.length === 0
+          ? ""
+          : html`<details class="facet-more">
+              <summary>${say("public.listing.browse.show_more", { n: rest.length })}</summary>
+              <ul class="facet-values">
+                ${rest.map(link)}
+              </ul>
+            </details>`
+      }
+      ${
+        name === "subject"
+          ? html`<ul class="facet-values">
+              <li><a href="/subjects">${say("public.listing.browse.all_subjects")}</a></li>
+            </ul>`
+          : ""
+      }
     </details>`;
   });
   return html`<section class="browse-filters" aria-label="${say("public.listing.browse.filters")}">
     ${chips} ${folds.length === 0 ? "" : html`<div class="browse-choices">${folds}</div>`}
   </section>`;
+}
+
+/**
+ * A subject typed (S-1413), with the site's own suggested by /site/search.js.
+ * Search takes it, with the type and decade chosen here: it matches a subject
+ * whatever its case, and looks for the words when the site has none like it.
+ */
+function subjectBox(filters: BrowseFilters, language?: string): SafeHtml {
+  return html`<div class="browse-subject-box">
+    <form class="browse-subject" action="/search" method="get" data-choices="/search/choices">
+      <label for="browse-subject">${pt(language, "public.listing.browse.find_subject")}</label>
+      ${(["type", "decade"] as const).map((name) =>
+        filters[name] === undefined
+          ? ""
+          : html`<input type="hidden" name="${name}" value="${String(filters[name])}" />`,
+      )}
+      <input
+        id="browse-subject"
+        name="subject"
+        type="text"
+        list="browse-subject-list"
+        data-facet="subjects"
+        autocomplete="off"
+        required
+        maxlength="${MAX_FACET_VALUE}"
+        placeholder="${pt(language, "public.search.subject_placeholder")}"
+      />
+      <datalist id="browse-subject-list"></datalist>
+      <button type="submit">${pt(language, "public.search.submit")}</button>
+    </form>
+  </div>`;
 }

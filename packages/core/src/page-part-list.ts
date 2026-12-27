@@ -44,7 +44,6 @@ const record = (
       "picture",
       "title",
       "part_of",
-      "description",
       "download",
       "actions",
       "facts",
@@ -52,6 +51,8 @@ const record = (
       "book_place",
       "photo_tags",
       "save",
+      // Under the picture and what is beside it (S-1411).
+      "description",
       "labels",
       "community",
       "recordings",

@@ -45,7 +45,7 @@ export const BLUEPRINT_ASSET_PATH = "/site/blueprint/";
 export const BLUEPRINT_CSS_PATH = "/site/blueprint.css";
 
 /** How wide a boxed section's content is: the other public pages' width. */
-const CONTENT_WIDTH = "62rem";
+const CONTENT_WIDTH = "80rem";
 
 const asset = (name: string): string => `${BLUEPRINT_ASSET_PATH}${name}.svg`;
 

@@ -127,14 +127,16 @@ describe("every published value (S-204's review)", () => {
 });
 
 describe("the item page's folds (S-204, T-204j)", () => {
-  it("are shut until asked for, all of them in the page, and work with scripts off", () => {
+  it("open at the first, or the one asked for, all of them in the page, and work with scripts off", () => {
     const values = { title: ["x"], format: ["Glass plate"], language: ["English"] };
     const plain = page(values);
     const fold = (body: string, tab: string) =>
-      new RegExp(`<details\\s+class="item-fold"\\s+id="item-panel-${tab}"[^>]*>`).exec(body)?.[0];
+      new RegExp(
+        `<details\\s+class="item-fold"\\s+name="item-parts"\\s+id="item-panel-${tab}"[^>]*>`,
+      ).exec(body)?.[0];
     for (const tab of ["about", "citations", "details"]) {
       expect(fold(plain, tab)).toBeDefined();
-      expect(fold(plain, tab)).not.toMatch(/\sopen\s*>/);
+      expect(/\sopen\s*>/.test(fold(plain, tab) ?? "")).toBe(tab === "about");
     }
     expect(plain).toContain("Language");
     expect(plain).toContain("Glass plate");
@@ -166,16 +168,16 @@ describe("the item page's folds (S-204, T-204j)", () => {
     const folds = (body: string) => [...body.matchAll(/data-panel="(\w+)"/g)].map((m) => m[1]);
     const shown = (body: string) =>
       [...body.matchAll(/data-panel="(\w+)"\s*open\s*>/g)].map((m) => m[1]);
-    expect(shown(page(full))).toEqual([]);
+    expect(shown(page(full))).toEqual(["about"]);
     for (const tab of ITEM_TABS) {
       const body = page(full, tab);
       expect(folds(body)).toEqual([...ITEM_TABS]);
       expect(shown(body)).toEqual([tab]);
     }
-    // No subject, no rights: no such parts, and an address asking for one opens none.
+    // No subject, no rights: no such parts, and an address asking for one opens the first.
     const bare = page({ title: ["x"] }, "rights");
     expect(folds(bare)).toEqual(["about", "citations", "details"]);
-    expect(shown(bare)).toEqual([]);
+    expect(shown(bare)).toEqual(["about"]);
     // Nothing more published and no contact page: About is left out too.
     const alone = itemPage(
       { ...look, menus: { main: [], footer: [] } },
@@ -184,10 +186,15 @@ describe("the item page's folds (S-204, T-204j)", () => {
     expect(folds(alone)).toEqual(["citations", "details"]);
   });
 
-  it("has the description beside the picture, before the folds (T-204j)", () => {
+  it("has the description under the picture and what is beside it, before the tabs (S-1411)", () => {
     const body = page({ title: ["x"], description: ["An invented view."] });
     const at = body.indexOf("An invented view.", body.indexOf("<main"));
-    expect(at).toBeGreaterThan(body.indexOf('class="item-head"'));
+    const head = body.slice(
+      body.indexOf('class="item-head"'),
+      body.indexOf('<div class="item-story"'),
+    );
+    // Out of the column beside the picture, and of the row both are in.
+    expect(head.match(/<\/div>/g)?.length).toBe((head.match(/<div/g)?.length ?? 0) + 2);
     expect(at).toBeLessThan(body.indexOf('id="item-tab"'));
     expect(body).not.toContain("item-more");
   });
