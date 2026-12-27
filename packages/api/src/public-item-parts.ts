@@ -223,7 +223,7 @@ export function storyCut(text: string): number | undefined {
   return end === undefined ? undefined : end.index + end[0].length;
 }
 
-/** The description in larger type, beside the picture; a long one's rest under "Read more". */
+/** The description in larger type, under the picture (S-2101); a long one's rest under "Read more". */
 export function itemStory(dc: Values, language?: string): SafeHtml | "" {
   const description = valuesOf(dc, "description", "abstract");
   const first = description[0];
@@ -357,7 +357,11 @@ export interface ItemPanel {
   readonly body: SafeHtml;
 }
 
-/** One of the longer parts, folded, open when the address asks for it. */
+/**
+ * One of the longer parts, open when the address asks for it. All of a
+ * page's have one name, so opening one shuts the others: tabs, where the
+ * browser can draw them as such (S-2101, the stylesheet).
+ */
 export function itemFold(
   asked: ItemTab | undefined,
   { tab, body }: ItemPanel,
@@ -365,6 +369,7 @@ export function itemFold(
 ): SafeHtml {
   return html`<details
     class="item-fold"
+    name="item-parts"
     id="item-panel-${tab}"
     data-panel="${tab}"
     ${tab === asked ? "open" : ""}
@@ -374,9 +379,17 @@ export function itemFold(
   </details>`;
 }
 
+/** Which part is open: the one the address asks for, when the page has it, else the first (S-2101). */
+export function openPanel(
+  asked: ItemTab | undefined,
+  panels: readonly ItemPanel[],
+): ItemTab | undefined {
+  return (panels.find((p) => p.tab === asked) ?? panels[0])?.tab;
+}
+
 /**
- * The longer parts, folded (T-204j): each a `<details>`, only the one the
- * address asks for open. `item-tab` stays the group's own address, which
+ * The longer parts, as tabs (John, 2026-12-26, S-2101; folds from T-204j):
+ * each a `<details>`, only the one the address asks for open, else the first. `item-tab` stays the group's own address, which
  * links made while they were tabs go to.
  */
 export function itemFolds(
@@ -385,7 +398,7 @@ export function itemFolds(
   labels: Readonly<Record<ItemTab, string>>,
 ): SafeHtml {
   return html`<div class="item-folds" id="item-tab">
-    ${panels.map((panel) => itemFold(asked, panel, labels))}
+    ${panels.map((panel) => itemFold(openPanel(asked, panels), panel, labels))}
   </div>`;
 }
 

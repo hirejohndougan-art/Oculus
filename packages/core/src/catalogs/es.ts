@@ -971,6 +971,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.file.other": "Archivo",
   "public.contents.pages": "Páginas del contenido",
   "public.contents.title": "Contenido",
+  "public.contents.cards": "Tarjetas",
+  "public.contents.list": "Lista",
   "public.naming.pages": "Páginas de los registros",
   "public.image.label": "Imágenes",
   "public.listing.browse.title": "Explorar",
@@ -979,6 +981,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.listing.browse.none": "Todavía no se ha publicado nada aquí.",
   "public.listing.browse.filters": "Filtrar los registros",
   "public.listing.browse.all_subjects": "Todos los temas",
+  "public.listing.browse.show_more": "Mostrar {n} más",
+  "public.listing.browse.find_subject": "Buscar un tema",
   "public.listing.people.title": "Personas y organizaciones",
   "public.listing.people.heading": "Personas, familias y organizaciones",
   "public.listing.people.lead":

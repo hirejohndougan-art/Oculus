@@ -74,7 +74,7 @@ describe("a stored arrangement", () => {
     const old = usual("item").filter((p) => !later.includes(p.part) && p.part !== "facts");
     const read = keysOf(partsRead({ item: [{ part: "facts" }, ...old.reverse()] })?.item);
     expect(read.slice(0, 2)).toEqual(["facts", "rights_beside"]);
-    expect(read.indexOf("download")).toBe(read.indexOf("description") + 1);
+    expect(read.indexOf("download")).toBe(read.indexOf("part_of") + 1);
     expect(read.indexOf("more_from")).toBe(read.indexOf("reading") + 1);
     expect(new Set(read)).toEqual(new Set(usual("item").map((p) => p.part)));
     // The rights only move, on every kind of record; the other two can be left off.

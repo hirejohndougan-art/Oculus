@@ -204,7 +204,12 @@ export function arrangedRecord(
   return html`${runs(placed(entries, pieces, draw), (part) =>
     HEAD_PARTS.has(part) ? "head" : FOLD_PARTS.has(part) ? "folds" : undefined,
   ).map(({ group, items }) => {
-    if (group === "head") return besidePicture(items);
+    // The story last beside the picture goes under both, as on a page nobody arranged (S-2101).
+    if (group === "head") {
+      return items.length > 1 && items.at(-1)?.part === "description"
+        ? html`${besidePicture(items.slice(0, -1))} ${bodies(items.slice(-1))}`
+        : besidePicture(items);
+    }
     if (group === "folds") {
       folds += 1;
       // The address old links to the tabs go to is the first group's.

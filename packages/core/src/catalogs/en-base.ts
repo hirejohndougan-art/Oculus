@@ -1524,6 +1524,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.file.other": "File",
   "public.contents.pages": "Pages of the contents",
   "public.contents.title": "Contents",
+  "public.contents.cards": "Cards",
+  "public.contents.list": "List",
   "public.naming.pages": "Pages of the records",
   "public.image.label": "Images",
   "public.listing.browse.title": "Browse",
@@ -1532,6 +1534,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.listing.browse.none": "Nothing has been published here yet.",
   "public.listing.browse.filters": "Filter the records",
   "public.listing.browse.all_subjects": "All subjects",
+  "public.listing.browse.show_more": "Show {n} more",
+  "public.listing.browse.find_subject": "Find a subject",
   "public.listing.people.title": "People and organizations",
   "public.listing.people.heading": "People, families and organizations",
   "public.listing.people.lead":

@@ -267,11 +267,27 @@ describe("arranging a record's page", () => {
     const facts = list.findIndex((e) => "part" in e && e.part === "facts");
     const body = draw("item", [...list.slice(0, facts), added, ...list.slice(facts)]);
     expect(body).toContain("Ask us &lt;script&gt;");
-    expect(at(body, "Ask us")).toBeGreaterThan(at(body, "item-story"));
+    expect(at(body, "Ask us")).toBeGreaterThan(at(body, "<h1>"));
     expect(at(body, "Ask us")).toBeLessThan(at(body, "item-facts"));
     // An empty list of links (every one to something not public) leaves no box behind.
     const none = draw("item", [{ block: { type: "links", links: [] } }, ...list]);
     expect(none).not.toContain("page-added");
+  });
+
+  it("keeps the story where a site put it, and under the picture when it is last beside it (S-2101)", () => {
+    const body = draw("item", usual("item"));
+    const story = body.slice(
+      body.indexOf('class="item-head"'),
+      body.indexOf('<div class="item-story"'),
+    );
+    expect(story.match(/<\/div>/g)?.length).toBe((story.match(/<div/g)?.length ?? 0) + 2);
+    const early = draw("item", [
+      { part: "picture" },
+      { part: "description" },
+      ...usual("item").filter((e) => !("part" in e && ["picture", "description"].includes(e.part))),
+    ]);
+    expect(at(early, "item-story")).toBeGreaterThan(at(early, 'class="item-head"'));
+    expect(at(early, "item-story")).toBeLessThan(at(early, "<h1>"));
   });
 
   it("puts the picture beside what follows it, or beside what comes before when it is last", () => {

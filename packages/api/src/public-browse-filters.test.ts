@@ -3,6 +3,7 @@
 // that isn't public now is ever told, whatever the last background pass left
 // behind; the addresses the front may keep a copy of; and the address of
 // each. Every value here is invented.
+import { browseFilters } from "./public-browse-filters.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -249,7 +250,10 @@ describe("Browse's filters (S-1060)", () => {
     expect(r.body.indexOf('class="browse-filters"')).toBeLessThan(
       r.body.indexOf('class="home-cards"'),
     );
-    expect(r.body).not.toMatch(/<script/i);
+    // Its one script only suggests subjects in the box (S-2103): the lists are plain links.
+    expect(r.body.match(/<script/gi)).toHaveLength(1);
+    expect(r.body).toContain('<script src="/site/search.js');
+    expect(r.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(r.body).toContain('<a href="/subjects">All subjects</a>');
     // The people and places pages have none, and don't narrow.
     for (const page of ["/people", "/places"]) {
@@ -282,6 +286,52 @@ describe("Browse's filters (S-1060)", () => {
     expect(both.body).toContain("Clear all");
     // An empty value, as a form might send, is no filter.
     expect(cards((await get("/browse?type=&decade=1960&subject=")).body)).toEqual([ids.chair]);
+  });
+
+  it("shows a long list's first six, the rest under one line, and every decade (S-2103)", () => {
+    const some = (n: number, start: string) =>
+      Array.from({ length: n }, (_, i) => ({ value: `${start} ${String(i + 1)}`, count: 50 - i }));
+    const drawn = (types: number) =>
+      String(
+        browseFilters(
+          { decade: 1950 },
+          {
+            ids: [],
+            total: 9,
+            types: some(types, "Kind"),
+            decades: Array.from({ length: 19 }, (_, i) => ({
+              value: String(1840 + i * 10),
+              count: 1,
+            })),
+            subjects: some(30, "Topic <i>"),
+          },
+        ),
+      );
+    const body = drawn(10);
+    const types = body.slice(body.indexOf(">Type<"), body.indexOf(">Decade<"));
+    const fold = types.indexOf('<details class="facet-more">');
+    expect(types.slice(0, fold).match(/>Kind \d+</g)).toHaveLength(6);
+    expect(types.slice(fold).match(/>Kind \d+</g)).toHaveLength(4);
+    expect(types).toContain("<summary>Show 4 more</summary>");
+    // One more than the first six is shown, not folded.
+    expect(drawn(7).split(">Decade<")[0]).not.toContain("facet-more");
+    const decades = body.slice(body.indexOf(">Decade<"), body.indexOf(">Subject<"));
+    expect(decades).toContain("facet-decades");
+    expect(decades.match(/<li>/g)).toHaveLength(19);
+    expect(decades).not.toContain("facet-more");
+    const subjects = body.slice(body.indexOf(">Subject<"));
+    expect(subjects).toContain("<summary>Show 24 more</summary>");
+    expect(subjects).not.toContain("<i>");
+    // A subject typed goes to Search with what is chosen here.
+    expect(subjects).toMatch(/<form class="browse-subject" action="\/search" method="get"/);
+    expect(subjects).toContain('<input type="hidden" name="decade" value="1950" />');
+  });
+
+  it("finds a subject typed in the box, whatever its case, with the decade kept (S-2103)", async () => {
+    const r = await get("/search?decade=1950&subject=lamps");
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toContain("An invented lantern");
+    expect(r.body).not.toContain("An invented brick");
   });
 
   it("keeps the filter from page to page", async () => {

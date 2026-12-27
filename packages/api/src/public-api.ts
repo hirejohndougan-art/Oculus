@@ -265,6 +265,8 @@ export interface PublicItemView {
   readonly partOf?: { readonly url: string; readonly title: string };
   /** The page of its contents asked for (`?page=`, from 1), for an archival unit (T-080c). */
   readonly contentsPage?: number;
+  /** Its contents as a list (`?view=list`, S-2102); as picture cards when left out. */
+  readonly contentsView?: "list";
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: ItemTab;
   /**
@@ -3238,6 +3240,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 id: out.id,
                 recordId: id,
                 contentsPage: contentsPageOf(request),
+                ...(request.query.view === "list" ? { contentsView: "list" as const } : {}),
                 dublinCore: out.dublinCore,
                 ...(out.translations === undefined ? {} : { translations: out.translations }),
                 files: shownFiles,

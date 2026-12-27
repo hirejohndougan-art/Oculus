@@ -235,10 +235,18 @@ describe("the search page (T-080d2)", () => {
   });
 
   it("still answers an S-193 advanced search's address, from the same index", async () => {
-    // S-203 amends S-193 and S-196: nothing narrows before the search on
-    // /search; old advanced addresses still search as before.
+    // The whole advanced search is on the page (John, 2026-12-26, S-2103): open
+    // before a search, shut over its results, and its script asked for once.
+    const panel = (body: string) => /<details\s+id="advanced-search"[^>]*>/.exec(body)?.[0];
     const form = await get("/search", BROWSER);
-    expect(form.body).not.toContain('<details id="advanced-search"');
+    expect(panel(form.body)).toMatch(/\sopen\s*>/);
+    for (const name of ["all", "phrase", "any", "none", "type", "subject", "decade"]) {
+      expect(form.body).toContain(`id="adv-${name}"`);
+    }
+    expect(form.body.match(/<script src="\/site\/search\.js/g)).toHaveLength(1);
+    const found = await get("/search?q=brass", BROWSER);
+    expect(panel(found.body)).toBeDefined();
+    expect(panel(found.body)).not.toMatch(/\sopen\s*>/);
     // All of these words, an exact phrase, any of, none of.
     expect(links((await get("/search?all=brass+lantern", BROWSER)).body)).toEqual([ids.shown]);
     expect(links((await get("/search?phrase=brass", BROWSER)).body)).toEqual([ids.shown]);

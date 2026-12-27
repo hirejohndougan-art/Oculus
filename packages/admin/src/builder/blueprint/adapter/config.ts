@@ -36,7 +36,7 @@ import { isPart, type EditedSite, type Target } from "./site";
 import { richHtml } from "./values";
 
 /** How wide a boxed section's content is: the public pages' own width. */
-const CONTENT_WIDTH = "62rem";
+const CONTENT_WIDTH = "80rem";
 
 const isFont = (font: string): font is ThemeFont =>
   (THEME_FONTS as readonly string[]).includes(font);
