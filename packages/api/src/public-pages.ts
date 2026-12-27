@@ -238,6 +238,7 @@ import {
   readPublicSitePage,
   sitePartPassed,
   type FacetCount,
+  type NotPublicNow,
   type PublicSearchFilters,
   type SearchFacets,
   readPublicSiteRedirect,
@@ -1573,7 +1574,11 @@ export function siteCss(look: Look): string {
     // An exhibit's items from the organization's other sites (T-207j).
     `.from-site{display:block;font-size:0.9rem}.from-sites{margin:${unit(1.5)} 0}`,
     `.exhibit-of{color:${color(c.muted)}}.exhibit-menu,.exhibit-pager{margin:${unit(1.5)} 0}`,
-    `.exhibit-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:${unit(1)}}`,
+    // Its pages' Previous and Next, as buttons (S-1300): the last is always the
+    // way on, so it is the filled one. Each colour pair is one a theme is checked for.
+    `.exhibit-pager{display:flex;justify-content:space-between;gap:${unit(1)}}.exhibit-pager a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;max-width:calc(50% - ${unit(0.5)});padding:${unit(0.5)} ${unit(1.25)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.link)};font-weight:700;text-align:center;text-decoration:none;overflow-wrap:anywhere}`,
+    `.exhibit-pager a:last-child{margin-inline-start:auto;background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)}}.exhibit-pager a:hover{text-decoration:underline}`,
+    "@media (max-width:47.99rem){.exhibit-pager{flex-direction:column}.exhibit-pager a:nth-child(n){max-width:none;margin:0}}",
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
     "@media (min-width:48rem){.layout-side .item-body{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}",
@@ -2399,10 +2404,26 @@ function collectionViewLink(language: string | undefined, id: string, title: str
   return html`<a href="/records/${id}" aria-label="${named}">${view}</a>`;
 }
 
-/** An exhibit page's "Previous: …" link, on one line (T-139a3). */
-function previousLink(language: string | undefined, address: string, title: string): SafeHtml {
-  const words = pt(language, "public.exhibit.previous", { title });
-  return html`<a href="${address}" rel="prev">${words}</a>`;
+/**
+ * The buttons under an exhibit's page (S-1300), each on one line (T-139a3):
+ * Previous, then Next, or on the last page the way back to the main page.
+ * The stylesheet fills the last one. An exhibit of one page has only the
+ * way back, which Previous would lead to as well.
+ */
+function exhibitPagerHtml(
+  language: string | undefined,
+  label: string,
+  cover: { readonly address: string; readonly title: string },
+  before: { readonly address: string; readonly title: string } | undefined,
+  after: { readonly address: string; readonly title: string } | undefined,
+): SafeHtml {
+  const words = (key: "previous" | "next" | "main", title: string) =>
+    pt(language, `public.exhibit.${key}`, { title });
+  const previous = after === undefined && before === cover ? undefined : before;
+  return html`<nav class="exhibit-pager" aria-label="${label}">
+    ${previous === undefined ? "" : html`<a href="${previous.address}" rel="prev">${words("previous", previous.title)}</a>`}
+    ${after === undefined ? html`<a href="${cover.address}">${words("main", cover.title)}</a>` : html`<a href="${after.address}" rel="next">${words("next", after.title)}</a>`}
+  </nav>`;
 }
 
 /**
@@ -3512,7 +3533,7 @@ function exhibitPagesHtml(
 /**
  * A page's exhibit (T-088i1, D-175): on its cover, the summary, the days it
  * is on view and the exhibit's own menu; on one of its pages, where it
- * belongs and links to the page before and after. Nothing when the page is
+ * belongs and buttons to the page before and after. Nothing when the page is
  * in no exhibit or core refuses the stored one.
  */
 function exhibitHtml(
@@ -3547,10 +3568,7 @@ function exhibitHtml(
   const link = html`<a href="${cover.address}">${exhibit.title}</a>`;
   return {
     top: html`<p class="exhibit-of">${partOf} ${link}${pageOf}</p>`,
-    bottom: html`<nav class="exhibit-pager" aria-label="${label}">
-      ${before === undefined ? "" : previousLink(language, before.address, before.title)}
-      ${after === undefined ? "" : html`<a href="${after.address}" rel="next">${pt(language, "public.exhibit.next", { title: after.title })}</a>`}
-    </nav>`,
+    bottom: exhibitPagerHtml(language, label, cover, before, after),
   };
 }
 
@@ -7841,6 +7859,16 @@ export function publicPages(options: PublicPageOptions): {
   const embedCache = new SearchCache(clock, 60_000, 500);
 
   /**
+   * The records in the search index that stopped being public since the last
+   * pass (S-1270), read at each request: search's and the home page's lists
+   * and counts leave them out.
+   */
+  const goneNow = async (site: PublicSite, listDb: Database): Promise<NotPublicNow> => {
+    const { notPublicNow } = await import("@oculus/db/browse-filters");
+    return notPublicNow(listDb, site.organizationId, site.siteId, timeLimit);
+  };
+
+  /**
    * What the no-results page offers (S-203 part 6): a spelling suggestion
    * from the site's own public words, the public subjects nearest the words
    * typed, and the site's decades, places and collections, with counts; the
@@ -7852,6 +7880,7 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
     state: SearchState,
     listDb: Database,
+    gone: NotPublicNow | undefined,
     cached: <T>(key: string, load: () => Promise<T>) => Promise<T>,
     siteFacetsOf: () => Promise<SearchFacets | undefined>,
   ): Promise<NoResultsHelp> => {
@@ -7862,13 +7891,15 @@ export function publicPages(options: PublicPageOptions): {
       .slice(0, 3);
     let suggestion: string | undefined;
     // In one-request mode nothing is kept between requests (S-412).
-    const scans = options.oneRequest !== true;
+    // Nor is any value told of while what is public now can't be read (S-1270).
+    const scans = options.oneRequest !== true && gone !== undefined;
+    const nowOnly = gone === undefined ? {} : { gone };
     if (scans && state.q.trim() !== "") {
       try {
         // A read that fails or runs out of time is kept as none, so a large
         // site doesn't scan its words again on every search that finds nothing.
         const words = await cached("site-words", () =>
-          wordsOfSite(listDb, site.organizationId, site.siteId, timeLimit).catch(
+          wordsOfSite(listDb, site.organizationId, site.siteId, { ...nowOnly, ...timeLimit }).catch(
             (): readonly FacetCount[] => [],
           ),
         );
@@ -7883,6 +7914,7 @@ export function publicPages(options: PublicPageOptions): {
         const found = await cached(`near-subjects ${word}`, () =>
           facetChoices(listDb, site.organizationId, site.siteId, "subjects", word, {
             limit: 6,
+            ...nowOnly,
             ...timeLimit,
           }),
         );
@@ -7895,7 +7927,7 @@ export function publicPages(options: PublicPageOptions): {
     try {
       if (scans) {
         decades = await cached("site-decades", () =>
-          decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit),
+          decadesOfSite(listDb, site.organizationId, site.siteId, { ...nowOnly, ...timeLimit }),
         );
       }
     } catch {
@@ -8518,11 +8550,14 @@ export function publicPages(options: PublicPageOptions): {
         }
         recent.splice(0, recent.length, ...(await withPlaceholders(site, recent)));
       }
-      if (wantsFacets && listDb !== undefined) {
-        facets = await facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit);
-      }
-      if (wantsDecades && listDb !== undefined) {
-        decades = await decadesOfSite(listDb, site.organizationId, site.siteId, timeLimit);
+      if ((wantsFacets || wantsDecades) && listDb !== undefined) {
+        const counted = { gone: await goneNow(site, listDb), ...timeLimit };
+        if (wantsFacets) {
+          facets = await facetsOfSite(listDb, site.organizationId, site.siteId, counted);
+        }
+        if (wantsDecades) {
+          decades = await decadesOfSite(listDb, site.organizationId, site.siteId, counted);
+        }
       }
       if (wantsCollectionCards && listDb !== undefined) {
         collectionCards = await collectionCardsOf(site, listDb);
@@ -12071,7 +12106,22 @@ export function publicPages(options: PublicPageOptions): {
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
             arranged: arrangedPage(look, "search"),
           };
-          const at = site.siteId;
+          // What stopped being public since the last pass (S-1270), asked at
+          // every search: no list or count holds it, and nothing kept from
+          // before it (or from before the pass) is used. When it can't be
+          // read, the page is drawn without its lists and counts.
+          let gone: NotPublicNow | undefined;
+          if (slots.take()) {
+            try {
+              gone = await goneNow(site, listDb);
+            } catch (error) {
+              failed("searchGone", error);
+            } finally {
+              slots.give();
+            }
+          }
+          const nowOnly = gone === undefined ? {} : { gone };
+          const at = `${site.siteId} ${gone?.stamp ?? ""}`;
           const cached = <T>(key: string, load: () => Promise<T>): Promise<T> =>
             searchCache.get(`${at} ${key}`, load);
           // An optional read: in a slot of its own (none free, it is left
@@ -12089,11 +12139,12 @@ export function publicPages(options: PublicPageOptions): {
               slots.give();
             }
           };
+          const readSiteFacets = () =>
+            facetsOfSite(listDb, site.organizationId, site.siteId, { ...nowOnly, ...timeLimit });
           const siteFacetsOf = async (): Promise<SearchFacets | undefined> => {
+            if (gone === undefined) return undefined;
             try {
-              return await cached("site-facets", () =>
-                facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
-              );
+              return await cached("site-facets", readSiteFacets);
             } catch {
               return undefined;
             }
@@ -12107,6 +12158,7 @@ export function publicPages(options: PublicPageOptions): {
             const exactly = await optional(`subject-count ${typedSubject}`, () =>
               countSearch(listDb, site.organizationId, site.siteId, "", {
                 filters: { subject: typedSubject },
+                ...nowOnly,
                 ...timeLimit,
               }),
             );
@@ -12114,6 +12166,7 @@ export function publicPages(options: PublicPageOptions): {
               const choices = await optional(`subject-match ${typedSubject.toLowerCase()}`, () =>
                 facetChoices(listDb, site.organizationId, site.siteId, "subjects", typedSubject, {
                   limit: MAX_FACET_CHOICES,
+                  ...nowOnly,
                   ...timeLimit,
                 }),
               );
@@ -12134,9 +12187,8 @@ export function publicPages(options: PublicPageOptions): {
           }
           if (!isSearch(state)) {
             if (format === "csv") throw new Refusal(404, "not_found");
-            const siteFacets = await optional("site-facets", () =>
-              facetsOfSite(listDb, site.organizationId, site.siteId, timeLimit),
-            );
+            const siteFacets =
+              gone === undefined ? undefined : await optional("site-facets", readSiteFacets);
             return searchResultsPage(draw, state, view, undefined, {
               ...(siteFacets === undefined ? {} : { siteFacets }),
             });
@@ -12221,6 +12273,7 @@ export function publicPages(options: PublicPageOptions): {
             }
             const ids = await searchShownOnSite(listDb, site.organizationId, site.siteId, words, {
               described,
+              ...nowOnly,
               limit: RESULTS_PAGE_SIZE + 1,
               offset: (state.page - 1) * RESULTS_PAGE_SIZE,
               ...narrowing,
@@ -12284,6 +12337,7 @@ export function publicPages(options: PublicPageOptions): {
           // for a short while, and left off rather than fail the page (S-188).
           const key = stateHref(withState(state, { view: undefined, sort: "relevance" }));
           const count = async (s: SearchState): Promise<number | undefined> => {
+            if (gone === undefined) return undefined;
             try {
               const by = s === state ? described : await describedWith(s);
               return await cached(
@@ -12291,6 +12345,7 @@ export function publicPages(options: PublicPageOptions): {
                 () =>
                   countSearch(listDb, site.organizationId, site.siteId, searchWordsOf(s), {
                     described: by,
+                    ...nowOnly,
                     filters: s.filters,
                     ...(s.part === undefined ? {} : { part: s.part }),
                     ...timeLimit,
@@ -12310,7 +12365,15 @@ export function publicPages(options: PublicPageOptions): {
             if (entries.length === 0) {
               total = state.page === 1 ? 0 : undefined;
               if (state.page === 1) {
-                noResults = await noResultsHelpOf(site, look, state, listDb, cached, siteFacetsOf);
+                noResults = await noResultsHelpOf(
+                  site,
+                  look,
+                  state,
+                  listDb,
+                  gone,
+                  cached,
+                  siteFacetsOf,
+                );
                 // A search that found nothing, counted (T-151): what people look for.
                 options.usage?.count(
                   request,
@@ -12334,13 +12397,15 @@ export function publicPages(options: PublicPageOptions): {
             }
             total = await count(state);
             try {
-              facets = await cached(`facets ${key} ${described.join()}`, () =>
-                facetsOfSearch(listDb, site.organizationId, site.siteId, words, {
-                  described,
-                  ...narrowing,
-                  ...timeLimit,
-                }),
-              );
+              if (gone !== undefined)
+                facets = await cached(`facets ${key} ${described.join()}`, () =>
+                  facetsOfSearch(listDb, site.organizationId, site.siteId, words, {
+                    described,
+                    ...nowOnly,
+                    ...narrowing,
+                    ...timeLimit,
+                  }),
+                );
             } catch {
               facets = undefined;
             }
@@ -13004,7 +13069,11 @@ export function publicPages(options: PublicPageOptions): {
               site.siteId,
               facet,
               typed,
-              { limit: facet === "subjects" ? 20 : MAX_FACET_CHOICES, ...timeLimit },
+              {
+                gone: await goneNow(site, listDb),
+                limit: facet === "subjects" ? 20 : MAX_FACET_CHOICES,
+                ...timeLimit,
+              },
             );
             return {
               choices: found.map((c) => ({

@@ -4,6 +4,26 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-26 6:28 PM CT · S-1300 and S-1270 merged (John: "Merge")
+
+- Exhibit buttons and search counts that follow a withdrawal at once are on main. No database update. 14,393 tests and 53 browser tests passed; S-1300's own browser test was mended for a second site.
+- New small task: S-1340, a click map test that failed once by timing.
+
+## 2026-12-26 5:21 PM CT · John's progress chat: S-1330 built and held
+
+- The filtered Browse's saved-page test now runs at 9 AM local time whatever the hour, as the other saved-page tests do. Oculus itself is unchanged.
+
+## 2026-12-26 5:07 PM CT · John's progress chat: S-1310 built and held
+
+- `/subjects` asks, at each visit, what is public now: a withdrawn, deleted, held back or restricted record leaves the list and its counts at once. When that can't be read, the page says it isn't ready.
+- S-1330 filed: a test on main fails between 5 and 6 PM Central. A full gate that runs then fails on it alone.
+
+## 2026-12-26 5:05 PM CT · Review run 1: exhibits, visitor statistics and Browse's filters
+
+- Read for bugs, security and shared-host cost: T-203, T-207f, T-207j, T-207l, T-207m, S-1060 and S-1090 (server code; not the admin screens). Nothing wrong found in private previews, one-exhibit editors, shared items or publish dates.
+- Three problems found and fixed, held as S-1400 on autopilot/review-1 (its commits say S-1320, a number another chat took first).
+- Next: connector tools, sign-in, public pages, search, saving records, uploads.
+
 ## 2026-12-26 3:53 PM CT · C1 to C9 merged (John: "Go ahead and merge")
 
 - Nine tasks and the fixes from the second check of saved public pages are on main; the full gate passed on all of them joined. No database update.

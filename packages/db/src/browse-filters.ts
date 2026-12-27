@@ -7,7 +7,11 @@
  * one withdrawn, moved, marked or held back since the pass has no value, no
  * count and no place in the pages from that moment. Loaded with
  * `import("@oculus/db/browse-filters")` where used, never at start-up.
+ *
+ * Search's lists and counts leave out the same records (S-1270):
+ * `notPublicNow` names them, for `public-search.ts`'s reads.
  */
+import { createHash } from "node:crypto";
 import { isOrganizationId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
 import { MAX_SHOWN_OFFSET } from "./oai.js";
@@ -15,6 +19,7 @@ import {
   MAX_DECADES_SHOWN,
   isSearchFilters,
   type FacetCount,
+  type NotPublicNow,
   type PublicSearchFilters,
 } from "./public-search.js";
 import { sql, type Sql } from "./sql.js";
@@ -83,16 +88,9 @@ export async function browseFiltered(
   });
 }
 
-async function read(
-  db: Queryable,
-  organizationId: string,
-  siteId: string,
-  filters: BrowseFilters,
-  offset: number,
-  limit: number,
-): Promise<BrowseFound> {
-  const rows = await db.rows<{ facet: string; value: string; count: string }>(sql`
-    WITH RECURSIVE held(id) AS (
+/** What holds a record back whatever state it is stored in, by ID: `held` and `guarded`, for `PUBLIC_NOW`. */
+function hiding(organizationId: string): Sql {
+  return sql`held(id) AS (
       -- What an accession holds back today, and all below it (D-114), as
       -- access-holds.ts reads it: the public reader refuses these at once,
       -- whatever state they are stored in.
@@ -125,22 +123,15 @@ async function read(
       UNION
       SELECT r.id FROM public.records r JOIN guarded ON r.organization_id = ${organizationId}::uuid
         AND (r.parent_id = guarded.id OR r.represents_id = guarded.id)
-    ),
-    b AS MATERIALIZED (
-      SELECT d.record_id, s.stamp, d.types, d.decades, d.subjects
-      FROM public.public_search_documents d
-      JOIN public.oai_datestamps s
-        ON s.organization_id = d.organization_id AND s.site_id = d.site_id
-       AND s.record_id = d.record_id AND NOT s.deleted
-      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
-      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-        AND r.workflow_state = 'published'
+    )`;
+}
+
+/**
+ * Whether the record `r` is public now on the site of its row `d` in the
+ * search index, as its own page would answer.
+ */
+const PUBLIC_NOW = sql`r.workflow_state = 'published'
         AND r.id NOT IN (SELECT held.id FROM held)
-        -- A scan is on its item's page, not a card of its own (S-182), as Browse lists.
-        AND NOT (r.kind = 'digital_asset' AND EXISTS (
-          SELECT 1 FROM public.records p
-          WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
-            AND p.workflow_state = 'published' AND p.site_id = d.site_id))
         -- record_public_on_site decides, but costs half a millisecond a
         -- record: a published one on this site (or shown on it, T-122) that
         -- nothing can hide is what it always says yes to, so it isn't asked.
@@ -152,7 +143,32 @@ async function read(
                                  AND w.site_id = d.site_id AND w.home_site_id = r.site_id))
           THEN true
           ELSE public.record_public_on_site(r, d.site_id)
-        END
+        END`;
+
+async function read(
+  db: Queryable,
+  organizationId: string,
+  siteId: string,
+  filters: BrowseFilters,
+  offset: number,
+  limit: number,
+): Promise<BrowseFound> {
+  const rows = await db.rows<{ facet: string; value: string; count: string }>(sql`
+    WITH RECURSIVE ${hiding(organizationId)},
+    b AS MATERIALIZED (
+      SELECT d.record_id, s.stamp, d.types, d.decades, d.subjects
+      FROM public.public_search_documents d
+      JOIN public.oai_datestamps s
+        ON s.organization_id = d.organization_id AND s.site_id = d.site_id
+       AND s.record_id = d.record_id AND NOT s.deleted
+      JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
+      WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+        AND ${PUBLIC_NOW}
+        -- A scan is on its item's page, not a card of its own (S-182), as Browse lists.
+        AND NOT (r.kind = 'digital_asset' AND EXISTS (
+          SELECT 1 FROM public.records p
+          WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
+            AND p.workflow_state = 'published' AND p.site_id = d.site_id))
     ),
     counted AS (
       SELECT 'types' AS facet, v AS value, count(*) AS n
@@ -197,5 +213,69 @@ async function read(
     types: of("types"),
     decades: of("decades"),
     subjects: of("subjects"),
+  });
+}
+
+/**
+ * The records in the site's search index that aren't public there now
+ * (S-1270): withdrawn, deleted, moved, marked or held back since the last
+ * background pass, by Browse's own rule. Read at each request, then given to
+ * `public-search.ts`'s lists and counts, which leave them out. `stamp`
+ * changes with them and with every pass that writes the index, so an answer
+ * kept under it is never one that counted a record hidden since.
+ */
+export async function notPublicNow(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<NotPublicNow> {
+  const { timeLimitMs = 5_000 } = options;
+  if (
+    !isOrganizationId(organizationId) ||
+    !isSiteId(siteId) ||
+    !Number.isInteger(timeLimitMs) ||
+    timeLimitMs < 1 ||
+    timeLimitMs > 60_000
+  ) {
+    throw new TypeError("invalid search arguments");
+  }
+  const [row] = await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    return tx.rows<{ written: string; ids: string[]; titles: string[] }>(sql`
+      WITH RECURSIVE ${hiding(organizationId)},
+      b AS MATERIALIZED (
+        SELECT d.record_id, d.sort_title, d.xmin::text::bigint AS written,
+               r.id IS NOT NULL AND ${PUBLIC_NOW} AS shown
+        FROM public.public_search_documents d
+        LEFT JOIN public.records r
+          ON r.organization_id = d.organization_id AND r.id = d.record_id
+        WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
+      )
+      SELECT concat_ws(':', count(*), sum(b.written)) AS written,
+             coalesce(array_agg(b.record_id::text ORDER BY b.record_id)
+                        FILTER (WHERE b.shown IS NOT TRUE), '{}') AS ids,
+             -- What the records under a hidden one still name as their
+             -- collection (S-433), unless one still shown has that title.
+             ARRAY(SELECT x.sort_title FROM b x
+                   WHERE x.shown IS NOT TRUE AND x.sort_title IS NOT NULL
+                     AND EXISTS (SELECT 1 FROM public.records c
+                                 WHERE c.organization_id = ${organizationId}::uuid
+                                   AND c.parent_id = x.record_id)
+                   EXCEPT
+                   SELECT x.sort_title FROM b x WHERE x.shown) AS titles
+      FROM b`);
+  });
+  const ids = Object.freeze(row?.ids ?? []);
+  const collections = Object.freeze(row?.titles ?? []);
+  return Object.freeze({
+    ids,
+    collections,
+    stamp: createHash("sha256")
+      .update(JSON.stringify([row?.written, ids, collections]))
+      .digest("hex")
+      .slice(0, 16),
   });
 }

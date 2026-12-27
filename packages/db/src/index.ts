@@ -182,6 +182,7 @@ export {
 } from "./public-search.js";
 export type {
   FacetCount,
+  NotPublicNow,
   PortalCandidate,
   PublicSearchDocument,
   PublicSearchFilters,
