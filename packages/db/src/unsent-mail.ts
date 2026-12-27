@@ -9,11 +9,6 @@ import type { Queryable } from "./client.js";
 import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
 import { sql } from "./sql.js";
 
-export const UNSENT_MAIL_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
-  Object.freeze({
-    unsent_mail: Object.freeze(["INSERT", "DELETE"]),
-  });
-
 /** Most emails kept at once: past it a new one is dropped, as from a full outbox. */
 export const MAX_UNSENT_MAIL = 500;
 /** The largest message kept (a deed's copy has a PDF). */
