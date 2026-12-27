@@ -4,12 +4,16 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Database, Queryable } from "@oculus/db";
+import { csrfTokenFor } from "@oculus/core";
 import { insertTemplateVersion } from "@oculus/db";
-import { servePublicSite, type PublicServer } from "./public-server.fixtures.js";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { ADMIN, servePublicSite, type PublicServer } from "./public-server.fixtures.js";
+import { CSRF_HEADER } from "./staff-api.js";
 import {
   INC,
   actorOf,
   field,
+  fullSession,
   makeAs,
   makeWorld,
   ok,
@@ -48,6 +52,13 @@ const get = (url: string) =>
   server.app.inject({ method: "GET", url, headers: { host: "127.0.0.1", accept: BROWSER } });
 const nameOf = (n: number) => `Invented ${String.fromCharCode(65 + n)}marsh`;
 
+const person = (title: string) =>
+  makeAs(w, w.a, w.a1, {
+    ...{ kind: "agent", agentType: "person", title, templateKey: "t-person" },
+    fields: { rights: { uri: INC } },
+  });
+const ids: string[] = [];
+
 beforeAll(async () => {
   w = await makeWorld();
   ok(
@@ -74,12 +85,6 @@ afterAll(async () => {
 });
 
 it("links the names a visitor may read of, however many, with the same few questions", async () => {
-  const person = (title: string) =>
-    makeAs(w, w.a, w.a1, {
-      ...{ kind: "agent", agentType: "person", title, templateKey: "t-person" },
-      fields: { rights: { uri: INC } },
-    });
-  const ids: string[] = [];
   for (let n = 0; n < PEOPLE; n += 1) {
     const [given = "", last = ""] = nameOf(n).split(" ");
     ids.push(await person(`${last}, ${given}, 1866-1934`));
@@ -144,3 +149,45 @@ it("links the names a visitor may read of, however many, with the same few quest
   expect(lots.body).toContain("Invented Unseen.");
   expect(lots.asked).toBeLessThanOrEqual(two.asked + 4);
 }, 60_000);
+
+it("draws a page in the page builder with the same few questions too, whoever it links to", async () => {
+  const { token } = await fullSession(w.db, w.root, w.a);
+  const draw = async (linked: readonly string[]) => {
+    const elements = [
+      {
+        ...{ id: "t1", elType: "widget", widgetType: "text-editor" },
+        settings: {
+          editor: linked.map((id) => ({
+            type: "paragraph",
+            runs: [{ text: `About ${id}`, link: { type: "record", recordId: id } }],
+          })),
+        },
+      },
+    ];
+    asked = 0;
+    const reply = await server.app.inject({
+      method: "POST",
+      url: `/api/sites/${w.a1}/builder-preview`,
+      headers: {
+        host: "localhost",
+        origin: ADMIN,
+        cookie: `${OCULUS_COOKIES.session}=${token}`,
+        [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+        "content-type": "application/json",
+      },
+      payload: {
+        part: "page",
+        elements: [{ ...{ id: "b1", elType: "container", settings: {} }, elements }],
+      },
+    });
+    expect(reply.statusCode).toBe(200);
+    const html = reply.json<{ html: string }>().html;
+    return { asked, linked: ids.filter((id) => html.includes(`href="/records/${id}"`)) };
+  };
+  await draw(ids.slice(0, 1));
+  const two = await draw(ids.slice(0, 2));
+  expect(two.linked).toEqual(ids.slice(0, 2));
+  const lots = await draw(ids);
+  expect(lots.linked).toEqual(ids);
+  expect(lots.asked).toBeLessThanOrEqual(two.asked + 4);
+});

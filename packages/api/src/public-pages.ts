@@ -11461,10 +11461,10 @@ export function publicPages(options: PublicPageOptions): {
       const global = passedPart("global", one);
       if (global !== undefined) globals[global.id] = one;
     }
-    const publicRecords: string[] = [];
-    for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
-      if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
-    }
+    // Read together (S-1451): this is asked for again as each of Oculus's own elements changes.
+    const publicRecords: string[] = (
+      await entriesOf(site, [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS))
+    ).map((entry) => entry.id);
     const pageAddresses = await pagesNamed(site, idsNamed([page, globals]));
     if (pageAddresses === "unavailable") return undefined;
     let exhibit: PageInExhibit | undefined;
