@@ -362,11 +362,11 @@ describe("read, snooze, clear", () => {
         { action: "snooze", items: [good], until: "tomorrow", timeZone: "Mars/X" },
         "invalid_time_zone",
       ],
-      [{ action: "clear", items: [{ key: "sign_in_alert:own", level: 1 }] }, "urgent_stays"],
+      [{ action: "clear", items: [{ key: "backup_failed:own", level: 1 }] }, "urgent_stays"],
       [
         {
           action: "undo",
-          undo: [{ key: "sign_in_alert:own", readLevel: 1, clearedLevel: 1, snoozedUntil: null }],
+          undo: [{ key: "backup_failed:own", readLevel: 1, clearedLevel: 1, snoozedUntil: null }],
         },
         "invalid_item",
       ],
@@ -390,6 +390,24 @@ describe("urgent ones and choices", () => {
     expect(await seen(w.reader, "sign_in_alert")).toHaveLength(1);
     await act(w.reader, "snooze", count.urgent, { until: "tomorrow" });
     expect((await call("GET", "/count", w.reader)).body).toEqual({ unread: 0, urgent: [] });
+  });
+
+  it("takes a sign-in alert away for good once its person answers for it, until a newer one (S-2200)", async () => {
+    const again = () =>
+      w.db.execute(sql`
+        INSERT INTO public.second_step_alerts (id, user_id, failures, last_code_at)
+        VALUES (${randomUUID()}::uuid, ${w.manager}::uuid, 1, clock_timestamp())`);
+    const urgent = async () =>
+      ((await call("GET", "/count", w.manager)).body as unknown as NotificationList).urgent;
+    await again();
+    const first = await urgent();
+    expect(first).toMatchObject([{ kind: "sign_in_alert", count: 1 }]);
+    expect(first[0]?.at).not.toBeNull();
+    await act(w.manager, "clear", first);
+    expect(await urgent()).toEqual([]);
+    expect(await seen(w.manager, "sign_in_alert")).toEqual([]);
+    await again();
+    expect((await seen(w.manager, "sign_in_alert"))[0]).toMatchObject({ count: 2 });
   });
 
   it("turns a group off for one person only", async () => {

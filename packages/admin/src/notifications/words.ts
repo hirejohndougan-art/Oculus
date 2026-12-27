@@ -27,7 +27,10 @@ export function timeText(iso: string): string {
 export function notificationText(n: StaffNotification): string {
   // The words this had above every screen (D-085), which are translated already.
   if (n.kind === "sign_in_alert") {
-    return t("frame.second_step_alert", { recent: n.count ?? 1, last: "" });
+    return t("frame.second_step_alert", {
+      recent: n.count ?? 1,
+      last: n.at === null ? "" : t("frame.second_step_alert_last", { when: timeText(n.at) }),
+    });
   }
   return t(`notifications.kind.${n.kind}`, {
     detail: n.detail,

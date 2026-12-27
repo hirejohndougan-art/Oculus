@@ -23,6 +23,7 @@ import {
   NOTIFICATION_GROUPS,
   NO_MARKS,
   isActiveNotification,
+  isClearableKind,
   isNotificationGroup,
   isNotificationLevel,
   isTimeZone,
@@ -328,7 +329,7 @@ export function notificationOperations(
         const kind = kindOfKey(key);
         const bad = refusal([field, i], "invalid_item", "That isn't a notification.");
         if (kind === undefined || typeof key !== "string") return bad;
-        const urgent = notificationRule(kind).urgent === true;
+        const clearable = isClearableKind(kind);
         if (undoing) {
           const readLevel = own(item, "readLevel");
           const clearedLevel = own(item, "clearedLevel");
@@ -338,7 +339,7 @@ export function notificationOperations(
             !(readLevel === null || isNotificationLevel(readLevel)) ||
             !(clearedLevel === null || isNotificationLevel(clearedLevel)) ||
             !(snoozedUntil === null || !Number.isNaN(day)) ||
-            (urgent && clearedLevel !== null)
+            (!clearable && clearedLevel !== null)
           ) {
             return bad;
           }
@@ -354,7 +355,7 @@ export function notificationOperations(
         }
         const level = own(item, "level");
         if (!isNotificationLevel(level)) return bad;
-        if (action === "clear" && urgent) {
+        if (action === "clear" && !clearable) {
           return refusal(
             [field, i],
             "urgent_stays",
