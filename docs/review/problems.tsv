@@ -1,13 +1,25 @@
 run	found_on	state	problem	could_have
-R1	2026-12-26	held	A site's click maps could grow without a limit	Filled the database and slowed the site
-R1	2026-12-26	held	The visitor report could show the title of a hidden record	Shown a private title to someone who shouldn't see it
-R1	2026-12-26	held	Search robots could walk through every mix of Browse's filters	Used up the server's time on pages nobody reads
-R2	2026-12-26	held	On a shared host such as SiteGround, no email from a page was ever sent	Left people without their new-password links, invitations and sign-in codes
-R2	2026-12-26	held	A Claude connection stayed on after its person set up two-step sign-in or changed their password	Let someone with an old password keep working through Claude
-R2	2026-12-26	held	Claude could not publish a design or exhibit that had a warning	Made John publish those by hand
-R2	2026-12-26	held	Twenty messages sent together to the Claude connection counted as one	Let one connection use far more of the server than its limit
-R2	2026-12-26	held	Anyone could start connection requests without a limit	Filled the database and slowed the site
-R2	2026-12-26	held	A download that crashed the server was tried again every half hour for good, and one with a very long file name was lost without a word	Taken the site down again and again, or left a file missing
-R2	2026-12-26	held	Pressing Confirm twice in the Claude panel made the change twice	Made two copies of a record
-R2	2026-12-26	held	Some of Claude's failures and actions were never written down	Hidden a fault, or an action, from the Problems list and the log
-R2	2026-12-26	held	On a shared host such as SiteGround, each sign-in did the slow password check twice	Slowed sign-in and used up the server's time
+R1	2026-12-26	merged	A site's click maps could grow without a limit	Filled the database and slowed the site
+R1	2026-12-26	merged	The visitor report could show the title of a hidden record	Shown a private title to someone who shouldn't see it
+R1	2026-12-26	merged	Search robots could walk through every mix of Browse's filters	Used up the server's time on pages nobody reads
+R2	2026-12-26	merged	On a shared host such as SiteGround, no email from a page was ever sent	Left people without their new-password links, invitations and sign-in codes
+R2	2026-12-26	merged	A Claude connection stayed on after its person set up two-step sign-in or changed their password	Let someone with an old password keep working through Claude
+R2	2026-12-26	merged	Claude could not publish a design or exhibit that had a warning	Made John publish those by hand
+R2	2026-12-26	merged	Twenty messages sent together to the Claude connection counted as one	Let one connection use far more of the server than its limit
+R2	2026-12-26	merged	Anyone could start connection requests without a limit	Filled the database and slowed the site
+R2	2026-12-26	merged	A download that crashed the server was tried again every half hour for good, and one with a very long file name was lost without a word	Taken the site down again and again, or left a file missing
+R2	2026-12-26	merged	Pressing Confirm twice in the Claude panel made the change twice	Made two copies of a record
+R2	2026-12-26	merged	Some of Claude's failures and actions were never written down	Hidden a fault, or an action, from the Problems list and the log
+R2	2026-12-26	merged	On a shared host such as SiteGround, each sign-in did the slow password check twice	Slowed sign-in and used up the server's time
+R3	2026-12-27	held	Someone who filled in the online deed of gift form never got their emailed copy on a shared host such as SiteGround	Left donors without a copy of what they signed
+R3	2026-12-27	held	Every page, picture and form started by learning all of Oculus's addresses and reading the whole staff side, though it needed almost none of it	Made each page about a third slower and used up the server's time and memory
+R3	2026-12-27	held	Lists such as Browse, Home, search and collections read each record by itself, about 13 questions to the database for each	Made those pages slower and could slow the whole site when several people browse
+R3	2026-12-27	held	Every message to Oculus through Claude, even one that only looks something up, threw away the pages kept ready for visitors	Made visitors wait seconds for each page while Claude was in use
+R3	2026-12-27	held	A robot's message to an address where nothing can change threw away the pages kept ready for visitors	Let any robot keep the site slow all day
+R3	2026-12-27	held	On a site with several languages, anyone could make copies of a page without end	Filled the disk and left no room to keep the pages people read
+R3	2026-12-27	held	A page drawn while its pictures could not be read was kept for the next visitors	Shown Browse, Home or a record without its picture for up to six hours
+R3	2026-12-27	held	Search robots were let into each record's data, tabs, forms and subject searches, several for every record, none ever kept ready	Used up the server's time on pages nobody reads
+R3	2026-12-27	held	The list of pages for search engines asked about each record by itself	Stopped it from being answered at all on a large site
+R3	2026-12-27	held	Someone who opened a page past the end of a list saw a program's code instead of a page	Left visitors at a dead end with no way back
+R3	2026-12-27	held	One request too heavy for the server switched off the fast way of starting for every page until the next update	Let anyone slow the whole site for days
+R3	2026-12-27	held	A closed popup, a search view or a language chosen on one site kept that visitor from the pages kept ready on the other sites too, and the language chosen on one site changed the other	Made pages slow for returning visitors
