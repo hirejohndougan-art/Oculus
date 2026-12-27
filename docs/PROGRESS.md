@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 7:38 AM CT · S-2600 merged (John: "Yes and merge")
+
+- A menu's drop-down opens to the left where it would run off the screen's right edge. No database update.
+- 14,501 tests and 54 browser tests passed on both databases.
+
 ## 2026-12-27 8:05 AM CT · Review run 4 done: search and lists, deleting and restoring, bulk changes, permissions
 
 - Read for bugs, security and shared-host cost: every way a record is saved, published, withdrawn, deleted, restored, merged and proposed in the service; who may do what, custom roles included; staff and public search, Browse's filters and the lists of deleted and waiting records; sets, bulk edits, bulk publishing and filing, and a spreadsheet's update and its undo.
