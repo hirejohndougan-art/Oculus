@@ -544,6 +544,24 @@ describe("downloading from an address", () => {
     expect(await fileCount(two)).toBe(1);
   });
 
+  it("refuses a name too long to keep, rather than losing the download (S-1410)", async () => {
+    const c = await connect("build");
+    const id = await makeAs(w, w.a, w.a1, assetDraft("An invented long-named scan"));
+    const name = `${"n".repeat(70_000)}.png`;
+    const url = "https://files.example/web-1.png";
+    const one = await call(c.access, "upload_from_url", {
+      recordId: id,
+      expectedVersion: 1,
+      url,
+      name,
+    });
+    expect(one).toMatchObject({ isError: true, value: { refused: "name_too_long" } });
+    const many = await call(c.access, "upload_many_from_urls", {
+      files: [{ recordId: id, url, name }],
+    });
+    expect(many.value).toMatchObject({ queued: 0, results: [{ refused: "name_too_long" }] });
+  });
+
   it("needs the files ability in the person's Claude level", async () => {
     const ctx = { organizationId: w.a, actor: actorOf(w.root) };
     ok(

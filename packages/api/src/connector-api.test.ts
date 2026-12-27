@@ -9,7 +9,7 @@ import { loadSecretKeyring, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
-import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
+import { CSRF_HEADER, staffApiRoutes, type ApiLogRecord } from "./staff-api.js";
 import {
   INC,
   actorOf,
@@ -21,12 +21,15 @@ import {
   type World,
 } from "./staff-api.fixtures.js";
 import { SAME_ORIGIN, TEST_ENV } from "./test-server.fixtures.js";
-import { redirectAllowed } from "./connector-api.js";
+import { AUTHORIZATIONS_PER_HOUR, MCP_CALLS_PER_MINUTE, redirectAllowed } from "./connector-api.js";
 
 const ADMIN = "http://localhost";
 const CALLBACK = "https://claude.example/api/mcp/auth_callback";
 let w: World;
 let app: FastifyInstance;
+const logged: ApiLogRecord[] = [];
+/** While true, finding a site's public address fails. */
+let breaks = false;
 const sessions: Record<string, string> = {};
 const keyring = loadSecretKeyring({ OCULUS_SECRET_KEY: randomBytes(32).toString("base64url") });
 
@@ -37,8 +40,14 @@ beforeAll(async () => {
     routes: staffApiRoutes({
       db: w.db,
       service: w.service,
-      log: () => undefined,
+      log: (record) => logged.push(record),
       connector: { adminOrigin: ADMIN, version: "9.9.9" },
+      toolSetting: {
+        publicOrigin: () => {
+          if (breaks) throw new TypeError("an invented fault");
+          return null;
+        },
+      },
     }),
   });
   sessions.cataloger = (await fullSession(w.db, w.cataloger, w.a)).token;
@@ -538,6 +547,142 @@ describe("the MCP endpoint", () => {
     expect((await mcp(t.access, "resources/list")).json).toMatchObject({
       error: { code: -32601 },
     });
+  });
+});
+
+describe("limits (S-1410)", () => {
+  it("count every message of a batch, not the batch as one", async () => {
+    const t = await connect("cataloger", "read");
+    const batch = (n: number) =>
+      machine(
+        "/api/mcp",
+        Array.from({ length: n }, (_, id) => ({ jsonrpc: "2.0", id, method: "ping" })),
+        { token: t.access },
+      );
+    for (let sent = 0; sent + 20 <= MCP_CALLS_PER_MINUTE; sent += 20) {
+      expect((await batch(20)).status).toBe(200);
+    }
+    expect((await batch(1)).status).toBe(429);
+    expect((await mcp(t.access, "ping")).status).toBe(429);
+  });
+
+  it("stop one address starting requests, or registering apps, without end", async () => {
+    const client = await register();
+    const from = (n: number) => `2001:db8:77:1::${n.toString(16)}`;
+    const ask = (n: number) =>
+      app.inject({
+        method: "GET",
+        remoteAddress: from(n),
+        url: `/api/oauth/authorize?${new URLSearchParams({
+          response_type: "code",
+          client_id: client,
+          redirect_uri: CALLBACK,
+          code_challenge: pkce().challenge,
+          code_challenge_method: "S256",
+        })}`,
+      });
+    // One household's network has more addresses than anyone could count: it is one.
+    for (let n = 1; n <= AUTHORIZATIONS_PER_HOUR; n++) expect((await ask(n)).statusCode).toBe(302);
+    expect((await ask(AUTHORIZATIONS_PER_HOUR + 1)).statusCode).toBe(429);
+    const statuses: number[] = [];
+    for (let n = 1; n <= 21; n++) {
+      const res = await app.inject({
+        method: "POST",
+        remoteAddress: from(n),
+        url: "/api/oauth/register",
+        headers: { "content-type": "application/json" },
+        payload: JSON.stringify({ redirect_uris: [CALLBACK] }),
+      });
+      statuses.push(res.statusCode);
+    }
+    expect(statuses).toEqual([...Array.from({ length: 20 }, () => 201), 429]);
+  });
+
+  it("answer characters the database can't keep as a bad request, not a fault", async () => {
+    expect(redirectAllowed("https://claude.example/cb\u0000")).toBe(false);
+    const client = await register();
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/oauth/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: client,
+        redirect_uri: CALLBACK,
+        code_challenge: pkce().challenge,
+        code_challenge_method: "S256",
+        state: "invented\u0000state",
+      })}`,
+    });
+    expect(res.headers.location).toBe("/connect-claude?problem=bad_request");
+  });
+});
+
+describe("publishing with warnings (S-1410)", () => {
+  it("names the warnings, and publishes once the person accepts exactly those", async () => {
+    // More than one answer lists: every one of them still has to be accepted.
+    const links = (n: number) => ({
+      main: Array.from({ length: n }, () => ({ label: "Click here", link: { type: "home" } })),
+      footer: [],
+    });
+    const manager = { organizationId: w.a, actor: actorOf(w.manager) };
+    ok(await w.service.saveSiteMenusDraft(manager, w.a1, links(25), { expectedVersion: 0 }));
+    sessions.publisher = (await fullSession(w.db, w.manager, w.a)).token;
+    ok(
+      await w.service.setAssistantLevel(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        w.manager,
+        { reach: "sites", sites: [w.a1], abilities: ["read", "site_setup"] },
+      ),
+    );
+    const t = await connect("publisher", "full");
+    const publish = async (extra: Record<string, unknown> = {}) => {
+      const res = await mcp(t.access, "tools/call", {
+        name: "publish_site_design",
+        arguments: { siteId: w.a1, confirm: true, ...extra },
+      });
+      const result = res.json.result as { isError: boolean; content: { text: string }[] };
+      return {
+        isError: result.isError,
+        value: JSON.parse(result.content[0]?.text ?? "null") as {
+          refused?: string;
+          issues?: { path: unknown[]; code: string; message: string }[];
+        },
+      };
+    };
+    const first = await publish();
+    expect(first).toMatchObject({ isError: true, value: { refused: "needs_confirmation" } });
+    expect(first.value.issues?.[0]?.message).toContain("25 warnings");
+    const seen = /"([0-9a-f]{32})"/.exec(first.value.issues?.[0]?.message ?? "")?.[1];
+    expect(seen).toBeDefined();
+    expect((await publish({ acceptWarnings: "0".repeat(32) })).isError).toBe(true);
+    // One more warning since: what was accepted isn't what would go live.
+    ok(await w.service.saveSiteMenusDraft(manager, w.a1, links(26), { expectedVersion: 1 }));
+    expect((await publish({ acceptWarnings: seen })).isError).toBe(true);
+    ok(await w.service.saveSiteMenusDraft(manager, w.a1, links(25), { expectedVersion: 2 }));
+    expect(await publish({ acceptWarnings: seen })).toMatchObject({
+      isError: false,
+      value: { published: ["menus"] },
+    });
+  });
+});
+
+describe("a tool that breaks (S-1410)", () => {
+  it("tells Claude so, and leaves the fault where a system manager finds it", async () => {
+    const t = await connect("cataloger", "read");
+    logged.length = 0;
+    breaks = true;
+    try {
+      const res = await mcp(t.access, "tools/call", { name: "list_sites", arguments: {} });
+      expect(res.json.result).toMatchObject({ isError: true });
+    } finally {
+      breaks = false;
+    }
+    expect(logged).toContainEqual(
+      expect.objectContaining({
+        event: "service_error",
+        operation: "connector_list_sites",
+        name: "TypeError",
+      }),
+    );
   });
 });
 

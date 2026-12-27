@@ -244,6 +244,11 @@ export interface MailOutbox {
   /** Resolves when nothing is queued, waiting or being sent (tests). */
   idle(): Promise<void>;
   /**
+   * Resolves when every message queued so far has been tried: none waits for
+   * its first send or is being sent (one waiting to be tried again may be).
+   */
+  tried(): Promise<void>;
+  /**
    * Stops: refuses new messages, drops waiting ones, aborts sends in
    * progress, and waits for them at most `closeTimeoutMs`.
    */
@@ -341,6 +346,7 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
   const timers = new Map<ReturnType<typeof setTimeout>, Entry>();
   const sending = new Set<Promise<void>>();
   const waiters: (() => void)[] = [];
+  const triedWaiters: (() => void)[] = [];
   const shutdown = new AbortController();
   let closed = false;
 
@@ -356,6 +362,9 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
     lanes.link.count + lanes.notice.count + lanes.bulk.count + lanes.visitor.count;
 
   const settle = (): void => {
+    if (ready.length === 0 && sending.size === 0) {
+      for (const wake of triedWaiters.splice(0)) wake();
+    }
     if (size() !== 0) return;
     for (const wake of waiters.splice(0)) wake();
   };
@@ -485,6 +494,10 @@ export function createOutbox(options: OutboxOptions): MailOutbox {
     idle(): Promise<void> {
       if (size() === 0) return Promise.resolve();
       return new Promise<void>((resolve) => waiters.push(resolve));
+    },
+    tried(): Promise<void> {
+      if (ready.length === 0 && sending.size === 0) return Promise.resolve();
+      return new Promise<void>((resolve) => triedWaiters.push(resolve));
     },
     async close(): Promise<void> {
       if (closed) return;

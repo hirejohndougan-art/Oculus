@@ -251,6 +251,14 @@ export interface SignInApiOptions {
     ResetRequestOptions,
     "backgroundDelayMs" | "lifeSeconds" | "deliveryTimeoutMs"
   >;
+  /**
+   * How long the answer to "send me a link for a new password" is held, for a
+   * server that ends with its answer (one-request mode, S-1410): the link is
+   * made and emailed meanwhile, and the answer takes this long for every
+   * address, so its time says nothing. Left out, the answer goes at once and
+   * the link follows in the background.
+   */
+  readonly resetHoldMs?: number;
 }
 
 const WARNING_INTERVAL_MS = 10 * 60_000;
@@ -1712,12 +1720,17 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         const body = textBody(request, ["email"]);
         await limitAddress(source);
         if (body.email === undefined) throw new Refusal(400, "bad_body");
+        const held = options.resetHoldMs;
+        const until = Date.now() + (held ?? 0);
         const answer = await requestPasswordReset(
           db,
           { email: body.email, source },
           options.deliverReset,
           {
             ...options.resetOptions,
+            // Nothing outlives this request, so its work starts at once and
+            // the answer waits below (S-1410).
+            ...(held === undefined ? {} : { backgroundDelayMs: { min: 0, max: 0 } }),
             onError: onError("passwordReset"),
             // What became of it, for the log: never the address or the token.
             onSettled: (outcome) => {
@@ -1726,6 +1739,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           },
         );
         if (answer.ok) {
+          // The same wait whatever the address, and however far its email
+          // got: the answer's time says nothing about an account (D-078).
+          if (held !== undefined) {
+            await new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())));
+          }
           reply.status(202);
           return { requested: true };
         }

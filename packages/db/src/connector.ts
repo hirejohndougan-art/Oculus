@@ -17,8 +17,9 @@
  * - `resolveConnectorToken`: the person an access token acts for, only
  *   while the grant is live, the token unexpired, the person's sessions
  *   would still be valid (`session_access_ok`: no password change since,
- *   the account active, still a member) and the organization's connector
- *   switch is on.
+ *   the account active, still a member), the sign-in rules would still let
+ *   in whoever allowed it (`allowedSince`: S-1410) and the organization's
+ *   connector switch is on.
  *
  * Tokens are 32 random bytes in base64url with a prefix (`oca_` access,
  * `ocr_` refresh, `occ_` code); only their SHA-256 is stored, and only
@@ -29,7 +30,7 @@ import { isOrganizationId, isUserId, type OrganizationId, type UserId } from "@o
 import type { Queryable } from "./client.js";
 import { openSecret, sealSecret, type SecretKeyring } from "./secret-key.js";
 import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 export const CONNECTOR_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
@@ -87,9 +88,35 @@ export function pkceMatches(verifier: unknown, challenge: string): boolean {
   return made.length === want.length && timingSafeEqual(made, want);
 }
 
+/**
+ * Whether what `user` allowed at `since` still holds: their sessions from
+ * then would (`session_access_ok`), and so would the sign-in it came from
+ * (S-1410). A connection outlives the session that allowed it, so one
+ * allowed after the password alone must end when that session would have:
+ * when the rule stops letting the person in without a code (0412), or once
+ * they set up two-step sign-in. So: their two-step sign-in was in use by
+ * then, or they need none now (the rule, or a desktop install).
+ */
+function allowedSince(user: Sql, organization: Sql, since: Sql): Sql {
+  return sql`(public.session_access_ok(${user}, ${organization}, ${since})
+    AND (EXISTS (SELECT 1 FROM public.second_factors f
+                 WHERE f.user_id = ${user} AND f.state = 'active' AND f.confirmed_at <= ${since})
+         OR public.sign_in_password_only_under(
+              (SELECT y.settings -> 'secondStepMethods' FROM public.system_settings y), ${user})
+         OR (public.desktop_install_marked()
+             AND NOT EXISTS (SELECT 1 FROM public.second_factors f
+                             WHERE f.user_id = ${user} AND f.state = 'active'))))`;
+}
+/** A grant (`g`) its person's sign-in still stands behind. */
+const STANDS = allowedSince(sql`g.user_id`, sql`g.organization_id`, sql`g.created_at`);
+
 const CREATED = sql`to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const LAST_USED = sql`to_char(g.last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const ENDED = sql`to_char(g.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/** When it ended; one that no longer works ended, as far as is known, when it was last used. */
+const ENDED_AT = sql`coalesce(g.ended_at, CASE
+  WHEN g.refresh_expires_at <= clock_timestamp() OR NOT ${STANDS}
+  THEN coalesce(g.last_used_at, g.created_at) END)`;
+const ENDED = sql`to_char(${ENDED_AT} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
 // ---------------------------------------------------------------------------
 // Apps
@@ -272,15 +299,19 @@ export async function redeemConnectorCode(
       organization_id: string;
       access: ConnectorAccess;
       live: boolean;
+      stands: boolean;
     }>(sql`
-      DELETE FROM public.connector_requests
-      WHERE code_hash = ${hash}
+      DELETE FROM public.connector_requests r
+      WHERE r.code_hash = ${hash}
       RETURNING id::text AS id, client_id::text AS client_id, redirect_uri, code_challenge,
         resource, user_id::text AS user_id, organization_id::text AS organization_id, access,
-        expires_at > clock_timestamp() AS live`);
+        expires_at > clock_timestamp() AS live,
+        -- As it was allowed, not as of now: a password changed since ends it.
+        ${allowedSince(sql`r.user_id`, sql`r.organization_id`, sql`r.allowed_at`)} AS stands`);
     if (
       row === undefined ||
       !row.live ||
+      !row.stands ||
       row.client_id !== redeem.clientId ||
       row.redirect_uri !== redeem.redirectUri ||
       (redeem.resource !== undefined && redeem.resource !== row.resource) ||
@@ -288,10 +319,6 @@ export async function redeemConnectorCode(
     ) {
       return { ok: false, code: "invalid_grant" };
     }
-    const [usable] = await tx.rows<{ ok: boolean }>(sql`
-      SELECT public.session_access_ok(${row.user_id}::uuid, ${row.organization_id}::uuid,
-        clock_timestamp() - interval '1 second') AS ok`);
-    if (usable?.ok !== true) return { ok: false, code: "invalid_grant" };
     const tokens = freshTokens();
     await tx.execute(sql`
       INSERT INTO public.connector_grants
@@ -354,7 +381,7 @@ export async function refreshConnectorGrant(
           refresh_expires_at = clock_timestamp() + make_interval(secs => ${CONNECTOR_REFRESH_SECONDS})
       WHERE g.refresh_hash = ${hash} AND g.client_id = ${refresh.clientId}::uuid
         AND g.ended_at IS NULL AND g.refresh_expires_at > clock_timestamp()
-        AND public.session_access_ok(g.user_id, g.organization_id, g.created_at)
+        AND ${STANDS}
       RETURNING g.access`);
     if (row === undefined) return { ok: false, code: "invalid_grant" };
     return {
@@ -403,7 +430,7 @@ export async function resolveConnectorToken(
     JOIN public.assistant_settings s ON s.organization_id = g.organization_id
     WHERE g.access_hash = ${hash} AND g.ended_at IS NULL
       AND g.access_expires_at > clock_timestamp() AND s.connector
-      AND public.session_access_ok(g.user_id, g.organization_id, g.created_at)`);
+      AND ${STANDS}`);
   if (row === undefined || !isUserId(row.user_id) || !isOrganizationId(row.organization_id)) {
     return undefined;
   }
@@ -449,7 +476,7 @@ export async function liveConnectorGrant(
     FROM public.connector_grants g
     JOIN public.assistant_settings s ON s.organization_id = g.organization_id
     WHERE g.id = ${grantId}::uuid AND g.ended_at IS NULL AND s.connector
-      AND public.session_access_ok(g.user_id, g.organization_id, g.created_at)`);
+      AND ${STANDS}`);
   if (row === undefined || !isUserId(row.user_id) || !isOrganizationId(row.organization_id)) {
     return undefined;
   }
@@ -548,7 +575,7 @@ export async function listConnectorGrants(
     JOIN public.users u ON u.id = g.user_id
     WHERE g.organization_id = ${organizationId}::uuid
       AND (${userId ?? null}::uuid IS NULL OR g.user_id = ${userId ?? null}::uuid)
-    ORDER BY g.ended_at IS NOT NULL, g.created_at DESC
+    ORDER BY ${ENDED_AT} IS NOT NULL, g.created_at DESC
     LIMIT 200`);
   return rows.map((r) =>
     Object.freeze({

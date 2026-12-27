@@ -77,6 +77,12 @@ export const QUICK_WAIT_MS = 20_000;
 /** The path of the upload address (under the admin's `/api`). */
 export const UPLOAD_ADDRESS_PATH = "/api/mcp/uploads";
 const UNNAMED = "untitled";
+/**
+ * The longest name, and description of a site image, a queued download takes
+ * (S-1410): far past what a file or image keeps, far below what a job's file
+ * holds, past which it was dropped unread.
+ */
+export const MAX_QUEUED_TEXT = 5_000;
 
 export interface ConnectorUploadDeps {
   readonly db: Queryable;
@@ -488,6 +494,16 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
       const code = error instanceof DownloadError ? error.code : "bad_url";
       return refusedWith(code, DOWNLOAD_MESSAGES[code]);
     }
+    const name = str(input, "name");
+    if ((name?.length ?? 0) > MAX_QUEUED_TEXT) {
+      return refusedWith("name_too_long", "That file name is too long; give a shorter one.");
+    }
+    if (target.kind !== "record" && target.description.length > MAX_QUEUED_TEXT) {
+      return refusedWith(
+        "description_too_long",
+        "That description is too long; say briefly what the image shows.",
+      );
+    }
     // Refused now, not later in the background, when the target can't take a file at all.
     const may = await mayStore(service, context, target, undefined);
     if (!may.ok) return may.refusal;
@@ -495,7 +511,6 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
     if (typeof grantId !== "string") {
       return refusedWith("unavailable", "Only the connector queues downloads.");
     }
-    const name = str(input, "name");
     const id = await queue.add({
       grantId,
       url: input.url as string,
@@ -673,6 +688,11 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
             });
             continue;
           }
+          const name = str(entry, "name");
+          if ((name?.length ?? 0) > MAX_QUEUED_TEXT) {
+            results.push({ recordId, refused: "name_too_long" });
+            continue;
+          }
           const read = await service.readRecord(context, recordId);
           if (!read.ok) {
             results.push({ recordId, refused: read.issues[0]?.code ?? "refused" });
@@ -684,7 +704,6 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
             results.push({ recordId, refused: "not_permitted" });
             continue;
           }
-          const name = str(entry, "name");
           const id = await queue.add(
             { grantId, url: entry.url as string, ...(name === undefined ? {} : { name }), target },
             MAX_WAITING_BULK,

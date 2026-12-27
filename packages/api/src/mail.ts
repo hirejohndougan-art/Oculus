@@ -449,6 +449,12 @@ export interface Mailer {
    */
   readonly writeIn: (languageOf: LanguageOfAddress) => void;
   readonly outbox: MailOutbox;
+  /**
+   * Waits until every email handed over so far has been tried once, at most
+   * `maxMs`: for a process that ends once it has answered (one-request mode,
+   * the host's cron run), whose outbox ends with it (S-1410).
+   */
+  flush(maxMs: number): Promise<void>;
   /** Stops the outbox (drops what is waiting, aborts sends in progress). */
   close(): Promise<void>;
 }
@@ -458,6 +464,12 @@ export type LanguageOfAddress = (email: string) => Promise<string | null>;
 
 /** The longest an email waits to learn its reader's language; then it goes in English. */
 export const MAIL_LANGUAGE_WAIT_MS = 2_000;
+
+/**
+ * The longest a process that ends with its work stays to send the emails it
+ * was handed (S-1410).
+ */
+export const MAIL_WAIT_MS = 20_000;
 
 export interface MailerOptions {
   readonly transport: MailTransport;
@@ -496,7 +508,13 @@ export function createMailer(options: MailerOptions): Mailer {
    * the mail server. `reader` is the address of a person with an account,
    * whose language the email is written in.
    */
-  const hand = async (
+  const handing = new Set<Promise<void>>();
+  const hand = (...given: Parameters<typeof build>): Promise<void> => {
+    const work = build(...given).finally(() => handing.delete(work));
+    handing.add(work);
+    return work;
+  };
+  const build = async (
     kind: MailKind,
     signal: AbortSignal | undefined,
     render: (language?: string) => RenderedMail,
@@ -677,6 +695,23 @@ export function createMailer(options: MailerOptions): Mailer {
       languageOf = ask;
     },
     outbox,
+    flush: async (maxMs) => {
+      let timer: NodeJS.Timeout | undefined;
+      let late = false;
+      const limit = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          late = true;
+          resolve();
+        }, maxMs);
+      });
+      const tried = async () => {
+        // One being written may not be in the outbox yet, and may add another.
+        while (!late && handing.size > 0) await Promise.allSettled([...handing]);
+        await outbox.tried();
+      };
+      await Promise.race([tried(), limit]);
+      clearTimeout(timer);
+    },
     close: () => outbox.close(),
   } satisfies Mailer);
 }
