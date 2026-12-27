@@ -354,6 +354,56 @@ function tidy(widget, c, names) {
   return out;
 }
 
+/**
+ * What Oculus adds to a widget's own settings (S-2220): a table of contents
+ * lists lines a person writes, not only the page's headings, and can leave
+ * a heading out.
+ */
+function withOurs(widget, controls) {
+  if (widget !== "table-of-contents") return controls;
+  const headings = { condition: { source: "headings" } };
+  const ours = (list) => list.map((c) => ({ tab: "content", section: "section_toc", ...c }));
+  const last = controls.findLastIndex((c) => c.name.startsWith("include_h"));
+  return controls.flatMap((c, i) => [
+    ...(c.name === "headings_heading"
+      ? ours([
+          {
+            name: "source",
+            type: "select",
+            label: "What it lists",
+            default: "headings",
+            options: { headings: "This page's headings, then your lines", own: "Only your lines" },
+          },
+          {
+            name: "entries",
+            type: "repeater",
+            label: "Your lines",
+            description:
+              "Add a line for anything: another page, a record, a website, or a place on this page. Drag the lines to put them in order.",
+            title_field: "text",
+            fields: [
+              { name: "text", type: "text", label: "Words", default: "New line" },
+              { name: "link", type: "url", label: "Link" },
+              { name: "under", type: "switch", label: "Under the line above" },
+            ],
+          },
+        ])
+      : []),
+    c.name === "headings_heading" || c.name.startsWith("include_h") ? { ...c, ...headings } : c,
+    ...(i === last
+      ? ours([
+          {
+            name: "leave_out",
+            type: "textarea",
+            label: "Headings to leave out",
+            description: "One to a line, as they are written on the page.",
+            condition: { source: "headings" },
+          },
+        ])
+      : []),
+  ]);
+}
+
 const all = php("widgets.php");
 const art = php("art.php");
 const blocks = {};
@@ -368,9 +418,9 @@ for (const [name, w] of Object.entries(all)) {
       !DROP_FROM[name]?.has(c.name) &&
       !DROP_STARTS[name]?.test(c.name),
   );
-  const names = new Set(kept.map((c) => c.name));
+  const names = new Set(withOurs(name, kept).map((c) => c.name));
   const groups = [];
-  for (const c of kept) {
+  for (const c of withOurs(name, kept)) {
     const t = tidy(name, c, names);
     if (!t) continue;
     const last = groups.at(-1);

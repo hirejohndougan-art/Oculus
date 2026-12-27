@@ -103,6 +103,8 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.no_figures": "Add labels, and at least one set of figures.",
   "builder.bp.site_name": "Site name",
   "builder.bp.this_page": "This page",
+  "builder.bp.no_contents":
+    "Nothing to list yet. Add a Heading element to the page, or choose Add item under Your lines.",
   "builder.bp.no_pages": "Nothing to list yet. Add a section, or publish some pages.",
   "builder.bp.changed_elsewhere": "Someone else saved this page after you opened it.",
   "builder.bp.also_published":
