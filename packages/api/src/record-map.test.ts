@@ -232,4 +232,28 @@ describe("drawing a records map", () => {
     expect(body).toContain("© OpenStreetMap contributors");
     expect(body).not.toContain("<script");
   });
+
+  it("says which positions are estimates, on the pin and in the list (T-210b)", async () => {
+    const points = [
+      { id: id(1), lat: 29.46, lng: -95.05, precision: "exact" as const },
+      { id: id(2), lat: 35.1, lng: -90.0, precision: "exact" as const, approximate: true as const },
+      { id: id(3), lat: 40.7, lng: -74.0, precision: "blurred" as const },
+    ];
+    const view = await readRecordMap(reads(points, {}), {
+      tiles: DEFAULT_MAP_TILES,
+      linkedPlaces: false,
+      ask: { page: 1 },
+    });
+    expect(view.list.map((e) => [e.id, e.approximate === true])).toEqual([
+      [id(1), false],
+      [id(2), true],
+      [id(3), true],
+    ]);
+    const body = recordMapHtml(view, { index: 0, address: "/where" }).toString();
+    expect(body.match(/class="pin pin-approximate"/g)).toHaveLength(2);
+    expect(body.match(/\(approximate location\)<\/title/g)).toHaveLength(2);
+    expect(body.match(/<span class="muted"\s*>\(approximate location\)<\/span\s*>/g)).toHaveLength(
+      2,
+    );
+  });
 });

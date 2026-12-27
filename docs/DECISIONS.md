@@ -7070,3 +7070,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 ## D-1176: Where each request is its own process, the files folder's lease moves on once an hour (S-1442; 2026-12-27, review run 5; amends D-086, D-225)
 - A request that finds the lease moved on within the hour, or the folder known to be shared, leaves it alone and sweeps nothing; the cron run does the same but always sweeps. The hour is the time D-086 already gives a shared folder to show itself on a server that stays running.
 - The automatic purge is due 25 hours after the last purge took the lease, looked at each cron run (three minutes at most) and every hour on a server that stays running.
+
+## D-1200: A place's point is an estimate until staff mark it exact, and a larger place never stands in for a record (T-210; 2026-12-27, John: "Do all of part 1"; amends D-638)
+- `location_certainty` on a place is exact, approximate or area; blank counts as approximate, since most points on file were never checked.
+- A record with no position of its own takes its most certain linked place. An area, or a place another public place on the site is in, is passed over: a photo tied only to the town is left off the map rather than put at the town's middle.
+- *Rejected:* a certainty column beside the coordinates (staff edit fields, and a template field needs no new form); treating blank as exact (it would present estimates as exact).

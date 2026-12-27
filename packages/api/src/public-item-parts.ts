@@ -53,6 +53,11 @@ function valuesOf(dc: Values, ...terms: string[]): string[] {
   });
 }
 
+/** An item's first places, one linked and written alike shown once (T-210). */
+function placesOf(dc: Values): string[] {
+  return [...new Set(valuesOf(dc, "spatial", "coverage"))].slice(0, 4);
+}
+
 const DCMI_TYPE = "http://purl.org/dc/dcmitype/";
 
 /** What the "About this …" tab calls an item of a DCMI type. */
@@ -155,7 +160,7 @@ export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
       </div>`,
     );
   }
-  const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
+  const places = placesOf(dc);
   if (places.length > 0) {
     facts.push(
       html`<div>
@@ -474,7 +479,9 @@ const LABELLED: ReadonlySet<string> = new Set([
 ]);
 
 /** A Dublin Core term as a visitor reads it, or the term itself. */
-function termLabel(term: string, language?: string): string {
+function termLabel(term: string, language?: string, place = false): string {
+  // What a place is part of is where it is, never a collection (T-210a).
+  if (place && term === "isPartOf") return pt(language, "public.field.located_in");
   return LABELLED.has(term)
     ? pt(language, `public.field.${term.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()}`)
     : term;
@@ -525,13 +532,21 @@ function fieldList(
   extra: SafeHtml[] = [],
   relations?: ItemRelations,
   language?: string,
+  place = false,
 ): SafeHtml | "" {
   const rows = terms.flatMap((term) => {
-    const values = indexedValuesOf(dc, term);
+    // The same words twice (a place written and linked) show once, unless a
+    // relationship says what the second is (T-210).
+    const all = indexedValuesOf(dc, term);
+    const values = all.filter(
+      ({ value, index }, n) =>
+        relations?.has(relationKey(term, index)) === true ||
+        all.findIndex((v) => v.value === value) === n,
+    );
     return values.length === 0
       ? []
       : [
-          html`<dt>${termLabel(term, language)}</dt>
+          html`<dt>${termLabel(term, language, place)}</dt>
             ${values.map(({ value, index }) => {
               const label = relations?.get(relationKey(term, index));
               return label === undefined
@@ -568,7 +583,7 @@ export function readableSubjects(dc: Values): string[] {
 
 /** Where it is or shows (its public places, each a search link), in About (S-431). */
 export function wherePlaces(dc: Values, language?: string): SafeHtml | "" {
-  const places = valuesOf(dc, "spatial", "coverage").slice(0, 4);
+  const places = placesOf(dc);
   if (places.length === 0) return "";
   return html`<section class="where-topics" aria-labelledby="item-where">
     <h3 id="item-where">${pt(language, "public.item.where")}</h3>
@@ -962,6 +977,8 @@ export function detailsPanel(input: {
   readonly language?: string | undefined;
   /** Its public links' relationship labels (T-155b3b). */
   readonly relations?: ItemRelations;
+  /** A place's page: what it is part of reads "Located in" (T-210a). */
+  readonly place?: boolean;
   /** Shown to a signed-in visitor's groups only (T-172c): the formats other systems read stay public ones. */
   readonly membersOnly?: true;
 }): SafeHtml {
@@ -973,7 +990,14 @@ export function detailsPanel(input: {
         <dd><a href="${input.partOf.url}">${input.partOf.title}</a></dd>`,
     );
   }
-  const fields = fieldList(dc, DETAIL_TERMS, extra, input.relations, language);
+  const fields = fieldList(
+    dc,
+    DETAIL_TERMS,
+    extra,
+    input.relations,
+    language,
+    input.place === true,
+  );
   const files =
     input.files.length === 0
       ? ""

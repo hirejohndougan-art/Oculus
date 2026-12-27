@@ -1441,6 +1441,9 @@ export {
   STARTER_LINK_TERMS,
   withStarterLinkFields,
   fittingStarterLinks,
+  PLACE_CERTAINTY_KEY,
+  PLACE_HISTORY_FIELDS,
+  withPlaceHistoryFields,
 } from "./presets.js";
 
 export {

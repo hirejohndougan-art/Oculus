@@ -1895,6 +1895,101 @@ const DIGITAL_ASSET_FIELDS: readonly FieldDefinition[] = [
 // point) are the record's own, not a field (records.ts). Linked from other
 // records, a place goes out as Dublin Core `spatial` and EAD `geogname`.
 
+/**
+ * The key of a place's list field saying how sure its map position is
+ * (T-210b, D-1200). The database reads it by this key
+ * (`public_record_points`, 1172): `exact` is a checked position; `area`
+ * is a town, street or neighborhood, which never stands in for a record that
+ * only links to it; anything else, or nothing, is approximate and said so.
+ */
+export const PLACE_CERTAINTY_KEY = "location_certainty";
+
+/**
+ * When a place stood and how sure its position is (T-210e): dates as EDTF,
+ * whose `~` and `?` say how sure each is. No Dublin Core term is cited, so
+ * nothing of them is public until a page that draws them is built (T-211,
+ * T-212). Notes, sources and the certainty are staff only.
+ */
+function placeHistoryFields(): FieldDefinition[] {
+  const one = (
+    key: string,
+    label: string,
+    kind: FieldDefinition["kind"],
+    help: string,
+    element: string,
+    extra: Partial<FieldDefinition> = {},
+  ): FieldDefinition => ({
+    key,
+    label,
+    help,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    standards: [ead(element)],
+    ...extra,
+  });
+  return [
+    one(
+      "opened",
+      "Opened or built",
+      "date",
+      "When it was built, opened or laid out: 1902, 1922~ for about, 1909? for uncertain. Leave it empty when nobody knows.",
+      "date",
+    ),
+    one(
+      "closed",
+      "Closed or gone",
+      "date",
+      "When it closed, burned or was taken down. Empty means not known, never that it still stands: say that under What became of it.",
+      "date",
+    ),
+    one("standing", "What became of it", "list", "Whether it is there today.", "event", {
+      options: [
+        { value: "standing", label: "Still standing" },
+        { value: "moved", label: "Moved to another place" },
+        { value: "gone", label: "Gone" },
+        { value: "unknown", label: "Not known" },
+      ],
+    }),
+    one("moved", "Moved", "date", "When it was moved, one date for each move.", "chronitem", {
+      repeatable: true,
+    }),
+    one(
+      "move_notes",
+      "Where it moved",
+      "long_text",
+      "From where to where. The map position is where it stands, or last stood, now.",
+      "event",
+      { visibility: "staff" },
+    ),
+    one(
+      "date_source",
+      "Where the dates come from",
+      "long_text",
+      "The book, map, deed or marker.",
+      "source",
+      { visibility: "staff" },
+    ),
+    one(
+      PLACE_CERTAINTY_KEY,
+      "How sure the map position is",
+      "list",
+      "Empty is shown as approximate. A town, street or neighborhood is never used as the position of a photo that is only linked to it.",
+      "geographiccoordinates",
+      {
+        visibility: "staff",
+        options: [
+          { value: "exact", label: "Exact: checked on a map, survey or marker" },
+          { value: "approximate", label: "Approximate: an estimate" },
+          { value: "area", label: "A town, street or area, not one spot" },
+        ],
+      },
+    ),
+  ];
+}
+
 const PLACE_FIELDS: readonly FieldDefinition[] = [
   {
     key: "alternate_names",
@@ -1941,6 +2036,7 @@ const PLACE_FIELDS: readonly FieldDefinition[] = [
     recordKinds: ["place"],
     standards: [dcterms("isPartOf"), ead("geogname")],
   },
+  ...placeHistoryFields(),
   {
     key: RIGHTS_FIELD_KEY,
     label: "Rights statement",
@@ -3601,4 +3697,37 @@ export function fittingStarterLinks(template: FieldTemplate): readonly string[] 
       return f !== undefined && fits(f, link);
     }).map((f) => f.key),
   );
+}
+
+/** A place's dates and certainty fields, as the Place preset has them (T-210e). */
+export const PLACE_HISTORY_FIELDS: readonly FieldDefinition[] = deepFreeze(placeHistoryFields());
+
+/**
+ * A place template with the dates and certainty fields it lacks: public
+ * ones after its last public field, staff ones last (T-210e). A field already there under one of the keys is
+ * kept as it is, and keys in `skip` are not added (records still hold values
+ * under them). Only adds: every field and value stays.
+ */
+export function withPlaceHistoryFields(
+  template: FieldTemplate,
+  skip: ReadonlySet<string> = new Set(),
+): { readonly template: FieldTemplate; readonly added: readonly string[] } {
+  const present = new Set(template.fields.map((f) => f.key));
+  const missing = PLACE_HISTORY_FIELDS.filter((f) => !present.has(f.key) && !skip.has(f.key));
+  let lastPublic = -1;
+  template.fields.forEach((f, i) => {
+    if (f.visibility === "public") lastPublic = i;
+  });
+  return {
+    template: Object.freeze({
+      ...template,
+      fields: Object.freeze([
+        ...template.fields.slice(0, lastPublic + 1),
+        ...missing.filter((f) => f.visibility === "public"),
+        ...template.fields.slice(lastPublic + 1),
+        ...missing.filter((f) => f.visibility !== "public"),
+      ]),
+    }),
+    added: Object.freeze(missing.map((f) => f.key)),
+  };
 }

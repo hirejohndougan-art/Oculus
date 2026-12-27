@@ -407,7 +407,16 @@ describe("a record's own position on a map (S-493)", () => {
     const points = await publicPoints(w);
     expect(points).toEqual(
       [
-        { id: bucket, kind: "object", lat: 29.46, lng: -95.05, precision: "exact", placeId: bayou },
+        // Nobody has said the place's point is exact, so it is an estimate (T-210).
+        {
+          id: bucket,
+          kind: "object",
+          lat: 29.46,
+          lng: -95.05,
+          precision: "exact",
+          placeId: bayou,
+          approximate: true,
+        },
         { id: oar, kind: "object", lat: 2, lng: 3, precision: "exact" },
       ].sort((a, b) => (a.id < b.id ? -1 : 1)),
     );

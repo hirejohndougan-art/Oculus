@@ -53,6 +53,8 @@ export interface StoredMapPoint {
   readonly lng: number;
   readonly precision: "exact" | "blurred";
   readonly placeId?: string;
+  /** From a place whose own position isn't marked exact (T-210b). */
+  readonly approximate?: true;
 }
 
 /** What the map takes from a record's search row (public output only). */
@@ -93,8 +95,15 @@ export interface RecordMapView {
     readonly count: number;
     readonly href: string;
     readonly label: string;
+    /** One record whose position is an estimate or blurred (T-210b). */
+    readonly approximate?: true;
   }[];
-  readonly list: readonly { readonly id: string; readonly title: string; readonly year?: number }[];
+  readonly list: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly year?: number;
+    readonly approximate?: true;
+  }[];
   readonly total: number;
   readonly page: number;
   readonly pages: number;
@@ -175,9 +184,11 @@ export async function readRecordMap(
         lat: p.lat,
         lng: p.lng,
         precision: p.precision,
+        ...(p.approximate === true ? { approximate: true as const } : {}),
       };
     }),
   );
+  const approximate = new Set(all.flatMap((p) => (p.approximate === true ? [p.recordId] : [])));
   const types = [...new Set(all.map((p) => p.typeKey).filter((t) => t !== ""))]
     .sort((a, b) => a.localeCompare(b, "en"))
     .slice(0, MAX_MAP_TYPES);
@@ -205,7 +216,7 @@ export async function readRecordMap(
   );
   const pages = Math.max(1, Math.ceil(ordered.length / RECORD_MAP_PAGE_SIZE));
   const page = Math.min(ask.page, pages);
-  const list: { id: string; title: string; year?: number }[] = [];
+  const list: { id: string; title: string; year?: number; approximate?: true }[] = [];
   for (const p of ordered.slice((page - 1) * RECORD_MAP_PAGE_SIZE, page * RECORD_MAP_PAGE_SIZE)) {
     let title = titles.get(p.recordId);
     if (title === undefined) {
@@ -214,7 +225,12 @@ export async function readRecordMap(
       title = found.title;
       titles.set(p.recordId, title);
     }
-    list.push({ id: p.recordId, title, ...(p.year === undefined ? {} : { year: p.year }) });
+    list.push({
+      id: p.recordId,
+      title,
+      ...(p.year === undefined ? {} : { year: p.year }),
+      ...(approximate.has(p.recordId) ? { approximate: true as const } : {}),
+    });
   }
   const tooMany = shown.length > MAX_RECORD_POINTS;
   const view =
@@ -227,7 +243,12 @@ export async function readRecordMap(
           const only = c.count === 1 ? c.recordIds[0] : undefined;
           return only === undefined
             ? { count: c.count, href: "", label: "" }
-            : { count: 1, href: `/records/${only}`, label: titles.get(only) ?? "" };
+            : {
+                count: 1,
+                href: `/records/${only}`,
+                label: titles.get(only) ?? "",
+                ...(approximate.has(only) ? { approximate: true as const } : {}),
+              };
         });
   return {
     tiles: options.tiles,
@@ -333,16 +354,21 @@ export function recordMapHtml(
           ${view.pins.map((pin, n) => {
             const point = layout.points[n];
             if (point === undefined) return "";
+            const named = pin.label === "" ? pt(language, "public.recordmap.one") : pin.label;
             const label =
               pin.count === 1
-                ? pin.label === ""
-                  ? pt(language, "public.recordmap.one")
-                  : pin.label
+                ? pin.approximate === true
+                  ? pt(language, "public.map.approximate_named", { title: named })
+                  : named
                 : pt(language, "public.recordmap.cluster", { count: String(pin.count) });
             return pin.count === 1
               ? html`<a href="${pin.href}"
                   ><title>${label}</title
-                  ><circle class="pin" cx="${point.left}" cy="${point.top}" r="9"
+                  ><circle
+                    class="${pin.approximate === true ? "pin pin-approximate" : "pin"}"
+                    cx="${point.left}"
+                    cy="${point.top}"
+                    r="9"
                 /></a>`
               : html`<a href="#${id}-list"
                   ><title>${label}</title
@@ -395,6 +421,12 @@ export function recordMapHtml(
                   html`<li>
                     <a href="/records/${e.id}">${e.title}</a>${
                       e.year === undefined ? "" : html` (${e.year})`
+                    }${
+                      e.approximate === true
+                        ? html` <span class="muted"
+                            >${pt(language, "public.map.approximate")}</span
+                          >`
+                        : ""
                     }
                   </li>`,
               )}

@@ -528,6 +528,8 @@ export const ES: MessageCatalog = Object.freeze({
   // More public-page words (T-139a3).
   "public.collection.view": "Ver la colección",
   "public.collection.view_named": "Ver {title}",
+  "public.map.approximate": "(ubicación aproximada)",
+  "public.map.approximate_named": "{title} (ubicación aproximada)",
   "public.map.credit": "Mapa:",
   "public.recordmap.heading": "La colección en un mapa",
   "public.recordmap.filters": "Acotar el mapa",
@@ -906,6 +908,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.field.subject": "Materias",
   "public.field.identifier": "Identificador",
   "public.field.is_part_of": "Colección",
+  "public.field.located_in": "Ubicado en",
   "public.field.rights": "Derechos",
   "public.field.access_rights": "Acceso",
   "public.field.license": "Licencia",

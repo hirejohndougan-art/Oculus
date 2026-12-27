@@ -1085,6 +1085,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // More public-page words (T-139a3).
   "public.collection.view": "View collection",
   "public.collection.view_named": "View {title}",
+  "public.map.approximate": "(approximate location)",
+  "public.map.approximate_named": "{title} (approximate location)",
   "public.map.credit": "Map:",
   "public.recordmap.heading": "The collection on a map",
   "public.recordmap.filters": "Narrow the map",
@@ -1460,6 +1462,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.field.subject": "Subjects",
   "public.field.identifier": "Identifier",
   "public.field.is_part_of": "Collection",
+  "public.field.located_in": "Located in",
   "public.field.rights": "Rights",
   "public.field.access_rights": "Access",
   "public.field.license": "License",

@@ -34,8 +34,11 @@ import {
   STARTER_LINK_TERMS,
   fittingStarterLinks,
   withStarterLinkFields,
+  PLACE_HISTORY_FIELDS,
+  withPlaceHistoryFields,
   isFieldKey,
   isRecordId,
+  isSiteId,
   isTemplateKey,
   omekaDetailFieldDefinition,
   permits,
@@ -56,7 +59,7 @@ import {
   sql,
 } from "@oculus/db";
 import type { OmekaCopyRecord } from "@oculus/core/omeka";
-import { notPermitted, readAccess } from "./access.js";
+import { notPermitted, readAccess, wholeSites } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
 
@@ -631,9 +634,42 @@ export interface StarterLinksAdded {
   readonly mappingAdded: readonly DublinCoreEntry[];
 }
 
+/** What `addPlaceFields` would do (T-210e). */
+export interface PlaceFieldsPlan {
+  readonly templateKey: string;
+  /** The template's version now: pass it to `addPlaceFields`. */
+  readonly templateVersion: number;
+  /** The dates and certainty fields the template lacks. */
+  readonly fieldsToAdd: readonly string[];
+  /** Ones it has already, in whatever form: left alone. */
+  readonly fieldsThere: readonly string[];
+  /** Ones it lacks but records still hold values under: not added. */
+  readonly fieldsHeld: readonly string[];
+}
+
+export interface PlaceFieldsAdded {
+  readonly templateKey: string;
+  readonly templateVersion: number;
+  readonly fieldsAdded: readonly string[];
+}
+
 export interface StarterLinkOperations {
   /** See the module header. `options.templateKey` defaults to `item`. */
   planStarterLinks(context: unknown, options?: unknown): Promise<ServiceResult<StarterLinksPlan>>;
+  /**
+   * The dates and certainty fields (`PLACE_HISTORY_FIELDS`) a place template
+   * lacks (T-210e). Reads only; for those who may change definitions.
+   */
+  planPlaceFields(context: unknown, options: unknown): Promise<ServiceResult<PlaceFieldsPlan>>;
+  /**
+   * A site's records with the places they link to and the places their words
+   * name (T-210d), `PLACE_LINK_PAGE` at a time. Reads only; for those who may
+   * see every record of the site.
+   */
+  listPlaceLinks(
+    context: unknown,
+    options: unknown,
+  ): Promise<ServiceResult<import("./place-links.js").PlaceLinkPage>>;
 }
 
 function own(options: unknown, key: string): unknown {
@@ -655,6 +691,89 @@ function templateKeyOf(options: unknown): ServiceResult<string> {
 
 export function starterLinkOperations(run: Runner): StarterLinkOperations {
   return {
+    async planPlaceFields(context, options) {
+      return run("planPlaceFields", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!permits(access.value, "catalog.definitions", { on: "organization" })) {
+          return notPermitted();
+        }
+        const templateKey = own(options, "templateKey");
+        if (typeof templateKey !== "string" || !isTemplateKey(templateKey)) {
+          return refusal(
+            ["options", "templateKey"],
+            "invalid_key",
+            "templateKey is a template's key.",
+          );
+        }
+        const stored = await readStoredTemplate(tx, org, templateKey);
+        if (!stored?.ok) {
+          return refusal(
+            ["options", "templateKey"],
+            stored === undefined ? "unknown_template" : "unreadable_template",
+            stored === undefined
+              ? "The organization has no such template."
+              : "The stored template no longer reads as a template; it needs repair.",
+          );
+        }
+        const { template, version } = stored.value;
+        if (!template.appliesTo.includes("place")) {
+          return refusal(
+            ["options", "templateKey"],
+            "not_place_template",
+            "The dates and certainty fields are for a template of places.",
+          );
+        }
+        const present = new Set(template.fields.map((f) => f.key));
+        const keys = PLACE_HISTORY_FIELDS.map((f) => f.key);
+        const absent = keys.filter((k) => !present.has(k));
+        const held = (
+          await tx.rows<{ key: string }>(sql`
+            SELECT k AS key FROM unnest(${absent}::text[]) AS k
+            WHERE EXISTS (
+              SELECT 1 FROM public.records r
+              WHERE r.organization_id = ${org}::uuid AND r.template_key = ${templateKey}
+                AND (r.fields -> k) IS NOT NULL)`)
+        ).map((r) => r.key);
+        return {
+          ok: true,
+          value: Object.freeze({
+            templateKey,
+            templateVersion: version,
+            fieldsToAdd: withPlaceHistoryFields(template, new Set(held)).added,
+            fieldsThere: Object.freeze(keys.filter((k) => present.has(k))),
+            fieldsHeld: Object.freeze(held),
+          }),
+        };
+      });
+    },
+
+    async listPlaceLinks(context, options) {
+      return run("listPlaceLinks", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        const siteId = own(options, "siteId");
+        if (!isSiteId(siteId)) {
+          return refusal(["options", "siteId"], "site_required", "Name the site.");
+        }
+        // Only a whole site the person sees every record of, as `listItems`.
+        const whole = await wholeSites(tx, org, access.value, "records.view");
+        if (whole !== "all" && !whole.includes(siteId)) return notPermitted();
+        const after = own(options, "after");
+        if (after !== undefined && !isRecordId(after)) {
+          return refusal(
+            ["options", "after"],
+            "invalid_after",
+            "after is the previous page's next.",
+          );
+        }
+        const { readPlaceLinks } = await import("./place-links.js");
+        return { ok: true, value: await readPlaceLinks(tx, org, siteId, after) };
+      });
+    },
+
     async planStarterLinks(context, options) {
       return run("planStarterLinks", context, async (tx, who) => {
         const org = who.organizationId;
@@ -863,6 +982,59 @@ export async function addStarterLinks(
       templateVersion,
       fieldsAdded: withFields.added,
       mappingAdded,
+    }),
+  };
+}
+
+/** The service operations `addPlaceFields` is made of. */
+export type PlaceFieldsService = Pick<
+  RecordService,
+  "planPlaceFields" | "readTemplate" | "saveTemplate"
+>;
+
+/**
+ * Adds the fields `planPlaceFields` showed (T-210e), with the ordinary
+ * `saveTemplate` at the version the plan showed (`expectedTemplateVersion`),
+ * so its checks and log apply. Only adds; the fields have no Dublin Core
+ * entry, so no published record shows anything new.
+ */
+export async function addPlaceFields(
+  service: PlaceFieldsService,
+  context: ServiceContext,
+  options: unknown,
+): Promise<ServiceResult<PlaceFieldsAdded>> {
+  const expected = own(options, "expectedTemplateVersion");
+  const plan = await service.planPlaceFields(context, { templateKey: own(options, "templateKey") });
+  if (!plan.ok) return plan;
+  const { templateKey, templateVersion, fieldsHeld } = plan.value;
+  const changed = (): ServiceResult<never> =>
+    refusal(
+      ["options", "expectedTemplateVersion"],
+      "version_conflict",
+      `The template is at version ${String(templateVersion)}. Plan again and pass its templateVersion.`,
+    );
+  if (templateVersion !== expected) return changed();
+  if (plan.value.fieldsToAdd.length === 0) {
+    return {
+      ok: true,
+      value: Object.freeze({ templateKey, templateVersion, fieldsAdded: Object.freeze([]) }),
+    };
+  }
+  const read = await service.readTemplate(context, templateKey);
+  if (!read.ok) return read;
+  if (read.value.version !== expected) return changed();
+  const next = withPlaceHistoryFields(read.value.template, new Set(fieldsHeld));
+  const saved = await service.saveTemplate(context, next.template, {
+    expectedVersion: read.value.version,
+    confirmPublished: true,
+  });
+  if (!saved.ok) return saved;
+  return {
+    ok: true,
+    value: Object.freeze({
+      templateKey,
+      templateVersion: saved.value.version,
+      fieldsAdded: next.added,
     }),
   };
 }

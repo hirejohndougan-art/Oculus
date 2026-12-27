@@ -1773,9 +1773,12 @@ describe("map blocks on the public host (T-086b1)", () => {
       /<image\s+href="https:\/\/tile\.openstreetmap\.org\/1[0-6]\/\d+\/\d+\.png"/,
     );
     expect(body).toMatch(
-      new RegExp(`<a href="/records/${depot}"\\s*><title>The invented &lt;depot&gt;</title`),
+      new RegExp(
+        `<a href="/records/${depot}"\\s*><title>The invented &lt;depot&gt; \\(approximate location\\)</title`,
+      ),
     );
-    expect((body.match(/<circle class="pin"/g) ?? []).length).toBe(2);
+    // Nobody has marked either point exact, so both are drawn as estimates (T-210b).
+    expect((body.match(/<circle\s+class="pin pin-approximate"/g) ?? []).length).toBe(2);
     // The list holds every public place, with or without a position.
     const list = body.slice(body.indexOf('<ul class="map-places">'));
     expect(list).toContain(`href="/records/${nowhere}"`);

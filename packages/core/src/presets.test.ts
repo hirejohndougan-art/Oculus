@@ -12,6 +12,8 @@ import {
   DICTIONARY_ENTRY_PRESET,
   PARTS_OF_SPEECH,
   NEWSPAPER_TITLE_PRESET,
+  PLACE_CERTAINTY_KEY,
+  PLACE_HISTORY_FIELDS,
   PLACE_PRESET,
   RAD_ARCHIVAL_UNIT_PRESET,
   RIGHTS_FIELD_KEY,
@@ -24,6 +26,7 @@ import {
   templateFromPreset,
   validateRecord,
   validateTemplate,
+  withPlaceHistoryFields,
   type CatalogRecord,
   type FieldTemplate,
   type TemplatePreset,
@@ -373,7 +376,12 @@ describe("visibility", () => {
       "comments",
     ]);
     expect(staff(DIGITAL_ASSET_PRESET)).toEqual(["source", "rights_holder", "digitization_notes"]);
-    expect(staff(PLACE_PRESET)).toEqual(["address"]);
+    expect(staff(PLACE_PRESET)).toEqual([
+      "address",
+      "move_notes",
+      "date_source",
+      "location_certainty",
+    ]);
     expect(staff(ISADG_ARCHIVAL_UNIT_PRESET)).toEqual([
       "custodial_history",
       "acquisition_source",
@@ -959,5 +967,53 @@ describe("the ISDF function preset (S-490, D-633)", () => {
     expect(mappingFromPreset(presetDublinCoreMapping("isdf-function"), template.value).ok).toBe(
       true,
     );
+  });
+});
+
+describe("a place's dates and certainty fields (T-210e)", () => {
+  const organizationId = newOrganizationId();
+  const place = (fields: readonly object[]) =>
+    ({
+      key: "place",
+      label: "Place",
+      organizationId,
+      appliesTo: ["place"],
+      fields,
+    }) as unknown as FieldTemplate;
+  const plain = (key: string, visibility: string) => ({
+    key,
+    label: key,
+    kind: "text",
+    required: false,
+    repeatable: false,
+    visibility,
+    inherited: false,
+  });
+
+  it("are in the Place preset, with no Dublin Core term, so nothing of them is public", () => {
+    const keys = PLACE_HISTORY_FIELDS.map((f) => f.key);
+    expect(keys).toContain(PLACE_CERTAINTY_KEY);
+    expect(PLACE_PRESET.fields.map((f) => f.key)).toEqual(expect.arrayContaining(keys));
+    const preset = presetDublinCoreMapping(PLACE_PRESET.key)?.entries.map((e) => e.field);
+    for (const key of keys) expect(preset).not.toContain(key);
+  });
+
+  it("go after a template's public fields and its staff ones, leaving its own alone", () => {
+    const before = place([plain("moved", "public"), plain("notes", "staff")]);
+    const { template, added } = withPlaceHistoryFields(before, new Set(["closed"]));
+    expect(added).not.toContain("moved");
+    expect(added).not.toContain("closed");
+    expect(template.fields[0]).toBe(before.fields[0]);
+    expect(template.fields.map((f) => f.key)).toEqual([
+      "moved",
+      "opened",
+      "standing",
+      "notes",
+      "move_notes",
+      "date_source",
+      PLACE_CERTAINTY_KEY,
+    ]);
+    expect(validateTemplate(template).ok).toBe(true);
+    expect(withPlaceHistoryFields(template, new Set(["closed"])).added).toEqual([]);
   });
 });

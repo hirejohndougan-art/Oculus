@@ -479,6 +479,16 @@ async function countIn(
       list.push(title);
       ancestors.set(row.id, list);
     }
+    // The shown records that are places: what a place is part of is a larger
+    // place, never a collection to search in (T-210a). Same snapshot.
+    const places = new Set(
+      (
+        await tx.rows<{ id: string }>(sql`
+          SELECT r.id::text AS id FROM public.records r
+          WHERE r.organization_id = ${organizationId}::uuid AND r.kind = 'place'
+            AND r.id = ANY (${shownIds}::uuid[])`)
+      ).map((r) => r.id),
+    );
     for (const [id, dublinCore] of shownDublinCore) {
       // Only what the public output shows (T-080d2, T-080d3): its Dublin
       // Core, and the page text staff published (T-117e).
@@ -492,6 +502,7 @@ async function countIn(
           ...(sortFields === undefined ? {} : { sortFields }),
           ...(pageText === undefined ? {} : { pageText }),
           ...(above === undefined ? {} : { ancestors: above }),
+          ...(places.has(id) ? { place: true } : {}),
           translations: translated.get(id),
         }),
       );

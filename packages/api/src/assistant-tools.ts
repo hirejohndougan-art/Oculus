@@ -27,7 +27,7 @@
 import type { PathSiteSettings } from "./path-sites.js";
 import { createHash, randomUUID } from "node:crypto";
 import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
-import { addStarterLinks, moveOmekaDetails } from "@oculus/service";
+import { addPlaceFields, addStarterLinks, moveOmekaDetails } from "@oculus/service";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { bugReportLink } from "./problems.js";
 
@@ -506,6 +506,40 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ),
   },
   {
+    name: "plan_place_fields",
+    description:
+      "For a place template: which of the dates and certainty fields add_place_fields would add (opened, closed, standing, moved, move_notes, date_source, location_certainty), which it has already and which records still hold values under. Writes nothing. For those who may change templates.",
+    input_schema: schema(
+      { templateKey: { type: "string", description: "The place template's key, such as place." } },
+      ["templateKey"],
+    ),
+    kind: "read",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(await service.planPlaceFields(context, { templateKey: input.templateKey })),
+  },
+  {
+    name: "list_place_links",
+    description:
+      "For reviewing the links from items to place records on one site: each item and unit with the places it links to (named: its own words name the place; area: a town, street or area) and the places its words name but it isn't linked to (missing). group says what to look at: unlinked (a named place has no link), unsure (linked to a spot its words don't name), ready, broad (only towns, streets or areas) or none. 100 at a time in ID order; pass next as after. Writes nothing; change links with update_record or update_records.",
+    input_schema: schema(
+      {
+        siteId: SITE_ID,
+        after: { type: "string", description: "The previous answer's next." },
+      },
+      ["siteId"],
+    ),
+    kind: "read",
+    summary: (input) => ({ siteId: str(input, "siteId") }),
+    run: async (service, context, input) =>
+      outcome(
+        await service.listPlaceLinks(context, {
+          siteId: input.siteId,
+          ...(typeof input.after === "string" ? { after: input.after } : {}),
+        }),
+      ),
+  },
+  {
     name: "list_record_types",
     description: "The organization's record types.",
     input_schema: schema({}),
@@ -726,6 +760,30 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       outcome(
         await addStarterLinks(service, context, {
           ...(typeof input.templateKey === "string" ? { templateKey: input.templateKey } : {}),
+          expectedTemplateVersion: input.templateVersion,
+        }),
+      ),
+  },
+  {
+    name: "add_place_fields",
+    description:
+      "Adds the fields plan_place_fields showed to a place template: when the place opened, closed and moved, what became of it, where the dates come from, and how sure its map position is. Only adds: no field or value is removed or changed, and nothing new shows on public pages. Pass plan_place_fields' templateVersion.",
+    input_schema: schema(
+      {
+        templateKey: { type: "string", description: "The place template's key, such as place." },
+        templateVersion: {
+          type: "integer",
+          description: "The templateVersion plan_place_fields gave.",
+        },
+      },
+      ["templateKey", "templateVersion"],
+    ),
+    kind: "risky",
+    summary: (input) => ({ templateKey: str(input, "templateKey") }),
+    run: async (service, context, input) =>
+      outcome(
+        await addPlaceFields(service, context, {
+          templateKey: input.templateKey,
           expectedTemplateVersion: input.templateVersion,
         }),
       ),

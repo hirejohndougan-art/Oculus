@@ -490,8 +490,16 @@ export {
   OMEKA_MOVE_REASON,
   moveOmekaDetails,
 } from "./omeka-details.js";
-export { STARTER_LINKS_DEFAULT_TEMPLATE, addStarterLinks } from "./omeka-details.js";
+export {
+  STARTER_LINKS_DEFAULT_TEMPLATE,
+  addPlaceFields,
+  addStarterLinks,
+} from "./omeka-details.js";
+export type { PlaceLinkGroup, PlaceLinkPage, PlaceLinkRow } from "./place-links.js";
 export type {
+  PlaceFieldsAdded,
+  PlaceFieldsPlan,
+  PlaceFieldsService,
   StarterLinkOperations,
   StarterLinksAdded,
   StarterLinksPlan,
