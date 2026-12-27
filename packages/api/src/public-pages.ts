@@ -13470,6 +13470,9 @@ export function publicPages(options: PublicPageOptions): {
       },
     ]),
     hooks: {
+      pictureMissed() {
+        picturesMissedAt = now();
+      },
       async item(site, shown) {
         const stored = await read(site);
         if (stored === undefined) return undefined;

@@ -3,7 +3,9 @@
 // statements, not a dozen each, and answer exactly what each record's own
 // read answers. A page drawn while its pictures couldn't be read isn't saved
 // for the next visitors. Every record is invented.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readFileSync, readdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   readPublicRecord,
   readPublicRecords,
@@ -163,25 +165,31 @@ describe("records read together", () => {
   });
 });
 
+/** A front whose Browse lists one invented photograph, with its picture. */
+async function frontWithPhoto(): Promise<{ readonly f: SavedFront; readonly photo: string }> {
+  const f = await makeSavedFront({ env: { OCULUS_IMAGE_WORK: "in-process" } });
+  const photo = await makeAs(f.w, f.w.a, f.w.a1, {
+    kind: "digital_asset",
+    mediaType: "image/jpeg",
+    title: "An invented photograph",
+    templateKey: "t-asset",
+    fields: { rights: { uri: INC } },
+  });
+  const sent = await f.staff(f.w.root, "POST", `/api/records/${photo}/files`, makeJpeg(60, 40), {
+    "x-oculus-file-name": "invented.jpg",
+    "if-match": '"v1"',
+  });
+  expect(sent.status, sent.body).toBe(201);
+  await publishAs(f.w, f.w.a, photo);
+  await listOnBrowse(f, [photo]);
+  clearCardCopies(f.web);
+  return { f, photo };
+}
+
 describe.skipIf(!hasPhpCurl())("a page whose pictures couldn't be read", () => {
   let f: SavedFront;
   beforeAll(async () => {
-    f = await makeSavedFront();
-    const id = await makeAs(f.w, f.w.a, f.w.a1, {
-      kind: "digital_asset",
-      mediaType: "image/jpeg",
-      title: "An invented photograph",
-      templateKey: "t-asset",
-      fields: { rights: { uri: INC } },
-    });
-    const sent = await f.staff(f.w.root, "POST", `/api/records/${id}/files`, makeJpeg(60, 40), {
-      "x-oculus-file-name": "invented.jpg",
-      "if-match": '"v1"',
-    });
-    expect(sent.status, sent.body).toBe(201);
-    await publishAs(f.w, f.w.a, id);
-    await listOnBrowse(f, [id]);
-    clearCardCopies(f.web);
+    ({ f } = await frontWithPhoto());
   }, 180_000);
   afterAll(async () => {
     await f.close();
@@ -229,5 +237,53 @@ describe.skipIf(!hasPhpCurl())("a page whose pictures couldn't be read", () => {
     const next = await f.ask("/archives/browse");
     expect([next.status, next.saved]).toEqual([200, false]);
     expect(next.body).toMatch(picture);
+  });
+});
+
+// A missed picture keeps every page from being saved for a minute, so each
+// case has a server of its own.
+describe.skipIf(!hasPhpCurl())("a record's own page, its picture missing just then", () => {
+  const picture = /<img[^>]*\/files\//;
+  let f: SavedFront;
+  let uri = "";
+  let photo = "";
+  beforeEach(async () => {
+    ({ f, photo } = await frontWithPhoto());
+    uri = `/archives/records/${photo}`;
+  }, 180_000);
+  afterEach(async () => {
+    await f.close();
+  });
+
+  it("isn't saved when the file can't be read", async () => {
+    // The one copy of the picture, put away before anything has read it.
+    const stored = readdirSync(f.env.OCULUS_FILES_DIR ?? "", {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((e) => e.isFile())
+      .map((e) => join(e.parentPath, e.name))
+      .find((path) => readFileSync(path).equals(Buffer.from(makeJpeg(60, 40))));
+    if (stored === undefined) throw new Error("no stored picture");
+    renameSync(stored, `${stored}.away`);
+    const missed = await f.ask(uri);
+    expect([missed.status, picture.test(missed.body)]).toEqual([200, false]);
+    expect(f.pages()).toEqual([]);
+    renameSync(`${stored}.away`, stored);
+    expect((await f.ask(uri)).body).toMatch(picture);
+  });
+
+  it("isn't saved while its size-limited public copy is still to be made", async () => {
+    // Saved when all is well.
+    const well = await f.ask(uri);
+    expect([well.status, picture.test(well.body)]).toEqual([200, true]);
+    expect(f.pages()).toHaveLength(1);
+    clearCardCopies(f.web);
+    expect(f.pages()).toEqual([]);
+    ok(await f.w.service.setImageRights(f.as, { recordId: photo }, { largestSide: 800 }));
+    clearCardCopies(f.web);
+    const waiting = await f.ask(uri);
+    expect([waiting.status, picture.test(waiting.body)]).toEqual([200, false]);
+    expect(f.pages()).toEqual([]);
   });
 });
