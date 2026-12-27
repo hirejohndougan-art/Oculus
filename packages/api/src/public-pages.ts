@@ -3534,7 +3534,7 @@ export function sitePage(
         : html`<h1>${page.title}</h1>
             ${exhibit.top} ${lesson?.top} ${blocks} ${lesson?.bottom}
             ${elsewhereModule?.elsewhereHtml(records, look.language) ?? ""}
-            ${exhibit.bottom}${popup}${passedPart("exhibit", found.exhibit?.exhibit) === undefined ? "" : exhibitScript(look.language)}`,
+            ${exhibit.bottom}${popup}${readsExhibit(found, blocks) ? exhibitScript(look.language) : ""}`,
       ...(page.blueprint !== undefined
         ? {
             blueprint: true as const,
@@ -3571,6 +3571,12 @@ export function sitePage(
         : {}),
     },
   );
+}
+
+/** Whether an exhibit's page has anything its script serves: a picture to open, or a link to a record. */
+function readsExhibit(found: PublicSitePage, blocks: unknown): boolean {
+  if (passedPart("exhibit", found.exhibit?.exhibit) === undefined) return false;
+  return /<img|\/records\//.test(String(blocks));
 }
 
 /** What an exhibit's page loads for its photos and links (S-2430, S-2440), with its words. */
