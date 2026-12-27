@@ -64,7 +64,10 @@ export const MAX_YEAR_PLACES = 500;
 /** How far either side a date marked about or uncertain may be out, in years. */
 export const DATE_LEEWAY = 5;
 
-interface Point { readonly lat: number; readonly lng: number }
+interface Point {
+  readonly lat: number;
+  readonly lng: number;
+}
 
 /** Meters between two points on a round Earth. */
 export function metersBetween(a: Point, b: Point): number {
