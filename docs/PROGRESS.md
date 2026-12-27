@@ -1940,3 +1940,6 @@ The item page's Where and Topics lists moved from the side panel into the About 
 ## 2026-12-26 11:16 PM CT · S-1410 merged (John)
 
 - The second review's fixes to the Claude connector and sign-in. No database update. 14,461 tests passed.
+
+## 2026-12-27 12:35 AM CT · John's review chat · S-1340, S-1311, S-1411 and S-1412
+- The last four small tasks, built and held on autopilot/S-2250; joined on autopilot/merge-1227a for the full test. Migrations 1131 and 1132, D-1190.
