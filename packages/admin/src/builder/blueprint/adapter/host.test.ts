@@ -6,7 +6,7 @@ import type { SitePage } from "../../../sitedesign/types";
 import { fakeServer, type Reply } from "../../../testing.fixtures";
 import { EditorProblem, blueprintHost } from "./host";
 import { Pictures } from "./pictures";
-import { postOf } from "./config";
+import { menuOptions, postOf } from "./config";
 import { EditedSite } from "./site";
 
 const widget = (name: string, settings: object) => ({
@@ -415,6 +415,43 @@ describe("an exhibit's own header (T-207d)", () => {
     more: [{ id: "mabcdefgh123", name: "Wicks", items: [] }],
   };
   const LIVE: WholePages = { pages: [blank("a", "A"), blank("b", "B")], exhibits: [SHOW] };
+
+  it("a Menu element in it offers only the exhibit's own menus (S-2230)", async () => {
+    const siteMenus = vi.fn(() => Promise.resolve([{ id: "msitemenu1234", name: "Visit" }]));
+    const plain = { ...SHOW, id: "p", title: "Plain", coverPageId: "b" };
+    const { header: _, ...noHeader } = plain;
+    server({
+      pages: [blank("a", "A"), blank("b", "B"), blank("c", "C")],
+      exhibits: [
+        { ...SHOW, pageIds: ["a"] },
+        { ...noHeader, pageIds: ["b"] },
+      ],
+    });
+    const offered = async (site: EditedSite, id: string, elements: object[] = []) =>
+      menuOptions(await site.menuChoices(id, siteMenus), elements);
+    const own = { main: "This exhibit's main menu", mabcdefgh123: "Wicks" };
+    expect(await offered(await EditedSite.open("s", "header", "e"), "header")).toEqual(own);
+    expect(await offered(await EditedSite.open("s", "a"), "a")).toEqual(own);
+    // One without a header of its own is drawn with the site's main menu.
+    expect(await offered(await EditedSite.open("s", "b"), "b")).toEqual({ main: "Main menu" });
+    expect(siteMenus).not.toHaveBeenCalled();
+    // One chosen before stays as it was, and says it isn't the exhibit's.
+    const old = [
+      { widgetType: "nav-menu", settings: { menu: "footer" } },
+      { widgetType: "nav-menu", settings: { menu: "msitemenu1234" } },
+    ];
+    expect(await offered(await EditedSite.open("s", "a"), "a", old)).toEqual({
+      ...own,
+      footer: "The site's footer menu (not part of this exhibit)",
+      msitemenu1234: "A menu that isn't in this exhibit",
+    });
+    // The site's own pages and header offer the site's.
+    expect(await offered(await EditedSite.open("s", "c"), "c")).toEqual({
+      main: "Main menu",
+      footer: "Footer menu",
+      msitemenu1234: "Visit",
+    });
+  });
 
   it("opens, saves and publishes only the exhibit, and keeps its picture and link back", async () => {
     const { sent, store, publish } = server(LIVE);
