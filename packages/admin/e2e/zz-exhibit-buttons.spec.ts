@@ -71,6 +71,14 @@ function placed(name: string, [one, two]: Drawn, rtl = false): void {
   }
 }
 
+// This test opens about 160 public pages, styles and fonts in 12 seconds, and
+// zz-headers, next, about 200 more: past the 300 a minute one address may ask
+// for (D-100), so its last page was refused on a quick machine. The limit is
+// real, so the minute is waited out, as phone.spec.ts does.
+test.afterAll(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 61_000));
+});
+
 test("an exhibit's pages lead on and back with buttons", async ({ page, browser }) => {
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
