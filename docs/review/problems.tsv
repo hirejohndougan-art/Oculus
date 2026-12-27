@@ -23,14 +23,14 @@ R3	2026-12-27	merged	The list of pages for search engines asked about each recor
 R3	2026-12-27	merged	Someone who opened a page past the end of a list saw a program's code instead of a page	Left visitors at a dead end with no way back
 R3	2026-12-27	merged	One request too heavy for the server switched off the fast way of starting for every page until the next update	Let anyone slow the whole site for days
 R3	2026-12-27	merged	A closed popup, a search view or a language chosen on one site kept that visitor from the pages kept ready on the other sites too, and the language chosen on one site changed the other	Made pages slow for returning visitors
-R4	2026-12-27	held	A record whose place on the map was hidden lost that when it was deleted and put back; so did its care and hazard notes, rescue priority, a copy's details and the order of its scans	Shown visitors a place meant to be hidden, and lost safety notes with nothing said
-R4	2026-12-27	held	Undoing a spreadsheet's update put back an old place on the map even when someone had changed or hidden it since	Shown visitors a place someone had just hidden
-R4	2026-12-27	held	After two bulk changes in a row on the same records, Undo was refused for both	Left staff putting each record back by hand
-R4	2026-12-27	held	A bulk preview ended early, without a word, when the record it was to go on from had been deleted	Left records out of a bulk change with nobody told
-R4	2026-12-27	held	Search on the public site missed a name typed without its accents, and the other way round	Told a visitor there is nothing about José when Jose was typed
-R4	2026-12-27	held	Opening an item asked the database about each of its scans by itself, about 1,400 questions for 200 scans	Made items with many scans slow to open, and to delete, on a shared host
-R4	2026-12-27	held	Deleting an item with its scans read every record in the catalog again for each scan	Run past the time limit on a large catalog, so the item could never be deleted
-R4	2026-12-27	held	From the evening on, several forms started with tomorrow's date, and so did the note left on a merged name	Put the wrong day on visits, intakes, exits, news and merges
+R4	2026-12-27	merged	A record whose place on the map was hidden lost that when it was deleted and put back; so did its care and hazard notes, rescue priority, a copy's details and the order of its scans	Shown visitors a place meant to be hidden, and lost safety notes with nothing said
+R4	2026-12-27	merged	Undoing a spreadsheet's update put back an old place on the map even when someone had changed or hidden it since	Shown visitors a place someone had just hidden
+R4	2026-12-27	merged	After two bulk changes in a row on the same records, Undo was refused for both	Left staff putting each record back by hand
+R4	2026-12-27	merged	A bulk preview ended early, without a word, when the record it was to go on from had been deleted	Left records out of a bulk change with nobody told
+R4	2026-12-27	merged	Search on the public site missed a name typed without its accents, and the other way round	Told a visitor there is nothing about José when Jose was typed
+R4	2026-12-27	merged	Opening an item asked the database about each of its scans by itself, about 1,400 questions for 200 scans	Made items with many scans slow to open, and to delete, on a shared host
+R4	2026-12-27	merged	Deleting an item with its scans read every record in the catalog again for each scan	Run past the time limit on a large catalog, so the item could never be deleted
+R4	2026-12-27	merged	From the evening on, several forms started with tomorrow's date, and so did the note left on a merged name	Put the wrong day on visits, intakes, exits, news and merges
 R5	2026-12-27	held	A full backup put back on a new server could not be started	Left the archive offline after a disaster, with a good backup in hand
 R5	2026-12-27	held	A file added while a full backup was being made could be missing from it	Lost that file after a restore, with its record still there
 R5	2026-12-27	held	One damaged or stray file on the server made Oculus refuse a whole full backup when it was put back	Kept every other file and record from being restored
