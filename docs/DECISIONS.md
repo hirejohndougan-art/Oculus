@@ -7075,3 +7075,14 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `location_certainty` on a place is exact, approximate or area; blank counts as approximate, since most points on file were never checked.
 - A record with no position of its own takes its most certain linked place. An area, or a place another public place on the site is in, is passed over: a photo tied only to the town is left off the map rather than put at the town's middle.
 - *Rejected:* a certainty column beside the coordinates (staff edit fields, and a template field needs no new form); treating blank as exact (it would present estimates as exact).
+
+## D-1201: The map by year claims only what the dates say (T-211 to T-213; 2026-12-27, John: "The first four")
+- A place is "there" in a year only when its opening is known and it was still open or is marked standing; a gap, or a date marked about or uncertain (five years either side), makes it "may have been there"; no dates at all is listed as "dates not known". One that has moved is listed and not pinned before its move.
+- The slider asks the server for each year, the page its box and button open, so there is one set of rules and the map works without scripts. It reads at most 500 places.
+- Distances to an estimated point say "about", and one to a blurred point is never said closer than a kilometer. A town or a street is near nothing.
+- *Rejected:* pinning a place with no closing date as standing (it would show lost buildings as there); working years out in the browser (a second copy of the rules).
+
+## D-1202: A tour is a map of places whose route staff draw, and a visitor's position never leaves the phone (T-214; 2026-12-27, John: "The first four")
+- The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
+- The position is asked for only after a tap; the script holds no way to send it, which a test checks.
+- *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).

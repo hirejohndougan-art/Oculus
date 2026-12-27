@@ -540,7 +540,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.place.standing_moved": "Trasladado a otro lugar",
   "public.place.standing_gone": "Ya no existe",
   "public.place.standing_unknown": "No se sabe",
-  "public.place.position": "Ubicación en el mapa",
+  "public.place.position": "Posición en el mapa",
   "public.place.position_exact": "Exacta",
   "public.place.position_approximate": "Aproximada",
   "public.place.position_area": "Una zona, no un punto",

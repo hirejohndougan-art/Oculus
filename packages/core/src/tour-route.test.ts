@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_ROUTE_POINTS, routePoints, routeText } from "./tour-route.js";
+import { MAX_ROUTE_POINTS, routePoints, routeText } from "./map-tiles.js";
 import { checkBlock } from "./site-pages.js";
 import type { Issue } from "./issues.js";
 

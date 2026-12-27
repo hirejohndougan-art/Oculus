@@ -71,7 +71,7 @@ export function RouteControl({ value, onChange, settings, el }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button type="button" className="bpb-btn" onClick={() => setOpen(true)}>
+      <button type="button" className="bpb-btn bpb-btn--secondary" onClick={() => setOpen(true)}>
         {points.length ? __("Change the route", "blueprint-builder") : __("Draw the route", "blueprint-builder")}
       </button>
       <p className="bpb-field__help">
@@ -180,6 +180,8 @@ function RouteDialog({ el, settings, points: first, onClose, onDone }) {
       ref={dialog}
       className="bpb-route"
       aria-labelledby="bpb-route-title"
+      // The editor's own shortcuts (Delete takes the whole element) wait outside.
+      onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -246,12 +248,12 @@ function RouteDialog({ el, settings, points: first, onClose, onDone }) {
       <div className="bpb-route__buttons">
         {map && (
           <>
-            <button type="button" className="bpb-btn" disabled={!points.length} onClick={undo}>
+            <button type="button" className="bpb-btn bpb-btn--secondary" disabled={!points.length} onClick={undo}>
               {__("Take back the last point", "blueprint-builder")}
             </button>
             <button
               type="button"
-              className="bpb-btn"
+              className="bpb-btn bpb-btn--secondary"
               disabled={!points.length}
               onClick={() => {
                 setPoints([]);
@@ -262,7 +264,7 @@ function RouteDialog({ el, settings, points: first, onClose, onDone }) {
             </button>
           </>
         )}
-        <button type="button" className="bpb-btn" onClick={onClose}>
+        <button type="button" className="bpb-btn bpb-btn--secondary" onClick={onClose}>
           {__("Cancel", "blueprint-builder")}
         </button>
         {map && (

@@ -32,7 +32,7 @@ import type {
   WidgetElement,
 } from "./types.js";
 import { isPlainObject } from "../issues.js";
-import { isTourWay } from "../tour-route.js";
+import { isTourWay } from "../map-tiles.js";
 
 /** The theme values today's styles are read with. */
 export interface ConvertTheme {

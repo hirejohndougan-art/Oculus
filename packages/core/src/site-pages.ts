@@ -194,7 +194,7 @@ import {
   type SecondaryMenu,
   type SiteMenuItem,
 } from "./site-menus.js";
-import { isTourWay, routePoints, type TourWay } from "./tour-route.js";
+import { isTourWay, routePoints, type TourWay } from "./map-tiles.js";
 
 export const PAGE_BLOCK_TYPES = Object.freeze([
   "heading",

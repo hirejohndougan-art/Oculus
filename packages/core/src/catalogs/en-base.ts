@@ -1097,7 +1097,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.place.standing_moved": "Moved to another spot",
   "public.place.standing_gone": "Gone",
   "public.place.standing_unknown": "Not known",
-  "public.place.position": "Place on the map",
+  "public.place.position": "Map position",
   "public.place.position_exact": "Exact",
   "public.place.position_approximate": "Approximate",
   "public.place.position_area": "An area, not one spot",

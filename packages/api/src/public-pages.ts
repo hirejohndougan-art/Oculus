@@ -1620,7 +1620,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -5455,7 +5455,7 @@ export function itemPage(
     related:
       naming === undefined
         ? ""
-        : html`${extras?.place?.sections ?? ""}${namingHtml(
+        : html`${arranged === undefined ? "" : (extras?.place?.sections ?? "")}${namingHtml(
             view.recordId,
             extras?.place === undefined
               ? naming
@@ -5517,10 +5517,11 @@ export function itemPage(
                     ${parts.save}
                   </div>
                 </div>
-                ${parts.description} ${parts.labels} ${parts.community} ${parts.recordings}
-                ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.newspaper}
-                ${parts.contents} ${parts.related} ${parts.photos_of} ${parts.transcribe}
-                ${parts.messages} ${parts.reading} ${parts.more_from}`
+                ${parts.description} ${extras?.place?.sections ?? ""} ${parts.labels}
+                ${parts.community} ${parts.recordings} ${itemFolds(view.tab, panels, labels)}
+                ${parts.texts} ${parts.newspaper} ${parts.contents} ${parts.related}
+                ${parts.photos_of} ${parts.transcribe} ${parts.messages} ${parts.reading}
+                ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||

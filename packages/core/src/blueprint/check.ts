@@ -21,7 +21,7 @@ import {
   type WidgetSettings,
 } from "./settings.js";
 import type { BlueprintPage, Setting, Settings } from "./types.js";
-import { routePoints } from "../tour-route.js";
+import { routePoints } from "../map-tiles.js";
 
 export { MAX_LIST_ENTRIES };
 

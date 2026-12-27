@@ -11,7 +11,7 @@
 import type { RandomKind, SitePageBlock } from "../site-pages.js";
 import { SETTING_BLOCKS, WIDGETS } from "./data.js";
 import type { LinkValue, Setting, SettingBlock, Settings, WidgetInfo } from "./types.js";
-import { isTourWay, routePoints } from "../tour-route.js";
+import { isTourWay, routePoints } from "../map-tiles.js";
 
 /**
  * The most each block shows, as site-pages.ts has them (a test compares the
