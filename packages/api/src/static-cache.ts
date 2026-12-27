@@ -220,11 +220,16 @@ export function pageCopyKind(
 const INSIGHTS_COOKIE =
   /^__Host-oculus_insights(?:-[a-z0-9-]+)?=|^__Host-oculus_insights_choice(?:-[a-z0-9-]+)?=(?:all|essential)$/;
 
+/** The search view last chosen (S-1429): it draws the search page alone, which is never saved. */
+const VIEW_COOKIE = /^__Host-oculus_search_view(?:-[a-z0-9-]+)?=(?:browse|research)$/;
+
 /**
  * Whether a request is a visitor like any other: it carries no cookie of
- * Oculus's but the analytics' own, whichever it is (a sign-in, an unlock, the
- * edit bar, a closed popup, a chosen language), so its page is everyone's.
- * index.php asks the same before it shows or saves one.
+ * Oculus's but the analytics' own and the search view's, whichever it is (a
+ * sign-in, an unlock, the edit bar, a closed popup, a chosen language), so
+ * its page is everyone's. index.php asks the same before it shows or saves
+ * one, and there passes over another site's cookies too, which never reach
+ * this one's pages (S-413).
  */
 export function isPlainVisitor(cookie: unknown): boolean {
   if (cookie === undefined) return true;
@@ -232,7 +237,7 @@ export function isPlainVisitor(cookie: unknown): boolean {
   return cookie
     .split(";")
     .map((one) => one.trim())
-    .every((one) => !/oculus_/i.test(one) || INSIGHTS_COOKIE.test(one));
+    .every((one) => !/oculus_/i.test(one) || INSIGHTS_COOKIE.test(one) || VIEW_COOKIE.test(one));
 }
 
 /** A part of a big site's sitemap (S-440c): `/sitemap.xml?part=2`. */

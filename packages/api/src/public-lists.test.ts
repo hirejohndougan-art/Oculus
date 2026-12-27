@@ -187,6 +187,30 @@ describe.skipIf(!hasPhpCurl())("a page whose pictures couldn't be read", () => {
     await f.close();
   });
 
+  it("past the end of a list, a person reads the site's page-not-found page (S-1426)", async () => {
+    const unknown = await f.ask("/archives/nothing-here");
+    for (const uri of [
+      "/archives/browse?page=99",
+      "/archives/browse?page=x",
+      "/archives/search?q=a&page=x",
+      "/archives/newspapers/none",
+    ]) {
+      const asked = await f.ask(uri);
+      expect([uri, asked.status, asked.headers.get("content-type")]).toEqual([
+        uri,
+        404,
+        "text/html; charset=utf-8",
+      ]);
+      expect(asked.body).toBe(unknown.body);
+      const data = await f.ask(uri, { accept: "application/json" });
+      expect([uri, data.status, data.body]).toEqual([uri, 404, '{"error":"not_found"}']);
+    }
+    // Neither the admin's own addresses, nor one of them saved.
+    const admin = await f.ask("/api/nothing", { accept: "text/html" });
+    expect([admin.status, admin.body]).toEqual([404, '{"error":"not_found"}']);
+    expect(f.pages()).toEqual([]);
+  });
+
   it("isn't saved for the next visitors", async () => {
     const picture = /<img[^>]*\/site\/images\//;
     await f.w.db.execute(

@@ -1007,7 +1007,8 @@ function oculusMaySavePage($headers, $env) {
 
 /**
  * Whether someone is a visitor like any other to the site at $name (Oculus's
- * isPlainVisitor): no cookie of Oculus's but visitor analytics' own (T-203).
+ * isPlainVisitor): no cookie of Oculus's for it but the search view's and
+ * visitor analytics' own (T-203).
  * Their random ID changes no page and is passed over; their answer to its
  * notice does, so it is what this gives ('all' or 'essential'; '' for none
  * yet), and each has saved pages of its own. Null for anyone else.
@@ -1018,6 +1019,12 @@ function oculusPlainVisitor($cookies, $name) {
         $one = trim($one, " \t");
         if (stripos($one, 'oculus_') === false) continue;
         if (preg_match('/^__Host-oculus_insights(?:-[a-z0-9-]+)?=/', $one)) continue;
+        // The search view draws the search page alone, which is never saved.
+        if (preg_match('/^__Host-oculus_search_view(?:-[a-z0-9-]+)?=(?:browse|research)$/D', $one)) continue;
+        // Another site's own, on this same address (S-413): Oculus leaves it
+        // out of this site's requests, so it changes none of its pages (S-1429).
+        if (preg_match('/^__Host-oculus_(?:visitor|visitor_session|visitor_code|visitor_provider|editor|popups|search_view|language)-([a-z0-9]+(?:-[a-z0-9]+)*)=/D', $one, $m)
+            && $m[1] !== $name) continue;
         if (!preg_match('/^__Host-oculus_insights_choice-([a-z0-9-]+)=(all|essential)$/D', $one, $m)) return null;
         // Another site's answer, on this same address.
         if ($m[1] !== $name) continue;

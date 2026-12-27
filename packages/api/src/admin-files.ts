@@ -83,7 +83,8 @@ export const ADMIN_FILE_TYPES: Readonly<Record<string, string>> = Object.freeze(
   ".webmanifest": "application/manifest+json",
 });
 
-export const MAX_ADMIN_FILES = 500;
+/** Far above the build's own (410 in 2026-12): past it a server on a port doesn't start. */
+export const MAX_ADMIN_FILES = 2000;
 export const MAX_ADMIN_BYTES = 32 * 1024 * 1024;
 
 export interface AdminFile {
@@ -132,6 +133,40 @@ export function loadAdminFiles(dir: string): AdminFiles {
   };
   walk(dir);
   if (!files.has("/index.html")) throw new Error("admin build: index.html is missing");
+  return files;
+}
+
+/**
+ * The build's files one request can be answered with (S-1428): none for the
+ * API's and the health check's addresses, else `index.html` and the file at
+ * `path` itself, by the rules of `loadAdminFiles`. One-request mode read the
+ * whole build, 11 MB in 410 files, for every page and picture it answered.
+ */
+export function loadAdminFilesFor(dir: string, path: string): AdminFiles {
+  const files = new Map<string, AdminFile>();
+  if (path === "/api" || path.startsWith("/api/") || path === "/health") return files;
+  const read = (segments: readonly string[]): AdminFile | undefined => {
+    const name = segments.at(-1) ?? "";
+    const dot = name.lastIndexOf(".");
+    const type = dot > 0 ? ADMIN_FILE_TYPES[name.slice(dot)] : undefined;
+    if (type === undefined || !segments.every((s) => SAFE_SEGMENT.test(s))) return undefined;
+    let at = dir;
+    for (const [i, segment] of segments.entries()) {
+      at = join(at, segment);
+      const stat = lstatSync(at, { throwIfNoEntry: false });
+      const right = i < segments.length - 1 ? stat?.isDirectory() : stat?.isFile();
+      if (right !== true) return undefined;
+      if (stat !== undefined && i === segments.length - 1 && stat.size > MAX_ADMIN_BYTES) {
+        return undefined;
+      }
+    }
+    return Object.freeze({ type, body: readFileSync(at) });
+  };
+  const index = read(["index.html"]);
+  if (index === undefined) throw new Error("admin build: index.html is missing");
+  files.set("/index.html", index);
+  const asked = path === "/index.html" ? undefined : read(path.split("/").slice(1));
+  if (asked !== undefined) files.set(path, asked);
   return files;
 }
 

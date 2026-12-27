@@ -145,6 +145,8 @@ export async function runCgiCron(
       mailer,
       log: defaultLog,
       servingMode: "one-request",
+      // It answers nobody, so it reads none of the admin's build (S-1428).
+      adminFiles: new Map(),
       ...server,
       housekeeping: {
         cleanupFirstAfterMs: 10,

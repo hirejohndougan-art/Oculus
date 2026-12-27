@@ -249,6 +249,22 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     expect(pages()).toHaveLength(1);
     expect((await ask("/archives/about")).body).toBe("everyone's");
     expect((await ask("/archives/about", { cookie: "theme=dark" })).body).toBe("everyone's");
+    // What a visitor chose on another site at this address, or how they last
+    // saw a search, changes nothing here (S-1429).
+    for (const cookie of [
+      "__Host-oculus_popups-library=abc; __Host-oculus_language-library=es",
+      "__Host-oculus_editor-library=abc; __Host-oculus_visitor_session-archives-annex=abc",
+      "__Host-oculus_search_view-archives=research",
+    ]) {
+      expect((await ask("/archives/about", { cookie })).body, cookie).toBe("everyone's");
+    }
+    for (const cookie of [
+      "__Host-oculus_popups-library=abc; __Host-oculus_popups-archives=abc",
+      "__Host-oculus_session-library=abc",
+      "__Host-oculus_search_view-archives=<b>",
+    ]) {
+      expect((await ask("/archives/about", { cookie })).body, cookie).toBe("staff's");
+    }
   });
 
   it("asks Oculus for anything that isn't a plain page request", async () => {

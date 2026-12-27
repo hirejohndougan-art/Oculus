@@ -45,7 +45,14 @@ import { eadOnCallingThread } from "@oculus/service";
 import { pathToFileURL } from "node:url";
 import { openDatabase, recordProblem, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
-import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
+import { loadAdminFilesFor } from "./admin-files.js";
+import {
+  DEFAULT_ADMIN_DIR,
+  buildAdminServer,
+  defaultLog,
+  type AdminServerOptions,
+} from "./admin-server.js";
+import { pathOf } from "./paths.js";
 import { MAIL_WAIT_MS, mailerFromEnv, type Mailer } from "./mail.js";
 import {
   loadPathSites,
@@ -270,7 +277,7 @@ export async function answerCgiRequest(
     process.stderr.write(`${line}
 `);
   },
-  /** The built admin's files (tests); default: read from its folder. */
+  /** The built admin's files (tests); default: the ones this request could need, from its folder. */
   adminFiles?: AdminServerOptions["adminFiles"],
 ): Promise<CgiAnswer> {
   // One request per process: password hashing on this thread, never a
@@ -326,6 +333,13 @@ export async function answerCgiRequest(
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
     mailer = mailerFromEnv(serverEnv, { log: cgiLog });
+    // Only the admin's own pages come from its build (S-1428): a public
+    // site's request reads none of it.
+    const adminPart =
+      adminFiles ??
+      (route.kind === "site"
+        ? new Map()
+        : loadAdminFilesFor(DEFAULT_ADMIN_DIR, pathOf(request.url)));
     // The writer check (S-062, D-067) alongside the build: one query's time.
     const [refusal, built] = await Promise.allSettled([
       writerConnectionRefusal(db, env),
@@ -334,7 +348,7 @@ export async function answerCgiRequest(
         signIn: { resetHoldMs: RESET_HOLD_MS },
         // The address asked below, as `answerRouted` asks it (S-1423).
         onlyFor: route.kind === "site" ? route.url : request.url,
-        ...(adminFiles === undefined ? {} : { adminFiles }),
+        adminFiles: adminPart,
       }),
     ]);
     if (built.status === "fulfilled") app = built.value;

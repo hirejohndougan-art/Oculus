@@ -1206,6 +1206,27 @@ function iconVersionOf(stored: PublicSiteLook): { readonly iconVersion?: number 
  */
 const BROWSE_MIXES = "Disallow: /browse?*&";
 
+/**
+ * What a robot gains nothing from, on a site that wants to be found (S-1427):
+ * each record's page links to itself in other forms (its data, its tabs, its
+ * library format), to a form about it and to searches of its subjects, every
+ * one drawn when asked and never kept. Robots followed them all, several for
+ * each record. Its page, pictures and files stay open to them, and every
+ * record is in the sitemap.
+ */
+const NOT_FOR_ROBOTS = [
+  "Disallow: /records/*?",
+  "Disallow: /records/*/mods",
+  "Disallow: /records/*/ead",
+  "Disallow: /records/*/marc",
+  "Disallow: /records/*/eac-cpf",
+  "Disallow: /iiif/",
+  "Disallow: /search?",
+  "Disallow: /site/messages/",
+  "Disallow: /site/transcribe/",
+  "Disallow: /site/account",
+];
+
 /** A site's `robots.txt` (RFC 9309) for its search settings. */
 export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
   return search.indexing === "ask_not"
@@ -1222,6 +1243,7 @@ export function robotsTxt(search: SiteSearchSettings, origin?: string): string {
         "User-agent: *",
         "Allow: /",
         BROWSE_MIXES,
+        ...NOT_FOR_ROBOTS,
         // S-440d: the XML sitemap, which carries each address's last-changed day.
         ...(origin === undefined ? [] : ["", `Sitemap: ${origin}/sitemap.xml`]),
         "",

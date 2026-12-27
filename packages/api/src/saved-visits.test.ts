@@ -133,6 +133,9 @@ describe("the addresses whose pages may be saved (S-1004)", () => {
       true,
     );
     expect(isPlainVisitor("__Host-oculus_insights_choice=maybe")).toBe(false);
+    // The search view draws only the search page (S-1429).
+    expect(isPlainVisitor("__Host-oculus_search_view=research")).toBe(true);
+    expect(isPlainVisitor("__Host-oculus_search_view=other")).toBe(false);
     expect(isPlainVisitor("__Host-oculus_insights=x; __Host-oculus_session=y")).toBe(false);
   });
 
