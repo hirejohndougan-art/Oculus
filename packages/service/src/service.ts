@@ -6490,8 +6490,14 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (!allowed.ok) return allowed;
         // In the order staff set (S-878, D-950), then the rest by title, as
         // the public pages list them (public-scans.ts).
-        const rows = await tx.rows<{ id: RecordId }>(sql`
-          SELECT r.id::text AS id FROM public.records r
+        const rows = await tx.rows<{
+          id: RecordId;
+          title: string;
+          media_type: string;
+          state: WorkflowState;
+        }>(sql`
+          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state
+          FROM public.records r
           LEFT JOIN public.scan_order o
             ON o.organization_id = r.organization_id AND o.scan_id = r.id
                AND o.item_id = r.represents_id
@@ -6500,25 +6506,17 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             AND r.kind = 'digital_asset'
           ORDER BY o.position NULLS LAST, r.title COLLATE "C", r.created_at, r.id
           LIMIT ${MAX_LISTED_SCANS}`);
-        const scans: ScanSummary[] = [];
-        for (const row of rows) {
-          // Each scan as readRecord checks it: one the person may not view is left out.
-          const mine = await mayChange(tx, who, row.id, "share", []);
-          if (!mine.ok) continue;
-          const stored = await readStoredRecord(tx, who.organizationId, row.id);
-          if (stored?.ok !== true) continue;
-          const state = await readWorkflowState(tx, who.organizationId, row.id);
-          if (state === undefined) continue;
-          const record = stored.value.record;
-          scans.push(
-            Object.freeze({
-              id: row.id,
-              title: record.title,
-              ...(record.kind === "digital_asset" ? { mediaType: record.mediaType } : {}),
-              state: state.state,
-            }),
+        // One the person may not view is left out, all of them asked at once
+        // (S-1432): asking about each took some 1,400 queries for 200 scans.
+        const seen = await allowed.checker.allowedAmongUnlocked(
+          rows.map((r) => r.id),
+          [],
+        );
+        const scans = rows
+          .filter((r) => seen.has(r.id))
+          .map((r): ScanSummary =>
+            Object.freeze({ id: r.id, title: r.title, mediaType: r.media_type, state: r.state }),
           );
-        }
         return { ok: true, value: Object.freeze({ scans: Object.freeze(scans) }) };
       });
     },

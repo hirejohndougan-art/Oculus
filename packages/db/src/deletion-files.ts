@@ -111,8 +111,10 @@ export async function keepFileParts(
 /**
  * Keeps what goes with the record's own row (S-953, 1000's
  * `deletion_record_parts`): that it was open for transcription, and what
- * volunteers sent for it on files that stay. Called just before the row is
- * deleted, after its files are taken off.
+ * volunteers sent for it on files that stay; and (S-1431, 1170) its own
+ * place on the map, its care needs, rescue priority, details as a copy and
+ * place among its item's scans. Called just before the row is deleted, after
+ * its files are taken off.
  */
 export async function keepRecordParts(
   tx: Queryable,
@@ -130,7 +132,23 @@ export async function keepRecordParts(
     FROM public.transcriptions p WHERE ${mine}
     UNION ALL
     SELECT p.organization_id, p.record_id, 'progress', ${n}, to_jsonb(p)
-    FROM public.transcription_pages p WHERE ${mine}`);
+    FROM public.transcription_pages p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'position', 1, to_jsonb(p)
+    FROM public.record_positions p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'care', p.version, to_jsonb(p)
+    FROM public.record_care_needs p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'salvage', 1, to_jsonb(p)
+    FROM public.salvage_priorities p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.record_id, 'copy', p.version, to_jsonb(p)
+    FROM public.reproduction_details p WHERE ${mine}
+    UNION ALL
+    SELECT p.organization_id, p.scan_id, 'scan_place', 1, to_jsonb(p)
+    FROM public.scan_order p
+    WHERE p.organization_id = ${organizationId}::uuid AND p.scan_id = ${recordId}::uuid`);
 }
 
 /**
@@ -167,6 +185,29 @@ export async function putRecordPartsBack(
     SELECT r.organization_id, r.file_id, r.page, r.record_id, r.state, r.changed_at
     ${from("progress", sql`public.transcription_pages`)} ${onItsFile}
     ON CONFLICT (organization_id, file_id, page) DO NOTHING`);
+  // What is kept beside it (S-1431), each as it was: a place on the map left
+  // out here would show a record whose place was hidden.
+  await tx.execute(sql`
+    INSERT INTO public.record_positions
+    SELECT r.* ${from("position", sql`public.record_positions`)}`);
+  await tx.execute(sql`
+    INSERT INTO public.record_care_needs
+    SELECT r.* ${from("care", sql`public.record_care_needs`)} ORDER BY p.part`);
+  await tx.execute(sql`
+    INSERT INTO public.salvage_priorities (organization_id, record_id, priority, note, set_by, set_at)
+    SELECT r.organization_id, r.record_id, r.priority, r.note, r.set_by, r.set_at
+    ${from("salvage", sql`public.salvage_priorities`)}`);
+  await tx.execute(sql`
+    INSERT INTO public.reproduction_details
+    SELECT r.* ${from("copy", sql`public.reproduction_details`)} ORDER BY p.part`);
+  // Its place among its item's scans, unless another scan took it since.
+  await tx.execute(sql`
+    INSERT INTO public.scan_order
+    SELECT r.* ${from("scan_place", sql`public.scan_order`)}
+      AND EXISTS (SELECT 1 FROM public.records s
+                  WHERE s.organization_id = r.organization_id AND s.id = r.scan_id
+                    AND s.represents_id = r.item_id)
+    ON CONFLICT DO NOTHING`);
   await tx.execute(sql`
     DELETE FROM public.deletion_record_parts
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);

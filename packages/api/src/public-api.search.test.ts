@@ -215,6 +215,44 @@ describe("the search page (T-080d2)", () => {
     expect(rows.map((x) => x.id)).toContain(ids.shown);
   });
 
+  it("finds a name with or without its accents, whichever way it was written (S-1433)", async () => {
+    const made: string[] = [];
+    for (const [title, note] of [
+      ["José Menárd at the Café Zoë", "An invented smile."],
+      ["Jose Menard at the wharf", "An invented frown."],
+    ] as const) {
+      const id = await makeAs(
+        w,
+        w.a,
+        w.a1,
+        objectDraft(title, {
+          rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" },
+          note,
+        }),
+      );
+      await publishAs(w, w.a, id);
+      made.push(id);
+    }
+    await index();
+    const found = async (address: string) =>
+      links((await get(`/search?${address}`, BROWSER)).body).sort();
+    const both = [...made].sort();
+    for (const q of ["jose menard", "José Menárd", "JOSÉ"]) {
+      expect(await found(`q=${encodeURIComponent(q)}`), q).toEqual(both);
+    }
+    expect(await found("q=jose+menard&exact=1&in=title")).toEqual(both);
+    expect(await found("q=cafe+zoe")).toEqual([made[0]]);
+    expect(await found("q=menard&c1=caf%C3%A9&o1=not")).toEqual([made[1]]);
+    for (const id of made) {
+      ok(
+        await w.service.withdraw({ organizationId: w.a, actor: actorOf(w.root) }, id as never, {
+          expectedVersion: 2,
+        }),
+      );
+    }
+    await index();
+  });
+
   it("gives back what was typed only escaped, and needs no script", async () => {
     const r = await get(`/search?q=${encodeURIComponent('"><script>x</script>')}`, BROWSER);
     expect(r.statusCode).toBe(200);

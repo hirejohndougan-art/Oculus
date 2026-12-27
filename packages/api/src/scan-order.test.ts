@@ -264,3 +264,70 @@ describe("an item's files in their own order (S-878)", () => {
     expect((await put({ scans: [l.first], onlyIfNone: true })).statusCode).toBe(422);
   });
 });
+
+/** `db`, telling `told` of every statement a transaction of it runs. */
+function told(db: Database, tell: () => void): Database {
+  const each = (q: Queryable): Queryable => ({
+    ...q,
+    rows: (statement) => {
+      tell();
+      return q.rows(statement);
+    },
+    execute: (statement) => {
+      tell();
+      return q.execute(statement);
+    },
+  });
+  return {
+    ...db,
+    transaction: (work, ...rest) => db.transaction((q) => work(each(q)), ...rest),
+  };
+}
+
+describe("an item with many scans (S-1432)", () => {
+  it("is read, and asked about before it is deleted, in as many queries as one with few", async () => {
+    let queries = 0;
+    const counted = createService(told(w.db, () => (queries += 1)));
+    const cost = async (work: () => Promise<unknown>) => {
+      queries = 0;
+      await work();
+      return queries;
+    };
+    const item = await objectOf("Invented thick album");
+    for (let n = 0; n < 2; n += 1) await scanOf(item, `Page ${String(n)}`);
+    const list = () => counted.listScansOf(ctx(w.manager), item);
+    const ask = () => counted.askBeforeDeleting(ctx(w.manager), item);
+    const few = [await cost(list), await cost(ask)];
+    for (let n = 2; n < 14; n += 1) await scanOf(item, `Page ${String(n)}`);
+    expect([await cost(list), await cost(ask)]).toEqual(few);
+    expect(few[0]).toBeGreaterThan(0);
+    expect(ok(await list()).scans).toHaveLength(14);
+    expect(ok(await ask())).toMatchObject({ scanCount: 14, hiddenScans: 0 });
+  });
+
+  it("still leaves out, and counts, a scan the person can't see", async () => {
+    const item = await objectOf("Invented parted album");
+    const mine = await scanOf(item, "Mine");
+    const theirs = await scanOf(item, "Theirs");
+    ok(
+      await w.service.updateRecord(
+        { organizationId: w.a, actor: actorOf(w.root), siteId: w.a2 },
+        theirs,
+        {
+          kind: "digital_asset",
+          mediaType: "image/tiff",
+          title: "Theirs",
+          templateKey: "t-asset",
+          represents: item,
+          siteId: w.a2,
+          fields: { rights: { uri: INC } },
+        },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(await listed(item, w.manager)).toEqual([mine]);
+    const asked = ok(await service.askBeforeDeleting(ctx(w.manager), item));
+    expect(asked).toMatchObject({ scanCount: 2, hiddenScans: 1 });
+    expect(asked.scans.map((s) => s.id)).toEqual([mine]);
+  });
+});

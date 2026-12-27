@@ -197,20 +197,19 @@ export async function readQuestion(
       ? []
       : (await listStoredFiles(tx, who.organizationId, id)).map(asked);
   const scans: DeletionQuestion["scans"][number][] = [];
-  let hiddenScans = 0;
-  for (const scan of held.scans) {
-    const may = await steps.mayRead(scan.id);
-    if (!may.ok) {
-      hiddenScans += 1;
-      continue;
-    }
-    if (scans.length >= MAX_ASKED_SCANS) continue;
+  // Who may see each, asked at once (S-1432): an item may have thousands.
+  const seen = await item.checker.allowedAmongUnlocked(
+    held.scans.map((s) => s.id),
+    [],
+  );
+  for (const scan of held.scans.filter((s) => seen.has(s.id)).slice(0, MAX_ASKED_SCANS)) {
+    const may = scan.fileIds.length === 0 ? undefined : await steps.mayRead(scan.id);
     scans.push(
       Object.freeze({
         id: scan.id,
         title: scan.title,
         state: scan.state,
-        files: await filesOf(scan.id, may),
+        files: may?.ok === true ? await filesOf(scan.id, may) : [],
       }),
     );
   }
@@ -221,7 +220,7 @@ export async function readQuestion(
     version: item.place.version,
     scanCount: held.scans.length,
     fileCount: held.fileIds.length + held.scans.reduce((n, s) => n + s.fileIds.length, 0),
-    hiddenScans,
+    hiddenScans: held.scans.length - seen.size,
     scans: Object.freeze(scans),
     files: held.fileIds.length === 0 ? [] : await filesOf(recordId, item),
   });
