@@ -12,13 +12,7 @@ import { accessible, ask, collectErrors, signInRoot } from "./helpers";
 const AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
 
-/** How long the public pages may show a site as it was before its last change, and a second. */
-const SETTLED_MS = 61_000;
-
 test("visitors are counted, mapped and may say no", async ({ page }) => {
-  // The tests before this one may have changed the home page just now.
-  const started = Date.now();
-  test.setTimeout(90_000 + SETTLED_MS);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
@@ -84,11 +78,6 @@ test("visitors are counted, mapped and may say no", async ({ page }) => {
     await one.shown.goto(`${publicSite}/`);
     await expect(one.shown.locator("#oculus-notice")).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 75_000 });
-  // Clicks are kept by the page's shape: a home page still taking up the last
-  // test's change would split them between two maps (S-1340).
-  await one.shown.waitForTimeout(Math.max(0, started + SETTLED_MS - Date.now()));
-  await one.shown.goto(`${publicSite}/`);
-  await expect(one.shown.locator("#oculus-notice")).toBeVisible();
   await expect.poll(() => one.shown.evaluate(() => "googleLoaded" in window)).toBe(true);
   expect(one.google.at(-1)).toContain("id=G-SHARED1234");
   const configured = await one.shown.evaluate(() =>
