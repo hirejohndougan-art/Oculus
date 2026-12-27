@@ -101,6 +101,7 @@ import {
   type PasswordResetDelivery,
   type SavedHostCheck,
   languageOfAddress,
+  millisecondsSincePurge,
 } from "@oculus/db";
 import {
   AUTOMATIC_PURGE_EVERY_MS,
@@ -363,6 +364,12 @@ export const FILE_SCAN_EVERY_MS = 60_000;
 /** How often a server on a port looks for queued connector downloads (it is also kicked). */
 export const DOWNLOADS_EVERY_MS = 10_000;
 
+/** The processor time a cron run spends before it takes on no more downloads or pictures. */
+const CRON_CPU_MS = 75_000;
+/** How often a server that stays up looks whether an automatic purge is due. */
+export const PURGE_LOOK_EVERY_MS = 60 * 60_000;
+/** The longest a cron run's automatic purge goes on; the rest waits for the next. */
+const CRON_PURGE_MS = 3 * 60_000;
 /** How often a server on a port makes the public cards' wanted pictures (S-194). */
 export const CARD_PICTURES_EVERY_MS = 60_000;
 /** How often a server on a port reads page images' text (T-117b). */
@@ -1007,6 +1014,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           },
         });
 
+  // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
+  // private data, written in batches; stopped with the server.
+  // The version: the one given, or the installed release's (a server
+  // started from the release folder isn't given one; without this every
+  // problem said "unknown").
+  const versionForChecks = async (): Promise<string> =>
+    options.version ?? (await runningVersionOf(RUNNING_ROOT).catch(() => null)) ?? "development";
+  const problems = createProblemRecorder({ db: options.db, version: versionForChecks });
+  // Background jobs' failures go to the Problems list too (S-145, D-212):
+  // the job's name and the error's class and code only, as logged. Every pass
+  // of the background job logs through this one (S-1441).
+  const jobLog = jobProblemLogger(log, problems);
   // Public Subjects counts (S-038, D-106): counted in the background on their
   // own pool, served from memory, stopped when the server closes.
   const publicSubjects =
@@ -1023,7 +1042,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               : options.housekeeping !== false
                 ? "store"
                 : "read",
-          log,
+          log:
+            options.servingMode === "one-request" && options.housekeeping === false ? log : jobLog,
           // The datestamps this pass stores (S-041, D-108) are what OAI-PMH's
           // lists read, and also what the public browse page, the "recent
           // additions" block and the sitemap list (T-080d1): always stored,
@@ -1100,14 +1120,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Its own decoder process and queue (8 waiting): a viewer asks for many
   // tiles at once, and visitors must never hold up staff thumbnails.
   const iiifRenderer = thumbnailsOn ? imageRenderer({ maxQueued: 8, regions: false }) : undefined;
-  // Problems Oculus finds in itself (T-107d, D-212): errors counted with no
-  // private data, written in batches; stopped with the server.
-  // The version: the one given, or the installed release's (a server
-  // started from the release folder isn't given one; without this every
-  // problem said "unknown").
-  const versionForChecks = async (): Promise<string> =>
-    options.version ?? (await runningVersionOf(RUNNING_ROOT).catch(() => null)) ?? "development";
-  const problems = createProblemRecorder({ db: options.db, version: versionForChecks });
   // The host check (T-111d, D-239): run, saved with what changed, and its
   // warnings and stops on the Problems list; at start when one is due (none
   // in a day, or another version's: after an update), and when asked.
@@ -1202,6 +1214,16 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // is empty, and a request's own process only queues them.
   const downloadQueue = new DownloadQueue(downloadQueueDir(env), keys);
   const cronRun = options.servingMode === "one-request" && options.housekeeping !== false;
+  // A shared host ends a process that has used its processor time (120 seconds
+  // on SiteGround), and a download it was in the middle of waits half an hour
+  // and is given up the third time: this run takes on no more well before that
+  // (S-1444). The next run, minutes later, goes on.
+  const cpuBefore = process.cpuUsage();
+  const cpuSpent = (): boolean => {
+    if (!cronRun) return false;
+    const used = process.cpuUsage(cpuBefore);
+    return (used.user + used.system) / 1000 > CRON_CPU_MS;
+  };
   const runsDownloads =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun);
   const downloadWorker = runsDownloads
@@ -1217,8 +1239,13 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             },
           ),
         ...(cronRun ? {} : { everyMs: DOWNLOADS_EVERY_MS }),
+        enough: cpuSpent,
         onError: (error) => {
-          log({ event: "service_error", operation: "connectorDownloads", ...redactedError(error) });
+          jobLog({
+            event: "service_error",
+            operation: "connectorDownloads",
+            ...redactedError(error),
+          });
         },
       })
     : undefined;
@@ -1254,11 +1281,22 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                   ...(inProcess ? { perOrganization: CARD_PICTURES_IN_PROCESS } : {}),
                 });
                 // Again only in the cron run, and only while the last pass made progress.
-                if (!cronRun || stop.signal.aborted || done.made + done.marked === 0) break;
+                if (
+                  !cronRun ||
+                  stop.signal.aborted ||
+                  done.made + done.marked === 0 ||
+                  cpuSpent()
+                ) {
+                  break;
+                }
               }
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "cardPictures", ...redactedError(error) });
+                jobLog({
+                  event: "service_error",
+                  operation: "cardPictures",
+                  ...redactedError(error),
+                });
               })
               .finally(() => {
                 running = undefined;
@@ -1312,7 +1350,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "ocrPass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "ocrPass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1355,7 +1393,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "syncPass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "syncPass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1388,7 +1426,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               await checkSomeLinks({ db: options.db, signal: stop.signal });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "linkPass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "linkPass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1416,10 +1454,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const pass = (): void => {
             running ??= (async () => {
               const { publishWhatIsDue } = await import("./publish-dates.js");
-              await publishWhatIsDue({ db: options.db, service, env, log });
+              await publishWhatIsDue({ db: options.db, service, env, log: jobLog });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "datePass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "datePass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1482,7 +1520,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "formatPass", ...redactedError(error) });
+                jobLog({
+                  event: "service_error",
+                  operation: "formatPass",
+                  ...redactedError(error),
+                });
               })
               .finally(() => {
                 running = undefined;
@@ -1512,11 +1554,15 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             // Every live site to the page builder's format, looking the same (S-999, D-981).
             const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
             await moveSitesToBlueprint(options.db, (error) => {
-              log({ event: "service_error", operation: "blueprintMove", ...redactedError(error) });
+              jobLog({
+                event: "service_error",
+                operation: "blueprintMove",
+                ...redactedError(error),
+              });
             });
           })
           .catch((error: unknown) => {
-            log({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
+            jobLog({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
           })
       : undefined;
   // Scheduled fixity checks (T-144b2, D-544): each stored content read
@@ -1556,7 +1602,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "fixityPass", ...redactedError(error) });
+                jobLog({
+                  event: "service_error",
+                  operation: "fixityPass",
+                  ...redactedError(error),
+                });
               })
               .finally(() => {
                 running = undefined;
@@ -1632,7 +1682,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({
+                jobLog({
                   event: "service_error",
                   operation: "secondCopyPass",
                   ...redactedError(error),
@@ -1692,7 +1742,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               }
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "copyPass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "copyPass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1890,7 +1940,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "bagPass", ...redactedError(error) });
+                jobLog({ event: "service_error", operation: "bagPass", ...redactedError(error) });
               })
               .finally(() => {
                 running = undefined;
@@ -1953,7 +2003,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({ event: "service_error", operation: "offsitePass", ...redactedError(error) });
+                jobLog({
+                  event: "service_error",
+                  operation: "offsitePass",
+                  ...redactedError(error),
+                });
               })
               .finally(() => {
                 running = undefined;
@@ -2007,7 +2061,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               });
             })()
               .catch((error: unknown) => {
-                log({
+                jobLog({
                   event: "service_error",
                   operation: "archivematicaPass",
                   ...redactedError(error),
@@ -2454,7 +2508,14 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   let bound: Awaited<ReturnType<typeof service.bindFileStore>>;
   try {
-    bound = await prepared(() => service.bindFileStore());
+    // One process a request (S-1442): the lease moves on once an hour, not
+    // with every visit, each of which would wait for the one before it, add a
+    // row for good, and end a clean-up that is running.
+    bound = await prepared(() =>
+      service.bindFileStore(
+        options.servingMode === "one-request" ? { renewAfterMs: FILE_LEASE_EVERY_MS } : {},
+      ),
+    );
   } catch (error) {
     claim.release();
     throw error;
@@ -2470,9 +2531,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     // folder (or, when busy, the renewal tried again within a minute).
     log({ event: "startup_warning", code: bound.warning });
   }
-  // Background jobs' failures go to the Problems list too (S-145, D-212):
-  // the job's name and the error's class and code only, as logged.
-  const jobLog = jobProblemLogger(log, problems);
   const renew = async (): Promise<void> => {
     try {
       if (!(await service.renewFileLease())) {
@@ -2497,7 +2555,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       jobLog({ event: "service_error", operation: "expireDeedFormFiles", ...redactedError(error) });
     }
   };
-  await sweep();
+  // A request's own process leaves this to the background job, and does it
+  // itself only when the lease was due (a host whose cron has stopped).
+  if (options.housekeeping !== false || bound.current !== true) await sweep();
   const scan = async (): Promise<void> => {
     try {
       await service.scanQueuedFiles();
@@ -2508,6 +2568,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // The background jobs (S-063), started once the server is built and
   // stopped by its close, before the mailer they send through.
   let cleanup: ReturnType<typeof startCleanup> | undefined;
+  /** The automatic purge running now; the server's close waits for it. */
+  let purging: Promise<void> | undefined;
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
@@ -2580,6 +2642,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await automaticUpdates?.stop();
         await updateChecker?.stop();
         await service.stopFileScans();
+        await purging;
         await Promise.allSettled([
           cleanup?.stop(),
           notices?.stop(),
@@ -2640,18 +2703,30 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     bound.warning === "files_lease_busy" ? setTimeout(() => void renew(), 30_000) : undefined;
   retry?.unref();
   // The purge on a timer only when turned on (S-052; default off).
-  const purge = async (): Promise<void> => {
+  // Looked at every hour, and once in each cron run, which ends long before a
+  // timer of 25 hours would (S-1443): one is due 25 hours after the last.
+  const purgeOnce = async (): Promise<void> => {
     try {
-      const purged = await service.purgeFiles({ apply: true, via: "timer" });
+      const last = await millisecondsSincePurge(options.db);
+      if (last !== undefined && last < AUTOMATIC_PURGE_EVERY_MS) return;
+      const purged = await service.purgeFiles({
+        apply: true,
+        via: "timer",
+        ...(cronRun ? { leaseMs: CRON_PURGE_MS } : {}),
+      });
       if (!purged.ok) log({ event: "startup_warning", code: `files_purge_${purged.problem}` });
     } catch (error) {
       jobLog({ event: "service_error", operation: "purgeFiles", ...redactedError(error) });
     }
   };
-  const purgeTimer = automaticPurge
-    ? setInterval(() => void purge(), AUTOMATIC_PURGE_EVERY_MS)
-    : undefined;
+  const purge = (): void => {
+    purging ??= purgeOnce().finally(() => {
+      purging = undefined;
+    });
+  };
+  const purgeTimer = automaticPurge ? setInterval(purge, PURGE_LOOK_EVERY_MS) : undefined;
   purgeTimer?.unref();
+  if (automaticPurge && cronRun) purge();
   // The scan queue (S-040): what is due now, then every minute. A scanner
   // that doesn't answer is logged; its scans fail and are tried again.
   let scans: ReturnType<typeof setInterval> | undefined;

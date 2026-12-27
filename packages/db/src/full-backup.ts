@@ -71,6 +71,34 @@ export interface FullManifest {
   readonly entries: readonly ManifestEntry[];
   /** Stored files left out because they weren't plain files (a link, say). */
   readonly skipped: number;
+  /**
+   * Originals whose bytes were no longer what their name says when they were
+   * backed up (a failing disk): kept as they are, and named here, so that one
+   * of them never keeps the rest from being put back (S-1440).
+   */
+  readonly damaged?: readonly string[];
+}
+
+const SHA = /^[0-9a-f]{64}$/;
+
+/**
+ * A stored file's parts (organization, area, the rest) when its place in the
+ * files folder is one a full backup holds; undefined otherwise. A restore
+ * refuses a backup with any other, so none is ever put in one (S-1440).
+ */
+export function storedFileParts(rel: string): readonly string[] | undefined {
+  const parts = rel.split("/");
+  const [org, area, ...rest] = parts;
+  if (org === undefined || !ORG.test(org)) return undefined;
+  if (area === undefined || !(STORE_AREAS as readonly string[]).includes(area)) return undefined;
+  if (rest.length === 0 || rest.length > 6) return undefined;
+  if (area === "sha256") {
+    const [two, hash] = rest;
+    if (rest.length !== 2 || hash === undefined || !SHA.test(hash) || two !== hash.slice(0, 2)) {
+      return undefined;
+    }
+  }
+  return parts;
 }
 
 interface StoredFile {
@@ -110,7 +138,7 @@ export async function storedFiles(
       const childRel = `${rel}/${e.name}`;
       if (e.isDirectory() && depth < 6) {
         await walk(childAbs, childRel, depth + 1);
-      } else if (e.isFile()) {
+      } else if (e.isFile() && storedFileParts(childRel) !== undefined) {
         const stat = await lstat(childAbs);
         if (!stat.isFile()) {
           skipped++;
@@ -337,16 +365,16 @@ export async function fullBackup(
   } catch (error) {
     if (error instanceof BackupError) throw error;
   }
-  const { files, skipped } =
-    options.filesDir === undefined
-      ? { files: [], skipped: 0 }
-      : await storedFiles(options.filesDir, signal);
+  const { filesDir } = options;
+  const listed = async (): Promise<{ files: StoredFile[]; skipped: number }> =>
+    filesDir === undefined ? { files: [], skipped: 0 } : storedFiles(filesDir, signal);
+  const before = (await listed()).files;
   const estimate = await estimateFullBackup(
     options.connectionString,
     undefined,
     options.databaseBytes,
   );
-  const needed = estimate.bytes + files.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
+  const needed = estimate.bytes + before.reduce((sum, f) => sum + f.bytes + 3 * 512, 0);
   let free = options.freeBytes;
   if (free === undefined) {
     const disk = await statfs(dir);
@@ -367,6 +395,10 @@ export async function fullBackup(
         });
       });
     await makeDatabase(dbTemp, signal);
+    // Listed again now: a file added while the database was read may have its
+    // row in the backup, and must be in it too (S-1440). One removed since is
+    // still on the disk (the purge waits a week).
+    const { files, skipped } = await listed();
     handle = await open(temp, "wx", 0o600);
     const out = new ArchiveWriter(handle);
     const entries: ManifestEntry[] = [];
@@ -379,9 +411,13 @@ export async function fullBackup(
       entries,
     );
     let gone = 0;
+    const damaged: string[] = [];
     for (const f of files) {
       try {
-        await addFile(out, `${FULL_ROOT}/files/${f.rel}`, f.abs, entries, signal);
+        const path = `${FULL_ROOT}/files/${f.rel}`;
+        await addFile(out, path, f.abs, entries, signal);
+        const [, area, , name] = f.rel.split("/");
+        if (area === "sha256" && entries.at(-1)?.sha256 !== name) damaged.push(path);
       } catch (error) {
         // Removed since it was listed (the purge, a thumbnail made again):
         // nothing of it was written yet, so it is left out, as the purge would.
@@ -395,6 +431,7 @@ export async function fullBackup(
       createdAt: new Date().toISOString(),
       entries,
       skipped: skipped + gone,
+      ...(damaged.length === 0 ? {} : { damaged }),
     };
     const manifestBytes = Buffer.from(JSON.stringify(manifest), "utf8");
     await out.write(entryHeader(`${FULL_ROOT}/MANIFEST.json`, manifestBytes.length));

@@ -249,7 +249,10 @@ describe("releasing a false positive", () => {
       reason: "  The scanner's vendor confirmed a false positive.  ",
     });
     expect([done.status, done.json]).toEqual([200, { released: true }]);
-    expect(await events(sha256)).toEqual([
+    // Its fresh scan, which the release sets off, may have ended already.
+    const told = await events(sha256);
+    expect(told.slice(2).map((e) => e.kind)).toEqual(told.length > 2 ? ["clean"] : []);
+    expect(told.slice(0, 2)).toEqual([
       { kind: "infected", signature: FAKE_SIGNATURE, reason: null, actor: "system:virus-scan" },
       {
         kind: "released",

@@ -668,9 +668,15 @@ export interface FileOperations {
    * another install's marker, a folder without the marker this database
    * expects, and a folder with anything in it but no marker. Until it
    * succeeds the sweep deletes nothing.
+   *
+   * `renewAfterMs`: leave the lease as it is when it was moved on less than
+   * this long ago (S-1442, for a process that answers one request), or when
+   * the folder is known already to be shared; then `current`.
    */
-  bindFileStore(): Promise<
-    | { readonly ok: true; readonly warning?: FileStoreWarning }
+  bindFileStore(options?: {
+    readonly renewAfterMs?: number;
+  }): Promise<
+    | { readonly ok: true; readonly warning?: FileStoreWarning; readonly current?: true }
     | { readonly ok: false; readonly problem: FileStoreProblem }
   >;
   /**
@@ -2340,7 +2346,7 @@ export function fileOperations(
       });
     },
 
-    async bindFileStore() {
+    async bindFileStore(options = {}) {
       if (store === undefined) return { ok: false, problem: "no_store" };
       const identity = await databaseIdentity(db);
       let held = await readFileStoreBinding(db);
@@ -2389,6 +2395,15 @@ export function fileOperations(
       // The lease: a new epoch now, if the folder's still matches ours. A
       // lease lock another server holds doesn't stop the start: the hourly
       // renewal tries again.
+      if (options.renewAfterMs !== undefined) {
+        if (marker.database?.startsWith(POISONED) === true) {
+          return { ok: true, warning: LEASE_WARNINGS.shared, current: true };
+        }
+        const lease = await readFileStoreLease(db);
+        if (lease !== undefined && lease.ageMs >= 0 && lease.ageMs < options.renewAfterMs) {
+          return { ok: true, current: true };
+        }
+      }
       let state: LeaseState;
       try {
         state = await renewLease();
