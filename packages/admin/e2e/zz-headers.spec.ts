@@ -24,6 +24,10 @@ test.beforeAll(async ({ browser }) => {
   page = await context.newPage();
   await signInRoot(page);
   await openSeedSite(page);
+  // The public site answers one address 300 times a minute. The file before
+  // this one (zz-exhibit-buttons) uses over half of that, and on a fast
+  // machine both fit in one minute: start in a minute of this file's own.
+  await page.waitForTimeout(60_000);
   design = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/design`;
   publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
 });
