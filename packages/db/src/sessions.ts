@@ -662,6 +662,25 @@ const ORGANIZATION_REQUIRED = Object.freeze({
 } as const);
 
 /**
+ * Keeps where the person works now, for a system manager's next sign-in
+ * (S-2210). After the session's own transaction, which holds their row for
+ * reading; best effort, since the session is already made and its token
+ * must not be lost: a failure only opens the next sign-in elsewhere.
+ */
+async function rememberOrganization(db: Database, session: FullSession): Promise<void> {
+  const { userId, organizationId } = session;
+  try {
+    await db.execute(sql`
+      UPDATE public.users SET last_organization_id = ${organizationId}::uuid
+      WHERE id = ${userId}::uuid AND last_organization_id IS DISTINCT FROM ${organizationId}::uuid`);
+  } catch {
+    process.emitWarning("Couldn't keep the organization a person signed in to.", {
+      code: "OCULUS_LAST_ORGANIZATION",
+    });
+  }
+}
+
+/**
  * Makes a session waiting for its second step full, with a **new token**
  * (the old one stops working). Needs a proof from `passedSecondStep`
  * (second-step.ts) for this very session and its user, under a minute old,
@@ -669,9 +688,11 @@ const ORGANIZATION_REQUIRED = Object.freeze({
  *
  * The organization is the one chosen at the password; otherwise
  * `organizationId` here; otherwise the user's only membership; otherwise
- * `choose_organization` with their organizations, or `organization_required`
- * for a system admin with none (the proof is kept either way, so the person
- * can choose without a new code). An organization they can't work in is
+ * `choose_organization` with their organizations (the proof is kept, so the
+ * person can choose without a new code). A system admin, who may work in
+ * every organization, is never asked (S-2210): theirs is the one they worked
+ * in last, else one they are a member of, else the first one made; with no
+ * organization at all it is `organization_required`. An organization they can't work in is
  * `not_permitted`. The session then ends `absoluteSeconds` after the
  * password, not after promotion.
  */
@@ -691,7 +712,7 @@ export async function promoteSession(
   if (asked !== undefined && !isOrganizationId(asked)) return NOT_PERMITTED_HERE;
   const newToken = newSessionToken();
   try {
-    return await inTransaction(db, async (tx) => {
+    const done = await inTransaction(db, async (tx) => {
       if ((await lockUserOf(tx, hash, "share")) === undefined) return NO_SESSION;
       const rows = await tx.rows<{
         id: SessionId;
@@ -699,11 +720,20 @@ export async function promoteSession(
         organization_id: OrganizationId | null;
         system_admin: boolean;
         memberships: OrganizationId[];
+        opens: OrganizationId | null;
       }>(sql`
         SELECT s.id::text AS id, s.user_id::text AS user_id,
                s.organization_id::text AS organization_id, u.system_admin,
                ARRAY(SELECT m.organization_id::text FROM public.organization_members m
-                     WHERE m.user_id = s.user_id ORDER BY 1) AS memberships
+                     WHERE m.user_id = s.user_id ORDER BY 1) AS memberships,
+               CASE WHEN u.system_admin THEN (
+                 SELECT o.id::text FROM public.organizations o
+                 WHERE public.session_access_ok(s.user_id, o.id, s.signed_in_at)
+                 ORDER BY (o.id = u.last_organization_id) DESC NULLS LAST,
+                          EXISTS (SELECT 1 FROM public.organization_members m
+                                  WHERE m.user_id = s.user_id AND m.organization_id = o.id) DESC,
+                          o.created_at, o.id
+                 LIMIT 1) END AS opens
         FROM public.sessions s JOIN public.users u ON u.id = s.user_id
         WHERE s.token_hash = ${hash} AND s.stage = 'second_step' AND ${VALID}
         FOR UPDATE OF s`);
@@ -716,6 +746,8 @@ export async function promoteSession(
         organizationId = row.organization_id;
       } else if (asked !== undefined) {
         organizationId = asked;
+      } else if (row.opens !== null) {
+        organizationId = row.opens;
       } else if (row.memberships.length === 1 && row.memberships[0] !== undefined) {
         organizationId = row.memberships[0];
       } else if (row.memberships.length === 0) {
@@ -755,6 +787,8 @@ export async function promoteSession(
       spendSecondStepProof(proof);
       return { ok: true, token: newToken, session: fullSession(done) } as const;
     });
+    if (done.ok) await rememberOrganization(db, done.session);
+    return done;
   } catch (error) {
     // The pass was refused: the code was used meanwhile (another
     // connection), or the session or account changed. Nothing committed.
@@ -940,7 +974,7 @@ export async function switchOrganization(
   const newToken = newSessionToken();
   const newId = newSessionId();
   try {
-    return await inTransaction(db, async (tx) => {
+    const done = await inTransaction(db, async (tx) => {
       if ((await lockUserOf(tx, hash, "share")) === undefined) return NO_SESSION;
       const rows = await tx.rows<{ id: SessionId; organization_id: string; access: boolean }>(sql`
         SELECT s.id::text AS id, s.organization_id::text AS organization_id,
@@ -981,6 +1015,8 @@ export async function switchOrganization(
       if (session === undefined) return FAILURES.internal_error;
       return { ok: true, token: newToken, session: fullSession(session) } as const;
     });
+    if (done.ok) await rememberOrganization(db, done.session);
+    return done;
   } catch (error) {
     return failureFor(error, call);
   }
