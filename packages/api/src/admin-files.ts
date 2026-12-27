@@ -137,7 +137,7 @@ export function loadAdminFiles(dir: string): AdminFiles {
 }
 
 /**
- * The build's files one request can be answered with (S-1428): none for the
+ * The build's files one request can be answered with (S-1423): none for the
  * API's and the health check's addresses, else `index.html` and the file at
  * `path` itself, by the rules of `loadAdminFiles`. One-request mode read the
  * whole build, 11 MB in 410 files, for every page and picture it answered.

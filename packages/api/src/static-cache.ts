@@ -220,7 +220,7 @@ export function pageCopyKind(
 const INSIGHTS_COOKIE =
   /^__Host-oculus_insights(?:-[a-z0-9-]+)?=|^__Host-oculus_insights_choice(?:-[a-z0-9-]+)?=(?:all|essential)$/;
 
-/** The search view last chosen (S-1429): it draws the search page alone, which is never saved. */
+/** The search view last chosen (S-1422): it draws the search page alone, which is never saved. */
 const VIEW_COOKIE = /^__Host-oculus_search_view(?:-[a-z0-9-]+)?=(?:browse|research)$/;
 
 /**

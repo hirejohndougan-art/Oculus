@@ -333,7 +333,7 @@ export async function answerCgiRequest(
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
     mailer = mailerFromEnv(serverEnv, { log: cgiLog });
-    // Only the admin's own pages come from its build (S-1428): a public
+    // Only the admin's own pages come from its build (S-1423): a public
     // site's request reads none of it.
     const adminPart =
       adminFiles ??

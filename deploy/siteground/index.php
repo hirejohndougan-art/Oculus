@@ -263,6 +263,17 @@ if ($out === '' && $script !== oculusPlainScript($app) && ($bodyFile === null ||
     }
     $exit = 0;
     $out = oculusRunNode($node, oculusPlainScript($app), $app, $env, $home, $request, $exit);
+    // The unbundled files died of it too: the request is what the host
+    // stops, not the bundle (S-1429). The bundle stays on, or one heavy
+    // request anybody sends would slow every page until the next update.
+    if ($out === '') {
+        @unlink(oculusBundleOffMark($home));
+        @file_put_contents(
+            $home . '/oculus-cgi.log',
+            gmdate('c') . ' index.php: the unbundled files gave no answer to it either; the bundle stays on.' . "\n",
+            FILE_APPEND
+        );
+    }
 }
 
 $answer = json_decode($out, true);
@@ -1022,7 +1033,7 @@ function oculusPlainVisitor($cookies, $name) {
         // The search view draws the search page alone, which is never saved.
         if (preg_match('/^__Host-oculus_search_view(?:-[a-z0-9-]+)?=(?:browse|research)$/D', $one)) continue;
         // Another site's own, on this same address (S-413): Oculus leaves it
-        // out of this site's requests, so it changes none of its pages (S-1429).
+        // out of this site's requests, so it changes none of its pages (S-1422).
         if (preg_match('/^__Host-oculus_(?:visitor|visitor_session|visitor_code|visitor_provider|editor|popups|search_view|language)-([a-z0-9]+(?:-[a-z0-9]+)*)=/D', $one, $m)
             && $m[1] !== $name) continue;
         if (!preg_match('/^__Host-oculus_insights_choice-([a-z0-9-]+)=(all|essential)$/D', $one, $m)) return null;

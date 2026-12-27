@@ -397,6 +397,9 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
     await measure("Browse, one filter", () => ask("/archives/browse?type=Image"));
     await measure("a record with a picture", () => ask(`/archives/records/${pictured}`));
     await measure("a record without one", () => ask(`/archives/records/${plain}`));
+    await measure("a collection of 60, first page", () =>
+      ask(`/archives/records/${host.collection}`),
+    );
     await measure("a record, kept", () => ask(`/archives/records/${plain}`), { kept: true });
     await measure("search", () => ask("/archives/search?q=lantern"));
     await measure("search, nothing found", () => ask("/archives/search?q=zebra"));
@@ -418,6 +421,10 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
     );
     if (cards.length > 0) {
       await measure("one card's picture, first", (i) => ask(cards[i % cards.length]));
+      // Asked for once, each is made by the next run of the background job.
+      for (const uri of cards) await ask(uri);
+      job("the background job, making those cards");
+      await measure("one card's picture, made", (i) => ask(cards[i % cards.length]));
       await measure("one card's picture, kept", () => ask(cards[0]), { kept: true });
       clear();
       let most = 0;
@@ -436,6 +443,35 @@ require $_SERVER['DOCUMENT_ROOT'] . '/index.php';
       ask("/api/records?limit=50", { headers: session }),
     );
     await measure("staff: open a record", () => ask(`/api/records/${plain}`, { headers: session }));
+    let made;
+    await measure(
+      "staff: save a new record",
+      async (i) => {
+        const saved = await ask("/api/records", {
+          method: "POST",
+          headers: { ...session, "x-oculus-site": host.w.a1 },
+          body: {
+            kind: "object",
+            title: `Invented new ledger ${String(i)}`,
+            templateKey: "t-paper",
+            fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+          },
+        });
+        made = JSON.parse(saved.text).record?.id;
+        return saved;
+      },
+      { status: 201 },
+    );
+    await measure(
+      "staff: publish it",
+      () =>
+        ask(`/api/records/${String(made)}/publish`, {
+          method: "POST",
+          headers: { ...session, "if-match": '"v1"' },
+          body: {},
+        }),
+      { times: 1 },
+    );
     return { rows, failures };
   } finally {
     if (php?.pid !== undefined) {

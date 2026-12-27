@@ -7027,3 +7027,13 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 
 ## D-1161: A Claude connection lasts only while the sign-in that allowed it would (S-1410; 2026-12-26, review run 2; amends D-240)
 - It ends once its person sets up two-step sign-in after it, or when the rules stop letting them in with the password alone, as their sessions do (D-379); one allowed after a code stays. Worked out at each use from `second_factors` and the rules, so there is no migration.
+
+## D-1165: Where each request is its own process, it starts with only what its one address needs (S-1423; 2026-12-27, review run 3; amends D-225)
+- `buildServer({ onlyFor })` gives the router only the routes that could answer the address asked, by the pattern rules `paths.ts` already checks; every route for an address it can't read or with a segment too long for a parameter. A test asks both servers the same things and compares every answer.
+- The admin's build is read only for the admin's own pages, and then one page and one file of it. The always-running app and a server on a port still load everything once.
+- *Rejected:* a list of routes kept in a file between requests (it could go stale after an update; learning the few that match takes a few milliseconds).
+
+## D-1166: What takes the saved pages away, and how many copies a page may have (S-1422, S-1424, S-1425; 2026-12-27, review run 3; amends D-983, D-611)
+- Only POST, PUT, PATCH and DELETE to an address under `/api/`, `/site/`, `/deed-of-gift/` or `/shared-report/` take copies away; a test asks this of every route that takes a change, so a new one elsewhere fails it. A message to the Claude connector takes them away only when it called a tool that may change something, which Oculus says with `x-oculus-unchanged`; Oculus itself still clears them as each change is made.
+- A site with several languages keeps one copy of a page in each, the language worked out by index.php as core does, from what Oculus last said the site offers; a page whose language the two don't agree on isn't kept.
+- A path site's language choice is that site's alone, like its other cookies (S-413). Another site's cookies, and the search view, no longer keep a visitor from saved pages.

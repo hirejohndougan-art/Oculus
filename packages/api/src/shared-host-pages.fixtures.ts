@@ -35,6 +35,8 @@ export interface InventedHost {
   readonly token: string;
   readonly records: readonly string[];
   readonly pictured: readonly string[];
+  /** A collection the first 60 records are in. */
+  readonly collection: string;
   close(): Promise<void>;
 }
 
@@ -82,7 +84,7 @@ export async function inventedHost(input: {
       key: "t-paper",
       organizationId: w.a,
       label: "Paper",
-      appliesTo: ["object", "digital_asset"],
+      appliesTo: ["archival_unit", "object", "digital_asset"],
       fields: [
         field("rights", "rights"),
         field("description", "text"),
@@ -105,6 +107,16 @@ export async function inventedHost(input: {
     }),
   );
   const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
+  const { record: unit } = ok(
+    await w.service.createRecord({ ...as, siteId: w.a1 }, {
+      kind: "archival_unit",
+      level: "collection",
+      title: "The invented street collection",
+      templateKey: "t-paper",
+      fields: { rights },
+    } as never),
+  );
+  ok(await w.service.publish(as, unit.id as RecordId, { expectedVersion: 1 }));
   const records: string[] = [];
   const pictured: string[] = [];
   for (let n = 1; n <= input.records; n += 1) {
@@ -113,6 +125,7 @@ export async function inventedHost(input: {
     const { record } = ok(
       await w.service.createRecord({ ...as, siteId: w.a1 }, {
         kind: picture ? "digital_asset" : "object",
+        ...(n <= 60 ? { parentId: unit.id } : {}),
         ...(picture ? { mediaType: "image/jpeg" } : {}),
         title: `Invented ${street} Street ${picture ? "photograph" : "ledger"} ${String(n)}`,
         templateKey: "t-paper",
@@ -158,6 +171,7 @@ export async function inventedHost(input: {
     token: (await fullSession(w.db, w.root, w.a)).token,
     records,
     pictured,
+    collection: unit.id,
     async close() {
       await w.db.close();
     },

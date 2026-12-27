@@ -100,7 +100,7 @@ describe("loadAdminFiles and adminFileFor", () => {
     expect(adminFileFor(files, "/health")).toBeUndefined();
   });
 
-  it("reads only what one request could need, and answers it the same (S-1428)", () => {
+  it("reads only what one request could need, and answers it the same (S-1423)", () => {
     for (const path of [
       "/",
       "/sites/abc",

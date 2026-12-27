@@ -250,7 +250,7 @@ describe.skipIf(!hasPhp())("index.php's saved pages (S-1004)", () => {
     expect((await ask("/archives/about")).body).toBe("everyone's");
     expect((await ask("/archives/about", { cookie: "theme=dark" })).body).toBe("everyone's");
     // What a visitor chose on another site at this address, or how they last
-    // saw a search, changes nothing here (S-1429).
+    // saw a search, changes nothing here (S-1422).
     for (const cookie of [
       "__Host-oculus_popups-library=abc; __Host-oculus_language-library=es",
       "__Host-oculus_editor-library=abc; __Host-oculus_visitor_session-archives-annex=abc",

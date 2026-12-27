@@ -7681,22 +7681,32 @@ export function publicPages(options: PublicPageOptions): {
    * and the identifier (never the page's own address). The same one read as
    * its title; `undefined` when its output doesn't read.
    */
-  const partText = async (
-    site: PublicSite,
-    id: string,
-  ): Promise<
-    | {
-        readonly title: string;
-        readonly date?: string;
-        readonly medium?: string;
-        readonly identifier?: string;
-      }
-    | undefined
-  > => {
+  const partText = async (site: PublicSite, id: string): Promise<PartText | undefined> => {
     if (!isRecordId(id)) return undefined;
     const out = await readShown(site, id);
-    if (!out.ok) return undefined;
-    const dc = out.value.dublinCore as Readonly<Record<string, readonly string[]>>;
+    return out.ok ? partTextFrom(site, id, out.value) : undefined;
+  };
+
+  /** `partText` for a page of a unit's parts, read together (S-1421); one that isn't public is left out. */
+  const partTexts = async (
+    site: PublicSite,
+    parts: readonly { readonly id: string }[],
+  ): Promise<ReadonlyMap<string, PartText>> => {
+    const shown = await readShownList(
+      site,
+      parts.map((p) => p.id),
+    );
+    return new Map([...shown].map(([id, output]) => [id, partTextFrom(site, id, output)] as const));
+  };
+
+  interface PartText {
+    readonly title: string;
+    readonly date?: string;
+    readonly medium?: string;
+    readonly identifier?: string;
+  }
+  const partTextFrom = (site: PublicSite, id: string, output: PublicOutput): PartText => {
+    const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
     const format = dc.format?.[0]?.trim();
     const type = dc.type?.[0];
@@ -7755,7 +7765,8 @@ export function publicPages(options: PublicPageOptions): {
             (f) =>
               MANIFEST_IMAGE_TYPES.has(f.mediaType) && publicFileServed(f, files.scanLimitBytes),
           )?.id;
-      let checks = 0;
+      const byScan: { readonly id: RecordId; readonly scan: RecordId; readonly fileId: string }[] =
+        [];
       for (const id of parts) {
         const own = firstImage(id);
         if (own !== undefined) {
@@ -7763,16 +7774,18 @@ export function publicPages(options: PublicPageOptions): {
           continue;
         }
         const scan = scans.get(id);
-        const scanFile = scan === undefined ? undefined : firstImage(scan);
-        if (scan === undefined || scanFile === undefined || checks >= most) {
-          continue;
+        const fileId = scan === undefined ? undefined : firstImage(scan);
+        if (scan !== undefined && fileId !== undefined && byScan.length < most) {
+          byScan.push({ id, scan, fileId });
         }
-        checks += 1;
-        const out = await readPublicRecord(options.db, site.organizationId, site.siteId, scan, {
-          baseUrl: `${site.origin}/records/`,
-          ...timeLimit,
-        });
-        if (out.ok) found.set(id, { fileId: scanFile, pictureOf: scan });
+      }
+      // The scans' own public output, read together (S-1421).
+      const readable = await readShownList(
+        site,
+        byScan.map((s) => s.scan),
+      );
+      for (const { id, scan, fileId } of byScan) {
+        if (readable.has(scan)) found.set(id, { fileId, pictureOf: scan });
       }
     } catch {
       // No pictures: the entries still show, on a page that isn't saved.
@@ -7893,11 +7906,10 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * CONTENTS_CARDS, limit: CONTENTS_CARDS, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const entries: BrowseEntry[] = [];
-        for (const child of contents.children) {
-          const entry = await entryOf(site, child.id);
-          if (entry !== undefined) entries.push(entry);
-        }
+        const entries = await entriesOf(
+          site,
+          contents.children.map((child) => child.id),
+        );
         const pictures = await partPictures(
           site,
           entries.map((e) => e.id),
@@ -7933,11 +7945,11 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const parts: ContentsPart[] = [];
-        for (const child of contents.children) {
-          const text = await partText(site, child.id);
-          if (text !== undefined) parts.push({ id: child.id, ...text });
-        }
+        const texts = await partTexts(site, contents.children);
+        const parts: ContentsPart[] = contents.children.flatMap((child) => {
+          const text = texts.get(child.id);
+          return text === undefined ? [] : [{ id: child.id, ...text }];
+        });
         return {
           ...(first.level === null ? {} : { level: first.level }),
           kind: "list",
@@ -7982,6 +7994,7 @@ export function publicPages(options: PublicPageOptions): {
           if (view === undefined) cut = true;
           else next = true;
         }
+        const texts = await partTexts(site, contents.children.slice(0, Math.max(0, reads)));
         const parts: ContentsPart[] = [];
         let more = contents.more;
         for (const child of contents.children) {
@@ -7991,7 +8004,7 @@ export function publicPages(options: PublicPageOptions): {
             break;
           }
           reads -= 1;
-          const text = await partText(site, child.id);
+          const text = texts.get(child.id);
           if (text === undefined) continue;
           budget -= 1;
           const below =
