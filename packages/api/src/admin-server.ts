@@ -580,7 +580,7 @@ export interface AdminServerOptions {
    */
   readonly desktop?: boolean;
   /** Passed on to the sign-in routes (tests). */
-  readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions">;
+  readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions" | "resetHoldMs">;
   /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
   readonly formClock?: () => number;
   /** The running Oculus version, stamped on recorded problems (T-107d). */

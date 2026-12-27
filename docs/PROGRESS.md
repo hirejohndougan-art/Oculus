@@ -1936,3 +1936,7 @@ The item page's Where and Topics lists moved from the side panel into the About 
 
 - More of the public site's fixed files are sent without starting Oculus, a featured item's picture shows to someone given one exhibit, the Subjects page counts only what is public, and the first review's fixes are in. No database update.
 - 14,442 tests and 54 browser tests passed.
+
+## 2026-12-26 11:16 PM CT · S-1410 merged (John)
+
+- The second review's fixes to the Claude connector and sign-in. No database update. 14,461 tests passed.

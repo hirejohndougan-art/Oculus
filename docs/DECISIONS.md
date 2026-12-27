@@ -7019,3 +7019,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **The clock changes pages too:** a cultural protocol's season ends at midnight with no request, so a page's time ends there at the latest, and while an organization has a season its cards aren't kept by the web server, which can't ask.
 - A site with several languages keeps a copy for each `Accept-Language`; an exhibit's touch screen is never kept, items included; a page that may be saved is never drawn from a look read before it was asked for.
 - **S-996:** a site's own pictures are kept in the cards' folder, at the version their links carry, so everything that clears the cards clears them. *Rejected:* a folder of their own cleared only by their own changes: closing the site, an exhibit or a name must clear them too, and one missed case would serve a picture nobody may see.
+
+## D-1160: Where each request is its own process, its email goes before the process ends, and "send me a new password link" takes the same time for every address (S-1410; 2026-12-26, review run 2; amends D-078, D-085, D-236)
+- The outbox is in memory, so one-request mode and the cron run closed it with the emails still in it: none was ever sent. They now stay up to 20 seconds, until each email has been tried once.
+- The password link's answer is held 8 seconds whatever the address, its work done meanwhile; an email not taken by then is lost and logged, since waiting for it would show that the address has an account.
+- *Rejected:* answering first and sending after (PHP waits for the process to end before it answers); leaving emails to the cron job (a sign-in code would come up to five minutes late).
+
+## D-1161: A Claude connection lasts only while the sign-in that allowed it would (S-1410; 2026-12-26, review run 2; amends D-240)
+- It ends once its person sets up two-step sign-in after it, or when the rules stop letting them in with the password alone, as their sessions do (D-379); one allowed after a code stays. Worked out at each use from `second_factors` and the rules, so there is no migration.

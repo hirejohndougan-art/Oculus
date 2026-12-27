@@ -275,6 +275,31 @@ describe("the agent", () => {
     expect(JSON.stringify(log)).not.toContain("teapot");
   });
 
+  it("makes a change once when Confirm is pressed twice, or in two windows (S-1410)", async () => {
+    await settings(true, "every_change");
+    await level(w.cataloger, { reach: "sites", sites: [w.a1], abilities: ["catalog"] });
+    const id = await start("cataloger");
+    script = [
+      calls({ name: "create_record", input: { siteId: w.a1, draft: draft("Invented trivet") } }),
+      says("Done."),
+      says("Done again."),
+    ];
+    const asked = await call("POST", `/api/assistant/conversations/${id}/messages`, "cataloger", {
+      text: "Make a record for the invented trivet.",
+    });
+    const confirm = () =>
+      call("POST", `/api/assistant/conversations/${id}/decide`, "cataloger", {
+        proposal: (asked.json.pending as { id: string }).id,
+        decision: "confirm",
+      });
+    const answers = await Promise.all([confirm(), confirm()]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+    const made = await w.db.rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM public.records
+      WHERE organization_id = ${w.a}::uuid AND title = 'Invented trivet'`);
+    expect(made[0]?.n).toBe(1);
+  });
+
   it("refuses what the level doesn't allow, even when the person confirms", async () => {
     await settings(true, "every_change");
     await level(w.cataloger, { reach: "sites", sites: [w.a1], abilities: ["catalog"] });

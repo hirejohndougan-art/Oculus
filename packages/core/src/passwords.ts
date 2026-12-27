@@ -39,7 +39,7 @@
  * letters taken out, fewer than `MIN_PASSWORD_LENGTH` characters remain.
  */
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
-import { MAX_ARGON2_WORKERS, runArgon2id } from "./argon2-pool.js";
+import { argon2IsOnMainThread, MAX_ARGON2_WORKERS, runArgon2id } from "./argon2-pool.js";
 import { COMMON_PASSWORDS_TEXT } from "./common-passwords.js";
 import { issue, type Issue, type Validated } from "./issues.js";
 
@@ -284,6 +284,17 @@ export function dummyPasswordHash(): Promise<string> {
     throw error;
   });
   return dummy;
+}
+
+/**
+ * Starts the password workers, for sign-in to await before anything differs
+ * between a known and an unknown address. With the hashing on this thread
+ * (one-request mode, D-241) there is nothing to start, and the hash would be
+ * made again by every request's process, even for a sign-in made to wait
+ * (S-1410).
+ */
+export async function startPasswordWork(): Promise<void> {
+  if (!argon2IsOnMainThread()) await dummyPasswordHash();
 }
 
 function scryptWork(h: ScryptSettings): number {

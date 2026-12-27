@@ -35,7 +35,7 @@ import {
 } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
-import { mailerFromEnv, type Mailer } from "./mail.js";
+import { MAIL_WAIT_MS, mailerFromEnv, type Mailer } from "./mail.js";
 import {
   loadPathSites,
   pathSitesFromEnv,
@@ -175,6 +175,8 @@ export async function runCgiCron(
     return 1;
   } finally {
     await app?.close().catch(() => undefined);
+    // A notice handed over in the run's last moments still goes (S-1410).
+    await mailer?.flush(MAIL_WAIT_MS);
     await mailer?.close().catch(() => undefined);
     await publicDb?.close().catch(() => undefined);
     await db.close().catch(() => undefined);

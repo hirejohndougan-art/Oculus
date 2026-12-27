@@ -575,6 +575,17 @@ export function createAgent(options: AgentOptions): Agent {
         }
       }
       const stored = isTurns(conversation.value.messages) ? conversation.value.messages : [];
+      // Taken before anything runs, so Confirm pressed twice (or in a second
+      // window) makes the changes once (S-1410): only one of two answers moves
+      // the conversation on. It keeps waiting under a new name, so if this
+      // request dies partway the person still sees it, and decides again.
+      const taken = await service.saveConversation(
+        context,
+        conversationId,
+        conversation.value.version,
+        { messages: stored, pending: { ...pending, id: randomUUID() } },
+      );
+      if (!taken.ok) return taken;
       const results: Block[] = [...pending.done];
       for (const call of pending.calls) {
         const tool = byName.get(call.tool);
@@ -611,7 +622,7 @@ export function createAgent(options: AgentOptions): Agent {
           ),
         );
       }
-      return proceed(context, conversationId, conversation.value.version, [
+      return proceed(context, conversationId, taken.value.version, [
         ...stored,
         { role: "user", content: results },
       ]);

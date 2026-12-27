@@ -45,7 +45,7 @@ import {
   SITE_USER_THROTTLE,
   checkNewPassword,
   decideSignInAttempt,
-  dummyPasswordHash,
+  startPasswordWork,
   hashInvitationToken,
   hashPassword,
   isInvitationId,
@@ -1360,7 +1360,7 @@ export async function signInChecked(
   // Made once per process, before anything differs between a known and an
   // unknown address, so the first unknown address doesn't pay for it.
   try {
-    await dummyPasswordHash();
+    await startPasswordWork();
   } catch (error) {
     if (error instanceof PasswordWorkBusyError)
       return { ok: false, code: "busy", message: BUSY_MESSAGE };

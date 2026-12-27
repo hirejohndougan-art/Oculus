@@ -9,7 +9,9 @@
  *   renaming it to `.running` (a rename is atomic, so two workers never take
  *   the same job), and when it ends writes `<grant>.<id>.done` and removes
  *   the `.running`. A `.running` left by a worker that died is put back after
- *   `STALE_RUNNING_MS`; a `.done` is removed after `DONE_KEPT_MS`.
+ *   `STALE_RUNNING_MS`, at most `MAX_DOWNLOAD_TRIES` times in all (S-1410:
+ *   a file the host ends its worker over would otherwise be downloaded again
+ *   every half hour for good); a `.done` is removed after `DONE_KEPT_MS`.
  * - **Sealed** (db `sealForConnection`, under the server's key, bound to the
  *   connection named in the file's name and to its purpose): a job's address,
  *   target and name, and a result's file name, can't be read, changed or
@@ -42,10 +44,22 @@ export const MAX_WAITING_PER_CONNECTION = 20;
 export const MAX_WAITING_BULK = 1000;
 /** A `.running` older than this was left by a worker that stopped: it waits again. */
 export const STALE_RUNNING_MS = 30 * 60_000;
+/** How many workers may end partway through one job before it is given up. */
+export const MAX_DOWNLOAD_TRIES = 3;
 /** How long a cron run keeps taking new jobs before leaving the rest to the next run. */
 export const DRAIN_MS = 25 * 60_000;
 /** How long a finished job's result is kept for `download_status`. */
 export const DONE_KEPT_MS = 24 * 60 * 60_000;
+const STOPPED_EACH_TIME = Object.freeze({
+  refused: "stopped_each_time",
+  issues: [
+    {
+      path: [],
+      code: "stopped_each_time",
+      message: `The server ended this download partway ${String(MAX_DOWNLOAD_TRIES)} times (most often for its memory or time limit), so Oculus stopped trying. Send a smaller copy, or upload the file from a computer.`,
+    },
+  ],
+});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NAME = /^([0-9a-f-]{36})\.([0-9a-f-]{36})\.(job|running|done)$/;
 const MAX_FILE_BYTES = 64 * 1024;
@@ -64,6 +78,8 @@ export interface DownloadJob {
   readonly name?: string;
   readonly target: JobTarget;
   readonly queuedAt: number;
+  /** How many workers ended partway through it. */
+  readonly stopped?: number;
 }
 
 export type JobTarget =
@@ -113,7 +129,20 @@ export class DownloadQueue {
     return out;
   }
 
-  /** Queues a job; answers its ID, or `undefined` when the connection already has too many waiting. */
+  #seal(job: DownloadJob): string {
+    return sealForConnection(
+      this.#keyring,
+      "download-job",
+      job.grantId,
+      Buffer.from(JSON.stringify(job), "utf8"),
+    );
+  }
+
+  /**
+   * Queues a job; answers its ID, or `undefined` when the connection already
+   * has too many waiting. Throws for one too long to be read back (the caller
+   * limits what goes in).
+   */
   async add(
     job: Omit<DownloadJob, "id" | "queuedAt">,
     max: number = MAX_WAITING_PER_CONNECTION,
@@ -126,12 +155,8 @@ export class DownloadQueue {
     if (waiting.length >= max) return undefined;
     const id = randomUUID();
     const whole: DownloadJob = { ...job, id, queuedAt: this.#clock() };
-    const sealed = sealForConnection(
-      this.#keyring,
-      "download-job",
-      job.grantId,
-      Buffer.from(JSON.stringify(whole), "utf8"),
-    );
+    const sealed = this.#seal(whole);
+    if (sealed.length > MAX_FILE_BYTES) throw new Error("a download's details are too long");
     const path = this.#path(job.grantId, id, "job");
     await writeFile(`${path}.next`, sealed, { mode: 0o600 });
     await rename(`${path}.next`, path);
@@ -146,7 +171,7 @@ export class DownloadQueue {
   async claim(): Promise<DownloadJob | undefined> {
     const now = this.#clock();
     const entries = await this.#entries();
-    const waiting: { grantId: string; id: string; at: number }[] = [];
+    const waiting: { grantId: string; id: string; at: number; stopped?: true }[] = [];
     for (const e of entries) {
       const path = join(this.dir, e.file);
       let at: number;
@@ -159,7 +184,7 @@ export class DownloadQueue {
         await unlink(path).catch(() => undefined);
       } else if (e.kind === "running" && now - at > STALE_RUNNING_MS) {
         await rename(path, this.#path(e.grantId, e.id, "job")).catch(() => undefined);
-        waiting.push({ grantId: e.grantId, id: e.id, at });
+        waiting.push({ grantId: e.grantId, id: e.id, at, stopped: true });
       } else if (e.kind === "job") {
         waiting.push({ grantId: e.grantId, id: e.id, at });
       }
@@ -176,6 +201,15 @@ export class DownloadQueue {
       const t = new Date(this.#clock());
       await utimes(running, t, t).catch(() => undefined);
       const job = await this.#open(running, w.grantId, w.id);
+      if (job !== undefined && w.stopped === true) {
+        const again: DownloadJob = { ...job, stopped: (job.stopped ?? 0) + 1 };
+        if ((again.stopped ?? 0) >= MAX_DOWNLOAD_TRIES) {
+          await this.finish(again, false, STOPPED_EACH_TIME);
+          continue;
+        }
+        await writeFile(running, this.#seal(again), { mode: 0o600 });
+        return again;
+      }
       if (job !== undefined) return job;
       await unlink(running).catch(() => undefined);
     }

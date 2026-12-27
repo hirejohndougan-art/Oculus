@@ -46,7 +46,7 @@ import { pathToFileURL } from "node:url";
 import { openDatabase, recordProblem, type Database, type DatabaseOptions } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
 import { buildAdminServer, defaultLog, type AdminServerOptions } from "./admin-server.js";
-import { mailerFromEnv, type Mailer } from "./mail.js";
+import { MAIL_WAIT_MS, mailerFromEnv, type Mailer } from "./mail.js";
 import {
   loadPathSites,
   pathSitesFromEnv,
@@ -250,6 +250,14 @@ export async function recordBundleFailure(db: Database, exit: unknown): Promise<
   }
 }
 
+/**
+ * How long "send me a link for a new password" is held here (S-1410): long
+ * enough to hand one email to a mail server that answers, and the same for
+ * every address. An email that takes longer is lost, as the log then says;
+ * waiting for it would tell an address with an account from one without.
+ */
+export const RESET_HOLD_MS = 8_000;
+
 /** Answers one request with a freshly built server, then closes it. */
 export async function answerCgiRequest(
   request: CgiRequest,
@@ -259,6 +267,8 @@ export async function answerCgiRequest(
     process.stderr.write(`${line}
 `);
   },
+  /** The built admin's files (tests); default: read from its folder. */
+  adminFiles?: AdminServerOptions["adminFiles"],
 ): Promise<CgiAnswer> {
   // One request per process: password hashing on this thread, never a
   // worker thread, whose V8 shared hosting may refuse memory for (D-241).
@@ -316,7 +326,11 @@ export async function answerCgiRequest(
     // The writer check (S-062, D-067) alongside the build: one query's time.
     const [refusal, built] = await Promise.allSettled([
       writerConnectionRefusal(db, env),
-      buildAdminServer(frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb })),
+      buildAdminServer({
+        ...frontServerOptions({ db, serverEnv, mailer, phpLimits, paths, publicDb }),
+        signIn: { resetHoldMs: RESET_HOLD_MS },
+        ...(adminFiles === undefined ? {} : { adminFiles }),
+      }),
     ]);
     if (built.status === "fulfilled") app = built.value;
     // The refusal first, even if the build failed too.
@@ -348,6 +362,10 @@ export async function answerCgiRequest(
   } finally {
     await spooled?.close();
     await app?.close().catch(() => undefined);
+    // The outbox ends with this process: what the request handed it goes
+    // first (S-1410). Not for a password link: its answer has waited already,
+    // and more would show that there was an email to send.
+    if (request.url.split("?")[0] !== "/api/password-reset") await mailer?.flush(MAIL_WAIT_MS);
     await mailer?.close().catch(() => undefined);
     await Promise.allSettled([db.close(), publicDb?.close()]);
   }

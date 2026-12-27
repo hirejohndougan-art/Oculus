@@ -11,6 +11,7 @@ import { loadSecretKeyring } from "@oculus/db";
 import {
   DONE_KEPT_MS,
   DownloadQueue,
+  MAX_DOWNLOAD_TRIES,
   MAX_WAITING_PER_CONNECTION,
   STALE_RUNNING_MS,
   startDownloadWorker,
@@ -66,6 +67,42 @@ describe("the queue", () => {
     utimesSync(join(dir, `${grant}.${id}.done`), old, old);
     await q.claim();
     expect(await q.state(grant, id)).toEqual({ state: "unknown" });
+  });
+
+  it("gives up on a job whose worker dies every time, and says so (S-1410)", async () => {
+    const q = new DownloadQueue(dir, keyring);
+    const id = (await q.add({ grantId: grant, url: "https://files.example/huge", target })) ?? "";
+    const next =
+      (await q.add({ grantId: grant, url: "https://files.example/after", target })) ?? "";
+    const claimed: string[] = [];
+    for (let day = 0; day < 10; day += 1) {
+      const job = await q.claim();
+      if (job === undefined) break;
+      claimed.push(job.id);
+      // The one after it is downloaded; the huge one ends its worker each time.
+      if (job.id === next) {
+        await q.finish(job, true, {});
+        continue;
+      }
+      const stale = new Date(Date.now() - STALE_RUNNING_MS - 1000);
+      utimesSync(join(dir, `${grant}.${id}.running`), stale, stale);
+    }
+    expect(claimed.filter((c) => c === id)).toHaveLength(MAX_DOWNLOAD_TRIES);
+    expect(claimed).toContain(next);
+    expect(await q.state(grant, id)).toMatchObject({
+      state: "done",
+      ok: false,
+      result: { refused: "stopped_each_time" },
+    });
+    expect(await q.claim()).toBeUndefined();
+  });
+
+  it("refuses a job too long to keep, rather than losing it (S-1410)", async () => {
+    const q = new DownloadQueue(dir, keyring);
+    await expect(
+      q.add({ grantId: grant, url: "https://files.example/d", name: "n".repeat(70_000), target }),
+    ).rejects.toThrow();
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it("answers another connection's job as unknown, and removes a job that doesn't open", async () => {
