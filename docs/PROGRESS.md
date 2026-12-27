@@ -4,6 +4,15 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 1:36 PM CT · Review run 5 done: files, backups and restores, updates, the background job
+
+- Read for bugs, security and shared-host cost: the file store, adding, removing and returning files, the clean-up of removed files, a site's pictures, file replies; scheduled backups, their download, the full backup and its restore; `update.sh`, the Updates tab's requests and the hand-over of the owner's password; the background job, its cron run and what it starts, downloads for Claude, thumbnails, the second location's copies and the checks of stored files.
+- No way was found to reach a file or backup that isn't the person's, or to get the owner's password out of an update.
+- Eleven problems found and fixed, held as S-1440 on autopilot/review-5 (D-1175, D-1176; no migration). The largest: a full backup, put back on a new server, could not be started at all. No restore had been tried from the backup to a running Oculus; a test now does.
+- The full test passed on both PostgreSQL versions: 14,546 tests and 55 in a browser (run 52151104630; the first try met one old test that raced its own virus scan, now mended).
+- Filed: S-1448 (a failed scheduled backup is tried again the same day).
+- Left in this area: backup.ts itself, the updates by release (update-manager.ts and what it uses), how pictures are decoded (thumbnail-worker.ts, iiif-images.ts), reading text from scans past its queue, off-site copies, bags, the Omeka and PastPerfect files, and the admin's own Files, Backups and Updates screens.
+
 ## 2026-12-27 11:03 AM CT · John's exhibit list and review run 3's fixes merged (John: "Merge")
 
 - S-2410 to S-2520 (S-2460 was the live site only) and S-1420. No database update.
