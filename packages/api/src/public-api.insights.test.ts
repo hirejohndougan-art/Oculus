@@ -17,7 +17,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
-import { forgetOldInsights } from "@oculus/db/insights";
+import { MAX_SITE_SPOTS, addInsights, forgetOldInsights, insightReport } from "@oculus/db/insights";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -26,7 +26,15 @@ import { buildAdminServer } from "./admin-server.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { countedAddress, layoutOf, sourceOf } from "./public-insights.js";
 import { CSRF_HEADER } from "./staff-api.js";
-import { actorOf, fullSession, makeWorld, ok, type World } from "./staff-api.fixtures.js";
+import {
+  actorOf,
+  fullSession,
+  makeObject,
+  makeWorld,
+  ok,
+  publishAs,
+  type World,
+} from "./staff-api.fixtures.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -516,6 +524,66 @@ describe("visitor analytics on a public site (T-203)", () => {
       spots: [["main/0", 20, 20, 1]],
       scroll: [1, 1, 1, 1, 1, 0, 0, 0, 0, 0],
     });
+  });
+
+  it("stops a site's click maps growing, however many shapes a page has", async () => {
+    await empty();
+    const day = new Date().toISOString().slice(0, 10);
+    const visit = (layout: string, part: string, x: number) =>
+      addInsights(w.db, {
+        organizationId: w.a,
+        siteId: w.a1,
+        day,
+        page: "/search",
+        layout,
+        device: 0,
+        clicks: [],
+        spots: [{ part, x, y: 1 }],
+      });
+    // One short of the limit, over many shapes of a page, each far below its own.
+    await w.db.execute(sql`
+      INSERT INTO public.insight_spots
+        (organization_id, site_id, page, layout, device, part, x, y, count, last_day)
+      SELECT ${w.a}::uuid, ${w.a1}::uuid, '/search', lpad(to_hex(n / 1000), 16, '0'), 0,
+             'main/' || (n % 1000), 0, 0, 1, ${day}::date
+      FROM generate_series(1, ${MAX_SITE_SPOTS - 1}::integer) AS n`);
+    const count = async () =>
+      (
+        await w.db.rows<{ n: number }>(sql`SELECT count(*)::integer AS n FROM public.insight_spots`)
+      )[0]?.n;
+    await visit("f".repeat(16), "main/1", 1);
+    expect(await count()).toBe(MAX_SITE_SPOTS);
+    await visit("e".repeat(16), "main/1", 1);
+    await visit("e".repeat(16), "scroll", 0);
+    expect(await count()).toBe(MAX_SITE_SPOTS);
+    // One already there is still added to.
+    await visit("f".repeat(16), "main/1", 1);
+    expect(
+      await w.db.rows(sql`SELECT count FROM public.insight_spots WHERE layout = ${"f".repeat(16)}`),
+    ).toEqual([{ count: 2 }]);
+    await empty();
+  });
+
+  it("names a record in the report only while visitors can see it", async () => {
+    await empty();
+    const made = await makeObject(w, w.a, w.a1, "Invented hidden letter");
+    const day = new Date().toISOString().slice(0, 10);
+    await addInsights(w.db, {
+      organizationId: w.a,
+      siteId: w.a1,
+      day,
+      page: `/records/${made.id}`,
+      layout: "0".repeat(16),
+      device: 0,
+      view: { isNew: true, source: "", campaign: "" },
+      clicks: [],
+      spots: [],
+    });
+    const named = async () => (await insightReport(w.db, w.a, w.a1, day, day)).pages;
+    expect(await named()).toEqual([{ address: `/records/${made.id}`, title: null, count: 1 }]);
+    await publishAs(w, w.a, made.id, made.version);
+    expect(await named()).toMatchObject([{ title: "Invented hidden letter" }]);
+    await empty();
   });
 
   it("deletes what is older than the site keeps", async () => {

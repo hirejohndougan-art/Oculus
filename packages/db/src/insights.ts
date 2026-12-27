@@ -22,6 +22,12 @@ export const MAX_VISITORS_A_DAY = 50_000;
 export const MAX_COUNTS_A_DAY = 10_000;
 /** The most spots of one layout of a page on one device. */
 export const MAX_SPOTS = 6000;
+/**
+ * The most spots of all a site's maps. A search's page has as many layouts as
+ * it has answers, so a limit for each layout alone never stops the table;
+ * past this, a new spot waits until old ones are forgotten.
+ */
+export const MAX_SITE_SPOTS = 200_000;
 
 export interface InsightSettings {
   readonly counting: boolean;
@@ -195,16 +201,19 @@ export async function addInsights(db: Database, visit: InsightVisit): Promise<vo
                     ${spots.map((s) => s.row.x)}::smallint[],
                     ${spots.map((s) => s.row.y)}::smallint[],
                     ${spots.map((s) => s.n)}::integer[]) AS k(part, x, y, n)
-        WHERE k.part = 'scroll'
-           OR EXISTS (SELECT 1 FROM public.insight_spots o
+        WHERE EXISTS (SELECT 1 FROM public.insight_spots o
                       WHERE o.organization_id = ${org}::uuid AND o.site_id = ${site}::uuid
                         AND o.page = ${page} AND o.layout = ${visit.layout}
                         AND o.device = ${visit.device} AND o.part = k.part
                         AND o.x = k.x AND o.y = k.y)
-           OR (SELECT count(*) FROM public.insight_spots
-               WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid
-                 AND page = ${page} AND layout = ${visit.layout}
-                 AND device = ${visit.device}) < ${MAX_SPOTS}
+           OR ((k.part = 'scroll'
+                OR (SELECT count(*) FROM public.insight_spots
+                    WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid
+                      AND page = ${page} AND layout = ${visit.layout}
+                      AND device = ${visit.device}) < ${MAX_SPOTS})
+               AND (SELECT count(*) FROM public.insight_spots
+                    WHERE organization_id = ${org}::uuid
+                      AND site_id = ${site}::uuid) < ${MAX_SITE_SPOTS})
         ORDER BY k.part, k.x, k.y
         ON CONFLICT (organization_id, site_id, page, layout, device, part, x, y)
         DO UPDATE SET count = s.count + EXCLUDED.count, last_day = EXCLUDED.last_day`);
@@ -352,7 +361,7 @@ export async function insightReport(
   };
 }
 
-/** Pages with their titles now: the site's own live page there, or its record's. */
+/** Pages with their titles now: the site's own live page there, or its record's while visitors can see it. */
 async function insightPages(
   db: Queryable,
   org: OrganizationId,
@@ -367,7 +376,8 @@ async function insightPages(
                 AND p.live_address = u.page),
              (SELECT r.title FROM public.records r
               WHERE r.organization_id = ${org}::uuid AND r.site_id = ${site}::uuid
-                AND '/records/' || r.id::text = u.page)) AS title
+                AND '/records/' || r.id::text = u.page
+                AND public.record_public_on_site(r, ${site}::uuid))) AS title
     FROM (${counted}) u
     ORDER BY u.n DESC, u.page`);
 }
