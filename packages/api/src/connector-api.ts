@@ -74,6 +74,7 @@ import {
   type ConnectorTokens,
   type Queryable,
 } from "@oculus/db";
+import { throttleSourceKey } from "@oculus/core";
 import type { SecretKeyring } from "@oculus/db";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import {
@@ -97,7 +98,7 @@ import { claimedType, uploadName } from "./staff-api.js";
 import { Refusal } from "./errors.js";
 import { databaseCounts } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
-import { refused, type ApiLogRecord, type Handler } from "./staff-api.js";
+import { redactedError, refused, type ApiLogRecord, type Handler } from "./staff-api.js";
 import type { RateBucket } from "./rate-limit.js";
 
 /** The MCP protocol versions answered, newest first. */
@@ -106,12 +107,14 @@ export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] 
 export const MAX_MCP_BATCH = 20;
 /** The most text of one tool result. */
 export const MAX_TOOL_RESULT_CHARS = 60_000;
-/** Tool calls per connection per minute. */
+/** Messages (tool calls among them) per connection per minute, each of a batch's counted. */
 export const MCP_CALLS_PER_MINUTE = 120;
 /** App registrations per address per hour. */
 export const REGISTRATIONS_PER_HOUR = 20;
 /** Token requests per address per minute. */
 export const TOKEN_REQUESTS_PER_MINUTE = 30;
+/** Requests to connect started per address per hour. */
+export const AUTHORIZATIONS_PER_HOUR = 60;
 
 export const MCP_PATH = "/api/mcp";
 export const SCOPES: readonly ConnectorAccess[] = ["read", "build", "full"];
@@ -156,11 +159,14 @@ interface Shared {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** Characters no address or state holds, and the database can't keep. */
+// eslint-disable-next-line no-control-regex -- control characters are what this refuses.
+const CONTROL = /[\u0000-\u001f\u007f]/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 /** Whether `uri` may be a redirect address: https, or http on the computer itself; no fragment. */
 export function redirectAllowed(uri: unknown): uri is string {
-  if (typeof uri !== "string" || uri.length > 500) return false;
+  if (typeof uri !== "string" || uri.length > 500 || CONTROL.test(uri)) return false;
   let url: URL;
   try {
     url = new URL(uri);
@@ -223,6 +229,14 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
   async function limited(bucket: string, key: string, limit: number, ms: number): Promise<void> {
     if (!(await counts.take(bucket, key, limit, ms))) throw new Refusal(429, "rate_limited");
   }
+
+  /**
+   * Counts a request with no sign-in behind it, by the network it came from:
+   * an IPv6 /64 is one, as at sign-in (one computer may use any address of
+   * its own; S-1410).
+   */
+  const limitedFrom = (request: OculusRequest, bucket: string, limit: number, ms: number) =>
+    limited(bucket, throttleSourceKey(request.ip), limit, ms);
 
   const protectedResource = (request: OculusRequest) => {
     const origin = adminOnly(request);
@@ -411,7 +425,14 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     let outcome: ToolOutcome;
     try {
       outcome = await tool.run(service, context, input, options.toolSetting);
-    } catch {
+    } catch (error) {
+      // The service records its own faults; one of the tool's own is recorded
+      // here, for the Problems screen (S-1410).
+      log({
+        event: "service_error",
+        operation: `connector_${tool.name}`,
+        ...redactedError(error),
+      });
       outcome = { ok: false, code: "error", issues: [] };
     }
     await service.logAssistantAction(context, {
@@ -522,7 +543,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       machine: true,
       handler: async (request, reply) => {
         adminOnly(request);
-        await limited("connectorRegister", request.ip, REGISTRATIONS_PER_HOUR, 3_600_000);
+        await limitedFrom(request, "connectorRegister", REGISTRATIONS_PER_HOUR, 3_600_000);
         const body = (
           typeof request.body === "object" && request.body !== null ? request.body : {}
         ) as Record<string, unknown>;
@@ -601,12 +622,15 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
           q("code_challenge_method") !== "S256" ||
           challenge === undefined ||
           !/^[A-Za-z0-9_-]{43}$/.test(challenge) ||
-          (state !== undefined && (state.length < 1 || state.length > 500)) ||
+          (state !== undefined &&
+            (state.length < 1 || state.length > 500 || CONTROL.test(state))) ||
           where === undefined
         ) {
           go("/connect-claude?problem=bad_request");
           return;
         }
+        // Each is a row kept ten minutes, and anyone may ask for one (S-1410).
+        await limitedFrom(request, "connectorAuthorize", AUTHORIZATIONS_PER_HOUR, 3_600_000);
         const id = await startConnectorRequest(db, {
           clientId: client.id,
           redirectUri,
@@ -720,7 +744,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       form: true,
       handler: async (request, reply) => {
         adminOnly(request);
-        await limited("connectorToken", request.ip, TOKEN_REQUESTS_PER_MINUTE, 60_000);
+        await limitedFrom(request, "connectorToken", TOKEN_REQUESTS_PER_MINUTE, 60_000);
         const body = (
           typeof request.body === "object" && request.body !== null ? request.body : {}
         ) as Record<string, unknown>;
@@ -767,7 +791,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       form: true,
       handler: async (request) => {
         adminOnly(request);
-        await limited("connectorToken", request.ip, TOKEN_REQUESTS_PER_MINUTE, 60_000);
+        await limitedFrom(request, "connectorToken", TOKEN_REQUESTS_PER_MINUTE, 60_000);
         const body = (
           typeof request.body === "object" && request.body !== null ? request.body : {}
         ) as Record<string, unknown>;
@@ -794,6 +818,11 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
               id: null,
               error: { code: -32600, message: "Invalid request" },
             };
+          }
+          // Each message is as much work as a request of its own, so each is
+          // counted, all of them before any runs (S-1410).
+          for (let i = 1; i < body.length; i++) {
+            await limited("connectorMcp", who.grantId, MCP_CALLS_PER_MINUTE, 60_000);
           }
           const replies: unknown[] = [];
           for (const message of body) {

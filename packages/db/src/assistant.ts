@@ -479,7 +479,13 @@ export async function logAssistantAction(
   },
 ): Promise<void> {
   const outcome = /^[a-z][a-z0-9_]{0,63}$/.test(entry.outcome) ? entry.outcome : "error";
-  let summary = JSON.stringify(entry.summary ?? {});
+  // What Claude sent may hold characters `jsonb` refuses (NUL, half a pair):
+  // replaced, so no action goes unlogged for one (S-1410).
+  let summary = JSON.stringify(entry.summary ?? {}, (_key, value: unknown) =>
+    typeof value === "string"
+      ? value.replaceAll("\u0000", "\ufffd").replace(/\p{Cs}/gu, "\ufffd")
+      : value,
+  );
   if (summary.length > 4000) summary = JSON.stringify({ truncated: true });
   await db.execute(sql`
     INSERT INTO public.assistant_actions
@@ -553,7 +559,9 @@ function decodeCursor(text: string): { at: string; id: string } | null {
       typeof (value as { at?: unknown }).at === "string" &&
       typeof (value as { id?: unknown }).id === "string" &&
       isUserId((value as { id: string }).id) &&
-      (value as { at: string }).at.length < 64
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/.test(
+        (value as { at: string }).at,
+      )
     ) {
       return value as { at: string; id: string };
     }

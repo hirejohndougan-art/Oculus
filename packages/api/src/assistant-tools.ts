@@ -25,7 +25,7 @@
  * names, never field values (D-210).
  */
 import type { PathSiteSettings } from "./path-sites.js";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
 import { addStarterLinks, moveOmekaDetails } from "@oculus/service";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
@@ -242,6 +242,49 @@ const refused = (code: string, message: string): ToolOutcome => ({
   code,
   issues: [{ path: [], code, message }],
 });
+/**
+ * Publishes, asking about the design's accessibility warnings (S-1410). The
+ * service publishes only once exactly the warnings it found are accepted,
+ * each by name, and an answer lists only the first of them, so they are
+ * named together here: `accepted` is the code the refusal gave, which stands
+ * for all of them, and a warning more or fewer since makes it another.
+ * (`confirm` can't carry them: over the connector it is the person's yes.)
+ */
+async function publishAccepting(
+  publish: (
+    confirm?: readonly { readonly code: string; readonly key: string }[],
+  ) => Promise<ServiceResult<unknown>>,
+  accepted: unknown,
+): Promise<ToolOutcome> {
+  const first = await publish();
+  if (first.ok || !first.issues.every((i) => i.code === "needs_confirmation")) {
+    return outcome(first);
+  }
+  const warnings = first.issues.map((i) => ({
+    code: String(i.path[1] ?? ""),
+    key: String(i.path[2] ?? ""),
+  }));
+  const seen = createHash("sha256").update(JSON.stringify(warnings)).digest("hex").slice(0, 32);
+  if (accepted === seen) return outcome(await publish(warnings));
+  const listed = outcome(first);
+  return {
+    ok: false,
+    code: "needs_confirmation",
+    issues: [
+      {
+        path: ["acceptWarnings"],
+        code: "needs_confirmation",
+        message: `Nothing was published: Oculus found ${String(warnings.length)} warnings (the first are listed here). Tell the person; if they accept them all, call again with acceptWarnings: "${seen}".`,
+      },
+      ...(listed.ok ? [] : listed.issues.slice(0, 19)),
+    ],
+  };
+}
+const ACCEPT_WARNINGS = {
+  type: "string",
+  description:
+    "Only once the person accepted the warnings the last try gave: the code it gave with them.",
+};
 const SITE_ID = { type: "string", description: "A site's ID (a UUID), from list_sites." };
 const VERSION = {
   type: "integer",
@@ -1794,19 +1837,21 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "publish_site_design",
     description:
-      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Pass confirm only to accept the warnings Oculus reported on the last try. Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not published unseen.",
+      "Publishes a site's design draft: everyone sees it at once. Oculus's accessibility check runs first; serious problems stop it. Warnings stop it too until the person accepts them: the refusal lists them and gives a code to pass as acceptWarnings. Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not published unseen.",
     input_schema: schema(
-      { siteId: SITE_ID, confirm: { type: "object" }, draftTag: { type: "string" } },
+      { siteId: SITE_ID, acceptWarnings: ACCEPT_WARNINGS, draftTag: { type: "string" } },
       ["siteId"],
     ),
     kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(
-        await service.publishSiteDesign(context, str(input, "siteId"), {
-          ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
-          ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
-        }),
+      publishAccepting(
+        (confirm) =>
+          service.publishSiteDesign(context, str(input, "siteId"), {
+            ...(confirm === undefined ? {} : { confirm }),
+            ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
+          }),
+        input.acceptWarnings,
       ),
   },
   {
@@ -1899,12 +1944,12 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "publish_site_exhibit",
     description:
-      "Publishes one exhibit and its pages, and nothing else of the site: everyone sees it at once. The accessibility check runs as for publish_site_design. Pass confirm only to accept the warnings Oculus reported on the last try. Pass draftTag, the exhibit's tag from read_site_exhibit, so a draft someone changed since is not published unseen.",
+      "Publishes one exhibit and its pages, and nothing else of the site: everyone sees it at once. The accessibility check runs as for publish_site_design. Warnings stop it too until the person accepts them: the refusal lists them and gives a code to pass as acceptWarnings. Pass draftTag, the exhibit's tag from read_site_exhibit, so a draft someone changed since is not published unseen.",
     input_schema: schema(
       {
         siteId: SITE_ID,
         exhibitId: { type: "string" },
-        confirm: { type: "object" },
+        acceptWarnings: ACCEPT_WARNINGS,
         draftTag: { type: "string" },
       },
       ["siteId", "exhibitId"],
@@ -1912,11 +1957,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
-      outcome(
-        await service.publishSiteExhibit(context, str(input, "siteId"), str(input, "exhibitId"), {
-          ...(input.confirm === undefined ? {} : { confirm: input.confirm }),
-          ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
-        }),
+      publishAccepting(
+        (confirm) =>
+          service.publishSiteExhibit(context, str(input, "siteId"), str(input, "exhibitId"), {
+            ...(confirm === undefined ? {} : { confirm }),
+            ...(input.draftTag === undefined ? {} : { expectedDraft: input.draftTag }),
+          }),
+        input.acceptWarnings,
       ),
   },
   {
