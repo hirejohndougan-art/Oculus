@@ -29,7 +29,7 @@ describe("every route that takes a change", () => {
   });
 
   it("is under an address that takes the copies away", () => {
-    const changes = given.filter((r) => r.method !== "GET" && !/\/site\/insights\//.test(r.path));
+    const changes = given.filter((r) => r.method !== "GET" && !r.path.includes("/site/insights/"));
     expect(changes.length).toBeGreaterThan(300);
     expect(changes.some((r) => r.path.startsWith("/site/forms/"))).toBe(true);
     expect(changes.some((r) => r.path.startsWith("/deed-of-gift/"))).toBe(true);

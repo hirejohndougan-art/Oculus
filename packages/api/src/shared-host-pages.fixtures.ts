@@ -4,7 +4,7 @@
  * picture), subjects and one signed-in manager. Built through the service as
  * staff would, so the pages read what a real site's pages read.
  */
-import { newSiteId, type RecordId } from "@oculus/core";
+import { newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   grantWriterRole,
@@ -35,7 +35,7 @@ export interface InventedHost {
   readonly token: string;
   readonly records: readonly string[];
   readonly pictured: readonly string[];
-  /** A collection the first 60 records are in. */
+  /** A collection of 60, half of them with a scan. */
   readonly collection: string;
   close(): Promise<void>;
 }
@@ -102,43 +102,59 @@ export async function inventedHost(input: {
     { field: "about", term: "subject" },
   ];
   ok(
-    await w.service.saveDublinCoreMapping(as, "t-paper", { entries } as never, {
-      expectedVersion: 0,
-    }),
+    await w.service.saveDublinCoreMapping(
+      as,
+      "t-paper",
+      { entries },
+      {
+        expectedVersion: 0,
+      },
+    ),
   );
   const rights = { uri: "http://rightsstatements.org/vocab/InC/1.0/" };
   const { record: unit } = ok(
-    await w.service.createRecord({ ...as, siteId: w.a1 }, {
-      kind: "archival_unit",
-      level: "collection",
-      title: "The invented street collection",
-      templateKey: "t-paper",
-      fields: { rights },
-    } as never),
+    await w.service.createRecord(
+      { ...as, siteId: w.a1 },
+      {
+        kind: "archival_unit",
+        level: "collection",
+        title: "The invented street collection",
+        templateKey: "t-paper",
+        fields: { rights },
+      },
+    ),
   );
-  ok(await w.service.publish(as, unit.id as RecordId, { expectedVersion: 1 }));
+  ok(await w.service.publish(as, unit.id, { expectedVersion: 1 }));
   const records: string[] = [];
   const pictured: string[] = [];
   for (let n = 1; n <= input.records; n += 1) {
     const picture = n % input.pictureEvery === 0;
     const street = STREETS[n % STREETS.length] ?? "Quay";
     const { record } = ok(
-      await w.service.createRecord({ ...as, siteId: w.a1 }, {
-        kind: picture ? "digital_asset" : "object",
-        ...(n <= 60 ? { parentId: unit.id } : {}),
-        ...(picture ? { mediaType: "image/jpeg" } : {}),
-        title: `Invented ${street} Street ${picture ? "photograph" : "ledger"} ${String(n)}`,
-        templateKey: "t-paper",
-        fields: {
-          rights,
-          description: `An invented note about ${street} Street. `.repeat(12).trim(),
-          kind: picture ? "Image" : "Text",
-          day: String(1880 + (n % 90)),
-          about: [`${street} Street`, `Invented families ${String(n % 40)}`],
+      await w.service.createRecord(
+        { ...as, siteId: w.a1 },
+        {
+          kind: picture ? "digital_asset" : "object",
+          // The first are in a collection, some with a scan of their own.
+          ...(n > 90
+            ? {}
+            : picture
+              ? { representsId: records[records.length - 1] }
+              : { parentId: unit.id }),
+          ...(picture ? { mediaType: "image/jpeg" } : {}),
+          title: `Invented ${street} Street ${picture ? "photograph" : "ledger"} ${String(n)}`,
+          templateKey: "t-paper",
+          fields: {
+            rights,
+            description: `An invented note about ${street} Street. `.repeat(12).trim(),
+            kind: picture ? "Image" : "Text",
+            day: String(1880 + (n % 90)),
+            about: [`${street} Street`, `Invented families ${String(n % 40)}`],
+          },
         },
-      } as never),
+      ),
     );
-    const id = record.id as RecordId;
+    const id = record.id;
     if (picture) {
       const received = await store.receive(w.a, oneChunk(input.jpeg(n)), {
         signal: new AbortController().signal,

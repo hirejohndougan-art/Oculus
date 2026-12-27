@@ -432,7 +432,7 @@ describe.skipIf(!hasPhpCurl())("saved pages, tried hard (S-1004's second check)"
       [`${"x".repeat(1200)},es`, "en"],
       ...Array.from({ length: 6 }, (_, i) => [`x${String.fromCharCode(97 + i)}-made`, "en"]),
     ] as const) {
-      const drawn = await f.ask("/archives/browse", { "accept-language": asked ?? "" });
+      const drawn = await f.ask("/archives/browse", { "accept-language": asked });
       expect([asked, drawn.saved, lang(drawn.body)]).toEqual([asked, true, shown]);
     }
     expect(copies()).toBe(2);

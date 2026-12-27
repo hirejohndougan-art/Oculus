@@ -1668,7 +1668,7 @@ export async function publicRecordIn(
   } = {},
 ): Promise<Validated<PublicRecordRead>> {
   const { once } = options;
-  const [found] =
+  const [found]: readonly Pick<PublicRecordRow, "snapshot">[] =
     options.row === undefined
       ? await tx.rows<{ snapshot: PublicSnapshotRow | null }>(sql`
           SELECT public.public_record_snapshot(${organizationId}::uuid, ${siteId}::uuid,
@@ -1749,7 +1749,7 @@ export async function publicRecordIn(
   if (!output.ok) return output;
   // Its TK and BC Labels and Notices (T-173b, D-600), same snapshot. Core's
   // list of them is loaded only when the record carries one (start-up, S-188).
-  const [labelled] =
+  const [labelled]: readonly Pick<PublicRecordRow, "labels">[] =
     options.row === undefined
       ? await tx.rows<{ labels: unknown }>(sql`
           SELECT public.public_record_labels(${organizationId}::uuid, ${siteId}::uuid,
