@@ -190,7 +190,8 @@ describe.skipIf(!hasPhp())("index.php spools large bodies (S-199)", () => {
     expect(got.status).toBe(200);
     expect(got.text).toBe("q".repeat(600000));
     expect(request().answerToFile).toBe(join(home, ".oculus-bodies"));
-    expect(readdirSync(join(home, ".oculus-bodies"))).toEqual([]);
+    // Deleted once the last piece is sent, so the answer can get here a moment before.
+    await expect.poll(() => readdirSync(join(home, ".oculus-bodies"))).toEqual([]);
   }, 20_000);
 
   it("sends a file answer through PHP's own compression when that is on", async () => {
