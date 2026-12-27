@@ -281,7 +281,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       title: p.name,
       address: p.address ?? "",
     }));
-    return { id, title: name, pages };
+    // Its menu, which the list is grouped by (S-2300); it is only checked with its header.
+    const read = await service.readSitePage(context, siteId, id);
+    const { header, menu } = read.ok ? (read.value.document as Exhibit) : {};
+    return {
+      id,
+      title: name,
+      pages,
+      ...(header === undefined || menu === undefined ? {} : { parts: { header, menu } }),
+    };
   }
 
   return [
