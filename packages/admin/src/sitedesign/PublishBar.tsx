@@ -27,6 +27,8 @@ export function PublishBar(props: {
   readonly discard: () => Promise<unknown>;
   /** Reads again what publishing or throwing away changed. */
   readonly refresh: () => Promise<unknown>;
+  /** Called once they were thrown away and `refresh` is done. */
+  readonly onDiscarded?: () => void;
   /** The words of its buttons, where they aren't the site's. */
   readonly words?: { readonly publish: string; readonly sure: string };
   /** Beside the buttons, or alone when nothing waits. */
@@ -63,6 +65,7 @@ export function PublishBar(props: {
         props.discarded ?? t("admin.sitedesign.site_design.your_changes_were_thrown_away_the"),
       );
       await props.refresh();
+      props.onDiscarded?.();
     },
   });
   if (props.text === undefined) {

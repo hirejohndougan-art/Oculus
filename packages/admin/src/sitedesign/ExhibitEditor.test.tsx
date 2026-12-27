@@ -421,6 +421,38 @@ describe("an exhibit's Pages (T-207d)", () => {
     });
   });
 
+  it("keeps a page added while a save is on its way, for the next one (S-1456)", async () => {
+    const { put } = serve(`/${RAILS.id}/pages`);
+    await screen.findByText("Arrival");
+    const answer = globalThis.fetch;
+    let arrive = () => undefined as void;
+    const slow = new Promise<void>((done) => {
+      arrive = done;
+    });
+    vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+      const reply = await answer(...asked);
+      if (asked[1]?.method === "PUT") await slow;
+      return reply;
+    });
+    await type(/Title of a new page/, "Water tower");
+    await press("Add a new page");
+    await press("Save pages");
+    await type(/Title of a new page/, "Section house");
+    await press("Add a new page");
+    arrive();
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save pages" });
+    await waitFor(() => {
+      expect(save.disabled).toBe(false);
+    });
+    expect(screen.queryByText("Saved in the exhibit's draft. Publish it to show it.")).toBeNull();
+    await press("Save pages");
+    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    expect(put().map((s) => (s.body as WholePages).pages?.map((p) => p.title))).toEqual([
+      ["Water tower"],
+      ["Section house"],
+    ]);
+  });
+
   it("puts in one the site has, and makes another the main page", async () => {
     const { kept } = serve(`/${RAILS.id}/pages`);
     await screen.findByText("Arrival");
