@@ -280,8 +280,8 @@ export function SiteDesign() {
           </ul>
         </nav>
       )}
-      {/* What a tab holds of changes thrown away goes with them (S-1455): it starts again from what is left. */}
-      <Fragment key={thrown}>
+      {/* What a tab holds is one site's, and goes with changes thrown away (S-1455): it starts again from what is left. */}
+      <Fragment key={`${siteId} ${String(thrown)}`}>
         {known === undefined && !exhibits ? (
           <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
         ) : theme.data === undefined || drafts.data === undefined ? (
