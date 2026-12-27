@@ -12,13 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
-import { organizationFileBytes, sql } from "@oculus/db";
+import { organizationFileBytes, sql, type Database, type Queryable } from "@oculus/db";
 import { createService, openFileStore, type FileStore } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
-import { fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { actorOf, fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
 import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 
 const ORIGIN = "http://localhost";
@@ -340,5 +340,44 @@ describe("a site's media", () => {
       expect([log, views?.events.includes(log)]).toEqual([log, true]);
     }
     expect(views?.kept).toContain("infected");
+  });
+});
+
+describe("many images", () => {
+  it("is listed in as many queries however many there are (S-1447)", async () => {
+    let queries = 0;
+    const told = {
+      ...w.db,
+      transaction: (work: (tx: Queryable) => Promise<unknown>, ...rest: []) =>
+        w.db.transaction(
+          (tx) =>
+            work({
+              ...tx,
+              rows: (statement) => {
+                queries += 1;
+                return tx.rows(statement);
+              },
+            }),
+          ...rest,
+        ),
+    } as Database;
+    const service = createService(told, { files: store });
+    const listed = async (): Promise<number> => {
+      queries = 0;
+      const list = await service.listSiteMedia(
+        { organizationId: w.a, actor: actorOf(w.root) },
+        w.a2,
+      );
+      expect(list.ok).toBe(true);
+      return queries;
+    };
+    expect((await upload(w.a2, pngOf(20, 20, new Uint8Array([9])), "One")).statusCode).toBe(201);
+    const one = await listed();
+    for (let i = 0; i < 4; i += 1) {
+      const body = pngOf(30 + i, 20, new Uint8Array([9]));
+      expect((await upload(w.a2, body, "More")).statusCode).toBe(201);
+    }
+    expect(one).toBeGreaterThan(0);
+    expect(await listed()).toBe(one);
   });
 });

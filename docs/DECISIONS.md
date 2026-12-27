@@ -7033,3 +7033,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The cron run deletes a row before it tries it, so a run that dies loses that email rather than sending it twice; one too late to use is deleted, and a restored backup sends none.
 - A new password's link is still not kept (D-1160: its time must say nothing), and a server that stays running keeps its retries in memory, as before.
 - *Rejected:* waiting longer in the request (the person waits for a broken mail server); keeping only who to write to and writing it again later (a link's token can't be made again).
+
+## D-1175: A full restore ties the files folder to the database it restored (S-1440; 2026-12-27, review run 5; amends D-287, D-086)
+- The backup leaves the folder's `.oculus-store-id` out, and neither a start nor `files:adopt` took a folder without one, so a restored full backup could not be started. `npm run restore` now writes it and an `adopt` epoch, once every file is back.
+- A full backup lists the files after the database is read, never before; names an original already damaged (`damaged` in the manifest) and puts it back as it was; and leaves out files a restore would refuse the whole backup for.
+- *Rejected:* letting `files:adopt` or a start take any folder with no marker (it could be another install's).
+
+## D-1176: Where each request is its own process, the files folder's lease moves on once an hour (S-1442; 2026-12-27, review run 5; amends D-086, D-225)
+- A request that finds the lease moved on within the hour, or the folder known to be shared, leaves it alone and sweeps nothing; the cron run does the same but always sweeps. The hour is the time D-086 already gives a shared folder to show itself on a server that stays running.
+- The automatic purge is due 25 hours after the last purge took the lease, looked at each cron run (three minutes at most) and every hour on a server that stays running.

@@ -57,6 +57,7 @@ import {
   organizationHasContent,
   queueScan,
   scanState,
+  scanStates,
   siteOfOrganization,
   spendFormSeal,
   type Queryable,
@@ -367,12 +368,18 @@ export function itemMessageOperations(
       organizationId,
       rows.map((r) => r.id),
     );
+    // Every file's scan in one query, not one for each message (S-1447).
+    const scansOf = await scanStates(
+      tx,
+      organizationId,
+      [...files.values()].map((f) => f.sha256),
+    );
     const out: ItemMessageView[] = [];
     for (const row of rows) {
       const f = files.get(row.id);
       let file: ItemMessageFileView | null = null;
       if (f !== undefined) {
-        const stored = await scanState(tx, organizationId, f.sha256);
+        const stored = scansOf.get(f.sha256);
         file = Object.freeze({
           name: f.originalName,
           size: f.size,

@@ -43,6 +43,7 @@ import {
   queueScan,
   readSiteMedia,
   scanState,
+  scanStates,
   siteOfOrganization,
   SITE_MEDIA_MAX_BYTES,
   SITE_MEDIA_MAX_PER_SITE,
@@ -191,12 +192,30 @@ export function siteMediaOperations(
     return { ok: true, siteId };
   }
 
-  async function view(
+  /** Each image as it is listed, their scans asked for in one query (S-1447). */
+  async function viewsOf(
+    tx: Queryable,
+    org: OrganizationId,
+    list: readonly SiteMedia[],
+  ): Promise<readonly SiteMediaView[]> {
+    const scansOf = await scanStates(
+      tx,
+      org,
+      list.map((media) => media.sha256),
+    );
+    return Object.freeze(list.map((media) => viewWith(media, scansOf.get(media.sha256))));
+  }
+
+  const view = async (
     tx: Queryable,
     org: OrganizationId,
     media: SiteMedia,
-  ): Promise<SiteMediaView> {
-    const stored = await scanState(tx, org, media.sha256);
+  ): Promise<SiteMediaView> => viewWith(media, await scanState(tx, org, media.sha256));
+
+  function viewWith(
+    media: SiteMedia,
+    stored: Awaited<ReturnType<typeof scanState>>,
+  ): SiteMediaView {
     return Object.freeze({
       id: media.id,
       size: media.size,
@@ -223,9 +242,7 @@ export function siteMediaOperations(
         const site = await managedSite(tx, who, siteId);
         if (!site.ok) return site;
         const list = await listStoredMedia(tx, who.organizationId, site.siteId);
-        const views: SiteMediaView[] = [];
-        for (const media of list) views.push(await view(tx, who.organizationId, media));
-        return { ok: true, value: Object.freeze(views) };
+        return { ok: true, value: await viewsOf(tx, who.organizationId, list) };
       });
     },
 

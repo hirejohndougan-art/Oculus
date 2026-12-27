@@ -41,7 +41,7 @@ const visit = () =>
       url: "/api/nothing-here",
       headers: { host: "oculus.example.org" },
       remoteAddress: "192.0.2.1",
-    } as never,
+    },
     env,
     () => undefined,
     new Map(),
