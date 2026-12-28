@@ -8,6 +8,7 @@
 //
 // Run by `npm run build` for the api package. Nothing here is loaded by the
 // server but the two files, as text, when the page first asks for them.
+import { Buffer } from "node:buffer";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";

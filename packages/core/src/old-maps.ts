@@ -17,7 +17,7 @@
  *
  * An entry point of its own (`@oculus/core/old-maps`), never at start-up.
  */
-import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
+import { isPlainObject, issue, type Validated } from "./issues.js";
 import { worldPixel, type MapPoint } from "./map-tiles.js";
 
 /** How a map is bent, as the Georeference Extension and Allmaps name it. */
@@ -91,7 +91,9 @@ function transformationOf(value: unknown, count: number): OldMapTransformation |
   const { type, options } = value;
   if (type === "polynomial") {
     const order = isPlainObject(options) ? (options.order ?? 1) : 1;
-    return order === 1 || order === 2 || order === 3 ? `polynomial${order}` : undefined;
+    return order === 1 || order === 2 || order === 3
+      ? `polynomial${String(order) as "1" | "2" | "3"}`
+      : undefined;
   }
   if (type === "helmert" && count === 2) return undefined;
   return OLD_MAP_TRANSFORMATIONS.find((t) => t === type);
@@ -132,10 +134,12 @@ const FILE_IN_ADDRESS =
 
 /** The annotations in what was pasted: one, a page or a list of them. */
 function annotationsIn(value: unknown): readonly unknown[] | undefined {
-  if (Array.isArray(value)) return value;
+  if (Array.isArray(value)) return value as readonly unknown[];
   if (!isPlainObject(value)) return undefined;
   if (value.type === "Annotation") return [value];
-  if (value.type === "AnnotationPage" && Array.isArray(value.items)) return value.items;
+  if (value.type === "AnnotationPage" && Array.isArray(value.items)) {
+    return value.items as readonly unknown[];
+  }
   return undefined;
 }
 
@@ -320,7 +324,7 @@ export function storedGeoreference(value: unknown): Georeference | undefined {
     }
     const sheet: OldMapSheet = {
       transformation,
-      points: points as unknown as readonly ControlPoint[],
+      points: points,
       outline: outline as unknown as readonly PicturePoint[],
     };
     if (straightFit(sheet) === undefined) return undefined;

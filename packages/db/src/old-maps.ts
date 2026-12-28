@@ -194,7 +194,7 @@ export async function readPublicOldMaps(
       if (recordId !== undefined && georeference === undefined) return [];
       return [
         {
-          fileId: m.fileId as string,
+          fileId: m.fileId,
           assetId: m.assetId,
           ...(isRecordId(m.itemId) ? { itemId: m.itemId } : {}),
           ...(georeference === undefined ? {} : { georeference }),

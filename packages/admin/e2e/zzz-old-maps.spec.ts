@@ -87,9 +87,9 @@ const scan = (page: Page): Promise<string> =>
       canvas.height = height;
       const c = canvas.getContext("2d");
       if (c === null) throw new Error("No canvas.");
-      const path = (points: number[][]) => {
+      const path = (points: readonly (readonly [number, number])[]) => {
         c.beginPath();
-        points.forEach(([x = 0, y = 0], i) => {
+        points.forEach(([x, y], i) => {
           if (i === 0) c.moveTo(x, y);
           else c.lineTo(x, y);
         });
@@ -99,13 +99,13 @@ const scan = (page: Page): Promise<string> =>
       c.fillRect(0, 0, width, height);
       c.fillStyle = "#ecdcb6";
       c.beginPath();
-      border.forEach(([x = 0, y = 0]) => {
+      border.forEach(([x, y]) => {
         c.lineTo(x, y);
       });
       c.fill();
       c.strokeStyle = "#4d3b22";
       c.lineWidth = 8;
-      path([...border, border[0] ?? []]);
+      path([...border, ...border.slice(0, 1)]);
       c.strokeStyle = "#6f8f8a";
       c.lineWidth = 34;
       path(bayou);
@@ -445,10 +445,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
   await plain.close();
   const noGl = await browser.newContext();
   await noGl.addInitScript(() => {
-    const real = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: never[]) {
-      return (args[0] as string) === "webgl2" ? null : (real.apply(this, args) as never);
-    } as typeof real;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: () => null });
   });
   const without = await noGl.newPage();
   await tiles(without);
