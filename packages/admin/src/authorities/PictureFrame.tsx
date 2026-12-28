@@ -15,8 +15,8 @@ const SMALL_PART = 0.4;
 
 /** The picture without its recipe, for a copy made with it. */
 function asShown(photo: AuthorityPhoto): AuthorityPhoto {
-  const { adjust: _made, ...rest } = photo;
-  return rest;
+  const { fileId, recordId, title, state, source, tag } = photo;
+  return { fileId, recordId, title, state, source, ...(tag === undefined ? {} : { tag }) };
 }
 
 export function PictureFrame(props: {
