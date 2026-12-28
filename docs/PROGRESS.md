@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 10:01 PM CT · Merged: one photo viewer across the site (S-2740)
+
+- Clicking a photo on an exhibit, item page or other public page opens the same viewer: the photo with its title, words and source beside it (under it on a phone), small pictures, Previous and Next.
+- The full test passed on PostgreSQL 15 and 19: 14,609 tests and 56 in the browser. No migration.
+
 ## 2026-12-27 8:44 PM CT · Merged: the footer's last line, photo sources, boxes and buttons in exhibits (S-2700 to S-2730)
 
 - The footer ends with the site's name and Powered by Oculus side by side, and leaves out the "How to read our records" line where the site's own footer links to it. A photo's source sits under its caption. Every section of an exhibit's page has a box unless it has a look of its own. Previous and Next come before a page's sources.

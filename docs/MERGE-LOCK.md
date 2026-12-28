@@ -162,3 +162,5 @@ MERGED WITH JOHN'S LEAVE: T-211 to T-214 · autopilot/T-212 · 2026-12-27 6:57 P
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 6:57 PM CT
 MERGED WITH JOHN'S LEAVE: S-2700 to S-2730 · autopilot/S-2700 · 2026-12-27 8:44 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 8:44 PM CT
+MERGED WITH JOHN'S LEAVE: S-2740 · autopilot/S-2740 · 2026-12-27 10:01 PM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-27 10:01 PM CT
