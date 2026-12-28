@@ -172,6 +172,9 @@ function stillMap(g: Georeference, tiles: MapTiles | null, label: string): SafeH
   </svg>`;
 }
 
+const attributes = (pairs: Readonly<Record<string, string>>): SafeHtml =>
+  html`${Object.entries(pairs).map(([name, value]) => html` ${name}="${value}"`)}`;
+
 export interface OldMapDeps {
   readonly db: Database;
   readonly timeLimitMs?: number;
@@ -302,16 +305,16 @@ export function oldMapPages(deps: OldMapDeps) {
           : html`<section
               class="page-map old-map"
               aria-label="${say("section")}"
-              ${
+              ${attributes(
                 facts === undefined
-                  ? ""
-                  : html`data-old-map="${facts}"
-                    ${
-                      image.direct === true
-                        ? html`data-original="${picture.url}"`
-                        : html`data-zoom="${image.service}"`
-                    }`
-              }
+                  ? {}
+                  : {
+                      "data-old-map": facts,
+                      ...(image.direct === true
+                        ? { "data-original": picture.url }
+                        : { "data-zoom": image.service }),
+                    },
+              )}
             >
               <div
                 data-moving
@@ -353,7 +356,8 @@ export function oldMapPages(deps: OldMapDeps) {
       }
       <section class="panel" aria-labelledby="old-map-covers">
         <h2 id="old-map-covers">${say("covers")}</h2>
-        <p>${size}. ${north === undefined ? "" : say(`north_${north}`)}</p>
+        <p>${size}</p>
+        ${north === undefined ? "" : html`<p>${say(`north_${north}`)}</p>`}
         ${
           places.byPart.size === 0
             ? html`<p>${say("no_places")}</p>`

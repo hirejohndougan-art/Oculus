@@ -7645,7 +7645,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.more":
     "Only the 500 most recent events are shown; the PREMIS download holds the same.",
   // Old maps laid over today's (T-215).
-  "oldmap.title": "Lay this map over today's",
+  "oldmap.title": "Old map over today's",
   "oldmap.help":
     "If this picture is an old map, visitors can see it laid over today's map and fade between the two. Nothing shows until you press “Show to visitors”.",
   "oldmap.status.none": "Not lined up",
@@ -7689,7 +7689,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "oldmap.done_hidden": "Visitors no longer see this map over today's.",
   "oldmap.done_removed": "Removed. The picture is as it was.",
   "oldmap.problem.not_json":
-    "This isn't a Georeference Annotation. Copy all of it, from the first { to the last }.",
+    "This isn't a Georeference Annotation. Copy all of it, from its first curly bracket to its last.",
   "oldmap.problem.not_georeference":
     "This isn't a Georeference Annotation Oculus can read. In the editor, use its export for the whole annotation.",
   "oldmap.problem.too_long": "This is too long to be one map's annotation.",

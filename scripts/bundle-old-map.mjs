@@ -30,6 +30,14 @@ const leaveOut = {
       },
       () => ({ contents: 'export { default } from "./worker-stand-in.js";', resolveDir: browser }),
     );
+    // Leaflet empties a tile it no longer wants with a `data:` picture, which the
+    // pages' policy refuses too: with no address instead.
+    b.onLoad({ filter: /[\\/]leaflet[\\/]dist[\\/]leaflet-src(\.esm)?\.js$/ }, ({ path }) => {
+      const source = readFileSync(path, "utf8");
+      const contents = source.replace(/emptyImageUrl = 'data:[^']*'/, "emptyImageUrl = ''");
+      if (contents === source) throw new Error("Leaflet's empty picture isn't where it was.");
+      return { contents, loader: "js" };
+    });
   },
 };
 

@@ -1,5 +1,5 @@
 /**
- * "Lay this map over today's" (T-215, D-1465), on a scan's or an item's
+ * "Old map over today's" (T-215, D-1465), on a scan's or an item's
  * screen: a person lines the scanned map up with the ground in the Allmaps
  * Editor (a free website, no account), and pastes or uploads here what it
  * gives, a Georeference Annotation. Oculus reads it, keeps what it says and
@@ -42,32 +42,31 @@ const EDITOR = "https://editor.allmaps.org/";
 export const oldMapsKey = (recordId: string) => ["record", recordId, "old-maps"] as const;
 
 /** The refusals said in the panel's own words; the rest as `problemText` says them. */
-const PROBLEMS = new Set([
-  "not_json",
-  "not_georeference",
-  "too_long",
-  "too_many_maps",
-  "too_many_points",
-  "outline_too_long",
-  "too_few_points",
-  "points_in_line",
-  "not_on_earth",
-  "other_file",
-  "other_picture",
-  "picture_too_large",
-  "no_picture",
-  "version_conflict",
-  "not_permitted",
-]);
+const PROBLEMS: Readonly<Record<string, string>> = {
+  not_json: "oldmap.problem.not_json",
+  not_georeference: "oldmap.problem.not_georeference",
+  too_long: "oldmap.problem.too_long",
+  too_many_maps: "oldmap.problem.too_many_maps",
+  too_many_points: "oldmap.problem.too_many_points",
+  outline_too_long: "oldmap.problem.outline_too_long",
+  too_few_points: "oldmap.problem.too_few_points",
+  points_in_line: "oldmap.problem.points_in_line",
+  not_on_earth: "oldmap.problem.not_on_earth",
+  other_file: "oldmap.problem.other_file",
+  other_picture: "oldmap.problem.other_picture",
+  picture_too_large: "oldmap.problem.picture_too_large",
+  no_picture: "oldmap.problem.no_picture",
+  version_conflict: "oldmap.problem.version_conflict",
+  not_permitted: "oldmap.problem.not_permitted",
+};
 
 function wordsFor(error: unknown): string {
   const code =
     error instanceof ApiError && [403, 409, 422].includes(error.status)
       ? (issuesIn(error.body)[0]?.code ?? error.code)
       : undefined;
-  return code !== undefined && PROBLEMS.has(code)
-    ? t(`oldmap.problem.${code}`)
-    : problemText(error);
+  const key = code !== undefined && Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : undefined;
+  return key === undefined ? problemText(error) : t(key);
 }
 
 const miles = (meters: number) => (Math.round((meters / 1609.344) * 10) / 10).toString();
@@ -275,7 +274,7 @@ export function OldMapPanel(props: { readonly siteId: string; readonly recordId:
                       <label htmlFor={addressId}>{t("oldmap.step_address")}</label>
                       <input
                         id={addressId}
-                        className={styles.textarea}
+                        className={styles.addressBox}
                         readOnly
                         value={`${shownAt}/files/${current.fileId}/iiif/info.json`}
                         onFocus={(e) => {

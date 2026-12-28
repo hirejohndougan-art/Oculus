@@ -7825,7 +7825,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "preservation.history.more":
     "Solo se muestran los 500 eventos más recientes; la descarga PREMIS contiene los mismos.",
   // Old maps laid over today's (T-215).
-  "oldmap.title": "Poner este mapa sobre el actual",
+  "oldmap.title": "Mapa antiguo sobre el actual",
   "oldmap.help":
     "Si esta imagen es un mapa antiguo, los visitantes pueden verlo sobre el mapa actual y pasar de uno al otro. Nada se muestra hasta que usted pulse «Mostrar a los visitantes».",
   "oldmap.status.none": "Sin alinear",
@@ -7869,7 +7869,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "oldmap.done_hidden": "Los visitantes ya no ven este mapa sobre el actual.",
   "oldmap.done_removed": "Quitada. La imagen está como estaba.",
   "oldmap.problem.not_json":
-    "Esto no es una anotación de georreferencia. Cópiela entera, desde la primera { hasta la última }.",
+    "Esto no es una anotación de georreferencia. Cópiela entera, desde la primera llave hasta la última.",
   "oldmap.problem.not_georeference":
     "Oculus no puede leer esto como anotación de georreferencia. En el editor, use la exportación de la anotación completa.",
   "oldmap.problem.too_long": "Es demasiado largo para ser la anotación de un mapa.",

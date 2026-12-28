@@ -28,13 +28,18 @@ export async function openPicture(from) {
   whole = await bitmapOf(from.address);
 }
 
-function drawn(bitmap, x, y, w, h, width, height) {
+/**
+ * A part of a picture as a tile's pixels. A tile at the picture's edge is
+ * smaller than the rest (`w` × `h`); Allmaps wants every one the full size,
+ * the part in its corner and nothing beside it, never stretched.
+ */
+function drawn(bitmap, from, w, h, width, height) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   context.imageSmoothingQuality = "high";
-  context.drawImage(bitmap, x, y, w, h, 0, 0, width, height);
+  context.drawImage(bitmap, ...from, 0, 0, w, h);
   return context.getImageData(0, 0, width, height);
 }
 
@@ -50,21 +55,22 @@ async function inTurn(work) {
   }
 }
 
-/** The pixels of the tile an Image API address names, `width` × `height`. */
+/** The pixels of the tile an Image API address names, in `width` × `height`. */
 export async function tileOf(address, width, height) {
-  const named = /\/(\d+),(\d+),(\d+),(\d+)\/\d+,\d*\/0\/default\.jpg$/.exec(address);
+  const named = /\/(\d+),(\d+),(\d+),(\d+)\/(\d+),(\d+)\/0\/default\.jpg$/.exec(address);
   if (named === null) throw new Error("Not a tile of this picture.");
-  const [x, y, w, h] = named.slice(1).map(Number);
+  const [x, y, w, h, across, down] = named.slice(1).map(Number);
   const scale = whole.width / source.width;
-  const cut = () => drawn(whole, x * scale, y * scale, w * scale, h * scale, width, height);
-  if (width / w <= scale * SOFT || source.service === undefined || !details) return cut();
+  const cut = () =>
+    drawn(whole, [x * scale, y * scale, w * scale, h * scale], across, down, width, height);
+  if (across / w <= scale * SOFT || source.service === undefined || !details) return cut();
   return inTurn(async () => {
     if (!details) return cut();
     try {
       const part = await bitmapOf(
-        `${source.service}/${[x, y, w, h].join(",")}/${String(width)},/0/default.jpg`,
+        `${source.service}/${[x, y, w, h].join(",")}/${String(across)},/0/default.jpg`,
       );
-      return drawn(part, 0, 0, part.width, part.height, width, height);
+      return drawn(part, [0, 0, part.width, part.height], across, down, width, height);
     } catch {
       details = false;
       return cut();

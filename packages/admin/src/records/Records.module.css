@@ -1289,3 +1289,15 @@
 .fieldTagOff:focus-visible {
   outline: 3px solid var(--link);
 }
+
+/* An address to copy, on one line (T-215). */
+.addressBox {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
