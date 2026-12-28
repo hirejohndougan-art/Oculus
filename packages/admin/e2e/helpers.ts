@@ -542,3 +542,9 @@ export async function publish(page: Page): Promise<void> {
   // S-113): a visitor sooner than that may still get the one before.
   await page.waitForTimeout(2_100);
 }
+
+/** Design's Pages (S-2840): the built-in ones, one of them opened to arrange. */
+export async function arrangePage(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "Built-in pages", exact: true }).click();
+  await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
+}

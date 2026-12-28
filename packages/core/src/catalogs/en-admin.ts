@@ -6670,16 +6670,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.pages_tab.add_the_block": "Add the block",
   "admin.sitedesign.pages_tab.loading": "Loading…",
   "admin.sitedesign.pages_tab.pages": "Pages",
-  "admin.sitedesign.pages_tab.the_site_s_own_pages":
-    "The site's own pages, such as About us or Visit. Each has an address on the site, such as /about. An image shows on the public page only while its record is public on this site.",
-  "admin.sitedesign.pages_tab.standard_at": "{address} · Standard page, always kept",
   "admin.sitedesign.pages_tab.standard_address":
     "This is a standard page, so its address stays the same.",
   "admin.sitedesign.pages_tab.edit_as_on_the_site": "Edit as on the site",
   "admin.sitedesign.pages_tab.edit": "Edit",
   "admin.sitedesign.pages_tab.this_page_needs_fixing_choose":
     "This page needs fixing: choose Edit.",
-  "admin.sitedesign.pages_tab.add_a_page": "Add a page",
   "admin.sitedesign.pages_tab.legal_pages": "Legal pages",
   "admin.sitedesign.pages_tab.the_privacy_notice_terms_of":
     "The privacy notice, terms of use and accessibility statement each have a fixed address. While one is published, every public page links to it from the footer. Write their wording yourself, or start from Oculus's starter wording.",
@@ -7875,7 +7871,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // The page builder's words used outside it (T-131g, T-131p, T-131q); the rest are en-builder.ts.
   "builder.pages.builder_page": "This page is built in the page builder.",
   "builder.pages.open": "Open it in the builder",
-  "builder.pages.open_in_builder": "Open in the page builder",
   // The switch-over (T-131u, D-247).
   "builder.pages.move_lead":
     "{count, plural, one {# page is} other {# pages are}} still kept the old way. Moving the whole site to the page builder keeps every page looking the same, and what each was is kept under its revisions.",
@@ -7892,25 +7887,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "builder.hf.open_built_footer": "Open the footer in the builder",
   // The main menu's drop-downs (T-131v, D-516).
   "page_list.find": "Find a page",
+  "page_list.list.yours": "Pages you write",
+  "page_list.list.draft": "Drafts ({count})",
+  "page_list.list.built": "Built-in pages",
+  "page_list.note.built":
+    "Hide the ones you don't use, under More. A hidden page also leaves the menu. Save and publish to make it so.",
+  "page_list.create": "Create page",
+  "page_list.edit_name": "Edit {name}",
+  "page_list.more": "More",
+  "page_list.more_name": "More for {name}",
+  "page_list.settings": "Name, address and settings",
+  "page_list.sorting": "Order, and exhibits' pages",
+  "page_list.no_drafts": "No page is a draft.",
+  "page_list.state.missing": "Not made yet",
+  "page_list.where.home": "Home page",
+  "page_list.where.archive": "{address} · Oculus fills this in from your archive",
+  "page_list.where.lists": "{address} · Lists your {name}",
   "page_list.filter": "Which pages",
-  "page_list.filter.all": "Every page",
-  "page_list.filter.standard": "Standard pages",
-  "page_list.filter.own": "Pages you added",
-  "page_list.filter.hidden": "Hidden pages",
-  "page_list.filter.draft": "Drafts",
-  "page_list.none_added": "You haven't added any pages yet.",
   "page_list.none": "No page matches. Try another word or list.",
-  "page_list.group.standard": "Standard pages",
-  "page_list.group.hideable": "Standard pages you can hide",
-  "page_list.group.record": "Record pages",
-  "page_list.group.system": "System pages",
-  "page_list.group.own": "Pages you added",
-  "page_list.note.standard": "Every site has these. They can be changed but not removed.",
-  "page_list.note.hideable":
-    "Hide the ones you don't use. A hidden page also leaves the menu. Save and publish to make it so.",
-  "page_list.note.record": "One layout is used for every record of that kind.",
-  "page_list.note.system": "Shown only when they are needed.",
-  "page_list.note.own": "Yours to change or remove.",
   "page_list.where.item": "Every item's page",
   "page_list.where.collection": "Every collection's page",
   "page_list.where.entity": "Every person's, group's and place's page",

@@ -461,7 +461,10 @@ test("a secondary menu is made, put in the header and on a page, and folds on a 
 
   // In the page builder a page may have it, by its name.
   await page.goto(`${design}/pages`);
-  await page.getByRole("link", { name: "Open in the page builder" }).first().click();
+  await page
+    .getByRole("link", { name: /^Edit / })
+    .first()
+    .click();
   const editor = page.locator("#bpb-editor");
   const canvas = page.frameLocator("iframe.bpb-frame");
   await editor.getByRole("button", { name: "Menu", exact: true }).click();

@@ -7,7 +7,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, publish, seed, signInRoot } from "./helpers";
+import {
+  arrangePage,
+  accessible,
+  ask,
+  collectErrors,
+  gradientPng,
+  publish,
+  seed,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "page-parts");
@@ -141,7 +150,7 @@ test("the item page's elements are arranged, and a visitor sees them so", async 
   const id = await publishScan(page, siteId);
 
   await page.goto(`/sites/${siteId}/design/pages`);
-  await page.getByRole("link", { name: "Arrange Item" }).click();
+  await arrangePage(page, "Item");
   await expect(page.getByRole("heading", { level: 1, name: "Item" })).toBeVisible();
   await expect.poll(() => order(page)).toContain("Rights");
   const usual = await order(page);
@@ -242,7 +251,7 @@ test("Home, page not found and the password page are arranged (T-205g)", async (
   const { siteId, origin } = await siteOf(page);
   const save = async (put: () => Promise<void>, name: string) => {
     await page.goto(`/sites/${siteId}/design/pages`);
-    await page.getByRole("link", { name: `Arrange ${name}`, exact: true }).click();
+    await arrangePage(page, name);
     await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     await put();
     await page.getByRole("button", { name: "Save this page" }).click();
