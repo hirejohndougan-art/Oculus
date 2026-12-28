@@ -36,6 +36,7 @@ import {
   type NewspaperImportResult,
   type NewspaperImportService,
 } from "./newspaper-import.js";
+import { needsRunningServer } from "./running-server.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -392,6 +393,8 @@ interface Shared {
   readonly newspaperDir: string | undefined;
   /** Why the folder named can't be used (S-602). */
   readonly folderProblem?: "in_files" | undefined;
+  /** The process ends with its answer (S-1462). */
+  readonly endsWithAnswer?: boolean | undefined;
   /** One import at a time across servers (S-602). */
   readonly hold?: HoldImport;
   readonly files?: FileStore;
@@ -440,6 +443,8 @@ export function newspaperImportApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(body, ["batch", "languages"], reply);
         if (extra !== undefined) return extra;
+        const no = needsRunningServer(shared.endsWithAnswer, reply);
+        if (no !== undefined) return no;
         return answer(reply, await imports.start(context, body), 202);
       }),
     },

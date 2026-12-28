@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
@@ -176,7 +176,7 @@ export function NewspaperImport() {
               ? t("newspaper_import.site_required")
               : error instanceof ApiError && error.code === "running_elsewhere"
                 ? t("import.running_elsewhere")
-                : problemText(error),
+                : serverWords(error),
           );
         } finally {
           await queries.invalidateQueries({ queryKey: NEWSPAPER_IMPORT_KEY });

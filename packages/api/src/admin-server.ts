@@ -554,6 +554,8 @@ export interface AdminServerOptions {
    * or `one-request` from cgi.ts and cgi-cron.ts.
    */
   readonly servingMode?: ServingMode;
+  /** The process ends once it has answered (cgi.ts): nothing can go on after (S-1462). */
+  readonly endsWithAnswer?: boolean;
   /** The one address this server will be asked for, in one-request mode (S-1423): `ServerOptions.onlyFor`. */
   readonly onlyFor?: string;
   /**
@@ -2111,6 +2113,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         return origin === undefined ? undefined : visitorAddressOf(origin);
       },
       toolSetting,
+      ...(options.endsWithAnswer === undefined ? {} : { endsWithAnswer: options.endsWithAnswer }),
       mailAvailable: realMail,
       // The second storage location's state on the Fixity report (T-144b7).
       secondLocationEnv: env,

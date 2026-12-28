@@ -346,11 +346,7 @@ describe("GET /oai on a public host", () => {
     expect(token).toBeDefined();
     const two = await process();
     try {
-      const next = await oai(
-        `verb=ListRecords&resumptionToken=${token ?? ""}`,
-        "127.0.0.1",
-        two,
-      );
+      const next = await oai(`verb=ListRecords&resumptionToken=${token ?? ""}`, "127.0.0.1", two);
       expect(errorCode(next.body)).toBeUndefined();
       expect(identifiers(next.body)).toHaveLength(more.length + 1 - OAI_PAGE_SIZE);
     } finally {

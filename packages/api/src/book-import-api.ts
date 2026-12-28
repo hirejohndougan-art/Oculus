@@ -15,7 +15,9 @@
  *   A recent sign-in; a file with refused records answers `409
  *   has_refused_records` unless `&skipRefused=1`; at most `MAX_BOOKS_SAVED`
  *   at once (`413 too_many_records`). Saved one by one: one the service
- *   refuses is reported and the rest go on.
+ *   refuses is reported and the rest go on. The same file saved on the site
+ *   before, or stopped partway, is `409 same_file` unless `&again=1`
+ *   (S-1461, import-once.ts); the plan says so too (`alreadySaved`).
  *
  * The template must apply to objects. Counted in the session's `import`
  * bucket; at most two run at once in a process. MARC's reader is its own
@@ -109,7 +111,13 @@ export function bookImportApiRoutes(shared: Shared): OculusRoute[] {
       reply.status(422);
       return { reply: { error: "invalid", issues: records.issues } };
     }
-    return { rows: marc.planBookImport(records.value, template), templateKey: template.key, type };
+    const { sha256Of } = await import("./import-once.js");
+    return {
+      rows: marc.planBookImport(records.value, template),
+      templateKey: template.key,
+      type,
+      sha256: sha256Of(bytes),
+    };
   }
 
   return [
@@ -122,7 +130,9 @@ export function bookImportApiRoutes(shared: Shared): OculusRoute[] {
           const planned = await plan(request, reply, context);
           if ("reply" in planned) return planned.reply;
           const rows = planned.rows;
+          const before = await service.spreadsheetFileSaved(context, planned.sha256);
           return {
+            alreadySaved: before.ok ? before.value : null,
             wouldCreate: rows.filter((r) => r.status === "create").length,
             refused: rows.filter((r) => r.status === "refused").length,
             recordCount: rows.length,
@@ -146,6 +156,8 @@ export function bookImportApiRoutes(shared: Shared): OculusRoute[] {
           recentSignIn(session);
           const skipRefused = queryText(request, "skipRefused");
           if (skipRefused !== undefined && skipRefused !== "1") throw new Refusal(400, "bad_query");
+          const again = queryText(request, "again");
+          if (again !== undefined && again !== "1") throw new Refusal(400, "bad_query");
           const planned = await plan(request, reply, context);
           if ("reply" in planned) return planned.reply;
           const rows = planned.rows;
@@ -159,33 +171,50 @@ export function bookImportApiRoutes(shared: Shared): OculusRoute[] {
             reply.status(413);
             return { error: "too_many_records", max: MAX_BOOKS_SAVED, wouldCreate };
           }
-          const saved: { record: number; recordId?: string; problems?: readonly string[] }[] = [];
-          for (const row of rows) {
-            if (row.status !== "create" || row.title === undefined) continue;
-            const result = await service.createRecord(context, {
-              kind: "object",
-              title: row.title,
-              templateKey: planned.templateKey,
-              ...(planned.type === undefined ? {} : { recordTypeKey: planned.type }),
-              fields: row.fields ?? {},
-            });
-            if (result.ok) {
-              saved.push({ record: row.record, recordId: result.value.record.id });
-              continue;
+          // The same file imported here before, or partway: only when it is meant (S-1461).
+          const { startSaving } = await import("./import-once.js");
+          const once = await startSaving(
+            service,
+            context,
+            planned.sha256,
+            again === "1",
+            reply,
+            (result) => refused(result, reply, log),
+          );
+          if ("reply" in once) return once.reply;
+          const { saving } = once;
+          try {
+            const saved: { record: number; recordId?: string; problems?: readonly string[] }[] = [];
+            for (const row of rows) {
+              if (row.status !== "create" || row.title === undefined) continue;
+              const result = await service.createRecord(context, {
+                kind: "object",
+                title: row.title,
+                templateKey: planned.templateKey,
+                ...(planned.type === undefined ? {} : { recordTypeKey: planned.type }),
+                fields: row.fields ?? {},
+              });
+              if (result.ok) {
+                await saving.made();
+                saved.push({ record: row.record, recordId: result.value.record.id });
+                continue;
+              }
+              // Nobody may make records here: the plain refusal, nothing saved.
+              if (saved.length === 0 && result.issues.some((i) => i.code === "not_permitted")) {
+                return refused(result, reply, log);
+              }
+              saved.push({ record: row.record, problems: result.issues.map((i) => i.message) });
+              if (result.issues.some((i) => i.code === "not_permitted")) break;
             }
-            // Nobody may make records here: the plain refusal, nothing saved.
-            if (saved.length === 0 && result.issues.some((i) => i.code === "not_permitted")) {
-              return refused(result, reply, log);
-            }
-            saved.push({ record: row.record, problems: result.issues.map((i) => i.message) });
-            if (result.issues.some((i) => i.code === "not_permitted")) break;
+            reply.status(201);
+            return {
+              created: saved.filter((s) => s.recordId !== undefined).length,
+              skippedRefused: refusedCount,
+              records: saved,
+            };
+          } finally {
+            await saving.end();
           }
-          reply.status(201);
-          return {
-            created: saved.filter((s) => s.recordId !== undefined).length,
-            skippedRefused: refusedCount,
-            records: saved,
-          };
         }),
       ),
     },
