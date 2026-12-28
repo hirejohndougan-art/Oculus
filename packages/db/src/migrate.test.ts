@@ -315,6 +315,7 @@ const ALL_TABLES = [
   "site_exhibit_editors",
   "site_exhibit_pages",
   "site_exhibit_reviews",
+  "site_exhibits_put_away",
   "site_field_displays",
   "site_footer_credit_events",
   "site_footer_credits",

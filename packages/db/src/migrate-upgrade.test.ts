@@ -363,6 +363,9 @@ const COVERED = [
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
   // stored one: its own test below.
   "1425_site_media_citation.sql",
+  // 1465 (T-215) widens deletion_file_parts' kinds by one: its own test below
+  // keeps what a deletion kept before it.
+  "1465_old_maps.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2764,6 +2767,39 @@ describe("upgrading a database that holds data", () => {
     });
     await set("permission", "unsure");
     expect(await seen()).toBeNull();
+  });
+
+  it("keeps what a deletion kept of its files through 1465, and an old map now", async () => {
+    const { db, url } = await migratedTo("1440");
+    const [org, file] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+      SELECT ${org}::uuid, ${file}::uuid, k, 1, '{"text": "Invented words"}'::jsonb
+      FROM unnest(ARRAY['text', 'words', 'track', 'adjustment', 'tag']) AS k`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(p) AS row FROM public.deletion_file_parts p ORDER BY kind`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(5);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1465_old_maps.sql");
+    expect(await rows()).toEqual(before);
+    const keep = (kind: string) =>
+      db.execute(sql`
+        INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+        VALUES (${org}::uuid, ${file}::uuid, ${kind}, 1, '{}'::jsonb)`);
+    await keep("old_map");
+    // A transcription is still kept only as it is.
+    await expect(keep("transcription")).rejects.toMatchObject({
+      constraint: "deletion_parts_true",
+    });
+    await expect(keep("unknown")).rejects.toMatchObject({
+      constraint: "deletion_file_parts_kind_check",
+    });
   });
 
   it("names every later migration that changes an existing table", () => {
