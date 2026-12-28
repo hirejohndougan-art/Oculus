@@ -50,4 +50,5 @@ The screen counts, from the pages you approve, how many of every 100 letters and
 - **"None of these pages can be sent yet"**: new pictures wait for the virus scan. Try again later.
 - **A set has fewer pages than it says**: the server stops after 40 seconds and leaves the rest waiting. Give back the results, then download again.
 - **"Kraken couldn't read it"**: the script says why and goes on. The page stays on the list.
+- **A line came back in pieces, or in the wrong place**: put the whole line in its first piece and empty the others. Emptied lines are left out.
 - **"Someone has begun checking this page"**: a second reading never replaces a person's corrections.
