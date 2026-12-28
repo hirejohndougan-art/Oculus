@@ -57,7 +57,13 @@ test("Design starts with a picture of the site, and each change is undone by its
   await ask(page, siteId, "POST", `/api/sites/${siteId}/media?description=Depot`, picture);
 
   // Drafts earlier tests left would be told of too.
-  await ask(page, siteId, "DELETE", `/api/sites/${siteId}/design/draft`, undefined);
+  const left = (await ask(page, siteId, "GET", `/api/sites/${siteId}/design`, undefined)) as {
+    draft: { tag: string };
+  };
+  if (left.draft.tag !== "d")
+    await ask(page, siteId, "DELETE", `/api/sites/${siteId}/design/draft`, undefined, {
+      "if-match": `"${left.draft.tag}"`,
+    });
   await ask(page, siteId, "PUT", pagesOf, {
     pages: [{ ...HOURS, blocks: text("Open on Tuesdays.") }],
     versions: { [HOURS.id]: 0 },
