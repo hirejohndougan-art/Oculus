@@ -316,6 +316,15 @@ describe("MP3", () => {
     expect(d?.durationSeconds).toBeCloseTo(10, 1);
   });
 
+  it("reads the length of one whose cover picture is larger than the start read (S-1703)", async () => {
+    const cover = bytes(latin1("APIC"), syncsafe(1_500_000), [0, 0], new Uint8Array(1_500_000));
+    const d = await parse(
+      bytes(id3(id3Frame("TIT2", 3, enc.encode("An invented song")), cover), mp3Frame(3828)),
+    );
+    expect(d?.title).toBe("An invented song");
+    expect(d?.durationSeconds).toBeCloseTo((3828 * 1152) / 44100, 6);
+  });
+
   it("reads an MP3 with no tag, and is quiet on frames that run past the tag", async () => {
     expect(await parse(mp3Frame(100))).toMatchObject({ container: "MP3", playable: true });
     const lying = bytes(

@@ -44,6 +44,7 @@ export {
 export {
   anyNagpraMark,
   filesDeletedWith,
+  handwritingDrafts,
   keepFileParts,
   keepRecordParts,
   noteDeletedTogether,

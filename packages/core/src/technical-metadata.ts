@@ -21,7 +21,7 @@ import { parseXml, type XmlElement } from "./xml-tree.js";
 export type { ByteReader };
 
 /** The built-in readers' version: a file read by older ones is read again. */
-export const TECHNICAL_READER_VERSION = 1;
+export const TECHNICAL_READER_VERSION = 2;
 export const BUILT_IN_READER = `oculus-technical ${String(TECHNICAL_READER_VERSION)}`;
 
 export const MAX_TEXT = 500;

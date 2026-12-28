@@ -2230,6 +2230,35 @@ function below(index: LocationIndex, id: LocationId): StorageLocation[] {
   return out;
 }
 
+/** The containers in some places, by what box and folder text calls them, and those places' names. */
+interface ContainerLookup {
+  /** Those whose type and indicator, or else whose name, are the ones asked for. */
+  readonly matching: (type: string, indicator: string, name: string) => readonly StorageLocation[];
+  readonly hasName: (name: string) => boolean;
+}
+
+function containerLookup(places: readonly StorageLocation[]): ContainerLookup {
+  const byText = new Map<string, StorageLocation[]>();
+  const names = new Set<string>();
+  const marked = (type: string, indicator: string) => `${fold(type)}\u0000${fold(indicator)}`;
+  for (const place of places) {
+    names.add(fold(place.name));
+    if (place.container !== true) continue;
+    const key =
+      place.containerType !== undefined && place.indicator !== undefined
+        ? marked(place.containerType, place.indicator)
+        : fold(place.name);
+    byText.set(key, [...(byText.get(key) ?? []), place]);
+  }
+  return {
+    matching: (type, indicator, name) => [
+      ...(byText.get(marked(type, indicator)) ?? []),
+      ...(byText.get(fold(name)) ?? []),
+    ],
+    hasName: (name) => names.has(fold(name)),
+  };
+}
+
 /** A container the plan makes. `parent` is an existing location or an earlier new one's `key`. */
 export interface NewContainer {
   readonly key: string;
@@ -2284,6 +2313,14 @@ export function planContainerLinks(
   const place_: { recordId: RecordId; into: LinkTarget }[] = [];
   const unplaced: { recordId: RecordId; text: string; reason: UnplacedReason }[] = [];
   const same: RecordId[] = [];
+  // Each place's containers are gone over once, not once a record (S-1705).
+  let anywhere: ContainerLookup | undefined;
+  const inside = new Map<LocationId, ContainerLookup>();
+  const directlyIn = (id: LocationId): ContainerLookup => {
+    const found = inside.get(id) ?? containerLookup(locationChildren(index, id));
+    inside.set(id, found);
+    return found;
+  };
   for (const { recordId, text } of items.slice(0, MAX_LINK_RECORDS)) {
     if (text.trim() === "") continue;
     const where = whereabouts(log, recordId);
@@ -2316,17 +2353,14 @@ export function planContainerLinks(
         continue;
       }
       if ("existing" in at) {
-        const kids = locationChildren(index, at.existing);
+        const kids = directlyIn(at.existing);
         // The outermost box may sit anywhere under the place (on a shelf in
         // the room chosen); the ones inside it, directly in it.
-        const candidates: readonly StorageLocation[] =
-          step === 0 ? below(index, at.existing) : kids;
-        const matches = candidates.filter(
-          (k) =>
-            k.container === true &&
-            (k.containerType !== undefined && k.indicator !== undefined
-              ? fold(k.containerType) === fold(c.type) && fold(k.indicator) === fold(c.indicator)
-              : fold(k.name) === fold(name)),
+        if (step === 0) anywhere ??= containerLookup(below(index, place.id));
+        const matches = (step === 0 && anywhere !== undefined ? anywhere : kids).matching(
+          c.type,
+          c.indicator,
+          name,
         );
         if (matches.length > 1) {
           problem = "ambiguous";
@@ -2339,7 +2373,7 @@ export function planContainerLinks(
           atKey = key;
           continue;
         }
-        if (kids.some((k) => fold(k.name) === fold(name))) {
+        if (kids.hasName(name)) {
           problem = "name_taken";
           break;
         }
