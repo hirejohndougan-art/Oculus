@@ -112,37 +112,37 @@ F03	test	packages/db/src/second-factor.move.test.ts	1066
 F03	test	packages/db/src/second-factor.password.test.ts	702		
 F03	test	packages/db/src/second-factor.test.ts	3376		
 F03	test	packages/db/src/sign-in-providers.test.ts	572		
-F04	code	packages/api/src/admin-cli.ts	200		
-F04	code	packages/api/src/cookies.ts	235		
-F04	code	packages/api/src/desktop-password-cli.ts	194		
-F04	code	packages/api/src/desktop-reseal-secrets-cli.ts	120		
-F04	code	packages/api/src/desktop-two-step-reset-cli.ts	373		
-F04	code	packages/api/src/editor-session.ts	36		
-F04	code	packages/api/src/map-tile-origin.ts	44		
+F04	code	packages/api/src/admin-cli.ts	200	2026-12-28	d30a2d9671
+F04	code	packages/api/src/cookies.ts	235	2026-12-28	7b3e0b692a
+F04	code	packages/api/src/desktop-password-cli.ts	194	2026-12-28	0008db3cff
+F04	code	packages/api/src/desktop-reseal-secrets-cli.ts	120	2026-12-28	56b903544f
+F04	code	packages/api/src/desktop-two-step-reset-cli.ts	373	2026-12-28	e6ae3fe4bb
+F04	code	packages/api/src/editor-session.ts	36	2026-12-28	90c3990278
+F04	code	packages/api/src/map-tile-origin.ts	44	2026-12-28	c0b72c9c00
 F04	code	packages/api/src/openid-connect.ts	455	2026-12-26	8b1ba1b640
-F04	code	packages/api/src/origin.ts	86		
+F04	code	packages/api/src/origin.ts	86	2026-12-28	f679ae0db6
 F04	code	packages/api/src/provider-documents.ts	89	2026-12-26	f96f065d34
 F04	code	packages/api/src/provider-sign-in.ts	366	2026-12-26	4caaf2b4aa
 F04	code	packages/api/src/rate-limit.ts	254	2026-12-26	2e6a274498
-F04	code	packages/api/src/setup-api.ts	156		
-F04	code	packages/api/src/sign-in-api.ts	1839		
-F04	code	packages/api/src/sign-in-pictures.ts	238		
+F04	code	packages/api/src/setup-api.ts	156	2026-12-28	0bb1b93fea
+F04	code	packages/api/src/sign-in-api.ts	1839	2026-12-28	b9513606a3
+F04	code	packages/api/src/sign-in-pictures.ts	238	2026-12-28	661fa54718
 F04	code	packages/api/src/visitor-provider-sign-in.ts	250	2026-12-26	51499e2737
-F04	code	packages/admin/src/accessions/GivingSetup.tsx	589		
-F04	code	packages/admin/src/components/SignInPictures.module.css	43		
-F04	code	packages/admin/src/components/SignInPictures.tsx	112		
-F04	code	packages/admin/src/movements/signing.ts	79		
-F04	code	packages/admin/src/records/SignInPicturePanel.tsx	158		
-F04	code	packages/admin/src/screens/SignIn.tsx	188		
-F04	code	packages/admin/src/session.ts	44		
-F04	code	packages/admin/src/settings/CustomRoles.tsx	700		
-F04	code	packages/admin/src/settings/SignInProviders.tsx	288		
-F04	code	packages/admin/src/settings/SitePassword.tsx	255		
-F04	code	packages/admin/src/settings/SiteSetup.tsx	620		
-F04	code	packages/admin/src/settings/SiteSetupLazy.tsx	25		
-F04	code	packages/admin/src/settings/SiteSetupMore.tsx	428		
-F04	code	packages/admin/src/settings/SiteSetupSteps.tsx	594		
-F04	code	packages/admin/src/settings/SystemSetup.tsx	540		
+F04	code	packages/admin/src/accessions/GivingSetup.tsx	589	2026-12-28	006fd7ad62
+F04	code	packages/admin/src/components/SignInPictures.module.css	43	2026-12-28	12e7df8e5a
+F04	code	packages/admin/src/components/SignInPictures.tsx	112	2026-12-28	64022ad0bb
+F04	code	packages/admin/src/movements/signing.ts	79	2026-12-28	3a403faee8
+F04	code	packages/admin/src/records/SignInPicturePanel.tsx	158	2026-12-28	a327497f41
+F04	code	packages/admin/src/screens/SignIn.tsx	188	2026-12-28	f620a23175
+F04	code	packages/admin/src/session.ts	44	2026-12-28	a5d8231e69
+F04	code	packages/admin/src/settings/CustomRoles.tsx	700	2026-12-28	768767c20a
+F04	code	packages/admin/src/settings/SignInProviders.tsx	288	2026-12-28	91c89c57f4
+F04	code	packages/admin/src/settings/SitePassword.tsx	255	2026-12-28	d6699486eb
+F04	code	packages/admin/src/settings/SiteSetup.tsx	620	2026-12-28	089e07c0e1
+F04	code	packages/admin/src/settings/SiteSetupLazy.tsx	25	2026-12-28	c095f3b384
+F04	code	packages/admin/src/settings/SiteSetupMore.tsx	428	2026-12-28	9f8724c766
+F04	code	packages/admin/src/settings/SiteSetupSteps.tsx	594	2026-12-28	3b4671c561
+F04	code	packages/admin/src/settings/SystemSetup.tsx	540	2026-12-28	24bee2b6b9
 F04	test	packages/admin/src/accessions/GivingSetup.test.tsx	98		
 F04	test	packages/admin/src/components/SignInPictures.test.tsx	123		
 F04	test	packages/admin/src/movements/Signing.test.tsx	218		
