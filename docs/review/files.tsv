@@ -1003,7 +1003,7 @@ F15	code	packages/core/src/identifier-pattern.ts	248	2026-12-28	87957d301e
 F15	code	packages/core/src/identifier-type-changes.ts	1221	2026-12-28	7270dca47f
 F15	code	packages/core/src/identifiers.ts	1742	2026-12-28	bf700e14c2
 F15	code	packages/core/src/index.ts	1709	2026-12-28	2791e43b2d
-F15	code	packages/core/src/issues.ts	83	2026-12-28	677bc894ea
+F15	code	packages/core/src/issues.ts	83	2026-12-28	a0de172920
 F15	code	packages/core/src/languages.ts	137	2026-12-28	6f40014a48
 F15	code	packages/core/src/normalization.ts	112	2026-12-28	578e92a35f
 F15	code	packages/core/src/plain-data.ts	345	2026-12-28	32956234b7
