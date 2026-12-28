@@ -49,7 +49,7 @@
  */
 import type { Readable } from "node:stream";
 import type { FullSession } from "@oculus/db";
-import type { FileStore, RecordService } from "@oculus/service";
+import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import type { FileReply } from "./file-replies.js";
 import type { RateBucket } from "./rate-limit.js";
@@ -63,6 +63,7 @@ import {
   uploadName,
   type ApiLogRecord,
   type Handler,
+  type ReceiveUpload,
 } from "./staff-api.js";
 
 /** A download kept to the session's limits (staff-api.ts `countedDownload`). */
@@ -100,8 +101,8 @@ interface Shared {
     unsafe: boolean,
     handler: Handler,
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
-  /** For consultation files (T-171d2): this server's files store, its upload limit and downloads. */
-  readonly files?: FileStore;
+  /** For consultation files (T-171d2): how this server receives a file, its upload limit and downloads. */
+  readonly receiveUpload?: ReceiveUpload;
   readonly uploadLimit?: number;
   readonly countedDownload?: CountedDownload;
 }
@@ -475,7 +476,7 @@ function requestRoutes(shared: Shared): OculusRoute[] {
 }
 
 function consultationFileRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn, files, countedDownload } = shared;
+  const { service, log, signedIn, receiveUpload, countedDownload } = shared;
   const [add, remove, content, view] = nagpraFileRoutes(shared.uploadLimit ?? 1);
   const ids = (request: OculusRequest): [string, string] => [
     request.params.id ?? "",
@@ -510,12 +511,12 @@ function consultationFileRoutes(shared: Shared): OculusRoute[] {
     {
       ...add,
       upload: { maxBytes: add.upload.maxBytes },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         const name = uploadName(request);
         const claimed = claimedType(request, upload.contentType);
-        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        if (receiveUpload === undefined) throw new Refusal(503, "files_unavailable");
         const declared = upload.declaredBytes;
         if (declared === 0) throw new Refusal(400, "empty_file");
         const check = await service.mayAttachNagpraConsultationFile(context, ...ids(request), {
@@ -526,31 +527,20 @@ function consultationFileRoutes(shared: Shared): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
           return refused(check, reply, log);
         }
-        const cap = check.value.maxFileBytes;
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: cap,
+        const file = await receiveUpload(request, session, context, {
+          ...check.value,
+          scanned: true,
         });
-        if (!received.ok) {
-          switch (received.code) {
-            case "empty_file":
-              throw new Refusal(400, "empty_file");
-            case "quota_exceeded":
-              throw new Refusal(413, "quota_exceeded");
-            case "disk_full":
-              throw new Refusal(507, "disk_full");
-            default:
-              throw cap < files.maxFileBytes
-                ? new Refusal(413, "too_large_to_scan")
-                : new Refusal(413, "payload_too_large");
-          }
-        }
         const result = await service.attachNagpraConsultationFile(
           context,
           ...ids(request),
-          received.file,
-          { name, ...(claimed === undefined ? {} : { claimedType: claimed }) },
+          file,
+          {
+            name,
+            // Still live and this person's when the file is kept (S-1680).
+            sessionId: session.sessionId,
+            ...(claimed === undefined ? {} : { claimedType: claimed }),
+          },
         );
         if (!result.ok) {
           const fixed = fileRefusal(result);
