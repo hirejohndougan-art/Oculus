@@ -91,6 +91,7 @@ import {
   type RecordUpdate,
   type StoredTemplate,
   type VersionConflict,
+  oneBelow,
 } from "./catalog.js";
 import { TimeLimitError, type Database, type Queryable } from "./client.js";
 import {
@@ -921,9 +922,8 @@ export async function recordDependents(
     WITH RECURSIVE down(id) AS (
       SELECT ${recordId}::uuid
       UNION
-      SELECT r.id FROM public.records r
-      JOIN down ON r.organization_id = ${organizationId}::uuid
-               AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
+      SELECT r.id FROM down
+      CROSS JOIN ${oneBelow(organizationId, sql`down.id`, { items: false })} r
     )
     SELECT r.id::text AS id, r.workflow_state = 'published' AS published
     FROM public.records r
@@ -949,9 +949,8 @@ export async function hasPublishedDependent(
     WITH RECURSIVE down(id, published) AS (
       SELECT ${recordId}::uuid, false
       UNION
-      SELECT r.id, r.workflow_state = 'published' FROM public.records r
-      JOIN down ON r.organization_id = ${organizationId}::uuid
-               AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
+      SELECT r.id, r.workflow_state = 'published' FROM down
+      CROSS JOIN ${oneBelow(organizationId, sql`down.id`, { items: false })} r
     )
     SELECT EXISTS (SELECT 1 FROM down WHERE published AND id <> ${recordId}::uuid) AS found`);
   return rows[0]?.found === true;

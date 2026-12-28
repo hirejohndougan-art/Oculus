@@ -22,6 +22,7 @@
  * STAFF ONLY: nothing here may reach a public reply.
  */
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -398,10 +399,8 @@ export async function deaccessionParts(
       WHERE r.organization_id = ${organizationId}::uuid
         AND (r.parent_id = ANY(${ids}::uuid[]) OR r.represents_id = ANY(${ids}::uuid[]))
       UNION ALL
-      SELECT r.id, b.under, CASE WHEN r.parent_id = b.id THEN 'part' ELSE 'scan' END, b.depth + 1
-      FROM below b JOIN public.records r
-        ON r.organization_id = ${organizationId}::uuid
-       AND (r.parent_id = b.id OR r.represents_id = b.id)
+      SELECT r.id, b.under, r.via, b.depth + 1
+      FROM below b CROSS JOIN ${oneBelow(organizationId, sql`b.id`)} r
       WHERE b.depth < 70
     ), one AS (
       SELECT DISTINCT ON (b.id) b.id, b.under, b.via FROM below b ORDER BY b.id, b.depth

@@ -8,6 +8,7 @@
  * STAFF ONLY: run on the writer's connection, never the public reader's.
  */
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -111,8 +112,7 @@ export async function publishedPerhapsHeld(
                       OR (a.access_restriction ->> 'until') IS NULL
                       OR (a.access_restriction ->> 'until') COLLATE "C" > ${today} COLLATE "C")))
       UNION
-      SELECT r.id FROM public.records r JOIN down ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = down.id OR r.represents_id = down.id)
+      SELECT r.id FROM down CROSS JOIN ${oneBelow(organizationId, sql`down.id`)} r
     )
     SELECT r.id::text AS id FROM public.records r JOIN down ON r.id = down.id
     WHERE r.organization_id = ${organizationId}::uuid AND r.workflow_state = 'published'

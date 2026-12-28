@@ -24,6 +24,7 @@
  * the routes' own pool (`oaiPoolOptions`, S-051).
  */
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Database, Queryable } from "./client.js";
 import { protocolHiddenAmong } from "./public-search.js";
 import { sql } from "./sql.js";
@@ -425,9 +426,8 @@ async function placeInSets(tx: Queryable, organizationId: string, siteId: string
       UNION ALL
       SELECT r.id, m.top, m.depth + 1
       FROM members m
-      JOIN public.records r ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = m.id OR r.represents_id = m.id)
-      JOIN public.oai_datestamps s ON s.organization_id = r.organization_id
+      CROSS JOIN ${oneBelow(organizationId, sql`m.id`)} r
+      JOIN public.oai_datestamps s ON s.organization_id = ${organizationId}::uuid
         AND s.site_id = ${siteId}::uuid AND s.record_id = r.id AND NOT s.deleted
       WHERE m.depth < ${MAX_OAI_SET_DEPTH}
     ),
