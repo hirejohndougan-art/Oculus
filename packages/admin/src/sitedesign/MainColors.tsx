@@ -5,7 +5,7 @@
  * "Show every color".
  */
 import type { ReactNode } from "react";
-import { MIN_TEXT_CONTRAST, contrastRatio, contrastReport } from "@oculus/core/contrast";
+import { MIN_TEXT_CONTRAST, contrastRatio, contrastReport, pairsFor } from "@oculus/core/contrast";
 import { fontStack } from "@oculus/core/theme-color-roles";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -31,19 +31,30 @@ const INKS = ["#1a1a1a", "#ffffff"] as const;
 export const hardToRead = (colors: Colors, headerStyle?: string) =>
   contrastReport(colors, headerStyle as Parameters<typeof contrastReport>[1]).problems;
 
-/** The colors with each word's color that can't be read made dark or light, whichever reads best. */
+/**
+ * What to change so that everything can be read: each color of words that
+ * can't be made dark or light, whichever reads best on all that is behind it.
+ * Where neither does (a dark page with light cards), the cards and boxes take
+ * the page's color first.
+ */
 export function madeReadable(
   colors: Colors,
   headerStyle?: string,
 ): Partial<Record<ColorRole, string>> {
-  const out: Partial<Record<ColorRole, string>> = {};
-  const problems = hardToRead(colors, headerStyle);
-  for (const { foreground } of problems) {
-    const behind = problems.filter((p) => p.foreground === foreground).map((p) => p.background);
-    const least = (ink: string) => Math.min(...behind.map((b) => contrastRatio(ink, colors[b])));
-    out[foreground] = least(INKS[0]) >= least(INKS[1]) ? INKS[0] : INKS[1];
-  }
-  return out;
+  const pairs = pairsFor(headerStyle as Parameters<typeof pairsFor>[0]);
+  const fix = (from: Colors) => {
+    const out: Partial<Record<ColorRole, string>> = {};
+    for (const { foreground } of hardToRead(from, headerStyle)) {
+      const behind = pairs.filter((p) => p.foreground === foreground).map((p) => p.background);
+      const least = (ink: string) => Math.min(...behind.map((b) => contrastRatio(ink, from[b])));
+      out[foreground] = least(INKS[0]) >= least(INKS[1]) ? INKS[0] : INKS[1];
+    }
+    return out;
+  };
+  const words = fix(colors);
+  if (hardToRead({ ...colors, ...words }, headerStyle).length === 0) return words;
+  const cards = { surface: colors.page, inputBackground: colors.page };
+  return { ...cards, ...fix({ ...colors, ...cards }) };
 }
 
 export function MainColors(props: {

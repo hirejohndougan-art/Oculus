@@ -154,6 +154,9 @@ describe("Colors", () => {
         const changed: Colors = { ...colors, headerBackground: back, footerBackground: back };
         const fixed = { ...changed, ...madeReadable(changed) };
         expect(hardToRead(fixed)).toEqual([]);
+        // A dark page under light cards, too.
+        const page: Colors = { ...colors, page: back };
+        expect(hardToRead({ ...page, ...madeReadable(page) })).toEqual([]);
       }
     }
   });
