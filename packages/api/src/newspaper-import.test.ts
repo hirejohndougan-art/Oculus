@@ -7,7 +7,16 @@
 // machine text and word boxes (OCR's note dropped), a run again passing
 // over, an issue stopped part way finished, files outside the batch
 // refused, and who may run it.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -279,6 +288,19 @@ function folder(name: string): string {
   const dir = mkdtempSync(join(tmpdir(), `oculus-t118b2-${name}-`));
   s.dirs.push(dir);
   return dir;
+}
+
+/** The files under `dir` this process still has open (Linux). */
+function openIn(dir: string): string[] {
+  if (!existsSync("/proc/self/fd")) return [];
+  return readdirSync("/proc/self/fd").flatMap((fd) => {
+    try {
+      const path = readlinkSync(`/proc/self/fd/${fd}`);
+      return path.startsWith(dir) ? [path] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 async function children(org: OrganizationId, parent: RecordId) {
@@ -561,6 +583,30 @@ describe("runNewspaperImport (T-118b2)", () => {
       "0001.tif",
       "0002.tif",
     ]);
+  });
+
+  it("leaves no page's file open when the disk is too full to take it (S-1571)", async () => {
+    await ready();
+    const w = await world();
+    const dir = folder("disk-full");
+    writeBatch(dir, [
+      { date: "1932-05-01", pages: ["0001"] },
+      { date: "1932-05-02", pages: ["0001"] },
+      { date: "1932-05-03", pages: ["0001"] },
+    ]);
+    const full = await openFileStore({
+      dir: folder("full-store"),
+      minFreeBytes: Number.MAX_SAFE_INTEGER,
+    });
+    const result = await runNewspaperImport({
+      service,
+      context: { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+      files: full,
+      batchDir: dir,
+      languages: "eng",
+    });
+    expect(result.problemCounts).toEqual({ disk_full: 3 });
+    await expect.poll(() => openIn(dir)).toEqual([]);
   });
 
   it("is refused to someone who may not make records there", async () => {

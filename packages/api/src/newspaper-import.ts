@@ -381,10 +381,11 @@ export async function runNewspaperImport(
         return false;
       }
       let received: Awaited<ReturnType<FileStore["receive"]>>;
+      const original = createReadStream(real);
       try {
         received = await files.receive(
           context.organizationId,
-          createReadStream(real) as AsyncIterable<Uint8Array>,
+          original as AsyncIterable<Uint8Array>,
           {
             usedBytes: may.value.usedBytes,
             maxBytes: may.value.maxFileBytes,
@@ -398,6 +399,9 @@ export async function runNewspaperImport(
           problem({ code: "file_unreadable", file: rel, issue: where, page: page.sequence });
         }
         return false;
+      } finally {
+        // One refused before it was read (a full disk) stays open otherwise.
+        original.destroy();
       }
       if (!received.ok) {
         if (stopped()) return false;

@@ -47,7 +47,6 @@ import {
   type RolePermission,
 } from "@oculus/core";
 import {
-  readRecordPlace,
   insertStorageMove,
   lockStorage,
   readStorage,
@@ -329,8 +328,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         "curator",
       ]),
     ];
+    await places.load(
+      tx,
+      org,
+      named.map(([id]) => id),
+    );
     for (const [id, path, role] of named) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = await placeOf(tx, org, id);
       if (place === undefined) return UNKNOWN_RECORD(path);
       if (
         !access.systemManager &&
@@ -777,13 +781,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           ...recordsOf(now),
           ...versions.flatMap((v) => recordsOf(v.exhibition)),
         ]);
-        for (const id of named) {
-          const place = await readRecordPlace(tx, org, id);
+        if (!may.access.systemManager) await places.load(tx, org, named);
+        for (const id of may.access.systemManager ? [] : named) {
+          const place = await placeOf(tx, org, id);
           if (place === undefined) continue;
           if (
-            !may.access.systemManager &&
-            (place.siteId === null ||
-              !holdsForWholeCatalog(may.access, "records.view", place.siteId))
+            place.siteId === null ||
+            !holdsForWholeCatalog(may.access, "records.view", place.siteId)
           ) {
             return UNKNOWN_EXHIBITION();
           }

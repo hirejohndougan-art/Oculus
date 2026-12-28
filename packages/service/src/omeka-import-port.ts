@@ -266,10 +266,11 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
       });
       if (!may.ok) return { ok: false as const, code: code(may) };
       let received: Awaited<ReturnType<FileStore["receive"]>>;
+      const original = createReadStream(path);
       try {
         received = await files.receive(
           context.organizationId,
-          createReadStream(path) as AsyncIterable<Uint8Array>,
+          original as AsyncIterable<Uint8Array>,
           {
             usedBytes: may.value.usedBytes,
             maxBytes: may.value.maxFileBytes,
@@ -279,6 +280,9 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
         );
       } catch {
         return { ok: false as const, code: "file_unreadable" };
+      } finally {
+        // One refused before it was read (a full disk) stays open otherwise.
+        original.destroy();
       }
       if (!received.ok) return { ok: false as const, code: received.code };
       if (received.file.sha256 !== file.sha256 || received.file.size !== file.bytes) {

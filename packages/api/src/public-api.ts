@@ -1129,6 +1129,9 @@ export function originOf(request: OculusRequest): string | undefined {
 
 const NOT_FOUND = (): Refusal => new Refusal(404, "not_found");
 
+/** What other sites add to an address they share: it says where a visitor came from, nothing else. */
+const SHARED_LINK_TAG = /^(?:utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid)$/;
+
 /** The public read routes, for `buildServer({ routes })` beside the admin's. */
 /** An API key's secret: `ok_` and 43 base64url characters (32 random bytes). */
 const API_KEY_SECRET = /^ok_[A-Za-z0-9_-]{43}$/;
@@ -2331,7 +2334,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
-        if (Object.keys(request.query).length > 0) throw NOT_FOUND();
+        // What a shared link picks up on the way (Facebook's `fbclid`) changes nothing.
+        if (Object.keys(request.query).some((name) => !SHARED_LINK_TAG.test(name))) {
+          throw NOT_FOUND();
+        }
         if (!eadSlots.take()) throw new Refusal(503, "busy");
         if (!slots.take()) {
           eadSlots.give();
@@ -3145,7 +3151,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               try {
                 let left = MAX_ITEM_PAGE_TEXT;
                 for (const owner of owners) {
-                  if (left < 1) break;
+                  if (left < 1 || pageTexts.length >= MAX_ITEM_TEXT_PAGES) break;
                   for (const t of await readPublicPageTexts(
                     options.db,
                     site.organizationId,

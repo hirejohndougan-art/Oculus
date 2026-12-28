@@ -27,7 +27,9 @@
  *   (no image service from then on, until the server restarts), or that
  *   timed out or was killed by something else (`busy` for
  *   `RETRY_FAILED_MS`, without decoding). A process crash or a full queue
- *   is never remembered.
+ *   is never remembered. A JPEG too large to decode whole is remembered as
+ *   just that (S-1570): only regions asked for at more than half their size
+ *   have no rendering, and the rest of its zoom goes on.
  * - **A request that ends** (its client gone, or the handler's time up)
  *   takes its job out of the decoder's queue if it hasn't started
  *   (`signal`); one already decoding runs to its end.
@@ -60,6 +62,8 @@ import type { ImageWatermark } from "@oculus/core/image-rights";
 import type { FileStore } from "./file-store.js";
 import {
   imageDimensions,
+  JPEG_SCALES,
+  regionScales,
   RENDERING_VERSION,
   THUMBNAIL_HEADER_BYTES,
   THUMBNAIL_LIMITS,
@@ -137,6 +141,9 @@ const sizes = new Map<string, ImageSize>();
 /** Decodes that failed, by `memoKey`: for good (`unrenderable`), or until `until`. */
 const failures = new Map<string, { readonly until: number }>();
 
+/** JPEGs too large to decode whole, by `memoKey` (S-1570): read at a scale only. */
+const scaledOnly = new Map<string, true>();
+
 const memoKey = (source: IiifSource): string =>
   `${source.organizationId}/${source.sha256}/${source.mediaType}`;
 
@@ -164,6 +171,7 @@ function failedBefore(source: IiifSource, now: number): IiifProblem | undefined 
 export function forgetIiifMemory(): void {
   sizes.clear();
   failures.clear();
+  scaledOnly.clear();
 }
 
 /** The image's full size from its header, or why there is none. */
@@ -395,6 +403,11 @@ export async function iiifImage(
   }
   const failed = failedBefore(source, Date.now());
   if (failed !== undefined) return { ok: false, problem: failed };
+  // The scales the decoder may read this region at, when it can't read the whole picture.
+  const scales = source.mediaType === "image/jpeg" ? regionScales(job).length : undefined;
+  if (scales === 0 && scaledOnly.has(memoKey(source))) {
+    return { ok: false, problem: "unrenderable", renderCode: "too_large" };
+  }
   if (renderer.renderRegion === undefined || signal?.aborted === true) {
     return { ok: false, problem: "busy" };
   }
@@ -409,11 +422,20 @@ export async function iiifImage(
     closeSync(fd);
   }
   if (!result.ok) {
-    const forGood = result.code === "refused" || result.code === "killed";
+    // A JPEG too large to decode whole has its smaller renderings all the
+    // same (T-074b3): one refused at this size says nothing of them (S-1570),
+    // unless every scale was tried.
+    const tooFine =
+      result.code === "refused" &&
+      result.why === "too_large" &&
+      scales !== undefined &&
+      scales < JPEG_SCALES.length;
+    if (tooFine && scales === 0) remember(scaledOnly, memoKey(source), true);
+    const forGood = !tooFine && (result.code === "refused" || result.code === "killed");
     // Too large to make in process (T-111f): no rendering of this region
     // here, and not remembered, since it says nothing about the image's
     // other regions (a deep-zoom tile mustn't stop its smaller ones).
-    const notHere = result.code === "not_here";
+    const notHere = tooFine || result.code === "not_here";
     if (forGood || result.code === "timeout" || result.code === "lost") {
       remember(failures, memoKey(source), {
         until: forGood ? Infinity : Date.now() + RETRY_FAILED_MS,
@@ -422,7 +444,7 @@ export async function iiifImage(
     return {
       ok: false,
       problem: forGood || notHere ? "unrenderable" : "busy",
-      renderCode: result.code,
+      renderCode: tooFine ? "too_large" : result.code,
     };
   }
   // Kept only while the disk has room above the uploads' reserve (S-079b):
