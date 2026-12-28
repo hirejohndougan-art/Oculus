@@ -168,6 +168,8 @@ const RecordMenu = lazy(() => import("./RecordMenu"));
 const ImageAdjustmentsPanel = lazy(() =>
   import("./ImageAdjustmentsPanel").then((m) => ({ default: m.ImageAdjustmentsPanel })),
 );
+/** An old map laid over today's (T-215): its own chunk, loaded where there may be pictures. */
+const OldMapPanel = lazy(() => import("./OldMapPanel").then((m) => ({ default: m.OldMapPanel })));
 /** Picture size and watermark (T-158b2): its own chunk, loaded where it is shown. */
 const ImageRightsPanel = lazy(() =>
   import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
@@ -2451,6 +2453,20 @@ function Editor(props: EditorProps) {
             <Suspense fallback={null}>
               <ImageAdjustmentsPanel
                 key={`${reply.record.id}-adjust`}
+                siteId={siteId}
+                recordId={reply.record.id}
+              />
+            </Suspense>
+          ) : null}
+
+          {/* An old map laid over today's (T-215, D-1465): only where there are pictures (the server says). */}
+          {reply !== undefined &&
+          (reply.record.kind === "digital_asset" ||
+            reply.record.kind === "object" ||
+            reply.record.kind === "archival_unit") ? (
+            <Suspense fallback={null}>
+              <OldMapPanel
+                key={`${reply.record.id}-old-map`}
                 siteId={siteId}
                 recordId={reply.record.id}
               />

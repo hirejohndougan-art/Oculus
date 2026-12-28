@@ -270,6 +270,8 @@ export interface PublicItemView {
   readonly contentsView?: "list";
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: ItemTab;
+  /** The picture asked for as an old map over today's (`?oldmap=<file>`, T-215). */
+  readonly oldMap?: string;
   /**
    * The book view asked for (`?book=<page>`, T-157d): the page to open at
    * (from 1), or `found` for the first page with a place found for `?q=`.
@@ -973,6 +975,13 @@ function bookOf(request: OculusRequest): number | "found" | undefined {
   if (raw === "found") return "found";
   if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return undefined;
   return Math.min(Number(raw), 10_000);
+}
+
+/** The old map asked for (`?oldmap=`, T-215); "" for one that is no file's ID, which no page has. */
+function oldMapOf(request: OculusRequest): string | undefined {
+  const raw = request.query.oldmap;
+  if (raw === undefined) return undefined;
+  return typeof raw === "string" && FILE_ID.test(raw) ? raw : "";
 }
 
 function contentsPageOf(request: OculusRequest): number {
@@ -1738,6 +1747,48 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         idleLimitMs: own.limit.idleLimitMs,
       },
     };
+  };
+
+  /**
+   * An item's published scans and the files the public may have of each, in
+   * the order its page shows them (S-182), for its manifest (T-215). The staff
+   * connection only lists candidates; each is read as its own page is (its
+   * deed, restriction and rights too, S-177). One that can't be read is a
+   * fault, never a manifest with pages missing.
+   */
+  const scansOf = async (
+    site: PublicSite,
+    id: RecordId,
+    request: RequestBudget,
+  ): Promise<{ readonly id: string; readonly listed: readonly PublicFile[] }[]> => {
+    if (options.staffDb === undefined) return [];
+    const found: { readonly id: string; readonly listed: readonly PublicFile[] }[] = [];
+    let pictures = 0;
+    for (const scanId of await listScanCandidates(
+      options.staffDb,
+      site.organizationId,
+      site.siteId,
+      id,
+    )) {
+      if (pictures >= MAX_MANIFEST_CANVASES) break;
+      const scanRead = scanLimits(site, scanId, request);
+      let scan: Awaited<ReturnType<typeof readPublicRecord>>;
+      try {
+        scan = await readPublicRecord(options.db, site.organizationId, site.siteId, scanId, {
+          baseUrl: `${site.origin}/records/`,
+          ...scanRead.limit,
+        });
+      } catch (error) {
+        scanRead.timedOut("readPublicRecord", error);
+        throw error;
+      }
+      scanRead.answered();
+      if (!scan.ok) continue;
+      const listed = await servedFiles(site, scanId);
+      pictures += listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType)).length;
+      found.push({ id: scanId, listed });
+    }
+    return found;
   };
 
   /**
@@ -2959,6 +3010,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
           const tab = itemTabOf(request.query.tab);
           const book = bookOf(request);
+          const oldMap = oldMapOf(request);
           if (result.ok) {
             const out = result.value;
             // Other people's descriptions of it (T-174, D-661), by their own
@@ -3272,6 +3324,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 files: shownFiles,
                 ...(tab === undefined ? {} : { tab }),
                 ...(book === undefined ? {} : { book }),
+                ...(oldMap === undefined ? {} : { oldMap }),
                 ...(partOf === undefined ? {} : { partOf }),
                 ...(pageTexts.length === 0 ? {} : { pageTexts }),
                 ...(wordHits === undefined ? {} : { wordHits }),
@@ -3436,11 +3489,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
       anyOrigin: true,
       handler: pageOr404(async (request, reply) => {
+        const started = Date.now();
         const site = siteFor(request);
         if (files === undefined) throw NOT_FOUND();
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
         if (!slots.take()) throw new Refusal(503, "busy");
+        let scans: readonly { readonly id: string; readonly listed: readonly PublicFile[] }[] = [];
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
         let tags: readonly PublicPhotoTag[] = [];
@@ -3457,6 +3512,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // An item's pictures are its scans' (T-215): its page shows them
+            // and links here, which answered "not found".
+            scans = await scansOf(site, id, { budgetMs: limits.limit.budgetMs, started });
             // The people tagged in its images (T-195b): public tags only. A
             // failed read leaves them out; the manifest is still made.
             try {
@@ -3499,7 +3557,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           slots.give();
         }
         if (output === undefined) throw NOT_FOUND();
-        const { images } = await manifestPictures(site, id, listed);
+        const images: ManifestImage[] = [];
+        for (const held of [{ id, listed }, ...scans]) {
+          if (images.length >= MAX_MANIFEST_CANVASES) break;
+          if (!held.listed.some((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType))) continue;
+          images.push(...(await manifestPictures(site, held.id, held.listed)).images);
+        }
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");

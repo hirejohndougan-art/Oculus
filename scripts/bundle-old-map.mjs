@@ -24,7 +24,10 @@ const leaveOut = {
   setup(b) {
     b.onResolve({ filter: /^zod(\/|$)/ }, () => ({ path: join(browser, "zod-stand-in.js") }));
     b.onLoad(
-      { filter: /[\\/]@allmaps[\\/]render[\\/]dist[\\/]workers[\\/](fetch-and-get|apply-sprites)-image-data\.js$/ },
+      {
+        filter:
+          /[\\/]@allmaps[\\/]render[\\/]dist[\\/]workers[\\/](fetch-and-get|apply-sprites)-image-data\.js$/,
+      },
       () => ({ contents: 'export { default } from "./worker-stand-in.js";', resolveDir: browser }),
     );
   },
@@ -76,7 +79,10 @@ export async function bundleOldMap(out = OUT) {
   const notes = licensesOf(packages).replaceAll("*/", "* /");
   const script = `${result.outputFiles[0].text}/*!\nThis file holds these packages:\n\n${notes}\n*/\n`;
   // Leaflet's own rules, but for the pictures of controls this page doesn't have.
-  const css = readFileSync(join(dirname(require.resolve("leaflet/package.json")), "dist", "leaflet.css"), "utf8")
+  const css = readFileSync(
+    join(dirname(require.resolve("leaflet/package.json")), "dist", "leaflet.css"),
+    "utf8",
+  )
     .replace(/[^{}]*\{[^{}]*url\([^{}]*\}/g, "")
     .replace(/behavior\s*:[^;]*;/g, "");
   if (!existsSync(out)) mkdirSync(out, { recursive: true });

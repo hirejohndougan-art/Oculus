@@ -14,7 +14,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node ../../scripts/icons.mjs copy-api dist/icons",
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/icons.mjs copy-api dist/icons && node ../../scripts/bundle-old-map.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

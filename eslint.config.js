@@ -35,5 +35,24 @@ export default tseslint.config(
       globals: { process: "readonly", console: "readonly" },
     },
   },
+  // The old map page's script (T-215), bundled for browsers.
+  {
+    files: ["packages/api/browser/*.js"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          "console",
+          "createImageBitmap",
+          "devicePixelRatio",
+          "document",
+          "fetch",
+          "location",
+          "matchMedia",
+          "MessageChannel",
+          "setTimeout",
+        ].map((name) => [name, "readonly"]),
+      ),
+    },
+  },
   ...dbRules,
 );

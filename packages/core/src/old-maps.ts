@@ -212,7 +212,7 @@ export function readGeoreference(
     }
     const sx = picture.width / size.width;
     const sy = picture.height / size.height;
-    const features: readonly unknown[] = body.features;
+    const features = body.features as readonly unknown[];
     if (features.length > MAX_CONTROL_POINTS) {
       return no("too_many_points", `At most ${String(MAX_CONTROL_POINTS)} control points.`, [n]);
     }
