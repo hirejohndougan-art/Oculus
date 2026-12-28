@@ -1,0 +1,4 @@
+run	found_on	state	problem	could_have
+F13	2026-12-28	held	On a site with few collections, or one very large one, finding everything filed in a collection read the whole catalog again for each item in it	Made it impossible to put a large collection under a cultural restriction, and slowed or stopped saving, publishing and closing one, with 15,000 items taking over 25 seconds
+F13	2026-12-28	held	The map of a site checked every place again for every record, millions of times over for 33,000 records and 300 places	Shown visitors a page that says to try later instead of the map, and tied up the shared host
+F13	2026-12-28	held	Whether a visitor belongs to a group that may see a restricted item was worked out from scratch for every item, at four times its needed cost	Slowed the public pages of any site that keeps restricted collections

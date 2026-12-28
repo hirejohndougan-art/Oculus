@@ -670,101 +670,101 @@ F12	code	packages/db/migrations/0419_items_in_collections.sql	77
 F12	code	packages/db/migrations/0422_set_up_from_account.sql	362		
 F12	code	packages/db/migrations/0425_hidden_assets.sql	138		
 F12	code	packages/db/migrations/0427_file_texts.sql	83		
-F13	code	packages/db/migrations/0428_system_manager_grant_requests.sql	273		
-F13	code	packages/db/migrations/0432_collection_assessments.sql	52		
-F13	code	packages/db/migrations/0433_person_language.sql	12		
-F13	code	packages/db/migrations/0434_spent_form_seals.sql	43		
-F13	code	packages/db/migrations/0435_ocr.sql	126		
-F13	code	packages/db/migrations/0436_public_hidden_asset_for.sql	30		
-F13	code	packages/db/migrations/0437_sign_in_pictures.sql	129		
-F13	code	packages/db/migrations/0444_shares_while_locked.sql	87		
-F13	code	packages/db/migrations/0445_public_hidden_assets_for.sql	30		
-F13	code	packages/db/migrations/0456_file_text_events.sql	124		
-F13	code	packages/db/migrations/0457_file_text_claims.sql	18		
-F13	code	packages/db/migrations/0474_site_manager_finances.sql	117		
-F13	code	packages/db/migrations/0475_deaccession_board_by_proposer.sql	131		
-F13	code	packages/db/migrations/0476_conservation_treatments.sql	112		
-F13	code	packages/db/migrations/0477_object_valuations.sql	51		
-F13	code	packages/db/migrations/0478_insurance_policies.sql	62		
-F13	code	packages/db/migrations/0492_showing_carries_scans.sql	67		
-F13	code	packages/db/migrations/0493_showings_kept_across_holds.sql	170		
-F13	code	packages/db/migrations/0494_sync_links.sql	90		
-F13	code	packages/db/migrations/0495_portal_sites.sql	25		
-F13	code	packages/db/migrations/0528_organization_setup.sql	33		
-F13	code	packages/db/migrations/0534_file_formats.sql	97		
-F13	code	packages/db/migrations/0540_file_text_note_by_writer.sql	14		
-F13	code	packages/db/migrations/0544_file_fixity.sql	184		
-F13	code	packages/db/migrations/0546_image_adjustments.sql	158		
-F13	code	packages/db/migrations/0547_image_rights.sql	204		
-F13	code	packages/db/migrations/0548_policy_loans.sql	22		
-F13	code	packages/db/migrations/0549_work_stages.sql	141		
-F13	code	packages/db/migrations/0550_photo_tags.sql	224		
-F13	code	packages/db/migrations/0552_sync_partial_copies.sql	28		
-F13	code	packages/db/migrations/0553_cultural_protocols.sql	292		
-F13	code	packages/db/migrations/0554_transcriptions.sql	142		
-F13	code	packages/db/migrations/0555_submission_records.sql	48		
-F13	code	packages/db/migrations/0556_protocol_public_lists.sql	171		
-F13	code	packages/db/migrations/0557_transcription_tables.sql	67		
-F13	code	packages/db/migrations/0559_site_advanced_design.sql	120		
-F13	code	packages/db/migrations/0560_public_site_page_builder_globals.sql	106		
-F13	code	packages/db/migrations/0561_site_page_revisions.sql	105		
-F13	code	packages/db/migrations/0562_site_builder_templates.sql	47		
-F13	code	packages/db/migrations/0563_packs.sql	139		
-F13	code	packages/db/migrations/0564_public_site_search_exhibitions.sql	33		
-F13	code	packages/db/migrations/0565_file_preservation_events.sql	126		
-F13	code	packages/db/migrations/0566_policy_reminders.sql	45		
-F13	code	packages/db/migrations/0567_lost_code_by_email.sql	530		
-F13	code	packages/db/migrations/0568_enrolment_token_proof.sql	95		
-F13	code	packages/db/migrations/0569_single_sign_on.sql	172		
-F13	code	packages/db/migrations/0570_item_messages.sql	105		
-F13	code	packages/db/migrations/0571_sync_resolutions.sql	35		
-F13	code	packages/db/migrations/0572_cultural_labels.sql	118		
-F13	code	packages/db/migrations/0573_public_relationship_labels.sql	27		
-F13	code	packages/db/migrations/0574_preservation_copies.sql	226		
-F13	code	packages/db/migrations/0575_item_message_readers.sql	53		
-F13	code	packages/db/migrations/0576_item_message_alerts.sql	65		
-F13	code	packages/db/migrations/0577_public_site_embed_origins.sql	25		
-F13	code	packages/db/migrations/0579_bag_exports.sql	142		
-F13	code	packages/db/migrations/0580_oai_set_of_each_record_type.sql	23		
-F13	code	packages/db/migrations/0581_archivematica.sql	187		
-F13	code	packages/db/migrations/0584_file_text_words.sql	123		
-F13	code	packages/db/migrations/0585_inventories.sql	141		
-F13	code	packages/db/migrations/0586_deleted_record_restore.sql	303		
-F13	code	packages/db/migrations/0587_nomenclature_terms.sql	30		
-F13	code	packages/db/migrations/0588_public_subject_counts.sql	33		
-F13	code	packages/db/migrations/0589_lost_code_ends_sessions_by_time.sql	135		
-F13	code	packages/db/migrations/0590_transcription_purge.sql	91		
-F13	code	packages/db/migrations/0591_setup_test_mail_log.sql	35		
-F13	code	packages/db/migrations/0592_site_languages.sql	157		
-F13	code	packages/db/migrations/0593_item_message_files.sql	249		
-F13	code	packages/db/migrations/0594_public_record_labels.sql	30		
-F13	code	packages/db/migrations/0595_nagpra_marks.sql	222		
-F13	code	packages/db/migrations/0596_sitemap_days.sql	32		
-F13	code	packages/db/migrations/0602_nagpra_consents.sql	103		
-F13	code	packages/db/migrations/0616_final_deletions.sql	104		
-F13	code	packages/db/migrations/0617_removed_files.sql	64		
-F13	code	packages/db/migrations/0618_transcription_seals.sql	9		
-F13	code	packages/db/migrations/0619_nagpra_documents.sql	237		
-F13	code	packages/db/migrations/0620_second_copy_progress.sql	50		
-F13	code	packages/db/migrations/0621_transcriptions_delete_guard.sql	31		
-F13	code	packages/db/migrations/0622_usage_counts.sql	31		
-F13	code	packages/db/migrations/0623_collections_care_notices.sql	26		
-F13	code	packages/db/migrations/0624_usage_counts_scans.sql	13		
-F13	code	packages/db/migrations/0625_nagpra_consultations.sql	132		
-F13	code	packages/db/migrations/0626_spreadsheet_import_files.sql	25		
-F13	code	packages/db/migrations/0627_nagpra_consultation_files.sql	284		
-F13	code	packages/db/migrations/0628_record_positions.sql	59		
-F13	code	packages/db/migrations/0629_record_points_place_fallback.sql	77		
-F13	code	packages/db/migrations/0635_organization_reports.sql	43		
-F13	code	packages/db/migrations/0640_spreadsheet_mappings.sql	58		
-F13	code	packages/db/migrations/0645_collection_uses.sql	117		
-F13	code	packages/db/migrations/0655_nagpra_requests.sql	208		
-F13	code	packages/db/migrations/0660_visitor_accounts.sql	303		
-F13	code	packages/db/migrations/0665_community_records.sql	339		
-F13	code	packages/db/migrations/0675_visitor_lists.sql	70		
-F13	code	packages/db/migrations/0680_care_tasks.sql	161		
-F13	code	packages/db/migrations/0681_record_care_needs.sql	58		
-F13	code	packages/db/migrations/0682_emergency_plans.sql	55		
+F13	code	packages/db/migrations/0428_system_manager_grant_requests.sql	273	2026-12-28	fad9303eea
+F13	code	packages/db/migrations/0432_collection_assessments.sql	52	2026-12-28	e1aed47c2e
+F13	code	packages/db/migrations/0433_person_language.sql	12	2026-12-28	2264625bf8
+F13	code	packages/db/migrations/0434_spent_form_seals.sql	43	2026-12-28	15d448a024
+F13	code	packages/db/migrations/0435_ocr.sql	126	2026-12-28	020b02f748
+F13	code	packages/db/migrations/0436_public_hidden_asset_for.sql	30	2026-12-28	86f89620c5
+F13	code	packages/db/migrations/0437_sign_in_pictures.sql	129	2026-12-28	28a2674901
+F13	code	packages/db/migrations/0444_shares_while_locked.sql	87	2026-12-28	e2a82fce02
+F13	code	packages/db/migrations/0445_public_hidden_assets_for.sql	30	2026-12-28	477830e643
+F13	code	packages/db/migrations/0456_file_text_events.sql	124	2026-12-28	c3f7185a2a
+F13	code	packages/db/migrations/0457_file_text_claims.sql	18	2026-12-28	6dd7d8c65b
+F13	code	packages/db/migrations/0474_site_manager_finances.sql	117	2026-12-28	558b0fe675
+F13	code	packages/db/migrations/0475_deaccession_board_by_proposer.sql	131	2026-12-28	85ebe39af8
+F13	code	packages/db/migrations/0476_conservation_treatments.sql	112	2026-12-28	ecb233177e
+F13	code	packages/db/migrations/0477_object_valuations.sql	51	2026-12-28	0840c224f7
+F13	code	packages/db/migrations/0478_insurance_policies.sql	62	2026-12-28	e308e33946
+F13	code	packages/db/migrations/0492_showing_carries_scans.sql	67	2026-12-28	1f201b2b20
+F13	code	packages/db/migrations/0493_showings_kept_across_holds.sql	170	2026-12-28	220feebb6c
+F13	code	packages/db/migrations/0494_sync_links.sql	90	2026-12-28	b6110cd7e8
+F13	code	packages/db/migrations/0495_portal_sites.sql	25	2026-12-28	bceb1e6925
+F13	code	packages/db/migrations/0528_organization_setup.sql	33	2026-12-28	780fecfb60
+F13	code	packages/db/migrations/0534_file_formats.sql	97	2026-12-28	500abf0fe0
+F13	code	packages/db/migrations/0540_file_text_note_by_writer.sql	14	2026-12-28	d703a15022
+F13	code	packages/db/migrations/0544_file_fixity.sql	184	2026-12-28	c375a00727
+F13	code	packages/db/migrations/0546_image_adjustments.sql	158	2026-12-28	26e603b74d
+F13	code	packages/db/migrations/0547_image_rights.sql	204	2026-12-28	d1a119d228
+F13	code	packages/db/migrations/0548_policy_loans.sql	22	2026-12-28	ddb3c16c11
+F13	code	packages/db/migrations/0549_work_stages.sql	141	2026-12-28	870b58a675
+F13	code	packages/db/migrations/0550_photo_tags.sql	224	2026-12-28	b7a5b86261
+F13	code	packages/db/migrations/0552_sync_partial_copies.sql	28	2026-12-28	c3fbd066db
+F13	code	packages/db/migrations/0553_cultural_protocols.sql	292	2026-12-28	63d8fcb94e
+F13	code	packages/db/migrations/0554_transcriptions.sql	142	2026-12-28	2172db2ff1
+F13	code	packages/db/migrations/0555_submission_records.sql	48	2026-12-28	d3c9e1ce2a
+F13	code	packages/db/migrations/0556_protocol_public_lists.sql	171	2026-12-28	8303aa61de
+F13	code	packages/db/migrations/0557_transcription_tables.sql	67	2026-12-28	7c588420da
+F13	code	packages/db/migrations/0559_site_advanced_design.sql	120	2026-12-28	5c136ec940
+F13	code	packages/db/migrations/0560_public_site_page_builder_globals.sql	106	2026-12-28	0780137ced
+F13	code	packages/db/migrations/0561_site_page_revisions.sql	105	2026-12-28	b2fe7c4678
+F13	code	packages/db/migrations/0562_site_builder_templates.sql	47	2026-12-28	864287b5d5
+F13	code	packages/db/migrations/0563_packs.sql	139	2026-12-28	3ac215b7e8
+F13	code	packages/db/migrations/0564_public_site_search_exhibitions.sql	33	2026-12-28	992ed1c108
+F13	code	packages/db/migrations/0565_file_preservation_events.sql	126	2026-12-28	e7904ebc1a
+F13	code	packages/db/migrations/0566_policy_reminders.sql	45	2026-12-28	0b7ee96fee
+F13	code	packages/db/migrations/0567_lost_code_by_email.sql	530	2026-12-28	1958190c4f
+F13	code	packages/db/migrations/0568_enrolment_token_proof.sql	95	2026-12-28	165f4a2269
+F13	code	packages/db/migrations/0569_single_sign_on.sql	172	2026-12-28	05b203a13f
+F13	code	packages/db/migrations/0570_item_messages.sql	105	2026-12-28	3775643a4e
+F13	code	packages/db/migrations/0571_sync_resolutions.sql	35	2026-12-28	853116d0c4
+F13	code	packages/db/migrations/0572_cultural_labels.sql	118	2026-12-28	3a2f816290
+F13	code	packages/db/migrations/0573_public_relationship_labels.sql	27	2026-12-28	fd7ce523f9
+F13	code	packages/db/migrations/0574_preservation_copies.sql	226	2026-12-28	c446a418b7
+F13	code	packages/db/migrations/0575_item_message_readers.sql	53	2026-12-28	df6be6c348
+F13	code	packages/db/migrations/0576_item_message_alerts.sql	65	2026-12-28	5686a31401
+F13	code	packages/db/migrations/0577_public_site_embed_origins.sql	25	2026-12-28	1843b71a14
+F13	code	packages/db/migrations/0579_bag_exports.sql	142	2026-12-28	e1c3b5219a
+F13	code	packages/db/migrations/0580_oai_set_of_each_record_type.sql	23	2026-12-28	fbcf45460a
+F13	code	packages/db/migrations/0581_archivematica.sql	187	2026-12-28	787901b229
+F13	code	packages/db/migrations/0584_file_text_words.sql	123	2026-12-28	bb38fd1814
+F13	code	packages/db/migrations/0585_inventories.sql	141	2026-12-28	36b302d9d3
+F13	code	packages/db/migrations/0586_deleted_record_restore.sql	303	2026-12-28	d353aba7c5
+F13	code	packages/db/migrations/0587_nomenclature_terms.sql	30	2026-12-28	a300c410ed
+F13	code	packages/db/migrations/0588_public_subject_counts.sql	33	2026-12-28	f2f796de2c
+F13	code	packages/db/migrations/0589_lost_code_ends_sessions_by_time.sql	135	2026-12-28	4655ad05df
+F13	code	packages/db/migrations/0590_transcription_purge.sql	91	2026-12-28	553ae6095b
+F13	code	packages/db/migrations/0591_setup_test_mail_log.sql	35	2026-12-28	fd19c0e2ef
+F13	code	packages/db/migrations/0592_site_languages.sql	157	2026-12-28	c7a4baa949
+F13	code	packages/db/migrations/0593_item_message_files.sql	249	2026-12-28	d49f023711
+F13	code	packages/db/migrations/0594_public_record_labels.sql	30	2026-12-28	9569a1c8d0
+F13	code	packages/db/migrations/0595_nagpra_marks.sql	222	2026-12-28	ac856933db
+F13	code	packages/db/migrations/0596_sitemap_days.sql	32	2026-12-28	33bfb65a68
+F13	code	packages/db/migrations/0602_nagpra_consents.sql	103	2026-12-28	264bf39ff9
+F13	code	packages/db/migrations/0616_final_deletions.sql	104	2026-12-28	65e0084c1a
+F13	code	packages/db/migrations/0617_removed_files.sql	64	2026-12-28	28bfa4faf3
+F13	code	packages/db/migrations/0618_transcription_seals.sql	9	2026-12-28	3cac454453
+F13	code	packages/db/migrations/0619_nagpra_documents.sql	237	2026-12-28	1a27714fca
+F13	code	packages/db/migrations/0620_second_copy_progress.sql	50	2026-12-28	196eb8c865
+F13	code	packages/db/migrations/0621_transcriptions_delete_guard.sql	31	2026-12-28	723514fb24
+F13	code	packages/db/migrations/0622_usage_counts.sql	31	2026-12-28	95697bf8f8
+F13	code	packages/db/migrations/0623_collections_care_notices.sql	26	2026-12-28	2942bd4b5d
+F13	code	packages/db/migrations/0624_usage_counts_scans.sql	13	2026-12-28	62c4bbc80a
+F13	code	packages/db/migrations/0625_nagpra_consultations.sql	132	2026-12-28	2d8c973b81
+F13	code	packages/db/migrations/0626_spreadsheet_import_files.sql	25	2026-12-28	fa9da629fa
+F13	code	packages/db/migrations/0627_nagpra_consultation_files.sql	284	2026-12-28	171e570234
+F13	code	packages/db/migrations/0628_record_positions.sql	59	2026-12-28	1d38221042
+F13	code	packages/db/migrations/0629_record_points_place_fallback.sql	77	2026-12-28	8773311511
+F13	code	packages/db/migrations/0635_organization_reports.sql	43	2026-12-28	451a285c9a
+F13	code	packages/db/migrations/0640_spreadsheet_mappings.sql	58	2026-12-28	d5513be515
+F13	code	packages/db/migrations/0645_collection_uses.sql	117	2026-12-28	1e93854deb
+F13	code	packages/db/migrations/0655_nagpra_requests.sql	208	2026-12-28	35939d7c83
+F13	code	packages/db/migrations/0660_visitor_accounts.sql	303	2026-12-28	7812a56578
+F13	code	packages/db/migrations/0665_community_records.sql	339	2026-12-28	3f9b74d5f5
+F13	code	packages/db/migrations/0675_visitor_lists.sql	70	2026-12-28	5e92d5cfa5
+F13	code	packages/db/migrations/0680_care_tasks.sql	161	2026-12-28	bc0b76a05a
+F13	code	packages/db/migrations/0681_record_care_needs.sql	58	2026-12-28	5969801929
+F13	code	packages/db/migrations/0682_emergency_plans.sql	55	2026-12-28	e182cc16e9
 F14	code	packages/db/migrations/0683_incidents.sql	105		
 F14	code	packages/db/migrations/0690_documentation_reviews_audits.sql	341		
 F14	code	packages/db/migrations/0691_report_shares.sql	127		
