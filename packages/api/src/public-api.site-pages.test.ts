@@ -1567,7 +1567,7 @@ describe("the Collections block on the public host (S-370)", () => {
       `<a href="/records/${club}">An invented &lt;garden&gt; club collection</a>`,
     );
     expect(section).toContain(
-      `<a href="/records/${family}" aria-label="View An invented orchard family fonds">View collection</a>`,
+      `<a href="/records/${family}" aria-label="View collection: An invented orchard family fonds">View collection</a>`,
     );
     // The description, escaped and shortened.
     expect(section).toContain("An invented garden club&#39;s &lt;slides&gt; and minutes.");

@@ -109,7 +109,14 @@ export function collectionsPage(
                 ${say(typed === "" ? "public.collections.none" : "public.collections.nothing")}
               </p>`
             : view === "cards"
-              ? collectionCardsHtml(undefined, cards, language, false)
+              ? collectionCardsHtml(
+                  typed === ""
+                    ? say("public.collections.all")
+                    : say("public.names.found", { count: total, typed }),
+                  cards,
+                  language,
+                  false,
+                )
               : html`<ul class="name-list">
                   ${cards.map(
                     (c) =>

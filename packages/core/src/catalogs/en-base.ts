@@ -1084,7 +1084,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "auth.setup.start_email_instead": "Email me a code instead",
   // More public-page words (T-139a3).
   "public.collection.view": "View collection",
-  "public.collection.view_named": "View {title}",
+  "public.collection.view_named": "View collection: {title}",
   "public.map.approximate": "(approximate location)",
   "public.map.approximate_named": "{title} (approximate location)",
   "public.map.credit": "Map:",
