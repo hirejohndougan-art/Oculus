@@ -119,6 +119,45 @@ describe("the Claude panel's conversation (S-1500)", () => {
     expect(panel.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 
+  it("says what a change is about before Confirm: how many records, their titles, the page and the site (S-1501)", async () => {
+    const id = (n: number) => `0b9e6f3a-8c1d-4e2f-9a7b-${String(n).padStart(12, "0")}`;
+    const calls = [
+      {
+        ...{ toolUseId: "t1", tool: "publish_records", kind: "risky" },
+        input: { recordIds: [1, 2, 3, 4, 5].map(id), action: "withdraw" },
+      },
+      {
+        ...{ toolUseId: "t2", tool: "file_in_collection", kind: "change" },
+        input: { collectionId: id(9), recordIds: [id(1)] },
+      },
+      {
+        ...{ toolUseId: "t3", tool: "save_site_page_draft", kind: "change" },
+        input: { siteId: SITE_1, kind: "page", document: { title: "Visit us" } },
+      },
+    ];
+    const titled = (title: string): Reply => [200, { record: { title } }];
+    const { panel } = await open({
+      [`GET /api/assistant/conversations/${ONE}`]: [
+        200,
+        conversation(ONE, [said("user", "Tidy up.")], { id: waiting.id, calls }),
+      ],
+      [`GET /api/records/${id(1)}`]: titled("Jug"),
+      [`GET /api/records/${id(2)}`]: titled("Lamp"),
+      // One the person may not read.
+      [`GET /api/records/${id(3)}`]: [404, { error: "not_found", issues: [] }],
+      [`GET /api/records/${id(9)}`]: titled("Kitchen things"),
+    });
+    const card = within(await panel.findByRole("group", { name: "Changes waiting for you" }));
+    expect(
+      await card.findByText("5 records: “Jug”, “Lamp”, record 0b9e6f3a… and 2 more"),
+    ).toBeTruthy();
+    expect(card.getByText(/^Publish records: action: withdraw/)).toBeTruthy();
+    expect(await card.findByText("Into “Kitchen things”")).toBeTruthy();
+    expect(card.getByText("1 record: “Jug”")).toBeTruthy();
+    expect(card.getByText(/^Save site page draft: “Visit us”/)).toBeTruthy();
+    expect(card.getByText("On the site Invented archive site")).toBeTruthy();
+  });
+
   it("sends a file once when Confirm runs again after the password", async () => {
     let asks = 0;
     const picture = {

@@ -1483,6 +1483,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.assistant.claude_panel.file_attachment": "archivo {attachment}",
   "admin.assistant.claude_panel.record_record_id": "registro {recordId}…",
   "admin.assistant.claude_panel.as_state": "como {state}",
+  "claude_card.records": "{count, plural, one {# registro} other {# registros}}: {names}",
+  "claude_card.more": "y {count} más",
+  "claude_card.into": "En {name}",
+  "claude_card.site": "En el sitio {site}",
+  "claude_card.action": "acción: {action}",
   "admin.assistant.claude_panel.claude_is_off_for_you_right":
     "Claude está desactivado para usted en este momento. Un administrador del sistema puede activarlo en Configuración del sistema › Claude.",
   "admin.assistant.claude_panel.claude_couldn_t_be_reached_check":
