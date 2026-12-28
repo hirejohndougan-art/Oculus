@@ -240,6 +240,10 @@
       "types": "./dist/image-adjustments.d.ts",
       "import": "./dist/image-adjustments.js"
     },
+    "./picture-citation": {
+      "types": "./dist/picture-citation.d.ts",
+      "import": "./dist/picture-citation.js"
+    },
     "./image-rights": {
       "types": "./dist/image-rights.d.ts",
       "import": "./dist/image-rights.js"

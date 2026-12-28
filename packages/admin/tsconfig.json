@@ -83,6 +83,7 @@
       "@oculus/core/builder-accessibility": ["../core/src/builder-accessibility.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/picture-citation": ["../core/src/picture-citation.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/sync-plan": ["../core/src/sync-plan.ts"],
       "@oculus/core/all-words": ["../core/src/all-words.ts"],

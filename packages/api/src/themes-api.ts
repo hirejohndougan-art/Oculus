@@ -206,6 +206,7 @@ export interface EditorPassOptions {
   readonly preview?: BuilderPreview;
   /** What of the catalog visitors see already, for an exhibit's editor (T-207f). */
   readonly shownRecords?: ReturnType<typeof publicPages>["shownRecords"];
+  readonly shownSource?: ReturnType<typeof publicPages>["shownSource"];
   readonly shownPicture?: ReturnType<typeof publicPages>["shownPicture"];
   /** The site's own pictures and logo, as visitors have them (S-1311). */
   readonly shownImage?: ReturnType<typeof publicPages>["shownImage"];
@@ -1332,6 +1333,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           q.trim() === "" ? [] : await editor?.shownRecords?.(siteId, q.normalize("NFC").trim());
         // A site with no public address has nothing visitors see.
         return { records: found ?? [] };
+      }),
+    },
+    // What one says of itself where it is put on a page (S-2750): public words only.
+    {
+      method: "GET",
+      path: "/api/sites/:id/shown-records/:recordId/source",
+      handler: signedIn("read", false, async (request, _reply, { context }) => {
+        const siteId = await designs(context, request.params.id ?? "");
+        const source = await editor?.shownSource?.(siteId, request.params.recordId ?? "");
+        if (source === undefined) throw new Refusal(404, "not_found");
+        return { source };
       }),
     },
     {

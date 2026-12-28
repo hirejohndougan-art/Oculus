@@ -49,6 +49,7 @@ import {
   SITE_MEDIA_MAX_PER_SITE,
   SITE_MEDIA_MAX_SIDE,
   SITE_MEDIA_TYPES,
+  updateSiteMediaCitation,
   updateSiteMediaDescription,
   type Queryable,
   type SiteMedia,
@@ -58,6 +59,7 @@ import type { Runner } from "./admin.js";
 import type { FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
 import { shownScanState, type FileScanState } from "./files.js";
+import { checkPictureCitation, type PictureCitation } from "@oculus/core/picture-citation";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { viewDimensions } from "./thumbnail-worker.js";
 
@@ -69,6 +71,8 @@ export interface SiteMediaView {
   readonly width: number;
   readonly height: number;
   readonly description: string;
+  /** Where it came from (S-2760). One whose permission is `unsure` is on no live page. */
+  readonly citation: PictureCitation;
   /** Pass it as `expectedVersion` when changing the description. */
   readonly version: number;
   readonly setAt: string;
@@ -98,7 +102,15 @@ export interface SiteMediaOperations {
     context: unknown,
     siteId: unknown,
     received: ReceivedFile,
-    options: { readonly description: unknown },
+    options: { readonly description: unknown; readonly citation?: unknown },
+  ): Promise<ServiceResult<SiteMediaView>>;
+  /** Changes where an image came from, whole, and its description, from the version read (S-2760). */
+  citeSiteMedia(
+    context: unknown,
+    siteId: unknown,
+    mediaId: unknown,
+    input: { readonly description: unknown; readonly citation: unknown },
+    options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<SiteMediaView>>;
   /** Changes an image's description, from the version read. */
   describeSiteMedia(
@@ -154,6 +166,13 @@ const TOO_MANY = (): ServiceRefusal =>
   );
 const QUOTA = (): ServiceRefusal =>
   refusal(["files"], "quota_exceeded", "Your organization has used all its space for files.");
+
+const citationOf = (input: unknown): ServiceRefusal | { ok: true; value: PictureCitation } => {
+  const checked = checkPictureCitation(input);
+  return checked.ok
+    ? checked
+    : { ok: false, issues: checked.issues.map((i) => ({ ...i, path: ["citation", ...i.path] })) };
+};
 
 export function siteMediaOperations(
   run: Runner,
@@ -223,6 +242,7 @@ export function siteMediaOperations(
       width: media.width,
       height: media.height,
       description: media.description,
+      citation: media.citation,
       version: media.version,
       setAt: media.setAt,
       scan: shownScanState(
@@ -235,6 +255,58 @@ export function siteMediaOperations(
 
   const mediaIdOf = (value: unknown): string | undefined =>
     typeof value === "string" ? value : undefined;
+
+  /** A change of an image's words, from the version read. */
+  function changed(
+    operation: string,
+    context: unknown,
+    siteId: unknown,
+    mediaId: unknown,
+    input: unknown,
+    options: { readonly expectedVersion: unknown } | undefined,
+    save: (
+      tx: Queryable,
+      at: {
+        readonly org: OrganizationId;
+        readonly siteId: SiteId;
+        readonly id: string;
+        readonly description: string;
+        readonly actor: string;
+      },
+    ) => Promise<SiteMedia | undefined>,
+  ): Promise<ServiceResult<SiteMediaView>> {
+    return run(operation, context, async (tx, who) => {
+      const site = await managedSite(tx, who, siteId);
+      if (!site.ok) return site;
+      const id = mediaIdOf(mediaId);
+      if (id === undefined) return UNKNOWN_MEDIA();
+      const description = typeof input === "string" ? input.trim() : undefined;
+      if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
+      const expected = options?.expectedVersion;
+      if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
+        return refusal(
+          ["options", "expectedVersion"],
+          "invalid_version",
+          "Give the image's version you started from as expectedVersion.",
+        );
+      }
+      const org = who.organizationId;
+      const current = await readSiteMedia(tx, org, site.siteId, id, { lock: true });
+      if (current === undefined) return UNKNOWN_MEDIA();
+      if (current.version !== expected) {
+        return refusal(
+          ["options", "expectedVersion"],
+          "version_conflict",
+          "Someone else changed the image meanwhile. Read it again.",
+        );
+      }
+      const at = { org, siteId: site.siteId, id, description, actor: who.actor };
+      const saved = await save(tx, at);
+      return saved === undefined
+        ? UNKNOWN_MEDIA()
+        : { ok: true, value: await view(tx, org, saved) };
+    });
+  }
 
   return {
     listSiteMedia(context, siteId) {
@@ -274,6 +346,8 @@ export function siteMediaOperations(
         const description =
           typeof options.description === "string" ? options.description.trim() : undefined;
         if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
+        const citation = citationOf(options.citation ?? {});
+        if (!citation.ok) return citation;
         if (received.size > limit()) return TOO_LARGE();
         // By the bytes only (D-086), and its size from its header.
         const mediaType = sniffMediaType(received.head);
@@ -357,6 +431,7 @@ export function siteMediaOperations(
               width: size.width,
               height: size.height,
               description,
+              citation: citation.value,
               setBy: who.actor,
             });
             if (scanning) await queueScan(tx, who.organizationId, received.sha256);
@@ -382,43 +457,32 @@ export function siteMediaOperations(
     },
 
     describeSiteMedia(context, siteId, mediaId, input, options) {
-      return run("describeSiteMedia", context, async (tx, who) => {
-        const site = await managedSite(tx, who, siteId);
-        if (!site.ok) return site;
-        const id = mediaIdOf(mediaId);
-        if (id === undefined) return UNKNOWN_MEDIA();
-        const description = typeof input === "string" ? input.trim() : undefined;
-        if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
-        const expected = (options as { expectedVersion?: unknown } | undefined)?.expectedVersion;
-        if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
-          return refusal(
-            ["options", "expectedVersion"],
-            "invalid_version",
-            "Give the image's version you started from as expectedVersion.",
-          );
-        }
-        const current = await readSiteMedia(tx, who.organizationId, site.siteId, id, {
-          lock: true,
-        });
-        if (current === undefined) return UNKNOWN_MEDIA();
-        if (current.version !== expected) {
-          return refusal(
-            ["options", "expectedVersion"],
-            "version_conflict",
-            "Someone else changed the image meanwhile. Read it again.",
-          );
-        }
-        const changed = await updateSiteMediaDescription(
-          tx,
-          who.organizationId,
-          site.siteId,
-          id,
-          description,
-          who.actor,
-        );
-        if (changed === undefined) return UNKNOWN_MEDIA();
-        return { ok: true, value: await view(tx, who.organizationId, changed) };
-      });
+      return changed("describeSiteMedia", context, siteId, mediaId, input, options, (tx, at) =>
+        updateSiteMediaDescription(tx, at.org, at.siteId, at.id, at.description, at.actor),
+      );
+    },
+
+    async citeSiteMedia(context, siteId, mediaId, input, options) {
+      const citation = citationOf(input.citation);
+      if (!citation.ok) return citation;
+      return changed(
+        "citeSiteMedia",
+        context,
+        siteId,
+        mediaId,
+        input.description,
+        options,
+        (tx, at) =>
+          updateSiteMediaCitation(
+            tx,
+            at.org,
+            at.siteId,
+            at.id,
+            at.description,
+            citation.value,
+            at.actor,
+          ),
+      );
     },
 
     removeSiteMedia(context, siteId, mediaId) {

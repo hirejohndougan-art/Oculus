@@ -21,6 +21,7 @@
       "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/picture-citation": ["../core/src/picture-citation.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/assessments": ["../core/src/assessments.ts"],
       "@oculus/core/batch-edit": ["../core/src/batch-edit.ts"],

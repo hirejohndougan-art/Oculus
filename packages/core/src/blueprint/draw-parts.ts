@@ -25,6 +25,8 @@ export interface DrawnPicture {
 export interface PictureSource {
   readonly line: string;
   readonly entry: string;
+  /** Who made it and when, for the photo viewer. */
+  readonly by?: string;
   readonly href?: string;
 }
 
@@ -235,7 +237,7 @@ export const sourceHtml = ({ words, href }: PageSource): string =>
 export function sourceHref(
   chosen: PictureValue,
   picture: DrawnPicture,
-  site: DrawSite,
+  site: Pick<DrawSite, "link">,
 ): string | undefined {
   return chosen.recordId === undefined
     ? picture.source?.href
@@ -247,7 +249,7 @@ export function sourceLine(chosen: PictureValue, picture: DrawnPicture, site: Dr
   const words = (chosen.source ?? picture.source?.line ?? "").trim();
   if (words === "") return "";
   const href = sourceHref(chosen, picture, site);
-  return `<span class="bpb-source">${sourceHtml({ words, ...(href === undefined ? {} : { href }) })}</span>`;
+  return `<span${attributes({ class: "bpb-source", "data-by": picture.source?.by })}>${sourceHtml({ words, ...(href === undefined ? {} : { href }) })}</span>`;
 }
 
 /** Typed words, with their line breaks. */

@@ -316,6 +316,7 @@ import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
+import { citedSource, type CitedSource, type PictureCitation } from "@oculus/core/picture-citation";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
 import type { PlaceParts } from "./public-places.js";
@@ -384,6 +385,7 @@ import {
   type FromSite,
   type PublicSite,
 } from "./public-sites.js";
+import { recordSource, type RecordSource } from "./record-source.js";
 import type { OfferedItem, SeenIn } from "./public-elsewhere.js";
 import {
   FONT_FILE_NAMES,
@@ -1569,7 +1571,7 @@ export function siteCss(look: Look): string {
     `.site-header .site-blocks h2,.site-header .site-blocks h3{color:${color(c.headerTitle)};font-size:1.1rem;margin:${unit(0.25)} 0}`,
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(f.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
-    `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}.page-image figcaption :is(.bpb-caption,.bpb-source){display:block}`,
     // In the page builder the boxes are already spaced, so a picture adds none of its own; and a line
     // under its caption, such as where it is from, sits with it (S-2710).
     `.bpb-widget__inner>.page-image{margin:0}.bpb-widget:has(>.bpb-widget__inner>.page-image figcaption)+.bpb-widget-text-editor:has(.bpb-text>p:only-child>a){margin-top:calc(${unit(0.35)} - var(--bpb-widgets-space,20px))}`,
@@ -2393,7 +2395,15 @@ export interface PageMedia {
   readonly version: number;
   readonly width: number;
   readonly height: number;
+  /** Where it came from (S-2760). */
+  readonly citation?: PictureCitation;
 }
+
+/** What a picture's citation says to visitors, in the site's language. */
+export const citedIn = (media: PageMedia, language: string | undefined): CitedSource | undefined =>
+  media.citation === undefined
+    ? undefined
+    : citedSource(media.citation, (from) => pt(language, "public.picture.source", { from }));
 
 /**
  * What a page's collection blocks show (T-085a), read for the request:
@@ -2890,6 +2900,21 @@ export function richTextParts(
 }
 
 /** A site image's width and height attributes. */
+/** A picture's caption, with where it is from under it when that is known (S-2760). */
+function captionHtml(caption: string | undefined, cited: CitedSource | undefined): SafeHtml | "" {
+  if (cited === undefined)
+    return caption === undefined ? "" : html`<figcaption>${caption}</figcaption>`;
+  const line =
+    cited.href === undefined ? cited.line : html`<a href="${cited.href}">${cited.line}</a>`;
+  return html`<figcaption>
+    ${caption === undefined ? "" : html`<span class="bpb-caption">${caption}</span> `}<span
+      class="bpb-source"
+      data-by="${cited.by ?? ""}"
+      >${line}</span
+    >
+  </figcaption>`;
+}
+
 function sized(size: PageMedia): SafeHtml {
   return html`width="${size.width}" height="${size.height}"`;
 }
@@ -2928,6 +2953,10 @@ export function builderBlockHtml(
       ? ""
       : img(`/site/media/${shown.mediaId}?v=${String(shown.version)}`, p.description, shown);
   };
+  const citedOf = (mediaId: string) => {
+    const shown = media.get(mediaId);
+    return shown === undefined ? undefined : citedIn(shown, language);
+  };
   const link = (label: string, to: MenuItem["link"], className: string): SafeHtml | "" => {
     const href = hrefOf(to, records, pageAddresses);
     return href === undefined ? "" : html`<a href="${href}" class="${className}">${label}</a>`;
@@ -2950,9 +2979,10 @@ export function builderBlockHtml(
           : [
               html`<li>
                 <figure>
-                  ${img}${
-                    item.caption === undefined ? "" : html`<figcaption>${item.caption}</figcaption>`
-                  }
+                  ${img}${captionHtml(
+                    item.caption,
+                    "mediaId" in item ? citedOf(item.mediaId) : undefined,
+                  )}
                 </figure>
               </li>`,
             ];
@@ -3284,7 +3314,7 @@ export function sitePage(
             alt="${block.description}"
             width="${shown.width}"
             height="${shown.height}"
-          />${block.caption === undefined ? "" : html`<figcaption>${block.caption}</figcaption>`}
+          />${captionHtml(block.caption, citedIn(shown, look.language))}
         </figure>`;
       }
       case "search": {
@@ -3506,15 +3536,16 @@ export function sitePage(
   // of Oculus's own widgets is the block it stands for, by the number it has
   // among the page's blocks (`pageBlocksWithGlobals`), as its records were read.
   const shownNow = {
+    language: look.language,
     href: (l: MenuItem["link"]) => hrefOf(l, records, found.pageAddresses),
     images,
     media,
     records,
   };
-  const drawElements = (elements: BlueprintPage): SafeHtml => {
+  const drawElements = (built: BlueprintPage): SafeHtml => {
     const engine = blueprintEngine();
     const own = new Map<string, (() => SafeHtml | string)[]>();
-    for (const { block, elementId, decoration } of engine.elementBlocks(elements.elements)) {
+    for (const { block, elementId, decoration } of engine.elementBlocks(built.elements)) {
       for (const b of block.type === "global" ? blocksOf(block.globalId) : [block]) {
         const index = drawn++;
         if (decoration !== true) {
@@ -3522,6 +3553,9 @@ export function sitePage(
         }
       }
     }
+    const recordTitle = (id: string) =>
+      collections.featured.get(id)?.title ?? collections.frames?.get(id)?.title;
+    const elements = engine.withoutEmptySources(built, shownNow, recordTitle);
     const sources =
       found.exhibit !== undefined && found.exhibit.at > 0 && !print
         ? engine.sourcesSection(elements.elements)
@@ -3533,6 +3567,7 @@ export function sitePage(
           ? {}
           : { above: { id: sources, what: html`${pager}` } }),
         richText: (content) => richTextParts(content, records, found.pageAddresses),
+        recordTitle,
         own: (element, s) => {
           if (element.widgetType === "nav-menu") return html`${siteMenuHtml(look, s.menu)}`;
           if (element.widgetType === "exhibit-pages") {
@@ -7669,6 +7704,8 @@ export function publicPages(options: PublicPageOptions): {
     siteId: string,
     words: string,
   ) => Promise<readonly { readonly recordId: string; readonly title: string }[] | undefined>;
+  /** What one says of itself where it is put on a page (S-2750); undefined when visitors can't see it. */
+  readonly shownSource: (siteId: string, recordId: string) => Promise<RecordSource | undefined>;
   readonly shownPicture: (
     siteId: string,
     recordId: string,
@@ -10268,6 +10305,7 @@ export function publicPages(options: PublicPageOptions): {
               version: image.version,
               width: image.width,
               height: image.height,
+              ...(image.citation === undefined ? {} : { citation: image.citation }),
             }),
           );
         }
@@ -11468,6 +11506,34 @@ export function publicPages(options: PublicPageOptions): {
     }
   };
 
+  /**
+   * What an item put on a page says of itself (S-2750): its caption, its
+   * source and its entry in the page's sources, all from its public output
+   * on this site, or on the organization's other site it is public on.
+   */
+  const shownSource = async (
+    siteId: string,
+    recordId: string,
+  ): Promise<RecordSource | undefined> => {
+    const site = options.sites.find((s) => s.siteId === siteId);
+    if (site === undefined || !isRecordId(recordId)) return undefined;
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const look = await read(site);
+      const language = look?.languages?.default;
+      const of = async (home: PublicSite, name: string) => {
+        const shown = await asAnyone(() => readShown(home, recordId));
+        return shown.ok ? recordSource(shown.value, name, language) : undefined;
+      };
+      const here = await of(site, look?.siteName ?? site.siteName ?? "");
+      if (here !== undefined) return here;
+      const from = (await (await elsewhere()).one(siteId, recordId))?.from;
+      return from === undefined ? undefined : await of(from.site, from.siteName);
+    } finally {
+      slots.give();
+    }
+  };
+
   /** The first picture of a record public on the site, as its card shows it; undefined for none. */
   const shownPicture = async (siteId: string, recordId: string, request: OculusRequest) => {
     const site = options.sites.find((s) => s.siteId === siteId);
@@ -11752,6 +11818,7 @@ export function publicPages(options: PublicPageOptions): {
   return {
     preview,
     shownRecords,
+    shownSource,
     shownPicture,
     shownImage,
     elsewhere: forBuilder,

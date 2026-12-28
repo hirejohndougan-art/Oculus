@@ -1033,6 +1033,8 @@ export interface StaffApiOptions {
    * files_unavailable`.
    */
   readonly files?: FileStore;
+  /** For tests: the GET a picture's web address is fetched with (S-2770). */
+  readonly pictureGet?: RawGet;
   /**
    * The Omeka S import (T-099b, D-528): its folder (`OCULUS_OMEKA_DIR`;
    * left out, the screen says how to set it up) and, for tests, the reader.
@@ -3132,7 +3134,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
               throw new Refusal(413, "payload_too_large");
           }
         }
-        const result = await service.addSiteMedia(context, siteId, received.file, { description });
+        const result = await service.addSiteMedia(context, siteId, received.file, {
+          description,
+          // Off every live page until where it is from has been answered (S-2760).
+          ...(request.query.unsure === "1" ? { citation: { permission: "unsure" } } : {}),
+        });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;
@@ -3155,6 +3161,51 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           request.params.siteId ?? "",
           request.params.mediaId ?? "",
           body.description,
+          { expectedVersion },
+        );
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      // A picture by its web address (S-2770): Oculus fetches its own copy, off every live page
+      // until where it is from has been answered.
+      method: "POST",
+      path: "/api/sites/:siteId/media/from-address",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["address"], reply);
+        if (extra) return extra;
+        if (files === undefined) throw new Refusal(503, "files_unavailable");
+        const { pictureFromWeb } = await import("./picture-from-web.js");
+        const result = await pictureFromWeb(
+          service,
+          files,
+          context,
+          request.params.siteId ?? "",
+          body.address,
+          {
+            signal: request.signal,
+            ...(options.pictureGet === undefined ? {} : { get: options.pictureGet }),
+          },
+        );
+        if (result.ok) reply.status(201);
+        return answer(result, reply, (value) => ({ media: value }));
+      }),
+    },
+    {
+      // Where an image came from, whole, with its description (S-2760).
+      method: "PUT",
+      path: "/api/sites/:siteId/media/:mediaId/citation",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedVersion = ifMatchVersion(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["description", "citation"], reply);
+        if (extra) return extra;
+        const result = await service.citeSiteMedia(
+          context,
+          request.params.siteId ?? "",
+          request.params.mediaId ?? "",
+          { description: body.description, citation: body.citation },
           { expectedVersion },
         );
         return answer(result, reply, (value) => ({ media: value }));

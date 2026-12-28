@@ -50,7 +50,7 @@ const recordOf = (value: unknown): string | undefined => {
 /** What the page's pictures and records bring to its list, in the page's order, each once; none without a list. */
 export function pageSources(
   elements: readonly PageElement[],
-  site: DrawSite,
+  site: Pick<DrawSite, "link" | "picture" | "recordTitle">,
 ): readonly PageSource[] {
   const found = new Map<string, PageSource>();
   let listed = false;

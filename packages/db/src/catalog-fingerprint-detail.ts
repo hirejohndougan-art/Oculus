@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1425_site_media_citation.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -706,7 +706,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logo_descriptions: "5169bffcb3547f00",
     site_logo_events: "84ae99ac357f0b7f",
     site_logos: "a0d970fe026e68db",
-    site_media: "19ca1ec74fe9fbb1",
+    site_media: "dc9f7dbe3136cbf1",
     site_media_events: "15f3badd55b24774",
     site_menus: "79083e52b5e1d6bb",
     site_news_posts: "98fcc036630941be",
@@ -1092,7 +1092,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logo_descriptions: "cd1d272f71287d04",
     site_logo_events: "2c1de26713a55842",
     site_logos: "38209047bd13f16a",
-    site_media: "7340fc3b9c771696",
+    site_media: "93622e4b999d1fd2",
     site_media_events: "5a428e6e9159065c",
     site_menus: "03e5063486d10222",
     site_news_posts: "51853a6e1148fb0a",
@@ -1757,7 +1757,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_site_insights: "cdd6185e65cf9c2b",
     public_site_languages: "7a69a221bf2b8fc3",
     public_site_look: "e7ec09b73b2d16b2",
-    public_site_media: "5e25e5f902f06ecb",
+    public_site_media: "eeea4f0c5386cf15",
     public_site_news: "fcc446063e02334e",
     public_site_news_post: "d0d9cec581a7cff1",
     public_site_page: "ec2036b8cd0b706e",
