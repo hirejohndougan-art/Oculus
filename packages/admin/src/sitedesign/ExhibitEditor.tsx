@@ -108,7 +108,7 @@ function Workspace(props: {
   readonly tab: Tab;
   readonly exhibitOnly: boolean;
 }) {
-  const { siteId, tab } = props;
+  const { siteId, tab, exhibitOnly } = props;
   const [held, setHeld] = useState(props.first);
   // As it is now, before the screen is drawn again, and the save that runs.
   const now = useRef(props.first);
@@ -116,6 +116,7 @@ function Workspace(props: {
   /** Counts the times someone else's version was loaded: what was typed over the old one goes. */
   const [loaded, setLoaded] = useState(0);
   const queries = useQueryClient();
+  const shown = useExhibit(siteId, held.document.id);
   const go = useNavigate();
   const exhibit = held.document;
   const { id } = exhibit;
@@ -131,7 +132,7 @@ function Workspace(props: {
     ]);
   const work: ExhibitWork = {
     siteId,
-    exhibitOnly: props.exhibitOnly,
+    exhibitOnly,
     exhibit,
     save: async (next, more = {}) => {
       await savePages(siteId, {
@@ -173,9 +174,9 @@ function Workspace(props: {
         </Link>
       </div>
       <p className={records.lead}>
-        {t(work.exhibitOnly ? "exhibit.editor.lead_only" : "exhibit.editor.lead")}
+        {t(exhibitOnly ? "exhibit.editor.lead_only" : "exhibit.editor.lead")}
       </p>
-      {exhibit.setup === undefined || work.exhibitOnly ? null : (
+      {exhibit.setup === undefined || exhibitOnly || shown.data?.live !== false ? null : (
         <Note tone="blue">
           {t("exhibit.editor.not_done")}{" "}
           <TextLink href={`${home}/${id}/setup/${String(exhibit.setup)}`}>
@@ -185,14 +186,10 @@ function Workspace(props: {
       )}
       <nav aria-label={t("exhibit.editor.parts")}>
         <ul className={styles.designTabs}>
-          {TABS.filter((one) => !work.exhibitOnly || one !== "editors").map((one) => (
+          {TABS.filter((one) => !exhibitOnly || one !== "editors").map((one) => (
             <li key={one}>
               <NavLink className={styles.designTab} to={`${home}/${id}/${one}`}>
-                {t(
-                  work.exhibitOnly && one === "publish"
-                    ? "exhibit.tab.review"
-                    : `exhibit.tab.${one}`,
-                )}
+                {t(exhibitOnly && one === "publish" ? "exhibit.tab.review" : `exhibit.tab.${one}`)}
               </NavLink>
             </li>
           ))}
@@ -204,7 +201,7 @@ function Workspace(props: {
           <div className={sides.sides}>
             <Words key={loaded} work={work} />
             <div>
-              {work.exhibitOnly ? null : <MenuNote siteId={siteId} />}
+              {exhibitOnly ? null : <MenuNote siteId={siteId} />}
               <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
             </div>
           </div>
@@ -216,12 +213,12 @@ function Workspace(props: {
         <>
           <ExhibitHeaderTab key={loaded} work={work} />
           {/* Bringing one back is a site manager's (T-207f, T-209b). */}
-          {work.exhibitOnly ? null : <ExhibitVersions work={work} />}
+          {exhibitOnly ? null : <ExhibitVersions work={work} />}
         </>
       ) : tab === "menus" ? (
         <>
           <ExhibitMenusTab key={loaded} work={work} />
-          {work.exhibitOnly ? null : <EarlierVersionsLink href={`${home}/${id}/header`} />}
+          {exhibitOnly ? null : <EarlierVersionsLink href={`${home}/${id}/header`} />}
         </>
       ) : tab === "look" ? (
         <ExhibitLookTab key={loaded} work={work} />
@@ -238,7 +235,7 @@ function Workspace(props: {
               void go(home);
             }}
           />
-          {work.exhibitOnly ? null : <ExhibitPreview siteId={siteId} exhibitId={id} />}
+          {exhibitOnly ? null : <ExhibitPreview siteId={siteId} exhibitId={id} />}
         </>
       )}
     </>

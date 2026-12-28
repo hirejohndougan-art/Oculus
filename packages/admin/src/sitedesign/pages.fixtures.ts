@@ -103,6 +103,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
               : {}),
             ...(one.opensOn === undefined ? {} : { opensOn: one.opensOn }),
             ...(one.closesOn === undefined ? {} : { closesOn: one.closesOn }),
+            ...(one.setup === undefined ? {} : { setup: one.setup }),
           }
         : {}),
       ...(kind === "global"

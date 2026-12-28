@@ -4,7 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, eraseExhibit, makeExhibit, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  makeExhibit,
+  savedByItself,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -43,8 +50,7 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
 
   const exhibit = await makeExhibit(page, siteId, "Invented harbour lights");
   await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about lights.");
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(page.getByText("Saved in the exhibit's draft.", { exact: false })).toBeVisible();
+  await savedByItself(page);
 
   // Its main page in the page builder: the list as visitors will see it, and locked.
   await page.goto(`${exhibit}/pages`);

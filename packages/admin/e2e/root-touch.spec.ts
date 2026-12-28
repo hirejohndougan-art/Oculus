@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot, throwAway } from "./helpers";
+import { accessible, ask, collectErrors, savedByItself, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -196,10 +196,7 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
 
   await page.getByRole("button", { name: /Go back to the start after/ }).click();
   await page.getByRole("option", { name: "1 minute", exact: true }).click();
-  await page.getByRole("button", { name: "Save touch screen" }).click();
-  await expect(
-    page.getByText("Saved in the exhibit's draft. Publish it to show it."),
-  ).toBeVisible();
+  await savedByItself(page, "Touch screen in the museum");
 
   // Taken down, its touch screen is found nowhere; then thrown away.
   await page.goto(`${exhibit}/publish`);

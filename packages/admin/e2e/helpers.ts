@@ -551,9 +551,19 @@ export async function makeExhibit(page: Page, siteId: string, name: string): Pro
   await page.goto(`/sites/${siteId}/design/exhibits`);
   await page.getByRole("link", { name: "Create exhibit" }).click();
   await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your opening page" })).toBeVisible();
+  // The rest of the steps are the wizard's own test's: here they are left for later.
+  const exhibit = new URL(page.url()).pathname.replace(/\/setup\/2$/, "");
+  await page.goto(`${exhibit}/overview`);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  return new URL(page.url()).pathname.replace(/\/overview$/, "");
+  return exhibit;
+}
+
+/** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */
+export async function savedByItself(page: Page, part = "Name and description"): Promise<void> {
+  const status = page.getByRole("region", { name: part }).getByRole("status");
+  await expect(status).toHaveText(/^Saved by itself, /);
 }
 
 /** Moves an exhibit to the Trash, from the site, or with `place` from there, and erases it for good. */

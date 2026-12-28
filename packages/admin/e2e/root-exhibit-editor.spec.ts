@@ -10,6 +10,7 @@ import {
   collectErrors,
   eraseExhibit,
   makeExhibit,
+  savedByItself,
   makeMember,
   seed,
   signInAndSetUp,
@@ -72,9 +73,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(theirs.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
   await expect(theirs.getByText("Who can edit only this exhibit")).toHaveCount(0);
   await theirs.getByRole("textbox", { name: /Description/ }).fill("Invented words about ferries.");
-  await theirs.getByRole("button", { name: "Save overview" }).click();
-  const saved = theirs.getByText("Saved in the exhibit's draft.", { exact: false });
-  await expect(saved).toBeVisible();
+  await savedByItself(theirs);
   for (const [name, width] of WIDTHS) {
     await theirs.setViewportSize({ width, height: 900 });
     for (const tab of ["", "/overview", "/pages", "/header", "/menus", "/publish"]) {
