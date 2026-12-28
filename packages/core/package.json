@@ -92,6 +92,10 @@
       "types": "./dist/map-points.d.ts",
       "import": "./dist/map-points.js"
     },
+    "./main-picture-parts": {
+      "types": "./dist/main-picture-parts.d.ts",
+      "import": "./dist/main-picture-parts.js"
+    },
     "./main-pictures": {
       "types": "./dist/main-pictures.d.ts",
       "import": "./dist/main-pictures.js"

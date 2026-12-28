@@ -15,6 +15,7 @@ import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { Button, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { fileUrl, viewErrorText } from "../records/FileViewer";
+import { Thumbnail } from "../records/FilesPanel";
 import { DrawnPhoto } from "./DrawnPhoto";
 import styles from "./PhotoViewer.module.css";
 
@@ -225,10 +226,9 @@ export function PhotoViewer(props: {
                             props.onIndex(n);
                           }}
                         >
-                          <img
-                            loading="lazy"
-                            src={`${fileUrl(p.recordId, p.fileId, "thumbnail")}?size=small`}
-                            alt=""
+                          <Thumbnail
+                            url={`${fileUrl(p.recordId, p.fileId, "thumbnail")}?size=medium`}
+                            label=""
                           />
                         </button>
                       </li>

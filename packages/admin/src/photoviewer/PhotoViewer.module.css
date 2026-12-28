@@ -152,10 +152,15 @@
 .thumbs button[aria-current="true"] {
   border-color: var(--link);
 }
-.thumbs img {
+.thumbs button > * {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  max-width: none;
   height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
   object-fit: cover;
 }
 .steps {

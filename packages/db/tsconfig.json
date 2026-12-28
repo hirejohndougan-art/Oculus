@@ -49,6 +49,7 @@
       "@oculus/core/documentation": ["../core/src/documentation.ts"],
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
       "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
+      "@oculus/core/main-picture-parts": ["../core/src/main-picture-parts.ts"],
       "@oculus/core/main-pictures": ["../core/src/main-pictures.ts"],
       "@oculus/core/name-display": ["../core/src/name-display.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],

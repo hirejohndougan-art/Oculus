@@ -11,7 +11,7 @@ import {
   adjustedImageSize,
   type ImageAdjustment,
 } from "@oculus/core/image-adjustments";
-import { middlePart, partAround } from "@oculus/core/main-pictures";
+import { middlePart, partAround } from "@oculus/core/main-picture-parts";
 import { api } from "../api";
 import type { PhotoSize } from "../photoviewer/DrawnPhoto";
 import type { TagRegion } from "../phototags/model";

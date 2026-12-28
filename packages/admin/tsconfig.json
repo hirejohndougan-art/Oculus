@@ -52,6 +52,7 @@
       "@oculus/core/nagpra": ["../core/src/nagpra.ts"],
       "@oculus/core/nagpra-requests": ["../core/src/nagpra-requests.ts"],
       "@oculus/core/local-contexts-hub": ["../core/src/local-contexts-hub.ts"],
+      "@oculus/core/main-picture-parts": ["../core/src/main-picture-parts.ts"],
       "@oculus/core/main-pictures": ["../core/src/main-pictures.ts"],
       "@oculus/core/name-display": ["../core/src/name-display.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],

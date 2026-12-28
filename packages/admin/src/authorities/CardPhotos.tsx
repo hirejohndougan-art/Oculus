@@ -50,7 +50,12 @@ export function useAddPhotos(siteId: string, recordId: string, templateKey: stri
     const failed: string[] = [];
     for (const file of files) {
       const done = PICTURES.includes(file.type.toLowerCase())
-        ? await addFileTo(recordId, file, { siteId, scanTemplate: template })
+        ? await addFileTo(recordId, file, {
+            siteId,
+            scanTemplate: template,
+            // "Strawberry field.jpg" is the photo "Strawberry field".
+            title: file.name.replace(/\.[a-z0-9]{1,5}$/iu, ""),
+          })
         : ({ ok: false, message: t("card.photos.not_a_picture") } as const);
       if (!done.ok) failed.push(`${file.name}: ${done.message}`);
     }

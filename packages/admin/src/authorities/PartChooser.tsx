@@ -6,7 +6,7 @@
  */
 import { useId, useRef, useState, type PointerEvent } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { partAt } from "@oculus/core/main-pictures";
+import { partAt } from "@oculus/core/main-picture-parts";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { DrawnPhoto, useNaturalSize } from "../photoviewer/DrawnPhoto";

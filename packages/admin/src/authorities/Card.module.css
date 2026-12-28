@@ -245,6 +245,10 @@ button.frame:focus-visible {
   font-weight: 400;
   color: var(--text-muted);
 }
+/* A link that stands alone starts where the words do. */
+.panel > button {
+  align-self: flex-start;
+}
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;

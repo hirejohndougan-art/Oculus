@@ -1,13 +1,8 @@
 // The main picture of a card (S-2880): the part of a picture the frame
 // shows, and what staff send to choose one.
 import { describe, expect, it } from "vitest";
-import {
-  MAIN_PICTURE_SHAPE,
-  middlePart,
-  partAround,
-  partAt,
-  validateMainPicture,
-} from "./main-pictures.js";
+import { MAIN_PICTURE_SHAPE, middlePart, partAround, partAt } from "./main-picture-parts.js";
+import { validateMainPicture } from "./main-pictures.js";
 
 const fileId = "0b8e8f6e-3c1d-4a3b-9c2d-1e2f3a4b5c6d";
 const shape = (p: { w: number; h: number }, s: { width: number; height: number }) =>

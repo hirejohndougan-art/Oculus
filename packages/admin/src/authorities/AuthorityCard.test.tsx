@@ -311,11 +311,23 @@ describe("the card's photos (S-2880)", () => {
     const sent = server({
       [`GET /api/authorities/${ADA}/photos`]: () => [200, photos],
       "POST /api/records": [201, { record: { id: SCAN }, version: 1 }],
-      [`POST /api/records/${SCAN}/files`]: () => {
-        photos = PHOTOS;
-        return [201, {}];
-      },
     });
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = {};
+        status = 201;
+        responseText = JSON.stringify({ version: 2 });
+        onload: (() => void) | null = null;
+        open = vi.fn();
+        setRequestHeader = vi.fn();
+        getResponseHeader = () => null;
+        send() {
+          photos = PHOTOS;
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
     open();
     expect((await screen.findAllByRole("button", { name: "Add a photo" })).length).toBe(2);
     expect(screen.getByText(/^No photos yet\. Photos they are tagged in/)).toBeTruthy();
@@ -324,7 +336,7 @@ describe("the card's photos (S-2880)", () => {
     await userEvent.upload(input, new File(["x"], "ada.jpg", { type: "image/jpeg" }));
     expect(await screen.findByText(/^The photo was added\./)).toBeTruthy();
     expect(sent.find((s) => s.path === "/api/records")?.body).toMatchObject({
-      record: { kind: "digital_asset", represents: ADA, title: "ada.jpg", templateKey: "t-agent" },
+      record: { kind: "digital_asset", represents: ADA, title: "ada", templateKey: "t-agent" },
     });
     expect(await screen.findByRole("button", { name: /^Strawberry field/ })).toBeTruthy();
   });
