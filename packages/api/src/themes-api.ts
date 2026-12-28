@@ -644,19 +644,20 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["part", "elements", "globals", "exhibit", "page", "inExhibit"],
+          ["part", "elements", "globals", "exhibit", "page", "inExhibit", "around"],
           reply,
         );
         if (extra) return extra;
         const siteId = request.params.id ?? "";
-        const { part, elements, globals = [], exhibit, page, inExhibit } = body;
+        const { part, elements, globals = [], exhibit, page, inExhibit, around } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
           (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
           (page !== undefined && (typeof page !== "string" || part !== "page")) ||
-          (inExhibit !== undefined && typeof inExhibit !== "boolean")
+          (inExhibit !== undefined && typeof inExhibit !== "boolean") ||
+          (around !== undefined && around !== true)
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -698,6 +699,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           ...(mainPageOf === undefined ? {} : { mainPageOf }),
           ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
           ...(inExhibit === true ? { inExhibit } : {}),
+          ...(around === true ? { around } : {}),
           ...(theme == null ? {} : { look: theme.settings.effective }),
           // An exhibit's page has the exhibit's own menus, as visitors see it (S-2230).
           ...(holds?.menus !== undefined

@@ -200,6 +200,10 @@ export class EditedSite {
   inExhibit(id: string): boolean {
     return this.opened.get(id)?.exhibitId !== undefined;
   }
+  /** The exhibit this page is one of, or whose header this is. */
+  exhibitOf(id: Target): string | undefined {
+    return this.exhibit?.id ?? this.opened.get(id)?.exhibitId;
+  }
   get exhibitName(): string | undefined {
     return this.exhibit?.document.title;
   }

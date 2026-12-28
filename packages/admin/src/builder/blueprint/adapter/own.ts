@@ -72,6 +72,13 @@ export function adminPictures(root: Element, siteId: string, shownOnly = false):
   }
 }
 
+/** What stands above and below a page on every page, drawn; nothing where it can't be had. */
+export interface Around {
+  readonly header?: string;
+  readonly footer?: string;
+  readonly css?: string;
+}
+
 export class OwnWidgets {
   private readonly site: EditedSite;
   private readonly drawn = new Map<string, string>();
@@ -111,6 +118,45 @@ export class OwnWidgets {
       return await this.ask(header ? "header" : "page", [], isPart(id) ? undefined : id);
     } catch {
       return { css: "" };
+    }
+  }
+
+  /**
+   * The header and footer the page is shown between (S-2970), as the public
+   * site draws them: an exhibit's own header as its draft has it. Without
+   * scripts, and never clickable: the header and footer have builders of their own.
+   */
+  async around(id: Target, exhibitId?: string): Promise<Around> {
+    const asked = { elements: [], around: true };
+    try {
+      const { html, css, aroundCss } = await api<Preview>(
+        `/api/sites/${encodeURIComponent(this.site.siteId)}/builder-preview`,
+        {
+          body:
+            exhibitId === undefined
+              ? { ...asked, part: "page", ...(isPart(id) ? {} : { page: id }) }
+              : { ...asked, part: "header", exhibit: exhibitId },
+        },
+      );
+      if (html === null) return {};
+      const page = new DOMParser().parseFromString(html, "text/html");
+      const drawn = (part: Element | null): string | undefined => {
+        if (part === null) return undefined;
+        for (const script of Array.from(part.querySelectorAll("script"))) script.remove();
+        adminPictures(part, this.site.siteId, this.site.exhibitOnly);
+        return part.outerHTML;
+      };
+      const band = drawn(page.querySelector(".home-banner")) ?? "";
+      const header = drawn(page.querySelector('header[role="banner"]'));
+      const footer = drawn(page.querySelector('footer[role="contentinfo"]'));
+      return {
+        ...(header === undefined ? {} : { header: band + header }),
+        ...(footer === undefined ? {} : { footer }),
+        css: css + (aroundCss ?? ""),
+      };
+    } catch {
+      // The page alone, as before.
+      return {};
     }
   }
 

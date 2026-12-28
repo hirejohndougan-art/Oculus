@@ -7622,6 +7622,11 @@ export interface PreviewInput {
   };
   /** The colours and fonts of the exhibit this page is in, as drafted (T-207h). */
   readonly exhibitLook?: ExhibitLook;
+  /**
+   * The header and footer a page is shown between while it is built (S-2970):
+   * asked with no elements, for the header as it is in the draft.
+   */
+  readonly around?: true;
 }
 export type BuilderPreview = (
   siteId: string,
@@ -7637,6 +7642,8 @@ export interface Preview {
   readonly baseSize: number;
   /** Where the site's own files (its fonts) are: its public address. */
   readonly origin: string;
+  /** With `around`: the styles of a header and footer made in the page builder. */
+  readonly aroundCss?: string;
 }
 
 /** The most records an exhibit's editor is offered at once. */
@@ -11595,6 +11602,8 @@ export function publicPages(options: PublicPageOptions): {
     );
     const { baseSize } = look.text;
     const { origin } = site;
+    const aroundCssOf = (its: Look) =>
+      input.around === true ? { aroundCss: blueprintEngine().blueprintSiteCss(its).css } : {};
     const lookPart = { colors: look.colors, fonts: look.fonts };
     if (input.exhibit !== undefined) {
       // An exhibit's own header (T-207d), as it would be on the exhibit's pages.
@@ -11608,7 +11617,10 @@ export function publicPages(options: PublicPageOptions): {
         ...(menu === undefined ? {} : { menu }),
         ...(more === undefined ? {} : { more }),
         ...(itsLook === undefined ? {} : { look: itsLook }),
-        header: { blocks: [], blueprint, ...(picture === undefined ? {} : { picture }) },
+        header:
+          input.around === true && exhibit.header !== undefined
+            ? exhibit.header
+            : { blocks: [], blueprint, ...(picture === undefined ? {} : { picture }) },
       };
       const addresses = await pagesNamed(site, idsNamed(drafted));
       if (addresses === "unavailable") return undefined;
@@ -11623,7 +11635,7 @@ export function publicPages(options: PublicPageOptions): {
       const made = exhibitLook(stored, own);
       if (made === undefined) return "refused";
       const its = asExhibit({ ...siteLook(made, logoServed(made), now()), ...input.look }, own);
-      const page = layout(its, { title: "", main: html``, banner: false });
+      const page = layout(its, { title: "", main: html``, banner: input.around === true });
       const { colors, fonts } = its;
       return {
         html: page.toString(),
@@ -11631,6 +11643,7 @@ export function publicPages(options: PublicPageOptions): {
         look: { colors, fonts },
         baseSize,
         origin,
+        ...aroundCssOf(its),
       };
     }
     if (input.part !== "page") {
@@ -11724,7 +11737,14 @@ export function publicPages(options: PublicPageOptions): {
     // with those of the exhibits' cards on view (S-1320), which it can't load by address.
     const cards =
       input.elements.length > 0 ? "" : (await exhibitCardsOf(site, [EVERY_CARD], {}, look)).css;
-    return { html: reply.body, css: siteCss(look) + cards, look: lookPart, baseSize, origin };
+    return {
+      html: reply.body,
+      css: siteCss(look) + cards,
+      look: lookPart,
+      baseSize,
+      origin,
+      ...aroundCssOf(look),
+    };
   };
 
   /** An item from another site and its picture there, the first it shows, for the page builder. */
