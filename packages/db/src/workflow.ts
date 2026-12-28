@@ -693,8 +693,9 @@ export async function publishCheckIssues(
 /**
  * What the public is shown of a record now (T-041c, D-094), in the caller's
  * transaction (which should be one REPEATABLE READ snapshot: `sharedItemViews`
- * opens one). `undefined` unless the public could see it: published, on a
- * home site (D-080's `record_public_on_site`), and passing the publish check
+ * opens one). `undefined` unless the public could see it: public on its home
+ * site by the database's own rule (D-080's `record_public_on_site`, so never
+ * one a cultural protocol or a NAGPRA mark keeps back), and passing the publish check
  * public output runs (`effectivePublishIssues`: identifiers, rights, misfit
  * values, deeds and access restrictions). Then `publicView` of its
  * effective record: inherited public values in; staff-only fields,
@@ -709,9 +710,9 @@ export async function publishedRecordView(
 ): Promise<PublicRecord | undefined> {
   if (!isOrganizationId(organizationId) || !isRecordId(recordId)) return undefined;
   const [row] = await db.rows<{ public: boolean }>(sql`
-    SELECT workflow_state = 'published' AND site_id IS NOT NULL AS public
-    FROM public.records
-    WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
+    SELECT public.record_public_on_site(r, r.site_id) AS public
+    FROM public.records r
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid`);
   if (row?.public !== true) return undefined;
   const snapshot = await readSnapshot(db, organizationId, recordId, false);
   if (!snapshot.ok) return undefined;

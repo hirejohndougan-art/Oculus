@@ -303,6 +303,7 @@ export {
   readRecordsOfRecordType,
   readRecordsUsingTemplate,
   publishedAmong,
+  countPublishedBelow,
   publishedHoldingType,
   countPublishedHoldingType,
   lockIdentifierType,

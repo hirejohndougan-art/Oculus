@@ -400,7 +400,11 @@ function TemplateForm(props: {
             ? {}
             : {
                 confirm: confirmation.confirm,
-                ...(confirmation.publishedRecords > 0 ? { confirmPublished: true } : {}),
+                ...(confirmation.publishedRecords === 0
+                  ? {}
+                  : confirmation.counted === true
+                    ? { confirmPublishedCount: confirmation.publishedRecords }
+                    : { confirmPublished: true }),
               }),
         },
         ...(stored === undefined ? { ifNoneMatch: true } : { ifMatch: stored.version }),
@@ -412,6 +416,8 @@ function TemplateForm(props: {
       await queries.invalidateQueries({ queryKey: ["templates", organizationId] });
       // So does the record editor's check of the template's Dublin Core mapping.
       await queries.invalidateQueries({ queryKey: ["dublin-core-status", organizationId] });
+      // The save takes the entries of fields that went out of the mapping (S-1660).
+      await queries.invalidateQueries({ queryKey: ["dublin-core", organizationId, reply.key] });
       props.onSaved?.(reply.version);
       queries.setQueryData(["system-template", organizationId, reply.key], reply);
       if (stored === undefined) {
@@ -435,6 +441,7 @@ function TemplateForm(props: {
               messages: next.confirm.length > 0 ? next.messages : sent.messages,
               publishedRecords:
                 next.publishedRecords > 0 ? next.publishedRecords : sent.publishedRecords,
+              counted: (next.publishedRecords > 0 ? next.counted : sent.counted) === true,
               ...((next.publishedRecords > 0 ? next.publishedIds : sent.publishedIds) === undefined
                 ? {}
                 : {
@@ -738,6 +745,9 @@ function TemplateForm(props: {
                   {t("admin.settings.template_editor.this_change_shows_values_at_once", {
                     publishedRecords: asked.publishedRecords,
                   })}
+                  {asked.counted === true
+                    ? t("admin.settings.identifier_types.that_is_too_many_to")
+                    : null}
                   <RecordLinks
                     ids={asked.publishedIds ?? []}
                     label={t("admin.settings.template_editor.show_these_records")}

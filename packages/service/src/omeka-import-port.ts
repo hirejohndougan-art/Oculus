@@ -44,6 +44,7 @@ import type {
   OmekaRecordDraft,
   PortResult,
 } from "./omeka-import.js";
+import { saveWithNewFields } from "./omeka-details.js";
 import type { RecordService, ServiceContext } from "./service.js";
 
 /** The `omeka_id` identifier type the import adds when it is missing. */
@@ -175,10 +176,11 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
       if (!read.ok) return { ok: false, code: code(read) };
       const missing = missingTemplateFields(read.value.template, plan.template);
       if (missing.length > 0) {
-        const saved = await service.saveTemplate(
+        const saved = await saveWithNewFields(
+          service,
           context,
           { ...read.value.template, fields: [...read.value.template.fields, ...missing] },
-          { expectedVersion: read.value.version, confirmPublished: true },
+          read.value.version,
         );
         if (!saved.ok) return { ok: false, code: code(saved) };
       }
