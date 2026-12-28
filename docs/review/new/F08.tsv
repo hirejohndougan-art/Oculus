@@ -1,8 +1,0 @@
-run	found_on	state	problem	could_have
-F08	2026-12-28	held	Zooming all the way in on a big scan made the server give up on that picture's zoom for everyone until it was restarted	Visitors losing the close-up view of ordinary large scans, again and again, after one person looked closely
-F08	2026-12-28	held	Taking an object off the list of an exhibition that is open left it in the gallery on paper, and closing the exhibition never moved it back	Records saying for good that an object is in the gallery when it is back in storage
-F08	2026-12-28	held	When Google Analytics is on, it could be told the address of the page before with the words a visitor had searched for	Names or private matters people searched for being sent to Google
-F08	2026-12-28	held	An import of newspapers or of the old Omeka site left a file open for each one the full disk had no room for	A server that runs out of open files and stops answering visitors until it is restarted
-F08	2026-12-28	held	When two entries on an object entry or exit form read alike and one was taken off, a link the person couldn't see could be put on the wrong entry	A form pointing to the wrong object, with nobody told
-F08	2026-12-28	held	A finding aid's PDF link shared on Facebook answered that the page wasn't found	People who followed a shared link leaving without the finding aid
-F08	2026-12-28	held	Saving an exhibition, or opening its history, asked the database about each of its objects one at a time	Slow saves for a large exhibition, and a slower server for everyone meanwhile

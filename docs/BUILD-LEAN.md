@@ -16,22 +16,22 @@
 | Group | Tasks, in order | Chat | Starts from | Mockup folder | Migrations and decisions | Follow-ups |
 | --- | --- | --- | --- | --- | --- | --- |
 | B0 | S-1450, S-1460 | done, Dec 28, 2:32 AM CT | | | | |
-| B1 | S-2800, S-2890, S-2840, S-2850, S-2860 | Design | main | design-area | 1400 to 1404 | S-3000 to S-3004 |
-| B2 | S-2820, S-2830 | Small fixes (after B11) | `list-b1`, once S-2800 is on it | design-area, and exhibit-builder's Menu screens | 1405 to 1409 | S-3005 to S-3009 |
-| B3 | S-2940, S-2960 | Exhibits | main | exhibit-builder | 1410 to 1414 | S-3010 to S-3014 |
-| B4 | S-2950 | Exhibits | `list-b3` | exhibit-builder | 1415 to 1419 | S-3015 to S-3019 |
-| B5 | S-2970 | Exhibits | `list-b4` | exhibit-builder | 1420 to 1424 | S-3020 to S-3024 |
-| B6 | S-2750, S-2760, S-2770 | Pictures | main | exhibit-builder's Pick screens | 1425 to 1429 | S-3025 to S-3029 |
-| B7 | S-2810 | Pictures | `list-b6`, with `list-b1` merged in | design-area | 1430 to 1434 | S-3030 to S-3034 |
-| B8 | S-2780, S-2790 | Names and photos | main | exhibit-builder's ItemA, photo-viewer's Turn screens | 1435 to 1439 | S-3035 to S-3039 |
-| B9 | S-2870, S-2880 | Names and photos | main | names-and-places | 1440 to 1444 | S-3040 to S-3044 |
-| B10 | S-2900, S-2930, S-2920 (with S-2890 from `list-b1`), S-2910 (with S-2880 from `list-b9`) | Public pages | main | public-people-places-subjects | 1445 to 1449 | S-3045 to S-3049 |
-| B11 | S-1448, S-1459a, S-1463, S-1468, S-1469, S-1459b (last: it touches the Design screens, so on top of `list-b1`) | Small fixes | main | none | 1450 to 1454 | S-3050 to S-3054 |
-| B12 | T-218, one public search for people, places, dates and events | Public pages | `list-b10` | public-people-places-subjects, for the look | 1455 to 1459 | S-3055 to S-3059 |
+| B1 | S-2800, S-2890, S-2840, S-2850, S-2860 | Design. **Merged 2026-12-28** | main | design-area | 1400 to 1404 | S-3000 to S-3004 |
+| B2 | S-2820, S-2830 | Small fixes (after B11). **Merged 2026-12-28** | `list-b1`, once S-2800 is on it | design-area, and exhibit-builder's Menu screens | 1405 to 1409 | S-3005 to S-3009 |
+| B3 | S-2940, S-2960 | Exhibits. **Merged 2026-12-28** | main | exhibit-builder | 1410 to 1414 | S-3010 to S-3014 |
+| B4 | S-2950 | Exhibits. **Merged 2026-12-28** | `list-b3` | exhibit-builder | 1415 to 1419 | S-3015 to S-3019 |
+| B5 | S-2970 | Exhibits. **Merged 2026-12-28** | `list-b4` | exhibit-builder | 1420 to 1424 | S-3020 to S-3024 |
+| B6 | S-2750, S-2760, S-2770 | Pictures. **Merged 2026-12-28** | main | exhibit-builder's Pick screens | 1425 to 1429 | S-3025 to S-3029 |
+| B7 | S-2810 | Pictures. **Merged 2026-12-28** | `list-b6`, with `list-b1` merged in | design-area | 1430 to 1434 | S-3030 to S-3034 |
+| B8 | S-2780, S-2790 | Names and photos. **Merged 2026-12-28** | main | exhibit-builder's ItemA, photo-viewer's Turn screens | 1435 to 1439 | S-3035 to S-3039 |
+| B9 | S-2870, S-2880 | Names and photos. **Merged 2026-12-28** | main | names-and-places | 1440 to 1444 | S-3040 to S-3044 |
+| B10 | S-2900, S-2930, S-2920 (with S-2890 from `list-b1`), S-2910 (with S-2880 from `list-b9`) | Public pages. **Merged 2026-12-28** | main | public-people-places-subjects | 1445 to 1449 | S-3045 to S-3049 |
+| B11 | S-1448, S-1459a, S-1463, S-1468, S-1469, S-1459b (last: it touches the Design screens, so on top of `list-b1`) | Small fixes. **Merged 2026-12-28** | main | none | 1450 to 1454 | S-3050 to S-3054 |
+| B12 | T-218, one public search for people, places, dates and events | Public pages. **Merged 2026-12-28** | `list-b10` | public-people-places-subjects, for the look | 1455 to 1459 | S-3055 to S-3059 |
 | B13 | Final check: anything unfinished above, each new screen beside its mockup, finished parent entries closed | the merge run | main | all | 1460 to 1464 | S-3060 to S-3064 |
-| B14 | T-215, old maps over today's | Old maps | main | none | 1465 to 1469 | S-3065 to S-3069 |
-| B15 | T-216, partner collections | Partners and handwriting | main | none | 1470 to 1474 | S-3070 to S-3074 |
-| B16 | T-217, handwriting checked by a person | Partners and handwriting | main | none | 1475 to 1479 | S-3075 to S-3079 |
+| B14 | T-215, old maps over today's | Old maps. **Merged 2026-12-28** | main | none | 1465 to 1469 | S-3065 to S-3069 |
+| B15 | T-216, partner collections | Partners and handwriting. **Merged 2026-12-28** | main | none | 1470 to 1474 | S-3070 to S-3074 |
+| B16 | T-217, handwriting checked by a person | Partners and handwriting. **Merged 2026-12-28** | main | none | 1475 to 1479 | S-3075 to S-3079 |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
 - **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.

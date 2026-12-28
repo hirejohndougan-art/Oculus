@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 11:37 AM CT · Merge run · Merged: B1 to B12, B14 to B16 and full review runs F01 to F06, F08, F11 and F12 (John's list)
+
+- 33 tasks of John's list and 77 problems fixed by the review, joined on autopilot/merge-run. The full test passed on PostgreSQL 15 and 19 (run 52332999319): 15,118 tests and 70 in the browser. Baseline 14,640 to 15,118.
+- **Database updates 1206, 1230, 1233, 1234, 1235, 1400, 1401, 1402, 1410, 1425, 1430, 1440, 1445, 1450, 1451, 1452, 1453, 1465, 1470 and 1475,** so the live site needs its update by hand. New migrations must sort above 1475.
+- Put right while joining: B15's collector waits for the start as F05 asks of every job; old maps (B14) are the third view of B10's People and places list; the plain builder (B5) keeps a photo's caption and shows its source (B6); an exhibit's forms still save by themselves (B4) where B11 had changed them; tests that leaned on a short list, an old button or a fixed wait were put right; a count of F11's is exact for PostgreSQL 15 too.
+- 28 parent entries whose parts were all done are closed (B13's part of the bookkeeping). Every build group is in but B13: its screens were compared with the mockups, and S-1501 is built on autopilot/list-b13, for the next merge. S-1559 is new and open. Left out by B1 on purpose: a view of the whole site with its changes before they are live.
+
 ## 2026-12-28 2:32 AM CT · Merged: the fixes of review runs 6 and 7 (S-1450, S-1460) (John: "Yes, but schedule it for 230am", 2026-12-28)
 
 - 19 fixes, merged as 1c6a348c1 from autopilot/review-all. Only docs had reached main since their full test (run 52235699721: 14,640 tests, 56 in the browser, on PostgreSQL 15 and 19). Baseline 14,609 to 14,640. No migration, so the live site takes them by itself.

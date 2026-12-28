@@ -13,18 +13,18 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 
 | Run | Area | Files | Lines | Test files | Follow-ups | Migrations and decisions (D-) | Planned start (CT) | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F01 | Claude connector and assistant | 19 | 9,362 | 17 | S-1500 to S-1509 | 1200 to 1202 | Dec 28, 1:40 AM | Running |
-| F02 | Accounts, passwords and roles | 26 | 10,527 | 22 | S-1510 to S-1519 | 1203 to 1205 | Dec 28, 6:40 AM | Not started |
-| F03 | Two-step codes, sessions and visitor sign-in | 18 | 11,488 | 11 | S-1520 to S-1529 | 1206 to 1208 | Dec 28, 11:40 AM | Not started |
-| F04 | Sign-in screens and setup steps | 31 | 9,598 | 29 | S-1530 to S-1539 | 1209 to 1211 | Dec 28, 4:40 PM | Not started |
-| F05 | Web server: requests, limits and database connections | 39 | 14,739 | 34 | S-1540 to S-1549 | 1212 to 1214 | Dec 28, 9:40 PM | Not started |
-| F06 | Web server: start-up, hosting files and address rules | 27 | 10,891 | 24 | S-1550 to S-1559 | 1215 to 1217 | Dec 29, 1:40 AM | Not started |
+| F01 | Claude connector and assistant | 19 | 9,362 | 17 | S-1500 to S-1509 | 1200 to 1202 | Dec 28, 1:40 AM | Done, 2026-12-28: 15 problems fixed |
+| F02 | Accounts, passwords and roles | 26 | 10,527 | 22 | S-1510 to S-1519 | 1203 to 1205 | Dec 28, 6:40 AM | Done, 2026-12-28: 7 problems fixed |
+| F03 | Two-step codes, sessions and visitor sign-in | 18 | 11,488 | 11 | S-1520 to S-1529 | 1206 to 1208 | Dec 28, 11:40 AM | Done, 2026-12-28: 6 problems fixed |
+| F04 | Sign-in screens and setup steps | 31 | 9,598 | 29 | S-1530 to S-1539 | 1209 to 1211 | Dec 28, 4:40 PM | Done, 2026-12-28: 15 problems fixed |
+| F05 | Web server: requests, limits and database connections | 39 | 14,739 | 34 | S-1540 to S-1549 | 1212 to 1214 | Dec 28, 9:40 PM | Done, 2026-12-28: 7 problems fixed |
+| F06 | Web server: start-up, hosting files and address rules | 27 | 10,891 | 24 | S-1550 to S-1559 | 1215 to 1217 | Dec 29, 1:40 AM | Done, 2026-12-28: 12 problems fixed |
 | F07 | Public data: what visitors may see, search and feeds | 35 | 13,645 | 42 | S-1560 to S-1569 | 1218 to 1220 | Dec 29, 6:40 AM | Not started |
-| F08 | Public data: addresses other sites and pages call | 37 | 13,816 | 57 | S-1570 to S-1579 | 1221 to 1223 | Dec 29, 11:40 AM | Not started |
+| F08 | Public data: addresses other sites and pages call | 37 | 13,816 | 57 | S-1570 to S-1579 | 1221 to 1223 | Dec 29, 11:40 AM | Done, 2026-12-28: 7 problems fixed |
 | F09 | Public search page, item parts and touch screens | 20 | 7,289 | 12 | S-1580 to S-1589 | 1224 to 1226 | Dec 29, 4:40 PM | Not started |
 | F10 | Public pages (one very large file) | 1 | 13,926 | 12 | S-1590 to S-1599 | 1227 to 1229 | Dec 29, 9:40 PM | Not started |
-| F11 | Database changes 1 of 4 | 74 | 10,151 |  | S-1600 to S-1609 | 1230 to 1232 | Dec 30, 1:40 AM | Not started |
-| F12 | Database changes 2 of 4 | 84 | 9,693 |  | S-1610 to S-1619 | 1233 to 1235 | Dec 30, 6:40 AM | Not started |
+| F11 | Database changes 1 of 4 | 74 | 10,151 |  | S-1600 to S-1609 | 1230 to 1232 | Dec 30, 1:40 AM | Done, 2026-12-28: 5 problems fixed |
+| F12 | Database changes 2 of 4 | 84 | 9,693 |  | S-1610 to S-1619 | 1233 to 1235 | Dec 30, 6:40 AM | Done, 2026-12-28: 3 problems fixed |
 | F13 | Database changes 3 of 4 | 95 | 10,336 |  | S-1620 to S-1629 | 1236 to 1238 | Dec 30, 11:40 AM | Not started |
 | F14 | Database changes 4 of 4 | 63 | 6,088 |  | S-1630 to S-1639 | 1239 to 1241 | Dec 30, 4:40 PM | Not started |
 | F15 | Record rules: identifiers, dates and record types | 30 | 16,556 | 47 | S-1640 to S-1649 | 1242 to 1244 | Dec 30, 9:40 PM | Not started |

@@ -1,8 +1,0 @@
-run	found_on	state	problem	could_have
-F02	2026-12-28	held	A visitor's wrong tries at a site's password were forgotten after an hour instead of a day	Given someone guessing the password of a closed site many more tries a day than intended
-F02	2026-12-28	held	On a site with a visitor password, each right password started the wait after wrong tries again	Kept visitors who know the password waiting after a stranger had guessed at it
-F02	2026-12-28	held	Someone whose exhibit was taken back at the very moment they saved could still save it once	Let a person change an exhibit that was no longer theirs to edit
-F02	2026-12-28	held	The command that moves secrets to a new server key left out emails waiting to be sent, yet said the old key could go	Lost invitations, new-password links and receipts that were waiting to go out
-F02	2026-12-28	held	A role could be given the name the change history uses for a person given one exhibit to edit	Made the history say someone was given an exhibit when they were given a role
-F02	2026-12-28	held	The list of people's roles failed on a page address with a date that doesn't exist	Shown a server error instead of a plain refusal
-F02	2026-12-28	held	The command that asks for two-step sign-in again crashed on a mistyped database address	Shown a page of code instead of saying what to fix
