@@ -1478,32 +1478,32 @@ F23	code	packages/service/src/scan-order.ts	176	2026-12-28	35f8296885
 F23	code	packages/service/src/shared-report-pdf.ts	223	2026-12-28	35355c6ef9
 F23	code	packages/service/src/signed-deed-pdf.ts	276	2026-12-28	c43e0faf32
 F23	code	packages/service/src/storage.ts	2315	2026-12-28	8eaeca9435
-F23	code	packages/service/src/thumbnail-worker.ts	3628		
-F23	code	packages/service/src/thumbnails-in-process.ts	408		
-F23	code	packages/service/src/thumbnails.ts	549		
-F23	code	packages/service/src/tiff-scaled.ts	351		
+F23	code	packages/service/src/thumbnail-worker.ts	3628	2026-12-28	ee7cece980
+F23	code	packages/service/src/thumbnails-in-process.ts	408	2026-12-28	5c5b203d49
+F23	code	packages/service/src/thumbnails.ts	549	2026-12-28	755c0c68c2
+F23	code	packages/service/src/tiff-scaled.ts	351	2026-12-28	650e4ba3df
 F23	code	packages/service/src/wanted-thumbnails.ts	280	2026-12-27	350ded0f89
 F23	code	packages/service/src/woff.ts	72	2026-12-28	2cb6909957
 F23	code	packages/api/src/file-job-process.ts	24	2026-12-27	a820fe850a
 F23	code	packages/api/src/file-job.ts	210	2026-12-27	406eca114d
-F23	code	packages/api/src/file-scanning.ts	120		
-F23	code	packages/api/src/files-cli.ts	200		
-F23	code	packages/api/src/files-purge-api.ts	83		
-F23	code	packages/api/src/ocr-pages.ts	252		
-F23	code	packages/api/src/ocr-pass.ts	479		
-F23	code	packages/api/src/ocr-wasm-worker.ts	97		
-F23	code	packages/api/src/ocr-wasm.ts	149		
-F23	code	packages/api/src/ocr.ts	502		
-F23	code	packages/api/src/omeka-files-api.ts	477		
-F23	code	packages/api/src/pastperfect-files.ts	241		
-F23	code	packages/api/src/pdf-cache.ts	118		
-F23	code	packages/api/src/pdf-facts-worker.ts	67		
-F23	code	packages/api/src/pdf-pages-worker.ts	714		
-F23	code	packages/api/src/pdf-pages.ts	48		
-F23	code	packages/api/src/printed-fonts-api.ts	91		
-F23	code	packages/api/src/profiles-api.ts	249		
-F23	code	packages/api/src/second-bucket.ts	948		
-F23	code	packages/api/src/second-copy-bucket.ts	758		
+F23	code	packages/api/src/file-scanning.ts	120	2026-12-28	99d780452e
+F23	code	packages/api/src/files-cli.ts	200	2026-12-28	5c542762da
+F23	code	packages/api/src/files-purge-api.ts	83	2026-12-28	5574a3fe82
+F23	code	packages/api/src/ocr-pages.ts	252	2026-12-28	4846c409a5
+F23	code	packages/api/src/ocr-pass.ts	479	2026-12-28	8886637485
+F23	code	packages/api/src/ocr-wasm-worker.ts	97	2026-12-28	fbbc130eb5
+F23	code	packages/api/src/ocr-wasm.ts	149	2026-12-28	daadef585d
+F23	code	packages/api/src/ocr.ts	502	2026-12-28	a6bf6abba6
+F23	code	packages/api/src/omeka-files-api.ts	477	2026-12-28	574c7461b5
+F23	code	packages/api/src/pastperfect-files.ts	241	2026-12-28	9c02ed9428
+F23	code	packages/api/src/pdf-cache.ts	118	2026-12-28	cfa962341f
+F23	code	packages/api/src/pdf-facts-worker.ts	67	2026-12-28	4f688b5c55
+F23	code	packages/api/src/pdf-pages-worker.ts	714	2026-12-28	1d5bf399df
+F23	code	packages/api/src/pdf-pages.ts	48	2026-12-28	4a2f605e23
+F23	code	packages/api/src/printed-fonts-api.ts	91	2026-12-28	8504b64782
+F23	code	packages/api/src/profiles-api.ts	249	2026-12-28	155ef5f18a
+F23	code	packages/api/src/second-bucket.ts	948	2026-12-28	9c94d27457
+F23	code	packages/api/src/second-copy-bucket.ts	758	2026-12-28	bc3087239f
 F23	test	packages/api/src/file-job.test.ts	200		
 F23	test	packages/api/src/file-scanning.test.ts	85		
 F23	test	packages/api/src/files-cli.test.ts	171		
