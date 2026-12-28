@@ -260,7 +260,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.pictures.each_asks":
     "Each one asks where it came from. You can answer now or later, but it stays off the live site until you do.",
   "builder.pictures.add_to": "Add to Pictures",
-  "builder.bp.pick.site": "This site's pictures",
   "builder.bp.pick.file": "Picture file (PNG, JPEG or WebP)",
   "builder.bp.pick.no_picture": "That record has no picture to show.",
   "builder.bp.pick.close": "Close",
@@ -325,7 +324,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.pick.got_checking":
     "Found it. It is being checked for viruses, so it can't be shown here yet.",
   "builder.bp.pick.get_first": "Get the picture first. Then Oculus asks where it came from.",
-  "builder.bp.pick.held_short": "Not on the live page yet",
   "builder.bp.sources_heading": "Sources for this page",
   "builder.bp.no_sources": "Sources of the pictures and items you add show here.",
 });

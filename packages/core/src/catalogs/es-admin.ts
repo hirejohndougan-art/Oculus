@@ -6704,37 +6704,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.links.the_record_s_id": "El ID del registro",
   "admin.sitedesign.links.search_for": "Buscar",
   "admin.sitedesign.links.web_address_https": "Dirección web (https://…)",
-  "admin.sitedesign.media_tab.add_an_image": "Agregar una imagen",
-  "admin.sitedesign.media_tab.images_for_this_site_s":
-    "Imágenes para las propias páginas de este sitio, como carteles de cabecera: PNG, JPEG o WebP, hasta 5 MB. Describa cada una con palabras para las personas que no pueden verla. Las imágenes se agregan y se quitan de inmediato; no forman parte del borrador.",
-  "admin.sitedesign.media_tab.a_new_image": "Una imagen nueva",
-  "admin.sitedesign.media_tab.image": "Imagen",
-  "admin.sitedesign.media_tab.what_the_image_shows_in": "Qué muestra la imagen, en palabras",
-  "admin.sitedesign.media_tab.adding": "Agregando…",
-  "admin.sitedesign.media_tab.add_image": "Agregar imagen",
-  "admin.sitedesign.media_tab.this_site_s_images": "Imágenes de este sitio",
-  "admin.sitedesign.media_tab.loading": "Cargando…",
-  "admin.sitedesign.media_tab.no_images_yet": "Todavía no hay imágenes.",
-  "admin.sitedesign.media_tab.this_image_failed_the_virus":
-    "Esta imagen no pasó el análisis antivirus y no se muestra.",
-  "admin.sitedesign.media_tab.this_image_is_being_checked":
-    "Se está analizando esta imagen en busca de virus.",
-  "admin.sitedesign.media_tab.remove_this_image_pages_that":
-    "¿Quitar esta imagen? Las páginas que la muestran dejarán de mostrarla.",
-  "admin.sitedesign.media_tab.remove_it": "Quitarla",
-  "admin.sitedesign.media_tab.keep_it": "Conservarla",
-  "admin.sitedesign.media_tab.change_description": "Cambiar descripción",
-  "admin.sitedesign.media_tab.remove": "Quitar",
-  "admin.sitedesign.media_tab.the_image_s_description": "La descripción de la imagen",
-  "admin.sitedesign.media_tab.save_description": "Guardar descripción",
-  "admin.sitedesign.media_tab.cancel": "Cancelar",
-  "admin.sitedesign.media_tab.bytes_bytes": "{bytes} bytes",
-  "admin.sitedesign.media_tab.to_fixed_kb": "{toFixed} KB",
-  "admin.sitedesign.media_tab.to_fixed_mb": "{toFixed} MB",
-  "admin.sitedesign.media_tab.image_added": "Imagen agregada.",
-  "admin.sitedesign.media_tab.description_saved": "Descripción guardada.",
-  "admin.sitedesign.media_tab.media_type_width_height_pixels_item":
-    "{mediaType}, {width} × {height} píxeles, {item}",
   "admin.sitedesign.menus_tab.loading": "Cargando…",
   "admin.sitedesign.menus_tab.menus": "Menús",
   "admin.sitedesign.menus_tab.each_link_has_a_label":

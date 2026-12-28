@@ -270,7 +270,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.pictures.each_asks":
     "Cada una pregunta de dónde viene. Puede responder ahora o después, pero no sale en el sitio publicado hasta que lo haga.",
   "builder.pictures.add_to": "Agregar a Imágenes",
-  "builder.bp.pick.site": "Imágenes de este sitio",
   "builder.bp.pick.file": "Archivo de imagen (PNG, JPEG o WebP)",
   "builder.bp.pick.no_picture": "Ese registro no tiene imagen que mostrar.",
   "builder.bp.pick.close": "Cerrar",
@@ -336,7 +335,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.pick.got_checking":
     "Encontrada. Se está revisando en busca de virus, así que aún no se puede mostrar aquí.",
   "builder.bp.pick.get_first": "Primero obtenga la imagen. Después Oculus pregunta de dónde viene.",
-  "builder.bp.pick.held_short": "Aún no está en la página publicada",
   "builder.bp.sources_heading": "Fuentes de esta página",
   "builder.bp.no_sources": "Aquí aparecen las fuentes de las imágenes y piezas que agregue.",
   "builder.bp.chart": "Gráfico: {what}",
