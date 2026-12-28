@@ -1311,6 +1311,22 @@ export {
   releaseReplyClaim,
   type ReplyAcceptance,
 } from "./report-reply-acceptances.js";
+// Imports kept for the host's background job (S-1468; migration 1452).
+export {
+  claimImportJob,
+  endImportJob,
+  importJobSecrets,
+  importJobsOf,
+  IMPORT_JOB_TRIES,
+  insertImportJob,
+  newestImportJob,
+  noteImportJob,
+  stopImportJob,
+  type ImportJobKind,
+  type ImportJobNote,
+  type ImportJobWhat,
+  type StoredImportJob,
+} from "./import-jobs.js";
 // Rights records (S-629, D-710; migration 0818).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";

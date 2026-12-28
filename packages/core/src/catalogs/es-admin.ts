@@ -14204,6 +14204,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "submissions.draft.record_n": "borrador {n}",
   "import.running_elsewhere":
     "Hay una importación en curso en otro de los servidores de esta instalación. Espere a que termine e intente de nuevo.",
+  "import.background":
+    "Su servidor web hace esto en segundo plano, unos minutos cada vez. Puede cerrar esta página y volver más tarde.",
+  "import.cut_off":
+    "El servidor web detuvo esta importación cada vez antes de que avanzara más. Pida a quien administra el servidor que active la aplicación siempre en marcha, o pruebe con una más pequeña.",
   "import.lock_lost":
     "Detenida: se perdió la conexión con la base de datos, así que podría haber comenzado otra importación. Ejecútela de nuevo para continuar.",
   "omeka_import.folder_in_files":

@@ -11,7 +11,9 @@
  * - **State is in memory, on purpose.** The transaction rolls back with its
  *   connection, so a job lost to a restart made nothing; the person starts
  *   again. Nothing about a job is stored, so there is no table to keep in
- *   step and no half-made import to find later.
+ *   step and no half-made import to find later. Where the process ends with
+ *   its answer, the file is kept for the host's background job instead
+ *   (S-1468, ead-import-kept.ts).
  * - **Whose.** A job is read, and stopped, only by the person who started it
  *   in the same organization; anyone else gets `unknown_job`, as a job that
  *   doesn't exist does.
@@ -59,6 +61,8 @@ export interface EadImportJobStatus {
   readonly issues: readonly Issue[] | null;
   /** True once a stop has been asked for and the job hasn't ended yet. */
   readonly stopping: boolean;
+  /** The host's background job does it, which runs every few minutes (S-1468). */
+  readonly background: boolean;
 }
 
 interface Who {
@@ -136,6 +140,7 @@ export function createEadImportJobs(options: { clock: () => Date }): EadImportJo
       result: job.result,
       issues: job.issues,
       stopping: job.stopping && job.finishedAt === null,
+      background: false,
     });
 
   const mine = (who: Who, jobId: string): Job | undefined => {

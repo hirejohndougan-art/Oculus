@@ -225,8 +225,23 @@ export interface EadImportOperations {
    * and the units follow in the background, still all or nothing, up to
    * `MAX_EAD_JOB_UNITS`. Answers the job's ID at once. One job at a time
    * per organization (`import_running`), a few in the process (`busy`).
+   * With `later`, for a process that ends with its answer (S-1468), the file
+   * is kept for the host's background job (`runKeptEadImport`).
    */
-  startEadImportJob(context: unknown, input: unknown): Promise<ServiceResult<EadImportJobStarted>>;
+  startEadImportJob(
+    context: unknown,
+    input: unknown,
+    options?: { readonly later?: boolean },
+  ): Promise<ServiceResult<EadImportJobStarted>>;
+  /**
+   * The import of a file kept that way, by the background job only: as the
+   * person who started it, every check made again, still all or nothing.
+   */
+  runKeptEadImport(
+    context: unknown,
+    input: unknown,
+    hooks: EadImportHooks,
+  ): Promise<ServiceResult<EadImportDone>>;
   /** A job's state, for the person who started it only; anyone else gets `unknown_job`. */
   eadImportJob(context: unknown, jobId: string): Promise<ServiceResult<EadImportJobStatus>>;
   /**

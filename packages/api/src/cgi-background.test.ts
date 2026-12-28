@@ -1,7 +1,6 @@
-// Imports that go on after their answer, in one-request mode (review run 7,
-// S-1462): the process that takes the file ends with its answer, so such an
-// import can't be started there; it must be said, with nothing begun and
-// nothing kept. Everything is invented.
+// Imports that go on after their answer, in one-request mode (S-1462, S-1468):
+// the process that takes the file ends with its answer, so the import is kept
+// and the host's background job does it. Everything is invented.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -107,18 +106,65 @@ const FILE = Buffer.from(`<?xml version="1.0"?>
 <titleproper>Invented papers</titleproper></titlestmt></filedesc></eadheader>
 <archdesc level="fonds"><did><unittitle>Invented papers</unittitle></did></archdesc></ead>`);
 
-describe("an import that goes on after its answer, in one-request mode", () => {
-  it.each([
-    ["/api/ead-imports/jobs?template=t-unit", FILE, "application/octet-stream"],
-    ["/api/newspaper-import/run", Buffer.from('{"batch":"b1"}'), "application/json"],
-    ["/api/omeka-import/run", Buffer.from("{}"), "application/json"],
-    ["/api/omeka-import/read", Buffer.from("{}"), "application/json"],
-  ])("is refused in plain words: %s", async (url, body, type) => {
-    const answer = await ask("POST", url, body, type);
-    expect(answer.status).toBe(422);
-    expect(answer.json).toMatchObject({
-      error: "invalid",
-      issues: [{ code: "needs_running_server" }],
+/** The host's cron, once. */
+const cron = async () => {
+  const seconds = { OCULUS_UPDATE_SOURCE: "off", OCULUS_CRON_SECONDS: "2" };
+  expect(
+    await runCgiCron({ ...env(), ...seconds }, () => undefined, { adminFiles: new Map() }),
+  ).toBe(0);
+};
+
+describe("an import that goes on after its answer, in one-request mode (S-1468)", () => {
+  it("keeps a finding aid for the background job, which imports it and says so", async () => {
+    const jobs = async () =>
+      (await ask("GET", "/api/ead-imports/jobs", undefined, "")).json.jobs as Record<
+        string,
+        unknown
+      >[];
+    const start = () =>
+      ask("POST", "/api/ead-imports/jobs?template=t-unit", FILE, "application/octet-stream");
+    expect(await start()).toMatchObject({ status: 202 });
+    expect((await start()).status).toBe(409);
+    expect(await jobs()).toMatchObject([
+      { state: "running", stage: "queued", background: true, fileName: "invented.xml" },
+    ]);
+    // Asked to stop before it was begun: nothing is made.
+    const [first] = await jobs();
+    const stopped = await ask(
+      "POST",
+      `/api/ead-imports/jobs/${String(first?.jobId)}/cancel`,
+      Buffer.from("{}"),
+      "application/json",
+    );
+    expect(stopped.json).toMatchObject({ state: "cancelled" });
+    expect(await start()).toMatchObject({ status: 202 });
+    await cron();
+    const [done] = await jobs();
+    expect(done).toMatchObject({ state: "done", result: { created: 1 }, issues: null });
+    const kept = await w.db.rows(sql`SELECT 1 FROM public.import_jobs WHERE content IS NOT NULL`);
+    expect(kept).toEqual([]);
+    // The same file again fails, and why is said.
+    expect(await start()).toMatchObject({ status: 202 });
+    await cron();
+    expect((await jobs())[0]).toMatchObject({
+      state: "failed",
+      issues: [{ code: "already_imported" }],
     });
-  });
+  }, 120_000);
+
+  it("keeps a newspaper batch for it too, and answers an Omeka import that can't start", async () => {
+    mkdirSync(join(files, "news", w.a, "b1"), { recursive: true });
+    const json = "application/json";
+    const run = await ask("POST", "/api/newspaper-import/run", Buffer.from('{"batch":"b1"}'), json);
+    expect(run).toMatchObject({
+      status: 202,
+      json: { job: { batch: "b1", state: "running", background: true } },
+    });
+    await cron();
+    expect((await ask("GET", "/api/newspaper-import", undefined, "")).json).toMatchObject({
+      job: { state: "failed", finishedAt: expect.any(String) as string },
+    });
+    const omeka = await ask("POST", "/api/omeka-import/run", Buffer.from("{}"), json);
+    expect(omeka).toMatchObject({ status: 422, json: { issues: [{ code: "no_snapshot" }] } });
+  }, 120_000);
 });

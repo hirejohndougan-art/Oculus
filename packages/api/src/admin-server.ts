@@ -645,6 +645,10 @@ export interface HousekeepingTimes {
   readonly backupFirstAfterMs?: number;
   /** How often it asks again; default `BACKUP_CHECK_EVERY_MS` (5 minutes). */
   readonly backupEveryMs?: number;
+  /** When the first look for an import kept for the background job runs (S-1468); default 60 s. */
+  readonly importFirstAfterMs?: number;
+  /** How long one part of such an import takes; default `IMPORT_PART_MS`. */
+  readonly importPartMs?: number;
 }
 
 /** The default log: one JSON line on standard error. */
@@ -2129,6 +2133,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       // One import of a kind at a time across servers (S-602).
       holdImport: async (organizationId, kind) =>
         (await import("./import-lock.js")).importLock(options.db)(organizationId, kind),
+      // An Omeka S key kept for the background job is sealed with it (S-1468).
+      importKeys: keys,
       // The Omeka S import's folder (T-099b, D-528): none, none offered.
       omekaImport: importFolderFrom(env, "OCULUS_OMEKA_DIR"),
       // The newspaper batch import's folder (T-118b2, D-614): none, none offered.
@@ -2748,6 +2754,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let hostFirst: ReturnType<typeof setTimeout> | undefined;
   let hostEvery: ReturnType<typeof setInterval> | undefined;
   let backups: BackupJob | undefined;
+  let kept: { stop(): void } | undefined;
+  let closed = false;
   if (options.housekeeping !== false) {
     const times: HousekeepingTimes =
       typeof options.housekeeping === "object" ? options.housekeeping : {};
@@ -2760,6 +2768,30 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       ...(times.backupFirstAfterMs === undefined ? {} : { firstAfterMs: times.backupFirstAfterMs }),
       ...(times.backupEveryMs === undefined ? {} : { everyMs: times.backupEveryMs }),
     });
+    // Imports kept for this job by a process that ended with its answer (S-1468).
+    const startKept = setTimeout(() => {
+      void import("./import-job-runner.js").then(({ startImportJobs }) => {
+        if (closed) return;
+        kept = startImportJobs({
+          db: options.db,
+          service,
+          files,
+          keyring: keys,
+          omekaDir: importFolderFrom(env, "OCULUS_OMEKA_DIR").dir,
+          newspaperDir: importFolderFrom(env, "OCULUS_NEWSPAPER_DIR").dir,
+          log: jobLog,
+          firstAfterMs: 0,
+          everyMs: 60_000,
+          ...(times.importPartMs === undefined ? {} : { partMs: times.importPartMs }),
+        });
+      });
+    }, times.importFirstAfterMs ?? 60_000);
+    startKept.unref();
+    kept = {
+      stop() {
+        clearTimeout(startKept);
+      },
+    };
     cleanup = startCleanup({
       db: options.db,
       log: jobLog,
@@ -2862,6 +2894,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     if (hostFirst !== undefined) clearTimeout(hostFirst);
     if (hostEvery !== undefined) clearInterval(hostEvery);
     backups?.stop();
+    closed = true;
+    kept?.stop();
     claim.release();
     void thumbnails?.close();
     void iiifRenderer?.close();

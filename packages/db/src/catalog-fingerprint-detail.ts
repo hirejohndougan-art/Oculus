@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1451_reply_acceptances.sql";
+export const CATALOG_DETAIL_MIGRATION = "1452_import_jobs.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -138,6 +138,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "c63ff0967ea0f591",
     image_rights: "0d9d0c4c919148cd",
     image_rights_events: "fa67ced86b8b151c",
+    import_jobs: "c80d2b408552990f",
     incident_objects: "f2a5a81d4935daad",
     incident_reports: "a496db678772a37d",
     incidents: "819b0a687e686d6c",
@@ -531,6 +532,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "fceea6de6e201c21",
     image_rights: "7db0db471f14c23a",
     image_rights_events: "79b73fafaaf384e2",
+    import_jobs: "400595b7aa4f5351",
     incident_objects: "15b1ac656d0e7da9",
     incident_reports: "154f976a60a68aba",
     incidents: "03cf73d929dbaadb",
@@ -919,6 +921,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "91b2f1fc36753d65",
     image_rights: "97751acd0e7c6564",
     image_rights_events: "a61ea1cbb6f71eb8",
+    import_jobs: "6295bca350248d62",
     incident_objects: "13ced8c520ed0e7e",
     incident_reports: "44c475337cb15d65",
     incidents: "1590b0eee533bdd6",
@@ -1305,6 +1308,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     image_adjustments: "39fbfb90d1e0676d",
     image_rights: "178597b8ea6abbf5",
     image_rights_events: "04f8456ad3a96d7c",
+    import_jobs: "e84281b976beeaff",
     incident_objects: "6609cc8005109053",
     incident_reports: "270db91dce643027",
     incidents: "676861d785fbc96c",

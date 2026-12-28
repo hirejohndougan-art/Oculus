@@ -7086,3 +7086,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1450: Long imports on a one-request host are kept in the database and done in parts by the background job (S-1468; 2026-12-28; amends D-197, D-528, D-614)
+- One table (`import_jobs`, 1452) holds what was asked, who asked and how far it is; the cron run does about four minutes of it, as that person, and the next run goes on. A server that stays up still runs imports in its memory.
+- A finding aid stays all or nothing, so it is one part however long; its file waits in the row. An Omeka S key waits there sealed with the install's secret key, and both go when the job ends.
+- *Rejected:* keeping the web process alive after its answer (the host ends it); asking the browser to drive the import (closing the page would stop it).

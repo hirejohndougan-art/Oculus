@@ -2132,6 +2132,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Both imports that run in the background (S-602).
   "import.running_elsewhere":
     "An import is running on another of this install's servers. Wait for it to end, then try again.",
+  "import.background":
+    "Your web host does this in the background, a few minutes at a time. You can close this page and come back.",
+  "import.cut_off":
+    "The web host stopped this import each time before it got any further. Ask whoever runs the server to turn on the always-running app, or try a smaller one.",
   "import.lock_lost":
     "Stopped: the connection to the database was lost, so another import could have started. Run it again to carry on.",
   "omeka_import.folder_in_files":

@@ -467,6 +467,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   report_share_reply_files: ["INSERT", "DELETE"],
   // A reply being accepted (S-1463, 1451): its row goes when it is decided.
   report_reply_acceptances: ["INSERT", "UPDATE", "DELETE"],
+  // Imports kept for the background job (S-1468, 1452); old ended ones are removed.
+  import_jobs: ["INSERT", "UPDATE", "DELETE"],
   report_share_reply_file_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],

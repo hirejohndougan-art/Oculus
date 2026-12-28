@@ -164,6 +164,8 @@ export async function runCgiCron(
         hostCheckFirstAfterMs: 10,
         // A scheduled backup when one is due (T-130a).
         backupFirstAfterMs: 10,
+        // A part of an import a request kept for it (S-1468).
+        importFirstAfterMs: 10,
         // Whether the update job has stopped (T-127): one look a run; the
         // default first look, half an hour in, never comes in a run this short.
         updateJobNoticeFirstAfterMs: 10,
@@ -183,6 +185,9 @@ export async function runCgiCron(
     // A backup this run started is finished, not cut off (T-130a): it may
     // take longer than the hold; the next cron run can't start a second.
     await backupsIdle();
+    // Nor is the part of a long import it began (S-1468): minutes, not the
+    // whole import, and the next run goes on from there.
+    await (await import("./import-job-runner.js")).importPartsIdle();
     await recordCronEnd(db, "ok").catch(() => undefined);
     return 0;
   } catch (error) {

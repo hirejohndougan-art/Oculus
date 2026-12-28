@@ -35,6 +35,7 @@ import {
 import {
   grantWriterRole,
   insertOrganization,
+  loadSecretKeyring,
   migrate,
   openDatabase,
   sql,
@@ -48,6 +49,7 @@ import {
   type RecordService,
   type ServiceResult,
 } from "@oculus/service";
+import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import {
   freshDatabase,
   testServerUrl,
@@ -75,6 +77,8 @@ import {
   type OmekaImportsOptions,
 } from "./omeka-import-jobs.js";
 import { importLock } from "./import-lock.js";
+import { runImportPart } from "./import-job-runner.js";
+import { importQueue } from "./import-queue.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
 import { SNAPSHOT_ZIP_LIMITS } from "./omeka-snapshot-zip.js";
 import { makeZip, type ZipPart } from "./zip.fixtures.js";
@@ -314,6 +318,98 @@ describe("omekaImports (T-099a)", () => {
     ok(await jobs.startImport(context));
     await jobs.settled(w.org);
     expect(ok(await jobs.report(context)).result).toMatchObject({ created: 0, unchanged: 6 });
+  });
+
+  it("is done by the background job, a part at a time, its key sealed until then (S-1468)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const root = mkdtempSync(join(tmpdir(), "oculus-s1468-imports-"));
+    s.dirs.push(root);
+    const keyring = loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY });
+    const log: OmekaReadOptions[] = [];
+    const read = fixtureReader(log);
+    const problems: unknown[] = [];
+    const request = (key: typeof keyring | null = keyring) =>
+      omekaImports({
+        root,
+        service,
+        files: s.store,
+        read,
+        hold: importLock(s.writer),
+        queue: importQueue(s.writer, { later: true, keyring: key ?? undefined }),
+      });
+    const part = () =>
+      runImportPart({
+        db: s.writer,
+        service,
+        files: s.store,
+        keyring,
+        omekaDir: root,
+        newspaperDir: undefined,
+        log: (record) => problems.push(record),
+        partMs: 0,
+        noteMs: 1,
+        read,
+      });
+    const jobNow = async () => ok(await request().status(context)).job;
+    const asked = {
+      address: "https://omeka.invalid/omeka/api",
+      keyIdentity: "inventedIdentity",
+      keyCredential: "inventedCredential",
+      fresh: true,
+    };
+    // Never kept in the open: without a secret key it is refused.
+    expect(await request(null).startRead(context, asked)).toMatchObject({
+      issues: [{ code: "no_secret_key" }],
+    });
+    expect(ok(await request().startRead(context, asked)).job).toMatchObject({
+      kind: "read",
+      state: "running",
+      background: true,
+    });
+    expect(log).toEqual([]);
+    const kept = async () =>
+      s.owner.rows<{ row: string; sealed: boolean }>(sql`
+        SELECT to_jsonb(j)::text AS row, sealed IS NOT NULL AS sealed FROM public.import_jobs j
+        WHERE organization_id = ${w.org}::uuid ORDER BY created_at DESC`);
+    expect((await kept())[0]).toMatchObject({ sealed: true });
+    expect(JSON.stringify(await kept())).not.toMatch(/inventedIdentity|inventedCredential/);
+    expect(ok(await request().status(context)).job?.state).toBe("running");
+    await part();
+    expect(log[0]).toMatchObject({
+      address: asked.address,
+      keyIdentity: "inventedIdentity",
+      keyCredential: "inventedCredential",
+    });
+    expect(await jobNow()).toMatchObject({ kind: "read", state: "done", background: true });
+    expect((await kept())[0]).toMatchObject({ sealed: false });
+
+    // The import: one or a few records a part, and the report as if it were one.
+    ok(await request().startImport(context));
+    expect(await request().saveMapping(context, {})).toMatchObject({
+      issues: [{ code: "job_running" }],
+    });
+    let parts = 0;
+    while ((await jobNow())?.state === "running" && parts < 50) {
+      await part();
+      parts += 1;
+    }
+    expect(problems).toEqual([]);
+    expect(parts).toBeGreaterThan(2);
+    expect(await jobNow()).toMatchObject({ kind: "import", state: "done", code: null });
+    const { result } = ok(await request().report(context));
+    expect(result).toMatchObject({
+      created: 6,
+      updated: 0,
+      unchanged: 0,
+      filesAttached: 1,
+      failureCount: 0,
+      stopped: false,
+    });
+    const [made] = await s.owner.rows<{ n: number }>(sql`
+      SELECT count(*)::integer AS n FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    expect(made?.n).toBe(6);
   });
 
   it("asks about records copied by hand before, and never adds them again (S-1005)", async () => {
@@ -626,6 +722,47 @@ describe("uploading an offline export", () => {
     ok(await jobs.startImport(context));
     await jobs.settled(w.org);
     expect(ok(await jobs.report(context)).result).toMatchObject({ created: 6, filesAttached: 1 });
+  });
+
+  it("is kept as it came and unpacked by the background job where nothing else can (S-1468)", async () => {
+    await ready();
+    const w = await world();
+    const context = contextOf(w);
+    const root = mkdtempSync(join(tmpdir(), "oculus-s1468-upload-"));
+    s.dirs.push(root);
+    const jobs = omekaImports({
+      root,
+      service,
+      files: s.store,
+      hold: importLock(s.writer),
+      queue: importQueue(s.writer, { later: true }),
+    });
+    const zip = await exported();
+    const send = () =>
+      jobs.startUpload(context, {
+        chunks: chunksOf(zip),
+        declaredBytes: zip.length,
+        replace: true,
+      });
+    expect(ok(await send()).job).toMatchObject({ kind: "upload", state: "running" });
+    // Stopped before it was begun: not left on the disk.
+    expect(readdirSync(join(root, w.org))).toHaveLength(1);
+    expect(ok(await jobs.stop(context)).job).toMatchObject({ state: "stopped" });
+    expect(readdirSync(join(root, w.org))).toEqual([]);
+    ok(await send());
+    await runImportPart({
+      db: s.writer,
+      service,
+      files: s.store,
+      keyring: undefined,
+      omekaDir: root,
+      newspaperDir: undefined,
+      log: () => undefined,
+    });
+    const after = ok(await jobs.status(context));
+    expect(after.job).toMatchObject({ kind: "upload", state: "done", code: null });
+    expect(after.snapshot).toMatchObject({ source: "https://omeka.invalid/omeka", files: 1 });
+    expect(readdirSync(join(root, w.org))).toEqual(["snapshot"]);
   });
 
   it("never reaches another organization's workspace", async () => {
