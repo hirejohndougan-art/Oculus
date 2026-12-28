@@ -71,7 +71,8 @@ describe("a page's parts", () => {
       const { elements, open } = addAfter(PAGE, after, pieceOf("photo_words"), ids());
       const order = read(elements);
       expect(order.filter((id) => !id.startsWith("new"))).toEqual(read(PAGE));
-      const at = after === undefined ? 5 : read([partOf(PAGE, after) as El]).at(-1);
+      const at =
+        after === undefined ? 5 : read(partOf(PAGE, after)?.elements ?? [{ ...w(after) }]).at(-1);
       expect(order[typeof at === "number" ? at : order.indexOf(at ?? "") + 1]).toBe(open);
       const all = (list: readonly El[]): string[] =>
         list.flatMap((e) => [e.id, ...all(e.elements ?? [])]);
@@ -83,7 +84,7 @@ describe("a page's parts", () => {
   it("have a picture's side changed", () => {
     const part = PAGE[1];
     expect(photoSide(part)).toBe("left");
-    expect(photoSide(turned(part as El))).toBe("right");
+    expect(photoSide(part && turned(part))).toBe("right");
     expect(photoSide(PAGE[0])).toBeUndefined();
     expect(photoSide(PAGE[2])).toBeUndefined();
   });

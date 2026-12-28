@@ -7974,7 +7974,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This is what people click to open the exhibit, wherever its card is shown. To show it, add the Exhibit Card element to a page in the page builder.",
   "exhibit.card.photos": "Photos",
   "exhibit.card.photos_help":
-    "Choose one, or up to {n} that fade from one to the next. With none, the first picture on the exhibit's main page is used.",
+    "Choose one, or up to {n} that fade from one to the next. With none, the first picture on the exhibit's opening page is used.",
   "exhibit.card.add_photo": "Add a photo",
   "exhibit.card.pick_title": "Choose a photo for the card",
   "exhibit.card.photo_n": "Photo {n}",
@@ -8005,7 +8005,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.card.colors_own": "Match this exhibit",
   "exhibit.card.colors_site": "Match the main site",
   "exhibit.card.preview": "Preview",
-  "exhibit.card.no_photo": "The first picture on the main page shows here",
+  "exhibit.card.no_photo": "The first picture on the opening page shows here",
   "exhibit.card.go": "See the exhibit",
   "exhibit.card.save": "Save card",
   "exhibit.look.lead":
@@ -8074,12 +8074,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "my_exhibits.title": "Your exhibits",
   "my_exhibits.lead": "The exhibits of {site} you can edit. A site manager publishes them.",
   "header.home.own_site": "The home page has its own header",
-  "header.home.own_exhibit": "The main page has its own header",
+  "header.home.own_exhibit": "The opening page has its own header",
   "header.home.help":
     "For example, a tall picture there and none on the other pages. The menu and the header's other parts are the same on every page.",
   "header.home.elsewhere": "Header picture, on the other pages",
   "header.home.picture_site": "Header picture, on the home page",
-  "header.home.picture_exhibit": "Header picture, on the main page",
+  "header.home.picture_exhibit": "Header picture, on the opening page",
   "header.stays.title": "While visitors scroll",
   "header.stays.menu": "The menu stays in view",
   "header.stays.help":
@@ -8180,8 +8180,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "These menus are only this exhibit's. Each link has a label and where it goes.",
   "exhibit.menus.main_help": "The main menu is always in the exhibit's header.",
   "exhibit.pages.help":
-    "The main page opens the exhibit. The others are read in this order, at addresses under it.",
-  "exhibit.pages.main": "Main page",
+    "The opening page opens the exhibit. The others are read in this order, at addresses under it.",
+  "exhibit.pages.main": "Opening page",
   "exhibit.pages.others": "Other pages, in order",
   "exhibit.pages.new": "New: save, then write it in the page builder.",
   "exhibit.pages.edit": "Edit {name} in the page builder",
@@ -8192,8 +8192,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.pages.add_new": "Add a new page",
   "exhibit.pages.existing": "Or a page the site has",
   "exhibit.pages.add_existing": "Put it in the exhibit",
-  "exhibit.pages.change_main": "Use another page as the main page",
-  "exhibit.pages.change_main_help": "The page that was the main page stays in the exhibit.",
+  "exhibit.pages.change_main": "Use another page as the opening page",
+  "exhibit.pages.change_main_help": "The page that was the opening page stays in the exhibit.",
   "exhibit.pages.save": "Save pages",
   "exhibit.of.menus": "Menus of an exhibit",
   "exhibit.of.header": "Header of an exhibit",
@@ -8289,7 +8289,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.overview.name": "Name",
   "exhibit.overview.description": "Description (optional)",
   "exhibit.menu.how":
-    "Visitors already find every exhibit on the Exhibits page. To give this one its own link in the menu, open Design, then Menus, and choose the exhibit's main page there.",
+    "Visitors already find every exhibit on the Exhibits page. To give this one its own link in the menu, open Design, then Menus, and choose the exhibit's opening page there.",
   "exhibit.days.title": "When it is on view",
   "exhibit.days.from": "On view from",
   "exhibit.days.until": "On view until",

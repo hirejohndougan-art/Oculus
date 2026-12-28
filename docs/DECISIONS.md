@@ -7098,3 +7098,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Only an exhibit's pages and header do so in the page builder: the site's own pages keep their Save button, since many people share them.
 - `setup` on the exhibit holds the step reached; the wizard changes only what is still as Oculus started it. A header's picture may be a record's, drawn only while that record is public.
 - *Rejected:* keeping an unfinished exhibit in the browser until the last step (lost with the tab, and nobody else could carry it on).
+
+## D-1420: The plain builder is a layout over the same editor, not another one (S-2970; 2026-12-28, John's list)
+- `plain.tsx` and its pure parts (`plain-parts.ts`, `plain-header.ts`) draw the bar, the other pages, one panel and "Add something here" over the editor's own state, actions, saving and undo. "All tools" shows the full editor, whose tests run as before; the choice is this browser's.
+- A "part" is a section of several columns, a Box, or each element of a one-column section. Moving, copying and deleting act on the part; what a page always keeps is refused by the same check as before.
+- The header and footer shown round a page are the public page's own drawing (`builder-preview` with `around`), with nothing in them to click; an exhibit's as its draft has it.
+- *Rejected:* a second, simpler editor (two places for every rule and fix); taking tools away from the full one.

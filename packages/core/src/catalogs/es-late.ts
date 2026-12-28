@@ -114,13 +114,13 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.in_menu_saved": "Guardado en el menú.",
   "builder.plain.swap": "Poner una página que ya tiene",
   "builder.plain.swap_what":
-    "Convierta una página normal de su sitio en la página de apertura de esta exposición. Conserva su texto, sus fotos y su dirección web.",
+    "Convierta una página normal de su sitio en la página de apertura de esta exhibición. Conserva su texto, sus fotos y su dirección web.",
   "builder.plain.swap_choose": "Elegir una página",
   "builder.plain.swap_find": "Buscar una página",
   "builder.plain.swap_which": "¿Qué página?",
   "builder.plain.swap_none": "Ninguna página tiene esas palabras.",
   "builder.plain.swap_stays":
-    "La página de apertura que tiene ahora se queda en la exposición como página de historia.",
+    "La página de apertura que tiene ahora se queda en la exhibición como página de historia.",
   "builder.plain.swap_do": "Ponerla",
   "builder.plain.ground": "Fondo",
   "builder.plain.ground_color": "Color",
@@ -131,7 +131,7 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.ground_rows":
     "Este encabezado tiene varias filas. Haga clic en la fila que debe tener la imagen y abra Más ajustes.",
   "builder.plain.shows": "Qué muestra",
-  "builder.plain.shows_name": "Nombre de la exposición",
+  "builder.plain.shows_name": "Nombre de la exhibición",
   "builder.plain.shows_site": "Logotipo y nombre del sitio",
   "builder.plain.shows_line": "Línea bajo el nombre",
   "builder.plain.shows_search": "Cuadro de búsqueda",
@@ -145,7 +145,7 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.tall": "Alta",
   "builder.plain.change_menu": "Cambiar el menú",
   "builder.plain.whole_site":
-    "Este pie de página es de todo el sitio. Un cambio aquí se ve en todas las páginas, no solo en esta exposición.",
+    "Este pie de página es de todo el sitio. Un cambio aquí se ve en todas las páginas, no solo en esta exhibición.",
   "builder.plain.columns": "Columnas",
   "builder.plain.column": "Columna {n}",
   "builder.plain.column_up": "Subir: {name}",
@@ -285,7 +285,7 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.pick.record": "Usar la imagen de un registro",
   "builder.bp.pick.record_label": "Registro",
   "builder.bp.pick.other_sites":
-    "Esta página está en una exposición, así que también puede mostrar una pieza pública de otro de sus sitios. La página dice de qué sitio es y enlaza con ella allí.",
+    "Esta página está en una exhibición, así que también puede mostrar una pieza pública de otro de sus sitios. La página dice de qué sitio es y enlaza con ella allí.",
   "builder.bp.pick.other_sites_label": "Pieza de otro sitio",
   "builder.bp.pick.use_record": "Usar la imagen de este registro",
   "builder.bp.pick.no_picture": "Ese registro no tiene imagen que mostrar.",

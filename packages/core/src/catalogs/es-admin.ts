@@ -8126,7 +8126,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Esto es lo que la gente pulsa para abrir la exhibición, dondequiera que se muestre su tarjeta. Para mostrarla, añada el elemento Exhibit Card a una página en el creador de páginas.",
   "exhibit.card.photos": "Fotos",
   "exhibit.card.photos_help":
-    "Elija una, o hasta {n} que se funden de una a otra. Sin ninguna, se usa la primera imagen de la página principal de la exhibición.",
+    "Elija una, o hasta {n} que se funden de una a otra. Sin ninguna, se usa la primera imagen de la página de apertura de la exhibición.",
   "exhibit.card.add_photo": "Añadir una foto",
   "exhibit.card.pick_title": "Elija una foto para la tarjeta",
   "exhibit.card.photo_n": "Foto {n}",
@@ -8157,7 +8157,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.card.colors_own": "Como esta exhibición",
   "exhibit.card.colors_site": "Como el sitio principal",
   "exhibit.card.preview": "Vista previa",
-  "exhibit.card.no_photo": "Aquí se muestra la primera imagen de la página principal",
+  "exhibit.card.no_photo": "Aquí se muestra la primera imagen de la página de apertura",
   "exhibit.card.go": "Ver la exhibición",
   "exhibit.card.save": "Guardar la tarjeta",
   "exhibit.look.lead":
@@ -8228,12 +8228,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "my_exhibits.lead":
     "Las exhibiciones de {site} que puede editar. Un administrador del sitio las publica.",
   "header.home.own_site": "La página de inicio tiene su propio encabezado",
-  "header.home.own_exhibit": "La página principal tiene su propio encabezado",
+  "header.home.own_exhibit": "La página de apertura tiene su propio encabezado",
   "header.home.help":
     "Por ejemplo, una imagen alta allí y ninguna en las demás páginas. El menú y las otras partes del encabezado son iguales en todas las páginas.",
   "header.home.elsewhere": "Imagen del encabezado, en las demás páginas",
   "header.home.picture_site": "Imagen del encabezado, en la página de inicio",
-  "header.home.picture_exhibit": "Imagen del encabezado, en la página principal",
+  "header.home.picture_exhibit": "Imagen del encabezado, en la página de apertura",
   "header.stays.title": "Mientras los visitantes se desplazan",
   "header.stays.menu": "El menú queda a la vista",
   "header.stays.help":
@@ -8336,8 +8336,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Estos menús son solo de esta exhibición. Cada enlace tiene un texto y un destino.",
   "exhibit.menus.main_help": "El menú principal siempre está en el encabezado de la exhibición.",
   "exhibit.pages.help":
-    "La página principal abre la exhibición. Las demás se leen en este orden, en direcciones bajo ella.",
-  "exhibit.pages.main": "Página principal",
+    "La página de apertura abre la exhibición. Las demás se leen en este orden, en direcciones bajo ella.",
+  "exhibit.pages.main": "Página de apertura",
   "exhibit.pages.others": "Otras páginas, en orden",
   "exhibit.pages.new": "Nueva: guarde y luego escríbala en el creador de páginas.",
   "exhibit.pages.edit": "Editar {name} en el creador de páginas",
@@ -8348,8 +8348,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.pages.add_new": "Añadir una página nueva",
   "exhibit.pages.existing": "O una página que ya tiene el sitio",
   "exhibit.pages.add_existing": "Ponerla en la exhibición",
-  "exhibit.pages.change_main": "Usar otra página como página principal",
-  "exhibit.pages.change_main_help": "La que era la página principal queda en la exhibición.",
+  "exhibit.pages.change_main": "Usar otra página como página de apertura",
+  "exhibit.pages.change_main_help": "La que era la página de apertura queda en la exhibición.",
   "exhibit.pages.save": "Guardar páginas",
   "exhibit.of.menus": "Menús de una exhibición",
   "exhibit.of.header": "Encabezado de una exhibición",
@@ -8445,7 +8445,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.overview.name": "Nombre",
   "exhibit.overview.description": "Descripción (opcional)",
   "exhibit.menu.how":
-    "Los visitantes ya encuentran todas las exhibiciones en la página Exhibiciones. Para darle a esta su propio enlace en el menú, abra Diseño, luego Menús, y elija allí la página principal de la exhibición.",
+    "Los visitantes ya encuentran todas las exhibiciones en la página Exhibiciones. Para darle a esta su propio enlace en el menú, abra Diseño, luego Menús, y elija allí la página de apertura de la exhibición.",
   "exhibit.days.title": "Cuándo está abierta",
   "exhibit.days.from": "Abierta desde",
   "exhibit.days.until": "Abierta hasta",

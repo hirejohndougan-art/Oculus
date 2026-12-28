@@ -18,7 +18,7 @@ interface Ground {
   readonly color?: string;
   readonly image?: { readonly url?: string };
 }
-const groundOf = (el: El | undefined): Ground => (el?.settings?.background ?? {}) as Ground;
+const groundOf = (el: El | undefined): Ground => el?.settings?.background ?? {};
 
 export const colorOf = (elements: readonly El[]): string | undefined => {
   const color = text(groundOf(elements[0]).color);
@@ -37,8 +37,7 @@ const INK = ["text_color", "heading_color", "link_color"];
 /** Every row of it in that color, with words that can be read on it; undefined: the site's own. */
 export function withColor(elements: readonly El[], color: string | undefined): readonly El[] {
   return elements.map((el) => {
-    const { image, ...ground } = groundOf(el);
-    void image;
+    const ground = without({ ...groundOf(el) }, "image");
     const rest = without(el.settings, "background", ...INK);
     if (color === undefined) return { ...el, settings: rest };
     const ink = inkOn(color);
@@ -57,8 +56,7 @@ export function withColor(elements: readonly El[], color: string | undefined): r
 export function withPicture(elements: readonly El[], image: object | undefined): readonly El[] {
   return elements.map((el, i) => {
     if (i > 0) return el;
-    const { image: was, ...ground } = groundOf(el);
-    void was;
+    const ground = without({ ...groundOf(el) }, "image");
     return {
       ...el,
       settings: {
