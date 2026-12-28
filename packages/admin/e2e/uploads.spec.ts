@@ -41,6 +41,10 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   await signInAndSetUp(page, scannerEmail, password);
 
   await openItems(page, siteName);
+  // Found by its name: the tests before this one leave more records than one page lists.
+  await page.getByRole("textbox", { name: "Search this site's records" }).focus();
+  await page.keyboard.type(assetTitle);
+  await page.keyboard.press("Enter");
   const link = page.getByRole("link", { name: assetTitle, exact: true });
   await link.focus();
   await page.keyboard.press("Enter");
