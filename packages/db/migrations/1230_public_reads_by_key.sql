@@ -8,7 +8,9 @@
 --    the plans are kept for the connection: 0.03 ms. The rules are unchanged.
 -- 2. public_record_snapshot (0951): `wanted` read every record of the
 --    organization to find the few it returns (`IN ... OR IN ...` can't use
---    the key). By key: 24 reads, a page of Browse, went from 370 to 50 ms.
+--    the key), and in a small catalog `linked` did too (the planner guesses
+--    200 records in the chain and joins them to the whole table). By key:
+--    24 reads, a page of Browse, went from 370 to 50 ms.
 -- 3. public_records_naming (0153) asked whether each record of the
 --    organization is public before looking whether it names the person or
 --    place: 12 seconds, past the 5 a public read is given (PUBLIC_READ_TIME_LIMIT_MS).
@@ -109,13 +111,13 @@ AS $$
   linked(id) AS (
     SELECT DISTINCT (item.value ->> 'recordId')::uuid
     FROM public.records r
-    JOIN chain ON r.organization_id = p_org AND r.id = chain.id
     CROSS JOIN LATERAL jsonb_each(
       CASE WHEN jsonb_typeof(r.fields) = 'object' THEN r.fields ELSE '{}'::jsonb END) AS f(key, value)
     CROSS JOIN LATERAL jsonb_array_elements(
       CASE WHEN jsonb_typeof(f.value) = 'array' THEN f.value ELSE jsonb_build_array(f.value) END
     ) AS item(value)
-    WHERE jsonb_typeof(item.value) = 'object'
+    WHERE r.organization_id = p_org AND r.id = ANY (ARRAY(SELECT id FROM chain))
+      AND jsonb_typeof(item.value) = 'object'
       AND jsonb_typeof(item.value -> 'recordId') = 'string'
       AND (item.value ->> 'recordId') ~
           '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
