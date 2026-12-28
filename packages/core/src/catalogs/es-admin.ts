@@ -8181,7 +8181,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Todo lo que hay aquí es solo de esta exhibición. Los cambios quedan en su borrador hasta que la publique.",
   "exhibit.editor.parts": "Esta exhibición",
   "exhibit.saved": "Guardado en el borrador de la exhibición. Publíquela para mostrarlo.",
-  "exhibit.overview.save": "Guardar resumen",
   "exhibit.overview.link_names": "Enlazar los nombres a sus registros",
   "exhibit.overview.link_names_help":
     "La primera vez que el texto de una página nombra a una persona, un grupo o un lugar con registro público, el nombre se convierte en un enlace a él. También puede enlazar palabras usted mismo en el editor de páginas.",
@@ -8296,7 +8295,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.touch.minutes": "{count, plural, one {# minuto} other {# minutos}}",
   "exhibit.touch.wait_help":
     "Cuando nadie la ha tocado durante ese tiempo, pregunta «¿Sigue ahí?» y espera 30 segundos más.",
-  "exhibit.touch.save": "Guardar pantalla táctil",
   "exhibit.codes.title": "Letreros y vitrinas",
   "exhibit.codes.what":
     "Un código QR para la exposición y para cada una de sus páginas, para imprimir junto a los objetos. Abre la página normal en el teléfono del visitante.",
@@ -8473,6 +8471,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "saves_itself.saving": "Guardando…",
   "saves_itself.saved": "Se guardó sola, {time}",
   "saves_itself.not_saved": "Aún sin guardar: vea por qué abajo.",
+  "saves_itself.needs": "Aún no se ha guardado: falta rellenar una casilla.",
   "wizard.color.site": "El color propio de su sitio",
   "wizard.color.navy": "Azul marino",
   "wizard.color.green": "Verde",

@@ -320,7 +320,7 @@ function Steps(props: { readonly siteId: string; readonly docs: Docs; readonly s
   const named = row.title.trim() !== "";
   // The furthest step reached is where "Keep building" comes back to.
   const setup = STEPS.find((n) => n === Math.max(step, docs.exhibit.setup ?? 1)) ?? step;
-  const saves = useSavesItself({ row, setup: setup as Step | undefined }, send, named);
+  const saves = useSavesItself({ row, setup }, send, named);
   const [leaving, setLeaving] = useState(false);
 
   /** Goes on once everything here is saved. */
@@ -341,6 +341,7 @@ function Steps(props: { readonly siteId: string; readonly docs: Docs; readonly s
     keep(now);
     setRow(rowOf(now));
     finish.reset();
+    saves.settled();
   };
   const change = (part: Partial<Row>) => {
     setRow((old) => ({ ...old, ...part }));

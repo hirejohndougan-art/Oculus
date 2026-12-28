@@ -8029,7 +8029,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Everything here is only this exhibit's. Changes are kept as its draft until you publish it.",
   "exhibit.editor.parts": "This exhibit",
   "exhibit.saved": "Saved in the exhibit's draft. Publish it to show it.",
-  "exhibit.overview.save": "Save overview",
   "exhibit.overview.link_names": "Link names to their records",
   "exhibit.overview.link_names_help":
     "The first time a page's text names a person, group or place that has a public record, the name becomes a link to it. You can also link words yourself in the page builder.",
@@ -8141,7 +8140,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.touch.minutes": "{count, plural, one {# minute} other {# minutes}}",
   "exhibit.touch.wait_help":
     "When nobody has touched it for this long, it asks “Are you still there?” and waits 30 seconds more.",
-  "exhibit.touch.save": "Save touch screen",
   "exhibit.codes.title": "Signs and display cases",
   "exhibit.codes.what":
     "A QR code for the exhibit and for each of its pages, to print beside the objects. It opens the regular page on a visitor's phone.",
@@ -8316,6 +8314,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "saves_itself.saving": "Saving…",
   "saves_itself.saved": "Saved by itself, {time}",
   "saves_itself.not_saved": "Not saved yet: see why below.",
+  "saves_itself.needs": "Not saved yet: a box here needs filling in.",
   "wizard.color.site": "Your site's own color",
   "wizard.color.navy": "Navy",
   "wizard.color.green": "Green",

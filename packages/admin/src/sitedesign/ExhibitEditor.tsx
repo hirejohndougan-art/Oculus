@@ -11,9 +11,9 @@
  * is read again. Someone else's change meanwhile is never written over: the
  * save is refused, and their version is offered.
  */
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState } from "react";
 import { Link, NavLink, Navigate, useNavigate, useParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField, Text } from "react-aria-components";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -35,15 +35,18 @@ import { ExhibitTouch } from "./ExhibitTouch";
 import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
 import { reasonsAt } from "./links";
 import { MAX_EXHIBIT_SUMMARY, without, type Exhibit } from "./exhibits";
-import { Saving, type ExhibitWork } from "./exhibitWork";
+import type { ExhibitWork } from "./exhibitWork";
 import { OnView } from "./OnView";
 import sides from "./OnView.module.css";
 import { ShowMore } from "./PageList";
+import { SavedLine } from "./SavedLine";
+import { SaveProblems } from "./SaveProblems";
 import { readPart, savePages, sitePagesKey, usePartList, type PartView } from "./pageLists";
 import { designDraftKey } from "./SiteDesign";
 import list from "./ExhibitsTab.module.css";
 import styles from "./SiteDesign.module.css";
 import { MAX_PAGE_TITLE } from "./types";
+import { useSavesItself } from "./useSavesItself";
 
 const TABS = [
   "overview",
@@ -107,6 +110,9 @@ function Workspace(props: {
 }) {
   const { siteId, tab } = props;
   const [held, setHeld] = useState(props.first);
+  // As it is now, before the screen is drawn again, and the save that runs.
+  const now = useRef(props.first);
+  const running = useRef<Promise<void>>(Promise.resolve());
   /** Counts the times someone else's version was loaded: what was typed over the old one goes. */
   const [loaded, setLoaded] = useState(0);
   const queries = useQueryClient();
@@ -115,7 +121,8 @@ function Workspace(props: {
   const { id } = exhibit;
   const home = `/sites/${siteId}/design/exhibits`;
   const read = async () => {
-    setHeld(await readPart<Exhibit>(siteId, id));
+    now.current = await readPart<Exhibit>(siteId, id);
+    setHeld(now.current);
   };
   const refresh = () =>
     Promise.all([
@@ -134,6 +141,16 @@ function Workspace(props: {
       });
       await read();
       await refresh();
+    },
+    change: (part) => {
+      const one = running.current.then(async () => {
+        const { document, version } = now.current;
+        await savePages(siteId, { exhibits: [part(document)], versions: { [id]: version } });
+        await read();
+        await refresh();
+      });
+      running.current = one.catch(() => undefined);
+      return one;
     },
     reload: async () => {
       await read();
@@ -240,7 +257,7 @@ function ExhibitVersions(props: { readonly work: ExhibitWork }) {
 
 /** Its title, summary and days. */
 function Words(props: { readonly work: ExhibitWork }) {
-  const { exhibit, save, reload } = props.work;
+  const { exhibit, change: put, reload } = props.work;
   const [row, setRow] = useState({
     title: exhibit.title,
     summary: exhibit.summary ?? "",
@@ -248,42 +265,32 @@ function Words(props: { readonly work: ExhibitWork }) {
     closesOn: exhibit.closesOn ?? "",
     linkNames: exhibit.linkNames !== false,
   });
-  const [saved, setSaved] = useState(false);
-  const sending = useMutation({
-    mutationFn: () => {
+  const saves = useSavesItself(
+    row,
+    (what) => {
       const said = (key: "summary" | "opensOn" | "closesOn") =>
-        row[key].trim() === "" ? {} : { [key]: key === "summary" ? row[key] : row[key].trim() };
-      return save({
-        ...without(exhibit, "summary", "opensOn", "closesOn", "linkNames"),
-        ...(row.linkNames ? {} : { linkNames: false as const }),
-        title: row.title,
+        what[key].trim() === "" ? {} : { [key]: key === "summary" ? what[key] : what[key].trim() };
+      return put((now) => ({
+        ...without(now, "summary", "opensOn", "closesOn", "linkNames"),
+        ...(what.linkNames ? {} : { linkNames: false as const }),
+        title: what.title,
         ...said("summary"),
         ...said("opensOn"),
         ...said("closesOn"),
-      });
+      }));
     },
-    onSuccess: () => {
-      setSaved(true);
-    },
-  });
+    row.title.trim() !== "",
+  );
   const change = (part: Partial<typeof row>) => {
-    setSaved(false);
     setRow((old) => ({ ...old, ...part }));
   };
-  const at = (key: string) => reasonsAt(sending.error, ["pages", "exhibits", 0, key]);
+  const at = (key: string) => reasonsAt(saves.error, ["pages", "exhibits", 0, key]);
   return (
-    <form
-      className={records.panel}
-      aria-labelledby="exhibit-words"
-      onSubmit={(event: SubmitEvent) => {
-        event.preventDefault();
-        setSaved(false);
-        sending.mutate();
-      }}
-    >
+    <section className={records.panel} aria-labelledby="exhibit-words">
       <h2 id="exhibit-words" className={records.sectionTitle}>
         {t("exhibit.overview.words")}
       </h2>
+      <SavedLine saves={saves} />
       <TextInput
         label={t("exhibit.overview.name")}
         value={row.title}
@@ -325,14 +332,8 @@ function Words(props: { readonly work: ExhibitWork }) {
         errors={{ opensOn: at("opensOn"), closesOn: at("closesOn") }}
         onChange={change}
       />
-      <Saving
-        error={sending.error}
-        saved={saved}
-        busy={sending.isPending}
-        reload={reload}
-        words={t("exhibit.overview.save")}
-      />
-    </form>
+      <SaveProblems error={saves.error} onReload={reload} />
+    </section>
   );
 }
 

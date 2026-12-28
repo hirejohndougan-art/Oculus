@@ -1267,6 +1267,7 @@ export default function App() {
       return Promise.resolve(false);
     }
     savingRef.current = true;
+    itselfRef.current = !!(extra && extra.byItself);
     const s = stateRef.current;
     const sent = { elements: s.elements, title: s.title, pageSettings: s.pageSettings };
     dispatch({ type: "SAVE_START" });
@@ -1289,7 +1290,10 @@ export default function App() {
           now.title === sent.title &&
           now.pageSettings === sent.pageSettings;
         dispatch({ type: "SAVE_DONE", status: res.status, sent });
-        safety.saved(res, !unchanged);
+        safety.saved(res, !unchanged, !!(extra && extra.byItself));
+        if (extra && extra.byItself) {
+          return true;
+        }
         toast(
           safety.savedMessage(res) ||
             ("publish" === res.status
@@ -1301,6 +1305,9 @@ export default function App() {
       })
       .catch((e) => {
         savingRef.current = false;
+        // Not tried by itself again until something changes (Oculus, S-2950).
+        refusedRef.current = sent;
+        safety.refused();
         dispatch({ type: "SAVE_FAIL" });
         // The page changed elsewhere since it was opened: ask before overwriting.
         if (safety.isConflict(e)) {
@@ -1326,12 +1333,38 @@ export default function App() {
       });
   };
 
+  // Oculus (S-2950): a page of an exhibit saves its draft by itself, a moment
+  // after the last change. Never while a header or footer is open in place.
+  const refusedRef = useRef(null);
+  const itselfRef = useRef(false);
+  const waitingRef = useRef(null);
+  useEffect(() => {
+    const r = refusedRef.current;
+    const refused =
+      r &&
+      r.elements === state.elements &&
+      r.title === state.title &&
+      r.pageSettings === state.pageSettings;
+    if (!config.savesItself || !state.dirty || state.saving || docModeRef.current || refused) {
+      return undefined;
+    }
+    const timer = setTimeout(() => doSave("draft", { byItself: true }), 2000);
+    return () => clearTimeout(timer);
+  }, [state.elements, state.title, state.pageSettings, state.dirty, state.saving]);
+
   /*
    * Save. Publishing (or updating a live page) first runs the accessibility
    * and performance checks, unless Site Settings › Before publishing is off.
    * Resolves true when saved.
    */
   const save = (status) => {
+    if (savingRef.current && itselfRef.current) {
+      // Oculus (S-2950): one that saves by itself is let finish, then this one goes.
+      return new Promise((resolve) => {
+        clearTimeout(waitingRef.current);
+        waitingRef.current = setTimeout(() => save(status).then(resolve), 150);
+      });
+    }
     if (stateRef.current.saving || savingRef.current) {
       return Promise.resolve(false);
     }

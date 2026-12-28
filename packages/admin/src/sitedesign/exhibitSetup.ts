@@ -13,7 +13,7 @@ import {
   type ExhibitLayout,
   type StartingWords,
 } from "@oculus/core/blueprint";
-import type { CardPhoto, Exhibit } from "./exhibits";
+import { without, type CardPhoto, type Exhibit } from "./exhibits";
 import type { HeaderPicture, SitePage } from "./types";
 
 /** The opening page's elements the wizard knows (core's starting-exhibit.ts). */
@@ -241,7 +241,7 @@ export function withHeader(exhibit: Exhibit, choice: HeaderChoice, plain: boolea
       : plain
         ? BAND
         : { kind: "none" };
-  const { look: _was, ...rest } = exhibit;
+  const rest = without(exhibit, "look");
   return {
     ...rest,
     header: { blocks: [], ...exhibit.header, picture },

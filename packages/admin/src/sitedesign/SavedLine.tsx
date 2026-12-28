@@ -7,13 +7,13 @@ const timeOf = (iso: string): string =>
   new Date(iso).toLocaleTimeString(document.documentElement.lang || "en", { timeStyle: "short" });
 
 export function SavedLine(props: { readonly saves: SavesItself }) {
-  const { savedAt, saving, waiting, error } = props.saves;
+  const { savedAt, saving, waiting, error, ready } = props.saves;
   const words = saving
     ? t("saves_itself.saving")
     : waiting && error !== null
       ? t("saves_itself.not_saved")
       : waiting
-        ? t("saves_itself.soon")
+        ? t(ready ? "saves_itself.soon" : "saves_itself.needs")
         : savedAt === undefined
           ? t("saves_itself.will")
           : t("saves_itself.saved", { time: timeOf(savedAt) });

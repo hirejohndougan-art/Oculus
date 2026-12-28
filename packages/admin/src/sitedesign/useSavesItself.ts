@@ -16,6 +16,8 @@ export interface SavesItself {
   /** Something here isn't saved yet. */
   readonly waiting: boolean;
   readonly error: unknown;
+  /** What is here can be saved as it is; false while something it needs is left empty. */
+  readonly ready: boolean;
   /** Saves what waits now, and resolves true once nothing does. */
   readonly now: () => Promise<boolean>;
   /** What is here was read again: it is as it is saved. */
@@ -39,9 +41,9 @@ export function useSavesItself<T>(
   const [savedAt, setSavedAt] = useState<string>();
   const [saving, setSaving] = useState(false);
   const running = useRef<Promise<boolean> | undefined>(undefined);
-  const latest = useRef({ text, value, save, ready, kept });
+  const latest = useRef({ text, value, save, ready, kept, refused });
   useEffect(() => {
-    latest.current = { text, value, save, ready, kept };
+    latest.current = { text, value, save, ready, kept, refused };
   });
 
   const send = useCallback(async (): Promise<boolean> => {
@@ -82,11 +84,12 @@ export function useSavesItself<T>(
     };
   }, [text, waiting, ready, refused, send]);
 
-  // Someone who leaves the screen before it rested loses nothing.
+  // Someone who leaves the screen before it rested loses nothing. What was
+  // refused isn't sent again: reading someone else's version ends up here too.
   useEffect(
     () => () => {
-      const { text: last, kept: before, ready: can } = latest.current;
-      if (last !== before && can && running.current === undefined) void send();
+      const { text: last, kept: before, ready: can, refused: no } = latest.current;
+      if (last !== before && last !== no && can && running.current === undefined) void send();
     },
     [send],
   );
@@ -97,5 +100,5 @@ export function useSavesItself<T>(
     setError(null);
     setRefused(undefined);
   }, []);
-  return { savedAt, saving, waiting, error, now: send, settled };
+  return { savedAt, saving, waiting, error, ready, now: send, settled };
 }
