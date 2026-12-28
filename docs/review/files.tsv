@@ -966,8 +966,8 @@ F17	code	packages/service/src/normalize.ts	621	2026-12-28	ec6c4f1f30
 F17	code	packages/service/src/record-deletion.ts	678	2026-12-28	5d7b15d9ff
 F17	code	packages/service/src/record-page-uses.ts	200	2026-12-27	f4a8f7bf58
 F17	code	packages/service/src/relationship-types.ts	168	2026-12-28	c252734de6
-F18	code	packages/service/src/service.ts	8831		
-F18	code	packages/api/src/record-batch.ts	1765	2026-12-27	43fe02f23c
+F18	code	packages/service/src/service.ts	8831	2026-12-28	cdba247384
+F18	code	packages/api/src/record-batch.ts	1765	2026-12-28	e033934b05
 F18	test	packages/api/src/record-batch-api.test.ts	539		
 F18	test	packages/api/src/record-batch-box-api.test.ts	370		
 F18	test	packages/api/src/record-batch-exhibition-api.test.ts	292		
