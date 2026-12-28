@@ -112,7 +112,7 @@ export function OnView(props: {
           >
             <Months />
             <CalendarGrid className={styles.grid} weekdayStyle="short">
-              {(date) => <CalendarCell date={date} className={styles.cell ?? ""} />}
+              {(date) => <CalendarCell date={date} className={styles.cell} />}
             </CalendarGrid>
           </Calendar>
           <div className={records.actions}>
@@ -159,7 +159,7 @@ function Months() {
     (_, i) => shown.year - YEARS_EACH_WAY + i,
   );
   const turn = (slot: "previous" | "next", path: string) => (
-    <AriaButton slot={slot} className={styles.turn ?? ""}>
+    <AriaButton slot={slot} className={styles.turn}>
       <svg
         aria-hidden="true"
         width="20"

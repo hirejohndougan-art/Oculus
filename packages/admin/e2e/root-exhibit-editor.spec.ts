@@ -125,7 +125,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(theirs.getByText("Visitors see this exhibit as it is here.")).toBeVisible();
 
   // Taken back: nothing is left for them.
-  await page.goto(`${exhibit}/overview`);
+  await page.goto(`${exhibit}/editors`);
   await page.getByRole("button", { name: "Take it back from Exhibit Volunteer" }).click();
   await expect(page.getByText("Exhibit Volunteer can no longer edit it.")).toBeVisible();
   const shut = await theirs.request.get(`/api/sites/${siteId}/pages`);

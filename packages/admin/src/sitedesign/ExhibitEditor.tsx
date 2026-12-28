@@ -21,7 +21,6 @@ import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
-import { Problems } from "../settings/Settings";
 import { ExhibitBar, useExhibit } from "./ExhibitBar";
 import { ExhibitCardTab } from "./ExhibitCard";
 import { ExhibitCodes } from "./ExhibitCodes";

@@ -162,6 +162,7 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await page.getByRole("button", { name: /^On view until: No day set/ }).press("Enter");
   await expect(page.getByRole("combobox", { name: "Month" })).toBeVisible();
   await page.getByRole("combobox", { name: "Year" }).selectOption({ index: 25 });
+  await page.getByRole("combobox", { name: "Month" }).selectOption("June");
   for (const [name, width] of [
     ["phone", 390],
     ["desktop", 1280],
