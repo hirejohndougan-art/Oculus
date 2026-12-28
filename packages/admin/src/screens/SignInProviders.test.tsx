@@ -103,7 +103,10 @@ describe("the providers in Sign-in rules", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
     await userEvent.click(within(row).getByRole("button", { name: /Remove Invented Workspace/ }));
     expect(await within(row).findByLabelText("Your password")).toBeTruthy();
-    await userEvent.click(within(row).getAllByRole("button", { name: "Cancel" })[0]!);
+    // The row's own Cancel, before the password form's.
+    const [cancel] = within(row).getAllByRole("button", { name: "Cancel" });
+    if (cancel === undefined) throw new Error("no Cancel");
+    await userEvent.click(cancel);
     expect(within(row).queryByLabelText("Your password")).toBeNull();
     expect(sent.filter((s) => s.method === "DELETE")).toHaveLength(1);
   });
