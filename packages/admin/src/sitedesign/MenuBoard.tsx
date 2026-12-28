@@ -148,8 +148,8 @@ export function MenuBoard(props: MenuBoardProps) {
       setBefore(undefined);
     },
     unfold,
-    end: (key) => {
-      moved([...rows], key);
+    end: (key, dropped) => {
+      moved(dropped, key);
     },
   });
 
@@ -839,7 +839,8 @@ function useDragging(props: {
   readonly start: () => void;
   readonly move: (rows: readonly MenuRow[]) => void;
   readonly unfold: (key: number) => void;
-  readonly end: (key: number) => void;
+  /** Let go of, with the order it was dropped in: this screen may not have been drawn with it yet. */
+  readonly end: (key: number, dropped: readonly MenuRow[]) => void;
 }) {
   const { list } = props;
   const [held, setHeld] = useState<number>();
@@ -898,7 +899,7 @@ function useDragging(props: {
       window.removeEventListener("pointercancel", end);
       stop.current = undefined;
       setHeld(undefined);
-      if (e !== undefined && last !== rows) now.current.end(key);
+      if (e !== undefined && last !== rows) now.current.end(key, last);
     };
     stop.current = () => {
       end();

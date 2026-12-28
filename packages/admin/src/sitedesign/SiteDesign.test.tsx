@@ -1291,6 +1291,44 @@ describe("menus (T-084c)", () => {
     expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
+  it("keeps an item where it was dropped, however soon after the last move", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: MENUS_DRAFT(put.body as object) },
+      ],
+    });
+    renderAt(`${DESIGN}/menus`);
+    const dots = await screen.findByRole("button", { name: "Move <b>Maps</b>" });
+    // Each line 50 pixels under the one before.
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const line = this.closest("[data-line]");
+      const at = [...document.querySelectorAll("[data-line]")].indexOf(line ?? this);
+      return new DOMRect(0, Math.max(at, 0) * 50, 300, 40);
+    });
+    const pointer = (type: string, clientY: number) =>
+      new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: 10, clientY });
+    act(() => {
+      dots.dispatchEvent(pointer("pointerdown", 70));
+    });
+    // Moved and let go before the screen is drawn again.
+    act(() => {
+      window.dispatchEvent(pointer("pointermove", 5));
+      window.dispatchEvent(pointer("pointerup", 5));
+    });
+    box.mockRestore();
+    expect(await screen.findByText("<b>Maps</b> is now item 1 of 2.")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: /^Move (Home|<b>Maps<\/b>)$/ }).map((b) => b.ariaLabel),
+    ).toEqual(["Move <b>Maps</b>", "Move Home"]);
+  });
+
   it("draws no empty list of what can be added, while it is read or when nothing is found", async () => {
     let drawn = 0;
     const watch = new MutationObserver(() => {
