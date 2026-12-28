@@ -11,7 +11,9 @@
  * - `site` sends the working site in `X-Oculus-Site` (D-079).
  * - `ifMatch` sends `If-Match` for edits (D-079: `"v<version>"`), so an edit
  *   made on an old copy is refused with 412 instead of overwriting;
- *   `ifNoneMatch` sends `If-None-Match: *` for a first version.
+ *   `ifNoneMatch` sends `If-None-Match: *` for a first version, and
+ *   `liveVersion` with it the live version a first draft was made from
+ *   (`X-Oculus-Live-Version`, S-1459a).
  * - A reply `{ "error": code, ... }` becomes an `ApiError` carrying the
  *   status, the code and the rest of the body; nothing is retried here.
  * - `background` marks a read the person didn't ask for (polling, checking
@@ -61,6 +63,8 @@ export interface RequestOptions {
   readonly ifMatchDraft?: string;
   /** A first change of something with no version yet: sent as `If-None-Match: *`. */
   readonly ifNoneMatch?: boolean;
+  /** The live version a first draft was made from (0: none yet): `X-Oculus-Live-Version`. */
+  readonly liveVersion?: number | undefined;
   /** The working site (D-079's `X-Oculus-Site`), for the staff API. */
   readonly site?: string;
   readonly signal?: AbortSignal;
@@ -167,6 +171,9 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     headers["if-match"] = `"${options.ifMatchDraft}"`;
   }
   if (options.ifNoneMatch === true) headers["if-none-match"] = "*";
+  if (options.liveVersion !== undefined) {
+    headers["x-oculus-live-version"] = String(options.liveVersion);
+  }
   if (options.site !== undefined) headers["x-oculus-site"] = options.site;
   const background = options.background === true;
   if (background) {

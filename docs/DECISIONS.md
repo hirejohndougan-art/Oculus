@@ -7154,3 +7154,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A "part" is a section of several columns, a Box, or each element of a one-column section. Moving, copying and deleting act on the part; what a page always keeps is refused by the same check as before.
 - The header and footer shown round a page are the public page's own drawing (`builder-preview` with `around`), with nothing in them to click; an exhibit's as its draft has it.
 - *Rejected:* a second, simpler editor (two places for every rule and fix); taking tools away from the full one.
+
+## D-1450: Long imports on a one-request host are kept in the database and done in parts by the background job (S-1468; 2026-12-28; amends D-197, D-528, D-614)
+- One table (`import_jobs`, 1452) holds what was asked, who asked and how far it is; the cron run does about four minutes of it, as that person, and the next run goes on. A server that stays up still runs imports in its memory.
+- A finding aid stays all or nothing, so it is one part however long; its file waits in the row. An Omeka S key waits there sealed with the install's secret key, and both go when the job ends.
+- *Rejected:* keeping the web process alive after its answer (the host ends it); asking the browser to drive the import (closing the page would stop it).

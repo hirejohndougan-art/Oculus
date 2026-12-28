@@ -26,6 +26,10 @@
  * - an assessment, or a treatment already completed or cancelled (which
  *   never changes, D-466), becomes a new assessment by the sender.
  *
+ * It is accepted once (S-1463): a try holds the reply first, and what it
+ * becomes has its IDs before any of it is saved, so a second try carries on
+ * from what an interrupted one kept (db: report-reply-acceptances.ts).
+ *
  * **Dismissing one** keeps its words and lets its photographs go.
  */
 import { randomUUID } from "node:crypto";
@@ -57,15 +61,22 @@ import {
   type Queryable,
 } from "@oculus/db";
 import {
+  claimReplyAcceptance,
   countReportReplies,
   decideReportReply,
   deleteReplyFiles,
+  endReplyAcceptance,
   insertReplyFile,
   insertReplyFileEvent,
   insertReportReply,
   isItemMessageFileName,
+  keepReplyClaim,
   listReportReplies,
+  madePhotoRecord,
+  madeReport,
   readReportReply,
+  releaseReplyClaim,
+  type ReplyAcceptance,
   type ReportShareTarget,
   type StoredReplyFile,
   type StoredReportReply,
@@ -142,6 +153,7 @@ export interface ReportReplySaves {
   createRecord(
     context: never,
     draft: unknown,
+    options: { readonly newId: RecordId },
   ): Promise<
     ServiceResult<{ readonly record: { readonly id: RecordId }; readonly version: number }>
   >;
@@ -164,10 +176,12 @@ export interface ReportReplySaves {
   recordConditionCheck(
     context: unknown,
     check: unknown,
+    newId: string,
   ): Promise<ServiceResult<{ readonly id: string }>>;
   addAssessment(
     context: unknown,
     input: unknown,
+    newId: string,
   ): Promise<ServiceResult<{ readonly assessment: { readonly id: string } }>>;
 }
 
@@ -202,6 +216,12 @@ const UNKNOWN = (): ServiceRefusal =>
   refusal(["replyId"], "unknown_report_share", "There is no such reply here.");
 const DECIDED = (): ServiceRefusal =>
   refusal(["replyId"], "already_decided", "This reply was already accepted or dismissed.");
+const BEING_ACCEPTED = (): ServiceRefusal =>
+  refusal(
+    ["replyId"],
+    "being_accepted",
+    "Someone is adding this reply to the record now. Look again in a few minutes.",
+  );
 const NO_REPLIES = (): ServiceRefusal =>
   refusal([], "no_replies", "This link doesn't take replies.");
 const NOT_READY: Partial<Record<FileScanState, [string, string]>> = {
@@ -221,6 +241,10 @@ async function* only(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   await Promise.resolve();
   yield bytes;
 }
+
+/** The recommendations as they stand in a treatment. */
+const signedWords = (r: StoredReportReply): string =>
+  `${r.senderName}, ${r.receivedOn}:\n${r.recommendations}`;
 
 const targetOfReply = (r: StoredReportReply): ReportShareTarget =>
   r.recordId === null ? { locationId: r.locationId ?? "" } : { recordId: r.recordId };
@@ -302,8 +326,11 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
     decision: Parameters<typeof decideReportReply>[3],
     userId: string,
     actor: string,
+    claim?: string,
   ): Promise<ServiceResult<ReportReplyView>> {
     if (!(await decideReportReply(tx, org, reply.id, decision, userId))) return DECIDED();
+    // A refusal undoes the decision above, which held the reply's row for this look.
+    if (!(await endReplyAcceptance(tx, org, reply.id, claim))) return BEING_ACCEPTED();
     await lockOrganizationFiles(tx, org);
     await deleteReplyFiles(tx, org, reply.id);
     for (const file of reply.files) {
@@ -317,17 +344,45 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
     return { ok: true, value: await viewOf(tx, org, now) };
   }
 
-  /** A reply's photographs as draft picture records of the record, in their order; their IDs. */
+  /** Holds the reply for the next step (S-1463), and says what `look` finds. */
+  function step<T>(
+    context: unknown,
+    reply: StoredReportReply,
+    held: ReplyAcceptance,
+    look: (tx: Queryable, org: OrganizationId) => Promise<T>,
+    treatmentVersion?: number,
+  ): Promise<ServiceResult<T>> {
+    return run("acceptReportReply", context, async (tx, who) => {
+      const org = who.organizationId;
+      return (await keepReplyClaim(tx, org, reply.id, held.claim, treatmentVersion))
+        ? { ok: true, value: await look(tx, org) }
+        : BEING_ACCEPTED();
+    });
+  }
+
+  /**
+   * A reply's photographs as draft picture records of the record, in their
+   * order; their IDs. One an earlier try made is kept, and gets its file if
+   * it has none.
+   */
   async function keepPhotos(
     context: unknown,
     org: OrganizationId,
     reply: StoredReportReply,
     recordId: string,
     templateKey: string,
+    held: ReplyAcceptance,
   ): Promise<ServiceResult<readonly RecordId[]>> {
     const kept: RecordId[] = [];
-    for (const file of reply.files) {
+    for (const [i, file] of reply.files.entries()) {
       if (store === undefined) break;
+      const id = held.photoIds[i] as RecordId;
+      const there = await step(context, reply, held, (tx) => madePhotoRecord(tx, org, id));
+      if (!there.ok) return there;
+      if (there.value?.filed === true) {
+        kept.push(id);
+        continue;
+      }
       const content = await store.openContent(org, file.sha256, file.size);
       if (content === undefined) {
         return refusal(["files"], "internal_error", "A photograph's stored copy can't be read.");
@@ -336,26 +391,32 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
       if (!received.ok) {
         return refusal(["files"], "internal_error", "A photograph couldn't be copied.");
       }
-      const made = await saves().createRecord(context as never, {
-        kind: "digital_asset",
-        title: `${file.name.replace(/\.[A-Za-z]{3,4}$/, "").trim() || "Photograph"} (from ${reply.senderName})`,
-        templateKey,
-        mediaType: file.mediaType,
-        represents: recordId,
-        fields: {},
-      });
-      if (!made.ok) {
-        await store.discard(received.file).catch(() => undefined);
-        return made;
+      let version = there.value?.version;
+      if (version === undefined) {
+        const made = await saves().createRecord(
+          context as never,
+          {
+            kind: "digital_asset",
+            title: `${file.name.replace(/\.[A-Za-z]{3,4}$/, "").trim() || "Photograph"} (from ${reply.senderName})`,
+            templateKey,
+            mediaType: file.mediaType,
+            represents: recordId,
+            fields: {},
+          },
+          { newId: id },
+        );
+        if (!made.ok) {
+          await store.discard(received.file).catch(() => undefined);
+          return made;
+        }
+        version = made.value.version;
       }
-      const attached = await saves().attachFile(
-        context as never,
-        made.value.record.id,
-        received.file,
-        { name: file.name, expectedVersion: made.value.version },
-      );
+      const attached = await saves().attachFile(context as never, id, received.file, {
+        name: file.name,
+        expectedVersion: version,
+      });
       if (!attached.ok) return attached;
-      kept.push(made.value.record.id);
+      kept.push(id);
     }
     return { ok: true, value: kept };
   }
@@ -367,8 +428,17 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
     treatment: { readonly treatment: Treatment; readonly version: number } | undefined,
     condition: unknown,
     photos: readonly RecordId[],
+    held: ReplyAcceptance,
   ): Promise<ServiceResult<{ readonly kind: ReportShareKind; readonly id: string }>> {
     const words = reply.recommendations;
+    const there = await step(
+      context,
+      reply,
+      held,
+      (tx, org) => madeReport(tx, org, held.becameId),
+      treatment?.version,
+    );
+    if (!there.ok) return there;
     if (treatment !== undefined) {
       const { id } = treatment.treatment;
       // The service sets these again itself.
@@ -376,7 +446,7 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
       for (const own of ["id", "organizationId", "proposedBy"] as const) {
         Reflect.deleteProperty(kept, own);
       }
-      const signed = `${reply.senderName}, ${reply.receivedOn}:\n${words}`;
+      const signed = signedWords(reply);
       const saved = await saves().saveTreatment(
         context,
         id,
@@ -390,31 +460,94 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
       );
       return saved.ok ? { ok: true, value: { kind: "treatment", id } } : saved;
     }
+    if (there.value) {
+      const kind = reply.kind === "condition_check" ? "condition_check" : "assessment";
+      return { ok: true, value: { kind, id: held.becameId } };
+    }
     if (reply.kind === "condition_check") {
-      const saved = await saves().recordConditionCheck(context, {
-        recordId: reply.recordId,
-        checkedOn: reply.receivedOn,
-        checkedBy: reply.senderName,
-        condition,
-        reason: "conservation",
-        note: words,
-      });
+      const saved = await saves().recordConditionCheck(
+        context,
+        {
+          recordId: reply.recordId,
+          checkedOn: reply.receivedOn,
+          checkedBy: reply.senderName,
+          condition,
+          reason: "conservation",
+          note: words,
+        },
+        held.becameId,
+      );
       return saved.ok
         ? { ok: true, value: { kind: "condition_check", id: saved.value.id } }
         : saved;
     }
-    const saved = await saves().addAssessment(context, {
-      ...(reply.recordId === null
-        ? { containerId: reply.locationId }
-        : { recordId: reply.recordId }),
-      on: reply.receivedOn,
-      by: reply.senderName,
-      ...(condition === undefined ? {} : { condition }),
-      conditionNote: words,
-    });
+    const saved = await saves().addAssessment(
+      context,
+      {
+        ...(reply.recordId === null
+          ? { containerId: reply.locationId }
+          : { recordId: reply.recordId }),
+        on: reply.receivedOn,
+        by: reply.senderName,
+        ...(condition === undefined ? {} : { condition }),
+        conditionNote: words,
+      },
+      held.becameId,
+    );
     return saved.ok
       ? { ok: true, value: { kind: "assessment", id: saved.value.assessment.id } }
       : saved;
+  }
+
+  /** Saves what a held reply becomes, then marks it accepted. */
+  async function accept(
+    context: unknown,
+    org: OrganizationId,
+    reply: StoredReportReply,
+    held: ReplyAcceptance,
+    condition: unknown,
+    templateKey: unknown,
+  ): Promise<ServiceResult<ReportReplyView>> {
+    let treatment: { treatment: Treatment; version: number } | undefined;
+    let added = false;
+    if (reply.kind === "treatment") {
+      const read = await saves().readTreatment(context, reply.reportId);
+      if (!read.ok) return read;
+      const { status, recommendations } = read.value.treatment;
+      added =
+        held.treatmentVersion !== null &&
+        read.value.version > held.treatmentVersion &&
+        recommendations?.includes(signedWords(reply)) === true;
+      if (status === "proposed" || status === "approved") treatment = read.value;
+    }
+    let became: Awaited<ReturnType<typeof become>>;
+    if (added) {
+      // An earlier try added it, its photographs with it.
+      became = { ok: true, value: { kind: "treatment", id: reply.reportId } };
+    } else {
+      let photos: readonly RecordId[] = [];
+      if (reply.files.length > 0 && isRecordId(reply.recordId) && typeof templateKey === "string") {
+        const kept = await keepPhotos(context, org, reply, reply.recordId, templateKey, held);
+        if (!kept.ok) return kept;
+        photos = kept.value;
+      }
+      became = await become(context, reply, treatment, condition, photos, held);
+    }
+    if (!became.ok) return became;
+    const { value } = became;
+    return run("acceptReportReply", context, async (tx, who) => {
+      const at = await find(tx, who, reply.id, "records.edit");
+      if (!at.ok) return at;
+      return decide(
+        tx,
+        who.organizationId,
+        at.reply,
+        { state: "accepted", ...value },
+        at.userId,
+        who.actor,
+        held.claim,
+      );
+    });
   }
 
   return {
@@ -616,40 +749,41 @@ export function reportReplyOperations(parts: ReportReplyParts): ReportReplyOpera
       if (reply.kind === "condition_check" && condition === undefined) {
         return refusal(["condition"], "required", "Say what condition the reply describes.");
       }
-      let treatment: { treatment: Treatment; version: number } | undefined;
-      if (reply.kind === "treatment") {
-        const read = await saves().readTreatment(context, reply.reportId);
-        if (!read.ok) return read;
-        const { status } = read.value.treatment;
-        if (status === "proposed" || status === "approved") treatment = read.value;
-      }
-      let photos: readonly RecordId[] = [];
-      if (reply.files.length > 0 && isRecordId(reply.recordId)) {
-        if (typeof templateKey !== "string") {
-          return refusal(
-            ["photoTemplateKey"],
-            "required",
-            "Choose the template the photographs' records follow.",
-          );
-        }
-        const kept = await keepPhotos(context, org, reply, reply.recordId, templateKey);
-        if (!kept.ok) return kept;
-        photos = kept.value;
-      }
-      const became = await become(context, reply, treatment, condition, photos);
-      if (!became.ok) return became;
-      return run("acceptReportReply", context, async (tx, who) => {
-        const at = await find(tx, who, reply.id, "records.edit");
-        if (!at.ok) return at;
-        return decide(
-          tx,
-          who.organizationId,
-          at.reply,
-          { state: "accepted", ...became.value },
-          at.userId,
-          who.actor,
+      if (reply.files.length > 0 && isRecordId(reply.recordId) && typeof templateKey !== "string") {
+        return refusal(
+          ["photoTemplateKey"],
+          "required",
+          "Choose the template the photographs' records follow.",
         );
+      }
+      // One try at a time from here (S-1463).
+      const claimed = await run("acceptReportReply", context, async (tx, who) => {
+        const held = await claimReplyAcceptance(tx, who.organizationId, reply.id, {
+          claim: randomUUID(),
+          photoIds: reply.files.map(() => newRecordId()),
+          becameId: randomUUID(),
+        });
+        if (held === undefined) return BEING_ACCEPTED();
+        // Decided since it was read: the row the claim made goes with the refusal.
+        const now = await readReportReply(tx, who.organizationId, reply.id);
+        return now?.state === "waiting" ? { ok: true as const, value: held } : DECIDED();
       });
+      if (!claimed.ok) return claimed;
+      const held = claimed.value;
+      let decided = false;
+      try {
+        const done = await accept(context, org, reply, held, condition, templateKey);
+        decided = done.ok;
+        return done;
+      } finally {
+        // Not finished: the next try needn't wait, and carries on from what was saved.
+        if (!decided) {
+          await run("acceptReportReply", context, async (tx, who) => {
+            await releaseReplyClaim(tx, who.organizationId, reply.id, held.claim);
+            return { ok: true as const, value: true };
+          }).catch(() => undefined);
+        }
+      }
     },
 
     dismissReportReply(context, replyId) {

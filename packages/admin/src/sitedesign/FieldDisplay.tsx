@@ -11,6 +11,8 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { useSaved } from "./saved";
+import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
@@ -70,6 +72,7 @@ export function FieldDisplay(props: {
       key={String(live.data.version)}
       siteId={props.siteId}
       draft={props.draft}
+      live={live.data.version}
       start={start}
       templates={live.data.templates}
     />
@@ -79,27 +82,28 @@ export function FieldDisplay(props: {
 function Form(props: {
   readonly siteId: string;
   readonly draft: FieldDisplayDraftView | null;
+  readonly live: number;
   readonly start: SiteFieldDisplay;
   readonly templates: readonly FieldDisplayTemplate[];
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   const [hidden, setHidden] = useState<Record<string, ReadonlySet<string>>>(() =>
     Object.fromEntries(
       Object.entries(props.start.hidden).map(([key, keys]) => [key, new Set(keys)]),
     ),
   );
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const save = useMutation({
     mutationFn: async (body: SiteFieldDisplay) => {
-      const reply = await api<{ fieldDisplay: FieldDisplayDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/field-display`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ fieldDisplay: FieldDisplayDraftView }>(
+        siteId,
+        "field-display",
+        body,
+        from.start,
       );
+      from.saved(reply.fieldDisplay);
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { theme: null, ...old?.draft, fieldDisplay: reply.fieldDisplay },
       }));
@@ -109,7 +113,7 @@ function Form(props: {
   const shown = props.templates.filter((t) => t.fields.length > 0);
 
   function toggle(template: string, field: string, show: boolean) {
-    setSaved(false);
+    changed();
     setHidden((old) => {
       const next = new Set(old[template] ?? []);
       if (show) next.delete(field);
@@ -120,10 +124,10 @@ function Form(props: {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     save.mutate(fieldDisplayOf(hidden), {
       onSuccess: () => {
-        setSaved(true);
+        done();
       },
     });
   }

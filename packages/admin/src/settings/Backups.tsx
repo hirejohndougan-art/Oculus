@@ -594,7 +594,8 @@ export function Backups() {
                     })
                   : t("admin.settings.backups.backups_are_off"),
               dir: view.config.dir,
-            })}
+            })}{" "}
+            {t("admin.settings.backups.one_that_fails_is_tried_again")}
           </p>
           <div className={styles.actions}>
             <Button type="submit" variant="dark" isDisabled={busy}>

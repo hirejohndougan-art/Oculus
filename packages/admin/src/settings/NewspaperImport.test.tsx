@@ -65,6 +65,29 @@ describe("Import newspaper batches", () => {
     expect(await screen.findByText(/running on another of this install's servers/)).toBeTruthy();
   });
 
+  it("says when the web host's background job does it, and when the host kept stopping it (S-1468)", async () => {
+    const job = {
+      batch: "batch_one",
+      state: "running",
+      stopping: false,
+      done: 2,
+      total: 9,
+      code: null,
+      issuesFailed: 0,
+      problems: 0,
+      background: true,
+    };
+    const status = { configured: true, batches: [], job };
+    server([200, status]);
+    renderAt("/settings/newspaper-import");
+    expect(await screen.findByText(/does this in the background, a few minutes/)).toBeTruthy();
+    expect(screen.getByText(/2 of 9/)).toBeTruthy();
+    cleanup();
+    server([200, { ...status, job: { ...job, state: "failed", code: "cut_off" } }]);
+    renderAt("/settings/newspaper-import");
+    expect(await screen.findByText(/stopped this import each time/)).toBeTruthy();
+  });
+
   it("imports a batch with its languages, and shows the progress with a stop", async () => {
     const user = userEvent.setup();
     const running = {

@@ -243,7 +243,7 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
     settings: unknown,
-    options: { readonly expectedVersion: unknown },
+    options: DraftSaveOptions,
   ): Promise<ServiceResult<ThemeDraftView>>;
   /**
    * Publishes every draft of the site's design: each part is checked again
@@ -290,7 +290,7 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
     menus: unknown,
-    options: { readonly expectedVersion: unknown },
+    options: DraftSaveOptions,
   ): Promise<ServiceResult<MenusDraftView>>;
   /**
    * The site's live pages (T-084d1, D-161): `{ pages: [] }` and version 0
@@ -559,7 +559,7 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
     document: unknown,
-    options: { readonly expectedVersion: unknown },
+    options: DraftSaveOptions,
   ): Promise<ServiceResult<HeaderFooterDraftView>>;
   /**
    * The fields the site's public pages leave out (T-082a, D-164, D-026),
@@ -582,7 +582,7 @@ export interface ThemeOperations {
     context: unknown,
     siteId: unknown,
     document: unknown,
-    options: { readonly expectedVersion: unknown },
+    options: DraftSaveOptions,
   ): Promise<ServiceResult<FieldDisplayDraftView>>;
   /**
    * Throws the site's design drafts away (logged); `discarded` lists the
@@ -834,6 +834,31 @@ const BAD_NUMBER = (name: string): Refusal =>
 
 function counter(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** What saving a part of a site's design starts from. */
+export interface DraftSaveOptions {
+  /** The draft's version as read; 0 without one. */
+  readonly expectedVersion: unknown;
+  /**
+   * With no draft yet, the live version the change was made from (S-1459a):
+   * refused as a conflict when something was published since. Left out, it
+   * starts from what is live now.
+   */
+  readonly startedFrom?: unknown;
+}
+
+/** A first draft made from a live version that isn't the live one any more (S-1459a). */
+function startedElsewhere(options: unknown, expected: number, live: number): Refusal | undefined {
+  const from = own(options, "startedFrom");
+  if (from === undefined || expected !== 0) return undefined;
+  if (counter(from) === undefined) return BAD_NUMBER("startedFrom");
+  if (from === live) return undefined;
+  return refusal(
+    ["options", "startedFrom"],
+    "version_conflict",
+    "This was changed and published by someone else meanwhile. Read it again.",
+  );
 }
 
 /** The contrast refusal: every failing pair, with its colours' roles and the ratio found. */
@@ -1622,6 +1647,7 @@ export function themeOperations(run: Runner): ThemeOperations {
     { tx, org, site, by }: SiteWork,
     menus: unknown,
     expected: number,
+    options?: DraftSaveOptions,
   ): Promise<ServiceResult<MenusDraftView>> {
     const result = await checkMenus(tx, org, menus);
     if (!result.ok) return result;
@@ -1630,6 +1656,8 @@ export function themeOperations(run: Runner): ThemeOperations {
     const missingPages = menuLinksToMissing(result.menus, pageIds);
     if (missingPages.length > 0) return { ok: false, issues: missingPages };
     const live = await readStoredMenus(tx, org, site);
+    const elsewhere = startedElsewhere(options, expected, live.version);
+    if (elsewhere !== undefined) return elsewhere;
     const written = await writeDesignDraft(
       tx,
       org,
@@ -1661,8 +1689,11 @@ export function themeOperations(run: Runner): ThemeOperations {
     { tx, org, site, by }: SiteWork,
     document: unknown,
     expected: number,
+    options?: DraftSaveOptions,
   ): Promise<ServiceResult<HeaderFooterDraftView>> {
     const live = await readStoredHeaderFooter(tx, org, site);
+    const elsewhere = startedElsewhere(options, expected, live.version);
+    if (elsewhere !== undefined) return elsewhere;
     const sent = await withPageParts(tx, org, site, document, live);
     if (!sent.ok) return sent;
     const result = await checkHeaderFooter(tx, org, site, sent.document);
@@ -2205,6 +2236,8 @@ export function themeOperations(run: Runner): ThemeOperations {
         if (result.problems.length > 0)
           return lowContrast(result.problems, ["adjustments", "colors"]);
         const live = await readSiteTheme(tx, who.organizationId, site.siteId);
+        const elsewhere = startedElsewhere(options, expected, live?.version ?? 0);
+        if (elsewhere !== undefined) return elsewhere;
         const written = await writeDesignDraft(
           tx,
           who.organizationId,
@@ -2532,6 +2565,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           { tx, org: who.organizationId, site: site.siteId, by: may.userId },
           menus,
           expected,
+          options,
         );
       });
     },
@@ -2952,6 +2986,7 @@ export function themeOperations(run: Runner): ThemeOperations {
           { tx, org: who.organizationId, site: site.siteId, by: may.userId },
           document,
           expected,
+          options,
         );
       });
     },
@@ -3131,6 +3166,8 @@ export function themeOperations(run: Runner): ThemeOperations {
           };
         }
         const live = await readStoredFieldDisplay(tx, who.organizationId, site.siteId);
+        const elsewhere = startedElsewhere(options, expected, live.version);
+        if (elsewhere !== undefined) return elsewhere;
         const written = await writeDesignDraft(
           tx,
           who.organizationId,

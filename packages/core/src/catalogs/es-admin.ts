@@ -4763,6 +4763,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.backups.loading": "Cargando…",
   "admin.settings.backups.a_backup_is_a_copy":
     "Una copia de seguridad es una copia de toda la base de datos en un solo archivo (o, en una copia completa, la base de datos y todos los archivos guardados), creada en este servidor por la tarea en segundo plano y guardada en una carpeta privada fuera del sitio web público. Guarde también copias en otro lugar que no sea este servidor.",
+  "admin.settings.backups.one_that_fails_is_tried_again":
+    "Una copia programada que falla se vuelve a intentar después de una hora, hasta tres veces.",
   "admin.settings.backups.schedule": "Programación",
   "admin.settings.backups.how_often": "Con qué frecuencia",
   "admin.settings.backups.every_day": "Todos los días",
@@ -14783,6 +14785,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "submissions.draft.record_n": "borrador {n}",
   "import.running_elsewhere":
     "Hay una importación en curso en otro de los servidores de esta instalación. Espere a que termine e intente de nuevo.",
+  "import.background":
+    "Su servidor web hace esto en segundo plano, unos minutos cada vez. Puede cerrar esta página y volver más tarde.",
+  "import.cut_off":
+    "El servidor web detuvo esta importación cada vez antes de que avanzara más. Pida a quien administra el servidor que active la aplicación siempre en marcha, o pruebe con una más pequeña.",
   "import.lock_lost":
     "Detenida: se perdió la conexión con la base de datos, así que podría haber comenzado otra importación. Ejecútela de nuevo para continuar.",
   "omeka_import.folder_in_files":

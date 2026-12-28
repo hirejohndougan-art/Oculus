@@ -4,7 +4,7 @@
 // assessment, with its photographs on the record) or dismiss it. Every
 // person, record and report here is invented.
 import { randomBytes } from "node:crypto";
-import { sql } from "@oculus/db";
+import { sql, type Sql } from "@oculus/db";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REPLY_POSTS_PER_HOUR } from "./report-shares-api.js";
@@ -315,6 +315,106 @@ describe("accepting or dismissing a reply", () => {
     expect(await treatmentNow(ids.finished)).toEqual(closed);
     const list = await c.call("GET", `/api/report-shares?recordId=${ids.quilt}`, "cataloger");
     expect(list.json.reports.filter((r) => r.kind === "assessment")).toHaveLength(3);
+  });
+
+  describe("once, whoever tries and whatever stops it (S-1463)", () => {
+    /** Runs `work` while what `stop` (triggers calling `invented_stop`) names fails. */
+    const failing = async (stop: Sql, work: () => Promise<void>) => {
+      await c.w.db.execute(sql`CREATE FUNCTION public.invented_stop() RETURNS trigger
+        LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'invented stop'; END $$`);
+      await c.w.db.execute(stop);
+      try {
+        await work();
+      } finally {
+        await c.w.db.execute(sql`DROP FUNCTION public.invented_stop() CASCADE`);
+      }
+    };
+    const noSecondFile = sql`CREATE TRIGGER invented_stop BEFORE INSERT ON public.stored_files
+      FOR EACH ROW WHEN (NEW.original_name = 'two.jpg') EXECUTE FUNCTION public.invented_stop()`;
+    const noDecision = sql`CREATE TRIGGER invented_stop BEFORE UPDATE ON public.report_share_replies
+      FOR EACH ROW WHEN (NEW.state = 'accepted') EXECUTE FUNCTION public.invented_stop()`;
+    const kept = async () => {
+      const [n] = await c.w.db.rows<{ pictures: number; checks: number; assessments: number }>(sql`
+        SELECT (SELECT count(*)::integer FROM public.records WHERE kind = 'digital_asset') AS pictures,
+          (SELECT count(*)::integer FROM public.condition_checks) AS checks,
+          (SELECT count(*)::integer FROM public.collection_assessments) AS assessments`);
+      if (n === undefined) throw new Error("nothing counted");
+      return n;
+    };
+    const body = { photoTemplateKey: "t-asset", condition: "fair" };
+
+    it("two people at once add it once", async () => {
+      const reply = await sent(ids.treatment, "treatment", [photo()]);
+      const [before, had] = [await kept(), await treatmentNow()];
+      const both = await Promise.all([
+        decide(reply.id, "accept", body),
+        decide(reply.id, "accept", body, "root"),
+      ]);
+      expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(["being_accepted", "already_decided"]).toContain(
+        codesOf(both.find((r) => r.status !== 200) as never)[0],
+      );
+      expect((await kept()).pictures).toBe(before.pictures + 1);
+      const { afterPhotos, recommendations } = (await treatmentNow()).treatment;
+      expect(afterPhotos).toHaveLength((had.treatment.afterPhotos ?? []).length + 1);
+      expect(recommendations?.length).toBeLessThan(
+        (had.treatment.recommendations ?? "").length + 99,
+      );
+    });
+
+    it("goes on from the photographs an interrupted try kept", async () => {
+      const reply = await sent(ids.check, "condition_check", [
+        photo("photo1", "one.jpg"),
+        photo("photo2", "two.jpg"),
+      ]);
+      const before = await kept();
+      await failing(noSecondFile, async () => {
+        expect((await decide(reply.id, "accept", body)).status).toBeGreaterThanOrEqual(400);
+      });
+      expect(await kept()).toEqual({ ...before, pictures: before.pictures + 2 });
+      expect((await decide(reply.id, "accept", body)).json.state).toBe("accepted");
+      expect(await kept()).toEqual({
+        ...before,
+        pictures: before.pictures + 2,
+        checks: before.checks + 1,
+      });
+      const bare = await c.w.db.rows(sql`
+        SELECT 1 FROM public.records r WHERE r.kind = 'digital_asset' AND r.title LIKE '%(from %'
+          AND NOT EXISTS (SELECT 1 FROM public.stored_files f WHERE f.record_id = r.id)`);
+      expect(bare).toEqual([]);
+    });
+
+    it("isn't added again when only marking it accepted failed", async () => {
+      for (const [id, kind] of [
+        [ids.check, "condition_check"],
+        [ids.assessment, "assessment"],
+        [ids.treatment, "treatment"],
+      ] as const) {
+        const reply = await sent(id, kind, [photo()]);
+        await failing(noDecision, async () => {
+          expect((await decide(reply.id, "accept", body)).status).toBeGreaterThanOrEqual(400);
+        });
+        const [once, treated] = [await kept(), await treatmentNow()];
+        expect((await decide(reply.id, "accept", body)).json.state).toBe("accepted");
+        expect([await kept(), await treatmentNow()]).toEqual([once, treated]);
+      }
+      expect(await c.w.db.rows(sql`SELECT 1 FROM public.report_reply_acceptances`)).toEqual([]);
+    });
+
+    it("can't be dismissed while someone is adding it, and can after", async () => {
+      const reply = await sent(ids.assessment, "assessment");
+      await c.w.db.execute(sql`
+        INSERT INTO public.report_reply_acceptances
+          (organization_id, reply_id, claim, claimed_until, photo_ids, became_id)
+        VALUES (${c.w.a}::uuid, ${reply.id}::uuid, gen_random_uuid(),
+          clock_timestamp() + interval '5 minutes', '{}', gen_random_uuid())`);
+      expect(codesOf(await decide(reply.id, "dismiss"))).toEqual(["being_accepted"]);
+      expect(codesOf(await decide(reply.id, "accept", body))).toEqual(["being_accepted"]);
+      expect((await replies()).find((r) => r.id === reply.id)?.state).toBe("waiting");
+      await c.w.db.execute(sql`
+        UPDATE public.report_reply_acceptances SET claimed_until = clock_timestamp()`);
+      expect((await decide(reply.id, "dismiss")).status).toBe(200);
+    });
   });
 
   it("keeps a dismissed one's words and lets its photographs go", async () => {

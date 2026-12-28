@@ -227,6 +227,64 @@ describe("claiming runs", () => {
     expect((await readBackupSettings(db)).requestedAt).toBeUndefined();
   });
 
+  describe("a scheduled backup that failed (S-1448)", () => {
+    const weekly: BackupSettings = { ...daily, frequency: "weekly", weekday: 1 };
+    const later = new Date("2026-12-07T14:00:00Z");
+    /** Every run so far, as if made `hours` earlier. */
+    const hoursAgo = (hours: number) =>
+      owner.execute(sql`UPDATE public.backup_runs
+        SET started_at = started_at - make_interval(hours => ${hours}::integer),
+          finished_at = finished_at - make_interval(hours => ${hours}::integer)`);
+    const claimed = async (at: Date) => {
+      const claim = await claimBackupRun(db, at);
+      if (!claim.claimed) throw new Error(`not claimed: ${claim.reason}`);
+      return claim;
+    };
+    const failed = { outcome: "failed", errorCode: "failed" } as const;
+
+    it("is tried again after an hour, at most three times, then waits for the next time", async () => {
+      await writeBackupSettings(db, weekly, 0, ROOT);
+      await savedLongAgo();
+      const first = await claimed(now);
+      await finishBackupRun(db, first.run.id, failed);
+      expect(await claimBackupRun(db, later)).toEqual({ claimed: false, reason: "not_due" });
+      for (let i = 0; i < 3; i++) {
+        await hoursAgo(1);
+        const again = await claimed(later);
+        expect(again.run.scheduledFor).toEqual(first.run.scheduledFor);
+        // Another try isn't a backup that was missed.
+        expect(again.lateMs).toBe(0);
+        // Not while it runs, and not at once when it ends badly.
+        expect(await claimBackupRun(db, later)).toEqual({ claimed: false, reason: "not_due" });
+        await finishBackupRun(db, again.run.id, { outcome: "interrupted", errorCode: "failed" });
+        expect(await claimBackupRun(db, later)).toEqual({ claimed: false, reason: "not_due" });
+      }
+      await hoursAgo(5);
+      expect(await claimBackupRun(db, later)).toEqual({ claimed: false, reason: "not_due" });
+      const next = await claimed(new Date("2026-12-14T09:00:00Z"));
+      expect(next.run.scheduledFor?.toISOString()).toBe("2026-12-14T08:30:00.000Z");
+    });
+
+    it("isn't tried again once a good one is made, by the schedule or by hand", async () => {
+      await writeBackupSettings(db, { ...weekly, kind: "full" }, 0, ROOT);
+      await savedLongAgo();
+      await finishBackupRun(db, (await claimed(now)).run.id, failed);
+      const byHand = async (kind: "database" | "full", random: string) => {
+        await requestBackup(db, kind, ROOT);
+        const { run } = await claimed(later);
+        const fileName = backupFileName(kind, later, random);
+        await finishBackupRun(db, run.id, { outcome: "ok", fileName, bytes: 1 });
+      };
+      // The database alone doesn't stand in for a full backup.
+      await byHand("database", "00000001");
+      await hoursAgo(1);
+      await finishBackupRun(db, (await claimed(later)).run.id, failed);
+      await byHand("full", "00000002");
+      await hoursAgo(2);
+      expect(await claimBackupRun(db, later)).toEqual({ claimed: false, reason: "not_due" });
+    });
+  });
+
   it("allows only one unfinished run, even when two claims race", async () => {
     await writeBackupSettings(db, daily, 0, ROOT);
     await savedLongAgo();

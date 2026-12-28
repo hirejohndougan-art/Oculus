@@ -1264,6 +1264,8 @@ describe("menus (T-084c)", () => {
     expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
     const put = sent.find((x) => x.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
+    // With the live version they were made from (S-1459a).
+    expect(put?.headers["x-oculus-live-version"]).toBe("3");
     expect(put?.body).toEqual({
       main: [
         { label: "<b>Maps</b>", link: { type: "search", query: "maps" } },

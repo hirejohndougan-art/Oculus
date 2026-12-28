@@ -97,6 +97,7 @@
  * `publicFile`), named under its home site's host when that is one of
  * this server's.
  */
+import type { SlowRecord } from "@oculus/db/on-demand";
 import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { UsageCounter } from "./usage-counter.js";
 import {
@@ -560,6 +561,11 @@ interface SlowMark {
  * lists stepped past is remembered (`skipped`) until a read of it answers:
  * the background pass then gives it a new datestamp (`take`), so a
  * harvester asking with `from` meets it.
+ *
+ * S-1469: a process that ends with its answer takes the site's from the
+ * database before a harvest's request and gives back what changed
+ * (`restore`, `changes`; slow-reads-kept.ts). An ID nothing has vouched for
+ * is never given.
  */
 export class SlowReads {
   readonly limitMs: number;
@@ -572,6 +578,8 @@ export class SlowReads {
   private readonly steppedPast = new Set<string>();
   /** Stepped-past records that read again: waiting for a new datestamp (S-105). */
   private readonly recovered = new Set<string>();
+  /** Vouched-for records whose state changed since `restore` or `changes` (S-1469). */
+  private readonly touched = new Set<string>();
   /** Per site, the last record that read within the normal limit (S-105). */
   private readonly quick = new Map<string, string>();
   constructor(options: { limitMs?: number; budgetMs?: number; clock?: () => number } = {}) {
@@ -621,6 +629,7 @@ export class SlowReads {
     this.unlisted.delete(key);
     const kept = vouched ? this.marks : this.unlisted;
     kept.set(key, found);
+    if (vouched) this.touch(key);
     const most = vouched ? SLOW_READ_MAX_RECORDS : SLOW_READ_MAX_UNLISTED;
     while (kept.size > most) {
       const oldest = kept.keys().next().value;
@@ -651,6 +660,7 @@ export class SlowReads {
     if (found.struckAt === undefined || now - found.struckAt >= SLOW_READ_STRIKE_GAP_MS) {
       found.strikes += 1;
       found.struckAt = now;
+      this.touch(key);
     }
     return found.strikes;
   }
@@ -671,19 +681,23 @@ export class SlowReads {
       if (this.steppedPast.delete(key)) {
         this.recovered.add(key);
         trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+        this.touch(key);
       }
     }
     const found = this.mark(key);
     if (found === undefined) return;
     if (quick) {
+      if (this.marks.has(key)) this.touch(key);
       this.marks.delete(key);
       this.unlisted.delete(key);
       return;
     }
+    if (this.marks.has(key)) this.touch(key);
     found.strikes = 0;
     delete found.struckAt;
     if (shown && this.unlisted.delete(key)) {
       this.marks.set(key, found);
+      this.touch(key);
       while (this.marks.size > SLOW_READ_MAX_RECORDS) {
         const oldest = this.marks.keys().next().value;
         if (oldest === undefined) break;
@@ -703,6 +717,7 @@ export class SlowReads {
     this.recovered.delete(key);
     this.steppedPast.add(key);
     trim(this.steppedPast, SLOW_READ_MAX_SKIPPED);
+    this.touch(key);
   }
   /**
    * The site's records the lists stepped past that have read again since
@@ -721,6 +736,7 @@ export class SlowReads {
     for (const key of this.recovered) {
       if (!key.startsWith(prefix)) continue;
       this.recovered.delete(key);
+      this.touch(key);
       ids.push(key.slice(prefix.length));
     }
     return ids;
@@ -733,8 +749,75 @@ export class SlowReads {
       const key = `${site.organizationId}:${site.siteId}:${id}`;
       // Stepped past again meanwhile: it waits for its next read instead.
       if (!this.steppedPast.has(key)) this.recovered.add(key);
+      this.touch(key);
     }
     trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+  }
+
+  private touch(key: string): void {
+    this.touched.add(key);
+    trim(this.touched, SLOW_READ_MAX_RECORDS);
+  }
+  /**
+   * The site's records as another process left them (S-1469), in place of
+   * what is remembered here, but for what changed here since.
+   */
+  restore(
+    site: { readonly organizationId: string; readonly siteId: string },
+    records: readonly SlowRecord[],
+  ): void {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    for (const kept of [this.marks, this.steppedPast, this.recovered]) {
+      for (const key of [...kept.keys()]) {
+        if (key.startsWith(prefix) && !this.touched.has(key)) kept.delete(key);
+      }
+    }
+    // The last seen comes first, and goes in last.
+    for (const r of [...records].reverse()) {
+      const key = prefix + r.recordId;
+      if (this.touched.has(key)) continue;
+      if (r.slow) {
+        this.marks.set(key, {
+          strikes: r.strikes,
+          at: r.seenAt,
+          ...(r.struckAt === null ? {} : { struckAt: r.struckAt }),
+        });
+      }
+      if (r.steppedPast) this.steppedPast.add(key);
+      if (r.readAgain) this.recovered.add(key);
+    }
+  }
+  /** What changed of the site's records since (S-1469), for another process; asked once. */
+  changes(site: { readonly organizationId: string; readonly siteId: string }): {
+    readonly records: readonly SlowRecord[];
+    readonly gone: readonly string[];
+    readonly now: number;
+  } {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    const now = this.clock();
+    const records: SlowRecord[] = [];
+    const gone: string[] = [];
+    for (const key of [...this.touched]) {
+      if (!key.startsWith(prefix)) continue;
+      this.touched.delete(key);
+      const recordId = key.slice(prefix.length);
+      const mark = this.marks.get(key);
+      const steppedPast = this.steppedPast.has(key);
+      const readAgain = this.recovered.has(key);
+      if (mark === undefined && !steppedPast && !readAgain) gone.push(recordId);
+      else {
+        records.push({
+          recordId,
+          slow: mark !== undefined,
+          strikes: mark?.strikes ?? 0,
+          struckAt: mark?.struckAt ?? null,
+          seenAt: mark?.at ?? now,
+          steppedPast,
+          readAgain,
+        });
+      }
+    }
+    return { records, gone, now };
   }
 }
 

@@ -21,7 +21,9 @@
  * service as the person. **One job at a time per organization**, two in
  * the process, and one on every server using the database (`hold`, S-602);
  * kept in memory with its progress; a stop is asked with
- * `stop`. Run again, an import adds only what is missing.
+ * `stop`. Run again, an import adds only what is missing. Where the process
+ * ends with its answer, the import is kept for the host's background job
+ * (S-1468, import-queue.ts), which does it a part at a time (`runPart`).
  */
 import { mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
@@ -29,14 +31,21 @@ import { join } from "node:path";
 import { isOrganizationId, isSiteId } from "@oculus/core";
 import type { FileStore, RecordService, ServiceContext } from "@oculus/service";
 import { Refusal } from "./errors.js";
-import type { HoldImport } from "./import-lock.js";
+import type { HoldImport, ImportHold } from "./import-lock.js";
+import {
+  laterOf,
+  partOver,
+  type ImportPart,
+  type ImportPartEnd,
+  type ImportQueue,
+} from "./import-queue.js";
 import {
   insideFolder,
   runNewspaperImport,
   type NewspaperImportResult,
   type NewspaperImportService,
+  type NewspaperImportSoFar,
 } from "./newspaper-import.js";
-import { needsRunningServer } from "./running-server.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -78,6 +87,8 @@ export interface NewspaperImportStatus {
     /** Issues not imported, and problems found, so far. */
     readonly issuesFailed: number;
     readonly problems: number;
+    /** The host's background job does it, a part at a time, every few minutes (S-1468). */
+    readonly background: boolean;
   } | null;
 }
 
@@ -113,6 +124,8 @@ export interface NewspaperImportsOptions {
   readonly folderProblem?: "in_files" | undefined;
   /** One import at a time across servers (S-602); left out (tests), only in this process. */
   readonly hold?: HoldImport | undefined;
+  /** The imports kept for the host's background job (S-1468); left out, there are none. */
+  readonly queue?: ImportQueue | undefined;
   readonly service: NewspaperImportService &
     Pick<RecordService, "myAccess"> &
     Partial<Pick<RecordService, "noteImport">>;
@@ -127,8 +140,20 @@ export interface NewspaperImports {
   start(context: ServiceContext, input: unknown): Promise<Outcome<NewspaperImportStatus>>;
   stop(context: ServiceContext): Promise<Outcome<NewspaperImportStatus>>;
   report(context: ServiceContext, batch: unknown): Promise<Outcome<NewspaperImportReport>>;
+  /** One part of an import kept for the background job (S-1468). */
+  runPart(part: ImportPart): Promise<ImportPartEnd>;
   /** Waits for the organization's running job to end (tests and shutdown). */
   settled(organizationId: string): Promise<void>;
+}
+
+const countOf = (counts: Readonly<Record<string, number>>): number =>
+  Object.values(counts).reduce((a, b) => a + b, 0);
+
+/** A result as its report has it: without where a part of it stopped. */
+function forReport(result: NewspaperImportResult): NewspaperImportResult {
+  const said: { at?: unknown } & NewspaperImportResult = { ...result };
+  Reflect.deleteProperty(said, "at");
+  return said;
 }
 
 const no = <T>(status: number, code: string): Outcome<T> => ({ ok: false, status, code });
@@ -185,6 +210,37 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
   const reportFile = (dir: string, siteId: string, batch: string): string =>
     join(dir, REPORTS, siteId, `${batch}.json`);
 
+  const folderView = (names: readonly string[], reports: ReadonlySet<string>) => ({
+    configured: true,
+    batches: Object.freeze(
+      names.map((name) => Object.freeze({ name, reportKept: reports.has(name) })),
+    ),
+  });
+
+  /** Keeps an ended import's report; false when it couldn't be. */
+  const keepReport = async (
+    dir: string,
+    about: Pick<NewspaperImportReport, "batch" | "siteId" | "startedAt" | "result">,
+  ): Promise<boolean> => {
+    const report: NewspaperImportReport = {
+      format: "oculus-newspaper-import-report",
+      batch: about.batch,
+      siteId: about.siteId,
+      startedAt: about.startedAt,
+      finishedAt: now().toISOString(),
+      result: about.result,
+    };
+    try {
+      await mkdir(join(dir, REPORTS, about.siteId), { recursive: true, mode: 0o700 });
+      await writeWhole(reportFile(dir, about.siteId, about.batch), JSON.stringify(report, null, 2));
+      return true;
+    } catch (error) {
+      // The import itself finished: only its report couldn't be kept.
+      options.log?.(error);
+      return false;
+    }
+  };
+
   const statusOf = async (
     context: ServiceContext,
     place: { dir: string; may: (siteId: string) => boolean },
@@ -207,12 +263,32 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
     );
     // Another site's import is not shown to a manager of this one.
     const found = jobs.get(organizationId);
-    const job = found !== undefined && place.may(found.siteId) ? found : undefined;
+    const kept = await options.queue?.newest(organizationId, "newspaper");
+    const which = laterOf(found, kept);
+    const job =
+      which === "here" && found !== undefined && place.may(found.siteId) ? found : undefined;
+    if (which === "kept" && kept !== undefined && place.may(kept.siteId ?? "")) {
+      const so = kept.progress as Partial<NewspaperImportSoFar>;
+      const ended = kept.result as { issuesFailed?: number; problems?: number } | null;
+      return Object.freeze({
+        ...folderView(names, reports),
+        job: Object.freeze({
+          batch: String(kept.input.batch),
+          state: kept.state === "waiting" ? ("running" as const) : kept.state,
+          stopping: kept.state === "waiting" && kept.stopping,
+          startedAt: kept.createdAt,
+          finishedAt: kept.finishedAt,
+          done: kept.done,
+          total: kept.total,
+          code: kept.code,
+          issuesFailed: ended?.issuesFailed ?? so.issuesFailed ?? 0,
+          problems: ended?.problems ?? countOf(so.problemCounts ?? {}),
+          background: true,
+        }),
+      });
+    }
     return Object.freeze({
-      configured: true,
-      batches: Object.freeze(
-        names.map((name) => Object.freeze({ name, reportKept: reports.has(name) })),
-      ),
+      ...folderView(names, reports),
       job:
         job === undefined
           ? null
@@ -227,6 +303,7 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
               code: job.code,
               issuesFailed: job.issuesFailed,
               problems: job.problems,
+              background: false,
             }),
     });
   };
@@ -269,8 +346,25 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
       const org = context.organizationId;
       if (jobs.get(org)?.state === "running") return no(409, "job_running");
       if (running() >= MAX_RUNNING_NEWSPAPER_IMPORTS) return no(503, "server_busy");
-      const held = await options.hold?.(org, "newspaper");
-      if (options.hold !== undefined && held === undefined) return no(409, "running_elsewhere");
+      let held: ImportHold | undefined;
+      if (options.hold !== undefined) {
+        held = await options.hold(org, "newspaper");
+        if (held === undefined) return no(409, "running_elsewhere");
+      }
+      const { queue } = options;
+      if (queue?.later === true) {
+        // No server runs one now, and none starts one while this waits.
+        const kept = await queue
+          .add({ ...context, siteId }, "newspaper", "import", { batch, languages: asked ?? "eng" })
+          .finally(() => held?.release());
+        return kept
+          ? { ok: true, value: await statusOf(context, dir.value) }
+          : no(409, "job_running");
+      }
+      if ((await queue?.newest(org, "newspaper"))?.state === "waiting") {
+        await held?.release();
+        return no(409, "job_running");
+      }
       const job: Job = {
         batch,
         siteId,
@@ -304,32 +398,15 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
             },
           });
           job.issuesFailed = result.issuesFailed;
-          job.problems = Object.values(result.problemCounts).reduce((a, b) => a + b, 0);
+          job.problems = countOf(result.problemCounts);
           job.code = result.prepareFailed ?? null;
           job.state = result.stopped
             ? "stopped"
             : result.prepareFailed === undefined
               ? "done"
               : "failed";
-          const report: NewspaperImportReport = {
-            format: "oculus-newspaper-import-report",
-            batch,
-            siteId,
-            startedAt: job.startedAt,
-            finishedAt: now().toISOString(),
-            result,
-          };
-          try {
-            await mkdir(join(dir.value.dir, REPORTS, siteId), { recursive: true, mode: 0o700 });
-            await writeWhole(
-              reportFile(dir.value.dir, siteId, batch),
-              JSON.stringify(report, null, 2),
-            );
-          } catch (error) {
-            // The import itself finished: only its report couldn't be kept.
-            job.code = job.code ?? "report_not_kept";
-            options.log?.(error);
-          }
+          const about = { batch, siteId, startedAt: job.startedAt, result: forReport(result) };
+          if (!(await keepReport(dir.value.dir, about))) job.code ??= "report_not_kept";
         } catch (error) {
           job.state = "failed";
           job.code = "internal_error";
@@ -353,9 +430,12 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
       const dir = await folder(context);
       if (!dir.ok) return dir;
       const job = jobs.get(context.organizationId);
+      const kept = await options.queue?.newest(context.organizationId, "newspaper");
       // Only someone who may see the import may stop it.
-      if (job?.state !== "running" || !dir.value.may(job.siteId)) return no(409, "no_job");
-      job.controller.abort();
+      if (job?.state === "running" && dir.value.may(job.siteId)) job.controller.abort();
+      else if (kept?.state === "waiting" && dir.value.may(kept.siteId ?? "")) {
+        await options.queue?.stop(kept);
+      } else return no(409, "no_job");
       return { ok: true, value: await statusOf(context, dir.value) };
     },
 
@@ -373,6 +453,56 @@ export function newspaperImports(options: NewspaperImportsOptions): NewspaperImp
       } catch {
         return no(404, "no_report");
       }
+    },
+
+    async runPart({ job, context, signal, advanced, note }) {
+      const failed = (code: string): ImportPartEnd => ({ state: "failed", code, tell: true });
+      const { siteId } = context;
+      const batch = String(job.input.batch);
+      if (root === undefined || siteId === null || siteId === undefined) {
+        return failed("not_configured");
+      }
+      // Still theirs to do, and the folder still there.
+      const place = await folder(context);
+      if (!place.ok) return failed(place.code);
+      const { dir } = place.value;
+      const batchDir = BATCH_NAME.test(batch)
+        ? await insideFolder(dir, join(dir, batch))
+        : undefined;
+      if (batchDir === undefined) return failed("unknown_batch");
+      const from =
+        "at" in job.progress ? (job.progress as unknown as NewspaperImportSoFar) : undefined;
+      const result = await runNewspaperImport({
+        service,
+        context: { ...context, siteId },
+        files: options.files,
+        batchDir,
+        languages: String(job.input.languages),
+        signal,
+        from,
+        advanced,
+        onProgress: (done, total, so) => {
+          note(done, total, { ...so });
+        },
+      });
+      if (result.stopped && partOver(signal)) {
+        return { state: "rest", progress: { ...result.at } };
+      }
+      const kept = await keepReport(dir, {
+        batch,
+        siteId,
+        startedAt: job.createdAt,
+        result: forReport(result),
+      });
+      return {
+        state: result.stopped ? "stopped" : result.prepareFailed === undefined ? "done" : "failed",
+        code: result.prepareFailed ?? (kept ? null : "report_not_kept"),
+        result: {
+          issuesFailed: result.issuesFailed,
+          problems: countOf(result.problemCounts),
+        },
+        tell: !result.stopped,
+      };
     },
 
     async settled(organizationId) {
@@ -393,8 +523,8 @@ interface Shared {
   readonly newspaperDir: string | undefined;
   /** Why the folder named can't be used (S-602). */
   readonly folderProblem?: "in_files" | undefined;
-  /** The process ends with its answer (S-1462). */
-  readonly endsWithAnswer?: boolean | undefined;
+  /** Where an import is kept when the process ends with its answer (S-1468). */
+  readonly queue?: ImportQueue | undefined;
   /** One import at a time across servers (S-602). */
   readonly hold?: HoldImport;
   readonly files?: FileStore;
@@ -420,6 +550,7 @@ export function newspaperImportApiRoutes(shared: Shared): OculusRoute[] {
     root: shared.newspaperDir,
     folderProblem: shared.folderProblem,
     hold: shared.hold,
+    queue: shared.queue,
     service,
     files: shared.files ?? unavailable,
     log: (error) => {
@@ -443,8 +574,6 @@ export function newspaperImportApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(body, ["batch", "languages"], reply);
         if (extra !== undefined) return extra;
-        const no = needsRunningServer(shared.endsWithAnswer, reply);
-        if (no !== undefined) return no;
         return answer(reply, await imports.start(context, body), 202);
       }),
     },

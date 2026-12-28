@@ -22,6 +22,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+import { useSaved } from "./saved";
 import { CategoryIcons } from "./CategoryIcons";
 import { EmbedSettings, embedLines } from "./EmbedSettings";
 import { publicHomeAddress } from "../frame/ViewPublicSite";
@@ -161,7 +162,7 @@ function SearchForm(props: {
   const [embedText, setEmbedText] = useState((props.start.settings.embedOrigins ?? []).join("\n"));
   const [shareImage, setShareImage] = useState(props.start.settings.shareImage);
   const [choosing, setChoosing] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const listing = useId();
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
@@ -174,7 +175,7 @@ function SearchForm(props: {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     const embedOrigins = embedLines(embedText);
     save.mutate(
       {
@@ -190,6 +191,8 @@ function SearchForm(props: {
         onSuccess: (reply) => {
           queries.setQueryData(siteSearchKey(siteId), reply);
           setVersion(reply.version);
+          // As the server keeps it, unless something was typed meanwhile.
+          if (!done()) return;
           setIndexing(reply.settings.indexing);
           setDescription(reply.settings.description);
           setCategoryIcons(reply.settings.categoryIcons ?? {});
@@ -198,7 +201,6 @@ function SearchForm(props: {
           setEmbedText((reply.settings.embedOrigins ?? []).join("\n"));
           setShareImage(reply.settings.shareImage);
           setChoosing(false);
-          setSaved(true);
         },
       },
     );
@@ -222,7 +224,7 @@ function SearchForm(props: {
             maxLength={MAX_SITE_DESCRIPTION}
             errors={reasonsAt(save.error, ["description"])}
             onChange={(value) => {
-              setSaved(false);
+              changed();
               // Shown as one line wherever it is used.
               setDescription(value.replace(/\s*\n\s*/g, " "));
             }}
@@ -272,7 +274,7 @@ function SearchForm(props: {
               value={shareImage}
               errors={reasonsAt(save.error, ["settings", "shareImage"])}
               onChange={(id) => {
-                setSaved(false);
+                changed();
                 setShareImage(id);
               }}
             />
@@ -307,7 +309,7 @@ function SearchForm(props: {
             aria-labelledby={`${listing} ${listing}-switch`}
             className={styles.switch}
             onClick={() => {
-              setSaved(false);
+              changed();
               setIndexing(on ? "ask_not" : "allow");
             }}
           >
@@ -335,7 +337,7 @@ function SearchForm(props: {
           value={embedText}
           errors={embedErrors}
           onChange={(text) => {
-            setSaved(false);
+            changed();
             setEmbedText(text);
           }}
         />
@@ -351,7 +353,7 @@ function SearchForm(props: {
           value={favicon}
           errors={smallErrors}
           onChange={(id) => {
-            setSaved(false);
+            changed();
             setFavicon(id);
           }}
         />
@@ -359,14 +361,14 @@ function SearchForm(props: {
           siteId={siteId}
           value={categoryIcons}
           onChange={(next) => {
-            setSaved(false);
+            changed();
             setCategoryIcons(next);
           }}
         />
         <CheckboxField
           isSelected={exhibitionHistory}
           onChange={(value) => {
-            setSaved(false);
+            changed();
             setExhibitionHistory(value);
           }}
         >

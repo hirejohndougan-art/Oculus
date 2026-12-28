@@ -22,6 +22,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
+import { useSaved } from "./saved";
 import styles from "./SiteDesign.module.css";
 import { instantOf, localInputOf } from "./HeadersFootersTab";
 import { EventCalendar } from "./EventCalendar";
@@ -143,7 +144,11 @@ export function NewsTab(props: { readonly siteId: string }) {
   });
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<PostForm>(emptyPost);
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
+  const typed = (update: (old: PostForm) => PostForm) => {
+    changed();
+    setForm(update);
+  };
   const save = useMutation({
     mutationFn: async () => {
       const body = {
@@ -163,9 +168,9 @@ export function NewsTab(props: { readonly siteId: string }) {
             ifMatch: editing?.version ?? 0,
           });
     },
-    onSuccess: async () => {
-      setSaved(true);
-      setEditing(undefined);
+    onSuccess: async (reply) => {
+      // Something typed meanwhile keeps the form open: it waits for the next save.
+      setEditing(done() ? undefined : { id: reply.post.id, version: reply.post.version });
       await queries.invalidateQueries({ queryKey: key });
     },
   });
@@ -190,7 +195,7 @@ export function NewsTab(props: { readonly siteId: string }) {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     save.mutate();
   }
 
@@ -216,7 +221,7 @@ export function NewsTab(props: { readonly siteId: string }) {
           variant="primary"
           isDisabled={editing !== undefined}
           onPress={() => {
-            setSaved(false);
+            changed();
             setForm(emptyPost());
             setEditing({ id: null, version: 0 });
           }}
@@ -247,7 +252,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               isRequired
               errors={at("title")}
               onChange={(title) => {
-                setForm((f) => ({ ...f, title }));
+                typed((f) => ({ ...f, title }));
               }}
             />
             <TextInput
@@ -258,7 +263,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               isRequired
               errors={at("slug")}
               onChange={(slug) => {
-                setForm((f) => ({ ...f, slug }));
+                typed((f) => ({ ...f, slug }));
               }}
             />
             <Field
@@ -270,7 +275,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               isRequired
               error={at("date").length === 0 ? undefined : at("date").join(" ")}
               onChange={(date) => {
-                setForm((f) => ({ ...f, date }));
+                typed((f) => ({ ...f, date }));
               }}
             />
             <PictureChoice
@@ -278,7 +283,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               value={form.mediaId}
               errors={at("mediaId")}
               onChange={(mediaId) => {
-                setForm((f) => ({ ...f, mediaId }));
+                typed((f) => ({ ...f, mediaId }));
               }}
             />
             <TextInput
@@ -289,7 +294,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               isRequired
               errors={at("paragraphs")}
               onChange={(text) => {
-                setForm((f) => ({ ...f, text }));
+                typed((f) => ({ ...f, text }));
               }}
             />
             <Choice
@@ -297,7 +302,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               value={form.state}
               options={STATES}
               onChange={(value) => {
-                setForm((f) => ({ ...f, state: value === "published" ? "published" : "draft" }));
+                typed((f) => ({ ...f, state: value === "published" ? "published" : "draft" }));
               }}
             />
             <Problems error={save.error} />
@@ -343,7 +348,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               showing={showing}
               busy={show.isPending || remove.isPending}
               onEdit={() => {
-                setSaved(false);
+                changed();
                 setEditing({ id: p.id, version: p.version });
                 setForm({
                   title: p.post.title,
@@ -410,6 +415,12 @@ export function EventsTab(props: { readonly siteId: string }) {
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<EventForm>(emptyEvent);
   const [saved, setSaved] = useState<string>();
+  const { changed, sent, done } = useSaved();
+  const typed = (update: (old: EventForm) => EventForm) => {
+    changed();
+    setSaved(undefined);
+    setForm(update);
+  };
   const [showPast, setShowPast] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
@@ -430,9 +441,14 @@ export function EventsTab(props: { readonly siteId: string }) {
             ifMatch: editing?.version ?? 0,
           });
     },
-    onSuccess: async () => {
-      setSaved(t("admin.sitedesign.news_events_tabs.event_saved"));
-      setEditing(undefined);
+    onSuccess: async (reply) => {
+      if (done()) {
+        setSaved(t("admin.sitedesign.news_events_tabs.event_saved"));
+        setEditing(undefined);
+      } else {
+        // Something typed meanwhile keeps the form open: it waits for the next save.
+        setEditing({ id: reply.event.id, version: reply.event.version });
+      }
       await queries.invalidateQueries({ queryKey: key });
     },
   });
@@ -472,6 +488,7 @@ export function EventsTab(props: { readonly siteId: string }) {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
+    sent();
     setSaved(undefined);
     save.mutate();
   }
@@ -578,7 +595,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               isRequired
               errors={at("title")}
               onChange={(title) => {
-                setForm((f) => ({ ...f, title }));
+                typed((f) => ({ ...f, title }));
               }}
             />
             <div className={settings.row}>
@@ -589,7 +606,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                 value={form.start}
                 error={at("startsAt").length === 0 ? undefined : at("startsAt").join(" ")}
                 onChange={(start) => {
-                  setForm((f) => ({ ...f, start }));
+                  typed((f) => ({ ...f, start }));
                 }}
               />
               <Field
@@ -599,7 +616,7 @@ export function EventsTab(props: { readonly siteId: string }) {
                 value={form.end}
                 error={at("endsAt").length === 0 ? undefined : at("endsAt").join(" ")}
                 onChange={(end) => {
-                  setForm((f) => ({ ...f, end }));
+                  typed((f) => ({ ...f, end }));
                 }}
               />
             </div>
@@ -609,7 +626,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               maxLength={200}
               errors={at("place")}
               onChange={(place) => {
-                setForm((f) => ({ ...f, place }));
+                typed((f) => ({ ...f, place }));
               }}
             />
             <TextInput
@@ -619,7 +636,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               value={form.text}
               errors={at("paragraphs")}
               onChange={(text) => {
-                setForm((f) => ({ ...f, text }));
+                typed((f) => ({ ...f, text }));
               }}
             />
             <Choice
@@ -627,7 +644,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               value={form.state}
               options={STATES}
               onChange={(value) => {
-                setForm((f) => ({ ...f, state: value === "published" ? "published" : "draft" }));
+                typed((f) => ({ ...f, state: value === "published" ? "published" : "draft" }));
               }}
             />
             <Problems error={save.error} />

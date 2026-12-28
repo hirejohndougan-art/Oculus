@@ -580,6 +580,11 @@ export interface CreateOptions {
   readonly identifiers?: unknown;
   /** Why, for the change log (optional). */
   readonly reason?: string;
+  /**
+   * The new record's ID, kept beforehand by the server for a save it may
+   * have to try again (S-1463): never from a person.
+   */
+  readonly newId?: RecordId;
 }
 
 export interface UpdateOptions {
@@ -4508,7 +4513,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     access?: RecordAccess,
     /**
      * The new record's ID, given only by a copy from another install
-     * (T-162c2b2, D-365): the record of that ID there. Never from a person.
+     * (T-162c2b2, D-365): the record of that ID there, or by a save that
+     * may be tried again (S-1463). Never from a person.
      */
     givenId?: RecordId,
   ): Promise<ServiceResult<SavedRecord>> {
@@ -4609,6 +4615,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * D-197): its stage, its progress, a cancel checked between units, and
    * the cap on units.
    */
+  /** A background import; whoever started it hears how it ended, unless they stopped it (T-202d). */
+  async function importEadAndTell(
+    context: unknown,
+    checked: CheckedImportInput,
+    hooks: EadImportHooks,
+  ): Promise<ServiceResult<EadImportDone>> {
+    const done = await importEadChecked(context, checked, hooks);
+    if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
+      await composed.noteImport(context, {
+        what: "ead",
+        ok: done.ok,
+        ...(done.ok ? { made: done.value.created } : {}),
+      });
+    }
+    return done;
+  }
+
   async function importEadChecked(
     context: unknown,
     checked: CheckedImportInput,
@@ -5103,11 +5126,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
 
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
-        const opts = readOptions(createOptions, ["identifiers", "reason"]);
+        const opts = readOptions(createOptions, ["identifiers", "reason", "newId"]);
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
-        return createOne(tx, who, draftInput, own(opts.value, "identifiers"), reason.value);
+        const newId = own(opts.value, "newId");
+        return createOne(
+          tx,
+          who,
+          draftInput,
+          own(opts.value, "identifiers"),
+          reason.value,
+          undefined,
+          isRecordId(newId) ? newId : undefined,
+        );
       });
     },
 
@@ -8773,7 +8805,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return importEadChecked(context, checked.value);
     },
 
-    async startEadImportJob(context, input) {
+    async runKeptEadImport(context, input, hooks) {
+      const checked = await readImportInputWithMarc(input);
+      if (!checked.ok) return checked;
+      return importEadAndTell(context, checked.value, hooks);
+    },
+
+    async startEadImportJob(context, input, options) {
       const checked = await readImportInputWithMarc(input);
       if (!checked.ok) return checked;
       const who = await run("startEadImportJob", context, async (tx, w) => {
@@ -8794,54 +8832,57 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         );
       });
       if (!who.ok) return who;
+      const RUNNING = refusal(
+        [],
+        "import_running",
+        "An import is already running for this organization. Wait for it to finish, or stop it.",
+      );
+      const kept = await run("startEadImportJob", context, async (tx, w) => {
+        const { keepEadImport, keptEadWaits } = await import("./ead-import-kept.js");
+        if (options?.later !== true) {
+          return (await keptEadWaits(tx, w.organizationId))
+            ? RUNNING
+            : { ok: true as const, value: undefined };
+        }
+        const jobId = await keepEadImport(tx, w, checked.value);
+        return jobId === undefined ? RUNNING : { ok: true as const, value: jobId };
+      });
+      if (!kept.ok) return kept;
+      if (kept.value !== undefined) {
+        return { ok: true, value: Object.freeze({ jobId: kept.value }) };
+      }
       return eadJobs.start(
         who.value,
         { siteId: who.value.siteId, fileName: checked.value.fileName },
-        async (hooks) => {
-          const done = await importEadChecked(context, checked.value, hooks);
-          // Whoever started it hears how it ended, unless they stopped it (T-202d).
-          if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
-            await composed.noteImport(context, {
-              what: "ead",
-              ok: done.ok,
-              ...(done.ok ? { made: done.value.created } : {}),
-            });
-          }
-          return done;
-        },
+        (hooks) => importEadAndTell(context, checked.value, hooks),
       );
     },
 
     async eadImportJobs(context) {
-      const who = await run("eadImportJobs", context, (_tx, w) =>
-        Promise.resolve({
+      return run("eadImportJobs", context, async (tx, w) => {
+        const { keptEadImports } = await import("./ead-import-kept.js");
+        const all = [...eadJobs.list(w), ...(await keptEadImports(tx, w))];
+        return {
           ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      return who.ok ? { ok: true, value: eadJobs.list(who.value) } : who;
+          value: Object.freeze(all.sort((a, b) => b.startedAt.localeCompare(a.startedAt))),
+        };
+      });
     },
 
     async eadImportJob(context, jobId) {
-      const who = await run("eadImportJob", context, (_tx, w) =>
-        Promise.resolve({
-          ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      if (!who.ok) return who;
-      return eadJobs.status(who.value, jobId);
+      return run("eadImportJob", context, async (tx, w) => {
+        const { keptEadImports } = await import("./ead-import-kept.js");
+        const kept = (await keptEadImports(tx, w)).find((j) => j.jobId === jobId);
+        return kept === undefined ? eadJobs.status(w, jobId) : { ok: true as const, value: kept };
+      });
     },
 
     async cancelEadImportJob(context, jobId) {
-      const who = await run("cancelEadImportJob", context, (_tx, w) =>
-        Promise.resolve({
-          ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      if (!who.ok) return who;
-      return eadJobs.cancel(who.value, jobId);
+      return run("cancelEadImportJob", context, async (tx, w) => {
+        const { stopKeptEadImport } = await import("./ead-import-kept.js");
+        const kept = await stopKeptEadImport(tx, w, jobId);
+        return kept === undefined ? eadJobs.cancel(w, jobId) : { ok: true as const, value: kept };
+      });
     },
 
     async eadImportOriginal(context, importId) {

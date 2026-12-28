@@ -70,6 +70,8 @@ import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import { useSaved } from "./saved";
+import { draftStartOf, saveDraftPart } from "./draftStart";
 import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
@@ -320,19 +322,18 @@ function HeaderAndVersions(props: { readonly siteId: string; readonly draft: Sit
 
 /**
  * Saves the site's theme settings as a draft (T-084b): a new draft with
- * `If-None-Match: *`, the draft's next version with `If-Match`.
+ * `If-None-Match: *` and the live version it was made from (undefined when
+ * that can't be read), the draft's next version with `If-Match`.
  */
-function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
+function useSaveTheme(siteId: string, draft: SiteThemeView | null, live: number | undefined) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: async (body: { themeKey: string; adjustments: ThemeAdjustments }) => {
-      const reply = await api<{ theme: ThemeDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/theme`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ theme: ThemeDraftView }>(
+        siteId,
+        "theme",
+        body,
+        draftStartOf(draft, live),
       );
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { ...old?.draft, theme: reply.theme },
@@ -386,7 +387,12 @@ function ThemesTab(props: {
 }) {
   const themes = useThemes();
   const queries = useQueryClient();
-  const save = useSaveTheme(props.siteId, props.draft);
+  const unreadable = (props.unreadableTheme ?? null) !== null;
+  const save = useSaveTheme(
+    props.siteId,
+    props.draft,
+    unreadable ? undefined : (props.current?.version ?? 0),
+  );
   const [chosen, setChosen] = useState<string>();
   const [loaded, setLoaded] = useState(0);
   // Apply (John, 2026-12-07): the theme is saved and put live at once, just
@@ -656,7 +662,8 @@ function ThemeSettingsTab(props: {
       <ColoursAndFonts
         // From each version afresh: fields never keep values an older
         // version had while the save carries the newer version's number.
-        key={`form-${String(current.version)}`}
+        // (A draft can have the number the live settings have.)
+        key={`form-${props.draft === null ? "live" : "draft"}-${String(current.version)}`}
         siteId={props.siteId}
         current={current}
         draft={props.draft}
@@ -717,7 +724,7 @@ function ColoursAndFonts(props: {
   const [fonts, setFonts] = useState<Partial<Record<FontUse, string>>>({
     ...(current.adjustments.fonts ?? {}),
   });
-  const save = useSaveTheme(props.siteId, props.draft);
+  const save = useSaveTheme(props.siteId, props.draft, current.version);
   const bad = badColors(colors);
 
   const contrast = contrastRefusals(save.error);
@@ -839,15 +846,15 @@ function PageTemplatesTab(props: {
   const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
     ...(current?.adjustments.layouts ?? {}),
   });
-  const [saved, setSaved] = useState(false);
-  const save = useSaveTheme(props.siteId, props.draft);
+  const { saved, changed, sent, done } = useSaved();
+  const save = useSaveTheme(props.siteId, props.draft, props.current?.version);
   if (current === null) {
     return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>;
   }
   const theirs = current;
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     // Only the choices that differ from the theme's are kept as the site's own.
     const picked = Object.fromEntries(
       PAGE_TEMPLATE_KEYS.flatMap((page) => {
@@ -866,7 +873,7 @@ function PageTemplatesTab(props: {
       },
       {
         onSuccess: () => {
-          setSaved(true);
+          done();
         },
       },
     );
@@ -900,7 +907,7 @@ function PageTemplatesTab(props: {
             ]}
             onChange={(value) => {
               setLayouts((old) => ({ ...old, [page]: value }));
-              setSaved(false);
+              changed();
             }}
           />
         );

@@ -161,7 +161,7 @@ import {
   starterThemeNotes,
   type RecordId,
 } from "@oculus/core";
-import type { RecordService } from "@oculus/service";
+import type { DraftSaveOptions, RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { fileReply } from "./file-replies.js";
 import { themePreviewSvg } from "./theme-preview.js";
@@ -174,6 +174,24 @@ import { UpdateRefusal } from "./update-manager.js";
  * `-<part>.<version>` per draft (service `designDraftTag`).
  */
 export const DRAFT_TAG = /^"(d(?:-[a-z_]{1,20}\.\d{1,15}){0,10})"$/;
+
+/**
+ * What a part's draft is saved from: the draft's own version (`If-Match`),
+ * or none (`If-None-Match: *`) and, as `X-Oculus-Live-Version`, the live
+ * version the change was made from (0: none yet), so one published since
+ * isn't undone unseen (S-1459a).
+ */
+function draftStart(request: OculusRequest): DraftSaveOptions {
+  const precondition = newOrMatch(request, VERSION_TAG);
+  const live = request.headers["x-oculus-live-version"];
+  if (live !== undefined && (typeof live !== "string" || !/^(0|[1-9][0-9]{0,9})$/.test(live))) {
+    throw new Refusal(400, "bad_live_version");
+  }
+  return {
+    expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+    ...(live === undefined ? {} : { startedFrom: Number(live) }),
+  };
+}
 
 /** The drafts' tag a publish or discard was given; 428 without, 400 malformed. */
 function draftMatch(request: OculusRequest): string {
@@ -613,13 +631,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/theme",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["themeKey", "adjustments"], reply);
         if (extra) return extra;
-        const result = await service.saveSiteThemeDraft(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
+        const result = await service.saveSiteThemeDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          start,
+        );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.settings.version)}"`);
         return { theme: result.value };
@@ -886,13 +907,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/menus",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["main", "footer", "more"], reply);
         if (extra) return extra;
-        const result = await service.saveSiteMenusDraft(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
+        const result = await service.saveSiteMenusDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          start,
+        );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { menus: result.value };
@@ -957,7 +981,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/header-footer",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
@@ -969,7 +993,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           context,
           request.params.id ?? "",
           body,
-          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+          start,
         );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
@@ -990,7 +1014,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/field-display",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["hidden"], reply);
         if (extra) return extra;
@@ -998,7 +1022,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           context,
           request.params.id ?? "",
           body,
-          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+          start,
         );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);

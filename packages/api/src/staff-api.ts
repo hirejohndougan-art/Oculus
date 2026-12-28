@@ -1102,6 +1102,8 @@ export interface StaffApiOptions {
    * (S-602, import-lock.ts); left out, only in this process.
    */
   readonly holdImport?: HoldImport;
+  /** What an Omeka S key is sealed with while it waits for the background job (S-1468). */
+  readonly importKeys?: SecretKeyring | undefined;
   /** The newspaper batch import (T-118b2, D-614): its folder (`OCULUS_NEWSPAPER_DIR`). */
   readonly newspaperImport?: {
     readonly dir?: string | undefined;
@@ -1246,7 +1248,7 @@ export interface StaffApiOptions {
   readonly visitorAddress?: (organizationId: string, siteId: string) => string | undefined;
   /** What Claude's connector tools may need to know about the install (S-198). */
   readonly toolSetting?: ToolSetting;
-  /** The process ends once it has answered (one-request mode): imports that go on after are refused (S-1462). */
+  /** The process ends once it has answered (one-request mode): imports that go on after are kept for the background job (S-1468). */
   readonly endsWithAnswer?: boolean;
   /**
    * Whether email really goes out (`Mailer.realSender`, D-280). The two-step rule "emailed
@@ -2320,6 +2322,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     };
   }
 
+  const keptImports = async () =>
+    (await import("./import-queue.js")).importQueue(db, {
+      later: options.endsWithAnswer === true,
+      keyring: options.importKeys,
+    });
+
   return [
     {
       // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
@@ -2380,12 +2388,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
       handler: signedIn("import", true, (request, reply, { session, context }) =>
         oneEadTransfer(session, async () => {
-          const { needsRunningServer } = await import("./running-server.js");
-          const no = needsRunningServer(options.endsWithAnswer, reply);
-          if (no !== undefined) return no;
           const read = await eadInput(request, reply, session, context);
           if ("refusal" in read) return read.refusal;
-          const result = await service.startEadImportJob(context, read.input);
+          const result = await service.startEadImportJob(context, read.input, {
+            later: options.endsWithAnswer === true,
+          });
           if (!result.ok && result.issues.some((i) => i.code === "no_session")) {
             throw new Refusal(401, "unauthenticated");
           }
@@ -4402,6 +4409,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     ),
     // The Omeka S import (T-099b, D-528): system managers only.
+    // Imports kept for the host's background job (S-1468): asked for here when
+    // the process ends with its answer, and seen and stopped wherever they are.
     ...lazyRoutes(OMEKA_IMPORT_ROUTES, async () =>
       (await import("./omeka-import-api.js")).omekaImportApiRoutes({
         service,
@@ -4409,7 +4418,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         omekaDir: options.omekaImport?.dir,
         folderProblem: options.omekaImport?.problem,
-        endsWithAnswer: options.endsWithAnswer,
+        queue: await keptImports(),
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         watchSession,
         ...(options.files === undefined ? {} : { files: options.files }),
@@ -4424,7 +4433,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         newspaperDir: options.newspaperImport?.dir,
         folderProblem: options.newspaperImport?.problem,
-        endsWithAnswer: options.endsWithAnswer,
+        queue: await keptImports(),
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         ...(options.files === undefined ? {} : { files: options.files }),
       }),

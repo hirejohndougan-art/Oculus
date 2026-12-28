@@ -187,6 +187,14 @@ export interface OaiPmhOptions {
   readonly pageTimeLimitMs?: number;
   /** Records known to be slow (S-043b), shared with `GET /records/:id`; one of its own when left out. */
   readonly slowReads?: SlowReads;
+  /**
+   * Keeps what is known of slow records between processes (S-1469): asked
+   * for before each request, and given what changed after it. Never throws.
+   */
+  readonly keptSlow?: {
+    load(site: PublicSite): Promise<void>;
+    save(site: PublicSite): Promise<void>;
+  };
   /** @internal A list request's whole reading time (tests); `OAI_REQUEST_BUDGET_MS` when left out. */
   readonly requestBudgetMs?: number;
 }
@@ -1435,6 +1443,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         try {
           const { verb, args } = argumentsOf(request.query);
           echoed = { verb, ...args };
+          await options.keptSlow?.load(site);
           body = await answer(site, host, verb, args, baseUrl);
         } catch (thrown) {
           if (isDatabaseTimeout(thrown)) {
@@ -1454,6 +1463,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           if (!thrown.echo) echoed = undefined;
           body = `<error code="${thrown.code}">${escape(ERROR_TEXT[thrown.code])}</error>`;
         } finally {
+          await options.keptSlow?.save(site);
           slots.give();
           oaiSlots.give();
         }

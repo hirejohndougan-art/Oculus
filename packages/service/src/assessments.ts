@@ -84,7 +84,12 @@ export interface AssessmentOperations {
   /** A target's assessments, the most recent (the current one) first. */
   assessments(context: unknown, target: unknown): Promise<ServiceResult<readonly AssessmentView[]>>;
   /** Adds an assessment of its `recordId` or `containerId`. */
-  addAssessment(context: unknown, input: unknown): Promise<ServiceResult<AssessmentView>>;
+  /** `newId`: its ID, kept beforehand by the server for a save it may try again (S-1463). */
+  addAssessment(
+    context: unknown,
+    input: unknown,
+    newId?: string,
+  ): Promise<ServiceResult<AssessmentView>>;
   /** The working site's current assessments, filtered, with counts and totals. */
   assessmentReport(context: unknown, filter: unknown): Promise<ServiceResult<AssessmentReport>>;
 }
@@ -200,7 +205,7 @@ export function assessmentOperations(run: SiteRunner): AssessmentOperations {
       });
     },
 
-    addAssessment(context, input) {
+    addAssessment(context, input, newId) {
       return run("addAssessment", context, async (tx, who) => {
         const org = who.organizationId;
         const access = await readAccess(tx, org, who.actor);
@@ -219,7 +224,10 @@ export function assessmentOperations(run: SiteRunner): AssessmentOperations {
             ? NOT_PERMITTED()
             : UNKNOWN_TARGET();
         }
-        const fields: Record<string, unknown> = { id: newAssessmentId(), organizationId: org };
+        const fields: Record<string, unknown> = {
+          id: newId ?? newAssessmentId(),
+          organizationId: org,
+        };
         for (const key of INPUT_KEYS) {
           const value = own(input, key);
           if (value !== undefined) fields[key] = value;
