@@ -1,10 +1,12 @@
 /**
- * Design › Pages' list (T-205d; John, 2026-12-25): every page the site has,
- * the standard ones first. Those Oculus draws itself (Browse, Search,
- * records) are listed too, so it is plain what a site consists of. A
- * standard page has no Remove; some can be hidden, which the pages' draft
- * keeps and publishing makes so. One of the site's own standard pages it
- * doesn't have yet is offered as the draft it would start as.
+ * Design › Pages' list (T-205d; John, 2026-12-25), one short list at a time
+ * (S-2840): the pages people write, those of them still drafts, and the ones
+ * Oculus draws itself (Browse, Search, records), so it is plain what a site
+ * consists of. Typing in "Find a page" looks through all of them. Edit opens
+ * a page where it is written or arranged; the rest of what can be done with
+ * it is under More. A standard page has no Remove; some built-in ones can be
+ * hidden, which the pages' draft keeps and publishing makes so. A standard
+ * page the site doesn't have yet is offered as the draft it would start as.
  *
  * The pages someone added are the server's list, a screenful at a time
  * (T-208c): it finds, filters and sorts them, so the list is as quick with
@@ -20,7 +22,7 @@ import {
 } from "@oculus/core/standard-page-list";
 import { isArrangedPageKey } from "@oculus/core/page-part-list";
 import { problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -29,7 +31,8 @@ import { useCopies } from "./copies";
 import { standardName } from "./links";
 import { PartPicker } from "./PartPicker";
 import { usePartList, useSettled, type ListedPart, type PartQuery } from "./pageLists";
-import styles from "./SiteDesign.module.css";
+import styles from "./PageList.module.css";
+import { WayLink } from "./WayLink";
 
 export type PageState = "live" | "draft" | "unpublished" | "hidden";
 
@@ -44,14 +47,15 @@ export interface ListedPage {
   readonly version: number;
   /** The exhibit it belongs to, by name. */
   readonly exhibit?: string;
-  /** Under its name: where to open it in the page builder. */
-  readonly link?: ReactNode;
+  /** Where it is edited in the page builder; left out until it is saved. */
+  readonly builder?: string;
   /** What is wrong with it, if anything. */
   readonly problem?: ReactNode;
 }
 
 type PartSort = NonNullable<PartQuery["sort"]>;
-type Filter = "all" | "standard" | "own" | "hidden" | "draft";
+/** Which list is shown. */
+type Shown = "yours" | "draft" | "built";
 
 interface Row {
   readonly key: string;
@@ -60,9 +64,13 @@ interface Row {
   readonly exhibit?: string;
   readonly standard: boolean;
   readonly state?: PageState;
-  readonly link?: ReactNode;
+  /** One the site doesn't have: it isn't among the drafts. */
+  readonly missing?: true;
   readonly problem?: ReactNode;
-  readonly buttons: ReactNode;
+  /** Where it is edited, or what makes it. */
+  readonly edit?: ReactNode;
+  /** What is under More. */
+  readonly more: readonly ReactNode[];
 }
 
 const STATE_PILLS: Readonly<Record<PageState, string>> = {
@@ -96,6 +104,9 @@ export function ShowMore(props: {
 /** What the pages listed belong to. */
 type Belongs = "all" | "site" | "exhibit";
 
+/** What a built-in page holds, beside its address: a list the site keeps, or the archive. */
+const LISTS: readonly string[] = ["exhibits", "news", "events", "lessons"];
+
 export function PageList(props: {
   readonly siteId: string;
   /** The site's own pages at standard addresses. */
@@ -106,6 +117,7 @@ export function PageList(props: {
   readonly listed: (part: ListedPart) => ListedPage | undefined;
   readonly hidden: readonly HideablePageKey[];
   readonly editing: string | undefined;
+  readonly onCreate: () => void;
   readonly onEdit: (id: string) => void;
   readonly onRemove: (page: ListedPage) => void;
   /** Starts a standard page the site lacks, as a draft. */
@@ -114,14 +126,19 @@ export function PageList(props: {
 }) {
   const copies = useCopies(props.siteId, "pages");
   const [find, setFind] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [list, setList] = useState<Shown>("yours");
   const [sort, setSort] = useState<PartSort>("order");
-  const [belongs, setBelongs] = useState<Belongs>("all");
+  /** Unless someone chooses: the site's own, or whatever has the words typed. */
+  const [chosen, setBelongs] = useState<Belongs>();
   const [exhibit, setExhibit] = useState("");
+  /** The row whose More is open. */
+  const [open, setOpen] = useState<string>();
   // Those that can stand at a standard address: the site's own there, and any made here.
   const pages = [...props.standard, ...props.fresh];
   const settled = useSettled(find.trim());
-  const wantsAdded = filter === "all" || filter === "own" || filter === "draft";
+  const words = find.trim().toLowerCase();
+  const belongs = chosen ?? (words === "" ? "site" : "all");
+  const wantsAdded = list !== "built" || words !== "";
   const oneExhibit = belongs === "exhibit" && exhibit !== "";
   // The pages someone added, a screenful at a time; the standard ones are few and always read.
   const added = usePartList(
@@ -130,50 +147,75 @@ export function PageList(props: {
       kind: "page",
       added: true,
       ...(settled === "" ? {} : { find: settled }),
-      ...(filter === "draft" ? { state: "draft" as const } : {}),
+      ...(list === "draft" ? { state: "draft" as const } : {}),
       ...(belongs === "site" ? { exhibit: "none" } : oneExhibit ? { exhibit } : {}),
       ...(sort === "order" ? {} : { sort }),
     },
     { enabled: wantsAdded },
   );
+  const drafts = usePartList(
+    props.siteId,
+    { kind: "page", state: "draft", exhibit: "none" },
+    { limit: 1 },
+  );
 
-  const own = (page: ListedPage, standard: boolean): Row => ({
-    key: page.id,
-    name: page.name,
-    where: standard
-      ? t("admin.sitedesign.pages_tab.standard_at", { address: page.address })
-      : page.address,
-    ...(page.exhibit === undefined ? {} : { exhibit: page.exhibit }),
-    standard,
-    state: page.state,
-    link: page.link,
-    problem: page.problem,
-    buttons: (
-      <>
-        <Button
-          variant="secondary"
-          isDisabled={props.editing === page.id}
-          onPress={() => {
-            props.onEdit(page.id);
-          }}
-        >
-          {t("admin.sitedesign.pages_tab.edit")}
-        </Button>
-        {/* One that is saved; a standard page is only what it is at its own address (T-207n). */}
-        {standard || page.version === 0 ? null : copies.button(page)}
-        {page.removable ? (
-          <Button
-            variant="secondary"
-            onPress={() => {
-              props.onRemove(page);
-            }}
-          >
-            {t(page.address === "/" ? "page_list.home_back" : "admin.sitedesign.pages_tab.remove")}
-          </Button>
-        ) : null}
-      </>
-    ),
-  });
+  const own = (page: ListedPage, standard: boolean): Row => {
+    const settings = (label: string) => (
+      <Button
+        key="settings"
+        variant="secondary"
+        isDisabled={props.editing === page.id}
+        onPress={() => {
+          props.onEdit(page.id);
+        }}
+      >
+        {label}
+      </Button>
+    );
+    return {
+      key: page.id,
+      name: page.name,
+      where:
+        page.address === "/" && page.builder !== undefined
+          ? t("page_list.where.home")
+          : page.address,
+      ...(page.exhibit === undefined ? {} : { exhibit: page.exhibit }),
+      standard,
+      state: page.state,
+      problem: page.problem,
+      // One not saved yet has only its name and address to edit.
+      edit:
+        page.builder === undefined ? (
+          settings(t("admin.sitedesign.pages_tab.edit"))
+        ) : (
+          <WayLink to={page.builder} label={t("page_list.edit_name", { name: page.name })}>
+            {t("admin.sitedesign.pages_tab.edit")}
+          </WayLink>
+        ),
+      more: [
+        ...(page.builder === undefined ? [] : [settings(t("page_list.settings"))]),
+        // One that is saved; a standard page is only what it is at its own address (T-207n).
+        ...(standard || page.version === 0 ? [] : [<span key="copy">{copies.button(page)}</span>]),
+        ...(page.removable
+          ? [
+              <Button
+                key="remove"
+                variant="secondary"
+                onPress={() => {
+                  props.onRemove(page);
+                }}
+              >
+                {t(
+                  page.address === "/"
+                    ? "page_list.home_back"
+                    : "admin.sitedesign.pages_tab.remove",
+                )}
+              </Button>,
+            ]
+          : []),
+      ],
+    };
+  };
 
   const used = new Set<string>();
   const row = (key: StandardPageKey): Row => {
@@ -189,10 +231,11 @@ export function PageList(props: {
       return {
         key,
         name,
-        where: t("admin.sitedesign.pages_tab.standard_at", { address: page.address }),
+        where: page.address,
         standard: true,
-        state: "draft",
-        buttons: (
+        missing: true,
+        more: [],
+        edit: (
           <Button
             variant="secondary"
             aria-label={t("page_list.start_name", { name })}
@@ -207,184 +250,215 @@ export function PageList(props: {
     }
     const hides = isHideablePageKey(key) ? key : undefined;
     const isHidden = hides !== undefined && props.hidden.includes(hides);
+    const parts = isArrangedPageKey(key)
+      ? `/sites/${props.siteId}/design/pages/${key}/parts`
+      : undefined;
     return {
       key,
       name,
-      where: page?.address === "" ? t(`page_list.where.${key}`) : (page?.address ?? ""),
+      where:
+        page?.kind === "built_in"
+          ? t(LISTS.includes(key) ? "page_list.where.lists" : "page_list.where.archive", {
+              address: page.address,
+              name: name.toLocaleLowerCase(),
+            })
+          : t(`page_list.where.${key}`),
       standard: true,
       state: isHidden ? "hidden" : "live",
-      // Its parts can be put in another order (T-205f).
-      ...(isArrangedPageKey(key)
-        ? {
-            link: (
-              <TextLink href={`/sites/${props.siteId}/design/pages/${key}/parts`}>
-                {t("page_parts.arrange", { name })}
-              </TextLink>
+      ...(parts === undefined
+        ? {}
+        : {
+            edit: (
+              <WayLink to={parts} label={t("page_list.edit_name", { name })}>
+                {t("admin.sitedesign.pages_tab.edit")}
+              </WayLink>
             ),
-          }
-        : {}),
-      buttons:
-        hides === undefined ? null : (
-          <Button
-            variant="secondary"
-            aria-label={t(isHidden ? "page_list.show_name" : "page_list.hide_name", { name })}
-            onPress={() => {
-              props.onHide(hides, !isHidden);
-            }}
-          >
-            {t(isHidden ? "page_list.show" : "page_list.hide")}
-          </Button>
-        ),
+          }),
+      more: [
+        // Its parts can be put in another order (T-205f).
+        ...(parts === undefined
+          ? []
+          : [
+              <WayLink key="parts" to={parts}>
+                {t("page_parts.arrange", { name })}
+              </WayLink>,
+            ]),
+        ...(hides === undefined
+          ? []
+          : [
+              <Button
+                key="hide"
+                variant="secondary"
+                aria-label={t(isHidden ? "page_list.show_name" : "page_list.hide_name", { name })}
+                onPress={() => {
+                  props.onHide(hides, !isHidden);
+                }}
+              >
+                {t(isHidden ? "page_list.show" : "page_list.hide")}
+              </Button>,
+            ]),
+      ],
     };
   };
 
-  const kept = STANDARD_PAGES.filter(
-    (p) => (p.kind === "own" || p.kind === "built_in") && !isHideablePageKey(p.key),
-  );
-  const groups: { readonly key: string; readonly rows: readonly Row[] }[] = [
-    { key: "standard", rows: kept.map((p) => row(p.key)) },
-    {
-      key: "hideable",
-      rows: STANDARD_PAGES.filter((p) => isHideablePageKey(p.key)).map((p) => row(p.key)),
-    },
-    {
-      key: "record",
-      rows: STANDARD_PAGES.filter((p) => p.kind === "record").map((p) => row(p.key)),
-    },
-    {
-      key: "system",
-      rows: STANDARD_PAGES.filter((p) => p.kind === "system").map((p) => row(p.key)),
-    },
-  ];
-
-  const words = find.trim().toLowerCase();
+  const rows = STANDARD_PAGES.map((p) => row(p.key));
   const says = (r: Row): boolean => `${r.name} ${r.where}`.toLowerCase().includes(words);
-  const fits = (r: Row): boolean =>
-    says(r) &&
-    // Browse and the rest belong to the site, never to an exhibit.
-    belongs !== "exhibit" &&
-    (filter === "all" ||
-      filter === "standard" ||
-      (filter === "hidden" && r.state === "hidden") ||
-      (filter === "draft" && r.state === "draft"));
-  const mine: Row[] = wantsAdded
-    ? [
+  // Those someone writes, whether or not the site has them yet; Oculus draws the others.
+  const written = (r: Row) => r.missing === true || used.has(r.key);
+  const ours = belongs === "exhibit" ? [] : rows.filter(written);
+  const addedRows = !wantsAdded
+    ? []
+    : [
         ...added.parts.flatMap((p) => {
           const page = props.listed(p);
-          return page === undefined ? [] : [own(page, false)];
+          return page === undefined || used.has(page.id) ? [] : [own(page, false)];
         }),
-        ...pages
-          .filter((p) => !used.has(p.id))
-          .map((p) => own(p, false))
-          .filter((r) => says(r) && !oneExhibit && (filter !== "draft" || r.state === "draft")),
-      ]
-    : [];
-  const shown = [
-    ...groups.map((g) => ({ ...g, rows: g.rows.filter(fits) })).filter((g) => g.rows.length > 0),
-    ...(mine.length > 0 || (added.loaded && words === "" && filter === "all" && belongs === "all")
-      ? [{ key: "own", rows: mine }]
-      : []),
+        ...pages.filter((p) => !used.has(p.id) && !oneExhibit).map((p) => own(p, false)),
+      ].filter(says);
+  const yours = [
+    ...ours.filter((r) => r.missing !== true && says(r)),
+    ...addedRows,
+    ...ours.filter((r) => r.missing === true && says(r)),
   ];
+  const built = belongs === "exhibit" ? [] : rows.filter((r) => !written(r) && says(r));
+  const shown =
+    list === "draft"
+      ? yours.filter((r) => r.state === "draft")
+      : list === "yours"
+        ? [...yours, ...(words === "" ? [] : built)]
+        : [...built, ...(words === "" ? [] : yours)];
 
   return (
     <>
       {copies.said}
-      <div className={settings.row}>
-        <TextInput label={t("page_list.find")} value={find} onChange={setFind} />
-        <Choice
-          label={t("page_list.filter")}
-          value={filter}
-          options={(["all", "standard", "own", "hidden", "draft"] as const).map((id) => ({
-            id,
-            label: t(`page_list.filter.${id}`),
-          }))}
-          onChange={(value) => {
-            setFilter(value as Filter);
-          }}
-        />
-        <Choice
-          label={t("page_list.belongs")}
-          value={belongs}
-          options={(["all", "site", "exhibit"] as const).map((id) => ({
-            id,
-            label: t(`page_list.belongs.${id}`),
-          }))}
-          onChange={(value) => {
-            setBelongs(value as Belongs);
-          }}
-        />
-        {belongs === "exhibit" ? (
-          <PartPicker
-            siteId={props.siteId}
-            kind="exhibit"
-            label={t("page_list.which_exhibit")}
-            value={exhibit}
-            onChange={setExhibit}
-          />
-        ) : null}
-        <Choice
-          label={t("page_list.sort")}
-          value={sort}
-          options={(["order", "name", "address", "changed"] as const).map((id) => ({
-            id,
-            label: t(`page_list.sort.${id}`),
-          }))}
-          onChange={(value) => {
-            setSort(value as PartSort);
-          }}
-        />
+      <div className={styles.top}>
+        <div className={styles.find}>
+          <TextInput label={t("page_list.find")} value={find} onChange={setFind} />
+        </div>
+        <div className={styles.chips} role="group" aria-label={t("page_list.filter")}>
+          {(["yours", "draft", "built"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={styles.chip}
+              aria-pressed={list === id}
+              onClick={() => {
+                setList(id);
+              }}
+            >
+              {t(`page_list.list.${id}`, { count: drafts.total })}
+            </button>
+          ))}
+        </div>
+        <Button variant="primary" onPress={props.onCreate}>
+          {t("page_list.create")}
+        </Button>
       </div>
+      <details>
+        <summary>{t("page_list.sorting")}</summary>
+        <div className={`${settings.row} ${styles.sorting}`}>
+          <Choice
+            label={t("page_list.belongs")}
+            value={belongs}
+            options={(["all", "site", "exhibit"] as const).map((id) => ({
+              id,
+              label: t(`page_list.belongs.${id}`),
+            }))}
+            onChange={(value) => {
+              setBelongs(value as Belongs);
+            }}
+          />
+          {belongs === "exhibit" ? (
+            <PartPicker
+              siteId={props.siteId}
+              kind="exhibit"
+              label={t("page_list.which_exhibit")}
+              value={exhibit}
+              onChange={setExhibit}
+            />
+          ) : null}
+          <Choice
+            label={t("page_list.sort")}
+            value={sort}
+            options={(["order", "name", "address", "changed"] as const).map((id) => ({
+              id,
+              label: t(`page_list.sort.${id}`),
+            }))}
+            onChange={(value) => {
+              setSort(value as PartSort);
+            }}
+          />
+        </div>
+      </details>
       {added.error === null ? null : (
         <Note tone="amber" alert>
           {problemText(added.error)}
         </Note>
       )}
-      {shown.length === 0 ? (
-        <p role="status">{t(added.loaded || !wantsAdded ? "page_list.none" : "common.loading")}</p>
-      ) : null}
-      {shown.map((g) => (
-        <section key={g.key} className={styles.legal} aria-labelledby={`pages-${g.key}`}>
-          <h3 id={`pages-${g.key}`} className={records.sectionTitle}>
-            {t(`page_list.group.${g.key}`)}
-          </h3>
-          <p className={records.meta}>
-            {g.key === "own" && g.rows.length === 0
-              ? t("page_list.none_added")
-              : t(`page_list.note.${g.key}`)}
+      <section aria-label={t(`page_list.list.${list}`, { count: drafts.total })}>
+        {list === "built" ? (
+          <p className={`${records.meta} ${styles.note}`}>{t("page_list.note.built")}</p>
+        ) : null}
+        {shown.length === 0 ? (
+          <p role="status">
+            {t(
+              !added.loaded && wantsAdded
+                ? "common.loading"
+                : words === "" && list === "draft"
+                  ? "page_list.no_drafts"
+                  : "page_list.none",
+            )}
           </p>
-          {g.rows.length === 0 ? null : (
-            <ul className={styles.menuList}>
-              {g.rows.map((r) => (
-                <li key={r.key}>
-                  <div
-                    className={styles.pageRow}
-                    role="group"
-                    aria-label={t("admin.sitedesign.pages_tab.page_name", { name: r.name })}
-                  >
-                    <span className={styles.pageName}>
-                      <strong>{r.name}</strong>{" "}
-                      <span className={`${records.meta} ${styles.pageWhere}`}>
-                        {r.exhibit === undefined
-                          ? r.where
-                          : t("page_list.in_exhibit", { where: r.where, exhibit: r.exhibit })}
-                      </span>
-                      {r.link === undefined ? null : <> {r.link}</>}
-                    </span>
-                    {r.state === undefined ? null : (
-                      <span className={`${records.pill} ${STATE_PILLS[r.state]}`}>
-                        {t(`page_list.state.${r.state}`)}
-                      </span>
-                    )}
-                    <div className={settings.row}>{r.buttons}</div>
-                    {r.problem}
+        ) : (
+          <ul className={styles.list}>
+            {shown.map((r) => (
+              <li key={r.key}>
+                <div
+                  className={styles.row}
+                  role="group"
+                  aria-label={t("admin.sitedesign.pages_tab.page_name", { name: r.name })}
+                >
+                  <div className={styles.name}>
+                    <strong>{r.name}</strong>
+                    <div>
+                      {r.exhibit === undefined
+                        ? r.where
+                        : t("page_list.in_exhibit", { where: r.where, exhibit: r.exhibit })}
+                    </div>
                   </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {g.key === "own" ? <ShowMore list={added} /> : null}
-        </section>
-      ))}
+                  {r.state === undefined ? (
+                    <span className={`${records.pill} ${records.gray}`}>
+                      {t("page_list.state.missing")}
+                    </span>
+                  ) : (
+                    <span className={`${records.pill} ${STATE_PILLS[r.state]}`}>
+                      {t(`page_list.state.${r.state}`)}
+                    </span>
+                  )}
+                  <div className={styles.buttons}>
+                    {r.edit}
+                    {r.more.length === 0 ? null : (
+                      <Button
+                        variant="secondary"
+                        aria-label={t("page_list.more_name", { name: r.name })}
+                        expanded={open === r.key}
+                        onPress={() => {
+                          setOpen(open === r.key ? undefined : r.key);
+                        }}
+                      >
+                        {t("page_list.more")}
+                      </Button>
+                    )}
+                  </div>
+                  {open === r.key ? <div className={styles.more}>{r.more}</div> : null}
+                  {r.problem}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {wantsAdded ? <ShowMore list={added} /> : null}
+      </section>
     </>
   );
 }

@@ -48,7 +48,7 @@ import {
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import { ShowMore } from "./PageList";
 import { readPart, savePages, sitePagesKey, usePartList, type PartView } from "./pageLists";
-import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
+import { designDraftKey, useSiteDesignDraft } from "./designDraft";
 import styles from "./SiteDesign.module.css";
 import { MAX_PAGE_TITLE, type SiteMenus, type SiteMenusView } from "./types";
 

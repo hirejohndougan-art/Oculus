@@ -530,15 +530,21 @@ export async function publish(page: Page): Promise<void> {
       page.waitForResponse(
         (r) => r.request().method() === "POST" && r.url().endsWith("/design/publish"),
       ),
-      page.getByRole("button", { name }).click(),
+      page.getByRole("button", { name, exact: true }).click(),
     ]);
     return answer.status();
   };
-  let status = await press("Publish changes");
+  let status = await press("Publish");
   if (status === 409) status = await press("Publish anyway");
   expect(status).toBe(200);
   await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();
   // The public pages keep a site's look for up to two seconds (PUBLIC_LOOK_CACHE_MS,
   // S-113): a visitor sooner than that may still get the one before.
   await page.waitForTimeout(2_100);
+}
+
+/** Design's Pages (S-2840): the built-in ones, one of them opened to arrange. */
+export async function arrangePage(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "Built-in pages", exact: true }).click();
+  await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
 }

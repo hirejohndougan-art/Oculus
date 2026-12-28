@@ -5318,6 +5318,46 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
+    // One mended where it is listed, in the draft (S-2860): the list then says so.
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/broken-links/fix",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["place", "kind", "target", "to"], reply);
+        if (extra) return extra;
+        const siteId = request.params.siteId ?? "";
+        const { fixBrokenLink } = await import("./broken-link-fix.js");
+        const fixed = await fixBrokenLink(service, context, siteId, body);
+        if (!fixed.ok) return refused(fixed, reply, log);
+        return answer(await service.siteBrokenLinks(context, siteId), reply, (value) => value);
+      }),
+    },
+    // Addresses people tried that found nothing (S-2860): counts, never who.
+    {
+      method: "GET",
+      path: "/api/sites/:siteId/missed-addresses",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const result = await service.siteMissedAddresses(context, request.params.siteId ?? "");
+        return answer(result, reply, (addresses) => ({ addresses }));
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/missed-addresses/ignore",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["address", "ignore"], reply);
+        if (extra) return extra;
+        const result = await service.ignoreSiteAddress(
+          context,
+          request.params.siteId ?? "",
+          body.address,
+          body.ignore,
+        );
+        return answer(result, reply, (addresses) => ({ addresses }));
+      }),
+    },
     // Visitor analytics and heatmaps (T-203, D-970), for a site's managers.
     {
       method: "GET",

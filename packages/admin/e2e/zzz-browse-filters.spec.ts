@@ -12,7 +12,7 @@ import {
   writeOaiStamps,
   writePublicSearchDocuments,
 } from "@oculus/db";
-import { accessible, ask, openSeedSite, seed, signInRoot } from "./helpers";
+import { arrangePage, accessible, ask, openSeedSite, seed, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const SHOTS = join("test-results", "browse-filters");
@@ -189,7 +189,7 @@ test("visitors narrow Browse by type, decade and subject, without a script", asy
 
   // In the admin: a part with a lock, moved but never removed.
   await page.goto(`/sites/${siteId}/design/pages`);
-  await page.getByRole("link", { name: "Arrange Browse", exact: true }).click();
+  await arrangePage(page, "Browse");
   await page.getByRole("button", { name: "Filters", exact: false }).first().click();
   await expect(page.getByText("This page always keeps it.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove this element" })).toHaveCount(0);

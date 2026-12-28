@@ -56,7 +56,7 @@ interface Call {
 }
 
 /** A publish or discard of a site's drafts: they take the drafts' tag (S-413, D-423). */
-const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)$/;
+const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)(?:\?|$)/;
 
 async function call(method: string, url: string, c: Call = {}): Promise<Answered> {
   const token = c.as === undefined ? undefined : tokens[c.as];
@@ -437,8 +437,17 @@ describe("a site's design draft over HTTP (T-084b)", () => {
         })
       ).status,
     ).toBe(200);
-    const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
+    // Only a change that is there is undone (S-2800); the others are left.
+    const none = await call("DELETE", `/api/sites/${site}/design/draft?undo=menus`, {
+      as: "manager",
+    });
+    expect([none.status, issueCodes(none)]).toEqual([422, ["nothing_to_undo"]]);
+    const discarded = await call("DELETE", `/api/sites/${site}/design/draft?undo=theme`, {
+      as: "manager",
+    });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
+    const left = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect((left.json.draft as { theme: unknown }).theme).toBeNull();
   });
 
   it("publishes and discards only the drafts the editor saw (S-413, D-423)", async () => {
@@ -1164,6 +1173,14 @@ describe("a site's search and sharing settings over HTTP (T-088c1)", () => {
       body: settings,
     });
     expect(again.status).toBeGreaterThanOrEqual(400);
+    // Every setting the screen has can be sent: the websites that may show the site too (S-2860).
+    const embeds = { indexing: "allow", description: "", embedOrigins: ["https://example.org"] };
+    const shown = await call("PUT", `/api/sites/${w.a2}/search`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: embeds,
+    });
+    expect([shown.status, shown.json.settings]).toEqual([200, embeds]);
     const next = await call("PUT", `/api/sites/${site}/search`, {
       as: "manager",
       headers: { "if-match": '"v1"' },

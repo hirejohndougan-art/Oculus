@@ -8503,7 +8503,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // A site's broken links (T-209c), for its managers.
     ...onDemand<LinkCheckOperations>(
       async () => (await import("./link-checks.js")).linkCheckOperations(run),
-      ["siteBrokenLinks", "checkSiteLinks"],
+      ["siteBrokenLinks", "checkSiteLinks", "siteMissedAddresses", "ignoreSiteAddress"],
     ),
     // Visitor analytics, heatmaps and Google Analytics (T-203, D-970), for a site's managers.
     ...onDemand<InsightOperations>(

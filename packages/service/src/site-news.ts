@@ -41,6 +41,7 @@ import {
   listNewsItems,
   readImportableEvent,
   readNewsItem,
+  readSiteMedia,
   siteOfOrganization,
   writeNewsPost,
   writeSiteEvent,
@@ -310,6 +311,17 @@ export function siteNewsOperations(run: Runner): SiteNewsOperations {
           if (parts.state !== "draft" && parts.state !== "published") return BAD_STATE();
           const checked = validate(parts.fields);
           if (!checked.ok) return { ok: false, issues: checked.issues as ServiceRefusal["issues"] };
+          const media = (checked.value as { readonly mediaId?: string }).mediaId;
+          if (
+            media !== undefined &&
+            (await readSiteMedia(tx, who.organizationId, site.siteId, media)) === undefined
+          ) {
+            return refusal(
+              ["mediaId"],
+              "unknown_media",
+              "This site has no such picture. Add it under Pictures first.",
+            );
+          }
           let id: string;
           if (expected === 0) {
             if (itemId !== null && itemId !== undefined) return UNKNOWN(kind);

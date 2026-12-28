@@ -4,10 +4,11 @@
  * another site's post or event, answers 404 like a missing one):
  *
  * - `GET /api/sites/:id/news`: `{ posts }`, newest date first, each
- *   `{ id, post: { title, slug, date, paragraphs }, state, version, … }`.
- * - `POST /api/sites/:id/news` `{ title, slug, date, paragraphs, state }`:
- *   a new post (201), checked whole by core; `state` is `draft` or
- *   `published`; an address another post of the site has is `slug_taken`.
+ *   `{ id, post: { title, slug, date, paragraphs, mediaId? }, state, version, … }`.
+ * - `POST /api/sites/:id/news` `{ title, slug, date, paragraphs, mediaId?, state }`:
+ *   a new post (201), checked whole by core; `mediaId` is one of the site's
+ *   own pictures (S-2850); `state` is `draft` or
+ *   `published`, and one dated ahead is public from that day on; an address another post of the site has is `slug_taken`.
  * - `PUT /api/sites/:id/news/:postId` (the same body, with
  *   `If-Match: "v<version>"`): its next version.
  * - `DELETE /api/sites/:id/news/:postId` (`If-Match`): deletes it.
@@ -48,7 +49,7 @@ interface Shared {
   ) => (request: OculusRequest, reply: OculusReply) => Promise<unknown>;
 }
 
-const POST_KEYS = ["title", "slug", "date", "paragraphs", "state"];
+const POST_KEYS = ["title", "slug", "date", "paragraphs", "mediaId", "state"];
 const EVENT_KEYS = ["title", "startsAt", "endsAt", "place", "paragraphs", "state"];
 
 export function newsApiRoutes(shared: Shared): OculusRoute[] {

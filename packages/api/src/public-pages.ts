@@ -350,7 +350,7 @@ import {
   type PageReply,
   type SafeHtml,
 } from "./pages.js";
-import { previewSecret } from "./paths.js";
+import { missedAddress, previewSecret } from "./paths.js";
 import { editorBar, landingPath, type EditorMay, type EditorPasses } from "./editor-bar.js";
 import {
   clientKey,
@@ -584,6 +584,8 @@ export interface Look {
   readonly search?: SiteSearchSettings;
   /** The version of the site's own icon (S-1290), when it chose one that is there. */
   readonly iconVersion?: number;
+  /** The picture the site's pages are shared with, but those with their own (S-2860). */
+  readonly shareImage?: SharedImage;
   /** The site's header and footer as drawn (T-084f2): links that may be shown only. */
   readonly headerFooter?: {
     readonly header: readonly DrawnBlock[];
@@ -1215,11 +1217,17 @@ function searchOf(stored: PublicSiteLook): SiteSearchSettings {
 const iconVersionsRead = new WeakMap<object, number | null>();
 const searchObject = (stored: PublicSiteLook): object | undefined =>
   typeof stored.search === "object" && stored.search !== null ? stored.search : undefined;
-function iconVersionOf(stored: PublicSiteLook): { readonly iconVersion?: number } {
+function iconVersionOf(stored: PublicSiteLook): Pick<Look, "iconVersion" | "shareImage"> {
   const settings = searchObject(stored);
   const version = settings === undefined ? undefined : iconVersionsRead.get(settings);
-  return version === undefined || version === null ? {} : { iconVersion: version };
+  const shareImage = settings === undefined ? undefined : shareImagesRead.get(settings);
+  return {
+    ...(version === undefined || version === null ? {} : { iconVersion: version }),
+    ...(shareImage === undefined || shareImage === null ? {} : { shareImage }),
+  };
 }
+/** The picture a site is shared with, by its stored search settings, read once for each look (S-2860). */
+const shareImagesRead = new WeakMap<object, SharedImage | null>();
 
 /**
  * Browse with more than one filter, or a later page of one: a list drawn
@@ -1560,7 +1568,7 @@ export function siteCss(look: Look): string {
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
     // News and events lists (T-088j2).
-    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}.news-list .news-picture{float:left;width:9rem;height:6rem;object-fit:cover;margin:0 1rem .5rem 0}.news-list li::after{content:"";display:block;clear:both}article>.news-picture{display:block;max-width:100%;height:auto;margin:0 0 1rem}`,
     `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
     // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
     `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
@@ -2120,6 +2128,7 @@ export function layout(
   const search = look.search ?? DEFAULT_SITE_SEARCH;
   const description = descriptionText(page.share?.description ?? search.description);
   const url = page.share?.url;
+  const image = page.share?.image ?? look.shareImage;
   const head = html`${search.indexing === "ask_not" ? html`<meta name="robots" content="noindex" />` : ""}
     ${description === "" ? "" : html`<meta name="description" content="${description}" />`}
     ${url === undefined ? "" : html`<link rel="canonical" href="${url}" />`}
@@ -2130,13 +2139,13 @@ export function layout(
     ${url === undefined ? "" : html`<meta property="og:url" content="${url}" />`}
     ${description === "" ? "" : html`<meta property="og:description" content="${description}" />`}
     ${
-      page.share?.image === undefined
+      image === undefined
         ? ""
-        : html`<meta property="og:image" content="${page.share.image.url}" />
-            <meta property="og:image:type" content="${page.share.image.type}" />
-            <meta property="og:image:width" content="${page.share.image.width}" />
-            <meta property="og:image:height" content="${page.share.image.height}" />
-            <meta property="og:image:alt" content="${page.share.image.alt}" />`
+        : html`<meta property="og:image" content="${image.url}" />
+            <meta property="og:image:type" content="${image.type}" />
+            <meta property="og:image:width" content="${image.width}" />
+            <meta property="og:image:height" content="${image.height}" />
+            <meta property="og:image:alt" content="${image.alt}" />`
     }`;
   // A header or footer built in the page builder (T-131p, D-514): each
   // widget drawn here, from the site's own name, logo and menus.
@@ -4090,14 +4099,34 @@ export function listPage(
   );
 }
 
+/** A post's picture where the site may show it now (S-2850). */
+export interface NewsPicture {
+  readonly src: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+const newsPicture = (picture: NewsPicture | undefined, alt?: string): SafeHtml | "" =>
+  picture === undefined
+    ? ""
+    : html`<img
+        class="news-picture"
+        src="${picture.src}"
+        alt="${alt ?? picture.alt}"
+        width="${picture.width}"
+        height="${picture.height}"
+      />`;
+
 /** The site's news (T-088j2): one page of published posts, newest first. */
 export function newsListPage(
   look: Look,
   list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+  pictures: ReadonlyMap<string, NewsPicture> = new Map(),
 ): PageReply {
   const items = list.posts.map(
     (post) =>
       html`<li>
+        ${newsPicture(pictures.get(post.mediaId ?? ""), "")}
         <h2><a href="/news/${post.slug}">${post.title}</a></h2>
         <p class="muted">
           <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
@@ -4120,7 +4149,7 @@ export function newsListPage(
 }
 
 /** One published news post (T-088j2). */
-export function newsPostPage(look: Look, post: NewsPost): PageReply {
+export function newsPostPage(look: Look, post: NewsPost, picture?: NewsPicture): PageReply {
   return pageReply(
     200,
     layout(look, {
@@ -4130,7 +4159,7 @@ export function newsPostPage(look: Look, post: NewsPost): PageReply {
         <p class="muted">
           <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
         </p>
-        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        ${newsPicture(picture)} ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
         <p><a href="/news">${pt(look.language, "public.news.all")}</a></p>
       </article>`,
     }),
@@ -10077,24 +10106,37 @@ export function publicPages(options: PublicPageOptions): {
   };
 
   /**
-   * The version of the icon a site chose (S-1290), for its address: a site
+   * The version of the icon a site chose (S-1290), for its address, and the
+   * picture it is shared with (S-2860): a site
    * with none reads nothing. When it can't be read now, or the image is gone,
    * the icon is linked without one, as an address nothing keeps.
    */
   const readIconVersion = async (site: PublicSite, look: PublicSiteLook): Promise<void> => {
     const settings = searchObject(look);
-    const { favicon } = searchOf(look);
-    if (options.files === undefined || settings === undefined || favicon === undefined) return;
-    if (iconVersionsRead.has(settings) || !slots.take()) return;
+    const { favicon, shareImage } = searchOf(look);
+    if (options.files === undefined || settings === undefined) return;
+    const icons = favicon !== undefined && !iconVersionsRead.has(settings);
+    const shares = shareImage !== undefined && !shareImagesRead.has(settings);
+    if (!(icons || shares) || !slots.take()) return;
+    const at = (id: string) =>
+      readPublicSiteMedia(options.db, site.organizationId, site.siteId, id, timeLimit);
     try {
-      const icon = await readPublicSiteMedia(
-        options.db,
-        site.organizationId,
-        site.siteId,
-        favicon,
-        timeLimit,
-      );
-      iconVersionsRead.set(settings, icon?.version ?? null);
+      if (icons) iconVersionsRead.set(settings, (await at(favicon))?.version ?? null);
+      if (shares) {
+        const image = await at(shareImage);
+        shareImagesRead.set(
+          settings,
+          image === undefined || !imageServed(image)
+            ? null
+            : {
+                url: `${site.origin}/site/media/${shareImage}?v=${String(image.version)}`,
+                type: image.mediaType,
+                width: image.width,
+                height: image.height,
+                alt: image.description,
+              },
+        );
+      }
     } catch (error) {
       log({
         event: "service_error",
@@ -10372,6 +10414,27 @@ export function publicPages(options: PublicPageOptions): {
     if (!slots.take()) return "unavailable";
     try {
       const at = { organizationId: site.organizationId, siteId: site.siteId };
+      const picturesOf = async (posts: readonly NewsPost[]) => {
+        const out = new Map<string, NewsPicture>();
+        if (options.files === undefined) return out;
+        for (const id of new Set(posts.flatMap((p) => p.mediaId ?? []))) {
+          const image = await readPublicSiteMedia(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            id,
+            timeLimit,
+          );
+          if (image === undefined || !imageServed(image)) continue;
+          out.set(id, {
+            src: `/site/media/${id}?v=${String(image.version)}`,
+            alt: image.description,
+            width: image.width,
+            height: image.height,
+          });
+        }
+        return out;
+      };
       switch (address.kind) {
         case "news": {
           const list = await readPublicNews(
@@ -10387,7 +10450,11 @@ export function publicPages(options: PublicPageOptions): {
             const post = validateNewsPost(doc);
             return post.ok ? [post.value] : [];
           });
-          return newsListPage(look, { posts, page: address.page, more: list.more });
+          return newsListPage(
+            look,
+            { posts, page: address.page, more: list.more },
+            await picturesOf(posts),
+          );
         }
         case "post": {
           const doc = await readPublicNewsPost(
@@ -10399,7 +10466,11 @@ export function publicPages(options: PublicPageOptions): {
           );
           const post = doc === undefined ? undefined : validateNewsPost(doc);
           return post?.ok === true && post.value.slug === address.slug
-            ? newsPostPage(look, post.value)
+            ? newsPostPage(
+                look,
+                post.value,
+                (await picturesOf([post.value])).get(post.value.mediaId ?? ""),
+              )
             : undefined;
         }
         case "events": {
@@ -14220,6 +14291,24 @@ export function publicPages(options: PublicPageOptions): {
         const later = news !== undefined && "page" in news && news.page > 1;
         const address = news === undefined ? addressOf(request.url) : newsPath(news);
         if (address !== undefined && !later) countPage(request.visit, site, address);
+      }
+      // One nothing answers is counted too, for an old link to send on (S-2860).
+      // A list's page past its last is no address of its own.
+      const missed =
+        drawn?.status === 404 && request.url !== undefined && !/[?&]page=/.test(request.url)
+          ? missedAddress(request.url)
+          : undefined;
+      if (site !== undefined && request.visit !== undefined && missed !== undefined) {
+        options.usage?.count(
+          request.visit,
+          {
+            organizationId: site.organizationId,
+            siteId: site.siteId,
+            kind: "missed",
+            subject: missed,
+          },
+          site.origin,
+        );
       }
       return drawn;
     },

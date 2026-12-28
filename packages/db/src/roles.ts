@@ -544,6 +544,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   insight_spots: ["INSERT", "UPDATE", "DELETE"],
   // The weekly check for broken links (T-209c, D-1101): what is no longer linked to is forgotten.
   site_link_sweeps: ["INSERT", "UPDATE"],
+  // Addresses nobody needs sent on (S-2860).
+  site_ignored_addresses: ["INSERT", "DELETE"],
   site_links: ["INSERT", "DELETE"],
   site_link_checks: ["INSERT", "UPDATE", "DELETE"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
