@@ -986,36 +986,36 @@ F14	code	packages/db/migrations/1110_link_checks.sql	64	2026-12-27	b956e23f1e
 F14	code	packages/db/migrations/1111_lesson_pages.sql	6	2026-12-27	b5efecedcd
 F14	code	packages/db/migrations/1115_exhibit_previews.sql	261		
 F14	code	packages/db/migrations/1116_publish_dates.sql	62		
-F15	code	packages/core/src/all-words.ts	31		
-F15	code	packages/core/src/arrangement.ts	303		
-F15	code	packages/core/src/batch-edit.ts	365		
-F15	code	packages/core/src/collection-use.ts	207		
-F15	code	packages/core/src/date-text.ts	23		
-F15	code	packages/core/src/edtf-text.ts	488		
-F15	code	packages/core/src/edtf.ts	675		
-F15	code	packages/core/src/effective.ts	1632		
-F15	code	packages/core/src/field-checkers.ts	224		
-F15	code	packages/core/src/field-kinds.ts	456		
-F15	code	packages/core/src/i18n.ts	44		
-F15	code	packages/core/src/identifier-fields.ts	127		
-F15	code	packages/core/src/identifier-key.ts	254		
-F15	code	packages/core/src/identifier-pattern.ts	248		
-F15	code	packages/core/src/identifier-type-changes.ts	1221		
-F15	code	packages/core/src/identifiers.ts	1742		
-F15	code	packages/core/src/index.ts	1709		
-F15	code	packages/core/src/issues.ts	83		
-F15	code	packages/core/src/languages.ts	137		
-F15	code	packages/core/src/normalization.ts	112		
-F15	code	packages/core/src/plain-data.ts	345		
-F15	code	packages/core/src/presets.ts	3604		
-F15	code	packages/core/src/record-compare.ts	192		
-F15	code	packages/core/src/record-id-pattern.ts	28		
-F15	code	packages/core/src/record-id.ts	18		
-F15	code	packages/core/src/record-type-changes.ts	532		
-F15	code	packages/core/src/record-types.ts	725		
-F15	code	packages/core/src/records.ts	571		
-F15	code	packages/core/src/standard-locks.ts	100		
-F15	code	packages/core/src/stored-terms.ts	360		
+F15	code	packages/core/src/all-words.ts	31	2026-12-28	731bff434c
+F15	code	packages/core/src/arrangement.ts	303	2026-12-28	acd1f07094
+F15	code	packages/core/src/batch-edit.ts	365	2026-12-28	8d5f00ddf5
+F15	code	packages/core/src/collection-use.ts	207	2026-12-28	4d61766f8b
+F15	code	packages/core/src/date-text.ts	23	2026-12-28	2695c4d7ac
+F15	code	packages/core/src/edtf-text.ts	488	2026-12-28	09de00d38a
+F15	code	packages/core/src/edtf.ts	675	2026-12-28	41d395cda9
+F15	code	packages/core/src/effective.ts	1632	2026-12-28	4f63809660
+F15	code	packages/core/src/field-checkers.ts	224	2026-12-28	4b133713d4
+F15	code	packages/core/src/field-kinds.ts	456	2026-12-28	3ed103238a
+F15	code	packages/core/src/i18n.ts	44	2026-12-28	3768bf7cd5
+F15	code	packages/core/src/identifier-fields.ts	127	2026-12-28	ef0999e96c
+F15	code	packages/core/src/identifier-key.ts	254	2026-12-28	c8df25e235
+F15	code	packages/core/src/identifier-pattern.ts	248	2026-12-28	87957d301e
+F15	code	packages/core/src/identifier-type-changes.ts	1221	2026-12-28	7270dca47f
+F15	code	packages/core/src/identifiers.ts	1742	2026-12-28	bf700e14c2
+F15	code	packages/core/src/index.ts	1709	2026-12-28	2791e43b2d
+F15	code	packages/core/src/issues.ts	83	2026-12-28	677bc894ea
+F15	code	packages/core/src/languages.ts	137	2026-12-28	6f40014a48
+F15	code	packages/core/src/normalization.ts	112	2026-12-28	578e92a35f
+F15	code	packages/core/src/plain-data.ts	345	2026-12-28	32956234b7
+F15	code	packages/core/src/presets.ts	3604	2026-12-28	0cf8744738
+F15	code	packages/core/src/record-compare.ts	192	2026-12-28	4e7174c57f
+F15	code	packages/core/src/record-id-pattern.ts	28	2026-12-28	9c514f0bef
+F15	code	packages/core/src/record-id.ts	18	2026-12-28	df17987954
+F15	code	packages/core/src/record-type-changes.ts	532	2026-12-28	24d6abb367
+F15	code	packages/core/src/record-types.ts	725	2026-12-28	52478b2966
+F15	code	packages/core/src/records.ts	571	2026-12-28	1659a03e05
+F15	code	packages/core/src/standard-locks.ts	100	2026-12-28	a30e082172
+F15	code	packages/core/src/stored-terms.ts	360	2026-12-28	e588fa1579
 F15	test	packages/admin/e2e/records.spec.ts	231		
 F15	test	packages/admin/src/i18n.es.test.ts	37		
 F15	test	packages/admin/src/i18n.test.ts	24		
