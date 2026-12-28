@@ -94,6 +94,20 @@ export async function watchForCrashes(
   const pid = options.pid ?? process.pid;
   const mark = join(home, CRON_RUN_FILE);
   try {
+    // Pages first: each run looks only at what came since the one before, so
+    // a run that leaves early below would lose these for good (S-1541).
+    if (options.lastRunAt !== undefined) {
+      const pagesLog = serverLogFile(env, "pages");
+      const said = pagesLog === undefined ? undefined : await readFileEnd(pagesLog, TAIL_BYTES);
+      const since = Math.max(options.lastRunAt, now - PAGES_BACK_MS);
+      for (const [errorCode, times] of pageFailures(said?.text ?? "", since)) {
+        await recordProblem(
+          db,
+          { source: "request", place: "index.php: no answer", errorName: "NoAnswer", errorCode },
+          times,
+        );
+      }
+    }
     const jobsLog = serverLogFile(env, "jobs");
     const before = readRun(mark);
     if (before !== undefined && before.pid !== pid) {
@@ -107,18 +121,6 @@ export async function watchForCrashes(
         errorName: "JobsDied",
         errorCode: OUT_OF_MEMORY.test(said?.text ?? "") ? "out_of_memory" : "unknown",
       });
-    }
-    if (options.lastRunAt !== undefined) {
-      const pagesLog = serverLogFile(env, "pages");
-      const said = pagesLog === undefined ? undefined : await readFileEnd(pagesLog, TAIL_BYTES);
-      const since = Math.max(options.lastRunAt, now - PAGES_BACK_MS);
-      for (const [errorCode, times] of pageFailures(said?.text ?? "", since)) {
-        await recordProblem(
-          db,
-          { source: "request", place: "index.php: no answer", errorName: "NoAnswer", errorCode },
-          times,
-        );
-      }
     }
     let logBytes = 0;
     try {
