@@ -13,7 +13,7 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 
 | Run | Area | Files | Lines | Test files | Follow-ups | Migrations and decisions (D-) | Planned start (CT) | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F01 | Claude connector and assistant | 19 | 9,362 | 17 | S-1500 to S-1509 | 1200 to 1202 | Dec 28, 1:40 AM | Not started |
+| F01 | Claude connector and assistant | 19 | 9,362 | 17 | S-1500 to S-1509 | 1200 to 1202 | Dec 28, 1:40 AM | Running |
 | F02 | Accounts, passwords and roles | 26 | 10,527 | 22 | S-1510 to S-1519 | 1203 to 1205 | Dec 28, 6:40 AM | Not started |
 | F03 | Two-step codes, sessions and visitor sign-in | 18 | 11,488 | 11 | S-1520 to S-1529 | 1206 to 1208 | Dec 28, 11:40 AM | Not started |
 | F04 | Sign-in screens and setup steps | 31 | 9,598 | 29 | S-1530 to S-1539 | 1209 to 1211 | Dec 28, 4:40 PM | Not started |
