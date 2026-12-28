@@ -1,0 +1,7 @@
+run	found_on	state	problem	could_have
+F03	2026-12-28	held	With only the password allowed in the sign-in rules, signing in with a Google or Microsoft account asked for no code	Let someone who got into a staff member's work account into Oculus too, with nothing else
+F03	2026-12-28	held	After signing in with a Google or Microsoft account, "Lost your code?" emailed a link to that same account	Let someone who got into a staff member's work email replace their authenticator app and sign in as them
+F03	2026-12-28	held	A saved sign-in provider's address could be changed while its secret was kept	Sent the organization's sign-in secret to somebody else's server
+F03	2026-12-28	held	If the server was busy just after a right code, the finished sign-in was thrown away, and so were new recovery codes and reset links	Left someone with old recovery codes that no longer worked and new ones they never saw
+F03	2026-12-28	held	Moving from emailed codes to an app counted its two right codes as two tries	Signed someone out for too many wrong codes when both of theirs were right
+F03	2026-12-28	held	A right code counted as a wrong one when what it was for was then refused	Signed a system manager out, or made them wait, after no wrong codes

@@ -246,11 +246,7 @@ export type ProviderWriteResult =
   | {
       readonly ok: false;
       readonly code:
-        | "version_conflict"
-        | "unknown_provider"
-        | "too_many"
-        | "already_added"
-        | "secret_required";
+        "version_conflict" | "unknown_provider" | "too_many" | "already_added" | "secret_required";
     };
 
 function constraintOf(error: unknown): string | undefined {

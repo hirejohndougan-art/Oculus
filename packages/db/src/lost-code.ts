@@ -142,7 +142,10 @@ export async function lostCodeLinkOffered(
   const pending = await readPendingSession(db, token, call);
   if (!pending.ok) return false;
   try {
-    return (await settingOn(db)) && (await resettable(db, pending.session.userId, pending.session.sessionId));
+    return (
+      (await settingOn(db)) &&
+      (await resettable(db, pending.session.userId, pending.session.sessionId))
+    );
   } catch (error) {
     failureFor(error, call);
     return false;
