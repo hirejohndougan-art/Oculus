@@ -80,6 +80,10 @@
       "types": "./dist/partner-collections.d.ts",
       "import": "./dist/partner-collections.js"
     },
+    "./handwriting": {
+      "types": "./dist/handwriting.d.ts",
+      "import": "./dist/handwriting.js"
+    },
     "./documentation": {
       "types": "./dist/documentation.d.ts",
       "import": "./dist/documentation.js"

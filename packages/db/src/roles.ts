@@ -553,6 +553,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   partners: ["INSERT", "UPDATE", "DELETE"],
   partner_records: ["INSERT", "UPDATE", "DELETE"],
   partner_events: ["INSERT"],
+  // Handwriting read on another computer (T-217, D-1475): one not judged yet may be taken off.
+  handwriting_pages: ["INSERT", "UPDATE", "DELETE"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],

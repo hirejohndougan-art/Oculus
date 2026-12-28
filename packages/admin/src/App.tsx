@@ -158,6 +158,12 @@ const ThankYouLetter = lazyScreen(() =>
 const PartnerCollections = lazyScreen(() =>
   import("./sitesettings/PartnerCollections").then((m) => m.PartnerCollections),
 );
+const Handwriting = lazyScreen(() =>
+  import("./transcriptions/Handwriting").then((m) => m.Handwriting),
+);
+const HandwritingPage = lazyScreen(() =>
+  import("./transcriptions/HandwritingPage").then((m) => m.HandwritingPage),
+);
 const LoanScreen = lazyScreen(() => import("./loans/LoanScreen").then((m) => m.LoanScreen));
 const ExhibitionList = lazyScreen(() =>
   import("./exhibitions/Exhibitions").then((m) => m.ExhibitionList),
@@ -534,6 +540,12 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/copy-requests/:requestId", element: <CopyRequestsLazy one /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
+          // Handwriting read on another computer, to compare and approve (T-217).
+          { path: "sites/:siteId/transcriptions/handwriting", element: <Handwriting /> },
+          {
+            path: "sites/:siteId/transcriptions/handwriting/:pageId",
+            element: <HandwritingPage />,
+          },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.
           { path: "nagpra/documents", element: <NagpraDocumentsLazy /> },
           { path: "nagpra/documents/:documentId", element: <NagpraDocumentLazy /> },

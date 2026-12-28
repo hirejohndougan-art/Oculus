@@ -661,6 +661,10 @@ describe("what is beyond it", () => {
       ["POST", `${s}/partners`, { partner: {} }],
       ["POST", `${s}/partners/${uuid()}/turn`, { on: true }],
       ["DELETE", `${s}/partners/${uuid()}`, {}],
+      ["GET", `${s}/handwriting`],
+      ["POST", `${s}/handwriting`, { recordId: draftRecord }],
+      ["GET", `${s}/handwriting/sets/1`],
+      ["GET", `${s}/handwriting/${uuid()}/picture`],
       ["GET", `/api/records/${draftRecord}/page-uses`],
       ["GET", `/api/records/${shownRecord}/page-uses`],
     ] as readonly [Call, string, object?, Record<string, string>?][]) {

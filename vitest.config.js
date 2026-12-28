@@ -186,6 +186,9 @@ export default defineConfig({
       "@oculus/core/partner-collections": fileURLToPath(
         new URL("./packages/core/src/partner-collections.ts", import.meta.url),
       ),
+      "@oculus/core/handwriting": fileURLToPath(
+        new URL("./packages/core/src/handwriting.ts", import.meta.url),
+      ),
       "@oculus/core/documentation": fileURLToPath(
         new URL("./packages/core/src/documentation.ts", import.meta.url),
       ),
@@ -289,6 +292,9 @@ export default defineConfig({
       ),
       "@oculus/db/public-lists": fileURLToPath(
         new URL("packages/db/src/public-lists.ts", import.meta.url),
+      ),
+      "@oculus/db/handwriting": fileURLToPath(
+        new URL("packages/db/src/handwriting.ts", import.meta.url),
       ),
       "@oculus/db/lessons": fileURLToPath(new URL("packages/db/src/lessons.ts", import.meta.url)),
       "@oculus/db/link-checks": fileURLToPath(

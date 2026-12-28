@@ -7141,3 +7141,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A folder is only a name a picture is under** (migration 1430): moving or deleting one changes no address, no page and no permission.
 - **A picture of the archive is kept by its record's ID alone**, never copied, so it is always the record's own, shows only where the record does, and goes when the record goes. It is turned and replaced on its record.
 - **Replacing or cropping one of the site's own keeps its ID and gives it its next version**, so every page has the new one at once and nothing kept by a browser shows the old.
+
+## D-1475: A machine's reading of handwriting is a draft of its own until a person approves it (T-217; 2026-12-28, John: "Please include it")
+- Drafts are in `handwriting_pages` (1475), not in `file_texts`: machine text there is found by staff search, and John asked that nothing be searchable before it is checked. Approval writes `file_texts` as a person's.
+- Pages travel as files a person carries: a ZIP out, a JSON back. No key, no open port and no account for the other computer, and no Kraken or model in the repository.
+- The picture sent is the one staff see (turned and adjusted, up to 4 megapixels), so the lines' places fit it.
+- Errors are counted as the single changes from the reading to the approved text, by letter and by word, for each program and model.
+- *Rejected:* a key for the other computer to fetch pages itself (one more secret to keep, for a trial of a few pages); keeping drafts as machine page text.

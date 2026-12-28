@@ -655,11 +655,13 @@ export interface FileOperations {
    * a side (T-176b2), for a reader outside Oculus: enough to study, and
    * without what the original carries inside it (the camera, the place, the
    * day). The same checks as any read; the decoder's own queue and limits.
+   * `side`: another largest side (T-217: handwriting is sent out larger).
    */
   fileLargeImage(
     context: ServiceContext,
     recordId: RecordId,
     fileId: string,
+    side?: number,
   ): Promise<ServiceResult<{ readonly jpeg: Uint8Array }>>;
   /**
    * Ties the files folder to this database (review B1): the first time, an
@@ -2534,7 +2536,7 @@ export function fileOperations(
       return { ok: true, value: Object.freeze({ file, open }) };
     },
 
-    async fileLargeImage(context, recordId, fileId) {
+    async fileLargeImage(context, recordId, fileId, side = LARGE_IMAGE_SIDE) {
       if (store === undefined) return NO_STORE;
       // As a thumbnail's read, so the file's adjustments come with it.
       const found = await readable(context, "fileThumbnail", recordId, fileId);
@@ -2551,7 +2553,7 @@ export function fileOperations(
           sha256: file.sha256,
           size: file.size,
           mediaType: file.mediaType,
-          largestSide: LARGE_IMAGE_SIDE,
+          largestSide: side,
           ...(adjust === undefined ? {} : { adjust }),
         },
         { region: "full", size: "max", rotation: "0", quality: "default", format: "jpg" },

@@ -743,6 +743,20 @@ export const LOCAL_CONTEXTS_ROUTES = Object.freeze([
   { method: "GET", path: "/api/local-contexts/projects/:projectId" },
 ] as const);
 
+/** Handwriting read on another computer (T-217), its module loaded on first use. */
+export const HANDWRITING_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:siteId/handwriting" },
+  { method: "POST", path: "/api/sites/:siteId/handwriting" },
+  { method: "GET", path: "/api/sites/:siteId/handwriting/sets/:set" },
+  { method: "GET", path: "/api/sites/:siteId/handwriting/:pageId" },
+  { method: "DELETE", path: "/api/sites/:siteId/handwriting/:pageId" },
+  { method: "GET", path: "/api/sites/:siteId/handwriting/:pageId/picture" },
+  { method: "PUT", path: "/api/sites/:siteId/handwriting/:pageId/reading" },
+  { method: "PUT", path: "/api/sites/:siteId/handwriting/:pageId/lines" },
+  { method: "POST", path: "/api/sites/:siteId/handwriting/:pageId/approve" },
+  { method: "POST", path: "/api/sites/:siteId/handwriting/:pageId/reject" },
+] as const);
+
 /** Volunteer transcription's staff routes (T-140d1), their module loaded on first use. */
 export const TRANSCRIPTION_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/transcription" },
@@ -4623,6 +4637,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     ),
     // Volunteer transcription for staff (T-140d1, D-504).
+    ...lazyRoutes(HANDWRITING_ROUTES, async () =>
+      (await import("./handwriting-api.js")).handwritingApiRoutes({ service, log, signedIn }),
+    ),
     ...lazyRoutes(TRANSCRIPTION_ROUTES, async () =>
       (await import("./transcriptions-api.js")).transcriptionApiRoutes({
         service,

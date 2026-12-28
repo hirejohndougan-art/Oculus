@@ -40,6 +40,10 @@
       "types": "./dist/partner-collections.d.ts",
       "import": "./dist/partner-collections.js"
     },
+    "./handwriting": {
+      "types": "./dist/handwriting.d.ts",
+      "import": "./dist/handwriting.js"
+    },
     "./link-checks": {
       "types": "./dist/link-checks.d.ts",
       "import": "./dist/link-checks.js"
