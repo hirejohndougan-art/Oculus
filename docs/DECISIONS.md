@@ -7091,3 +7091,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **A site's own picture keeps its citation in its row** (migration 1425), so a correction shows everywhere at once. A page may reword its line and its entry (`source` and `entry` on a picture's value); an item from the archive has both written there when it is added, from its public output only.
 - **The list of sources is an element (`page-sources`) drawn from the page's pictures and records**, never a stored copy, so an entry comes and goes with its picture and never names one visitors can't see. Rejected: writing entries into a text, which nothing could take out again.
 - **A picture nobody is sure may be shown is kept from the public reader by the database function itself** (`public_site_media` answers NULL), so no page, header or address can show it. Pictures from before were never asked about and show as before.
+
+## D-1430: The media browser's folders, the archive's pictures and replacing one in place (S-2810; 2026-12-28, John: "the media part needs to have a media browser")
+- **A folder is only a name a picture is under** (migration 1430): moving or deleting one changes no address, no page and no permission.
+- **A picture of the archive is kept by its record's ID alone**, never copied, so it is always the record's own, shows only where the record does, and goes when the record goes. It is turned and replaced on its record.
+- **Replacing or cropping one of the site's own keeps its ID and gives it its next version**, so every page has the new one at once and nothing kept by a browser shows the old.
