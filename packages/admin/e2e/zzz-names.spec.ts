@@ -258,6 +258,8 @@ test("visitors find people, places, subjects and collections, without a script",
       await accessible(seen, `${name}, ${path}`);
     }
   }
+  // The next test's visitor starts with a whole minute's requests (phone.spec.ts does the same).
+  await seen.waitForTimeout(61_000);
   await still.close();
   await context.close();
 });
