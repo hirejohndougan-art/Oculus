@@ -171,8 +171,13 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   const before = about.getByRole("group", { name: "Before it goes" });
   await expect(before.getByRole("listitem")).toHaveText(["Invented farms page (not live yet)"]);
   await page.screenshot({ path: join(SHOTS, "delete.png") });
+  // The tests before this one leave pictures of their own.
+  const were = await pictures.getByRole("button").count();
   await before.getByRole("button", { name: "Delete it" }).click();
-  await expect(pictures.getByRole("button")).toHaveCount(2);
+  await expect(pictures.getByRole("button", { name: "Crates full of strawberries" })).toHaveCount(
+    0,
+  );
+  await expect(pictures.getByRole("button")).toHaveCount(were - 1);
 
   expect(errors).toEqual([]);
 
