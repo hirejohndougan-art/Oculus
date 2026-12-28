@@ -141,7 +141,7 @@ afterAll(async () => {
 
 /** What a site that wants to be found still keeps robots out of (S-1427). */
 const NOT_FOR_ROBOTS =
-  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
+  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /people?\nDisallow: /subjects?\nDisallow: /collections?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
 
 describe("the page-not-found page on a public host", () => {
   it("is the same page for every path nothing answers, with the page policy", async () => {
@@ -1452,12 +1452,14 @@ describe("a person's, group's or place's page", () => {
     expect(maker.statusCode).toBe(200);
     expect(maker.body).toMatch(
       new RegExp(
-        `<span class="relation">Maker of:</span>\\s*<a href="/records/${ids.bench ?? ""}">An invented bench</a>`,
+        `<a href="/records/${ids.bench ?? ""}">(?:(?!</a>)[\\s\\S])*An invented bench</span>\\s*<span class="muted">Maker of</span>`,
       ),
     );
-    // A link with no relation is listed as before; nothing of the draft or the staff-only field.
-    expect(maker.body).toContain(
-      `<li><a href="/records/${ids.chair ?? ""}">An invented chair</a></li>`,
+    // A link with no relation says none; nothing of the draft or the staff-only field.
+    expect(maker.body).toMatch(
+      new RegExp(
+        `<a href="/records/${ids.chair ?? ""}">(?:(?!</a>)[\\s\\S])*An invented chair</span>\\s*</a>`,
+      ),
     );
     expect(maker.body).not.toContain("SECRET");
     expect(maker.body).not.toContain("draft bench");
@@ -1488,8 +1490,10 @@ describe("a person's, group's or place's page", () => {
   it("lists the published records whose public output names it", async () => {
     const r = await get(`/records/${ids.maker ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);
-    expect(r.body).toContain('<h2 id="item-naming">Records that name this person</h2>');
-    expect(r.body).toContain(`<a href="/records/${ids.chair ?? ""}">An invented chair</a>`);
+    // As the cards of the person's own page (S-2910), counted.
+    expect(r.body).toMatch(/<h2 id="item-naming">\s*In our collection \(\d+\)\s*<\/h2>/);
+    expect(r.body).toContain(`href="/records/${ids.chair ?? ""}"`);
+    expect(r.body).toContain("An invented chair");
     expect(r.body).toContain("An invented table");
     // A link in a staff-only field, and an unpublished record: never.
     expect(r.body).not.toContain("secretly");
@@ -1505,7 +1509,7 @@ describe("a person's, group's or place's page", () => {
   });
 
   it("lists the published people on /people and no objects; /places has none yet (T-138g)", async () => {
-    // The background pass's stamps, as the browse page lists from them.
+    // What the background pass writes, as these lists read it.
     await writeOaiStamps(
       w.db,
       w.a,
@@ -1515,9 +1519,15 @@ describe("a person's, group's or place's page", () => {
         [ids.chair ?? "", "b".repeat(64)],
       ]),
     );
+    const index = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: `${PUBLIC}/records/`,
+      terms: ["subject"],
+    });
+    if (!index.ok) throw new Error(JSON.stringify(index.issues));
+    await writePublicSearchDocuments(w.db, w.a, w.a1, index.value.searchDocuments);
     const people = await get("/people", BROWSER);
     expect(people.statusCode).toBe(200);
-    expect(people.body).toContain("<h1>People, families and organizations</h1>");
+    expect(people.body).toContain("<h1>People and places</h1>");
     expect(people.body).toContain(`/records/${ids.maker ?? ""}`);
     expect(people.body).not.toContain("An invented chair");
     expect(people.body).not.toContain("Invented Private Lane");

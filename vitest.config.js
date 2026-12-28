@@ -287,6 +287,9 @@ export default defineConfig({
       "@oculus/db/partner-collections": fileURLToPath(
         new URL("packages/db/src/partner-collections.ts", import.meta.url),
       ),
+      "@oculus/db/public-lists": fileURLToPath(
+        new URL("packages/db/src/public-lists.ts", import.meta.url),
+      ),
       "@oculus/db/lessons": fileURLToPath(new URL("packages/db/src/lessons.ts", import.meta.url)),
       "@oculus/db/link-checks": fileURLToPath(
         new URL("packages/db/src/link-checks.ts", import.meta.url),

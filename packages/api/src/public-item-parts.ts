@@ -924,7 +924,12 @@ export function citationSource(
  * button the script adds; without it the text is there to select. Made from
  * public values only. The styles' words are English on every site.
  */
-export function citationsPanel(source: CitationSource, language?: string): SafeHtml {
+export function citationsPanel(
+  source: CitationSource,
+  language?: string,
+  /** The page of a person, group or place, which is no item (S-2910). */
+  name = false,
+): SafeHtml {
   const one = (id: "apa" | "mla", heading: string, text: SafeHtml): SafeHtml => {
     const words = {
       copy: pt(language, id === "apa" ? "public.item.copy_apa" : "public.item.copy_mla"),
@@ -941,10 +946,12 @@ export function citationsPanel(source: CitationSource, language?: string): SafeH
         data-w-select="${words.select}"
       ></p>`;
   };
-  return html`<p>${pt(language, "public.item.cite_intro")}</p>
+  return html`<p>${pt(language, name ? "public.names.cite_intro" : "public.item.cite_intro")}</p>
     ${one("apa", pt(language, "public.item.cite_apa"), apaCitation(source))}
     ${one("mla", pt(language, "public.item.cite_mla"), mlaCitation(source))}
-    <p class="muted">${pt(language, "public.item.cite_check")}</p>`;
+    <p class="muted">
+      ${pt(language, name ? "public.names.cite_check" : "public.item.cite_check")}
+    </p>`;
 }
 
 /** One file as Technical details lists it. */

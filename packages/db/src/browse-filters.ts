@@ -15,7 +15,7 @@
 import { createHash } from "node:crypto";
 import { isOrganizationId, isSiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
-import { MAX_SHOWN_OFFSET } from "./oai.js";
+import { MAX_SHOWN_OFFSET, NOT_AN_ITEM } from "./oai.js";
 import {
   MAX_DECADES_SHOWN,
   MAX_FACET_VALUES,
@@ -34,7 +34,7 @@ export type BrowseFilters = Pick<PublicSearchFilters, "type" | "decade" | "subje
 export const BROWSE_VALUES_SHOWN = 30;
 
 export interface BrowseFound {
-  /** The page's records, newest change first, to be read again through the public reader. */
+  /** The page's items, those with a picture first and then newest change first (S-2930), to be read again through the public reader. */
   readonly ids: readonly string[];
   /** How many there are, counted to `MAX_SHOWN_OFFSET` + 1. */
   readonly total: number;
@@ -168,7 +168,7 @@ async function read(
   const rows = await db.rows<{ facet: string; value: string; count: string }>(sql`
     WITH RECURSIVE ${hiding(organizationId)},
     b AS MATERIALIZED (
-      SELECT d.record_id, s.stamp, d.types, d.decades, d.subjects
+      SELECT d.record_id, s.stamp, d.has_image, d.types, d.decades, d.subjects
       FROM public.public_search_documents d
       JOIN public.oai_datestamps s
         ON s.organization_id = d.organization_id AND s.site_id = d.site_id
@@ -176,6 +176,8 @@ async function read(
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND ${PUBLIC_NOW}
+        -- Items only (S-2930).
+        AND NOT ${NOT_AN_ITEM}
         -- A scan is on its item's page, not a card of its own (S-182), as Browse lists.
         AND NOT (r.kind = 'digital_asset' AND EXISTS (
           SELECT 1 FROM public.records p
@@ -198,9 +200,9 @@ async function read(
       FROM counted
     ),
     page AS (
-      SELECT b.record_id, row_number() OVER (ORDER BY b.stamp DESC, b.record_id DESC) AS place
+      SELECT b.record_id, row_number() OVER (ORDER BY b.has_image DESC, b.stamp DESC, b.record_id DESC) AS place
       FROM b WHERE ${limit === 0 ? sql`false` : has(filters)}
-      ORDER BY b.stamp DESC, b.record_id DESC
+      ORDER BY b.has_image DESC, b.stamp DESC, b.record_id DESC
       LIMIT ${limit} OFFSET ${offset}
     )
     SELECT 'page' AS facet, record_id::text AS value, place::text AS count, place FROM page

@@ -7101,6 +7101,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 ## D-1206: A sign-in with a provider has no password, so nothing meant for a typed password takes it (S-1522, S-1525; 2026-12-28, full review run F03; amends D-342, D-414 and D-417)
 "Password only" (S-366) and "Lost your code?" (D-414) both took a sign-in begun with Google or Microsoft as if a password had been typed, so the provider's word, or the mailbox it runs, was enough alone. Now such a sign-in always needs the person's own code or a recovery code, whatever the sign-in rules say, and is offered no reset link (migration 1206 holds both). Someone who lost their code signs in with their password first, or asks a system manager. *Rejected:* refusing provider sign-ins while the rules ask no code (people with an app can still give one).
 
+## D-1445: The search index says whom each record names, from its public output only (S-2900, S-2910; 2026-12-28, John's list B10)
+- Migration 1445 adds a record's own public title and the records its public output links to. A record names someone by that link, or by a subject that is exactly their title. Every record on both sides is asked at each request whether it is public now, by Browse's rule.
+- So a link in a staff-only field is never listed or counted, and a record withdrawn since the last background pass drops out at once.
+- `/collections` is Oculus's own list; a site with its own live Collections page keeps that one, and `/collections` leads there (302).
+- *Rejected:* counting from the catalog's fields (it would count staff-only links); reading every naming record for each name in the list (hundreds of reads a page).
+
 ## D-1440: A card's main picture is one that shows the person, and the public sees it only when it may see the photo (S-2880; 2026-12-28, John: "please no silhouette"; amends D-471, D-474)
 - A card's photos are the record's own, those a person is tagged in, and for a place or an event those of records that name it. Staff choose one and the part that shows (a 4 by 5 box, in fractions of the photo as shown); with no choice, the first of its own or tagged photos stands there, around the tag. A place never takes a record's photo by itself: it may be a letter.
 - The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.

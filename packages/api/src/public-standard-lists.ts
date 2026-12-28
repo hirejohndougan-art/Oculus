@@ -1,6 +1,5 @@
 /**
- * Three of the standard pages' lists: `/subjects` (T-205e), and two (T-205c), so the main menu has somewhere
- * to go: `/newspapers`, the newspaper titles the site shows, and
+ * Two of the standard pages' lists (T-205c), so the main menu has somewhere to go: `/newspapers`, the newspaper titles the site shows, and
  * `/deed-of-gift`, the deed forms it offers online. Drawn without script;
  * every value is escaped (D-147). Loaded on first use (public-pages.ts),
  * never at start-up.
@@ -74,60 +73,6 @@ export function deedFormsPage(
             >
           </p>`
         : "",
-    },
-  });
-}
-
-/** How many subjects one page lists. */
-const SUBJECTS_ON_A_PAGE = 100;
-
-/**
- * The subjects of the site's public records, by name, each to its records:
- * the counts the site serves (public-subjects.ts), a page at a time.
- * Undefined for a page there isn't; `null`: the counts aren't ready.
- */
-export function subjectsPage(
-  look: Look,
-  subjects: readonly { readonly label: string; readonly records: number }[] | null,
-  asked: unknown,
-): PageReply | undefined {
-  const language = look.language;
-  const all = [...(subjects ?? [])].sort((a, b) => a.label.localeCompare(b.label, language));
-  const pages = Math.max(1, Math.ceil(all.length / SUBJECTS_ON_A_PAGE));
-  if (asked !== undefined && (typeof asked !== "string" || !/^[1-9][0-9]{0,5}$/.test(asked))) {
-    return undefined;
-  }
-  const page = asked === undefined ? 1 : Number(asked);
-  if (page > pages) return undefined;
-  const shown = all.slice((page - 1) * SUBJECTS_ON_A_PAGE, page * SUBJECTS_ON_A_PAGE);
-  return listPage(look, "subjects", {
-    status: subjects === null ? 503 : 200,
-    title: pt(language, "public.subjects.title"),
-    suffix: page === 1 ? "" : pt(language, "public.search.page_suffix", { page }),
-    lead: pt(language, "public.subjects.lead"),
-    parts: {
-      list:
-        shown.length === 0
-          ? html`<p class="muted">
-              ${pt(language, subjects === null ? "public.subjects.not_ready" : "public.subjects.none")}
-            </p>`
-          : html`<ul class="subject-list">
-              ${shown.map(
-                (s) =>
-                  html`<li>
-                    <a href="/search?subject=${encodeURIComponent(s.label)}">${s.label}</a>
-                    <span class="muted"
-                      >${pt(language, "public.subjects.records", { count: s.records })}</span
-                    >
-                  </li>`,
-              )}
-            </ul>`,
-      page_numbers: pageNumbers(
-        page,
-        pages,
-        (n) => (n === 1 ? "/subjects" : `/subjects?page=${String(n)}`),
-        language,
-      ),
     },
   });
 }

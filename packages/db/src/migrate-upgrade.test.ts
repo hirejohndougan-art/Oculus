@@ -363,6 +363,9 @@ const COVERED = [
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
   // stored one: its own test below.
   "1425_site_media_citation.sql",
+  // 1445 (S-2900) adds heading and names to public_search_documents: its own
+  // test below keeps what the last pass wrote.
+  "1445_public_search_names.sql",
   // 1465 (T-215) widens deletion_file_parts' kinds by one: its own test below
   // keeps what a deletion kept before it.
   "1465_old_maps.sql",
@@ -1583,6 +1586,35 @@ describe("upgrading a database that holds data", () => {
     ).toEqual([{ sort_fields: {} }]);
     await expect(
       db.execute(sql`UPDATE public.public_search_documents SET sort_fields = '[]'::jsonb
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
+  it("keeps public search documents through 1445's names, empty until the next pass (S-2900)", async () => {
+    const { db, url } = await migratedTo("1445");
+    const org = randomUUID();
+    const site = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.public_search_documents
+          (organization_id, site_id, record_id, document, subjects)
+        VALUES (${org}::uuid, ${site}::uuid, ${randomUUID()}::uuid,
+          to_tsvector('simple', 'invented mill'), ARRAY['Mills'])`);
+    });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1445_public_search_names.sql");
+    expect(
+      await db.rows(sql`SELECT subjects, heading, names FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ subjects: ["Mills"], heading: null, names: [] }]);
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents SET heading = repeat('x', 201)
         WHERE organization_id = ${org}::uuid`),
     ).rejects.toThrow();
   });
