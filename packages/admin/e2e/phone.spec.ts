@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { eraseExhibit, openItems, seed, signInRoot, throwAway } from "./helpers";
+import { openItems, seed, signInRoot, throwAway } from "./helpers";
 import { measure } from "./measure";
 
 const WIDTH = Number(process.env.OCULUS_PHONE_WIDTH ?? "360");
@@ -355,7 +355,16 @@ test("every main admin screen fits a phone", async ({ page }) => {
       page.getByRole("heading", { level: 1, name: "Phone check ferries" }),
     ).toBeVisible();
     const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
-    for (const tab of ["overview", "pages", "header", "menus", "look", "card", "publish"])
+    for (const tab of [
+      "overview",
+      "pages",
+      "header",
+      "menus",
+      "look",
+      "card",
+      "editors",
+      "publish",
+    ])
       await check(
         `/sites/${siteId}/design/exhibits/one/${tab}`,
         await patiently(`${exhibit}/${tab}`),

@@ -158,7 +158,9 @@ describe("signs and display cases (T-207r)", () => {
 describe("the touch screen in the museum (T-207q)", () => {
   it("says it waits for publishing, and keeps how long it waits before going back", async () => {
     const { kept, put } = serve();
-    expect(await screen.findByText(/shows here once this exhibit is published/)).toBeTruthy();
+    expect(
+      await screen.findByText("The full link shows here once the site has a public address."),
+    ).toBeTruthy();
     const list = screen.getByRole("button", { name: /Go back to the start after/ });
     expect(list.textContent).toContain("2 minutes");
     await userEvent.click(list);
@@ -170,6 +172,39 @@ describe("the touch screen in the museum (T-207q)", () => {
     // Everything else of the exhibit stays as it was.
     expect(without(kept(), "touchMinutes")).toEqual(RAILS);
     expect(put()).toHaveLength(1);
+  });
+
+  it("gives the end of the address and the whole link to copy, and says when it works (S-2960)", async () => {
+    serve(undefined, undefined, {}, "https://archives.example.org");
+    const link = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Full link to open on the tablet",
+    });
+    expect(link.value).toBe("https://archives.example.org/depot/touch");
+    const end = screen.getByRole<HTMLInputElement>("textbox", { name: /What to add to the end/ });
+    expect([end.value, end.readOnly, link.readOnly]).toEqual(["/touch", true, true]);
+    const [first, second] = screen.getAllByRole("button", { name: /^Copy: / });
+    if (first === undefined || second === undefined) throw new Error("No Copy buttons.");
+    await userEvent.click(first);
+    expect(await navigator.clipboard.readText()).toBe("/touch");
+    await userEvent.click(second);
+    expect(await navigator.clipboard.readText()).toBe(link.value);
+    await waitFor(() => {
+      expect(second.textContent).toBe("Copied");
+    });
+    expect(screen.getByRole("link", { name: "See the touch screen" }).getAttribute("href")).toBe(
+      link.value,
+    );
+    cleanup();
+    vi.unstubAllGlobals();
+    // Not published: the link is there to set up with, and says it doesn't work yet.
+    const later = serve("", undefined, {}, "https://archives.example.org");
+    await screen.findByText("3 pages, always on view");
+    await press("Move Saving the depot to past exhibits");
+    await press("Move it to past exhibits");
+    await screen.findByText(/is in Past exhibits/);
+    await later.router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
+    expect(await screen.findByText("The link works once the exhibit is published.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "See the touch screen" })).toBeNull();
   });
 });
 
@@ -185,7 +220,16 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       within(tabs)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Overview", "Pages", "Header", "Menus", "Colours and fonts", "Card", "Publish"]);
+    ).toEqual([
+      "Overview",
+      "Pages",
+      "Header",
+      "Menus",
+      "Colours and fonts",
+      "Card",
+      "Who can edit",
+      "Publish",
+    ]);
   });
 
   it("makes one: a main page at its own address, a first page, and a menu to both", async () => {
@@ -441,15 +485,18 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
 describe("an exhibit's Overview (T-207d)", () => {
   it("saves its words and days, and nothing else of it changes", async () => {
     const { put, kept } = serve();
-    await screen.findByRole("heading", { level: 2, name: "Overview" });
-    await type(/Summary/, "How it was saved.");
-    await type(/On view from/, "2026-03-01");
+    await screen.findByRole("heading", { level: 2, name: "Name and description" });
+    await type(/Description/, "How it was saved.");
+    await press("On view from: No day set. Choose a day");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Year" }), "2026");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Month" }), "March");
+    await userEvent.click(screen.getByRole("button", { name: /^Sunday, March 1, 2026/ }));
     await press("Save overview");
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     const next = { ...RAILS, summary: "How it was saved.", opensOn: "2026-03-01" };
     expect(put()[0]?.body).toEqual({ exhibits: [next], versions: { [RAILS.id]: 1 } });
     // Saved again from here: at the version it has now, a summary emptied left out.
-    await userEvent.clear(screen.getByRole("textbox", { name: /Summary/ }));
+    await userEvent.clear(screen.getByRole("textbox", { name: /Description/ }));
     await press("Save overview");
     await waitFor(() => {
       expect(kept()).toEqual({ ...RAILS, opensOn: "2026-03-01" });
@@ -459,7 +506,7 @@ describe("an exhibit's Overview (T-207d)", () => {
 
   it("shows the server's reasons by the field, and never writes over someone else's change", async () => {
     const { store } = serve();
-    await screen.findByRole("heading", { level: 2, name: "Overview" });
+    await screen.findByRole("heading", { level: 2, name: "Name and description" });
     store.refusals.push(
       [
         422,
@@ -476,7 +523,7 @@ describe("an exhibit's Overview (T-207d)", () => {
       ],
       [412, { error: "version_conflict" }],
     );
-    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ });
+    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
     await userEvent.type(title(), "!");
     await press("Save overview");
     expect((await screen.findAllByText("Another exhibit has this title.")).length).toBeGreaterThan(
@@ -489,25 +536,39 @@ describe("an exhibit's Overview (T-207d)", () => {
     });
   });
 
-  it("puts it in the site's menu draft under Explore, moves it to the top level, and takes it out", async () => {
-    const { put } = serve();
-    await screen.findByText("This exhibit isn't in the main site's menu.");
-    const link = to(1, "Saving the depot");
-    await press("Add to main menu, under Explore");
-    await screen.findByText("It is in the main site's menu, under Explore.");
-    expect(put("menus")[0]?.body).toEqual({
-      main: [HOME, { label: "Explore", children: [link] }],
-      footer: [],
+  it("says where a link in the site's menu is made, and makes none itself (S-2960)", async () => {
+    const { sent, router } = serve();
+    const note = await screen.findByRole("region", { name: "Want it in the main menu?" });
+    expect(within(note).getAllByRole("button")).toHaveLength(1);
+    await press("Go to the main menu editor");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/design/menus`);
     });
-    expect(put("menus")[0]?.headers["if-none-match"]).toBe("*");
-    await press("Move it to the top level");
-    await screen.findByText("It is in the main site's menu, at the top level.");
-    expect((put("menus")[1]?.body as SiteMenus).main).toEqual([HOME, link]);
-    await press("Take it out of the menu");
-    await screen.findByText("This exhibit isn't in the main site's menu.");
-    expect((put("menus")[2]?.body as SiteMenus).main).toEqual([HOME]);
-    // The exhibit itself was never touched.
-    expect(put()).toHaveLength(0);
+    expect(sent.filter((s) => s.method !== "GET")).toEqual([]);
+  });
+
+  it("takes its days off again, and never lets it close before it opens (S-2960)", async () => {
+    const dated = { ...RAILS, opensOn: "2027-03-10", closesOn: "2027-03-20" };
+    const { kept } = serve(undefined, { pages: PAGES, exhibits: [dated] });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "On view until: March 20, 2027. Choose a day" }),
+    );
+    const day = (n: number) =>
+      screen.getByRole("button", { name: new RegExp(`, March ${String(n)}, 2027`) });
+    expect(day(9).getAttribute("aria-disabled")).toBe("true");
+    expect(day(20).closest("td")?.getAttribute("aria-selected")).toBe("true");
+    // By the keyboard, from the day chosen.
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    const until = screen.getByRole("button", {
+      name: "On view until: March 21, 2027. Choose a day",
+    });
+    expect(document.activeElement).toBe(until);
+    await press(/^On view from: March 10, 2027/);
+    await press("Take this day off");
+    await press("Save overview");
+    await waitFor(() => {
+      expect(kept()).toEqual({ ...RAILS, closesOn: "2027-03-21" });
+    });
   });
 
   it("says so when there is no such exhibit, or tab", async () => {

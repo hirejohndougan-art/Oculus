@@ -4,17 +4,9 @@
  * changes the exhibit's workspace makes to it. Pure, so it is tested
  * without a browser; the server checks everything.
  */
-import type {
-  BuiltPart,
-  ColorRole,
-  FontUse,
-  MenuItem,
-  SecondaryMenu,
-  SiteMenuItem,
-  SiteMenus,
-} from "./types";
+import type { BuiltPart, ColorRole, FontUse, MenuItem, SecondaryMenu, SiteMenuItem } from "./types";
 export { slugOf } from "@oculus/core/blueprint";
-import { MAX_MENU_ITEMS, MAX_MENU_LABEL, MAX_MENU_SUBITEMS } from "./types";
+import { MAX_MENU_ITEMS, MAX_MENU_LABEL } from "./types";
 
 /** An exhibit's own header: as a site's, and what its link back says when it isn't built. */
 export interface ExhibitHeader extends BuiltPart {
@@ -136,51 +128,4 @@ export function withExhibitPage(
     pageIds: [...exhibit.pageIds, page.id],
     ...(linked ? {} : { menu: [...menu, { label, link: { type: "page", pageId: page.id } }] }),
   };
-}
-
-/** Where a site's main menu links to a page: at the top, under an item, or nowhere. */
-export function placeInMenu(
-  main: readonly SiteMenuItem[],
-  pageId: string,
-): { readonly at: "top" | "under"; readonly under?: string } | undefined {
-  for (const item of main) {
-    if (leadsTo(item, pageId)) return { at: "top" };
-    if (item.children?.some((child) => leadsTo(child, pageId)) === true)
-      return { at: "under", under: item.label };
-  }
-  return undefined;
-}
-
-/** The place exhibits go in the menu a site starts with, in the languages Oculus speaks. */
-const EXPLORE = ["explore", "explorar"];
-export const isExplore = (item: SiteMenuItem): boolean =>
-  EXPLORE.includes(item.label.trim().toLowerCase());
-
-/**
- * The site's menus with a link to an exhibit's main page (T-207d): under
- * Explore, made when the menu has none, or at the top level; one there
- * already moves. Undefined when there is no room.
- */
-export function withExhibitLink(
-  menus: SiteMenus,
-  link: { readonly pageId: string; readonly label: string },
-  where: "explore" | "top",
-  explore: string,
-): SiteMenus | undefined {
-  const main = withoutPages(menus.main, new Set([link.pageId]));
-  const item: MenuItem = {
-    label: labelOf(link.label),
-    link: { type: "page", pageId: link.pageId },
-  };
-  const at = where === "top" ? -1 : main.findIndex(isExplore);
-  const there = main[at];
-  if (there !== undefined) {
-    const children = there.children ?? [];
-    if (children.length >= MAX_MENU_SUBITEMS) return undefined;
-    const next = { ...there, children: [...children, item] };
-    return { ...menus, main: main.map((one, i) => (i === at ? next : one)) };
-  }
-  if (main.length >= MAX_MENU_ITEMS) return undefined;
-  const added = where === "top" ? item : { label: explore, children: [item] };
-  return { ...menus, main: [...main, added] };
 }

@@ -43,7 +43,8 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   const design = `/sites/${siteId}/design`;
   const exhibit = await makeExhibit(page, siteId, "Invented ferries");
 
-  // Given to them on its Overview.
+  // Given to them on a tab of its own.
+  await page.getByRole("link", { name: "Who can edit" }).click();
   const card = page.getByRole("region", { name: "Who can edit only this exhibit" });
   await expect(card.getByText("Nobody. The site's managers can always edit it.")).toBeVisible();
   await card.getByRole("button", { name: /Person/ }).click();
@@ -53,7 +54,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   for (const [name, width] of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fits(page)).toBeLessThanOrEqual(0);
-    await accessible(page, `An exhibit's Overview with its editors (${name})`);
+    await accessible(page, `An exhibit's editors (${name})`);
     await card.screenshot({ path: join(SHOTS, `given-${name}.png`) });
   }
 
@@ -70,7 +71,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await theirs.getByRole("link", { name: "Invented ferries" }).click();
   await expect(theirs.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
   await expect(theirs.getByText("Who can edit only this exhibit")).toHaveCount(0);
-  await theirs.getByRole("textbox", { name: /Summary/ }).fill("Invented words about ferries.");
+  await theirs.getByRole("textbox", { name: /Description/ }).fill("Invented words about ferries.");
   await theirs.getByRole("button", { name: "Save overview" }).click();
   const saved = theirs.getByText("Saved in the exhibit's draft.", { exact: false });
   await expect(saved).toBeVisible();

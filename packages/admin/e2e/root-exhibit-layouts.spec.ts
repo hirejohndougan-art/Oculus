@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, eraseExhibit, signInRoot, throwAway } from "./helpers";
+import { accessible, collectErrors, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 

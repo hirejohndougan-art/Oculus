@@ -42,7 +42,7 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   const design = `/sites/${siteId}/design`;
 
   const exhibit = await makeExhibit(page, siteId, "Invented harbour lights");
-  await page.getByRole("textbox", { name: /Summary/ }).fill("Invented words about lights.");
+  await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about lights.");
   await page.getByRole("button", { name: "Save overview" }).click();
   await expect(page.getByText("Saved in the exhibit's draft.", { exact: false })).toBeVisible();
 

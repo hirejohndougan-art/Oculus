@@ -6562,17 +6562,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.shares.show_more.more_what_couldn_t_be_loaded": "No se pudo cargar más: {what}. {problem}",
   "admin.shares.show_more.show_more_what": "Mostrar más: {what}",
   "admin.sitedesign.exhibits_tab.exhibit": "Exhibición",
-  "admin.sitedesign.exhibits_tab.title": "Título",
   "admin.sitedesign.exhibits_tab.no_pages_yet": "Todavía no hay páginas.",
-  "admin.sitedesign.exhibits_tab.summary_optional": "Resumen (opcional)",
   "admin.sitedesign.exhibits_tab.plain_text_shown_on_the":
     "Texto sin formato, que se muestra en la portada bajo el título.",
-  "admin.sitedesign.exhibits_tab.on_view_from_optional": "En exhibición desde (opcional)",
-  "admin.sitedesign.exhibits_tab.a_day_written_yyyy_mm":
-    "Un día escrito como YYYY-MM-DD, por ejemplo 2026-03-01.",
-  "admin.sitedesign.exhibits_tab.on_view_until_optional": "En exhibición hasta (opcional)",
-  "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Se muestra en la página principal. Al día siguiente, la exhibición sale sola del sitio y se guarda en Exhibiciones pasadas.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "Una página que ya no existe",
   "admin.sitedesign.field_display.loading": "Cargando…",
   "admin.sitedesign.field_display.fields_shown": "Campos visibles",
@@ -8193,21 +8185,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.overview.link_names": "Enlazar los nombres a sus registros",
   "exhibit.overview.link_names_help":
     "La primera vez que el texto de una página nombra a una persona, un grupo o un lugar con registro público, el nombre se convierte en un enlace a él. También puede enlazar palabras usted mismo en el editor de páginas.",
-  "exhibit.menu.title": "En el menú del sitio principal",
-  "exhibit.menu.explore": "Explorar",
-  "exhibit.menu.not_in": "Esta exhibición no está en el menú del sitio principal.",
-  "exhibit.menu.at_top": "Está en el menú del sitio principal, en el primer nivel.",
-  "exhibit.menu.under": "Está en el menú del sitio principal, bajo {name}.",
-  "exhibit.menu.help":
-    "El enlace es parte del borrador del sitio principal y se muestra cuando se publican el sitio y esta exhibición.",
-  "exhibit.menu.open": "Abrir los menús del sitio",
-  "exhibit.menu.add_explore": "Añadir al menú principal, bajo Explorar",
-  "exhibit.menu.add_top": "Añadir en el primer nivel",
-  "exhibit.menu.move_explore": "Pasarlo bajo Explorar",
-  "exhibit.menu.move_top": "Pasarlo al primer nivel",
-  "exhibit.menu.take_out": "Quitarlo del menú",
-  "exhibit.menu.full":
-    "No hay espacio ahí: quite antes un enlace del menú del sitio o elija el otro lugar.",
+  "exhibit.menu.title": "¿La quiere en el menú principal?",
+  "exhibit.menu.open": "Ir al editor del menú principal",
   "exhibit.editors.title": "Quién puede editar solo esta exhibición",
   "exhibit.editors.help":
     "Ven las páginas, el encabezado y los menús de esta exhibición, y nada más del sitio. Se la envían a usted para que la publique.",
@@ -8308,10 +8287,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.preview.turn_off": "Desactivarlo",
   "exhibit.touch.title": "Pantalla táctil en el museo",
   "exhibit.touch.what":
-    "Las mismas páginas publicadas con botones grandes, sin enlaces que salgan de la exposición, y de vuelta al inicio cuando nadie la usa.",
-  "exhibit.touch.after_publishing":
-    "Su dirección aparece aquí cuando esta exposición está publicada y el sitio tiene una dirección pública.",
-  "exhibit.touch.address": "Abra esta dirección en la tableta:",
+    "Las mismas páginas con botones grandes y sin enlaces que salgan de la exhibición. Vuelve al inicio cuando nadie la usa.",
+  "exhibit.touch.after_publishing": "El enlace funciona cuando la exhibición esté publicada.",
+  "exhibit.touch.address": "Enlace completo para abrir en la tableta",
   "exhibit.touch.lock":
     "Bloquee la tableta en esa dirección con sus propios ajustes: Acceso guiado en un iPad, Fijar pantalla o una aplicación de quiosco en Android. Oculus no puede bloquear el dispositivo.",
   "exhibit.touch.wait": "Volver al inicio después de",
@@ -8460,6 +8438,32 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.discarded_new": "La exhibición está en la papelera.",
   "exhibit.unseen_past":
     "Esta es una exhibición pasada: los visitantes no la ven. Publíquela, o vuelva a ponerla desde la lista de exhibiciones, para mostrarla otra vez.",
+  "exhibit.tab.editors": "Quién puede editar",
+  "exhibit.editor.open_builder": "Abrir el editor de páginas",
+  "exhibit.overview.words": "Nombre y descripción",
+  "exhibit.overview.name": "Nombre",
+  "exhibit.overview.description": "Descripción (opcional)",
+  "exhibit.menu.how":
+    "Los visitantes ya encuentran todas las exhibiciones en la página Exhibiciones. Para darle a esta su propio enlace en el menú, abra Diseño, luego Menús, y elija allí la página principal de la exhibición.",
+  "exhibit.days.title": "Cuándo está abierta",
+  "exhibit.days.from": "Abierta desde",
+  "exhibit.days.until": "Abierta hasta",
+  "exhibit.days.none": "Sin día",
+  "exhibit.days.choose": "{which}: {day}. Elegir un día",
+  "exhibit.days.take_off": "Quitar este día",
+  "exhibit.days.close": "Cerrar el calendario",
+  "exhibit.days.month": "Mes",
+  "exhibit.days.year": "Año",
+  "exhibit.days.help":
+    "Sin días, siempre está abierta. El día después de su último día, la exhibición sale sola del sitio y se guarda en Exhibiciones pasadas.",
+  "exhibit.touch.end": "Qué añadir al final de la dirección",
+  "exhibit.touch.no_address":
+    "El enlace completo aparece aquí cuando el sitio tenga una dirección pública.",
+  "exhibit.touch.see": "Ver la pantalla táctil",
+  "copy_field.copy": "Copiar",
+  "copy_field.copied": "Copiado",
+  "copy_field.name": "Copiar: {label}",
+  "copy_field.failed": "Su navegador no lo permitió. Seleccione el texto y cópielo usted.",
   "exhibits.new": "Exhibición nueva",
   "exhibits.new_help":
     "Empieza con una página principal, una primera página, un encabezado como el del sitio y un menú propio. Los visitantes no ven nada de ella hasta que la publique.",

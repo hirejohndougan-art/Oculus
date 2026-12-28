@@ -6393,17 +6393,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "More {what} couldn't be loaded. {problem}",
   "admin.shares.show_more.show_more_what": "Show more {what}",
   "admin.sitedesign.exhibits_tab.exhibit": "Exhibit",
-  "admin.sitedesign.exhibits_tab.title": "Title",
   "admin.sitedesign.exhibits_tab.no_pages_yet": "No pages yet.",
-  "admin.sitedesign.exhibits_tab.summary_optional": "Summary (optional)",
   "admin.sitedesign.exhibits_tab.plain_text_shown_on_the":
     "Plain text, shown on the cover under its title.",
-  "admin.sitedesign.exhibits_tab.on_view_from_optional": "On view from (optional)",
-  "admin.sitedesign.exhibits_tab.a_day_written_yyyy_mm":
-    "A day written YYYY-MM-DD, such as 2026-03-01.",
-  "admin.sitedesign.exhibits_tab.on_view_until_optional": "On view until (optional)",
-  "admin.sitedesign.exhibits_tab.shown_on_the_cover_the":
-    "Shown on the main page. The day after, the exhibit leaves the site by itself and is kept in Past exhibits.",
   "admin.sitedesign.exhibits_tab.a_page_that_is_gone": "A page that is gone",
   "admin.sitedesign.field_display.loading": "Loading…",
   "admin.sitedesign.field_display.fields_shown": "Fields shown",
@@ -8041,21 +8033,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.overview.link_names": "Link names to their records",
   "exhibit.overview.link_names_help":
     "The first time a page's text names a person, group or place that has a public record, the name becomes a link to it. You can also link words yourself in the page builder.",
-  "exhibit.menu.title": "In the main site's menu",
-  "exhibit.menu.explore": "Explore",
-  "exhibit.menu.not_in": "This exhibit isn't in the main site's menu.",
-  "exhibit.menu.at_top": "It is in the main site's menu, at the top level.",
-  "exhibit.menu.under": "It is in the main site's menu, under {name}.",
-  "exhibit.menu.help":
-    "The link is part of the main site's draft and shows once both the site and this exhibit are published.",
-  "exhibit.menu.open": "Open the site's menus",
-  "exhibit.menu.add_explore": "Add to main menu, under Explore",
-  "exhibit.menu.add_top": "Add at the top level",
-  "exhibit.menu.move_explore": "Move it under Explore",
-  "exhibit.menu.move_top": "Move it to the top level",
-  "exhibit.menu.take_out": "Take it out of the menu",
-  "exhibit.menu.full":
-    "There is no room there: take a link out of the site's menu first, or choose the other place.",
+  "exhibit.menu.title": "Want it in the main menu?",
+  "exhibit.menu.open": "Go to the main menu editor",
   "exhibit.editors.title": "Who can edit only this exhibit",
   "exhibit.editors.help":
     "They see this exhibit's pages, header and menus, and nothing else of the site. They send it to you to publish.",
@@ -8153,10 +8132,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.preview.turn_off": "Turn it off",
   "exhibit.touch.title": "Touch screen in the museum",
   "exhibit.touch.what":
-    "The same published pages with large buttons, no links that leave the exhibit, and back to the start when nobody is using it.",
-  "exhibit.touch.after_publishing":
-    "Its address shows here once this exhibit is published and the site has a public address.",
-  "exhibit.touch.address": "Open this address on the tablet:",
+    "The same pages with large buttons, and no links that leave the exhibit. It goes back to the start when nobody is using it.",
+  "exhibit.touch.after_publishing": "The link works once the exhibit is published.",
+  "exhibit.touch.address": "Full link to open on the tablet",
   "exhibit.touch.lock":
     "Lock the tablet to that address with its own settings: Guided Access on an iPad, Screen pinning or a kiosk app on Android. Oculus can't lock the device.",
   "exhibit.touch.wait": "Go back to the start after",
@@ -8304,6 +8282,31 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.discarded_new": "The exhibit is in the Trash.",
   "exhibit.unseen_past":
     "This is a past exhibit: visitors don't see it. Publish it, or put it back from the list of exhibits, to show it again.",
+  "exhibit.tab.editors": "Who can edit",
+  "exhibit.editor.open_builder": "Open the builder",
+  "exhibit.overview.words": "Name and description",
+  "exhibit.overview.name": "Name",
+  "exhibit.overview.description": "Description (optional)",
+  "exhibit.menu.how":
+    "Visitors already find every exhibit on the Exhibits page. To give this one its own link in the menu, open Design, then Menus, and choose the exhibit's main page there.",
+  "exhibit.days.title": "When it is on view",
+  "exhibit.days.from": "On view from",
+  "exhibit.days.until": "On view until",
+  "exhibit.days.none": "No day set",
+  "exhibit.days.choose": "{which}: {day}. Choose a day",
+  "exhibit.days.take_off": "Take this day off",
+  "exhibit.days.close": "Close the calendar",
+  "exhibit.days.month": "Month",
+  "exhibit.days.year": "Year",
+  "exhibit.days.help":
+    "With no days it is always on view. The day after its last day, the exhibit leaves the site by itself and is kept in Past exhibits.",
+  "exhibit.touch.end": "What to add to the end of the address",
+  "exhibit.touch.no_address": "The full link shows here once the site has a public address.",
+  "exhibit.touch.see": "See the touch screen",
+  "copy_field.copy": "Copy",
+  "copy_field.copied": "Copied",
+  "copy_field.name": "Copy: {label}",
+  "copy_field.failed": "Your browser didn't allow that. Select the words and copy them yourself.",
   "exhibits.new": "New exhibit",
   "exhibits.new_help":
     "It starts with a main page, a first page, a header like the site's and a menu of its own. Visitors see nothing of it until you publish it.",

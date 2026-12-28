@@ -64,12 +64,12 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
     versions: { [uuid(1)]: 0, [uuid(2)]: 0, [uuid(9)]: 0 },
   });
   await page.goto(`${exhibit}/overview`);
-  await expect(page.getByText(/^Its address shows here once/)).toBeVisible();
+  await expect(page.getByText("The link works once the exhibit is published.")).toBeVisible();
   await page.goto(`${exhibit}/publish`);
   await page.getByRole("button", { name: "Publish the exhibit" }).click();
   await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
   await page.goto(`${exhibit}/overview`);
-  const link = page.getByRole("link", { name: /\/exhibits\/invented-ferries\/touch$/ });
+  const link = page.getByRole("link", { name: "See the touch screen" });
   await expect(link).toBeVisible();
   const start = (await link.getAttribute("href")) ?? "";
   expect(start).toBe(`${publicSite}/exhibits/invented-ferries/touch`);

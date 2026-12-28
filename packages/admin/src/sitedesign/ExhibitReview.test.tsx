@@ -106,7 +106,7 @@ const press = (name: string | RegExp) => userEvent.click(screen.getByRole("butto
 
 describe("who can edit only this exhibit", () => {
   it("is chosen among the people of the organization, and taken back", async () => {
-    const { posts, sent } = serve("overview", "manager");
+    const { posts, sent } = serve("editors", "manager");
     const card = await screen.findByRole("region", { name: "Who can edit only this exhibit" });
     await within(card).findByText("Nobody. The site's managers can always edit it.");
     await userEvent.click(await within(card).findByRole("button", { name: /Person/ }));

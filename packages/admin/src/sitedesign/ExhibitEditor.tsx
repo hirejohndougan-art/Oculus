@@ -1,7 +1,8 @@
 /**
  * Design › Exhibits › one exhibit (T-207d; John, 2026-12-25): everything
- * that is its own, on tabs of its own. Overview (its words, its days, and
- * its place in the site's main menu), Pages, Header, Menus, Colours and fonts, Card, and Publish,
+ * that is its own, on tabs of its own. Overview (its words, its days, its
+ * touch screen and signs), Pages, Header, Menus, Colours and fonts, Card,
+ * Who can edit, and Publish,
  * each showing only this exhibit's. The footer is the main site's, so
  * Header says where that is edited.
  *
@@ -11,10 +12,10 @@
  * save is refused, and their version is offered.
  */
 import { useState, type SubmitEvent } from "react";
-import { NavLink, Navigate, useNavigate, useParams } from "react-router";
+import { Link, NavLink, Navigate, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField, Text } from "react-aria-components";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { TextInput } from "../records/controls";
@@ -34,24 +35,27 @@ import { ReviewWaiting, SendForReview, useExhibitOnly } from "./ExhibitReview";
 import { ExhibitTouch } from "./ExhibitTouch";
 import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
 import { reasonsAt } from "./links";
-import { saveSiteMenus, siteMenusKey } from "./MenusTab";
-import {
-  MAX_EXHIBIT_SUMMARY,
-  isExplore,
-  placeInMenu,
-  withExhibitLink,
-  without,
-  withoutPages,
-  type Exhibit,
-} from "./exhibits";
+import { MAX_EXHIBIT_SUMMARY, without, type Exhibit } from "./exhibits";
 import { Saving, type ExhibitWork } from "./exhibitWork";
+import { OnView } from "./OnView";
+import sides from "./OnView.module.css";
 import { ShowMore } from "./PageList";
 import { readPart, savePages, sitePagesKey, usePartList, type PartView } from "./pageLists";
-import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
+import { designDraftKey } from "./SiteDesign";
+import list from "./ExhibitsTab.module.css";
 import styles from "./SiteDesign.module.css";
-import { MAX_PAGE_TITLE, type SiteMenus, type SiteMenusView } from "./types";
+import { MAX_PAGE_TITLE } from "./types";
 
-const TABS = ["overview", "pages", "header", "menus", "look", "card", "publish"] as const;
+const TABS = [
+  "overview",
+  "pages",
+  "header",
+  "menus",
+  "look",
+  "card",
+  "editors",
+  "publish",
+] as const;
 type Tab = (typeof TABS)[number];
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -69,7 +73,8 @@ export function ExhibitEditor() {
   });
   const only = useExhibitOnly(siteId);
   if (tab === undefined) return <Navigate to={`${home}/${exhibitId}/overview`} replace />;
-  const known = TABS.find((one) => one === tab);
+  // Who else may edit it is a site manager's to say (T-207f).
+  const known = TABS.find((one) => one === tab && (only !== true || one !== "editors"));
   if (first.data?.kind !== "exhibit" || known === undefined || only === undefined) {
     const waiting = first.error === null && (first.data === undefined || only === undefined);
     return (
@@ -142,13 +147,21 @@ function Workspace(props: {
       <p>
         <TextLink href={home}>{t("exhibit.editor.all")}</TextLink>
       </p>
-      <h1 className={records.pageTitle}>{exhibit.title}</h1>
+      <div className={list.top}>
+        <h1 className={records.pageTitle}>{exhibit.title}</h1>
+        <Link
+          className={list.create}
+          to={`/sites/${siteId}/design/pages/${exhibit.coverPageId}/builder`}
+        >
+          {t("exhibit.editor.open_builder")}
+        </Link>
+      </div>
       <p className={records.lead}>
         {t(work.exhibitOnly ? "exhibit.editor.lead_only" : "exhibit.editor.lead")}
       </p>
       <nav aria-label={t("exhibit.editor.parts")}>
         <ul className={styles.designTabs}>
-          {TABS.map((one) => (
+          {TABS.filter((one) => !work.exhibitOnly || one !== "editors").map((one) => (
             <li key={one}>
               <NavLink className={styles.designTab} to={`${home}/${id}/${one}`}>
                 {t(
@@ -164,14 +177,13 @@ function Workspace(props: {
       {tab === "overview" ? (
         <>
           <ExhibitGone siteId={siteId} exhibitId={id} />
-          <Words key={loaded} work={work} />
-          {work.exhibitOnly ? null : (
-            <>
-              <InSiteMenu work={work} />
-              <ExhibitEditors siteId={siteId} exhibitId={id} />
-            </>
-          )}
-          <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
+          <div className={sides.sides}>
+            <Words key={loaded} work={work} />
+            <div>
+              {work.exhibitOnly ? null : <MenuNote siteId={siteId} />}
+              <ExhibitTouch key={`touch-${String(loaded)}`} work={work} />
+            </div>
+          </div>
           <ExhibitCodes work={work} />
         </>
       ) : tab === "pages" ? (
@@ -191,6 +203,8 @@ function Workspace(props: {
         <ExhibitLookTab key={loaded} work={work} />
       ) : tab === "card" ? (
         <ExhibitCardTab key={loaded} work={work} />
+      ) : tab === "editors" ? (
+        <ExhibitEditors siteId={siteId} exhibitId={id} />
       ) : (
         <>
           <PublishTab
@@ -261,10 +275,10 @@ function Words(props: { readonly work: ExhibitWork }) {
       }}
     >
       <h2 id="exhibit-words" className={records.sectionTitle}>
-        {t("exhibit.tab.overview")}
+        {t("exhibit.overview.words")}
       </h2>
       <TextInput
-        label={t("admin.sitedesign.exhibits_tab.title")}
+        label={t("exhibit.overview.name")}
         value={row.title}
         maxLength={MAX_PAGE_TITLE}
         isRequired
@@ -274,7 +288,7 @@ function Words(props: { readonly work: ExhibitWork }) {
         }}
       />
       <TextInput
-        label={t("admin.sitedesign.exhibits_tab.summary_optional")}
+        label={t("exhibit.overview.description")}
         help={t("admin.sitedesign.exhibits_tab.plain_text_shown_on_the")}
         multiline
         value={row.summary}
@@ -284,26 +298,6 @@ function Words(props: { readonly work: ExhibitWork }) {
           change({ summary });
         }}
       />
-      <div className={settings.row}>
-        <TextInput
-          label={t("admin.sitedesign.exhibits_tab.on_view_from_optional")}
-          help={t("admin.sitedesign.exhibits_tab.a_day_written_yyyy_mm")}
-          value={row.opensOn}
-          errors={at("opensOn")}
-          onChange={(opensOn) => {
-            change({ opensOn });
-          }}
-        />
-        <TextInput
-          label={t("admin.sitedesign.exhibits_tab.on_view_until_optional")}
-          help={t("admin.sitedesign.exhibits_tab.shown_on_the_cover_the")}
-          value={row.closesOn}
-          errors={at("closesOn")}
-          onChange={(closesOn) => {
-            change({ closesOn });
-          }}
-        />
-      </div>
       <CheckboxField
         isSelected={row.linkNames}
         onChange={(linkNames) => {
@@ -318,6 +312,12 @@ function Words(props: { readonly work: ExhibitWork }) {
           {t("exhibit.overview.link_names_help")}
         </Text>
       </CheckboxField>
+      <h2 className={records.sectionTitle}>{t("exhibit.days.title")}</h2>
+      <OnView
+        days={{ opensOn: row.opensOn, closesOn: row.closesOn }}
+        errors={{ opensOn: at("opensOn"), closesOn: at("closesOn") }}
+        onChange={change}
+      />
       <Saving
         error={sending.error}
         saved={saved}
@@ -329,105 +329,29 @@ function Words(props: { readonly work: ExhibitWork }) {
   );
 }
 
-/** "Add to main menu": the exhibit's main page in the site's menu, in the site's own draft. */
-function InSiteMenu(props: { readonly work: ExhibitWork }) {
-  const { siteId, exhibit } = props.work;
-  const queries = useQueryClient();
-  const drafts = useSiteDesignDraft(siteId);
-  const live = useQuery({
-    queryKey: siteMenusKey(siteId),
-    queryFn: () => api<SiteMenusView>(`/api/sites/${encodeURIComponent(siteId)}/menus`),
-  });
-  const draft = drafts.data?.draft.menus ?? null;
-  const menus = draft?.menus ?? live.data?.menus;
-  const [full, setFull] = useState(false);
-  const sending = useMutation({
-    mutationFn: (next: SiteMenus) => saveSiteMenus(siteId, next, draft),
-    onSettled: () => queries.invalidateQueries({ queryKey: designDraftKey(siteId) }),
-  });
-  const error = drafts.error ?? live.error;
-  const put = (where: "explore" | "top") => {
-    if (menus === undefined) return;
-    const link = { pageId: exhibit.coverPageId, label: exhibit.title };
-    const next = withExhibitLink(menus, link, where, t("exhibit.menu.explore"));
-    setFull(next === undefined);
-    if (next !== undefined) sending.mutate(next);
-  };
-  const place = menus === undefined ? undefined : placeInMenu(menus.main, exhibit.coverPageId);
-  const isUnder = place?.under !== undefined && isExplore({ label: place.under });
+/**
+ * Where a link to it is made, said and not done here (S-2960; John,
+ * 2026-12-27: "remove the add to menu part ... leave a note there telling
+ * user where to go to do that"): Oculus puts no exhibit in the site's menu.
+ */
+function MenuNote(props: { readonly siteId: string }) {
+  const go = useNavigate();
   return (
     <section className={records.panel} aria-labelledby="exhibit-in-menu">
       <h2 id="exhibit-in-menu" className={records.sectionTitle}>
         {t("exhibit.menu.title")}
       </h2>
-      {menus === undefined || drafts.data === undefined ? (
-        error === null ? (
-          <p role="status">{t("common.loading")}</p>
-        ) : (
-          <Note tone="amber" alert>
-            {problemText(error)}
-          </Note>
-        )
-      ) : (
-        <>
-          <p role="status">
-            {place === undefined
-              ? t("exhibit.menu.not_in")
-              : place.under === undefined
-                ? t("exhibit.menu.at_top")
-                : t("exhibit.menu.under", { name: place.under })}
-          </p>
-          <p className={records.meta}>
-            {t("exhibit.menu.help")}{" "}
-            <TextLink href={`/sites/${siteId}/design/menus`}>{t("exhibit.menu.open")}</TextLink>
-          </p>
-          <div className={settings.row}>
-            {isUnder ? null : (
-              <Button
-                variant="secondary"
-                isDisabled={sending.isPending}
-                onPress={() => {
-                  put("explore");
-                }}
-              >
-                {t(place === undefined ? "exhibit.menu.add_explore" : "exhibit.menu.move_explore")}
-              </Button>
-            )}
-            {place?.at === "top" ? null : (
-              <Button
-                variant="secondary"
-                isDisabled={sending.isPending}
-                onPress={() => {
-                  put("top");
-                }}
-              >
-                {t(place === undefined ? "exhibit.menu.add_top" : "exhibit.menu.move_top")}
-              </Button>
-            )}
-            {place === undefined ? null : (
-              <Button
-                variant="secondary"
-                isDisabled={sending.isPending}
-                onPress={() => {
-                  setFull(false);
-                  sending.mutate({
-                    ...menus,
-                    main: withoutPages(menus.main, new Set([exhibit.coverPageId])),
-                  });
-                }}
-              >
-                {t("exhibit.menu.take_out")}
-              </Button>
-            )}
-          </div>
-          {full ? (
-            <Note tone="amber" alert>
-              {t("exhibit.menu.full")}
-            </Note>
-          ) : null}
-        </>
-      )}
-      <Problems error={sending.error} />
+      <p>{t("exhibit.menu.how")}</p>
+      <div className={settings.row}>
+        <Button
+          variant="secondary"
+          onPress={() => {
+            void go(`/sites/${props.siteId}/design/menus`);
+          }}
+        >
+          {t("exhibit.menu.open")}
+        </Button>
+      </div>
     </section>
   );
 }

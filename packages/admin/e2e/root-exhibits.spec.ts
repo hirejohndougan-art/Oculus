@@ -155,11 +155,26 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
     page.getByRole("navigation", { name: "This exhibit" }).getByRole("link", { name }).click();
   const saved = page.getByText("Saved in the exhibit's draft. Publish it to show it.");
 
-  await page.getByRole("textbox", { name: /Summary/ }).fill("Invented words about tides.");
+  await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about tides.");
   await page.getByRole("button", { name: "Save overview" }).click();
   await expect(saved).toBeVisible();
-  await page.getByRole("button", { name: "Add to main menu, under Explore" }).click();
-  await expect(page.getByText(/^It is in the main site's menu, under/)).toBeVisible();
+  // Its days, by the calendar and the keyboard alone (S-2960).
+  await page.getByRole("button", { name: /^On view until: No day set/ }).press("Enter");
+  await expect(page.getByRole("combobox", { name: "Month" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Year" }).selectOption({ index: 25 });
+  for (const [name, width] of [
+    ["phone", 390],
+    ["desktop", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    expect([name, (await fits(page)) <= 0]).toEqual([name, true]);
+    await accessible(page, `An exhibit's Overview, its calendar open (${name})`);
+    await page.screenshot({ path: join(SHOTS, `overview-days-${name}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: /, June 15, / }).click();
+  await expect(page.getByRole("button", { name: /^On view until: / })).toBeFocused();
+  await page.getByRole("button", { name: "Save overview" }).click();
+  await expect(saved).toBeVisible();
 
   await tab("Pages");
   await page.getByRole("textbox", { name: "Title of a new page" }).fill("High water");
@@ -256,10 +271,7 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   }
   await visitor.close();
 
-  // Out of the site's menu again, then taken off with its pages.
-  await page.goto(`${exhibit}/overview`);
-  await page.getByRole("button", { name: "Take it out of the menu" }).click();
-  await expect(page.getByText("This exhibit isn't in the main site's menu.")).toBeVisible();
+  // Deleted, with its pages.
   await eraseExhibit(page, siteId, "Invented tides");
   const gone = await page.request.get(`${publicSite}/exhibits/invented-tides`, {
     headers: { accept: "text/html" },
