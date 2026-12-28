@@ -954,7 +954,7 @@ describe("a news post's day and picture (S-2850)", () => {
     }
   });
 
-  it("shows one of the site's own pictures, never another site's", async () => {
+  it("shows one of the site's own pictures, never another site's, and shares the site by one (S-2860)", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };
     const token = (await fullSession(w.db, w.root, w.a)).token;
     const add = async (site: string, description: string, shade: number) => {
@@ -998,6 +998,26 @@ describe("a news post's day and picture (S-2850)", () => {
     const one = (await get("/news/pictured", BROWSER)).body;
     expect(one).toContain(src);
     expect(one).toContain('alt="The &lt;depot&gt;"');
+
+    // The picture a page with none of its own is shared with.
+    const { version } = ok(await w.service.readSiteSearch(as, w.a1));
+    const share = (more: object, expectedVersion: number) =>
+      w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "allow", description: "An invented archive.", ...more },
+        { expectedVersion },
+      );
+    const shared = async () =>
+      /<meta property="og:image" content="([^"]*)"/.exec((await get("/news", BROWSER)).body)?.[1];
+    const other = await share({ shareImage: theirs.id }, version);
+    expect(other.ok ? [] : other.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    const saved = ok(await share({ shareImage: depot.id }, version));
+    expect(await shared()).toMatch(
+      new RegExp(`^https?://[^/]+/site/media/${depot.id}\\?v=${String(depot.version)}$`),
+    );
+    ok(await share({}, saved.version));
+    expect(await shared()).toBeUndefined();
     ok(await w.service.deleteNewsPost(as, w.a1, made.id, { expectedVersion: made.version }));
   });
 });
@@ -2691,11 +2711,17 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
         ["/browse"],
         ["/browse?page=1"],
         ["/news"],
-        // Not pages that are there: nothing a visitor typed is kept.
-        ["/no-such-page"],
-        ["/my-own-secret-words"],
+        // Nothing answers these: counted apart (S-2860), without their query.
+        ["/no-such-page?from=someone"],
+        ["/no-such-page/"],
         ["/news/no-such-post"],
+        // Never a file, a program's guess, anything encoded or with an @, or a list past its end.
+        ["/old.php"],
+        ["/wp-login"],
+        ["/unsubscribe/someone@example.org"],
+        ["/caf%C3%A9"],
         ["/browse?page=999"],
+        ["/no-such-page", { "user-agent": "Googlebot/2.1" }],
         // Not visitors.
         ["/about", { "user-agent": "Googlebot/2.1" }],
         ["/about", { "sec-purpose": "prefetch" }],
@@ -2705,6 +2731,8 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
         ["/", { host: "localhost" }],
       ]),
     ).toEqual({
+      "missed /news/no-such-post": 1,
+      "missed /no-such-page": 2,
       "page /": 2,
       "page /about": 2,
       "page /browse": 2,
@@ -2724,6 +2752,56 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
       { address: "/browse", title: null, count: 2 },
       { address: "/news", title: null, count: 1 },
     ]);
+    // The managers' list of them (S-2860): less what is sent on, answered now, or ignored.
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const missed = async () => ok(await w.service.siteMissedAddresses(as, w.a1));
+    expect(await missed()).toEqual([
+      { address: "/no-such-page", count: 2 },
+      { address: "/news/no-such-post", count: 1 },
+    ]);
+    expect(ok(await w.service.ignoreSiteAddress(as, w.a1, "/news/no-such-post", true))).toEqual([
+      { address: "/no-such-page", count: 2 },
+    ]);
+    expect(
+      ok(await w.service.ignoreSiteAddress(as, w.a1, "/news/no-such-post", false)),
+    ).toHaveLength(2);
+    ok(
+      await w.service.saveSiteRedirect(
+        as,
+        w.a1,
+        { from: "/no-such-page", to: "/about" },
+        { mode: "create" },
+      ),
+    );
+    expect(await missed()).toEqual([{ address: "/news/no-such-post", count: 1 }]);
+    ok(await w.service.removeSiteRedirect(as, w.a1, "/no-such-page"));
+    for (const [who, address] of [
+      [w.cataloger, "/x"],
+      [w.root, "/x y"],
+      [w.root, "//elsewhere.example"],
+    ] as const) {
+      const refused = await w.service.ignoreSiteAddress(
+        { organizationId: w.a, actor: actorOf(who) },
+        w.a1,
+        address,
+        true,
+      );
+      expect([address, refused.ok]).toEqual([address, false]);
+    }
+    // One site's day holds only so many different ones: anyone can make them up.
+    const { addUsageCounts, MAX_MISSED_A_DAY } = await import("@oculus/db/on-demand");
+    const made = Array.from({ length: MAX_MISSED_A_DAY }, (_, n) => ({
+      organizationId: w.a,
+      siteId: w.a2,
+      day,
+      kind: "missed" as const,
+      subject: `/made-up-${String(n)}`,
+      count: 1,
+    }));
+    await addUsageCounts(w.db, made);
+    const more = { ...made[0], subject: "/one-more" } as (typeof made)[number];
+    expect(await addUsageCounts(w.db, [more])).toBe(0);
+    expect(await addUsageCounts(w.db, made.slice(0, 1))).toBe(1);
     const { usageCsv } = await import("./staff-api.js");
     expect(usageCsv(report)).toContain('"Most viewed pages","Address","Views"');
     expect(usageCsv(report)).toContain('"About <us> & more","/about","2"');

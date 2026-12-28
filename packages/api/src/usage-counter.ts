@@ -14,8 +14,8 @@ import type { UsageCount } from "@oculus/db/on-demand";
 export interface UsageHit {
   readonly organizationId: string;
   readonly siteId: string;
-  readonly kind: "view" | "download" | "search" | "search_empty" | "scan" | "page";
-  /** A record ID (a view, download or label scan), the words searched, or a page's address. */
+  readonly kind: "view" | "download" | "search" | "search_empty" | "scan" | "page" | "missed";
+  /** A record ID (a view, download or label scan), the words searched, or an address. */
   readonly subject: string;
 }
 

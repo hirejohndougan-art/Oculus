@@ -48,6 +48,8 @@ export interface SiteSearchSettings {
    * The site's own icon (S-161, D-499): the ID of one of the site's media
    * (a square PNG, JPEG or WebP). Absent: the Oculus icon.
    */
+  /** The picture people see when they share a page with none of its own (S-2860): one of the site's images. */
+  readonly shareImage?: string;
   readonly favicon?: string;
   /**
    * The other websites allowed to show this site's embed pages in a frame
@@ -155,7 +157,8 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       key !== "categoryIcons" &&
       key !== "favicon" &&
       key !== "exhibitionHistory" &&
-      key !== "embedOrigins"
+      key !== "embedOrigins" &&
+      key !== "shareImage"
     ) {
       issues.push(issue([key], "unknown_key", `"${key}" isn't part of a site's search settings.`));
     }
@@ -227,6 +230,16 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       issue(["favicon"], "invalid_favicon", "The icon is one of the site's images (its ID)."),
     );
   }
+  const shareImage = input.shareImage;
+  if (shareImage !== undefined && !isRecordId(shareImage)) {
+    issues.push(
+      issue(
+        ["shareImage"],
+        "invalid_share_image",
+        "The picture people see is one of the site's own (its ID).",
+      ),
+    );
+  }
   const history = input.exhibitionHistory;
   if (history !== undefined && typeof history !== "boolean") {
     issues.push(
@@ -268,6 +281,7 @@ export function validateSiteSearchSettings(input: unknown): Validated<SiteSearch
       indexing: indexing as SiteIndexing,
       description,
       ...(typeof favicon === "string" ? { favicon } : {}),
+      ...(isRecordId(shareImage) ? { shareImage } : {}),
       ...(Object.keys(icons).length === 0 ? {} : { categoryIcons: Object.freeze(icons) }),
       ...(history === true ? { exhibitionHistory: true as const } : {}),
       ...(origins.length === 0 ? {} : { embedOrigins: Object.freeze(origins.sort()) }),

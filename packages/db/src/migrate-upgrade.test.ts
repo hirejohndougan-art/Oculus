@@ -360,6 +360,8 @@ const COVERED = [
   "1170_deletion_keeps_beside.sql",
   // 1171 (S-1430a) adds one kind more: the same test.
   "1171_deletion_keeps_stage.sql",
+  // 1401 (S-2860) rewrites usage_counts' kind check with `missed`, wider.
+  "1401_missed_addresses.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

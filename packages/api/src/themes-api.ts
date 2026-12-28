@@ -139,7 +139,8 @@
  * - `GET /api/sites/:id/search`: the site's search and sharing settings
  *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
  *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
- * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon? }` (with
+ * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon?,
+ *   exhibitionHistory?, embedOrigins?, shareImage? }` (with
  *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
  *   saves them, live at once (not part of the design draft).
  *
@@ -1015,7 +1016,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["indexing", "description", "categoryIcons", "favicon", "exhibitionHistory"],
+          [
+            "indexing",
+            "description",
+            "categoryIcons",
+            "favicon",
+            "exhibitionHistory",
+            "embedOrigins",
+            "shareImage",
+          ],
           reply,
         );
         if (extra) return extra;
