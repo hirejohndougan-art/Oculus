@@ -210,6 +210,8 @@ export interface WantedFileText {
   /** The note's stamp: a later request replaces it, and the pass's result is then dropped. */
   readonly requestedAt: string;
   readonly attempts: number;
+  /** Its first pages an earlier try has dealt with already (S-1721). */
+  readonly pagesRead: number;
 }
 
 /** How many times a `failed` or `timeout` note is tried before it waits for a person. */
@@ -235,7 +237,7 @@ export async function wantFileText(
     ON CONFLICT (organization_id, file_id) DO UPDATE
       SET languages = EXCLUDED.languages, requested_by = EXCLUDED.requested_by,
           requested_at = clock_timestamp(), attempts = 0, tried_at = NULL, problem = NULL,
-          claimed_until = NULL, backlog = false
+          claimed_until = NULL, backlog = false, pages_read = 0
       WHERE ${replace}::boolean
     RETURNING ${READING}`);
   return row === undefined ? undefined : reading(row);
@@ -339,8 +341,18 @@ export async function readRecordFileTextStates(
   );
 }
 
-/** How long a pass's claim on a note lasts (S-415): longer than any file's reading. */
+/**
+ * How long a pass's claim on a note lasts (S-415): longer than any page's
+ * reading, and made anew as a long file's pages are saved (`keepReadPages`).
+ */
 export const FILE_TEXT_CLAIM_MS = 30 * 60_000;
+
+/**
+ * The most files read at once, by every server and run of the background job
+ * together (S-1721): on a shared host a run starts every few minutes, and a
+ * scanned book takes longer than that.
+ */
+export const MAX_FILE_TEXTS_AT_ONCE = 2;
 
 /**
  * Up to `limit` notes the pass may read now, oldest first, of files of the
@@ -351,7 +363,8 @@ export const FILE_TEXT_CLAIM_MS = 30 * 60_000;
  *
  * Each one is claimed for `claimMs` in the same statement (S-415, D-443):
  * taken with FOR UPDATE SKIP LOCKED and passed over while another server's
- * claim lasts, so two servers never read the same note at once.
+ * claim lasts, so two servers never read the same note at once. None while
+ * `MAX_FILE_TEXTS_AT_ONCE` claims last.
  */
 export async function wantedFileTexts(
   db: Queryable,
@@ -371,12 +384,13 @@ export async function wantedFileTexts(
     requested_by: string;
     requested_at: string;
     attempts: number;
+    pages_read: number;
   }>(sql`
     WITH picked AS (
     SELECT w.organization_id, w.file_id,
            f.record_id::text AS record_id, f.sha256, f.byte_size, f.media_type,
            coalesce(w.languages, s.languages, 'eng') AS languages, w.requested_by,
-           w.requested_at, w.attempts, w.backlog
+           w.requested_at, w.attempts, w.backlog, w.pages_read
     FROM public.file_text_wanted w
     JOIN public.stored_files f ON f.organization_id = w.organization_id AND f.id = w.file_id
     JOIN public.records r ON r.organization_id = f.organization_id AND r.id = f.record_id
@@ -395,6 +409,10 @@ export async function wantedFileTexts(
                AND w.tried_at < clock_timestamp() - make_interval(secs => ${retryAfterMs / 1000})))
       -- Another server's claim (S-415) still lasting: passed over.
       AND (w.claimed_until IS NULL OR w.claimed_until < clock_timestamp())
+      -- Enough files being read already (S-1721).
+      AND (SELECT count(*) FROM public.file_text_wanted busy
+           WHERE (busy.problem IS NULL OR busy.problem IN ('failed', 'timeout'))
+             AND busy.claimed_until >= clock_timestamp()) < ${MAX_FILE_TEXTS_AT_ONCE}
     -- A whole backlog asked for at once (S-619) after every other note.
     ORDER BY w.backlog, w.requested_at, w.organization_id, w.file_id
     LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}
@@ -409,7 +427,7 @@ export async function wantedFileTexts(
     SELECT p.organization_id::text AS organization_id, p.file_id::text AS file_id, p.record_id,
            p.sha256, p.byte_size, p.media_type, p.languages, p.requested_by,
            to_char(p.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS requested_at,
-           p.attempts
+           p.attempts, p.pages_read
     FROM picked p
     JOIN claimed c ON c.organization_id = p.organization_id AND c.file_id = p.file_id
     ORDER BY p.backlog, p.requested_at, p.organization_id, p.file_id`);
@@ -428,10 +446,30 @@ export async function wantedFileTexts(
         requestedBy: row.requested_by,
         requestedAt: row.requested_at,
         attempts: row.attempts,
+        pagesRead: row.pages_read,
       }),
     );
   }
   return Object.freeze(out);
+}
+
+/**
+ * Says how many of a file's first pages the pass has dealt with, and makes
+ * its claim last from now (S-1721); in the transaction that saves them, which
+ * holds the note (`holdWantedFileText`).
+ */
+export async function keepReadPages(
+  db: Queryable,
+  want: Pick<WantedFileText, "organizationId" | "fileId" | "requestedAt">,
+  pages: number,
+  claimMs: number = FILE_TEXT_CLAIM_MS,
+): Promise<void> {
+  await db.execute(sql`
+    UPDATE public.file_text_wanted w
+    SET pages_read = greatest(w.pages_read, ${pages}::integer),
+        claimed_until = clock_timestamp() + make_interval(secs => ${Math.max(1, claimMs) / 1000})
+    WHERE w.organization_id = ${want.organizationId}::uuid AND w.file_id = ${want.fileId}::uuid
+      AND to_char(w.requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') = ${want.requestedAt}`);
 }
 
 /** Drops a note, unless a later request replaced it meanwhile. */
@@ -545,7 +583,8 @@ export async function anyTextsWronglyRead(db: Queryable): Promise<boolean> {
 export async function askWronglyReadTextsAgain(db: Queryable): Promise<number> {
   const again = await db.rows(sql`
     UPDATE public.file_text_wanted w
-    SET problem = NULL, attempts = 0, tried_at = NULL, claimed_until = NULL, backlog = true
+    SET problem = NULL, attempts = 0, tried_at = NULL, claimed_until = NULL, backlog = true,
+        pages_read = 0
     FROM public.stored_files f
     WHERE f.organization_id = w.organization_id AND f.id = w.file_id AND ${WRONGLY_UNREADABLE}
     RETURNING 1`);
@@ -744,7 +783,7 @@ export async function wantUnreadFileTexts(
       ON CONFLICT (organization_id, file_id) DO UPDATE
         SET languages = NULL, requested_by = EXCLUDED.requested_by,
             requested_at = EXCLUDED.requested_at, attempts = 0, tried_at = NULL, problem = NULL,
-            claimed_until = NULL, backlog = true
+            claimed_until = NULL, backlog = true, pages_read = 0
         -- One noted by someone else meanwhile is left as it is.
         WHERE ${options.stopped}::boolean AND ${STOPPED}
       RETURNING 1

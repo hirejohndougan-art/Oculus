@@ -608,6 +608,108 @@ describe("page images wanting their text (T-117b)", () => {
     await onlyNotes();
   }, 60_000);
 
+  it("goes on with a long scanned book from where the last run got, and keeps its other pages (S-1721, S-1723)", async () => {
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.create();
+    const picture = await doc.embedPng(LEDGER);
+    for (let n = 0; n < 5; n++) doc.addPage([520, 70]).drawImage(picture);
+    const record = await makeAs(
+      w,
+      w.a,
+      w.a1,
+      assetDraft("An invented yearbook", "application/pdf"),
+    );
+    const file = await upload(record, Buffer.from(await doc.save()), "yearbook.pdf");
+    await onlyNotes(file);
+    const state = async () => {
+      const [row] = await w.db.rows<{
+        problem: string | null;
+        attempts: number;
+        pages_read: number;
+        minutes: number | null;
+      }>(sql`SELECT problem, attempts, pages_read,
+          round(extract(epoch FROM claimed_until - clock_timestamp()) / 60)::integer AS minutes
+        FROM public.file_text_wanted WHERE file_id = ${file}::uuid`);
+      return row;
+    };
+    const kept = async () =>
+      (
+        await w.db.rows<{ page: number; text: string }>(
+          sql`SELECT page, text FROM public.file_texts WHERE file_id = ${file}::uuid ORDER BY page`,
+        )
+      ).map((p) => `${String(p.page)} ${p.text}`);
+    /** A run whose engine answers each page in turn. */
+    const run = async (
+      signal: AbortSignal | undefined,
+      ...answers: (() => OcrResult | Promise<OcrResult>)[]
+    ) => {
+      let asked = 0;
+      const done = await readWantedTexts({
+        db: w.db,
+        store,
+        env: process.env,
+        tempRoot,
+        saveEveryPages: 1,
+        ...(signal === undefined ? {} : { signal }),
+        engine: {
+          find: () => Promise.resolve({ version: "5.0.0", major: 5, languages: ["eng"] }),
+          read: async () => (await answers[asked++]?.()) ?? { ok: false, code: "failed" },
+        },
+      });
+      expect(asked).toBe(answers.length);
+      return done;
+    };
+    const words = (text: string) => (): OcrResult => ({
+      ok: true,
+      pages: [{ page: 1, text, confidence: 80 }],
+    });
+    const stop = new AbortController();
+    await run(
+      stop.signal,
+      async () => {
+        // The run's claim nearly over: saving the page makes it last again.
+        await w.db.execute(sql`UPDATE public.file_text_wanted
+          SET claimed_until = clock_timestamp() + interval '1 minute' WHERE file_id = ${file}::uuid`);
+        return words("one")();
+      },
+      async () => {
+        expect((await state())?.minutes).toBe(30);
+        // The host ends the run here.
+        stop.abort();
+        return words("two")();
+      },
+    );
+    expect(await kept()).toEqual(["1 one", "2 two"]);
+    expect(await state()).toEqual({ problem: null, attempts: 0, pages_read: 2, minutes: null });
+    // The next run starts at page 3: one too large for the engine, one too slow.
+    await run(
+      undefined,
+      () => ({ ok: false, code: "too_large" }),
+      () => ({ ok: false, code: "timeout" }),
+    );
+    expect(await state()).toMatchObject({ problem: "timeout", attempts: 1, pages_read: 3 });
+    await w.db.execute(sql`UPDATE public.file_text_wanted
+      SET tried_at = clock_timestamp() - interval '2 hours' WHERE file_id = ${file}::uuid`);
+    expect(await run(undefined, words("four"), words("five"))).toMatchObject({ read: 1 });
+    expect(await kept()).toEqual(["1 one", "2 two", "4 four", "5 five"]);
+    expect(await state()).toBeUndefined();
+    // Asked for again, it is read from the first page; asked for once more
+    // meanwhile, the reading under way stops there.
+    const again = () =>
+      send("POST", `${textUrl(record, file)}/read`, "cataloger", { read: { languages: "eng" } });
+    await again();
+    await run(
+      undefined,
+      async () => {
+        await again();
+        return words("replaced")();
+      },
+      ...["one again", "two", "three", "four", "five"].map(words),
+    );
+    expect(await kept()).toEqual(["1 one again", "2 two", "3 three", "4 four", "5 five"]);
+    expect(await state()).toBeUndefined();
+  }, 60_000);
+
   it("keeps one note's failure from holding up the others", async () => {
     const first = await upload(ids.ledger ?? "", pngOf(55, 20, new Uint8Array([8])), "a.png");
     const second = await upload(ids.ledger ?? "", pngOf(56, 20, new Uint8Array([9])), "b.png");
@@ -974,6 +1076,27 @@ describe("OCR on more than one server (S-415)", () => {
     );
     expect(row?.claimed_until).toBeNull();
     // The whole pass reads them as before.
+    await onlyNotes();
+    // Two files being read are enough for one install, whichever run or server asks (S-1721).
+    const more: string[] = [];
+    for (const n of [23, 24, 25]) {
+      more.push(
+        await upload(
+          ids.ledger ?? "",
+          pngOf(50 + n, 20, new Uint8Array([n])),
+          `more-${String(n)}.png`,
+        ),
+      );
+    }
+    await onlyNotes(...more);
+    const reading = [
+      ...(await wantedFileTexts(w.db, types, 1, 3_600_000)),
+      ...(await wantedFileTexts(w.db, types, 1, 3_600_000)),
+    ];
+    expect(reading).toHaveLength(2);
+    expect(await wantedFileTexts(w.db, types, 1, 3_600_000)).toEqual([]);
+    await releaseWantedFileTexts(w.db, reading.slice(0, 1));
+    expect(await wantedFileTexts(w.db, types, 1, 3_600_000)).toHaveLength(1);
     await onlyNotes();
   });
 
