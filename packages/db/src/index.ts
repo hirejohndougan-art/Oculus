@@ -1317,6 +1317,7 @@ export {
   readAssistantCap,
   readAssistantLevel,
   readAssistantSettings,
+  storableJson,
   writeAssistantLevel,
   writeAssistantSettings,
 } from "./assistant.js";

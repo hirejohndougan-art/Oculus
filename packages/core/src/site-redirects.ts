@@ -63,7 +63,11 @@ export function redirectFromPath(raw: string): string | undefined {
   } catch {
     return undefined;
   }
-  const trimmed = decoded.length > 1 ? decoded.replace(/\/+$/u, "") : decoded;
+  // One by one: a pattern's cost grows with the square of an address's slashes,
+  // and every address not found comes here (S-1500).
+  let end = decoded.length;
+  while (end > 0 && decoded[end - 1] === "/") end -= 1;
+  const trimmed = decoded.slice(0, end);
   const out = trimmed === "" ? "/" : trimmed.normalize("NFC");
   if (out.length > MAX_REDIRECT_PATH || unsafeFrom(out)) return undefined;
   return out;

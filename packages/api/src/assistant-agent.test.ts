@@ -10,12 +10,13 @@ import { loadSecretKeyring, sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import {
   createAgent,
+  fetchTransport,
   parseReply,
   type Block,
   type ClaudeRequest,
   type ClaudeReply,
 } from "./assistant-agent.js";
-import { ASSISTANT_TOOLS } from "./assistant-tools.js";
+import { ASSISTANT_TOOLS, callKind } from "./assistant-tools.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
@@ -461,6 +462,203 @@ describe("the agent", () => {
   });
 });
 
+describe("a conversation that outlasts one answer (S-1500)", () => {
+  const text = (id: string, words: string) =>
+    call("POST", `/api/assistant/conversations/${id}/messages`, "cataloger", { text: words });
+  const confirm = (id: string, proposal: unknown) =>
+    call("POST", `/api/assistant/conversations/${id}/decide`, "cataloger", {
+      proposal: (proposal as { id: string }).id,
+      decision: "confirm",
+    });
+  const count = async (title: string) =>
+    (
+      await w.db.rows<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM public.records
+        WHERE organization_id = ${w.a}::uuid AND title = ${title}`)
+    )[0]?.n;
+  const makes = (title: string) =>
+    calls({ name: "create_record", input: { siteId: w.a1, draft: draft(title) } });
+  /** The turns as the Messages API takes them: words first, no empty turn, each result after its call. */
+  const sound = (request: ClaudeRequest | undefined) => {
+    const turns = request?.body.messages ?? [];
+    expect(turns.length).toBeGreaterThan(0);
+    expect(turns[0]?.role).toBe("user");
+    expect(turns[0]?.content.some((b) => b.type === "tool_result")).toBe(false);
+    turns.forEach((turn, i) => {
+      expect(turn.content.length).toBeGreaterThan(0);
+      const asked = turns[i - 1]?.content.flatMap((b) => (b.type === "tool_use" ? [b.id] : []));
+      for (const b of turn.content)
+        if (b.type === "tool_result") expect(asked).toContain(b.tool_use_id);
+    });
+  };
+
+  beforeEach(async () => {
+    await settings(true, "every_change");
+    await level(w.cataloger, { reach: "sites", sites: [w.a1], abilities: ["catalog"] });
+  });
+
+  it("never runs a call that a reply out of room cut short, and tells Claude", async () => {
+    await settings(true, "risky_only");
+    const id = await start("cataloger");
+    const [whole, cut] = ["Invented whole jug", "Invented cut jug"];
+    script = [
+      () => {
+        const reply = calls(
+          { name: "create_record", input: { siteId: w.a1, draft: draft(whole) } },
+          { name: "create_record", input: { siteId: w.a1, draft: draft(cut) } },
+        )();
+        return reply.ok ? { ...reply, stopReason: "max_tokens" } : reply;
+      },
+      says("I'll do the rest."),
+    ];
+    expect((await text(id, "Make both jugs.")).status).toBe(200);
+    expect([await count(whole), await count(cut)]).toEqual([1, 0]);
+    expect(lastResults()[1]?.content).toContain("cut_short");
+    sound(requests.at(-1));
+  });
+
+  it("goes on after an answer with nothing in it", async () => {
+    const id = await start("cataloger");
+    script = [
+      calls({ name: "list_sites", input: {} }),
+      () => parseReply('{"content":[{"type":"text","text":""}],"stop_reason":"end_turn"}'),
+    ];
+    expect((await text(id, "Look at the sites.")).status).toBe(200);
+    expect((await text(id, "Well?")).status).toBe(200);
+    sound(requests.at(-1));
+    expect(JSON.stringify(requests.at(-1)?.body.messages)).not.toContain('"text":""');
+  });
+
+  it("keeps what was asked through a long run of confirmed changes", async () => {
+    const id = await start("cataloger");
+    script = [calls({ name: "submit_for_review", input: { recordId: "x", expectedVersion: 1 } })];
+    let answer = await text(id, "Work through the invented box.");
+    for (let i = 0; i < 65; i++) {
+      script = [calls({ name: "submit_for_review", input: { recordId: "x", expectedVersion: 1 } })];
+      answer = await confirm(id, answer.json.pending);
+      expect(answer.status).toBe(200);
+      sound(requests.at(-1));
+    }
+    const sent = requests.at(-1)?.body.messages ?? [];
+    expect(sent.length).toBeLessThanOrEqual(122);
+    expect(JSON.stringify(sent[0])).toContain("Work through the invented box.");
+  });
+
+  it("holds a change beside many long results", async () => {
+    const id = await start("cataloger");
+    const long = "x".repeat(60_000);
+    const agent = createAgent({
+      db: w.db,
+      service: w.service,
+      keyring,
+      transport,
+      tools: [
+        ...ASSISTANT_TOOLS.filter((t) => t.name === "create_record"),
+        {
+          name: "read_long",
+          description: "",
+          input_schema: {},
+          kind: "read",
+          summary: () => ({}),
+          run: () => Promise.resolve({ ok: true, value: long }),
+        },
+      ],
+    });
+    const context = { organizationId: w.a, actor: actorOf(w.cataloger) };
+    const reads = Array.from({ length: 9 }, () => ({ name: "read_long", input: {} }));
+    script = [
+      calls(...reads, {
+        name: "create_record",
+        input: { siteId: w.a1, draft: draft("Invented churn") },
+      }),
+    ];
+    const held = ok(await agent.send(context, id, "Read them all, then make the churn."));
+    expect(held.pending?.calls).toHaveLength(1);
+    expect(held.pending?.done).toHaveLength(9);
+    // And turn after turn of them never outgrows what is kept.
+    ok(await agent.decide(context, id, held.pending?.id, "cancel"));
+    for (let round = 0; round < 3; round++) {
+      script = Array.from({ length: 9 }, () => calls(...reads));
+      ok(await agent.send(context, id, `Again, round ${String(round)}.`));
+    }
+    const kept = ok(await w.service.readConversation(context, id));
+    expect(JSON.stringify(kept.messages).length).toBeLessThan(700_000);
+    expect(JSON.stringify(requests.at(-1)?.body.messages).length).toBeLessThan(700_000);
+    sound(requests.at(-1));
+    // The newest are whole enough to use.
+    expect(lastResults().every((r) => r.content.startsWith('"xxx'))).toBe(true);
+  });
+
+  it("keeps a conversation whose result is cut in the middle of a character", async () => {
+    const id = await start("cataloger");
+    const agent = createAgent({
+      db: w.db,
+      service: w.service,
+      keyring,
+      transport,
+      tools: [
+        {
+          name: "read_face",
+          description: "",
+          input_schema: {},
+          kind: "read",
+          summary: () => ({}),
+          // The quote, then 39,998 letters: the 40,000th character is half of the face.
+          run: () => Promise.resolve({ ok: true, value: `${"x".repeat(39_998)}\u{1f600} more` }),
+        },
+      ],
+    });
+    script = [
+      calls({ name: "read_face", input: { "a\u0000": "half \ud83d" } }),
+      says("A back\\u0000slash stays."),
+    ];
+    const context = { organizationId: w.a, actor: actorOf(w.cataloger) };
+    ok(await agent.send(context, id, "Read it.\u0000"));
+    expect(lastResults()[0]?.content).not.toMatch(/\p{Cs}/u);
+    const kept = JSON.stringify(ok(await w.service.readConversation(context, id)).messages);
+    expect(kept).toContain("A back\\\\u0000slash stays.");
+  });
+
+  it("sends Anthropic no half character", async () => {
+    let sent = "";
+    const send = fetchTransport((_url, init) => {
+      sent = typeof init?.body === "string" ? init.body : "";
+      return Promise.resolve(new Response('{"content":[],"stop_reason":"end_turn"}'));
+    });
+    await send({
+      apiKey: API_KEY,
+      body: {
+        model: "m",
+        max_tokens: 1,
+        system: "",
+        tools: [],
+        messages: [{ role: "user", content: [{ type: "text", text: "half \ud83d, \u{1f600}" }] }],
+      },
+    });
+    expect(sent).toContain("half \ufffd, \u{1f600}");
+  });
+
+  it("doesn't wait to make a change again when Claude's answer never comes", async () => {
+    const id = await start("cataloger");
+    script = [makes("Invented firkin")];
+    const asked = await text(id, "Make the firkin.");
+    script = [
+      () => {
+        throw new Error("the request died");
+      },
+    ];
+    expect((await confirm(id, asked.json.pending)).status).toBe(500);
+    expect(await count("Invented firkin")).toBe(1);
+    const read = await call("GET", `/api/assistant/conversations/${id}`, "cataloger");
+    expect(read.json.pending).toBeNull();
+    // The next message goes on from it.
+    script = [says("The firkin is made.")];
+    expect((await text(id, "Did it work?")).status).toBe(200);
+    expect(JSON.stringify(requests.at(-1)?.body.messages)).toContain("Invented firkin");
+    sound(requests.at(-1));
+  });
+});
+
 describe("building the public sites (T-107e)", () => {
   it("reads a site's design only with site setup, and never publishes without asking", async () => {
     await settings(true, "risky_only");
@@ -569,6 +767,9 @@ describe("the tool list", () => {
       "install_preset",
       "add_link_fields",
       "add_place_fields",
+      // What was never published is gone for good (S-1500).
+      "discard_site_design_draft",
+      "discard_site_exhibit_draft",
     ]) {
       expect(kinds[risky]).toBe("risky");
     }
@@ -579,6 +780,11 @@ describe("the tool list", () => {
     for (const t of ASSISTANT_TOOLS.filter((x) => x.kind === "upload")) {
       expect(typeof t.uploaded, t.name).toBe("function");
     }
+    // Taking a page off a draft is asked about, as saving one isn't (S-1500).
+    const page = ASSISTANT_TOOLS.find((t) => t.name === "save_site_page_draft");
+    if (page === undefined) throw new Error("no save_site_page_draft");
+    expect(callKind(page, { document: {} })).toBe("change");
+    expect(callKind(page, { remove: "x" })).toBe("risky");
     // No tool touches the Claude settings or levels.
     expect(names.some((n) => /assistant|level|key/.test(n))).toBe(false);
   });

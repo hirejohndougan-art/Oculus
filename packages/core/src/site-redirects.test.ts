@@ -19,6 +19,14 @@ describe("the old path", () => {
     expect(redirectFromPath("/")).toBe("/");
   });
 
+  it("costs no more for an address of slashes (S-1500)", () => {
+    expect(redirectFromPath("/a///")).toBe("/a");
+    expect(redirectFromPath("///")).toBe("/");
+    const began = performance.now();
+    expect(redirectFromPath(`${"/".repeat(100_000)}x`)).toBeUndefined();
+    expect(performance.now() - began).toBeLessThan(1_000);
+  });
+
   it("takes a whole old address as its path", () => {
     expect(redirectFromPath("https://old.example.org/s/archive/item/7?x=1")).toBe(
       "/s/archive/item/7",

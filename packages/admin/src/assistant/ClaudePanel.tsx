@@ -117,6 +117,22 @@ const STOPPED: Readonly<Record<string, string>> = {
   },
 };
 
+/**
+ * The next file's name in a conversation, past every one used in it: after a
+ * reload the names would start at a1 again, and a change Claude proposed for
+ * the first a1 would be given the new file (S-1500).
+ */
+function nextRef(held: Iterable<string>, messages: readonly Turn[]): string {
+  const told = messages.flatMap((turn) =>
+    turn.role === "user" ? turn.content.map((b) => (b.type === "text" ? b.text : "")) : [],
+  );
+  const used = [
+    ...held,
+    ...told.flatMap((words) => [...words.matchAll(/\b(a\d{1,4}) = "/g)].map((m) => m[1] ?? "")),
+  ].map((ref) => Number(ref.slice(1)));
+  return `a${String(Math.max(0, ...used) + 1)}`;
+}
+
 /** The launcher in the top bar and the panel it opens; nothing for people without Claude. */
 export function ClaudeLauncher() {
   const mine = useQuery({
@@ -174,11 +190,21 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
       ),
   });
   const [current, setCurrent] = useState<string | null>(props.start);
+  // The conversation on the screen now, for an answer that comes after another was chosen.
+  const shown = useRef(props.start);
+  const show = (id: string | null) => {
+    shown.current = id;
+    setCurrent(id);
+  };
   // What the last turn answered; until then, the conversation as loaded.
   const [answered, setView] = useState<Conversation | undefined>();
   const [stopped, setStopped] = useState<string | undefined>();
   const [text, setText] = useState("");
-  const files = useRef(new Map<string, File>());
+  // The files added here, by conversation ("" until its first message) and then
+  // name: a name means one file in one conversation only (S-1500).
+  const files = useRef(new Map<string, Map<string, File>>());
+  // Uploads stored already, by the call that asked for each (S-1500).
+  const stored = useRef(new Map<string, string>());
   const [added, setAdded] = useState<readonly { ref: string; file: File }[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -193,39 +219,52 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
   }, [view]);
 
   /** A turn's reply, also when the server says it stopped early (409 / 502 with the turn). */
-  function took(reply: Conversation) {
-    setView(reply);
-    setStopped(reply.stopped);
+  function took(reply: Conversation, why = reply.stopped) {
+    queries.setQueryData(["claude-conversation", reply.conversationId], reply);
     void queries.invalidateQueries({ queryKey: ["claude-conversations"] });
+    // Never over another conversation, chosen while Claude worked (S-1500).
+    if (reply.conversationId !== shown.current) return;
+    setView(reply);
+    setStopped(why);
   }
+  /** Whether an error holds the turn so far, which `failed` shows. */
+  const holdsTurn = (error: unknown): error is ApiError =>
+    error instanceof ApiError && Array.isArray(error.body.messages);
   function failed(error: unknown) {
-    if (error instanceof ApiError && Array.isArray(error.body.messages)) {
-      took(error.body as unknown as Conversation);
-      setStopped(typeof error.body.error === "string" ? error.body.error : undefined);
-    }
+    if (!holdsTurn(error)) return;
+    took(
+      error.body as unknown as Conversation,
+      typeof error.body.error === "string" ? error.body.error : undefined,
+    );
   }
 
   const send = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (message: {
+      readonly text: string;
+      readonly added: readonly { ref: string; file: File }[];
+    }) => {
       let id = current;
       if (id === null) {
         const made = await api<Conversation>("/api/assistant/conversations", {
           method: "POST",
           body: {
-            title: text.trim().slice(0, 80) || t("admin.assistant.claude_panel.new_conversation"),
+            title: message.text.slice(0, 80) || t("admin.assistant.claude_panel.new_conversation"),
           },
         });
         id = made.conversationId;
-        setCurrent(id);
+        files.current.set(id, files.current.get("") ?? new Map<string, File>());
+        files.current.delete("");
+        // Unless another was chosen meanwhile.
+        if (shown.current === null) show(id);
       }
       return api<Conversation>(`/api/assistant/conversations/${id}/messages`, {
         method: "POST",
         body: {
-          text: text.trim(),
-          ...(added.length === 0
+          text: message.text,
+          ...(message.added.length === 0
             ? {}
             : {
-                attachments: added.map((a) => ({
+                attachments: message.added.map((a) => ({
                   ref: a.ref,
                   name: a.file.name,
                   type: a.file.type,
@@ -235,9 +274,10 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
         },
       });
     },
-    onSuccess: (reply) => {
-      setText("");
-      setAdded([]);
+    onSuccess: (reply, message) => {
+      // What was sent, not what was typed or added since.
+      setText((now) => (now.trim() === message.text ? "" : now));
+      setAdded((now) => now.filter((a) => !message.added.includes(a)));
       took(reply);
     },
     onError: failed,
@@ -251,7 +291,13 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
       const uploads: { toolUseId: string; fileId?: string; error?: string }[] = [];
       if (decision === "confirm") {
         for (const call of pending.calls.filter((c) => c.kind === "upload")) {
-          const file = files.current.get(String(call.input.attachment));
+          // Confirm runs again after the password is asked for: sent once all the same.
+          const before = stored.current.get(call.toolUseId);
+          if (before !== undefined) {
+            uploads.push({ toolUseId: call.toolUseId, fileId: before });
+            continue;
+          }
+          const file = files.current.get(view.conversationId)?.get(String(call.input.attachment));
           if (file === undefined) {
             uploads.push({ toolUseId: call.toolUseId, error: "attachment_missing" });
             continue;
@@ -260,30 +306,33 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
           const site = encodeURIComponent(String(call.input.siteId));
           const described = `?description=${encodeURIComponent(typeof call.input.description === "string" ? call.input.description : "")}`;
           try {
+            let fileId: string;
             if (call.tool === "upload_site_media") {
-              const stored = await uploadFile<{ media: { id: string } }>(
+              const sent = await uploadFile<{ media: { id: string } }>(
                 `/api/sites/${site}/media${described}`,
                 file,
                 { site: String(call.input.siteId), assistant: true },
               );
-              uploads.push({ toolUseId: call.toolUseId, fileId: stored.media.id });
+              fileId = sent.media.id;
             } else if (call.tool === "set_site_logo") {
-              const stored = await uploadFile<{ logo: { id: string } }>(
+              const sent = await uploadFile<{ logo: { id: string } }>(
                 `/api/sites/${site}/logo${described}`,
                 file,
                 { site: String(call.input.siteId), assistant: true },
               );
-              uploads.push({ toolUseId: call.toolUseId, fileId: stored.logo.id });
+              fileId = sent.logo.id;
             } else {
               const recordId = encodeURIComponent(String(call.input.recordId));
               const record = await api<{ version: number }>(`/api/records/${recordId}`);
-              const stored = await uploadFile<{ file: { id: string } }>(
+              const sent = await uploadFile<{ file: { id: string } }>(
                 `/api/records/${recordId}/files`,
                 file,
                 { ifMatch: record.version, assistant: true },
               );
-              uploads.push({ toolUseId: call.toolUseId, fileId: stored.file.id });
+              fileId = sent.file.id;
             }
+            stored.current.set(call.toolUseId, fileId);
+            uploads.push({ toolUseId: call.toolUseId, fileId });
           } catch (error) {
             uploads.push({
               toolUseId: call.toolUseId,
@@ -297,8 +346,20 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
         body: { proposal: pending.id, decision, uploads },
       });
     },
-    onSuccess: took,
-    onError: failed,
+    onSuccess: (reply) => {
+      took(reply);
+    },
+    onError: (error) => {
+      failed(error);
+      // Answered in another window: what waits here is out of date.
+      if (
+        error instanceof ApiError &&
+        (error.code === "conversation_busy" || error.code === "no_such_proposal")
+      ) {
+        setView(undefined);
+        void queries.invalidateQueries({ queryKey: ["claude-conversation"] });
+      }
+    },
   });
 
   // A risky change asks for the password again first, as by hand (S-147).
@@ -314,7 +375,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
   function submit(event: SubmitEvent) {
     event.preventDefault();
     if (text.trim() === "" || send.isPending) return;
-    send.mutate();
+    send.mutate({ text: text.trim(), added });
   }
 
   const conversations = list.data?.conversations ?? [];
@@ -331,9 +392,13 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
             ...conversations.map((c) => ({ id: c.id, label: c.title })),
           ]}
           onChange={(id) => {
-            setCurrent(id === "" ? null : id);
+            show(id === "" ? null : id);
             setView(undefined);
             setStopped(undefined);
+            // Files are named within one conversation.
+            setAdded([]);
+            if (!send.isPending) send.reset();
+            if (!decide.isPending) decide.reset();
           }}
         />
         <Button variant="link" onPress={props.onClose}>
@@ -382,8 +447,21 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
         {stopped === undefined ? null : (
           <Note tone="amber">{STOPPED[stopped] ?? problemText(send.error)}</Note>
         )}
-        {send.error !== null &&
-        !(send.error instanceof ApiError && Array.isArray(send.error.body.messages)) ? (
+        {load.error === null ? null : (
+          <Note tone="amber" alert>
+            {problemText(load.error)}
+          </Note>
+        )}
+        {decide.error === null ||
+        holdsTurn(decide.error) ||
+        // The form asking for the password says this one.
+        (decide.error instanceof ApiError &&
+          decide.error.code === "reauthentication_required") ? null : (
+          <Note tone="amber" alert>
+            {problemText(decide.error)}
+          </Note>
+        )}
+        {send.error !== null && !holdsTurn(send.error) ? (
           <Note tone="amber" alert>
             {send.error instanceof ApiError && send.error.code === "proposal_waiting"
               ? t("admin.assistant.claude_panel.confirm_or_cancel_the_waiting")
@@ -424,9 +502,11 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
               onChange={(e) => {
                 const chosen = Array.from(e.target.files ?? []);
                 const next = [...added];
+                const held = files.current.get(current ?? "") ?? new Map<string, File>();
+                files.current.set(current ?? "", held);
                 for (const file of chosen.slice(0, 20 - next.length)) {
-                  const ref = `a${String(files.current.size + 1)}`;
-                  files.current.set(ref, file);
+                  const ref = nextRef(held.keys(), view?.messages ?? []);
+                  held.set(ref, file);
                   next.push({ ref, file });
                 }
                 setAdded(next);

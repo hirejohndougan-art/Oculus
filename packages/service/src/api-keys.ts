@@ -93,7 +93,8 @@ export function apiKeyOperations(run: Runner): ApiKeyOperations {
           name.trim() === "" ||
           name !== name.trim() ||
           name.length > 200 ||
-          /[\t\n\r]/.test(name)
+          // No control character: the database can't keep a NUL (S-1500).
+          /\p{Cc}/u.test(name)
         ) {
           return refusal(["name"], "invalid_name", "Name the key in one line (who it is for).");
         }

@@ -4906,6 +4906,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.claude_settings.chosen_sites": "Sitios elegidos",
   "admin.settings.claude_settings.whole_system": "Todo el sistema",
   "admin.settings.claude_settings.save_level_for_display_name": "Guardar el nivel de {displayName}",
+  "admin.settings.claude_settings.done": "hecha",
   "admin.settings.claude_settings.cancelled_by_the_person": "cancelada por la persona",
   "admin.settings.claude_settings.refused_not_allowed": "rechazada: no permitido",
   "admin.settings.claude_settings.refused_no_such_tool": "rechazada: no existe esa herramienta",
