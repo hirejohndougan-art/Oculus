@@ -14,7 +14,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 - The full test passed on PostgreSQL 15 and 19 (run 52192606881: 14,571 tests and 55 in the browser; 30 skipped, as before). T-210 to T-214 went to main during it, so the branch hasn't been tested with them; only the publishing checks' version clashes. Two runs before it failed on this run's own slips, both fixed: a type in a new test, and the publishing checks' version not written again after S-1453.
 - Filed: S-1459a (a draft's version starts again at 1) and S-1459b ("saved" shown for what was typed during a save, in the other forms).
 - Left in this area: the page builder's own editing canvas and controls (App.jsx, canvas.js, controls.jsx and the rest), core's rules for elements, themes and standard pages, the drawing of most elements, news and events, redirects, media, packs and theme screens, QR codes, the choice of other sites' items, and each setting's own page.
-- 901 tasks still say "MERGED, NOT REVIEWED".
+- 880 tasks still say "MERGED, NOT REVIEWED".
 
 ## 2026-12-27 6:57 PM CT · T-211 to T-214 merged (John: "You can go ahead and merge those as well")
 
