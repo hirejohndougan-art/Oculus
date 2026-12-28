@@ -1495,6 +1495,7 @@ export {
   readPublicExhibitClosed,
   takeExhibitBack,
   trashDue,
+  trashToPast,
   type AwayPlace,
   type DueExhibit,
   type ExhibitAway,

@@ -86,6 +86,21 @@ export async function putExhibitAway(
           put_by = EXCLUDED.put_by, put_at = clock_timestamp(), erase_at = EXCLUDED.erase_at`);
 }
 
+/** Takes one that had been on the site from the Trash to the past ones. */
+export async function trashToPast(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  exhibitId: string,
+  by: string,
+): Promise<void> {
+  await tx.execute(sql`
+    UPDATE public.site_exhibits_put_away
+    SET place = 'past', erase_at = NULL, put_by = ${by}::uuid, put_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND exhibit_id = ${exhibitId}::uuid AND was_live`);
+}
+
 /** It is on the site or a draft again. */
 export async function takeExhibitBack(
   tx: Queryable,

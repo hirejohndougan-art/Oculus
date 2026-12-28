@@ -344,9 +344,9 @@ describe("each exhibit is drafted and published by itself (T-207b)", () => {
     expect(back).toMatchObject({ live: true, nothing: true, changed: 0 });
     expect((await read(a1.id)).name).toBe("At /a/one");
     expect(codes(await service.readSitePage(as, site, extra.id))).toEqual(["unknown_page"]);
-    // One never published goes, with its pages.
+    // One never published goes to the Trash, with its pages (S-2940).
     expect(ok(await service.discardSiteExhibitDraft(as, site, second.id))).toBeNull();
-    expect(codes(await service.readSiteExhibit(as, site, second.id))).toEqual(["unknown_exhibit"]);
+    expect(ok(await service.readSiteExhibit(as, site, second.id)).away?.place).toBe("trash");
     for (const { id } of [b, b1])
       expect(codes(await service.readSitePage(as, site, id))).toEqual(["unknown_page"]);
     // The site's own page is still there; throwing the site's draft away leaves the exhibit.
@@ -474,6 +474,7 @@ describe("each exhibit is drafted and published by itself (T-207b)", () => {
     ok(await publishExhibit(first.id, { confirm }));
     ok(await service.unpublishSiteExhibit(as, site, first.id));
     ok(await service.discardSiteExhibitDraft(as, site, first.id));
+    ok(await service.eraseSiteExhibit(as, site, first.id));
     const log = await owner.rows(sql`
       SELECT action, exhibit_id::text AS exhibit FROM public.site_design_publications
       WHERE site_id = ${site}::uuid ORDER BY occurred_at`);

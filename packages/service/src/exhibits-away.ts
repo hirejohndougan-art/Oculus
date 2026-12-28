@@ -37,6 +37,7 @@ import {
   readSiteParts,
   takeExhibitBack,
   trashDue,
+  trashToPast,
   type AwayPlace,
   type DueExhibit,
 } from "@oculus/db/on-demand";
@@ -129,12 +130,7 @@ export async function takeOutOfTrash(
     return refusal("not_in_trash", "This exhibit isn't in the Trash.");
   }
   if (exhibit.away.wasLive) {
-    await putExhibitAway(tx, org, site, exhibit.id, {
-      place: "past",
-      addresses: [],
-      wasLive: false,
-      by,
-    });
+    await trashToPast(tx, org, site, exhibit.id, by);
   } else {
     await takeExhibitBack(tx, org, site, exhibit.id);
   }

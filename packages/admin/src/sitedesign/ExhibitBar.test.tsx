@@ -53,8 +53,8 @@ function serve(live: WholePages, draft?: WholePages, path = "/exhibits") {
 }
 
 const row = async (name: string) => {
-  const table = await screen.findByRole("table", { name: "The site's exhibits" });
-  return within(table).getByRole("row", { name: new RegExp(name) });
+  const heading = await screen.findByRole("heading", { level: 2, name });
+  return heading.closest("li") as HTMLElement;
 };
 const PUBLISH = `/exhibits/${RAILS.id}/publish`;
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
@@ -65,8 +65,8 @@ describe("an exhibit's own draft (T-207b)", () => {
       ...LIVE,
       pages: PAGES.map((p) => (p.id === id(2) ? { ...p, title: "Newer" } : p)),
     });
-    expect((await row("Rails")).textContent).toContain("Published, with changes to publish");
-    expect((await row("Tides")).textContent).not.toContain("with changes");
+    expect((await row("Rails")).textContent).toContain("Has changes to publish");
+    expect((await row("Tides")).textContent).not.toContain("Has changes");
     await router.navigate(`/sites/${SITE_1}/design${PUBLISH}`);
     await screen.findByText(/1 change to this exhibit isn't published yet/);
     // What of it waits, by name.
@@ -81,7 +81,7 @@ describe("an exhibit's own draft (T-207b)", () => {
     });
     await router.navigate(`/sites/${SITE_1}/design/exhibits`);
     await waitFor(async () => {
-      expect((await row("Rails")).textContent).not.toContain("with changes");
+      expect((await row("Rails")).textContent).not.toContain("Has changes");
     });
   });
 
@@ -100,7 +100,8 @@ describe("an exhibit's own draft (T-207b)", () => {
         ],
       },
     ]);
-    expect((await row("Rails")).textContent).toContain("Not published");
+    await userEvent.click(await screen.findByRole("link", { name: /^Drafts/ }));
+    expect((await row("Rails")).textContent).toContain("Last saved");
     await router.navigate(`/sites/${SITE_1}/design${PUBLISH}`);
     await screen.findByText("This exhibit isn't published yet.");
     await press("Publish the exhibit");
@@ -121,13 +122,13 @@ describe("an exhibit's own draft (T-207b)", () => {
     await screen.findByText("This exhibit isn't published yet.");
     expect(store.live().map((p) => p.id)).not.toContain(id(1));
     await press("Discard changes");
-    await screen.findByText(/This exhibit was never published/);
+    await screen.findByText(/This exhibit isn't on the site. Move the whole of it to the Trash/);
     await press("Throw them away");
     await waitFor(() => {
       expect(store.whole().exhibits.map((e) => e.id)).toEqual([TIDES.id]);
     });
     // Nothing is left to show here: back to the list.
-    await screen.findByRole("table", { name: "The site's exhibits" });
+    await row("Tides");
     expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/design/exhibits`);
   });
 
