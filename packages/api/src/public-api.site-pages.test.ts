@@ -842,6 +842,29 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
       /permission denied/,
     );
+    // S-1610: a scan still to come leaves the image on its page, as a logo's
+    // does; one let out of quarantine waits until it is found clean.
+    const content = sql`organization_id = ${w.a}::uuid AND sha256 = (
+      SELECT m.sha256 FROM public.site_media m WHERE m.id = ${banner.id}::uuid)`;
+    const served = async () => (await get(`/site/media/${banner.id}`)).statusCode;
+    await w.db.execute(sql`
+      INSERT INTO public.file_scans (organization_id, sha256, state)
+      SELECT m.organization_id, m.sha256, 'pending' FROM public.site_media m
+      WHERE m.id = ${banner.id}::uuid`);
+    expect(await served()).toBe(200);
+    await w.db.execute(sql`
+      UPDATE public.file_scans SET state = 'infected', signature = 'Invented.Test',
+        quarantined_at = now(), scanned_at = now(), next_attempt_at = NULL WHERE ${content}`);
+    expect(await served()).toBe(404);
+    await w.db.execute(sql`
+      SELECT public.release_file_quarantine(s.organization_id, s.sha256, s.signature,
+        ${actorOf(w.root)}, 'An invented false alarm')
+      FROM public.file_scans s WHERE ${content}`);
+    expect(await served()).toBe(404);
+    await w.db.execute(sql`
+      UPDATE public.file_scans SET state = 'clean', scanned_at = now(), next_attempt_at = NULL
+      WHERE ${content}`);
+    expect(await served()).toBe(200);
     // The header's picture and a picture among its elements (T-206b): this site's images only.
     const headed = (mediaId: string) => ({
       header: {

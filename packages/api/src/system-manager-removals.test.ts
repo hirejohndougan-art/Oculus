@@ -236,6 +236,57 @@ describe("asking for a system manager's removal (T-150b)", () => {
   });
 });
 
+describe("a removal nobody confirmed in its seven days (S-1612)", () => {
+  /** Eight days old (the owner moves it back, the guard off for that only). */
+  const lapse = (id: string) =>
+    w.db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.system_manager_removals
+        DISABLE TRIGGER system_manager_removals_check_change`);
+      await q.execute(sql`UPDATE public.system_manager_removals
+        SET requested_at = requested_at - interval '8 days' WHERE id = ${id}::uuid`);
+      await q.execute(sql`ALTER TABLE public.system_manager_removals
+        ENABLE ALWAYS TRIGGER system_manager_removals_check_change`);
+    });
+  const cancelled = async (id: string) =>
+    (
+      await w.db.rows<{ by: string | null }>(sql`
+        SELECT cancelled_by::text AS by FROM public.system_manager_removals WHERE id = ${id}::uuid`)
+    )[0]?.by;
+
+  it("is closed when it is asked for again, by anyone who may ask", async () => {
+    const first = await ask("root", third, "demote");
+    await lapse(first);
+    const listed = await send("GET", "/api/system-manager-removals", "root");
+    expect(JSON.parse(listed.body)).toEqual({ removals: [] });
+    const second = await ask("deputy", third, "demote");
+    expect(await cancelled(first)).toBe(deputy);
+    expect(await cancelled(second)).toBeNull();
+    // The person it is about may ask to step down once it has lapsed too...
+    await lapse(second);
+    const own = await ask("third", third, "demote");
+    expect(await cancelled(second)).toBe(third);
+    expect((await send("POST", `/api/system-manager-removals/${own}/cancel`, "third")).status).toBe(
+      200,
+    );
+    // ...but never closes one still open that somebody else asked for.
+    const open = await ask("root", third, "demote");
+    const again = await send("POST", `/api/people/${third}/system-manager-removal`, "third", {
+      action: "demote",
+      confirm: true,
+    });
+    expect(again.status).toBe(409);
+    await refusedEverywhere(
+      sql`UPDATE public.system_manager_removals
+          SET cancelled_by = ${third}::uuid, cancelled_at = now() WHERE id = ${open}::uuid`,
+      "system_manager_removals_own_cancel",
+    );
+    expect((await send("POST", `/api/system-manager-removals/${open}/cancel`, "root")).status).toBe(
+      200,
+    );
+    expect((await state(third)).admin).toBe(true);
+  });
+});
+
 describe("the database's guards on removals (0339)", () => {
   it("refuses the flag turned off or a system manager disabled by hand, for every writer", async () => {
     await refusedEverywhere(
