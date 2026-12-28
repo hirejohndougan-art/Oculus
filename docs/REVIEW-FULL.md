@@ -82,7 +82,7 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 
 The rules in [REVIEW-PLAN.md](REVIEW-PLAN.md) hold here too: one run at a time, a failing test for each finding, the hold, the marks, the full gate and what is never done. These are added:
 
-- **Branch** `autopilot/full-<nn>`, made from main. Fixes are held until John says so.
+- **Branch** `autopilot/full-<nn>`, made from main. Hold the fixes as before; the scheduled task "Oculus: build John's list" merges them once their full test has passed (John, 2026-12-27 10:42 PM CT; see JOHN'S LIST in BUILD-LEAN.md). A review run itself merges no code.
 - **Read every line of every "code" file in the run's list.** Mark a file as read only when all of it was, never from a search or a summary. If the run can't finish, stop at a file's end, push, and say what is left: the next run does that first.
 - **For each file ask:** does it do what it says; who can call it and is that checked; what if the input is missing, huge, wrong or sent twice; can something private get out; what does it cost a shared host; is it still used at all.
 - **Follow a finding out of the run's files** as far as it goes, and fix it there too. Marks stay with each file's own run.
