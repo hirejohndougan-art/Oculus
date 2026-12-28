@@ -49,13 +49,17 @@ async function versionOf(id: string): Promise<number> {
 async function told(): Promise<{ list: Record<string, number>; counted: number }> {
   const page = await f.ask(PAGE);
   expect(page.status, page.body).toBe(200);
-  const list = Object.fromEntries(
-    [
-      ...page.body.matchAll(
-        /<a\s+href="[^"]*\/search\?subject=[^"]*"\s*>([^<]*)<\/a\s*>\s*<span class="muted"\s*>(\d+)/g,
-      ),
-    ].map((m) => [m[1] ?? "", Number(m[2])]),
-  );
+  // Each letter has a page of its own (S-2920).
+  const letters = [...page.body.matchAll(/\?letter=(.)"/g)].map((m) => m[1] ?? "");
+  const list: Record<string, number> = {};
+  for (const letter of letters) {
+    const { body } = await f.ask(`${PAGE}?letter=${letter}`);
+    for (const m of body.matchAll(
+      /<a\s+href="[^"]*\/subjects\?subject=[^"]*"\s*>([^<]*)<\/a\s*><small\s*>(\d+)/g,
+    )) {
+      list[m[1] ?? ""] = Number(m[2]);
+    }
+  }
   const json = await f.ask(PAGE, { accept: "application/json" });
   expect(json.status, json.body).toBe(200);
   const said = JSON.parse(json.body) as {

@@ -469,6 +469,8 @@ export interface SubjectHead {
   readonly pictures: readonly string[];
   /** It is the name of a person, group or place with a page of its own. */
   readonly name: boolean;
+  /** Its headings as written, and how many records public now have each. */
+  readonly headings: readonly { readonly heading: string; readonly records: number }[];
 }
 
 /** How many records public now are under each first part of the site's subject headings. */
@@ -481,7 +483,13 @@ export async function publicSubjectHeads(
   const { timeLimitMs = 5_000 } = options;
   check(organizationId, siteId, timeLimitMs);
   return reading(db, timeLimitMs, async (tx) => {
-    const rows = await tx.rows<{ head: string; n: string; pictures: string[]; name: boolean }>(sql`
+    const rows = await tx.rows<{
+      head: string;
+      n: string;
+      pictures: string[];
+      name: boolean;
+      headings: { heading: string; records: number }[];
+    }>(sql`
       WITH RECURSIVE ${shownNow(organizationId, siteId)},
       on_it AS (
         SELECT DISTINCT ${HEAD(sql`v`)} AS head, b.record_id, b.has_image
@@ -492,13 +500,20 @@ export async function publicSubjectHeads(
                (array_agg(o.record_id::text ORDER BY md5(o.head || o.record_id::text))
                   FILTER (WHERE o.has_image)) AS pictures
         FROM on_it o GROUP BY o.head
+      ),
+      written AS (
+        SELECT ${HEAD(sql`v`)} AS head, v AS heading, count(*) AS n
+        FROM b, unnest(b.subjects) AS v GROUP BY v
       )
       SELECT h.head, h.n::text AS n, coalesce(h.pictures[1:6], '{}') AS pictures,
-             EXISTS (SELECT 1 FROM b WHERE b.list IS NOT NULL AND b.heading = h.head) AS name
+             EXISTS (SELECT 1 FROM b WHERE b.list IS NOT NULL AND b.heading = h.head) AS name,
+             (SELECT jsonb_agg(jsonb_build_object('heading', w.heading, 'records', w.n)
+                               ORDER BY w.n DESC, w.heading)
+              FROM written w WHERE w.head = h.head) AS headings
       FROM heads h ORDER BY h.n DESC, h.head`);
     return Object.freeze(
-      rows.map(({ head, n, pictures, name }) =>
-        Object.freeze({ head, records: Number(n), pictures, name }),
+      rows.map(({ head, n, pictures, name, headings }) =>
+        Object.freeze({ head, records: Number(n), pictures, name, headings }),
       ),
     );
   });

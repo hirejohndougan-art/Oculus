@@ -20,7 +20,8 @@ import {
   type Look,
 } from "./public-pages.js";
 import { searchResultsPage, type SearchResults, type SearchState } from "./public-search-page.js";
-import { deedFormsPage, newspapersPage, subjectsPage } from "./public-standard-lists.js";
+import { deedFormsPage, newspapersPage } from "./public-standard-lists.js";
+import { subjectsListed, subjectsPage } from "./public-subject-pages.js";
 
 beforeAll(loadPageParts);
 
@@ -119,7 +120,9 @@ const PAGES: readonly (readonly [string, Key, (l: Look) => string])[] = [
   [
     "subjects",
     "subjects",
-    (l) => subjectsPage(l, [{ label: "Boats & <b>", records: 2 }], undefined)?.body ?? "",
+    (l) =>
+      subjectsPage(l, subjectsListed([], [{ label: "Boats & <b>--Texas", records: 2 }]), {})
+        ?.body ?? "",
   ],
   [
     "news",
@@ -247,26 +250,68 @@ describe("arranging the lists", () => {
   });
 });
 
-describe("the Subjects page (T-205e)", () => {
-  const subjects = Array.from({ length: 130 }, (_, i) => ({
+describe("the Subjects page (T-205e, S-2920)", () => {
+  const counted = Array.from({ length: 130 }, (_, i) => ({
     label: `Subject ${String(i).padStart(3, "0")}`,
     records: i + 1,
   })).reverse();
-  it("lists the subjects by name, each to its records, a hundred a page", () => {
-    const first = subjectsPage(look("subjects"), subjects, undefined);
+  const subjects = subjectsListed([], [...counted, { label: "Boats", records: 1 }]);
+  const draw = (query: Record<string, string | string[]>) =>
+    subjectsPage(look("subjects"), subjects, query);
+  it("lists a letter's subjects by name, each to its own page, 99 a page", () => {
+    expect(draw({})?.body).toContain('href="/subjects?subject=Boats"');
+    const first = draw({ letter: "S" });
     expect(first?.status).toBe(200);
-    expect(first?.body).toMatch(/Subject 000<\/a\s*>\s*<span class="muted"\s*>1 record</);
-    expect(first?.body).toContain('href="/search?subject=Subject%20099"');
-    expect(first?.body).not.toContain("Subject 100");
-    expect(first?.body).toContain('href="/subjects?page=2"');
-    expect(subjectsPage(look("subjects"), subjects, "2")?.body).toContain("Subject 129");
+    expect(first?.body).toMatch(/Subject 000<\/a\s*><small>1 record</);
+    expect(first?.body).toContain('href="/subjects?subject=Subject%20098"');
+    expect(first?.body).not.toContain("Subject 099");
+    expect(first?.body).toContain('href="/subjects?letter=S&amp;page=2"');
+    expect(draw({ letter: "S", page: "2" })?.body).toContain("Subject 129");
   });
-  it("has no page past its last, and says when the list isn't ready", () => {
-    for (const page of ["3", "0", "x", ["1"], "1e3"]) {
-      expect(subjectsPage(look("subjects"), subjects, page)).toBeUndefined();
+  it("leads a numbered page of before to the list, and has none past those", () => {
+    expect(draw({ page: "2" })?.location).toBe("/subjects");
+    for (const query of [
+      { page: "3" },
+      { page: "0" },
+      { page: "x" },
+      { page: ["1"] },
+      { page: "1e3" },
+      { letter: "Q" },
+      { letter: "S", page: "3" },
+      { q: "a\u0000" },
+    ]) {
+      expect(draw(query as never), JSON.stringify(query)).toBeUndefined();
     }
-    const waiting = subjectsPage(look("subjects"), null, undefined);
+  });
+  it("says when the list isn't ready", () => {
+    const waiting = subjectsPage(look("subjects"), null, {});
     expect(isPageReply(waiting)).toBe(true);
     expect([waiting?.status, waiting?.body.includes("being put together")]).toEqual([503, true]);
+  });
+  it("puts the headings of one subject under its first part, the rest in plain words", () => {
+    const body = subjectsPage(
+      look("subjects"),
+      subjectsListed(
+        [
+          {
+            head: "Railroad stations",
+            records: 5,
+            headings: [
+              { heading: "Railroad stations--Texas--Dickinson--1960-1970", records: 3 },
+              { heading: "Railroad stations", records: 2 },
+              { heading: "Railroad stations--Texas--History", records: 1 },
+            ],
+          },
+        ],
+        [],
+      ),
+      {},
+    )?.body;
+    expect(body).toMatch(/>Railroad stations<\/a\s*><small>5 records</);
+    expect(body).toMatch(
+      /href="\/search\?subject=Railroad%20stations--Texas--Dickinson--1960-1970"\s*>Dickinson, 1960 to 1970</,
+    );
+    expect(body).toMatch(/>In general</);
+    expect(body).toMatch(/>Texas, History</);
   });
 });

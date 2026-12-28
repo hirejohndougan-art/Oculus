@@ -105,8 +105,11 @@ async function onServer(statement: string, role: string): Promise<void> {
   }
 }
 
-/** `web`: the web server's folder, for what it may keep a copy of (S-1004). */
-export async function makeExhibitHosts(web?: string): Promise<ExhibitHosts> {
+/**
+ * `web`: the web server's folder, for what it may keep a copy of (S-1004).
+ * `subjects`: the sites have their Subjects pages, whose counts are made in the background.
+ */
+export async function makeExhibitHosts(web?: string, subjects = false): Promise<ExhibitHosts> {
   const w = await makeWorld();
   const role = `oculus_t207_reader_${newSiteId().slice(0, 8)}`;
   await onServer("CREATE ROLE %I LOGIN", role);
@@ -121,6 +124,7 @@ export async function makeExhibitHosts(web?: string): Promise<ExhibitHosts> {
   const options = {
     db: w.db,
     publicDb: reader,
+    ...(subjects ? { countsDb: w.db } : {}),
     env: {
       NODE_ENV: "development",
       OCULUS_ORIGINS: [ADMIN, ...Object.values(HOSTS)].join(","),

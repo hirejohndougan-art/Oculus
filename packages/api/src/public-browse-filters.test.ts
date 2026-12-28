@@ -244,9 +244,9 @@ describe("Browse's filters (S-1060)", () => {
     const all = offered(r.body);
     expect(all.Decade).toEqual(["1950s 1", "1960s 1", "1970s 25"]);
     expect(all.Subject).toEqual(["Bricks 25", "Boats &amp; &lt;b&gt; 2", "Lamps 1"]);
-    // Every object and the papers; the scan is counted with neither.
+    // Every object; the scan isn't counted, nor the papers, a collection (S-2930).
     expect(all.Type?.[0]).toBe("Physical Object 27");
-    expect(all.Type).toHaveLength(2);
+    expect(all.Type).toHaveLength(1);
     expect(r.body.indexOf('class="browse-filters"')).toBeLessThan(
       r.body.indexOf('class="home-cards"'),
     );

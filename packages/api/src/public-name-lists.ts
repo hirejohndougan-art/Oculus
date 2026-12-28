@@ -119,6 +119,24 @@ const linesOf = (line: NameLine, language: string | undefined, kind: boolean): s
 const nameOf = (line: NameLine): string =>
   line.list === "places" ? line.title : nameWords(line.title).name;
 
+/** Names as a list of links, each with its years and how many records name it. */
+export function nameListHtml(
+  lines: readonly NameLine[],
+  language?: string,
+  /** Say which are families, groups and places. */
+  kind = false,
+): SafeHtml {
+  return html`<ul class="name-list">
+    ${lines.map((line) => {
+      const more = linesOf(line, language, kind);
+      return html`<li>
+        <a href="/records/${line.id}">${nameOf(line)}</a
+        >${more === "" ? "" : html`<small>${more}</small>`}
+      </li>`;
+    })}
+  </ul>`;
+}
+
 /** A few with photographs: the picture, the name as it is said, and its years. */
 function picturedHtml(lines: readonly NameLine[], language?: string): SafeHtml | "" {
   const shown = lines.filter((line) => line.card?.fileId !== undefined);
@@ -232,16 +250,7 @@ export function namesPage(
           ${
             lines.length === 0
               ? html`<p class="muted">${none}</p>`
-              : html`<ul class="name-list">
-                  ${lines.map((line) => {
-                    const more = linesOf(line, language, typed !== "");
-                    return html`<li>
-                      <a href="/records/${line.id}">${nameOf(line)}</a>${
-                        more === "" ? "" : html`<small>${more}</small>`
-                      }
-                    </li>`;
-                  })}
-                </ul>`
+              : nameListHtml(lines, language, typed !== "")
           }
           ${
             typed === ""
@@ -347,7 +356,7 @@ export async function answerNames(
     const { people, families, organizations, places } = found.counts;
     const were = list === "places" ? places : people + families + organizations;
     if (typed === "" && letter === undefined && page <= Math.ceil(were / BROWSE_PAGE_SIZE)) {
-      return redirectReply(namesHref({ list }));
+      return redirectReply(namesHref({ list }), 302);
     }
     throw new Refusal(404, "not_found");
   }

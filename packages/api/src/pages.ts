@@ -497,13 +497,13 @@ export function previewReply(
 }
 
 /**
- * A permanent redirect to `location`, a path on the same site (T-088a,
+ * A redirect to `location`, permanent unless it is told otherwise, a path on the same site (T-088a,
  * D-167): checked again here with core's `redirectTarget` (one `/` first,
  * never `//` or `/\`, printable ASCII only), so nothing else can become a
  * `Location` header. Its small body links to the target for anything that
  * doesn't follow redirects.
  */
-export function redirectReply(location: string): PageReply {
+export function redirectReply(location: string, status: 301 | 302 = 301): PageReply {
   if (redirectTarget(location) !== location) {
     throw new TypeError("A redirect goes to a path on the same site.");
   }
@@ -517,7 +517,7 @@ export function redirectReply(location: string): PageReply {
         <p>This page has moved to <a href="${location}">${location}</a>.</p>
       </body>
     </html>`.toString();
-  const reply = Object.freeze({ status: 301, body, location });
+  const reply = Object.freeze({ status, body, location });
   made.add(reply);
   return reply;
 }

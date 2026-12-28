@@ -1244,6 +1244,9 @@ const NOT_FOR_ROBOTS = [
   "Disallow: /records/*/eac-cpf",
   "Disallow: /iiif/",
   "Disallow: /search?",
+  "Disallow: /subjects?",
+  "Disallow: /people?",
+  "Disallow: /collections?",
   "Disallow: /site/messages/",
   "Disallow: /site/transcribe/",
   "Disallow: /site/account",
@@ -2522,6 +2525,8 @@ export interface CollectionCard {
   readonly pictureOf?: string;
   /** No picture shown because a hidden asset stands for it (T-132c). */
   readonly inPerson?: boolean;
+  /** How many of the items the site shows are in it (S-2930). */
+  readonly items?: number;
 }
 
 /** How long a collection card's description runs before it is shortened (S-370). */
@@ -2568,11 +2573,13 @@ export function collectionCardsHtml(
   heading: string | undefined,
   cards: readonly CollectionCard[] | undefined,
   language?: string,
+  /** The box and the views /site/lists.js shows; the Collections page has its own (S-2930). */
+  tools = (cards?.length ?? 0) >= FEWEST_TO_NARROW,
 ): SafeHtml | "" {
   if (cards === undefined || cards.length === 0) return "";
   return html`<section class="page-collections">
     ${heading === undefined ? "" : html`<h2>${heading}</h2>`}
-    ${cards.length < FEWEST_TO_NARROW ? "" : collectionTools(language)}
+    ${tools ? collectionTools(language) : ""}
     <ul class="collection-cards">
       ${cards.map(
         (c) =>
@@ -2599,13 +2606,14 @@ export function collectionCardsHtml(
             }
             <div class="collection-card-body">
               <h3 class="collection-card-title"><a href="/records/${c.id}">${c.title}</a></h3>
+              ${c.items === undefined ? "" : html`<p class="muted">${pt(language, "public.collections.items", { count: c.items })}</p>`}
               ${c.description === undefined ? "" : html`<p>${c.description}</p>`}
               <p class="collection-card-view">${collectionViewLink(language, c.id, c.title)}</p>
             </div>
           </li>`,
       )}
     </ul>
-    ${cards.length < FEWEST_TO_NARROW ? "" : html`<script src="/site/lists.js?v=${LISTS_VERSION}"></script>`}
+    ${tools ? html`<script src="/site/lists.js?v=${LISTS_VERSION}"></script>` : ""}
   </section>`;
 }
 
@@ -7644,7 +7652,11 @@ export function publicPages(options: PublicPageOptions): {
   readonly elsewhere: BuilderElsewhere;
   /** The Subjects page (T-205e) of the host's site, from the counts it serves; null: none to show yet. */
   readonly subjectsPage: (
-    request: { readonly protocol: string; readonly host: string; readonly page: unknown },
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly query: OculusRequest["query"];
+    },
     subjects: readonly { readonly label: string; readonly records: number }[] | null,
   ) => Promise<PageReply | undefined>;
   readonly notFoundPage: (request: {
@@ -12399,6 +12411,48 @@ export function publicPages(options: PublicPageOptions): {
         },
       })),
       {
+        // The site's collections (S-2930): its own live page of them when it
+        // has one, and never both.
+        method: "GET",
+        path: "/collections",
+        handler: async (request) => {
+          const site = siteOf(request);
+          const { listDb } = options;
+          if (listDb === undefined || !wantsPage(request.headers.accept)) {
+            throw new Refusal(404, "not_found");
+          }
+          const { answerCollections, askedCollections } =
+            await import("./public-collections-page.js");
+          const asked = askedCollections(request.query);
+          if (asked === "bad") throw new Refusal(404, "not_found");
+          const stored = await read(site);
+          if (stored === undefined) throw new Refusal(503, "unavailable");
+          if (!slots.take()) throw new Refusal(503, "busy");
+          try {
+            const own = standardPage("collections")?.address ?? "";
+            const { organizationId, siteId } = site;
+            if (
+              (await readPublicSitePage(options.db, organizationId, siteId, own, timeLimit)) !==
+              undefined
+            ) {
+              // For now: that page may be taken down one day.
+              return redirectReply(own, 302);
+            }
+            return await answerCollections(
+              { listDb, ...timeLimit, read: readShownList, entry: entryFrom, cards: cardsOf },
+              site,
+              siteLook(stored, logoServed(stored), now()),
+              asked,
+            );
+          } catch (error) {
+            if (error instanceof Refusal) throw error;
+            throw failed("collections", error);
+          } finally {
+            slots.give();
+          }
+        },
+      },
+      {
         // A site's library books (T-149e2): by title with where to find each,
         // and a search by title or call number. Drawn by its own module,
         // loaded on first use.
@@ -14123,10 +14177,40 @@ export function publicPages(options: PublicPageOptions): {
     async subjectsPage(request, subjects) {
       const site = byOrigin.get(`${request.protocol}://${request.host}`);
       const stored = site === undefined ? undefined : await read(site);
-      if (stored === undefined) return undefined;
-      const { subjectsPage } = await import("./public-standard-lists.js");
+      if (site === undefined || stored === undefined) return undefined;
       const look = siteLook(stored, logoServed(stored), now());
-      return subjectsPage(look, subjects, request.page);
+      const { answerSubjects, subjectsPage } = await import("./public-subject-pages.js");
+      const { listDb } = options;
+      if (listDb === undefined) {
+        const listed = subjects?.map(({ label, records }) => ({
+          head: label,
+          records,
+          headings: [{ heading: label, records }],
+        }));
+        return subjectsPage(look, listed ?? null, request.query);
+      }
+      if (!slots.take()) throw new Refusal(503, "busy");
+      try {
+        return await answerSubjects(
+          {
+            listDb,
+            ...timeLimit,
+            read: readShownList,
+            entry: entryFrom,
+            cards: async (at, entries) => withPlaceholders(at, await cardsOf(at, entries)),
+            drawCards: (cards, language) => homeCards(cards, look.search, language),
+          },
+          site,
+          look,
+          subjects,
+          request.query,
+        );
+      } catch (error) {
+        if (error instanceof Refusal) throw error;
+        throw failed("subjects", error);
+      } finally {
+        slots.give();
+      }
     },
     async pageCopy(request, page) {
       if (options.cardCopies !== true || !isShownPage(page)) return undefined;
@@ -14684,7 +14768,10 @@ export function publicPages(options: PublicPageOptions): {
               const answer: unknown = await route.handler(request, reply);
               const page = request.query.page;
               // Narrowing Browse isn't a new visit either (S-1060).
-              const narrowed = BROWSE_FILTERS.some((name) => (request.query[name] ?? "") !== "");
+              // Nor is a letter, a tab or a search of a list (S-2900).
+              const narrowed = [...BROWSE_FILTERS, "letter", "list", "q", "view"].some(
+                (name) => (request.query[name] ?? "") !== "",
+              );
               if (isShownPage(answer) && !narrowed && (page === undefined || page === "1")) {
                 countPage(request, siteOf(request), route.path);
               }
@@ -14700,6 +14787,7 @@ const COUNTED_LISTS: ReadonlySet<string> = new Set([
   "/browse",
   "/people",
   "/places",
+  "/collections",
   "/books",
   "/dictionary",
   "/portal",

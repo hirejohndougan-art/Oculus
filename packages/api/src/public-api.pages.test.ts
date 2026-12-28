@@ -1505,7 +1505,7 @@ describe("a person's, group's or place's page", () => {
   });
 
   it("lists the published people on /people and no objects; /places has none yet (T-138g)", async () => {
-    // The background pass's stamps, as the browse page lists from them.
+    // What the background pass writes, as these lists read it.
     await writeOaiStamps(
       w.db,
       w.a,
@@ -1515,9 +1515,15 @@ describe("a person's, group's or place's page", () => {
         [ids.chair ?? "", "b".repeat(64)],
       ]),
     );
+    const index = await publicTermCountsForStaff(w.db, w.a, w.a1, {
+      baseUrl: `${PUBLIC}/records/`,
+      terms: ["subject"],
+    });
+    if (!index.ok) throw new Error(JSON.stringify(index.issues));
+    await writePublicSearchDocuments(w.db, w.a, w.a1, index.value.searchDocuments);
     const people = await get("/people", BROWSER);
     expect(people.statusCode).toBe(200);
-    expect(people.body).toContain("<h1>People, families and organizations</h1>");
+    expect(people.body).toContain("<h1>People and places</h1>");
     expect(people.body).toContain(`/records/${ids.maker ?? ""}`);
     expect(people.body).not.toContain("An invented chair");
     expect(people.body).not.toContain("Invented Private Lane");

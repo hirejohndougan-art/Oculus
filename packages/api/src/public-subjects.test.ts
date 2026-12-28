@@ -387,9 +387,9 @@ describe("a visitor's browser at /subjects (T-205e)", () => {
       routes: publicSubjectsRoutes({
         subjects,
         page: (request, list) => {
-          asked.push([request.page, list === null ? null : list.length]);
+          asked.push([request.query.page, list === null ? null : list.length]);
           return Promise.resolve(
-            request.page === "9"
+            request.query.page === "9"
               ? undefined
               : pageReply(
                   list === null ? 503 : 200,
