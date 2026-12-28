@@ -114,7 +114,7 @@ describe("the approval queue of one collection's reviewer", () => {
         const [plan] = await w.db.rows<{ "QUERY PLAN": readonly { Plan: Plan }[] }>(
           sql`EXPLAIN (ANALYZE, FORMAT JSON) ${query}`,
         );
-        rows = looked(plan?.["QUERY PLAN"][0]?.Plan as Plan);
+        rows = plan?.["QUERY PLAN"][0] === undefined ? 0 : looked(plan["QUERY PLAN"][0].Plan);
         return [] as T[];
       },
       execute: (query) => w.db.execute(query),

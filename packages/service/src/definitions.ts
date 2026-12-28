@@ -849,7 +849,7 @@ export function definitionOperations(
             key: template.key,
             version: saved.value.version,
             template: saved.value.template,
-            publishedRecords: Object.freeze([...(affected ?? [])]),
+            publishedRecords: Object.freeze([...affected]),
           }),
         };
       });
