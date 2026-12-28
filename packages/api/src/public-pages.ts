@@ -1570,6 +1570,9 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(f.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // In the page builder the boxes are already spaced, so a picture adds none of its own; and a line
+    // under its caption, such as where it is from, sits with it (S-2710).
+    `.bpb-widget__inner>.page-image{margin:0}.bpb-widget:has(>.bpb-widget__inner>.page-image figcaption)+.bpb-widget-text-editor:has(.bpb-text>p:only-child>a){margin-top:calc(${unit(0.35)} - var(--bpb-widgets-space,20px))}`,
     // Pictures added to an arranged page (S-1120): nothing for a site without one.
     ...(pagePartsEngine !== undefined &&
     Object.values(look.pageParts ?? {}).some((list) => list.some((e) => "picture" in e))

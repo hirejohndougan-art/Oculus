@@ -2,7 +2,7 @@
 // item's page while the site has that page live, and nowhere otherwise.
 // Every name is invented.
 import { beforeAll, describe, expect, it } from "vitest";
-import { itemPage, lookOf } from "./public-pages.js";
+import { itemPage, lookOf, siteCss } from "./public-pages.js";
 import { loadPublicWords } from "./public-words.js";
 
 const RECORD = "0b0e0c4a-1111-4222-8333-4444555566ab";
@@ -75,5 +75,15 @@ describe("links to How to read our records (S-426)", () => {
   it("shows no link on a site without it", () => {
     expect(item({ [PAGE]: "/about" })).not.toContain("how-to-read-our-records");
     expect(item({})).not.toContain("how-to-read-our-records");
+  });
+});
+
+describe("a photo's source on a built page (S-2710)", () => {
+  it("sits with the caption, with no space of the picture's own between them", () => {
+    const css = siteCss(look({}));
+    expect(css).toContain(".bpb-widget__inner>.page-image{margin:0}");
+    expect(css).toMatch(
+      /\.page-image figcaption\)\+\.bpb-widget-text-editor:has\(\.bpb-text>p:only-child>a\)\{margin-top:calc\(/,
+    );
   });
 });
