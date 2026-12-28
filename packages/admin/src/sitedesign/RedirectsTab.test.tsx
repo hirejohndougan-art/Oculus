@@ -237,7 +237,7 @@ describe("Design › Old links", () => {
         within(offered)
           .getAllByRole("button")
           .map((b) => b.textContent),
-      ).toEqual(["Newspapers", "New hours"]);
+      ).toEqual(["Newspapers", "Partner collections", "New hours"]);
     });
     await user.click(within(offered).getByRole("button", { name: "New hours" }));
     await user.click(within(form).getByRole("button", { name: "Add" }));
