@@ -635,6 +635,7 @@ function ThemeSettingsTab(props: {
   // shown (and focused) here, since the form below starts again from every
   // new version (its own saves and anyone else's).
   const [savedVersion, setSavedVersion] = useState<number>();
+  const [every, setEvery] = useState(false);
   // "Load their version" answered: said here too, for the same reason.
   const [loaded, setLoaded] = useState(0);
   const queries = useQueryClient();
@@ -654,6 +655,8 @@ function ThemeSettingsTab(props: {
         siteName={props.siteName}
         current={current}
         draft={props.draft}
+        every={every}
+        onEvery={setEvery}
         onSaved={(version) => {
           setSavedVersion(version);
           setLoaded(0);
@@ -694,6 +697,9 @@ function ColoursAndFonts(props: {
   readonly siteName: string;
   readonly current: SiteThemeView;
   readonly draft: SiteThemeView | null;
+  /** Every color is shown, not only the main ones: still so after a save. */
+  readonly every: boolean;
+  readonly onEvery: (every: boolean) => void;
   /** The version a save made; `undefined` when a new try starts (its message goes). */
   readonly onSaved: (version: number | undefined) => void;
   /** Reads the other person's version (the form then starts again from it). */
@@ -714,8 +720,6 @@ function ColoursAndFonts(props: {
   });
   const save = useSaveTheme(props.siteId, props.draft, current.version);
   const bad = badColors(colors);
-  /** Every color is shown, not only the main ones. */
-  const [every, setEvery] = useState(false);
   // What the site would be drawn with: what is typed over the theme.
   const under = base ?? current.effective;
   const picked = pickedLook(colors, fonts);
@@ -778,8 +782,8 @@ function ColoursAndFonts(props: {
         fonts={seen.fonts}
         headerStyle={base?.header?.style}
         disabled={save.isPending}
-        open={every || bad.length > 0 || contrast !== undefined}
-        onOpen={setEvery}
+        open={props.every || bad.length > 0 || contrast !== undefined}
+        onOpen={props.onEvery}
         onColor={(role, value) => {
           setColors((old) => ({ ...old, [role]: value }));
         }}

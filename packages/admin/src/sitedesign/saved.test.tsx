@@ -167,7 +167,7 @@ const FORMS: readonly Form[] = [
     path: "/headers-footers",
     save: "Save header and footer",
     said: /Header and footer saved/,
-    change: typed(/Notice text/),
+    change: typed(/What it says/),
   },
   {
     name: "Search engines",

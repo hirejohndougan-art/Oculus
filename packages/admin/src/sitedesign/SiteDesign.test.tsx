@@ -500,6 +500,11 @@ describe("publishing", () => {
   });
 });
 
+/** Opens every color and font on Colors: the six main ones come first (S-2830). */
+const everyColor = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Show every color and font" }));
+};
+
 describe("theme settings", () => {
   it("asks for a theme first", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
@@ -525,6 +530,7 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const link = await screen.findByRole("textbox", { name: "Links" });
     await user.type(link, "blue");
     await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
@@ -562,6 +568,7 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#eeeeee");
     await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
     expect(await screen.findByText(/has a contrast of 1.20:1/)).toBeTruthy();
@@ -594,6 +601,7 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const text = await screen.findByRole("textbox", { name: "Body text" });
     await user.type(text, "#eeeeee");
     await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
@@ -711,6 +719,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#222222");
     await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
     expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
@@ -760,6 +769,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "Links" });
     expect(link.value).toBe("#2a5f8a");
     // What an empty field would give: the theme's colour, not the site's own.
@@ -896,20 +906,20 @@ describe("page templates (T-084e)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/page-templates`);
-    const item = await screen.findByRole("button", { name: /An item's page/ });
-    expect(screen.queryByRole("button", { name: /Page not found/ })).toBeNull();
-    await user.click(item);
-    const listbox = await screen.findByRole("listbox");
-    expect(
-      within(listbox)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual([
-      "The theme's (Pictures beside the details)",
-      "Pictures beside the details",
-      "Pictures above the details",
-    ]);
-    await user.click(within(listbox).getByRole("option", { name: "Pictures above the details" }));
+    const which = await screen.findByRole("group", { name: "Which page" });
+    expect(within(which).queryByRole("button", { name: /Page not found/ })).toBeNull();
+    const chosen = () =>
+      within(screen.getByRole("group", { name: "Where the photo goes" }))
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    expect(chosen()).toEqual(["Pictures beside the details"]);
+    // The theme's own is what it is until another is chosen, and can be gone back to.
+    expect(screen.getByText("This is the theme's choice.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Pictures above the details" }));
+    expect(chosen()).toEqual(["Pictures above the details"]);
+    await user.click(screen.getByRole("button", { name: "Use the theme's choice" }));
+    expect(chosen()).toEqual(["Pictures beside the details"]);
+    await user.click(screen.getByRole("button", { name: "Pictures above the details" }));
     await user.click(screen.getByRole("button", { name: "Save layouts" }));
     expect(await screen.findByText(/Layouts saved in the draft/)).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
@@ -931,6 +941,7 @@ describe("page templates (T-084e)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Links" }), "#0b3d5c");
     await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
     await screen.findByText("Colours and fonts saved.");
@@ -2678,12 +2689,12 @@ describe("the dated notice (T-088b)", () => {
     };
     const sent = noticeServer(live, saved);
     renderAt(`${DESIGN}/headers-footers`);
-    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "Notice text" });
+    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "What it says" });
     expect(text.value).toBe("Closed early");
-    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    const starts = screen.getByLabelText<HTMLInputElement>("Show it from");
     expect(starts.value).toBe(local(live.startsAt));
     expect(starts.type).toBe("datetime-local");
-    expect(screen.getByLabelText<HTMLInputElement>("Ends").value).toBe(local(live.endsAt));
+    expect(screen.getByLabelText<HTMLInputElement>("Until").value).toBe(local(live.endsAt));
     await userEvent.clear(text);
     await userEvent.type(text, "Closed <all> day");
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
@@ -2722,14 +2733,14 @@ describe("the dated notice (T-088b)", () => {
       },
     );
     renderAt(`${DESIGN}/headers-footers`);
-    await screen.findByRole("textbox", { name: "Notice text" });
+    await screen.findByRole("textbox", { name: "What it says" });
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
     expect((await screen.findAllByText("A notice ends after it starts.")).length).toBeGreaterThan(
       0,
     );
-    await userEvent.clear(screen.getByRole("textbox", { name: "Notice text" }));
-    await userEvent.clear(screen.getByLabelText("Starts"));
-    await userEvent.clear(screen.getByLabelText("Ends"));
+    await userEvent.clear(screen.getByRole("textbox", { name: "What it says" }));
+    await userEvent.clear(screen.getByLabelText("Show it from"));
+    await userEvent.clear(screen.getByLabelText("Until"));
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
     expect(
       await screen.findByText("Header and footer saved in the draft. Publish to show them."),
@@ -3710,8 +3721,8 @@ describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
     expect(screen.queryByText(/Someone else changed this/)).toBeNull();
     // Their choice shows, and the next choice starts from its version.
     expect(
-      within(screen.getByText("Plain Access").closest("li") as HTMLElement).getByText(
-        "This site's theme",
+      within(screen.getByRole("region", { name: "The look you have now" })).getByText(
+        /^Plain Access/,
       ),
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Apply Reading Room" }));
