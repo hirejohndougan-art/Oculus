@@ -49,7 +49,8 @@ export interface PendingSignInState {
   /**
    * The sign-in rule allows the password alone and this person has no
    * set-up in use (S-309, D-342): the sign-in completes without a code
-   * (`completePasswordOnlySignIn`; the database checks both again).
+   * (`completePasswordOnlySignIn`; the database checks both again). Never
+   * for a sign-in a provider began (S-1522): the person's own code is asked for.
    */
   readonly passwordOnly: boolean;
   /**
@@ -83,6 +84,7 @@ export async function pendingSignInState(
       required: boolean;
       marked: boolean;
       system_admin: boolean | null;
+      by_provider: boolean;
     }>(sql`
       SELECT (SELECT f.kind FROM public.second_factors f
               WHERE f.user_id = ${pending.session.userId}::uuid AND f.state = 'active') AS kind,
@@ -91,7 +93,10 @@ export async function pendingSignInState(
              public.second_step_token_required(${pending.session.userId}::uuid) AS required,
              public.desktop_install_marked() AS marked,
              (SELECT u.system_admin FROM public.users u
-              WHERE u.id = ${pending.session.userId}::uuid) AS system_admin`);
+              WHERE u.id = ${pending.session.userId}::uuid) AS system_admin,
+             EXISTS (SELECT 1 FROM public.sessions s
+                     WHERE s.id = ${pending.session.sessionId}::uuid
+                       AND s.signed_in_with IS NOT NULL) AS by_provider`);
     const row = rows[0];
     const active = row?.kind === "totp" || row?.kind === "email";
     const stored = await readSystemSettings(db);
@@ -105,10 +110,12 @@ export async function pendingSignInState(
       sentTo: row?.kind === "email" && row.email !== null ? maskEmailAddress(row.email) : null,
       rule,
       // S-366: also for someone whose method the rule no longer allows.
-      passwordOnly: passwordOnlyForSetUp(
-        rule,
-        !active ? null : row.kind === "email" ? "email" : "authenticator",
-      ),
+      passwordOnly:
+        row?.by_provider === false &&
+        passwordOnlyForSetUp(
+          rule,
+          !active ? null : row.kind === "email" ? "email" : "authenticator",
+        ),
       desktop: !active && row?.marked === true,
       systemManager: row?.system_admin === true,
     });

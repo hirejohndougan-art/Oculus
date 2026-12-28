@@ -7680,7 +7680,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.providers.secret_help":
     "At least 16 characters. Stored encrypted and never shown again.",
   "settings.providers.secret_kept":
-    "A secret ending in {hint} is stored. Leave this empty to keep it.",
+    "A secret ending in {hint} is stored. Leave this empty to keep it. A new issuer or client ID needs its own.",
   "settings.providers.domains_label": "Email domains",
   "settings.providers.domains_help":
     "Whose people may sign in this way, separated by spaces or commas, such as example.org.",

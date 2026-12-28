@@ -83,24 +83,24 @@ F02	test	packages/db/src/second-factor-key-loss.test.ts	317
 F02	test	packages/db/src/sessions.test.ts	2193		
 F02	test	packages/db/src/site-passwords.test.ts	1144		
 F02	test	packages/service/src/permissions.test.ts	2661		
-F03	code	packages/db/src/second-factor.ts	3741		
-F03	code	packages/db/src/second-step.ts	202		
-F03	code	packages/db/src/secret-key.ts	253		
-F03	code	packages/db/src/sessions.ts	1483		
-F03	code	packages/db/src/setup-cli.ts	413		
-F03	code	packages/db/src/sign-in-providers.ts	813		
-F03	code	packages/db/src/sign-in-screens.ts	245		
-F03	code	packages/db/src/site-passwords.ts	596		
-F03	code	packages/db/src/terminal-ask.ts	146		
-F03	code	packages/db/src/visitor-accounts.ts	712	2026-12-26	59ef56eff0
-F03	code	packages/db/src/visitor-providers.ts	499		
-F03	code	packages/service/src/access.ts	599	2026-12-27	0efbb3976d
-F03	code	packages/service/src/custom-roles.ts	606		
-F03	code	packages/service/src/sign-in-pictures.ts	174		
-F03	code	packages/service/src/sign-in-providers.ts	381		
-F03	code	packages/service/src/system-setup.ts	95		
-F03	code	packages/service/src/visitor-members.ts	234		
-F03	code	packages/service/src/visitor-providers.ts	296		
+F03	code	packages/db/src/second-factor.ts	3741	2026-12-28	433a1e0c7b
+F03	code	packages/db/src/second-step.ts	202	2026-12-28	a5b4440c13
+F03	code	packages/db/src/secret-key.ts	253	2026-12-28	10443e61fc
+F03	code	packages/db/src/sessions.ts	1483	2026-12-28	8088b1d686
+F03	code	packages/db/src/setup-cli.ts	413	2026-12-28	0e7c58fefe
+F03	code	packages/db/src/sign-in-providers.ts	813	2026-12-28	46b66bbb2d
+F03	code	packages/db/src/sign-in-screens.ts	245	2026-12-28	83216bdf05
+F03	code	packages/db/src/site-passwords.ts	596	2026-12-28	378496502a
+F03	code	packages/db/src/terminal-ask.ts	146	2026-12-28	9d20344d63
+F03	code	packages/db/src/visitor-accounts.ts	712	2026-12-28	59ef56eff0
+F03	code	packages/db/src/visitor-providers.ts	499	2026-12-28	649c959fad
+F03	code	packages/service/src/access.ts	599	2026-12-28	c1c2f95332
+F03	code	packages/service/src/custom-roles.ts	606	2026-12-28	91ad9b9f2e
+F03	code	packages/service/src/sign-in-pictures.ts	174	2026-12-28	3019d853c5
+F03	code	packages/service/src/sign-in-providers.ts	381	2026-12-28	eebc3fc1f6
+F03	code	packages/service/src/system-setup.ts	95	2026-12-28	c99aa744bd
+F03	code	packages/service/src/visitor-members.ts	234	2026-12-28	8e7ca34300
+F03	code	packages/service/src/visitor-providers.ts	296	2026-12-28	90f8087d16
 F03	test	packages/api/src/sign-in-pictures.test.ts	404		
 F03	test	packages/api/src/sign-in-providers-api.test.ts	262		
 F03	test	packages/api/src/visitor-accounts.test.ts	1413		

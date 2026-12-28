@@ -22,6 +22,10 @@
  *   the link's token: the password alone still sets nothing up. After the
  *   commit, the person is told and every other active system manager gets
  *   a notice. One refusal for every reason the link can't be used.
+ * - **Only after a password.** A sign-in a provider began (D-417) has none,
+ *   and the provider is often the mailbox's own, so it is offered and sent
+ *   no link and can't use one (S-1525, D-1206): the mailbox alone would be
+ *   enough otherwise.
  * - `lostCodeLinkOffered`: whether the code screen offers the link (the
  *   setting is on and the person has a set-up, or a reset's set-up to
  *   finish). Mail being set up is the caller's part.
@@ -31,9 +35,10 @@
  * is revoked and a token made only with a link used in that transaction.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { UserId } from "@oculus/core";
+import type { SessionId, UserId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
 import {
+  beganWithProvider,
   callOptions,
   failureFor,
   inTransaction,
@@ -110,9 +115,11 @@ async function settingOn(q: Queryable): Promise<boolean> {
 /**
  * Whether `userId` has something a link may reset (a set-up in use, or a
  * reset's set-up to finish) and hasn't used a password reset link they asked
- * for in the last 7 days (the mailbox alone must not replace both factors).
+ * for in the last 7 days (the mailbox alone must not replace both factors),
+ * asked from a sign-in whose password was typed (`sessionId`; S-1525).
  */
-async function resettable(q: Queryable, userId: UserId): Promise<boolean> {
+async function resettable(q: Queryable, userId: UserId, sessionId: SessionId): Promise<boolean> {
+  if (await beganWithProvider(q, sessionId)) return false;
   const rows = await q.rows<{ yes: boolean }>(sql`
     SELECT (EXISTS (SELECT 1 FROM public.second_factors
                     WHERE user_id = ${userId}::uuid AND state = 'active')
@@ -135,7 +142,10 @@ export async function lostCodeLinkOffered(
   const pending = await readPendingSession(db, token, call);
   if (!pending.ok) return false;
   try {
-    return (await settingOn(db)) && (await resettable(db, pending.session.userId));
+    return (
+      (await settingOn(db)) &&
+      (await resettable(db, pending.session.userId, pending.session.sessionId))
+    );
   } catch (error) {
     failureFor(error, call);
     return false;
@@ -169,7 +179,7 @@ export async function requestLostCodeLink(
   let made: { email: string; expiresAt: string } | undefined;
   try {
     made = await inTransaction(db, async (tx) => {
-      if (!(await settingOn(tx)) || !(await resettable(tx, userId))) return undefined;
+      if (!(await settingOn(tx)) || !(await resettable(tx, userId, sessionId))) return undefined;
       const rows = await tx.rows<{ email: string; expires_at: string }>(sql`
         WITH link AS (
           INSERT INTO public.second_step_lost_code_links
