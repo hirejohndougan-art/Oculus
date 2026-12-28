@@ -212,9 +212,11 @@ const scripts = new WeakSet<object>();
  * repository goes here (a constant), never anything read from a request
  * or the database.
  */
-export function scriptAsset(code: string): ScriptAsset {
-  if (typeof code !== "string" || code.length === 0 || code.length > 64 * 1024) {
-    throw new TypeError("A script is up to 64 KiB of code.");
+export function scriptAsset(code: string, options: { readonly bundle?: true } = {}): ScriptAsset {
+  // `bundle`: the old map page's, which holds the packages it uses (T-215).
+  const most = options.bundle === true ? 1024 * 1024 : 64 * 1024;
+  if (typeof code !== "string" || code.length === 0 || code.length > most) {
+    throw new TypeError(`A script is up to ${String(most / 1024)} KiB of code.`);
   }
   const asset = Object.freeze({ code });
   scripts.add(asset);

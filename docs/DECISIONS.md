@@ -7106,3 +7106,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.
 - A photo turned later keeps the choice and drops the part. The row has no foreign keys, so a restored record or file has its main picture back.
 - *Rejected:* cutting a new image file for the frame (another copy to keep in step); a circle, or a silhouette when there is none (John).
+
+## D-1465: An old map's page is the one public page with a moving map in the browser (T-215; 2026-12-28, John: "Please include it"; amends D-179)
+- Leaflet and Allmaps are bundled into one script of ours that only that page loads, with D-179's tiles, no other service and no looser page policy: workers and `data:` pictures are built out. Without scripts or WebGL 2 the server's map, the outline and the list of places on the sheet stay.
+- What staff paste is read, and only sizes, points and outlines are kept, never an address, so no annotation can send a visitor's browser anywhere. It is off until staff show it, and shows only while the item's own page shows that picture.
+- One whole picture is asked for and bent; its parts only when a visitor looks closer, two at a time. On the simulated shared host (one processor, a 27-megapixel scan) the whole took 2.0 seconds the first time and 0.5 after; 24 parts, four at once, took 59 and then 13, and some were refused.
+- *Rejected:* Allmaps' own viewer in a frame (another service); asking for parts from the start; bending on the server.

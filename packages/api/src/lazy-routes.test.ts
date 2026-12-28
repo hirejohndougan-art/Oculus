@@ -20,6 +20,7 @@ import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { notificationApiRoutes } from "./notifications-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
 import { mainPictureApiRoutes } from "./main-pictures-api.js";
+import { oldMapApiRoutes } from "./old-maps-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
@@ -80,6 +81,7 @@ import {
   NOTIFICATION_ROUTES,
   WORK_STAGE_ROUTES,
   MAIN_PICTURE_ROUTES,
+  OLD_MAP_ROUTES,
   PHOTO_TAG_ROUTES,
   ITEM_MESSAGE_ROUTES,
   lazyRoutes,
@@ -114,6 +116,7 @@ describe("lazy routes", () => {
       [NOTIFICATION_ROUTES, notificationApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
       [MAIN_PICTURE_ROUTES, mainPictureApiRoutes(shared)],
+      [OLD_MAP_ROUTES, oldMapApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],

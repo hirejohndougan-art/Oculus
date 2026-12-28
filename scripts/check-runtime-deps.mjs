@@ -22,6 +22,8 @@ function files(dir) {
       name.endsWith(".js") &&
       !name.endsWith(".test.js") &&
       !name.includes(".fixtures.") &&
+      // The old map page's script (T-215): for a browser, sent as text.
+      !name.endsWith(".browser.js") &&
       // The bundles (S-268) are made of modules checked here already.
       name !== "cgi.bundle.js" &&
       name !== "cgi.app.bundle.js" &&

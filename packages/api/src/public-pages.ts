@@ -319,6 +319,7 @@ import type { WidgetElement } from "@oculus/core/blueprint";
 import type { CitedSource, PictureCitation } from "@oculus/core/picture-citation";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
+import type { oldMapLinksHtml } from "./public-old-maps.js";
 import type { PlaceParts } from "./public-places.js";
 import {
   LISTS_SCRIPT,
@@ -1625,7 +1626,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button,.old-map-tools button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.old-map-outline{fill:${color(c.link)};fill-opacity:0.18;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round}.old-map-fade{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.old-map-fade label{font-weight:600;flex:1 0 100%}.old-map-fade input{flex:1 1 10rem;min-height:2.75rem}.old-map-fade output{flex:0 0 8rem}.old-map-places{margin:0}.old-map-places dt{font-weight:600}.old-map-places dd{margin:0 0 ${unit(0.75)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -5365,6 +5366,8 @@ export function itemPage(
     readonly seenIn?: readonly SeenIn[];
     /** A place's dates, map, photos, people, stories and what is near (T-212). */
     readonly place?: PlaceParts;
+    /** Its pictures that are maps laid over today's (T-215). */
+    readonly oldMaps?: ReturnType<typeof oldMapLinksHtml>;
   },
   now = Date.now(),
 ): PageReply {
@@ -5445,7 +5448,8 @@ export function itemPage(
       kind: kindText(f.mediaType, look.language),
       size: sizeText(f.size, look.language),
     })),
-    manifest: images && view.membersOnly !== true,
+    // Another site's item has its manifest there (T-215).
+    manifest: images && view.membersOnly !== true && view.sharedFrom === undefined,
     ...(view.membersOnly === true ? { membersOnly: true as const } : {}),
     // Only an archival unit's page has contents; only units have an EAD,
     // and a MARC record beside it (S-237, T-135a's route).
@@ -5508,7 +5512,7 @@ export function itemPage(
             ${arranged?.words("part_of") ?? pt(language, "public.item.part_of")}
             <a href="${view.partOf.url}">${view.partOf.title}</a>
           </p>`,
-    description: itemStory(dc, language),
+    description: html`${extras?.oldMaps ?? ""}${itemStory(dc, language)}`,
     download: itemDownload(view.recordId, view.files, language, arranged?.off("details") !== true),
     actions: itemActions(
       view.recordId,
@@ -6471,17 +6475,27 @@ export function portalPage(
   );
 }
 
-/** The places page's two views (T-211): the list and the map by year. */
-function placeViewsHtml(now: "list" | "map", language?: string): SafeHtml {
-  const one = (view: "list" | "map", href: string) =>
-    view === now
+/** The places page's views (T-211): the list, the map by year and, where there are any, old maps (T-215). */
+function placeViewsHtml(
+  now: "list" | "map" | "oldmaps",
+  language: string | undefined,
+  oldMaps: boolean,
+): SafeHtml {
+  const one = (view: "list" | "map" | "oldmaps", href: string) => {
+    const words =
+      view === "oldmaps"
+        ? pt(language, "public.oldmap.view")
+        : pt(language, `public.yearmap.view_${view}`);
+    return view === now
       ? html`<li>
-          <strong aria-current="true">${pt(language, `public.yearmap.view_${view}`)}</strong>
+          <strong aria-current="true">${words}</strong>
         </li>`
-      : html`<li><a href="${href}">${pt(language, `public.yearmap.view_${view}`)}</a></li>`;
+      : html`<li><a href="${href}">${words}</a></li>`;
+  };
   return html`<nav aria-label="${pt(language, "public.yearmap.views")}">
     <ul class="decade-bar">
       ${one("list", "/places")} ${one("map", "/places?view=map")}
+      ${oldMaps ? one("oldmaps", "/places?view=oldmaps") : ""}
     </ul>
   </nav>`;
 }
@@ -6497,6 +6511,8 @@ export function browsePage(
     readonly filters?: SafeHtml | "";
     readonly words?: string;
     readonly href?: (n: number) => string;
+    /** The site shows old maps too (T-215): the places page's third view. */
+    readonly oldMaps?: boolean;
   } = {},
 ): PageReply {
   const say = (key: string) => pt(look.language, key);
@@ -6519,7 +6535,9 @@ export function browsePage(
     parts: {
       ...(narrowed.filters === undefined ? {} : { filters: narrowed.filters }),
       list: html`${
-          listing.key === "places" && cards.length > 0 ? placeViewsHtml("list", look.language) : ""
+          listing.key === "places" && (cards.length > 0 || narrowed.oldMaps === true)
+            ? placeViewsHtml("list", look.language, narrowed.oldMaps === true)
+            : ""
         }
         <nav aria-label="${say("public.listing.records")}">${list}</nav>`,
       page_numbers: html`${pageNumbers(
@@ -8728,6 +8746,68 @@ export function publicPages(options: PublicPageOptions): {
       exhibitsOf: async (site, id) => (await elsewhere()).exhibitsOf(site, id),
     }));
 
+  let oldMapModule: typeof import("./public-old-maps.js") | undefined;
+  const loadOldMaps = async () => (oldMapModule ??= await import("./public-old-maps.js"));
+  const oldMaps = async () =>
+    (await loadOldMaps()).oldMapPages({
+      db: options.db,
+      ...timeLimit,
+      read: readShownList,
+      entry: entryFrom,
+    });
+  /** Whether the places page offers old maps (T-215); a failure offers none. */
+  const anyOldMaps = async (site: PublicSite): Promise<boolean> => {
+    try {
+      return await (await oldMaps()).any(site);
+    } catch (error) {
+      failed("oldMaps", error);
+      return false;
+    }
+  };
+  /** An item's page's links to its old maps (T-215); a failure leaves them out, never the page. */
+  const oldMapLinks = async (site: PublicSite, view: PublicItemView, language?: string) => {
+    if (
+      view.sharedFrom !== undefined ||
+      view.membersOnly === true ||
+      !view.files.some((f) => f.image !== undefined) ||
+      !slots.take()
+    ) {
+      return "";
+    }
+    try {
+      const module = await loadOldMaps();
+      const maps = await module.oldMapsOf(options.db, site, view, timeLimit);
+      return module.oldMapLinksHtml(view.recordId, maps, language);
+    } catch (error) {
+      failed("oldMapLinks", error);
+      return "";
+    } finally {
+      slots.give();
+    }
+  };
+  /** One old map over today's (T-215): `?oldmap=<file>` on its item's page. */
+  const oldMapPage = async (
+    site: PublicSite,
+    view: PublicItemView,
+    fileId: string,
+    look: Look,
+  ): Promise<PageReply> => {
+    if (view.sharedFrom !== undefined || view.membersOnly === true) return notFoundPage(look);
+    if (!slots.take()) throw new Refusal(503, "busy");
+    try {
+      const page = await (await oldMaps()).mapPage(site, view, fileId, look.language);
+      if (page === undefined) return notFoundPage(look);
+      return pageReply(200, layout(look, { title: page.title, main: page.body }), {
+        script: page.script,
+        ...(page.imageOrigin === undefined ? {} : { imageOrigin: page.imageOrigin }),
+      });
+    } catch (error) {
+      throw failed("oldMapPage", error);
+    } finally {
+      slots.give();
+    }
+  };
+
   /** What a place's page adds (T-212); a failure leaves the page as any other name's. */
   const placeParts = async (
     site: PublicSite,
@@ -9376,6 +9456,30 @@ export function publicPages(options: PublicPageOptions): {
     listing: Listing,
     query: Readonly<Record<string, unknown>>,
   ): Promise<PageReply> => {
+    if (query.view === "oldmaps" && query.year === undefined) {
+      const stored = await read(site);
+      if (stored === undefined) throw new Refusal(503, "unavailable");
+      if (!slots.take()) throw new Refusal(503, "busy");
+      try {
+        const look = siteLook(stored, logoServed(stored), now());
+        const { language } = look;
+        const maps = await oldMaps();
+        // Off until staff show one: then as any address that isn't there.
+        if (!(await maps.any(site))) return notFoundPage(look);
+        return listPage(look, listing.key, {
+          title: pt(language, listing.heading),
+          tab: pt(language, "public.oldmap.view"),
+          lead: pt(language, "public.oldmap.lead"),
+          parts: {
+            list: html`${placeViewsHtml("oldmaps", language, true)}${await maps.list(site, language)}`,
+          },
+        });
+      } catch (error) {
+        throw failed("oldMaps", error);
+      } finally {
+        slots.give();
+      }
+    }
     const { view, year: asked = "" } = query;
     const thisYear = new Date(now()).getUTCFullYear();
     if (view !== "map" || typeof asked !== "string" || !/^(?:[1-9]\d{0,3})?$/.test(asked)) {
@@ -9400,7 +9504,9 @@ export function publicPages(options: PublicPageOptions): {
         lead: say("public.yearmap.lead"),
         script: true,
         imageOrigin: map.imageOrigin,
-        parts: { list: html`${placeViewsHtml("map", language)}${map.body}` },
+        parts: {
+          list: html`${placeViewsHtml("map", language, await anyOldMaps(site))}${map.body}`,
+        },
       });
     } catch (error) {
       throw failed("yearMap", error);
@@ -12481,7 +12587,11 @@ export function publicPages(options: PublicPageOptions): {
           }
           if (page > pages) throw new Refusal(404, "not_found");
           const look = siteLook(stored, logoServed(stored), now());
-          if (narrowing === undefined) return browsePage(look, cards, page, pages, listing);
+          if (narrowing === undefined) {
+            return browsePage(look, cards, page, pages, listing, {
+              oldMaps: listing.key === "places" && (await anyOldMaps(site)),
+            });
+          }
           return browsePage(look, cards, page, pages, listing, {
             // Nothing on the page can be read: no value or count is told (S-203).
             filters: narrowing.browseFilters(
@@ -13718,6 +13828,28 @@ export function publicPages(options: PublicPageOptions): {
           return TOUR_ASSET;
         },
       },
+      // The moving map of an old map's page (T-215), loaded only by that page.
+      {
+        method: "GET",
+        path: "/site/old-map.js",
+        handler: async (request) => {
+          siteOf(request);
+          const built = (await loadOldMaps()).oldMapAssets();
+          if (built === null) throw new Refusal(404, "not_found");
+          return built.script;
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/old-map.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          const built = (await loadOldMaps()).oldMapAssets();
+          if (built === null) throw new Refusal(404, "not_found");
+          reply.type("text/css; charset=utf-8");
+          return built.css;
+        },
+      },
       // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
       {
         method: "GET",
@@ -14058,6 +14190,11 @@ export function publicPages(options: PublicPageOptions): {
         const own = touch?.own;
         const look =
           own === undefined ? usual : ((await lookOfExhibit(site, stored, own)) ?? usual);
+        if (view.oldMap !== undefined) {
+          return touch === undefined
+            ? oldMapPage(site, view, view.oldMap, look)
+            : notFoundPage(usual);
+        }
         // A shared item's parts stay with its home site.
         const contents =
           view.sharedFrom === undefined
@@ -14148,6 +14285,7 @@ export function publicPages(options: PublicPageOptions): {
             ...(newspaper === undefined ? {} : { newspaper }),
             ...(more === undefined ? {} : { more }),
             ...(place === undefined ? {} : { place }),
+            oldMaps: await oldMapLinks(site, view, look.language),
             // Another organization's item is never in this one's exhibits.
             ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },

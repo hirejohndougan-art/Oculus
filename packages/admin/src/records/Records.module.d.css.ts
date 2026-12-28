@@ -1,6 +1,7 @@
 // The class names of Records.module.css (checked by styles.test.ts).
 declare const styles: {
   readonly actions: string;
+  readonly addressBox: string;
   readonly adjustField: string;
   readonly adjustPreview: string;
   readonly adjustRow: string;

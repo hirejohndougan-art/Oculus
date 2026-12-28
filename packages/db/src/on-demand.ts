@@ -308,6 +308,8 @@ export {
   viewableSetRecords,
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
+export { oldMapPictures, readPublicOldMaps, removeOldMap, saveOldMap } from "./old-maps.js";
+export type { OldMapAction, OldMapPicture, PublicOldMap } from "./old-maps.js";
 export {
   agentTitles,
   countFileTags,

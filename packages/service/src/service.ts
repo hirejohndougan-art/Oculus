@@ -245,6 +245,7 @@ import type { NotificationOperations } from "./notifications.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { PastPerfectOperations } from "./pastperfect-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
+import type { OldMapOperations } from "./old-maps.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CareNeedsOperations } from "./care-needs.js";
@@ -1143,6 +1144,7 @@ export interface RecordService
     HiddenAssetOperations,
     RecordPositionOperations,
     ImageAdjustmentOperations,
+    OldMapOperations,
     ScanOrderOperations,
     MainPictureOperations,
     RecordPageUseOperations,
@@ -7755,6 +7757,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           mayChangePublicOutput,
         ),
       ["imageAdjustments", "setImageAdjustments"],
+    ),
+    // Old maps laid over today's (T-215, D-1465).
+    ...onDemand<OldMapOperations>(
+      async () =>
+        (await import("./old-maps.js")).oldMapOperations(run, options.files, mayChangePublicOutput),
+      ["oldMaps", "saveOldMap", "removeOldMap"],
     ),
     // An item's scans in their own order (S-878, D-950).
     ...onDemand<ScanOrderOperations>(

@@ -385,6 +385,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // removed by staff; their change log only ever added to (0550's guard).
   photo_tags: ["INSERT", "UPDATE", "DELETE"],
   photo_tag_events: ["INSERT"],
+  // Old maps laid over today's (T-215, D-1465); their change log only ever
+  // added to (1465's guard).
+  old_maps: ["INSERT", "UPDATE", "DELETE"],
+  old_map_events: ["INSERT"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
@@ -1425,6 +1429,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
   // S-2880 (D-1440): the picture on a public person's, place's or event's card.
   "public.public_main_picture(uuid, uuid, uuid)",
+  // T-215 (D-1465): the old maps shown on a site, or one record's.
+  "public.public_old_maps(uuid, uuid, uuid)",
   // T-155b3b (D-524): the labels of the relationship types a public output names.
   "public.public_relationship_labels(uuid, text[])",
   // T-173b (D-600): the TK and BC Labels and Notices of a public record.

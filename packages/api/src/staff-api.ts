@@ -800,6 +800,13 @@ export const PHOTO_TAG_ROUTES = Object.freeze([
   { method: "GET", path: "/api/photo-tags/people-without-photos" },
 ] as const);
 
+/** Old maps laid over today's (T-215): staff routes, their module loaded on first use. */
+export const OLD_MAP_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/records/:id/old-maps" },
+  { method: "PUT", path: "/api/old-maps/:fileId" },
+  { method: "DELETE", path: "/api/old-maps/:fileId" },
+] as const);
+
 /** Messages from the public about an item: staff routes (T-196a), their module loaded on first use. */
 export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:siteId/item-messages" },
@@ -4408,6 +4415,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // People tagged in a photo (T-195, D-471).
     ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>
       (await import("./photo-tags-api.js")).photoTagApiRoutes({ service, log, signedIn }),
+    ),
+    // Old maps laid over today's (T-215, D-1465).
+    ...lazyRoutes(OLD_MAP_ROUTES, async () =>
+      (await import("./old-maps-api.js")).oldMapApiRoutes({ service, log, signedIn }),
     ),
     // Messages from the public about an item (T-196a).
     ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>

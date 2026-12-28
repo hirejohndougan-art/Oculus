@@ -53,6 +53,7 @@
       "@oculus/core/main-picture-parts": ["../core/src/main-picture-parts.ts"],
       "@oculus/core/main-pictures": ["../core/src/main-pictures.ts"],
       "@oculus/core/name-display": ["../core/src/name-display.ts"],
+      "@oculus/core/old-maps": ["../core/src/old-maps.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],

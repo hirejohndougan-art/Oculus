@@ -7687,6 +7687,74 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.history.related": "The copy's checksum starts {content}.",
   "preservation.history.more":
     "Only the 500 most recent events are shown; the PREMIS download holds the same.",
+  // Old maps laid over today's (T-215).
+  "oldmap.title": "Old map over today's",
+  "oldmap.help":
+    "If this picture is an old map, visitors can see it laid over today's map and fade between the two. Nothing shows until you press “Show to visitors”.",
+  "oldmap.status.none": "Not lined up",
+  "oldmap.status.hidden": "Lined up, not shown to visitors",
+  "oldmap.status.shown": "Shown to visitors",
+  "oldmap.picture": "Picture",
+  "oldmap.picture_lined_up": "{name} (lined up)",
+  "oldmap.now_shown": "Shown to visitors.",
+  "oldmap.now_hidden": "Lined up, but not shown to visitors yet.",
+  "oldmap.covers":
+    "It covers about {across} by {down} miles, from {points, plural, one {# matched point} other {# matched points}}.",
+  "oldmap.fit":
+    "On average the points are within {feet} feet of an even fit. A large number can mean one point is in the wrong place.",
+  "oldmap.out_of_date":
+    "The picture was turned or cropped after it was lined up, so visitors don't see it over today's map. Line it up again.",
+  "oldmap.open": "Open the page visitors see",
+  "oldmap.show": "Show to visitors",
+  "oldmap.hide": "Hide from visitors",
+  "oldmap.remove": "Remove the matching",
+  "oldmap.remove_title": "Remove how this map is lined up?",
+  "oldmap.remove_help":
+    "The picture stays. To lay it over today's map again, you would have to line it up again.",
+  "oldmap.line_up": "Line it up",
+  "oldmap.line_up_again": "Line it up again",
+  "oldmap.step_open": "Open the Allmaps Editor, a free website that needs no account:",
+  "oldmap.editor": "Allmaps Editor (opens in a new tab)",
+  "oldmap.step_address":
+    "Give it this picture's address. The picture must be published on the site first.",
+  "oldmap.step_no_site":
+    "This site has no public address yet, so the editor can't open the picture.",
+  "oldmap.step_points":
+    "Match at least three spots that are on both maps, such as street corners, spread over the whole map. More spots fit better.",
+  "oldmap.step_paste":
+    "Copy the map's Georeference Annotation from the editor, or save it as a file, and bring it here.",
+  "oldmap.paste": "Georeference Annotation",
+  "oldmap.save": "Save",
+  "oldmap.choose": "Choose a file",
+  "oldmap.done_saved": "Saved. Check what it covers, then press “Show to visitors”.",
+  "oldmap.done_saved_shown": "Saved. Visitors see the new fit now.",
+  "oldmap.done_shown": "Visitors can now see this map over today's.",
+  "oldmap.done_hidden": "Visitors no longer see this map over today's.",
+  "oldmap.done_removed": "Removed. The picture is as it was.",
+  "oldmap.problem.not_json":
+    "This isn't a Georeference Annotation. Copy all of it, from its first curly bracket to its last.",
+  "oldmap.problem.not_georeference":
+    "This isn't a Georeference Annotation Oculus can read. In the editor, use its export for the whole annotation.",
+  "oldmap.problem.too_long": "This is too long to be one map's annotation.",
+  "oldmap.problem.too_many_maps": "One picture can hold at most 20 maps.",
+  "oldmap.problem.too_many_points": "A map can have at most 500 matched points.",
+  "oldmap.problem.outline_too_long": "The map's outline has too many corners. Draw a simpler one.",
+  "oldmap.problem.too_few_points":
+    "There are too few matched points for the way this map is bent. Match a few more, at least three.",
+  "oldmap.problem.points_in_line":
+    "The matched points are in one line, or all in one spot. Add points spread over the whole map.",
+  "oldmap.problem.not_on_earth":
+    "A matched point is far from where it should be. Check each point in the editor.",
+  "oldmap.problem.other_file":
+    "This annotation was made for another picture in Oculus. Choose that picture, or line this one up.",
+  "oldmap.problem.other_picture":
+    "This annotation was made for a picture of another shape. Line this picture up itself.",
+  "oldmap.problem.picture_too_large":
+    "This picture is larger than Oculus can show (50 million dots), so it can't be laid over a map. Upload a smaller copy.",
+  "oldmap.problem.no_picture": "The picture can't be read just now. Try again in a little while.",
+  "oldmap.problem.version_conflict":
+    "Someone else changed this just now. What is here is their change; make yours again if you still want it.",
+  "oldmap.problem.not_permitted": "You don't have permission to change this.",
   // Publishing a record with a recording that has no captions (T-141e2, D-522).
   "records.no_captions.title": "Publish without captions?",
   "records.no_captions.lead":

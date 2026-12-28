@@ -7867,6 +7867,76 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "preservation.history.related": "La suma de verificación de la copia comienza con {content}.",
   "preservation.history.more":
     "Solo se muestran los 500 eventos más recientes; la descarga PREMIS contiene los mismos.",
+  // Old maps laid over today's (T-215).
+  "oldmap.title": "Mapa antiguo sobre el actual",
+  "oldmap.help":
+    "Si esta imagen es un mapa antiguo, los visitantes pueden verlo sobre el mapa actual y pasar de uno al otro. Nada se muestra hasta que usted pulse «Mostrar a los visitantes».",
+  "oldmap.status.none": "Sin alinear",
+  "oldmap.status.hidden": "Alineado, sin mostrar a los visitantes",
+  "oldmap.status.shown": "Visible para los visitantes",
+  "oldmap.picture": "Imagen",
+  "oldmap.picture_lined_up": "{name} (alineada)",
+  "oldmap.now_shown": "Visible para los visitantes.",
+  "oldmap.now_hidden": "Alineado, pero todavía no se muestra a los visitantes.",
+  "oldmap.covers":
+    "Abarca unas {across} por {down} millas, a partir de {points, plural, one {# punto común} other {# puntos comunes}}.",
+  "oldmap.fit":
+    "En promedio, los puntos están a menos de {feet} pies de un ajuste uniforme. Un número grande puede indicar que un punto está mal colocado.",
+  "oldmap.out_of_date":
+    "La imagen se giró o recortó después de alinearla, así que los visitantes no la ven sobre el mapa actual. Alinéela de nuevo.",
+  "oldmap.open": "Abrir la página que ven los visitantes",
+  "oldmap.show": "Mostrar a los visitantes",
+  "oldmap.hide": "Ocultar a los visitantes",
+  "oldmap.remove": "Quitar la alineación",
+  "oldmap.remove_title": "¿Quitar la alineación de este mapa?",
+  "oldmap.remove_help":
+    "La imagen se conserva. Para volver a ponerla sobre el mapa actual, tendría que alinearla de nuevo.",
+  "oldmap.line_up": "Alinearlo",
+  "oldmap.line_up_again": "Alinearlo de nuevo",
+  "oldmap.step_open": "Abra Allmaps Editor, un sitio web gratuito que no requiere cuenta:",
+  "oldmap.editor": "Allmaps Editor (se abre en otra pestaña)",
+  "oldmap.step_address":
+    "Dele la dirección de esta imagen. Primero, la imagen debe estar publicada en el sitio.",
+  "oldmap.step_no_site":
+    "Este sitio todavía no tiene dirección pública, así que el editor no puede abrir la imagen.",
+  "oldmap.step_points":
+    "Marque al menos tres lugares que estén en ambos mapas, como esquinas de calles, repartidos por todo el mapa. Con más lugares se ajusta mejor.",
+  "oldmap.step_paste":
+    "Copie del editor la anotación de georreferencia del mapa (Georeference Annotation), o guárdela como archivo, y tráigala aquí.",
+  "oldmap.paste": "Anotación de georreferencia",
+  "oldmap.save": "Guardar",
+  "oldmap.choose": "Elegir un archivo",
+  "oldmap.done_saved": "Guardado. Compruebe qué abarca y pulse «Mostrar a los visitantes».",
+  "oldmap.done_saved_shown": "Guardado. Los visitantes ya ven el nuevo ajuste.",
+  "oldmap.done_shown": "Los visitantes ya pueden ver este mapa sobre el actual.",
+  "oldmap.done_hidden": "Los visitantes ya no ven este mapa sobre el actual.",
+  "oldmap.done_removed": "Quitada. La imagen está como estaba.",
+  "oldmap.problem.not_json":
+    "Esto no es una anotación de georreferencia. Cópiela entera, desde la primera llave hasta la última.",
+  "oldmap.problem.not_georeference":
+    "Oculus no puede leer esto como anotación de georreferencia. En el editor, use la exportación de la anotación completa.",
+  "oldmap.problem.too_long": "Es demasiado largo para ser la anotación de un mapa.",
+  "oldmap.problem.too_many_maps": "Una imagen puede contener 20 mapas como máximo.",
+  "oldmap.problem.too_many_points": "Un mapa puede tener 500 puntos comunes como máximo.",
+  "oldmap.problem.outline_too_long":
+    "El contorno del mapa tiene demasiadas esquinas. Dibuje uno más sencillo.",
+  "oldmap.problem.too_few_points":
+    "Hay muy pocos puntos comunes para la forma en que se deforma este mapa. Marque algunos más, al menos tres.",
+  "oldmap.problem.points_in_line":
+    "Los puntos comunes están en una línea o en un solo lugar. Añada puntos repartidos por todo el mapa.",
+  "oldmap.problem.not_on_earth":
+    "Un punto común está lejos de donde debería. Revise cada punto en el editor.",
+  "oldmap.problem.other_file":
+    "Esta anotación se hizo para otra imagen de Oculus. Elija esa imagen o alinee esta.",
+  "oldmap.problem.other_picture":
+    "Esta anotación se hizo para una imagen de otra forma. Alinee esta imagen.",
+  "oldmap.problem.picture_too_large":
+    "Esta imagen es mayor de lo que Oculus puede mostrar (50 millones de puntos), así que no se puede poner sobre un mapa. Suba una copia más pequeña.",
+  "oldmap.problem.no_picture":
+    "La imagen no se puede leer en este momento. Inténtelo de nuevo en un rato.",
+  "oldmap.problem.version_conflict":
+    "Otra persona acaba de cambiar esto. Aquí está su cambio; vuelva a hacer el suyo si todavía lo quiere.",
+  "oldmap.problem.not_permitted": "No tiene permiso para cambiar esto.",
   "records.no_captions.title": "¿Publicar sin subtítulos?",
   "records.no_captions.lead":
     "Las personas sordas o con dificultades auditivas siguen una grabación mediante sus subtítulos. Puede agregarlos en el panel Play de la grabación, o publicar ahora y agregarlos más tarde.",

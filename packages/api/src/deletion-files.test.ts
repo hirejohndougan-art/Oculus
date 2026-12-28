@@ -740,6 +740,9 @@ describe("delete the files too", () => {
       await q.execute(sql`
         INSERT INTO public.image_adjustments (organization_id, file_id, record_id, recipe, adjusted_by)
         VALUES (${org}, ${file}, ${scan}::uuid, '{"brightness": 10}'::jsonb, ${w.root}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.old_maps (organization_id, file_id, georeference, shown, version, saved_by)
+        VALUES (${org}, ${file}, '{"width": 8}'::jsonb, true, 4, ${w.root}::uuid)`);
       for (const [who, name] of [
         [person, null],
         [null, "Invented Named Person"],
@@ -762,6 +765,7 @@ describe("delete the files too", () => {
       (SELECT label FROM public.recording_tracks WHERE file_id = ${on}::uuid) AS track,
       (SELECT recipe ->> 'brightness' FROM public.image_adjustments WHERE file_id = ${on}::uuid) AS recipe,
       (SELECT string_agg(name, ', ' ORDER BY name) FROM public.photo_tags WHERE file_id = ${on}::uuid) AS tags,
+      (SELECT georeference::text || '/' || shown || '/' || version FROM public.old_maps WHERE file_id = ${on}::uuid) AS old_map,
       (SELECT count(*)::int FROM public.file_text_wanted WHERE file_id = ${on}::uuid) AS wanted,
       (SELECT count(*)::int FROM public.deletion_file_parts WHERE file_id = ${id}::uuid) AS left_over`);
     expect(kept).toEqual({
@@ -770,6 +774,7 @@ describe("delete the files too", () => {
       track: "English",
       recipe: "10",
       tags: "Invented Named Person, Invented Tagged Person",
+      old_map: '{"width": 8}/true/4',
       wanted: 0,
       left_over: 0,
     });
