@@ -52,6 +52,9 @@ async function drafted(): Promise<HandwritingPageView["page"]> {
   ok(await service.takeHandwritingReading(as(), w.a1, id, READING));
   return ok(await service.handwritingPage(as(), w.a1, id)).page;
 }
+/** Whether staff search finds the scan by these words. */
+const foundBy = async (words: string) =>
+  JSON.stringify(ok(await service.searchRecords(as(), words))).includes(scan);
 const texts = () =>
   w.db.rows<{ text: string; source: string; public: boolean; words: string | null }>(sql`
     SELECT t.text, t.source, t.public, d.words FROM public.file_texts t
@@ -114,9 +117,16 @@ describe("choosing pages", () => {
     ]);
     ok(await service.removeHandwritingPage(as(), w.a1, page.id));
     ok(
-      await service.saveFileText(as(), scan, fileId, 1, { text: "By hand", languages: "eng" }, {
-        expectedVersion: 0,
-      }),
+      await service.saveFileText(
+        as(),
+        scan,
+        fileId,
+        1,
+        { text: "By hand", languages: "eng" },
+        {
+          expectedVersion: 0,
+        },
+      ),
     );
     expect(await add()).toEqual({ added: 0, pictures: 1 });
   });
@@ -187,10 +197,7 @@ describe("what comes back", () => {
     const page = await drafted();
     expect([page.state, page.engine]).toEqual(["draft", READING.engine]);
     expect(await texts()).toEqual([]);
-    const search = ok(await service.searchRecords(as(), { query: "zzbayou" } as never)) as {
-      records?: readonly unknown[];
-    };
-    expect(search.records ?? []).toEqual([]);
+    expect(await foundBy("zzbayou")).toBe(false);
     // Read again, the new reading takes its place, until a person has begun.
     const again = { ...READING, engine: "kraken 7.3 (other hand)" };
     ok(await service.takeHandwritingReading(as(), w.a1, page.id, again));
@@ -214,9 +221,9 @@ describe("what comes back", () => {
     expect(codes(await service.takeHandwritingReading(as(), w.a1, id, { lines: [] }))).toEqual([
       "invalid_engine",
     ]);
-    expect(
-      codes(await service.takeHandwritingReading(as(), w.a1, scan, READING)),
-    ).toEqual(["unknown_page"]);
+    expect(codes(await service.takeHandwritingReading(as(), w.a1, scan, READING))).toEqual([
+      "unknown_page",
+    ]);
     expect((await pageIn("waiting")).id).toBe(id);
   });
 });
@@ -254,10 +261,10 @@ describe("a person's check", () => {
       false,
     ]);
     expect(text?.words?.split("\n")).toHaveLength(5);
+    // Now, and only now, a search finds it.
+    expect(await foundBy("zzbayou")).toBe(true);
     const { engines, counts } = ok(await service.siteHandwriting(as(), w.a1, "approved"));
-    expect(engines).toEqual([
-      { ...done.page.errors, engine: READING.engine, pages: 1 },
-    ]);
+    expect(engines).toEqual([{ ...done.page.errors, engine: READING.engine, pages: 1 }]);
     expect(counts.approved).toBe(1);
     // Judged once.
     expect(codes(await approve({ ...good, expectedVersion: done.page.version }))).toEqual([

@@ -104,7 +104,7 @@ interface Row extends Corrected {
 
 const rowsOf = (page: Draft): Row[] =>
   (page.corrected ?? (page.lines ?? []).map((line, from) => ({ from, text: line.text }))).map(
-    (line, n) => ({ ...line, key: `${String(n)}` }),
+    (line, n) => ({ ...line, key: String(n) }),
   );
 
 export function HandwritingPage() {
@@ -144,7 +144,13 @@ export function HandwritingPage() {
   return (
     <>
       {back}
-      <Compare key={found.data.page.id} siteId={siteId} path={path} queryKey={key} view={found.data} />
+      <Compare
+        key={found.data.page.id}
+        siteId={siteId}
+        path={path}
+        queryKey={key}
+        view={found.data}
+      />
     </>
   );
 }
@@ -298,9 +304,7 @@ function Compare(props: {
           <h2 id="handwriting-decide" className={records.sectionTitle}>
             {t("handwriting.decide")}
           </h2>
-          {current === null ? null : (
-            <Note tone="amber">{t("handwriting.replaces")}</Note>
-          )}
+          {current === null ? null : <Note tone="amber">{t("handwriting.replaces")}</Note>}
           {canPublish ? (
             <label className={settings.check}>
               <input
@@ -317,9 +321,7 @@ function Compare(props: {
           )}
           <Problems error={approve.error ?? keep.error} />
           <div role="status">
-            {keep.isSuccess && !keep.isPending ? (
-              <Note tone="green">{t("handwriting.kept")}</Note>
-            ) : null}
+            {keep.isSuccess ? <Note tone="green">{t("handwriting.kept")}</Note> : null}
           </div>
           <div className={records.actions}>
             <Button

@@ -20,7 +20,14 @@ describe("a page of a results file", () => {
     const got = checkReading({
       ...READING,
       lines: [
-        { ...LINE, text: "  Dear\u0007  Ada ", words: [[100, 200, 200, 60], [320, 200, 200, 60]] },
+        {
+          ...LINE,
+          text: "  Dear\u0007  Ada ",
+          words: [
+            [100, 200, 200, 60],
+            [320, 200, 200, 60],
+          ],
+        },
         { text: " ", box: [0, 0, 5, 5] },
         { text: "past the edge", box: [-20, 1590, 5000, 60], words: [[1, 1, 1, 1]] },
       ],
@@ -30,7 +37,14 @@ describe("a page of a results file", () => {
       value: {
         ...READING,
         lines: [
-          { ...LINE, sure: 82, words: [[100, 200, 200, 60], [320, 200, 200, 60]] },
+          {
+            ...LINE,
+            sure: 82,
+            words: [
+              [100, 200, 200, 60],
+              [320, 200, 200, 60],
+            ],
+          },
           // Three words and one box: the box is no use.
           { text: "past the edge", box: [0, 1590, 1000, 10] },
         ],
@@ -45,9 +59,9 @@ describe("a page of a results file", () => {
     expect(codes(checkReading({ ...READING, lines: [{ text: "x", box: [1, 2] }] }))).toEqual([
       "invalid_line",
     ]);
-    expect(codes(checkReading({ ...READING, lines: [{ text: "a\u202eb", box: [1, 2, 3, 4] }] }))).toEqual(
-      ["invalid_line"],
-    );
+    expect(
+      codes(checkReading({ ...READING, lines: [{ text: "a\u202eb", box: [1, 2, 3, 4] }] })),
+    ).toEqual(["invalid_line"]);
     expect(codes(checkReading({ ...READING, lines: [] }))).toEqual(["nothing_read"]);
     const long = Array.from({ length: 30 }, () => ({ ...LINE, text: "a".repeat(900) }));
     expect(codes(checkReading({ ...READING, lines: long }))).toEqual(["too_long"]);
@@ -123,7 +137,14 @@ describe("where corrected words are", () => {
       width: 1000,
       height: 1000,
       lines: [
-        { text: "Deer Ada", box: [100, 0, 200, 50], words: [[100, 0, 80, 50], [200, 5, 100, 40]] },
+        {
+          text: "Deer Ada",
+          box: [100, 0, 200, 50],
+          words: [
+            [100, 0, 80, 50],
+            [200, 5, 100, 40],
+          ],
+        },
         { text: "the bay", box: [0, 100, 100, 50] },
       ],
     };

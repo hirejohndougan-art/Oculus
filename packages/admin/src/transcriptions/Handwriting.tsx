@@ -83,7 +83,9 @@ export function Handwriting() {
       }),
     onSuccess: async ({ added, pictures }, record) => {
       setPicked(undefined);
-      setSaid(t("handwriting.added", { count: added, left: pictures - added, title: record.title }));
+      setSaid(
+        t("handwriting.added", { count: added, left: pictures - added, title: record.title }),
+      );
       await refresh();
     },
   });
@@ -152,7 +154,10 @@ export function Handwriting() {
     );
   }
   const waiting = found.data?.counts.waiting ?? 0;
-  const sets = Array.from({ length: Math.min(20, Math.ceil(waiting / SET_PAGES)) }, (_, n) => n + 1);
+  const sets = Array.from(
+    { length: Math.min(20, Math.ceil(waiting / SET_PAGES)) },
+    (_, n) => n + 1,
+  );
   const pages = found.data?.pages ?? [];
   return (
     <>
@@ -218,7 +223,7 @@ export function Handwriting() {
         <div role="status">
           {download.isPending ? <p>{t("handwriting.downloading")}</p> : null}
           {give.isPending ? <p>{t("handwriting.giving")}</p> : null}
-          {give.data === undefined || give.isPending ? null : (
+          {give.data === undefined ? null : (
             <Note tone={give.data.problems.length === 0 ? "green" : "amber"}>
               {t("handwriting.given", { count: give.data.kept })}
               {give.data.problems.length === 0 ? null : (

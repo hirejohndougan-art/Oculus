@@ -144,7 +144,10 @@ export async function listHandwriting(
 export interface HandwritingCounts {
   readonly counts: Readonly<Record<HandwritingState, number>>;
   /** Every approved page's errors together, by what read them. */
-  readonly engines: readonly (ReadingErrors & { readonly engine: string; readonly pages: number })[];
+  readonly engines: readonly (ReadingErrors & {
+    readonly engine: string;
+    readonly pages: number;
+  })[];
 }
 
 /** How many pages stand where, and how each program and model has done. */

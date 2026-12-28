@@ -9055,29 +9055,38 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "handwriting.back": "Transcriptions",
   "handwriting.link": "Handwriting read by a machine",
   "handwriting.title": "Handwriting",
-  "handwriting.lead": "A program on another computer reads handwritten pages, and a person checks what it read against the picture. Nothing is public or found by searching until someone approves it.",
-  "handwriting.not_yours": "Only people who can edit this site's whole catalog can check its handwriting.",
+  "handwriting.lead":
+    "A program on another computer reads handwritten pages, and a person checks what it read against the picture. Nothing is public or found by searching until someone approves it.",
+  "handwriting.not_yours":
+    "Only people who can edit this site's whole catalog can check its handwriting.",
   "handwriting.choose": "1. Choose pages",
-  "handwriting.choose_help": "Pick an item or a scan. Its pictures wait to be read. Pages whose text a person has already checked are left out. Start with a few, to see how well the machine reads the handwriting.",
+  "handwriting.choose_help":
+    "Pick an item or a scan. Its pictures wait to be read. Pages whose text a person has already checked are left out. Start with a few, to see how well the machine reads the handwriting.",
   "handwriting.record": "Record",
   "handwriting.languages": "Language",
-  "handwriting.languages_help": "Its three-letter code: eng for English, spa for Spanish, eng+spa for both.",
+  "handwriting.languages_help":
+    "Its three-letter code: eng for English, spa for Spanish, eng+spa for both.",
   "handwriting.add": "Add its pictures",
-  "handwriting.added": "{count, plural, =0 {No picture was added.} one {# picture of “{title}” is waiting to be read.} other {# pictures of “{title}” are waiting to be read.}}{left, plural, =0 {} one { One was left out: it is here already, or a person has checked its text.} other { # were left out: they are here already, or a person has checked their text.}}",
+  "handwriting.added":
+    "{count, plural, =0 {No picture was added.} one {# picture of “{title}” is waiting to be read.} other {# pictures of “{title}” are waiting to be read.}}{left, plural, =0 {} one { One was left out: it is here already, or a person has checked its text.} other { # were left out: they are here already, or a person has checked their text.}}",
   "handwriting.removed": "The page is off the list.",
   "handwriting.read": "2. Read them on another computer",
-  "handwriting.read_help": "Download the pages, run the reader on a computer that has Kraken, then choose the results file it wrote. The guide “Reading handwriting” says how.",
+  "handwriting.read_help":
+    "Download the pages, run the reader on a computer that has Kraken, then choose the results file it wrote. The guide “Reading handwriting” says how.",
   "handwriting.download": "Download pages {from} to {to}",
   "handwriting.downloading": "Getting the pages ready. This can take a minute.",
-  "handwriting.nothing_to_send": "None of these pages can be sent yet. Their pictures may still be waiting for the virus scan.",
+  "handwriting.nothing_to_send":
+    "None of these pages can be sent yet. Their pictures may still be waiting for the virus scan.",
   "handwriting.results": "Results file",
   "handwriting.giving": "Taking in the results.",
-  "handwriting.given": "{count, plural, =0 {No page was taken in.} one {# page is ready to be checked.} other {# pages are ready to be checked.}}",
+  "handwriting.given":
+    "{count, plural, =0 {No page was taken in.} one {# page is ready to be checked.} other {# pages are ready to be checked.}}",
   "handwriting.not_results": "That isn't a results file from the handwriting reader.",
   "handwriting.page_problem": "Page {page} of the file: {why}",
   "handwriting.not_here": "it isn't on this site's list.",
   "handwriting.rate": "How well the machine reads",
-  "handwriting.rate_help": "Counted from the pages people have checked: how many of every 100 letters and words had to be put right.",
+  "handwriting.rate_help":
+    "Counted from the pages people have checked: how many of every 100 letters and words had to be put right.",
   "handwriting.engine": "Reader and model",
   "handwriting.pages_checked": "Pages checked",
   "handwriting.letters_wrong": "Letters wrong, of 100",
@@ -9098,11 +9107,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "handwriting.remove": "Take off the list",
   "handwriting.remove_named": "Take off the list: {title}",
   "handwriting.no_page": "There is no such page here.",
-  "handwriting.compare_lead": "Compare each line with the picture above it and put right what is wrong. Read by {engine}.",
+  "handwriting.compare_lead":
+    "Compare each line with the picture above it and put right what is wrong. Read by {engine}.",
   "handwriting.was_waiting": "This page is waiting to be read.",
-  "handwriting.was_approved": "A person checked this page. This is its text now, unless it was changed later.",
+  "handwriting.was_approved":
+    "A person checked this page. This is its text now, unless it was changed later.",
   "handwriting.was_rejected": "This reading was rejected. None of it is used.",
-  "handwriting.result": "The machine had {letters} of every 100 letters wrong, and {words} of every 100 words.",
+  "handwriting.result":
+    "The machine had {letters} of every 100 letters wrong, and {words} of every 100 words.",
   "handwriting.no_picture": "The picture can't be shown now. Don't approve the page without it.",
   "handwriting.whole": "See the whole page",
   "handwriting.whole_alt": "The whole page",
@@ -9113,15 +9125,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "handwriting.add_line": "Add a line below",
   "handwriting.add_line_after": "Add a line below line {line}",
   "handwriting.decide": "When you have compared every line",
-  "handwriting.replaces": "This page already has text a person wrote or checked. Approving puts this in its place.",
+  "handwriting.replaces":
+    "This page already has text a person wrote or checked. Approving puts this in its place.",
   "handwriting.show_public": "Show this text to visitors, where the picture itself is public",
-  "handwriting.staff_only": "The text will be for staff only. Someone who can publish records can show it to visitors.",
+  "handwriting.staff_only":
+    "The text will be for staff only. Someone who can publish records can show it to visitors.",
   "handwriting.kept": "Your corrections are kept. The page still waits to be approved.",
   "handwriting.approve": "I compared it: approve",
   "handwriting.keep": "Keep for later",
   "handwriting.reject": "Reject",
   "handwriting.reject_title": "Reject this reading?",
-  "handwriting.reject_why": "None of it is used. The page can be added again and read with another model.",
+  "handwriting.reject_why":
+    "None of it is used. The page can be added again and read with another model.",
   "handwriting.note": "Why (optional)",
   "frame.nav.transcriptions": "Transcriptions",
   "transcribe.panel.title": "Volunteer transcription",

@@ -222,8 +222,7 @@ export function handwritingOperations(
       value: {
         page,
         // A machine's own reading of the page is no text to keep.
-        current:
-          text?.source === "person" ? { text: text.text, public: text.public } : null,
+        current: text?.source === "person" ? { text: text.text, public: text.public } : null,
         canPublish: by.publishes,
       },
     };

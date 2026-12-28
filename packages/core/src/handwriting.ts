@@ -149,7 +149,8 @@ export function checkCorrected(
   for (const [n, line] of (input as unknown[]).entries()) {
     const from: unknown = isPlainObject(line) ? line.from : undefined;
     const text: unknown = isPlainObject(line) ? line.text : undefined;
-    const known = typeof from === "number" && Number.isSafeInteger(from) && from >= 0 && from < read;
+    const known =
+      typeof from === "number" && Number.isSafeInteger(from) && from >= 0 && from < read;
     if (typeof text !== "string" || (from !== null && !(known && !seen.has(from)))) {
       return refuse(["lines", n], "invalid_line", "A line is its text and the line it was.");
     }
@@ -229,7 +230,7 @@ export function readingErrors(read: string, approved: string): ReadingErrors {
  * the words share the line by their length. A line a person added has none.
  */
 export function correctedWordBoxes(
-  reading: HandwritingReading,
+  reading: Pick<HandwritingReading, "lines">,
   corrected: readonly CorrectedLine[],
 ): string {
   const out: string[] = [];

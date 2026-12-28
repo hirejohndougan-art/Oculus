@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1475_handwriting.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -128,6 +128,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "ddbcc2246a0d2036",
     gift_versions: "783379b861c9c4ed",
     gifts: "eb1a193c8949acc1",
+    handwriting_pages: "6a9b01f878aa9f8b",
     hidden_asset_events: "da56eb44d58fe737",
     hidden_assets: "6c506d41d78725a0",
     host_checks: "331055a989767c54",
@@ -519,6 +520,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "d98a70b83194dde6",
     gift_versions: "1cdf49c8971c0637",
     gifts: "0f305f10770d9f5c",
+    handwriting_pages: "e58d077465d2bfbb",
     hidden_asset_events: "5e2fbdfb3c7bf608",
     hidden_assets: "8f02c1fd478a1ace",
     host_checks: "562cc0869899a79c",
@@ -905,6 +907,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "c9d5b5ca925da40c",
     gift_versions: "9ab204a643fd3ab1",
     gifts: "a1c1fc40976e2bbc",
+    handwriting_pages: "58a0aadaa0032f88",
     hidden_asset_events: "4d62b5f0769a820d",
     hidden_assets: "db5b8a843eae8b5c",
     host_checks: "e31d2d6ed2ddc43a",
@@ -1289,6 +1292,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     gift_designations: "5c8597ce307fcc7c",
     gift_versions: "35b90f3b5051f3e4",
     gifts: "e2c65c6a1232f7a8",
+    handwriting_pages: "9a78969791184eb5",
     hidden_asset_events: "6efe5d8eaae09c4a",
     hidden_assets: "8e3da082b2e5279b",
     host_checks: "0f593a1fcdd37f40",

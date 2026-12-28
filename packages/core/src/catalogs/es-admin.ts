@@ -9230,29 +9230,38 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "handwriting.back": "Transcripciones",
   "handwriting.link": "Escritura a mano leída por una máquina",
   "handwriting.title": "Escritura a mano",
-  "handwriting.lead": "Un programa en otra computadora lee páginas escritas a mano y una persona compara lo leído con la imagen. Nada es público ni aparece en las búsquedas hasta que alguien lo aprueba.",
-  "handwriting.not_yours": "Solo quienes pueden editar todo el catálogo de este sitio pueden revisar su escritura a mano.",
+  "handwriting.lead":
+    "Un programa en otra computadora lee páginas escritas a mano y una persona compara lo leído con la imagen. Nada es público ni aparece en las búsquedas hasta que alguien lo aprueba.",
+  "handwriting.not_yours":
+    "Solo quienes pueden editar todo el catálogo de este sitio pueden revisar su escritura a mano.",
   "handwriting.choose": "1. Elija páginas",
-  "handwriting.choose_help": "Elija un artículo o un escaneo. Sus imágenes esperan a ser leídas. Se omiten las páginas cuyo texto ya revisó una persona. Empiece con unas pocas, para ver qué tan bien lee la máquina esa letra.",
+  "handwriting.choose_help":
+    "Elija un artículo o un escaneo. Sus imágenes esperan a ser leídas. Se omiten las páginas cuyo texto ya revisó una persona. Empiece con unas pocas, para ver qué tan bien lee la máquina esa letra.",
   "handwriting.record": "Registro",
   "handwriting.languages": "Idioma",
-  "handwriting.languages_help": "Su código de tres letras: eng para inglés, spa para español, eng+spa para ambos.",
+  "handwriting.languages_help":
+    "Su código de tres letras: eng para inglés, spa para español, eng+spa para ambos.",
   "handwriting.add": "Añadir sus imágenes",
-  "handwriting.added": "{count, plural, =0 {No se añadió ninguna imagen.} one {# imagen de «{title}» espera a ser leída.} other {# imágenes de «{title}» esperan a ser leídas.}}{left, plural, =0 {} one { Se omitió una: ya está aquí o una persona revisó su texto.} other { Se omitieron #: ya están aquí o una persona revisó su texto.}}",
+  "handwriting.added":
+    "{count, plural, =0 {No se añadió ninguna imagen.} one {# imagen de «{title}» espera a ser leída.} other {# imágenes de «{title}» esperan a ser leídas.}}{left, plural, =0 {} one { Se omitió una: ya está aquí o una persona revisó su texto.} other { Se omitieron #: ya están aquí o una persona revisó su texto.}}",
   "handwriting.removed": "La página ya no está en la lista.",
   "handwriting.read": "2. Léalas en otra computadora",
-  "handwriting.read_help": "Descargue las páginas, ejecute el lector en una computadora que tenga Kraken y elija después el archivo de resultados que escribió. La guía «Reading handwriting» explica cómo.",
+  "handwriting.read_help":
+    "Descargue las páginas, ejecute el lector en una computadora que tenga Kraken y elija después el archivo de resultados que escribió. La guía «Reading handwriting» explica cómo.",
   "handwriting.download": "Descargar páginas {from} a {to}",
   "handwriting.downloading": "Preparando las páginas. Puede tardar un minuto.",
-  "handwriting.nothing_to_send": "Ninguna de estas páginas se puede enviar todavía. Puede que sus imágenes aún esperen el análisis de virus.",
+  "handwriting.nothing_to_send":
+    "Ninguna de estas páginas se puede enviar todavía. Puede que sus imágenes aún esperen el análisis de virus.",
   "handwriting.results": "Archivo de resultados",
   "handwriting.giving": "Recibiendo los resultados.",
-  "handwriting.given": "{count, plural, =0 {No se recibió ninguna página.} one {# página está lista para revisar.} other {# páginas están listas para revisar.}}",
+  "handwriting.given":
+    "{count, plural, =0 {No se recibió ninguna página.} one {# página está lista para revisar.} other {# páginas están listas para revisar.}}",
   "handwriting.not_results": "Ese no es un archivo de resultados del lector de escritura a mano.",
   "handwriting.page_problem": "Página {page} del archivo: {why}",
   "handwriting.not_here": "no está en la lista de este sitio.",
   "handwriting.rate": "Qué tan bien lee la máquina",
-  "handwriting.rate_help": "Se cuenta en las páginas que revisaron personas: cuántas de cada 100 letras y palabras hubo que corregir.",
+  "handwriting.rate_help":
+    "Se cuenta en las páginas que revisaron personas: cuántas de cada 100 letras y palabras hubo que corregir.",
   "handwriting.engine": "Lector y modelo",
   "handwriting.pages_checked": "Páginas revisadas",
   "handwriting.letters_wrong": "Letras erróneas, de 100",
@@ -9273,11 +9282,14 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "handwriting.remove": "Quitar de la lista",
   "handwriting.remove_named": "Quitar de la lista: {title}",
   "handwriting.no_page": "No hay tal página aquí.",
-  "handwriting.compare_lead": "Compare cada línea con la imagen que tiene encima y corrija lo que esté mal. Leída por {engine}.",
+  "handwriting.compare_lead":
+    "Compare cada línea con la imagen que tiene encima y corrija lo que esté mal. Leída por {engine}.",
   "handwriting.was_waiting": "Esta página espera a ser leída.",
-  "handwriting.was_approved": "Una persona revisó esta página. Este es ahora su texto, salvo que se haya cambiado después.",
+  "handwriting.was_approved":
+    "Una persona revisó esta página. Este es ahora su texto, salvo que se haya cambiado después.",
   "handwriting.was_rejected": "Esta lectura fue rechazada. No se usa nada de ella.",
-  "handwriting.result": "La máquina tuvo mal {letters} de cada 100 letras y {words} de cada 100 palabras.",
+  "handwriting.result":
+    "La máquina tuvo mal {letters} de cada 100 letras y {words} de cada 100 palabras.",
   "handwriting.no_picture": "La imagen no se puede mostrar ahora. No apruebe la página sin ella.",
   "handwriting.whole": "Ver la página entera",
   "handwriting.whole_alt": "La página entera",
@@ -9288,15 +9300,19 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "handwriting.add_line": "Añadir una línea debajo",
   "handwriting.add_line_after": "Añadir una línea debajo de la línea {line}",
   "handwriting.decide": "Cuando haya comparado todas las líneas",
-  "handwriting.replaces": "Esta página ya tiene texto que una persona escribió o revisó. Al aprobar, este lo reemplaza.",
-  "handwriting.show_public": "Mostrar este texto a los visitantes, donde la imagen misma sea pública",
-  "handwriting.staff_only": "El texto será solo para el personal. Alguien que pueda publicar registros puede mostrarlo a los visitantes.",
+  "handwriting.replaces":
+    "Esta página ya tiene texto que una persona escribió o revisó. Al aprobar, este lo reemplaza.",
+  "handwriting.show_public":
+    "Mostrar este texto a los visitantes, donde la imagen misma sea pública",
+  "handwriting.staff_only":
+    "El texto será solo para el personal. Alguien que pueda publicar registros puede mostrarlo a los visitantes.",
   "handwriting.kept": "Se guardaron sus correcciones. La página aún espera aprobación.",
   "handwriting.approve": "La comparé: aprobar",
   "handwriting.keep": "Guardar para después",
   "handwriting.reject": "Rechazar",
   "handwriting.reject_title": "¿Rechazar esta lectura?",
-  "handwriting.reject_why": "No se usa nada de ella. La página se puede añadir de nuevo y leer con otro modelo.",
+  "handwriting.reject_why":
+    "No se usa nada de ella. La página se puede añadir de nuevo y leer con otro modelo.",
   "handwriting.note": "Por qué (opcional)",
   "frame.nav.transcriptions": "Transcripciones",
   "transcribe.panel.title": "Transcripción por voluntarios",

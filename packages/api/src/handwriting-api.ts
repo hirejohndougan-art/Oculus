@@ -81,7 +81,9 @@ export function handwritingApiRoutes(shared: Shared): OculusRoute[] {
       path: `${LIST}/sets/:set`,
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const [siteId] = ids(request);
-        const set = /^[1-9]\d{0,3}$/.test(request.params.set ?? "") ? Number(request.params.set) : 0;
+        const set = /^[1-9]\d{0,3}$/.test(request.params.set ?? "")
+          ? Number(request.params.set)
+          : 0;
         const pages = await service.handwritingSet(context, siteId, set);
         if (!pages.ok) return answered(pages, reply);
         const started = Date.now();

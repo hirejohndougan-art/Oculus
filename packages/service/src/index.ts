@@ -538,8 +538,4 @@ export type {
   SitePersonnelView,
 } from "./personnel.js";
 export type { AskedFile, DeletionQuestion, DeletionWithFiles } from "./record-deletion.js";
-export type {
-  HandwritingOperations,
-  HandwritingPageView,
-  HandwritingView,
-} from "./handwriting.js";
+export type { HandwritingOperations, HandwritingPageView, HandwritingView } from "./handwriting.js";

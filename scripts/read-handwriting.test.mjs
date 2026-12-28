@@ -65,10 +65,14 @@ for n,b in json.loads(sys.argv[3]).items(): z.writestr(n,b)`,
   return file;
 }
 const run = (...args) =>
-  spawnSync("python3", [SCRIPT, "--kraken", join(dir, "kraken"), "--model", "old hand.mlmodel", ...args], {
-    encoding: "utf8",
-    cwd: dir,
-  });
+  spawnSync(
+    "python3",
+    [SCRIPT, "--kraken", join(dir, "kraken"), "--model", "old hand.mlmodel", ...args],
+    {
+      encoding: "utf8",
+      cwd: dir,
+    },
+  );
 const page = (id, title) => ({ id, file: `pictures/${id}.jpg`, title, languages: "eng" });
 
 describe("reading a set of handwriting on another computer (T-217)", () => {
@@ -124,9 +128,13 @@ describe("reading a set of handwriting on another computer (T-217)", () => {
       {},
     );
     expect(run(away).stderr).toContain("names a picture it can't have");
-    const none = spawnSync("python3", [SCRIPT, "--kraken", join(dir, "no-such"), "--model", "m", other], {
-      encoding: "utf8",
-    });
+    const none = spawnSync(
+      "python3",
+      [SCRIPT, "--kraken", join(dir, "no-such"), "--model", "m", other],
+      {
+        encoding: "utf8",
+      },
+    );
     expect([none.status, none.stderr.includes("isn't here")]).toEqual([2, true]);
   });
 });
