@@ -96,7 +96,10 @@ export async function accessible(page: Page, screen: string): Promise<void> {
   const failed = [...outcomes]
     .filter((o) => Outcome.isFailed(o))
     // The rule, and the element it is about, so what to change is known.
-    .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`);
+    .map((o) => {
+      const about = (o.target as { toString: () => string }).toString();
+      return `${o.rule.uri} ${about.replace(/\s+/g, " ").slice(0, 200)}`;
+    });
   expect(failed, `Alfa on ${screen}`).toEqual([]);
 }
 
