@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1425_site_media_citation.sql";
+export const CATALOG_DETAIL_MIGRATION = "1430_site_media_browser.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -297,6 +297,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_throttles: "933e81ed4f5e89fd",
     site_advanced_design_events: "0415e18e6c66f938",
     site_advanced_designs: "4eb2c8c7d4c1261c",
+    site_archive_pictures: "a2f4f853d79cdd94",
     site_builder_templates: "7a11e46f9877cbd0",
     site_checks: "0e615e28c221bd0d",
     site_design_drafts: "e9c42890f424bb64",
@@ -321,6 +322,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logos: "41071f0091adb397",
     site_media: "a9a65e941397245b",
     site_media_events: "f18299fa2e6dc36f",
+    site_media_folders: "2c56e5d63708f7a2",
     site_menus: "623ec12414afb867",
     site_news_posts: "3a835fed39f1d07f",
     site_ocr_languages: "2c12b3cb4071548a",
@@ -684,6 +686,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_throttles: "0bbc57ba08cd9801",
     site_advanced_design_events: "e9039f71631ed7b0",
     site_advanced_designs: "804c1b825efae781",
+    site_archive_pictures: "4cf881a84012d4d2",
     site_builder_templates: "6dd63ef11cbaac22",
     site_checks: "7efe3a8627fe8290",
     site_design_drafts: "b70761ba250083df",
@@ -706,8 +709,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logo_descriptions: "5169bffcb3547f00",
     site_logo_events: "84ae99ac357f0b7f",
     site_logos: "a0d970fe026e68db",
-    site_media: "dc9f7dbe3136cbf1",
+    site_media: "46cfb476f8c2979b",
     site_media_events: "15f3badd55b24774",
+    site_media_folders: "a9a6c92203cf7056",
     site_menus: "79083e52b5e1d6bb",
     site_news_posts: "98fcc036630941be",
     site_ocr_languages: "7b85be19f122ee66",
@@ -1070,6 +1074,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_throttles: "42b9ab8e3da65717",
     site_advanced_design_events: "09396fd673260fcf",
     site_advanced_designs: "69f45a4d617c5b2b",
+    site_archive_pictures: "d07335b911845580",
     site_builder_templates: "c86199d82d7d0d0a",
     site_checks: "f57a5cf9a231585e",
     site_design_drafts: "bcf11ce559ad243e",
@@ -1092,8 +1097,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logo_descriptions: "cd1d272f71287d04",
     site_logo_events: "2c1de26713a55842",
     site_logos: "38209047bd13f16a",
-    site_media: "93622e4b999d1fd2",
+    site_media: "45dc60ca60a81ce8",
     site_media_events: "5a428e6e9159065c",
+    site_media_folders: "048d73996b03e793",
     site_menus: "03e5063486d10222",
     site_news_posts: "51853a6e1148fb0a",
     site_ocr_languages: "93da36b99c52140d",
@@ -1454,6 +1460,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     sign_in_throttles: "cf4dbe27541217fa",
     site_advanced_design_events: "36410fdf5e3b6596",
     site_advanced_designs: "25e2afb33d006b13",
+    site_archive_pictures: "d4936f72a4ddab69",
     site_builder_templates: "d5e9d1a590e9ccb5",
     site_checks: "002f127429276b70",
     site_design_drafts: "e47bf0e8a58f8b5b",
@@ -1478,6 +1485,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logos: "70f91dda2175b9a4",
     site_media: "d7d40e84f6145c80",
     site_media_events: "4608829331ccddf9",
+    site_media_folders: "9282008fba204bef",
     site_menus: "c892e6281b58759a",
     site_news_posts: "66636c73126b19b4",
     site_ocr_languages: "23382f08fa416627",
@@ -1922,7 +1930,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_logo_descriptions_stamp: "191e9ee9cc7d8a24",
     site_logos_check: "e59766e3364e3410",
     site_logos_log_description: "911bf260cdadeb78",
-    site_media_check: "8612863a583c5e59",
+    site_media_check: "618fd401071c3cf6",
     site_menus_step: "a0ede2c67410f0b0",
     site_news_events_step: "1a07d0e2caaa79da",
     site_page_parts_step: "ce40ae8fc107d8e5",
