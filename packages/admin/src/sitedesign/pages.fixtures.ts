@@ -58,6 +58,10 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
       (id) => id !== "",
     );
 
+  /** Exhibits off the site and kept (S-2940). */
+  const away = new Map<string, "past" | "trash">();
+  const placeOf = (id: string) => away.get(id) ?? (shown.has(id) ? "site" : "drafts");
+
   function listed(id: string) {
     const kind = kinds.get(id) ?? "page";
     const one = next.get(id) ?? shown.get(id);
@@ -88,6 +92,15 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
         ? {
             pages: membersOf(one).length,
             unpublished: [id, ...membersOf(one)].some(drafted),
+            ...(away.has(id)
+              ? {
+                  away: {
+                    place: away.get(id),
+                    at: CHANGED_AT,
+                    ...(away.get(id) === "trash" ? { eraseAt: "2199-01-19T00:00:00.000Z" } : {}),
+                  },
+                }
+              : {}),
             ...(one.opensOn === undefined ? {} : { opensOn: one.opensOn }),
             ...(one.closesOn === undefined ? {} : { closesOn: one.closesOn }),
           }
@@ -106,6 +119,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
     const ids = asked.get("ids")?.split(",");
     const addresses = asked.get("addresses")?.split(",");
     const state = asked.get("state") ?? "all";
+    const place = asked.get("place");
     const all = [...new Set([...next.keys(), ...shown.keys()])]
       .flatMap((id) => listed(id) ?? [])
       .filter(
@@ -116,6 +130,9 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           `${p.name} ${p.address ?? ""}`.toLowerCase().includes(find) &&
           (asked.get("added") !== "1" ||
             !["/", ...KEPT_PAGE_ADDRESSES].includes(p.address ?? "")) &&
+          (place === null
+            ? away.get(p.exhibit?.id ?? p.id) !== "trash"
+            : p.kind === "exhibit" && placeOf(p.id) === place) &&
           (exhibit === null || (p.exhibit?.id ?? "none") === exhibit) &&
           (state === "changed" ? p.drafted : !p.removed) &&
           (state !== "draft" || p.waiting) &&
@@ -141,6 +158,12 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           older: pages.filter((p) => p.blueprint === undefined).length,
           globals: ofKind(next, "global").length,
           exhibits: ofKind(next, "exhibit").length,
+          places: Object.fromEntries(
+            ["site", "drafts", "past", "trash"].map((place) => [
+              place,
+              ofKind(next, "exhibit").filter((e) => placeOf(e.id) === place).length,
+            ]),
+          ),
           hidden,
           standard: pages
             .filter((p) => ["/", ...KEPT_PAGE_ADDRESSES].includes(text(p.address)))
@@ -312,6 +335,18 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           versions.set(copy.id, 1);
           return [201, { copy: { id: copy.id, title, address: "/copied", pages: 1 } }];
         }
+        // Moved off the site and kept, or put back (S-2940).
+        if (what === "past" || what === "trash" || what === "put-back") {
+          const was = away.get(id);
+          if (what !== "put-back") away.set(id, what);
+          else away.delete(id);
+          for (const one of [id, ...membersOf(next.get(id) ?? { id })]) {
+            const now = next.get(one);
+            if (what === "put-back" && was === "past" && now !== undefined) shown.set(one, now);
+            else if (what !== "put-back") shown.delete(one);
+          }
+          return oneExhibit(id);
+        }
         const gone = !next.has(id);
         for (const one of [id, ...membersOf(next.get(id) ?? shown.get(id) ?? { id })]) {
           const now = next.get(one);
@@ -321,7 +356,13 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
         return gone ? [200, { exhibit: null }] : oneExhibit(id);
       },
       [`DELETE ${base}/exhibits/*`]: (sent: Sent): Reply => {
-        const id = sent.path.split("/").at(-2) ?? "";
+        const [before = "", last = ""] = sent.path.split("/").slice(-2);
+        if (last !== "draft") {
+          for (const one of [last, ...membersOf(next.get(last) ?? { id: last })]) next.delete(one);
+          away.delete(last);
+          return [200, { exhibit: null }];
+        }
+        const id = before;
         for (const one of [id, ...membersOf(next.get(id) ?? { id })]) {
           const was = shown.get(one);
           if (was === undefined) next.delete(one);

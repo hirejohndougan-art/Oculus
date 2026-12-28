@@ -83,7 +83,7 @@ const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { PublishBar } from "./PublishBar";
 import { PublishDate } from "./PublishDate";
 import { Swatch } from "./Swatch";
-import { ExhibitsTab } from "./ExhibitsTab";
+import { ExhibitsHeading, ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
 import { sitePagesKey, usePagesSummary } from "./pageLists";
@@ -228,7 +228,7 @@ export function SiteDesign() {
   const exhibits = tab === "exhibits";
   const known = TABS.find((t) => t.path === tab);
   const heading = exhibits ? (
-    <h1 className={records.pageTitle}>{t("exhibits.of_site", { site: site?.siteName ?? "" })}</h1>
+    <ExhibitsHeading siteId={siteId} siteName={site?.siteName ?? ""} />
   ) : (
     <div>
       <h1 className={records.pageTitle}>

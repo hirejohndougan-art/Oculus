@@ -166,6 +166,7 @@ const NO_PAGES: PagesSummary = {
   older: 0,
   globals: 0,
   exhibits: 0,
+  places: { site: 0, drafts: 0, past: 0, trash: 0 },
   hidden: [],
   standard: [],
 };

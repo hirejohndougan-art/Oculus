@@ -30,6 +30,8 @@ export interface ExhibitView {
   readonly changed: number;
   readonly nothing: boolean;
   readonly waits?: string;
+  /** It is off the site and kept (S-2940). */
+  readonly away?: { readonly place: "past" | "trash" };
   /** Its review, when it waits for a site manager or was sent back (T-207f). */
   readonly review?: ExhibitReview;
   readonly tag: string;
@@ -109,7 +111,7 @@ export function ExhibitBar(props: {
         publish={(confirm) => send("publish", { body: confirm === undefined ? {} : { confirm } })}
         published={t("exhibit.published")}
         discard={() => send("draft", { method: "DELETE" })}
-        discarded={t("exhibit.discarded")}
+        discarded={t(live ? "exhibit.discarded" : "exhibit.discarded_new")}
         refresh={refresh}
         words={{
           publish: t("exhibit.publish"),
@@ -157,7 +159,11 @@ export function ExhibitBar(props: {
         </div>
       ) : null}
       <Problems error={takeDown.error} />
-      {live ? null : <p className={records.meta}>{t("exhibit.unseen")}</p>}
+      {live ? null : (
+        <p className={records.meta}>
+          {t(now.away?.place === "past" ? "exhibit.unseen_past" : "exhibit.unseen")}
+        </p>
+      )}
     </>
   );
 }
