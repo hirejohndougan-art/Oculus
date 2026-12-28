@@ -65,16 +65,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
-import { Choice, TextInput } from "../records/controls";
+import { TextInput } from "../records/controls";
 import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import { useSaved } from "./saved";
 import { draftStartOf, saveDraftPart } from "./draftStart";
-import { ThemePreview } from "./ThemePreview";
+import { ThemeCards } from "./ThemeCards";
+import { MainColors } from "./MainColors";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import results from "./Results.module.css";
+import { ItemSeen, PageLayouts } from "./PageLayouts";
 import { LookFields, badColors, contrastRefusals, labelOf, pickedLook } from "./LookFields";
 import { MyExhibits } from "./MyExhibits";
 import { MenusTab } from "./MenusTab";
@@ -96,7 +99,6 @@ import {
 } from "./designDraft";
 import { CHANGES, DesignFrame, TABS, useSitePublishing } from "./DesignFrame";
 import { StartHere } from "./StartHere";
-import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
@@ -112,13 +114,12 @@ import { BrokenLinksTab } from "./BrokenLinksTab";
 import {
   COLOR_ROLES,
   FONTS,
-  LAYOUT_LABELS,
-  PAGE_TEMPLATE_CHOICES,
+  isColor,
   PAGE_TEMPLATE_KEYS,
-  PAGE_TEMPLATE_LABELS,
   type ColorRole,
   type ContrastFinding,
   type FontUse,
+  type FieldDisplayDraftView,
   type PageTemplateKey,
   type InstalledTheme,
   type SiteDesignDraft,
@@ -222,6 +223,7 @@ export function SiteDesign() {
             systemManager={me.systemAdmin}
             unreadableTheme={unreadableTheme?.themeKey ?? null}
             siteId={siteId}
+            siteName={siteName}
             current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
@@ -229,6 +231,7 @@ export function SiteDesign() {
           <ThemeSettingsTab
             key={siteId}
             siteId={siteId}
+            siteName={siteName}
             current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
@@ -258,14 +261,12 @@ export function SiteDesign() {
         ) : known.path === "pages" ? (
           <PagesTab key={siteId} siteId={siteId} />
         ) : known.path === "page-templates" ? (
-          <>
-            <PageTemplatesTab
-              siteId={siteId}
-              current={drafts.data.draft.theme?.settings ?? live}
-              draft={drafts.data.draft.theme?.settings ?? null}
-            />
-            <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
-          </>
+          <PageTemplatesTab
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? live}
+            draft={drafts.data.draft.theme?.settings ?? null}
+            fields={drafts.data.draft.fieldDisplay ?? null}
+          />
         ) : known.path === "redirects" ? (
           <RedirectsTab siteId={siteId} />
         ) : known.path === "media" ? (
@@ -279,7 +280,13 @@ export function SiteDesign() {
         ) : (
           <>
             <OfExhibit siteId={siteId} tab="header" />
-            <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
+            <HeaderAndVersions
+              key={siteId}
+              siteId={siteId}
+              draft={drafts.data.draft}
+              siteName={siteName}
+              look={drafts.data.draft.theme?.settings ?? live}
+            />
           </>
         )}
       </Fragment>
@@ -288,7 +295,12 @@ export function SiteDesign() {
 }
 
 /** The site's header and footer, and the versions of its header and menus that were published (T-209b). */
-function HeaderAndVersions(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+function HeaderAndVersions(props: {
+  readonly siteId: string;
+  readonly draft: SiteDesignDraft;
+  readonly siteName: string;
+  readonly look: SiteThemeView | null;
+}) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
   /** Counts the versions brought back: what was typed over the old draft goes. */
@@ -301,7 +313,14 @@ function HeaderAndVersions(props: { readonly siteId: string; readonly draft: Sit
   }
   return (
     <>
-      <HeadersFootersTab key={loaded} siteId={siteId} draft={draft.headerFooter ?? null} />
+      <HeadersFootersTab
+        key={loaded}
+        siteId={siteId}
+        draft={draft.headerFooter ?? null}
+        siteName={props.siteName}
+        look={props.look}
+        menus={draft.menus?.menus}
+      />
       <HeaderVersions
         siteId={siteId}
         draftTag={draftTagOf(draft)}
@@ -376,6 +395,7 @@ function useThemes() {
 
 function ThemesTab(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
   /** System managers also see the starter themes not installed yet (T-081c). */
@@ -447,7 +467,7 @@ function ThemesTab(props: {
         <h2 id="themes-title" className={records.sectionTitle}>
           {t("admin.sitedesign.site_design.themes")}
         </h2>
-        <p className={records.meta}>{t("admin.sitedesign.site_design.a_theme_sets_the_colours")}</p>
+        <p className={records.meta}>{t("look.themes_lead")}</p>
         {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
           <Note tone="amber" alert>
             {t("admin.sitedesign.site_design.the_theme_this_site_uses_unreadable", {
@@ -455,59 +475,26 @@ function ThemesTab(props: {
             })}
           </Note>
         )}
-        <ul className={styles.themeList}>
-          {themes.data.map(({ theme }) => {
-            const current = props.current?.themeKey === theme.key;
-            return (
-              <li key={theme.key} className={styles.themeCard}>
-                <ThemePreview themeKey={theme.key} version={theme.version} />
-                <div className={styles.swatches}>
-                  {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
-                    <Swatch key={r} color={theme.colors[r]} />
-                  ))}
-                </div>
-                <h3 className={styles.themeName}>{theme.name}</h3>
-                <p className={records.meta}>
-                  {t("admin.sitedesign.site_design.version_version_what", {
-                    version: theme.version,
-                    what: theme.description === undefined ? "" : `. ${theme.description}`,
-                  })}
-                </p>
-                {current ? (
-                  <p className={styles.current}>
-                    {t("admin.sitedesign.site_design.this_site_s_theme")}
-                  </p>
-                ) : (
-                  <Button
-                    variant="primary"
-                    aria-label={t("admin.sitedesign.site_design.apply_theme", {
-                      theme: theme.name,
-                    })}
-                    isDisabled={busy}
-                    onPress={() => {
-                      setChosen(theme.name);
-                      setWarnings(undefined);
-                      goLive.reset();
-                      save.mutate(
-                        {
-                          themeKey: theme.key,
-                          adjustments: props.current?.adjustments ?? {},
-                        },
-                        {
-                          onSuccess: () => {
-                            goLive.mutate(undefined);
-                          },
-                        },
-                      );
-                    }}
-                  >
-                    {t("admin.sitedesign.site_design.apply")}
-                  </Button>
-                )}
-              </li>
+        <ThemeCards
+          siteId={props.siteId}
+          siteName={props.siteName}
+          themes={themes.data}
+          current={props.current}
+          busy={busy}
+          onApply={(theme) => {
+            setChosen(theme.name);
+            setWarnings(undefined);
+            goLive.reset();
+            save.mutate(
+              { themeKey: theme.key, adjustments: props.current?.adjustments ?? {} },
+              {
+                onSuccess: () => {
+                  goLive.mutate(undefined);
+                },
+              },
             );
-          })}
-        </ul>
+          }}
+        />
         {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
         <SaveProblems
           error={save.error}
@@ -640,6 +627,7 @@ function Warnings(props: { readonly view: SiteThemeView }) {
 
 function ThemeSettingsTab(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
 }) {
@@ -663,6 +651,7 @@ function ThemeSettingsTab(props: {
         // (A draft can have the number the live settings have.)
         key={`form-${props.draft === null ? "live" : "draft"}-${String(current.version)}`}
         siteId={props.siteId}
+        siteName={props.siteName}
         current={current}
         draft={props.draft}
         onSaved={(version) => {
@@ -702,6 +691,7 @@ function ThemeSettingsTab(props: {
 
 function ColoursAndFonts(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView;
   readonly draft: SiteThemeView | null;
   /** The version a save made; `undefined` when a new try starts (its message goes). */
@@ -724,6 +714,18 @@ function ColoursAndFonts(props: {
   });
   const save = useSaveTheme(props.siteId, props.draft, current.version);
   const bad = badColors(colors);
+  /** Every color is shown, not only the main ones. */
+  const [every, setEvery] = useState(false);
+  // What the site would be drawn with: what is typed over the theme.
+  const under = base ?? current.effective;
+  const picked = pickedLook(colors, fonts);
+  const seen = {
+    colors: {
+      ...under.colors,
+      ...Object.fromEntries(Object.entries(picked.colors ?? {}).filter(([, v]) => isColor(v))),
+    },
+    fonts: { ...under.fonts, ...picked.fonts },
+  };
 
   const contrast = contrastRefusals(save.error);
   // A refused Save moves focus to the first colour to fix (its error is read with it).
@@ -766,46 +768,71 @@ function ColoursAndFonts(props: {
       <h2 id="colours-title" className={records.sectionTitle}>
         {t("admin.sitedesign.site_design.colours_and_fonts")}
       </h2>
-      <p className={records.meta}>{t("admin.sitedesign.site_design.leave_a_colour_empty_to")}</p>
       {themes.error === null ? null : (
         <Note tone="amber">{t("admin.sitedesign.site_design.the_theme_s_own_colours")}</Note>
       )}
-      <LookFields
-        roles={COLOR_ROLES}
-        colors={colors}
-        fonts={fonts}
+      <MainColors
+        siteName={props.siteName}
+        own={colors}
+        colors={seen.colors}
+        fonts={seen.fonts}
+        headerStyle={base?.header?.style}
         disabled={save.isPending}
+        open={every || bad.length > 0 || contrast !== undefined}
+        onOpen={setEvery}
         onColor={(role, value) => {
           setColors((old) => ({ ...old, [role]: value }));
         }}
-        onFont={(use, value) => {
-          setFonts((old) => ({ ...old, [use]: value }));
+        onHeadingFont={(font) => {
+          // The theme's own again when it is chosen.
+          setFonts((old) => ({ ...old, heading: font === base?.fonts.heading ? "" : font }));
         }}
-        under={(role) =>
-          // An empty field gives the theme's colour. Without the themes list,
-          // the settings' own answer is the theme's only where the site has
-          // changed nothing.
-          base?.colors[role] ??
-          (current.adjustments.colors?.[role] === undefined ? current.effective.colors[role] : "")
+        every={
+          <>
+            <p className={records.meta}>
+              {t("admin.sitedesign.site_design.leave_a_colour_empty_to")}
+            </p>
+            <LookFields
+              roles={COLOR_ROLES}
+              colors={colors}
+              fonts={fonts}
+              disabled={save.isPending}
+              onColor={(role, value) => {
+                setColors((old) => ({ ...old, [role]: value }));
+              }}
+              onFont={(use, value) => {
+                setFonts((old) => ({ ...old, [use]: value }));
+              }}
+              under={(role) =>
+                // An empty field gives the theme's colour. Without the themes list,
+                // the settings' own answer is the theme's only where the site has
+                // changed nothing.
+                base?.colors[role] ??
+                (current.adjustments.colors?.[role] === undefined
+                  ? current.effective.colors[role]
+                  : "")
+              }
+              colorHelp={(role) =>
+                base === undefined
+                  ? ""
+                  : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
+              }
+              fontUnder={(use) =>
+                base === undefined
+                  ? t("admin.sitedesign.site_design.the_theme_s")
+                  : t("admin.sitedesign.site_design.the_theme_s_use", {
+                      use: FONTS[base.fonts[use]] ?? base.fonts[use],
+                    })
+              }
+              errors={(role) => [
+                ...(tried > 0 && bad.includes(role)
+                  ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
+                  : []),
+                ...(contrast?.get(role) ?? []),
+              ]}
+            />
+          </>
         }
-        colorHelp={(role) =>
-          base === undefined
-            ? ""
-            : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
-        }
-        fontUnder={(use) =>
-          base === undefined
-            ? t("admin.sitedesign.site_design.the_theme_s")
-            : t("admin.sitedesign.site_design.the_theme_s_use", {
-                use: FONTS[base.fonts[use]] ?? base.fonts[use],
-              })
-        }
-        errors={(role) => [
-          ...(tried > 0 && bad.includes(role)
-            ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
-            : []),
-          ...(contrast?.get(role) ?? []),
-        ]}
       />
       {contrast !== undefined ? (
         <div role="alert">
@@ -837,6 +864,8 @@ function ColoursAndFonts(props: {
  */
 function PageTemplatesTab(props: {
   readonly siteId: string;
+  /** Which details show, as drafted (FieldDisplay.tsx). */
+  readonly fields: FieldDisplayDraftView | null;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
 }) {
@@ -844,12 +873,26 @@ function PageTemplatesTab(props: {
   const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
     ...(current?.adjustments.layouts ?? {}),
   });
+  const [page, setPage] = useState<PageTemplateKey>("item");
+  const [fields, setFields] = useState<readonly string[]>([]);
   const { saved, changed, sent, done } = useSaved();
   const save = useSaveTheme(props.siteId, props.draft, props.current?.version);
+  /** The theme's own layouts, under the site's. */
+  const themes = useThemes().data?.find((t) => t.theme.key === current?.themeKey)?.theme.layouts;
   if (current === null) {
-    return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>;
+    return (
+      <>
+        <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>
+        <FieldDisplay siteId={props.siteId} draft={props.fields} />
+      </>
+    );
   }
   const theirs = current;
+  /** What a page is laid out as: the site's own choice, else the theme's. */
+  const layoutOf = (one: PageTemplateKey) => {
+    const own = layouts[one] ?? "";
+    return own === "" ? (themes?.[one] ?? theirs.effective.layouts?.[one]) : own;
+  };
   function submit(event: SubmitEvent) {
     event.preventDefault();
     sent();
@@ -877,54 +920,46 @@ function PageTemplatesTab(props: {
     );
   }
   return (
-    <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
-      <h2 id="layouts-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.site_design.page_templates")}
-      </h2>
-      <p className={records.meta}>{t("admin.sitedesign.site_design.how_each_kind_of_public")}</p>
-      {PAGE_TEMPLATE_KEYS.map((page) => {
-        const choices = PAGE_TEMPLATE_CHOICES[page];
-        const themes = theirs.effective.layouts?.[page];
-        if (choices.length < 2) return null;
-        return (
-          <Choice
-            key={page}
-            label={PAGE_TEMPLATE_LABELS[page]}
-            value={layouts[page] ?? ""}
-            options={[
-              {
-                id: "",
-                label: t("admin.sitedesign.site_design.the_theme_s_themes", {
-                  themes:
-                    LAYOUT_LABELS[themes ?? ""] ??
-                    themes ??
-                    t("admin.sitedesign.site_design.its_own"),
-                }),
-              },
-              ...choices.map((id) => ({ id, label: LAYOUT_LABELS[id] ?? id })),
-            ]}
-            onChange={(value) => {
+    <div className={results.beside}>
+      <div className={results.stack}>
+        <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
+          <h2 id="layouts-title" className={records.sectionTitle}>
+            {t("admin.sitedesign.site_design.page_templates")}
+          </h2>
+          <p className={records.meta}>
+            {t("admin.sitedesign.site_design.how_each_kind_of_public")}
+          </p>
+          <PageLayouts
+            page={page}
+            onPage={setPage}
+            layouts={layouts}
+            layout={layoutOf(page)}
+            onLayout={(value) => {
               setLayouts((old) => ({ ...old, [page]: value }));
               changed();
             }}
           />
-        );
-      })}
-      <p className={records.meta}>
-        {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
-      </p>
-      <Problems error={save.error} />
-      {saved ? (
-        <div aria-live="polite">
-          <Note tone="green">{t("admin.sitedesign.site_design.layouts_saved_in_the_draft")}</Note>
-        </div>
-      ) : null}
-      <div className={records.actions}>
-        <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          {t("admin.sitedesign.site_design.save_layouts")}
-        </Button>
+          <p className={records.meta}>
+            {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
+          </p>
+          <Problems error={save.error} />
+          {saved ? (
+            <div aria-live="polite">
+              <Note tone="green">
+                {t("admin.sitedesign.site_design.layouts_saved_in_the_draft")}
+              </Note>
+            </div>
+          ) : null}
+          <div className={records.actions}>
+            <Button type="submit" variant="primary" isDisabled={save.isPending}>
+              {t("admin.sitedesign.site_design.save_layouts")}
+            </Button>
+          </div>
+        </form>
+        <FieldDisplay siteId={props.siteId} draft={props.fields} onSeen={setFields} />
       </div>
-    </form>
+      <ItemSeen look={theirs} layout={layoutOf("item")} fields={fields} />
+    </div>
   );
 }
 

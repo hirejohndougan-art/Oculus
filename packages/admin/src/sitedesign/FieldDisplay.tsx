@@ -8,7 +8,7 @@
  * live toggles (`GET /api/sites/:id/field-display`) and published with the
  * rest of the design. Every value is plain text.
  */
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { useSaved } from "./saved";
@@ -50,6 +50,8 @@ export function fieldDisplayOf(
 export function FieldDisplay(props: {
   readonly siteId: string;
   readonly draft: FieldDisplayDraftView | null;
+  /** Told the names of the details shown, of the kind of item last changed (S-2830). */
+  readonly onSeen?: (fields: readonly string[]) => void;
 }) {
   const live = useQuery({
     queryKey: siteFieldDisplayKey(props.siteId),
@@ -75,6 +77,7 @@ export function FieldDisplay(props: {
       live={live.data.version}
       start={start}
       templates={live.data.templates}
+      onSeen={props.onSeen}
     />
   );
 }
@@ -85,6 +88,7 @@ function Form(props: {
   readonly live: number;
   readonly start: SiteFieldDisplay;
   readonly templates: readonly FieldDisplayTemplate[];
+  readonly onSeen: ((fields: readonly string[]) => void) | undefined;
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
@@ -111,9 +115,20 @@ function Form(props: {
     },
   });
   const shown = props.templates.filter((t) => t.fields.length > 0);
+  const [last, setLast] = useState(shown[0]?.key);
+  const { onSeen } = props;
+  const seen = shown.find((one) => one.key === last);
+  useEffect(() => {
+    onSeen?.(
+      (seen?.fields ?? [])
+        .filter((field) => !(hidden[seen?.key ?? ""]?.has(field.key) ?? false))
+        .map((field) => field.label),
+    );
+  }, [onSeen, seen, hidden]);
 
   function toggle(template: string, field: string, show: boolean) {
     changed();
+    setLast(template);
     setHidden((old) => {
       const next = new Set(old[template] ?? []);
       if (show) next.delete(field);

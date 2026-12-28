@@ -37,6 +37,12 @@ export default defineConfig({
       "@oculus/core/page-part-list": fileURLToPath(
         new URL("./packages/core/src/page-part-list.ts", import.meta.url),
       ),
+      "@oculus/core/theme-color-roles": fileURLToPath(
+        new URL("./packages/core/src/theme-color-roles.ts", import.meta.url),
+      ),
+      "@oculus/core/contrast": fileURLToPath(
+        new URL("./packages/core/src/contrast.ts", import.meta.url),
+      ),
       "@oculus/core/standard-page-list": fileURLToPath(
         new URL("./packages/core/src/standard-page-list.ts", import.meta.url),
       ),
