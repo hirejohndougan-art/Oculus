@@ -173,44 +173,44 @@ F04	test	packages/api/src/sign-in-api.s163.test.ts	215
 F04	test	packages/api/src/sign-in-api.test.ts	898		
 F04	test	packages/api/src/visitor-provider-sign-in.test.ts	1240		
 F05	code	packages/db/src/batched-delete.ts	93	2026-12-27	3c5ed556a2
-F05	code	packages/db/src/cleanup-cli.ts	69		
-F05	code	packages/db/src/client.ts	693		
+F05	code	packages/db/src/cleanup-cli.ts	69	2026-12-28	7f05e93752
+F05	code	packages/db/src/client.ts	693	2026-12-28	ecdeabe4c7
 F05	code	packages/db/src/cron-runs.ts	71	2026-12-27	ab69f93717
-F05	code	packages/db/src/host-checks.ts	158		
-F05	code	packages/db/src/index.ts	1555		
+F05	code	packages/db/src/host-checks.ts	158	2026-12-28	6cef6ceb26
+F05	code	packages/db/src/index.ts	1555	2026-12-28	bbfcd14d22
 F05	code	packages/db/src/link-checks.ts	432	2026-12-27	8595861082
-F05	code	packages/db/src/on-demand.ts	1527		
-F05	code	packages/db/src/problems.ts	236		
-F05	code	packages/db/src/request-counts.ts	100		
-F05	code	packages/db/src/site-checks.ts	165		
-F05	code	packages/db/src/sql.ts	219		
-F05	code	packages/db/src/storage-health.ts	277		
-F05	code	packages/db/src/system-events.ts	216		
-F05	code	packages/db/src/usage-counts.ts	248		
-F05	code	packages/service/src/index.ts	532		
+F05	code	packages/db/src/on-demand.ts	1527	2026-12-28	fd584ec130
+F05	code	packages/db/src/problems.ts	236	2026-12-28	d12f82c4cd
+F05	code	packages/db/src/request-counts.ts	100	2026-12-28	2621c869ff
+F05	code	packages/db/src/site-checks.ts	165	2026-12-28	ab4179de75
+F05	code	packages/db/src/sql.ts	219	2026-12-28	bb6ebfdbf2
+F05	code	packages/db/src/storage-health.ts	277	2026-12-28	9a2ea84523
+F05	code	packages/db/src/system-events.ts	216	2026-12-28	2e950d4e7a
+F05	code	packages/db/src/usage-counts.ts	248	2026-12-28	91deaa3952
+F05	code	packages/service/src/index.ts	532	2026-12-28	a82f399e33
 F05	code	packages/service/src/lease-lock.ts	378	2026-12-26	ee200880b9
 F05	code	packages/service/src/link-checks.ts	53	2026-12-27	8c1b6fee17
-F05	code	packages/service/src/operator-tool.ts	88		
-F05	code	packages/service/src/problems.ts	145		
-F05	code	packages/service/src/storage-health.ts	107		
-F05	code	packages/api/src/admin-files.ts	149	2026-12-27	58bd9fe296
-F05	code	packages/api/src/admin-server.ts	2798		
-F05	code	packages/api/src/always-on-settings.ts	103		
-F05	code	packages/api/src/always-on.ts	695		
-F05	code	packages/api/src/body.ts	329		
-F05	code	packages/api/src/cgi-cron.ts	193	2026-12-27	a79512f324
+F05	code	packages/service/src/operator-tool.ts	88	2026-12-28	86832aa316
+F05	code	packages/service/src/problems.ts	145	2026-12-28	dd9783cb69
+F05	code	packages/service/src/storage-health.ts	107	2026-12-28	4a018d70a3
+F05	code	packages/api/src/admin-files.ts	149	2026-12-28	224ba9a307
+F05	code	packages/api/src/admin-server.ts	2798	2026-12-28	f9feda95ca
+F05	code	packages/api/src/always-on-settings.ts	103	2026-12-28	a22a388dca
+F05	code	packages/api/src/always-on.ts	695	2026-12-28	d773ea4f2e
+F05	code	packages/api/src/body.ts	329	2026-12-28	591498bcb4
+F05	code	packages/api/src/cgi-cron.ts	193	2026-12-28	f835b6881c
 F05	code	packages/api/src/cgi-start.ts	20	2026-12-27	f347e39cd2
-F05	code	packages/api/src/cgi.ts	648	2026-12-27	de82dbe7fe
+F05	code	packages/api/src/cgi.ts	648	2026-12-28	06c7aa7060
 F05	code	packages/api/src/cleanup-runner.ts	139	2026-12-27	62a89bfc5f
 F05	code	packages/api/src/compile-cache.ts	80	2026-12-27	000ca54ef0
-F05	code	packages/api/src/crash-watch.ts	147		
-F05	code	packages/api/src/download-limits.ts	243		
-F05	code	packages/api/src/download-queue.ts	345	2026-12-26	a2c111e4b1
-F05	code	packages/api/src/environment.ts	12		
-F05	code	packages/api/src/errors.ts	304		
-F05	code	packages/api/src/file-replies.ts	877		
-F05	code	packages/api/src/headers.ts	221		
-F05	code	packages/api/src/host-check-cli.ts	74		
+F05	code	packages/api/src/crash-watch.ts	147	2026-12-28	e2f387e75c
+F05	code	packages/api/src/download-limits.ts	243	2026-12-28	a85c76190f
+F05	code	packages/api/src/download-queue.ts	345	2026-12-28	07fa4ebd8f
+F05	code	packages/api/src/environment.ts	12	2026-12-28	b50e5b2128
+F05	code	packages/api/src/errors.ts	304	2026-12-28	ec66743007
+F05	code	packages/api/src/file-replies.ts	877	2026-12-28	646b79dfd1
+F05	code	packages/api/src/headers.ts	221	2026-12-28	a9649abf46
+F05	code	packages/api/src/host-check-cli.ts	74	2026-12-28	43e98a62eb
 F05	test	packages/api/src/admin-server.public-pass.test.ts	190		
 F05	test	packages/api/src/admin-server.test.ts	717		
 F05	test	packages/api/src/always-on-bundle.test.ts	61		
@@ -3507,3 +3507,6 @@ F55	test	packages/service/src/make-jpeg-dc-fixtures.py	109
 F55	test	scripts/build-order.test.mjs	35		
 F54	code	docs/review/check.py	89		
 F54	code	docs/review/page.py	138		
+F05	test	packages/api/src/bad-database-address.test.ts	33		
+F05	test	packages/db/src/problems-full.test.ts	51		
+F05	test	packages/db/src/usage-counts.test.ts	97		

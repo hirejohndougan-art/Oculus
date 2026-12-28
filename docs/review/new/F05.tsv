@@ -1,0 +1,8 @@
+run	found_on	state	problem	could_have
+F05	2026-12-28	held	A shared host's background job took waiting downloads and began its other work before it had checked that the files folder was the right one	Given up on waiting downloads for good after three failed starts, or written into another museum's folder
+F05	2026-12-28	held	On a shared host, a password link asked for at a slightly changed address took longer when the email address had an account and the mail server was slow	Told a stranger which email addresses have an account
+F05	2026-12-28	held	A mistake in the database settings was answered to visitors as their own bad request, with no reason in the log	Search engines dropping the site's pages, and nobody able to see what was wrong
+F05	2026-12-28	held	The list of problems Oculus finds in itself held 2,000 and then took no new kind, ever	New faults going unseen while the health screen looked quiet
+F05	2026-12-28	held	Pages that failed while a long background job, such as a big backup, was still running were never counted	Hidden failures of the public site just when the server was busiest
+F05	2026-12-28	held	The visitor statistics report read every record in the collection up to six times to find a few titles	Slowed the server for everyone each time the report was opened
+F05	2026-12-28	held	Two long searches cut off in the middle of an unusual character could make the server throw away a whole batch of visitor counts	Lost up to half a minute of every site's visitor numbers
