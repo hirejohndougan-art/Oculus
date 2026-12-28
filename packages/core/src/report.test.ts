@@ -246,16 +246,12 @@ describe("seasons (full review F15, S-1641)", () => {
         { column: "date", op: "from", value: from },
         { column: "date", op: "to", value: to },
       ];
-      const r = runReport(
-        def({ recordType: "item", columns: ["title"], filters }),
-        FIELDS,
-        [
-          rec("Next year", { date: "1923" }),
-          rec("Summer", { date: "1922-22" }),
-          rec("Spring to fall", { date: "1922-21/1922-23" }),
-          rec("Year before", { date: "1921-12" }),
-        ],
-      );
+      const r = runReport(def({ recordType: "item", columns: ["title"], filters }), FIELDS, [
+        rec("Next year", { date: "1923" }),
+        rec("Summer", { date: "1922-22" }),
+        rec("Spring to fall", { date: "1922-21/1922-23" }),
+        rec("Year before", { date: "1921-12" }),
+      ]);
       if (!r.ok) throw new Error(JSON.stringify(r.issues));
       return JSON.stringify(r.value);
     };

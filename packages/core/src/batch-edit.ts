@@ -400,6 +400,7 @@ function replaceMatcher(edit: {
 }): RegExp | undefined {
   if (edit.matchCase !== false && edit.wholeWords !== true) return undefined;
   const text = edit.find.replace(PATTERN_CHARS, "\\$&");
-  const body = edit.wholeWords === true ? `(?<![\\p{L}\\p{M}\\p{N}_])${text}(?![\\p{L}\\p{M}\\p{N}_])` : text;
+  const body =
+    edit.wholeWords === true ? `(?<![\\p{L}\\p{M}\\p{N}_])${text}(?![\\p{L}\\p{M}\\p{N}_])` : text;
   return new RegExp(body, edit.matchCase === false ? "giu" : "gu");
 }
