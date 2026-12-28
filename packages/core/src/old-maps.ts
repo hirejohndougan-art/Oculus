@@ -320,8 +320,8 @@ export function storedGeoreference(value: unknown): Georeference | undefined {
     }
     const sheet: OldMapSheet = {
       transformation,
-      points: points as readonly ControlPoint[],
-      outline: outline as readonly PicturePoint[],
+      points: points as unknown as readonly ControlPoint[],
+      outline: outline as unknown as readonly PicturePoint[],
     };
     if (straightFit(sheet) === undefined) return undefined;
     sheets.push(sheet);

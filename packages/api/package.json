@@ -27,6 +27,9 @@
     "tesseract.js-core": "7.0.0"
   },
   "devDependencies": {
-    "jsdom": "31.0.1"
+    "@allmaps/leaflet": "1.0.0-beta.55",
+    "comlink": "4.4.2",
+    "jsdom": "31.0.1",
+    "leaflet": "1.9.4"
   }
 }
