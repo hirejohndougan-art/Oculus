@@ -7,10 +7,21 @@
 // changes. Ghostscript and LibreOffice are stand-ins here. Every file and
 // name is invented.
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  fstatSync,
+  mkdtempSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import jpeg from "jpeg-js";
 import { PDFDocument } from "pdf-lib";
+import { PNG } from "pngjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type RecordId } from "@oculus/core";
 import type { ConversionTools } from "@oculus/core/normalization";
@@ -389,6 +400,81 @@ describe("normalization rules (S-592)", () => {
     expect(await copiesOf(TIFF)).toHaveLength(1);
     const report = await service.formatReport(ctx());
     expect(report.ok && report.value.copies).toMatchObject({ copies: 1, documents: 2, access: 2 });
+  });
+
+  it("turns a photo stored on its side the right way up, whatever copy it is (S-1664)", async () => {
+    // Red on the left and blue on the right as stored; EXIF says a quarter turn clockwise.
+    const data = Buffer.alloc(24 * 16 * 4, 255);
+    for (let i = 0; i < 24 * 16; i++) {
+      data.set(i % 24 < 12 ? [255, 0, 0] : [0, 0, 255], i * 4);
+    }
+    const plain = jpeg.encode({ width: 24, height: 16, data }, 95).data;
+    const exif = Buffer.from(
+      "ffe100224578696600004d4d002a00000008000101120003000000010006000000000000",
+      "hex",
+    );
+    const photo = Buffer.concat([plain.subarray(0, 2), exif, plain.subarray(2)]);
+    await attach(photo, "phone.jpg");
+    await identifyWaitingFormats({ db: w.db, store, env: {}, budgetMs: 60_000 });
+    const [format] = await w.db.rows<{ puid: string }>(
+      sql`SELECT puid FROM public.file_formats WHERE sha256 = ${sha(photo)}`,
+    );
+    const key = format?.puid ?? "";
+    /** Upright: 16 wide and 24 high, red above blue. */
+    const upright = (picture: { width: number; height: number; data: Uint8Array }) => {
+      expect([picture.width, picture.height]).toEqual([16, 24]);
+      const at = (x: number, y: number) => [...picture.data.subarray((y * 16 + x) * 4)].slice(0, 3);
+      const [red, , notBlue] = at(8, 3);
+      const [notRed, , blue] = at(8, 20);
+      expect(red).toBeGreaterThan(200);
+      expect(notBlue).toBeLessThan(60);
+      expect(blue).toBeGreaterThan(200);
+      expect(notRed).toBeLessThan(60);
+    };
+
+    await rule(key, "tiff", "jpeg");
+    await service.makePreservationCopies(LONG);
+    const [access, master] = await copiesOf(photo);
+    expect(access).toMatchObject({ media_type: "image/jpeg", width: 16, height: 24 });
+    upright(jpeg.decode(bytesOf(access)));
+    // The master keeps the pixels as they were taken, and says how to turn them (tag 274: 6).
+    expect(master).toMatchObject({ media_type: "image/tiff", width: 24, height: 16 });
+    expect(bytesOf(master).includes(Buffer.from([0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0]))).toBe(
+      true,
+    );
+    // A TIFF that says so is turned for its own access copy.
+    const scan = Buffer.concat([bytesOf(master), Buffer.from([0])]);
+    await attach(scan, "phone.tif");
+    await identifyWaitingFormats({ db: w.db, store, env: {}, budgetMs: 60_000 });
+    await rule("fmt/353", "none", "jpeg");
+    await service.makePreservationCopies(LONG);
+    const [ofScan] = await copiesOf(scan);
+    expect(ofScan).toMatchObject({ media_type: "image/jpeg", width: 16, height: 24 });
+    upright(jpeg.decode(bytesOf(ofScan)));
+
+    // cwebp turns nothing itself: it is given the picture turned. It keeps only the colours' profile.
+    const given: { args: readonly string[]; input: Buffer }[] = [];
+    const real = existsSync("/usr/bin/cwebp");
+    const webp: typeof runOperatorTool = async (command, args, env, input, limits) => {
+      if (args[0] === "-version") return "1.3.2";
+      if (input.fd !== undefined) {
+        const whole = Buffer.alloc(fstatSync(input.fd).size);
+        readSync(input.fd, whole, 0, whole.length, 0);
+        given.push({ args, input: whole });
+      }
+      if (real) return runOperatorTool(command, args, env, input, limits);
+      writeFileSync(args[args.indexOf("-o") + 1] ?? "", fixture("pic.webp"));
+      return "";
+    };
+    await rule(key, "tiff", "webp");
+    const tools = { cwebp: "/usr/bin/cwebp" };
+    await service.makePreservationCopies({ ...LONG, tools, run: webp });
+    const turned = (await copiesOf(photo)).find((c) => c.role === "access");
+    expect(turned).toMatchObject({ media_type: "image/webp", width: 16, height: 24 });
+    const last = given.filter((g) => g.input.subarray(1, 4).toString() === "PNG").at(-1);
+    expect(last?.args.join(" ")).toContain("-metadata icc");
+    if (real) upright(PNG.sync.read(last?.input ?? Buffer.alloc(0)));
+    await rule(key, null, null);
   });
 });
 
