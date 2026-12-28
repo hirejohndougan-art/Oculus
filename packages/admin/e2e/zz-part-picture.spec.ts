@@ -3,7 +3,7 @@
 // against a throwaway database: one of the site's own images is chosen under
 // Design › Pages, put beside an element of Home and on a line of its own on
 // Page not found; published, a visitor sees it beside at desktop width and
-// above on a phone; removed from Media, it is gone. Every value is invented.
+// above on a phone; deleted from Pictures, it is gone. Every value is invented.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -164,7 +164,7 @@ test("a picture is added beside an element, and a visitor sees it so until it is
   await context.close();
   await page.goto(`${design}/pages/home/parts`);
   await page.getByRole("button", { name: "Picture", exact: true }).first().click();
-  await expect(page.getByText(/was removed from Media/)).toBeVisible();
+  await expect(page.getByText(/was removed from Pictures/)).toBeVisible();
 
   // Back as they were, for the tests after this one.
   for (const key of ["home", "not_found"]) {
