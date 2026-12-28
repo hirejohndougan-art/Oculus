@@ -1376,9 +1376,9 @@ F20	test	packages/admin/src/records/TextTab.test.tsx	288
 F20	test	packages/admin/src/records/ViewOnPublicSite.test.tsx	198		
 F20	test	packages/admin/src/records/model.test.ts	383		
 F20	test	packages/admin/src/wizard/model.test.ts	116		
-F21	code	packages/core/src/file-formats.ts	844	2026-12-28	c4eb7453bb
+F21	code	packages/core/src/file-formats.ts	844	2026-12-28	66ba86cf86
 F21	code	packages/core/src/file-name-identifiers.ts	259	2026-12-28	dc77660803
-F21	code	packages/core/src/files.ts	273	2026-12-28	87132d4362
+F21	code	packages/core/src/files.ts	273	2026-12-28	58a08b024c
 F21	code	packages/core/src/format-registry.ts	237	2026-12-28	704807263a
 F21	code	packages/core/src/image-adjustments.ts	813	2026-12-28	ebefe016c0
 F21	code	packages/core/src/image-rights.ts	132	2026-12-28	c53e5cd482
@@ -1386,7 +1386,7 @@ F21	code	packages/core/src/media-details.ts	711	2026-12-28	b8d455fd50
 F21	code	packages/core/src/omeka-files.ts	178	2026-12-28	be78eb8846
 F21	code	packages/core/src/profiles.ts	773	2026-12-28	e41243e115
 F21	code	packages/core/src/storage.ts	2390	2026-12-28	e55e174739
-F21	code	packages/core/src/technical-metadata.ts	1362	2026-12-28	2179c242d5
+F21	code	packages/core/src/technical-metadata.ts	1362	2026-12-28	3f3f4b0574
 F21	code	packages/core/src/watermark.ts	455	2026-12-28	e847971b4b
 F21	code	packages/core/src/webvtt.ts	409	2026-12-28	b825033a58
 F21	code	packages/db/src/accession-files.ts	390	2026-12-28	6b06eee2fe
