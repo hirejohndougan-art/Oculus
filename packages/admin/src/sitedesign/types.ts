@@ -227,6 +227,8 @@ export interface Theme {
   readonly description?: string;
   readonly colors: Readonly<Record<ColorRole, string>>;
   readonly fonts: Readonly<Record<FontUse, string>>;
+  readonly header?: { readonly style: string };
+  readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
 }
 
 export interface InstalledTheme {

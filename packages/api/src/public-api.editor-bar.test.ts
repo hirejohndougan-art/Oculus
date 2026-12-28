@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { csrfTokenFor, newSiteId, type RecordId } from "@oculus/core";
+import { STARTER_THEMES, csrfTokenFor, newSiteId, type RecordId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   insertTemplateVersion,
@@ -275,7 +275,10 @@ describe("the edit bar on the public host", () => {
     expect(about.statusCode).toBe(200);
     expect(about.headers["cache-control"]).toBe("no-store");
     expect(about.body).toContain('class="editor-bar"');
-    expect(about.body).toContain(`href="${ADMIN}/sites/${w.a1}/design/pages/${ABOUT}"`);
+    // In the page builder once the server has moved the site's pages to its format, a moment after it starts.
+    expect(about.body).toMatch(
+      new RegExp(`href="${ADMIN}/sites/${w.a1}/design/pages/${ABOUT}(?:/builder)?"`),
+    );
     expect(about.body).toContain(`href="${ADMIN}/sites/${w.a1}/design"`);
     expect(about.body).not.toContain(EDITOR_BAR_MARKER);
     // The bar comes after the skip link and before the banner.
@@ -314,6 +317,62 @@ describe("the edit bar on the public host", () => {
     expect(other.body).not.toContain("editor-bar");
     // Two copies of the cookie: refused, as for every Oculus cookie.
     expect((await get("/about", { cookie: `${cookie}; ${cookie}` })).statusCode).toBe(400);
+  });
+
+  it("draws the site in a theme being tried on, for that browser alone (S-2830)", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const night = STARTER_THEMES.find((t) => t.key === "night-archive") ?? STARTER_THEMES[0];
+    ok(await w.service.installTheme(as, night, { expectedRevision: 0 }));
+    const key = night?.key ?? "";
+    // Only for who may change the design, and only a theme there is.
+    expect((await askPass("cataloger", w.a1, { theme: key })).statusCode).toBe(404);
+    expect((await askPass("manager", w.a1, { theme: "no-such-theme" })).statusCode).toBe(404);
+    expect((await askPass("manager", w.a1, { theme: 3 })).statusCode).toBe(404);
+    const plain = await get("/about");
+    const css = (body: string) => /href="(\/site\.css\?v=[0-9a-f]+)"/.exec(body)?.[1] ?? "";
+    const { url } = (await askPass("manager", w.a1, { theme: key })).json<{ url: string }>();
+    const taken = await get(passPath(url));
+    expect(taken.statusCode).toBe(303);
+    const set = taken.headers["set-cookie"];
+    // As a browser keeps them: each name once.
+    const cookies = [
+      ...new Set((Array.isArray(set) ? set : [String(set)]).map((c) => c.split(";")[0] ?? "")),
+    ];
+    const look = cookies.find((c) => c.startsWith(`${OCULUS_COOKIES.look}=`)) ?? "";
+    expect(look).not.toBe("");
+    const cookie = cookies.join("; ");
+    const tried = await get("/about", { cookie });
+    expect(tried.body).toContain(`This is ${night?.name ?? ""}. Only you see it.`);
+    expect(tried.body).toContain('action="/site/editor/look/leave"');
+    expect(css(tried.body)).not.toBe(css(plain.body));
+    const back = night?.colors.page ?? "";
+    expect((await get(css(tried.body), { cookie })).body).toContain(back);
+    expect((await get("/site.css")).body).not.toContain(back);
+    // Everyone else sees the site as it was, and so does another site.
+    const after = await get("/about");
+    expect(css(after.body)).toBe(css(plain.body));
+    expect((await get("/no-such-page", { host: "[::1]", cookie })).body).not.toContain("Only you");
+    // A made-up one does nothing.
+    const forged = `${OCULUS_COOKIES.look}=${"A".repeat(120)}`;
+    expect((await get("/about", { cookie: forged })).body).toBe(after.body);
+    // "Stop trying it" keeps the bar; opening the site from the admin again ends it too.
+    const stopped = await app.inject({
+      method: "POST",
+      url: "/site/editor/look/leave",
+      headers: {
+        host: "127.0.0.1",
+        origin: PUBLIC,
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      payload: "",
+    });
+    expect(stopped.statusCode).toBe(303);
+    expect(String(stopped.headers["set-cookie"])).toContain(`${OCULUS_COOKIES.look}=;`);
+    const again = passPath((await askPass("manager", w.a1)).json<{ url: string }>().url);
+    expect(String((await get(again, { cookie })).headers["set-cookie"])).toContain(
+      `${OCULUS_COOKIES.look}=;`,
+    );
   });
 
   it("hides the bar on request", async () => {

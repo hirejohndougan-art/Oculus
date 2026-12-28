@@ -1422,6 +1422,24 @@ export function descriptionText(value: string, length: number = PAGE_DESCRIPTION
   return `${(space > length / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
+/**
+ * The site's look with the theme being tried on in its place (S-2830), with
+ * the site's own color changes where words can be read with them.
+ */
+function triedOn(stored: PublicSiteLook): PublicSiteLook {
+  const { key = "", theme } = visitorRequest()?.trying ?? {};
+  if (theme === undefined) return stored;
+  // A look saved from Design (its SaveLook.tsx) has the site's colors of that day in it.
+  if (key.startsWith("copy-")) return { ...stored, theme, adjustments: {} };
+  const [checked, own] = [validateTheme(theme), validateThemeAdjustments(stored.adjustments ?? {})];
+  const fits =
+    checked.ok &&
+    own.ok &&
+    contrastReport(effectiveTheme(checked.value, own.value).colors, checked.value.header.style)
+      .problems.length === 0;
+  return { ...stored, theme, adjustments: fits ? stored.adjustments : {} };
+}
+
 /** The look a site draws with: its checked theme and adjustments, or the default. */
 export function lookOf(
   stored: PublicSiteLook,
@@ -7415,6 +7433,8 @@ export interface PublicPageOptions {
   readonly editor?: {
     readonly passes: EditorPasses;
     readonly adminOrigin: string;
+    /** An installed theme by its key, to be tried on (S-2830). */
+    readonly theme?: (key: string) => Promise<unknown>;
     /**
      * For a site at a path on the admin's own host (D-230), where the staff
      * session comes with every request (S-998, D-981): what the person
@@ -7921,7 +7941,7 @@ export function publicPages(options: PublicPageOptions): {
 
   /** A site's look for the request being answered, in its visitor's language (T-139a4b). */
   const siteLook = (stored: PublicSiteLook, logoShown: boolean, at = Date.now()): Look =>
-    lookOf(stored, logoShown, at, options.draftLanguages === true);
+    lookOf(triedOn(stored), logoShown, at, options.draftLanguages === true);
 
   /** Whether the logo may be sent and shown: as staff may open a file (D-113). */
   const logoServed = (stored: PublicSiteLook): boolean => imageServed(stored.logo);
@@ -9888,6 +9908,23 @@ export function publicPages(options: PublicPageOptions): {
     };
   };
 
+  /**
+   * The theme the person tries on (S-2830), for every page and stylesheet of
+   * this request: only with the cookie the admin's pass left, so nobody else
+   * ever sees it.
+   */
+  const tryOn = async (request: PublicGateRequest, site: PublicSite): Promise<void> => {
+    if (request.method !== "GET" || editor?.theme === undefined) return;
+    const key = editor.passes.lookTried(
+      readOculusCookie(request.cookie, OCULUS_COOKIES.look),
+      site.siteId,
+    );
+    const asked = key === undefined ? undefined : visitorRequest();
+    if (key === undefined || asked === undefined) return;
+    const checked = validateTheme(await editor.theme(key).catch(() => undefined));
+    if (checked.ok) asked.trying = { key, name: checked.value.name, theme: checked.value };
+  };
+
   const accessDb = options.accessDb;
   const RATE_LIMITED: PublicGateAnswer = { status: 429, json: { error: "rate_limited" } };
   const gate =
@@ -9896,6 +9933,7 @@ export function publicPages(options: PublicPageOptions): {
       : async (request: PublicGateRequest): Promise<PublicGateAnswer | undefined> => {
           const site = siteAt(request.protocol, request.host);
           if (site === undefined) return undefined;
+          await tryOn(request, site);
           // Served while locked: the page's own look, and the form's post.
           if (
             (request.method === "GET" || request.method === "HEAD") &&
@@ -12206,6 +12244,15 @@ export function publicPages(options: PublicPageOptions): {
           const to = request.query.to;
           const landing = (typeof to === "string" ? landingPath(to) : undefined) ?? "/";
           reply.setCookie(OCULUS_COOKIES.editor, editor.passes.barCookie(site.siteId, may));
+          // A theme to try on (S-2830), signed by the admin for this site; without one, none.
+          const tried = may.design
+            ? editor.passes.lookTried(request.query.look, site.siteId)
+            : undefined;
+          if (tried === undefined) {
+            if (request.cookies[OCULUS_COOKIES.look] !== undefined) {
+              reply.clearCookie(OCULUS_COOKIES.look);
+            }
+          } else reply.setCookie(OCULUS_COOKIES.look, editor.passes.lookCookie(site.siteId, tried));
           reply.status(303).header("location", landing);
           return {};
         },
@@ -12233,6 +12280,21 @@ export function publicPages(options: PublicPageOptions): {
         handler: (request, reply) => {
           siteOf(request);
           reply.clearCookie(OCULUS_COOKIES.editor);
+          if (request.cookies[OCULUS_COOKIES.look] !== undefined) {
+            reply.clearCookie(OCULUS_COOKIES.look);
+          }
+          reply.status(303).header("location", "/");
+          return {};
+        },
+      },
+      {
+        // "Stop trying it" (S-2830): the site as visitors see it again, the bar still there.
+        method: "POST",
+        path: "/site/editor/look/leave",
+        form: true,
+        handler: (request, reply) => {
+          siteOf(request);
+          reply.clearCookie(OCULUS_COOKIES.look);
           reply.status(303).header("location", "/");
           return {};
         },
@@ -14668,6 +14730,7 @@ export function publicPages(options: PublicPageOptions): {
         if (may.design && mapAsked(request.url) && insights !== undefined) {
           return pageBodyWith(page, undefined, insights.mapTail(page.body));
         }
+        const trying = visitorRequest()?.trying?.name;
         return pageBodyWith(
           page,
           editorBar(
@@ -14679,6 +14742,7 @@ export function publicPages(options: PublicPageOptions): {
               ...(page.editRecord === undefined ? {} : { record: page.editRecord }),
               ...(page.editPageId === undefined ? {} : { pageId: page.editPageId }),
               ...(page.editInBuilder === true ? { builder: true } : {}),
+              ...(trying === undefined ? {} : { trying }),
             },
             // The bar speaks the language of the page it is drawn on.
             /<html\s+lang="([\w-]+)"/.exec(page.body)?.[1],

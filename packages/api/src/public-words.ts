@@ -207,6 +207,8 @@ export interface VisitorLanguageRequest {
    * (S-448): set as the look is made, sent back as `Content-Language`.
    */
   shown?: string;
+  /** The theme someone who may change the design tries on here (S-2830): this request's pages are drawn with it. */
+  trying?: { readonly key: string; readonly name: string; readonly theme: unknown };
 }
 
 /**

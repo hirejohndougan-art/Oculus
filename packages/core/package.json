@@ -228,6 +228,14 @@
       "types": "./dist/page-part-list.d.ts",
       "import": "./dist/page-part-list.js"
     },
+    "./theme-color-roles": {
+      "types": "./dist/theme-color-roles.d.ts",
+      "import": "./dist/theme-color-roles.js"
+    },
+    "./contrast": {
+      "types": "./dist/contrast.d.ts",
+      "import": "./dist/contrast.js"
+    },
     "./standard-page-list": {
       "types": "./dist/standard-page-list.d.ts",
       "import": "./dist/standard-page-list.js"

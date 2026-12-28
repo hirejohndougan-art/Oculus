@@ -19,7 +19,8 @@ import HeaderElements from "./HeaderElements";
 import HeaderSettings from "./HeaderSettings";
 import { without } from "./exhibits";
 import { reasonsAt } from "./links";
-import { MenusForm } from "./MenusTab";
+import { useExhibit } from "./ExhibitBar";
+import { MenusForm, menuColorsOf } from "./MenusTab";
 import { usePagesSummary, type PagesSummary } from "./pageLists";
 import { SaveProblems } from "./SaveProblems";
 import styles from "./SiteDesign.module.css";
@@ -178,6 +179,7 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
   const summary = usePagesSummary(siteId, { enabled: !work.exhibitOnly });
   // The site's own pages are nothing they are told of (T-207f).
   const pages = work.exhibitOnly ? { data: NO_PAGES, error: null } : summary;
+  const siteLook = useExhibit(siteId, exhibit.id).data?.siteLook;
   if (exhibit.header === undefined)
     return <GiveItsOwn work={work} title={t("exhibit.tab.menus")} />;
   if (pages.data === undefined) {
@@ -200,6 +202,8 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
         help: t("exhibit.menus.help"),
         mainHelp: t("exhibit.menus.main_help"),
         header: `${placeOf(work)}/header`,
+        exhibitId: exhibit.id,
+        ownOnly: work.exhibitOnly,
         saved: t("exhibit.saved"),
       }}
       start={{
@@ -208,6 +212,9 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
         ...(exhibit.more === undefined ? {} : { more: exhibit.more }),
       }}
       pages={pages.data}
+      colors={menuColorsOf(
+        siteLook === undefined ? undefined : { ...siteLook.colors, ...exhibit.look?.colors },
+      )}
       problems={(error) => <SaveProblems error={error} onReload={reload} />}
       save={({ main, more }) =>
         save({

@@ -27,22 +27,25 @@ function openProblem(error: unknown): string {
   return problemText(error);
 }
 
-/** "View the site with the edit bar": the site's home page, or `path` on it. */
-export function OpenSiteButton(props: { readonly siteId: string; readonly path?: string }) {
+/**
+ * Opens the site for its editor: its home page, `path` on it, or the whole
+ * site in another `theme` that only this browser sees (S-2830).
+ */
+export function useOpenSite(siteId: string) {
   const [problem, setProblem] = useState<string>();
   const open = useMutation({
-    mutationFn: () =>
-      api<{ url: string }>(`/api/sites/${encodeURIComponent(props.siteId)}/editor-pass`, {
+    mutationFn: (body: { readonly path?: string; readonly theme?: string }) =>
+      api<{ url: string }>(`/api/sites/${encodeURIComponent(siteId)}/editor-pass`, {
         method: "POST",
-        body: props.path === undefined ? {} : { path: props.path },
+        body,
       }),
   });
 
-  function press() {
+  function press(body: { readonly path?: string; readonly theme?: string }) {
     setProblem(undefined);
     // Opened now, while the press still counts as the person's own.
     const tab = newTab();
-    open.mutate(undefined, {
+    open.mutate(body, {
       onSuccess: (reply) => {
         const link = passLink(reply.url);
         if (link === undefined) {
@@ -62,10 +65,22 @@ export function OpenSiteButton(props: { readonly siteId: string; readonly path?:
       },
     });
   }
+  return { press, problem, busy: open.isPending };
+}
 
+/** "View the site with the edit bar": the site's home page, or `path` on it. */
+export function OpenSiteButton(props: { readonly siteId: string; readonly path?: string }) {
+  const { path } = props;
+  const { press, problem, busy } = useOpenSite(props.siteId);
   return (
     <div className={settings.row}>
-      <Button variant="secondary" isDisabled={open.isPending} onPress={press}>
+      <Button
+        variant="secondary"
+        isDisabled={busy}
+        onPress={() => {
+          press(path === undefined ? {} : { path });
+        }}
+      >
         {t("admin.sitedesign.open_site.view_the_site_with_the")}
       </Button>
       {problem === undefined ? null : (

@@ -1,0 +1,32 @@
+// The class names of Results.module.css (checked by styles.test.ts).
+declare const styles: {
+  readonly above: string;
+  readonly beside: string;
+  readonly card: string;
+  readonly colors: string;
+  readonly fonts: string;
+  readonly foot: string;
+  readonly item: string;
+  readonly kinds: string;
+  readonly layouts: string;
+  readonly links: string;
+  readonly now: string;
+  readonly photo: string;
+  readonly seen: string;
+  readonly set: string;
+  readonly side: string;
+  readonly site: string;
+  readonly siteBar: string;
+  readonly siteButton: string;
+  readonly siteCard: string;
+  readonly siteFoot: string;
+  readonly sitePage: string;
+  readonly siteTitle: string;
+  readonly sketch: string;
+  readonly small: string;
+  readonly stack: string;
+  readonly themes: string;
+  readonly top: string;
+  readonly whole: string;
+};
+export default styles;

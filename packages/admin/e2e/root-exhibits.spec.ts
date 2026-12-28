@@ -196,24 +196,23 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await expect(saved).toBeVisible();
 
   await tab("Menus");
-  const start = page.getByRole("group", { name: "Main menu: Start", exact: true });
-  await start.getByRole("textbox", { name: /Label/ }).fill("Shoreline");
-  await page.getByRole("button", { name: "Save menus" }).click();
+  await page.getByRole("button", { name: "Edit Start" }).click();
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Shoreline");
   await expect(saved).toBeVisible();
 
-  // Its own colours and fonts (T-207h): ones that can't be read are refused where they are.
-  await tab("Colours and fonts");
+  // Its own colors and fonts (T-207h): ones that can't be read are refused where they are.
+  await tab("Colors and fonts");
   const color = (name: string) => page.getByRole("textbox", { name, exact: true });
   await expect(page.getByText(/^Site: #/).first()).toBeVisible();
   await expect(color("Footer background")).toHaveCount(0);
   await color("Page background").fill("#fff6e5");
   await color("Body text").fill("#fff0d0");
-  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await page.getByRole("button", { name: "Save colors and fonts" }).click();
   await expect(page.getByText(/^Some colours are too low in contrast/)).toBeVisible();
   await expect(color("Body text")).toBeFocused();
   await accessible(page, "Design, an exhibit's colours refused");
   await color("Body text").fill("#3a1f00");
-  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await page.getByRole("button", { name: "Save colors and fonts" }).click();
   await expect(saved).toBeVisible();
 
   for (const [name, width] of [

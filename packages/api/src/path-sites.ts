@@ -48,6 +48,7 @@ export const PATH_SITE_COOKIES: readonly string[] = Object.freeze([
   OCULUS_COOKIES.visitorCode,
   OCULUS_COOKIES.visitorProvider,
   OCULUS_COOKIES.editor,
+  OCULUS_COOKIES.look,
   OCULUS_COOKIES.popups,
   OCULUS_COOKIES.searchView,
   OCULUS_COOKIES.language,

@@ -397,21 +397,43 @@ test("a secondary menu is made, put in the header and on a page, and folds on a 
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${design}/menus`);
-  await page.getByRole("button", { name: "Add a secondary menu" }).click();
+  await page.getByRole("button", { name: "Add another menu" }).click();
   await page.getByRole("textbox", { name: /Menu name/ }).fill("Research links");
-  for (const label of ["Invented maps", "Invented guides"]) {
-    await page.getByRole("button", { name: "Add a link to Research links" }).click();
-    const link = page.getByRole("group", { name: /^Research links: link \d+$/ });
-    await link.getByRole("textbox", { name: /Label/ }).fill(label);
-  }
-  await page.getByRole("button", { name: /^Into the drop-down above: Invented guides/ }).click();
+  await page.getByRole("button", { name: "Parts of the archive" }).click();
+  await page.getByRole("button", { name: "Add Home" }).click();
+  await page.getByRole("button", { name: "Edit Home" }).click();
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Invented maps");
+  await page.getByRole("button", { name: "Add Browse" }).click();
+  await page.getByRole("button", { name: "One item, or a search" }).click();
+  await page.getByRole("textbox", { name: "Words to search for" }).fill("Invented guides");
+  await page.getByRole("button", { name: "Add this search" }).click();
+  await accessible(page, "Design, a menu's item open");
+  await page.getByRole("button", { name: "Close Invented guides" }).click();
+  // Dragged by its dots: up past Browse, and to the right to go under what is above.
+  const dots = async (name: string) => {
+    const box = await page.getByRole("button", { name: `Move ${name}` }).boundingBox();
+    if (box === null) throw new Error(`${name} isn't in the list.`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const drag = async (name: string, to: string, right: number) => {
+    const [from, at] = [await dots(name), await dots(to)];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + right / 2, (from.y + at.y) / 2, { steps: 4 });
+    await page.mouse.move(from.x + right, at.y - 4, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag("Invented guides", "Browse", 40);
+  await expect(page.getByText("Invented guides is now under Invented maps, 1 of 1.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Browse" }).click();
+  await page.getByRole("button", { name: "Remove from the menu" }).click();
+  await expect(page.getByRole("button", { name: "Put it back" })).toBeVisible();
   await accessible(page, "Design, menus");
   await page.screenshot({ path: join(SHOTS, "menus.png"), fullPage: true });
   await page.setViewportSize({ width: 375, height: 800 });
   expect(await fits(page)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("button", { name: "Save menus" }).click();
-  await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
+  await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
 
   await page.getByRole("link", { name: "Put it in the header" }).click();
   await page.getByRole("button", { name: "Menu: Research links" }).click();
