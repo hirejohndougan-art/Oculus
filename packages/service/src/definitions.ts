@@ -104,7 +104,6 @@ import {
   lockIdentifierType,
   publishedAmong,
   publishedHoldingType,
-  countPublishedBelow,
   countPublishedHoldingType,
   publishedUsingTemplate,
   countPublishedUsingTemplate,
@@ -819,7 +818,8 @@ export function definitionOperations(
             if (affected === undefined) {
               const counted = await countedGate(
                 checker,
-                () => countPublishedBelow(tx, org, ids),
+                async () =>
+                  (await publishedAmong(tx, org, ids, { below: true, all: true }))?.length ?? 0,
                 confirmCount.value,
                 "values",
                 "template",
