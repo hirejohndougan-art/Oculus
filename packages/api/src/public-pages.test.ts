@@ -686,7 +686,7 @@ describe('"Powered by Oculus" in the footer (T-108, D-218)', () => {
       const footer = text.slice(text.indexOf('<footer class="site-footer"'));
       // The last thing in the footer: after the site's blocks, menus and legal links.
       expect(footer.indexOf("powered-by")).toBeGreaterThan(footer.indexOf("</nav>"));
-      expect(footer.replace(/\s+/g, "")).toMatch(/<\/a><\/p><\/footer>/);
+      expect(footer.replace(/\s+/g, "")).toMatch(/<\/a><\/p><\/div><\/footer>/);
       expect(footer).not.toMatch(/<img|<script|github\.com\/[^"]*\.(png|svg|js)/);
     }
   });

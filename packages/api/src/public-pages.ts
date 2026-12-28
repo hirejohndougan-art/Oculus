@@ -1776,7 +1776,9 @@ export function siteCss(look: Look): string {
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
-    `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
+    // The last line: the site's name and the credit side by side (S-2700).
+    `.footer-end{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:${unit(0.25)} ${unit(1)};margin-top:${unit(1)};padding-top:${unit(1)};border-top:1px solid ${color(f.border)};font-size:0.85rem}.site-footer .footer-end p{margin:0}`,
+    `.site-footer .powered-by{border-left:1px solid;padding-left:${unit(1)}}`,
     `.page-links{padding-left:1.25rem}`,
     // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
     `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
@@ -2272,6 +2274,16 @@ export function layout(
   const turning = [builtHeader, page.main].some((part) =>
     String(part ?? "").includes(' data-turns="'),
   );
+  /** The footer the site made: its built one, or its blocks and menu. */
+  const ownFooter = html`${
+    built?.blueprint?.footer !== undefined
+      ? drawBlueprintPart(built.blueprint.footer, "footer")
+      : built?.footer === undefined
+        ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+        : html`<div class="site-footer-built">
+            ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
+          </div>`
+  }`;
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -2325,17 +2337,13 @@ export function layout(
               : html`<main id="main" tabindex="-1">${page.main}</main>`
           }
           <footer class="site-footer" role="contentinfo">
+            ${ownFooter} ${nav("Legal", look.legal)}
             ${
-              built?.blueprint?.footer !== undefined
-                ? drawBlueprintPart(built.blueprint.footer, "footer")
-                : built?.footer === undefined
-                  ? html`${blocksHtml(look.headerFooter?.footer)}
-                    ${nav("Footer", look.menus?.footer)}`
-                  : html`<div class="site-footer-built">
-                      ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
-                    </div>`
+              // One link is enough when the site's own footer has it (S-2700).
+              ownFooter.toString().includes(`${READING_PAGE_ADDRESS}"`)
+                ? ""
+                : readingLinkHtml(look, "reading-link")
             }
-            ${nav("Legal", look.legal)} ${readingLinkHtml(look, "reading-link")}
             ${
               look.visitorSignIn === true
                 ? nav(pt(look.language, "public.account.title"), [
@@ -2344,8 +2352,10 @@ export function layout(
                 : ""
             }
             ${languageSwitchHtml(look)}
-            <p>${look.siteName}</p>
-            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
+            <div class="footer-end">
+              <p>${look.siteName}</p>
+              ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
+            </div>
           </footer>
         </div>
         ${turning ? html`<script src="/site/slides.js?v=${blueprintEngine().SLIDES_VERSION}"></script>` : ""}

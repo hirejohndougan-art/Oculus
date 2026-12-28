@@ -40,6 +40,38 @@ describe("links to How to read our records (S-426)", () => {
     expect(body.slice(body.indexOf("<footer"))).toContain('class="reading-link"');
   });
 
+  it("isn't repeated under a footer that has the link itself (S-2700)", () => {
+    const body = itemPage(
+      lookOf(
+        {
+          siteName: "Invented Archive",
+          theme: null,
+          adjustments: null,
+          logo: null,
+          pageAddresses: { [PAGE]: "/how-to-read-our-records" },
+          menus: { footer: [{ label: "Reading them", link: { type: "page", pageId: PAGE } }] },
+        },
+        false,
+      ),
+      {
+        id: `https://archive.example.org/records/${RECORD}`,
+        recordId: RECORD,
+        dublinCore: { title: ["[Children on a pier]"] },
+        files: [],
+      },
+    ).body;
+    const footer = body.slice(body.indexOf("<footer"));
+    expect(footer.match(/href="\/how-to-read-our-records"/g)).toHaveLength(1);
+    expect(footer).toContain("Reading them");
+  });
+
+  it("ends the footer with one line: the site's name, then the credit (S-2700)", () => {
+    const footer = item({}).split("<footer")[1] ?? "";
+    expect(footer.replaceAll(/\s+/g, " ")).toMatch(
+      /<div class="footer-end"> <p>Invented Archive<\/p> <p class="powered-by">.*?<\/p> <\/div> <\/footer>/,
+    );
+  });
+
   it("shows no link on a site without it", () => {
     expect(item({ [PAGE]: "/about" })).not.toContain("how-to-read-our-records");
     expect(item({})).not.toContain("how-to-read-our-records");
