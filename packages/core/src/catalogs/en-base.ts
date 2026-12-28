@@ -545,6 +545,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.org_email_missing": "No contact email is kept yet.",
   "setup.org_save": "Save the address and email",
   "setup.org_saved": "Saved.",
+  "setup.reauth": "To change the address and email",
   "setup.server_title": "What is set on the server",
   "setup.server_lead":
     "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
@@ -604,6 +605,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.updates_link": "Open Updates",
   "setup.finish_title": "Done checking",
   "setup.finish_ok": "Everything checked passed.",
+  "setup.finish_unchecked":
+    "Some checks couldn't be made or haven't finished, so there may be more to fix. Go back to see which, or check again.",
   "setup.finish_problems":
     "{count, plural, one {# thing needs} other {# things need}} attention: see the steps marked Failed or Warning.",
   "setup.first_site": "Set up your first site",

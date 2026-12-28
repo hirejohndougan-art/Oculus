@@ -16,6 +16,7 @@
  * It is a separate file, not a flag of desktop-cli.js, because builds from
  * before S-034e ignore flags: asking an old build would have started it.
  */
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import {
@@ -110,7 +111,11 @@ export async function runDesktopProbe(options: ProbeOptions): Promise<number> {
   return 0;
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runDesktopProbe({
     env: process.env,
     out: (line) => {

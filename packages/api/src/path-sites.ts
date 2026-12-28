@@ -30,7 +30,7 @@ import {
   isSiteId,
 } from "@oculus/core";
 import { listStoredPathSites, type Queryable } from "@oculus/db";
-import { OCULUS_COOKIES } from "./cookies.js";
+import { OCULUS_COOKIES, trimSpaceTab } from "./cookies.js";
 
 /**
  * A public site's own cookies (S-413, D-423): a visitor's unlock, their
@@ -69,8 +69,8 @@ export function pathSiteCookieHeader(header: string, site: Pick<PathSite, "name"
   const kept: string[] = [];
   for (const pair of header.split(";")) {
     const eq = pair.indexOf("=");
-    const name = (eq < 0 ? pair : pair.slice(0, eq)).replace(/^[ \t]+|[ \t]+$/g, "");
-    const value = eq < 0 ? "" : pair.slice(eq + 1).replace(/^[ \t]+|[ \t]+$/g, "");
+    const name = trimSpaceTab(eq < 0 ? pair : pair.slice(0, eq));
+    const value = eq < 0 ? "" : trimSpaceTab(pair.slice(eq + 1));
     if (PATH_SITE_COOKIES.includes(name)) continue;
     const own = PATH_SITE_COOKIES.find((plain) => name === pathSiteCookieName(plain, site));
     if (own !== undefined) {

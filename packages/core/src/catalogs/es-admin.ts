@@ -13527,6 +13527,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "setup.org_email_missing": "Todavía no se ha guardado ningún correo de contacto.",
   "setup.org_save": "Guardar la dirección y el correo",
   "setup.org_saved": "Guardado.",
+  "setup.reauth": "Para cambiar la dirección y el correo",
   "setup.server_title": "Lo que está definido en el servidor",
   "setup.server_lead":
     "Cada cosa que Oculus necesita de este servidor, revisada ahora. Una solución nombra el ajuste que se debe cambiar en la configuración del servidor; reinicie Oculus después de cambiar alguno.",
@@ -13589,6 +13590,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "setup.updates_link": "Abrir Actualizaciones",
   "setup.finish_title": "Revisión terminada",
   "setup.finish_ok": "Todo lo revisado está correcto.",
+  "setup.finish_unchecked":
+    "Algunas revisiones no se pudieron hacer o no han terminado, así que puede haber más que corregir. Vuelva atrás para ver cuáles, o revise de nuevo.",
   "setup.finish_problems":
     "{count, plural, one {# cosa necesita} other {# cosas necesitan}} atención: vea los pasos marcados como Error o Advertencia.",
   "setup.first_site": "Configure su primer sitio",

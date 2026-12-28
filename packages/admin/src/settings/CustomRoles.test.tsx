@@ -258,6 +258,100 @@ describe("custom roles in Settings", () => {
     expect(await screen.findByText(/To save this role, enter your password/)).toBeTruthy();
   });
 
+  it("keeps a permission already confirmed when the people affected are asked about next (S-1531)", async () => {
+    // As the server answers: the permissions first, then the holders, each
+    // only while its own confirmation is missing.
+    const PUBLISH = {
+      path: ["confirm", "records.publish"],
+      code: "needs_confirmation",
+      message: "This role would let people publish and withdraw records.",
+    };
+    const HOLDERS = [
+      { path: ["confirmHolders"], code: "affects_people", message: "1 grant would change." },
+      { path: ["holders", "a1"], code: "holder", message: "Invented Ada holds this role." },
+    ];
+    const answer = (s: Sent, done: Reply): Reply => {
+      const body = s.body as { confirm?: string[]; confirmHolders?: number };
+      if (body.confirm?.[0] !== "records.publish") return asked([PUBLISH]);
+      return body.confirmHolders === 1 ? done : asked(HOLDERS);
+    };
+    const one = { ...VOLUNTEER, grants: 1 };
+    const sent = server({
+      "GET /api/custom-roles": [200, { roles: [one] }],
+      "GET /api/custom-roles/volunteer/holders": [200, { holders: [] }],
+      "PUT /api/custom-roles/volunteer": (s) => answer(s, [200, { role: { ...one, version: 4 } }]),
+      "POST /api/custom-roles/volunteer/delete": (s) =>
+        answer(s, [200, { key: "volunteer", moved: 1, movedTo: "reviewer" }]),
+    });
+    const user = userEvent.setup();
+    const { router } = renderAt("/settings/roles/volunteer");
+    await user.click(await screen.findByRole("checkbox", { name: "Publish (asks to confirm)" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/let people publish and withdraw records/);
+    await user.click(screen.getByRole("button", { name: "Save it" }));
+    await screen.findByText("Invented Ada holds this role.");
+    await user.click(screen.getByRole("button", { name: "Save it" }));
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Save it" })).toBeNull();
+    });
+    expect(sent.filter((s) => s.method === "PUT").at(-1)?.body).toMatchObject({
+      confirm: ["records.publish"],
+      confirmHolders: 1,
+    });
+
+    await user.click(screen.getByRole("button", { name: /Move its holders to/ }));
+    await user.click(await screen.findByRole("option", { name: "Reviewer" }));
+    await user.click(screen.getByRole("button", { name: "Delete the role" }));
+    await user.click(await screen.findByRole("button", { name: "Delete it" }));
+    await screen.findByText(/let people publish and withdraw records/);
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await screen.findByText("Invented Ada holds this role.");
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await vi.waitFor(() => {
+      expect(router.state.location.pathname).toBe("/settings/roles");
+    });
+  });
+
+  it("sends a save once after the password is entered again, and none once it is cancelled (S-1531)", async () => {
+    let fresh = false;
+    const sent = server({
+      "GET /api/custom-roles": [200, { roles: [EMPTY] }],
+      "PUT /api/custom-roles/intern": () =>
+        fresh
+          ? [200, { role: { ...EMPTY, label: "Invented intern!", version: 2 } }]
+          : [403, { error: "reauthentication_required" }],
+      "POST /api/custom-roles/intern/delete": () =>
+        fresh ? [200, {}] : [403, { error: "reauthentication_required" }],
+      "POST /api/reauthenticate": () => {
+        fresh = true;
+        return [200, { session: {} }];
+      },
+    });
+    const count = (method: string, path: string) =>
+      sent.filter((s) => s.method === method && s.path === path).length;
+    const user = userEvent.setup();
+    renderAt("/settings/roles/intern");
+    // A deletion called off while the password was being asked for stays off.
+    await user.click(await screen.findByRole("button", { name: "Delete the role" }));
+    await user.click(await screen.findByRole("button", { name: "Delete it" }));
+    await screen.findByText(/To delete this role, enter your password/);
+    const panel = screen.getByRole("region", { name: "Delete “Invented intern”?" });
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(/To delete this role, enter your password/)).toBeNull();
+    expect(count("POST", "/api/custom-roles/intern/delete")).toBe(1);
+
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "!");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(await screen.findByLabelText("Your password"), "invented words");
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    await vi.waitFor(() => {
+      expect(count("PUT", "/api/custom-roles/intern")).toBe(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The refused try and the one after the password: never a third.
+    expect(count("PUT", "/api/custom-roles/intern")).toBe(2);
+  });
+
   it("says plainly that there is no such role", async () => {
     server({ "GET /api/custom-roles": [200, { roles: [VOLUNTEER] }] });
     renderAt("/settings/roles/nobody_here");

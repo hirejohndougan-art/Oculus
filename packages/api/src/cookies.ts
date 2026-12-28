@@ -76,10 +76,17 @@ const VALUE = /^[A-Za-z0-9_-]{1,512}$/;
 /**
  * Strips spaces and tabs only (RFC 6265 §5.2's whitespace), never what
  * `String.prototype.trim` also strips (U+00A0 and other Unicode spaces), so
- * `\u00a0__Host-oculus_session` stays another name (S-024 review).
+ * `\u00a0__Host-oculus_session` stays another name (S-024 review). By place,
+ * not by pattern: `[ \t]+$` tries every run of spaces to its end, so one
+ * request with a few thousand of them inside a name held the server (S-1536).
  */
-function trimSpaceTab(text: string): string {
-  return text.replace(/^[ \t]+|[ \t]+$/g, "");
+export function trimSpaceTab(text: string): string {
+  const blank = (at: number): boolean => text[at] === " " || text[at] === "\t";
+  let start = 0;
+  let end = text.length;
+  while (start < end && blank(start)) start += 1;
+  while (end > start && blank(end - 1)) end -= 1;
+  return text.slice(start, end);
 }
 
 function cookiePairs(header: string | undefined): { name: string; value: string }[] {

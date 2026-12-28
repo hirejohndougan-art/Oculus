@@ -9,7 +9,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -154,6 +154,9 @@ function ProviderRow(props: { readonly provider: SignInProvider; readonly onEdit
             variant="link"
             onPress={() => {
               setConfirming(false);
+              remove.reset();
+              // A removal waiting for "Confirm it's you" is dropped with it (S-1533).
+              reauth.cancel();
             }}
           >
             {t("settings.providers.cancel")}
@@ -211,6 +214,12 @@ function ProviderForm(props: {
       setSecret("");
       await queries.invalidateQueries({ queryKey: KEY });
       props.onDone();
+    },
+    onError: async (error) => {
+      // Someone else changed it first: the list says how it is now (S-1533).
+      if (error instanceof ApiError && error.status === 412) {
+        await queries.invalidateQueries({ queryKey: KEY });
+      }
     },
   });
   const reauth = useReauthenticated(t("settings.providers.reauth"));

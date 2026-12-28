@@ -21,6 +21,8 @@ interface Chosen {
   readonly credit: string;
   readonly chosenAt: string;
   readonly title: string;
+  /** The site the asset is on, which may not be this one (S-1532). */
+  readonly siteId: string | null;
 }
 
 interface ChosenList {
@@ -142,9 +144,11 @@ export function SignInPicturePanel(props: { readonly siteId: string; readonly re
             <ul aria-label={t("sign_in_pictures.list")}>
               {list.data.pictures.map((p) => (
                 <li key={p.recordId}>
-                  <TextLink href={`/sites/${props.siteId}/records/${p.recordId}`}>
-                    {p.title}
-                  </TextLink>
+                  {p.siteId === null ? (
+                    p.title
+                  ) : (
+                    <TextLink href={`/sites/${p.siteId}/records/${p.recordId}`}>{p.title}</TextLink>
+                  )}
                   {" · "}
                   {p.credit}
                 </li>

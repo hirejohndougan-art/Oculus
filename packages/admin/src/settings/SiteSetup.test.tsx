@@ -2,7 +2,7 @@
 // System settings › Sites › Set up a site step by step (T-190a, D-613): a
 // system manager makes a site with guidance; every change goes through the
 // ordinary routes. Everything is invented.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mayGoOn, suggestedProfiles } from "./SiteSetup";
 import { firstNumber, keyFromName, lookChoices, storedFirstNumber } from "./SiteSetupSteps";
@@ -597,6 +597,66 @@ describe("Set up this site step by step (a site's managers)", () => {
     expect(screen.queryByRole("checkbox", { name: /reviewed before/ })).toBeNull();
     expect(await screen.findByRole("heading", { name: "Rights choices" })).toBeTruthy();
     expect(sent.some((r) => r.path === "/api/sites/public-paths")).toBe(false);
+  });
+
+  it("says what was saved even after another choice is looked at (S-1534)", async () => {
+    server({ "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }] }, false);
+    renderAt(`/sites/${NEW_SITE}/setup`);
+    await screen.findByRole("heading", { name: "Rights and publishing" });
+    await next();
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Keep this choice" }).hasAttribute("disabled"),
+      ).toBe(false);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Keep this choice" }));
+    expect(await screen.findByText("Who can see it: Staff only for now.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /password/i }));
+    expect(screen.queryByText("Who can see it: Staff only for now.")).toBeNull();
+    for (let i = 0; i < 4; i += 1) await next();
+    expect(await screen.findByRole("heading", { name: "Check and open" })).toBeTruthy();
+    expect(screen.getByText("Who can see it: Staff only for now.")).toBeTruthy();
+  });
+
+  it("starts afresh for another site, carrying nothing over (S-1534)", async () => {
+    server(
+      {
+        "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }],
+        [`GET /api/sites/${SITE_1}/public-access`]: [
+          200,
+          { access: "open", version: 1, passwordSet: false },
+        ],
+      },
+      false,
+    );
+    const { router } = renderAt(`/sites/${SITE_1}/setup`);
+    await screen.findByRole("heading", { name: /Invented archive site/ });
+    await act(() => router.navigate(`/sites/${NEW_SITE}/setup`));
+    await screen.findByRole("heading", { name: /Invented Library/ });
+    await next();
+    expect(screen.getByText("Step 2 of 6")).toBeTruthy();
+    // Back to the first, already read: its own first step.
+    await act(() => router.navigate(`/sites/${SITE_1}/setup`));
+    await screen.findByRole("heading", { name: /Invented archive site/ });
+    expect(screen.getByText("Step 1 of 6")).toBeTruthy();
+  });
+
+  it("waits for the site's own look before another can be put live (S-1534)", async () => {
+    const sent = server(
+      {
+        "GET /api/me": [200, { ...me([A1, NEW]), systemAdmin: false }],
+        [`GET /api/sites/${NEW_SITE}/theme`]: [400, { error: "invalid" }],
+      },
+      false,
+    );
+    renderAt(`/sites/${NEW_SITE}/setup`);
+    await screen.findByRole("heading", { name: "Rights and publishing" });
+    await next();
+    await next();
+    fireEvent.click(await screen.findByRole("radio", { name: /Reading Room/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this theme" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent.some((r) => r.path.endsWith("/design/theme"))).toBe(false);
   });
 
   it("says so to someone who can't manage the site", async () => {
