@@ -212,9 +212,7 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
       }}
       pages={pages.data}
       colors={menuColorsOf(
-        siteLook === undefined
-          ? undefined
-          : { ...siteLook.colors, ...exhibit.look?.colors },
+        siteLook === undefined ? undefined : { ...siteLook.colors, ...exhibit.look?.colors },
       )}
       problems={(error) => <SaveProblems error={error} onReload={reload} />}
       save={({ main, more }) =>
