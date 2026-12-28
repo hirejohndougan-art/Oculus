@@ -149,7 +149,7 @@ export type FormAnswers = Readonly<Record<string, string>>;
 // Unicode line and paragraph separators, but not the joiners and tags emoji
 // and several scripts are written with (as core's `textProblem`); a line
 // break and a tab are handled first where a field allows them.
-const BAD = /(?![\u200c\u200d\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const BAD = /(?!\u200c|\u200d|[\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}\u2028\u2029]/u;
 // Invisible, harmless and never typed on purpose: they come with pasted and
 // autofilled text, and the visitor could not find what was refused (S-1744).
 const UNSEEN = /[\u00ad\u061c\u200b\u200e\u200f\u2060\ufeff]/gu;
