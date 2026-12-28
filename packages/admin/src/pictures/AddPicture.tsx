@@ -37,6 +37,8 @@ interface PanelProps {
   readonly pictures: Pictures;
   readonly done: (picked: PickedMedia) => void;
   readonly back: () => void;
+  /** What the button that takes it says; left out: "Add to the page". */
+  readonly addWords?: string | undefined;
 }
 
 /** A picture of the site's own, as the editor holds it. */
@@ -66,6 +68,7 @@ function Halves(props: {
   readonly right: ReactNode;
   readonly back: () => void;
   readonly add: () => void;
+  readonly addWords: string | undefined;
   readonly ready: boolean;
   readonly busy?: boolean;
 }) {
@@ -84,7 +87,9 @@ function Halves(props: {
           isDisabled={!props.ready || props.busy === true}
           onPress={props.add}
         >
-          {props.busy === true ? t("builder.bp.pick.adding") : t("builder.bp.pick.add_to_page")}
+          {props.busy === true
+            ? t("builder.bp.pick.adding")
+            : (props.addWords ?? t("builder.bp.pick.add_to_page"))}
         </Button>
       </div>
     </>
@@ -203,7 +208,7 @@ function Item(props: {
   );
 }
 
-function FromArchive({ siteId, pictures, done, back }: PanelProps) {
+function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
   const [words, setWords] = useState("");
   const [unseen, setUnseen] = useState(false);
   const [chosen, setChosen] = useState<Found>();
@@ -247,6 +252,7 @@ function FromArchive({ siteId, pictures, done, back }: PanelProps) {
   return (
     <Halves
       back={back}
+      addWords={addWords}
       ready={chosen !== undefined && own !== undefined}
       busy={add.isPending}
       add={() => {
@@ -411,7 +417,10 @@ function useUnlessKept(siteId: string) {
   };
 }
 
-function Upload({ siteId, pictures, done, back }: PanelProps) {
+/** The most the server takes (core's site media limit), said before anything is sent. */
+const MAX_BYTES = 5 * 1024 * 1024;
+
+function Upload({ siteId, pictures, done, back, addWords }: PanelProps) {
   const queries = useQueryClient();
   const copy = useUnlessKept(siteId);
   const input = useRef<HTMLInputElement>(null);
@@ -419,7 +428,8 @@ function Upload({ siteId, pictures, done, back }: PanelProps) {
   const [file, setFile] = useState<File>();
   const [shows, setShows] = useState("");
   const [citation, setCitation] = useState<PictureCitation>({ permission: "unsure" });
-  const preview = useFilePicture(file);
+  const tooLarge = (file?.size ?? 0) > MAX_BYTES;
+  const preview = useFilePicture(tooLarge ? undefined : file);
   /** The file once it is there, so asking again only saves its citation. */
   const sent = useRef<{ readonly file: File; readonly media: SiteMedia }>(undefined);
   const add = useMutation({
@@ -440,7 +450,8 @@ function Upload({ siteId, pictures, done, back }: PanelProps) {
   return (
     <Halves
       back={back}
-      ready={file !== undefined && shows.trim() !== ""}
+      addWords={addWords}
+      ready={file !== undefined && !tooLarge && shows.trim() !== ""}
       busy={add.isPending}
       add={() => {
         if (file !== undefined) add.mutate(file);
@@ -467,7 +478,13 @@ function Upload({ siteId, pictures, done, back }: PanelProps) {
               ? t("builder.bp.pick.choose_file")
               : t("builder.bp.pick.another_file")}
           </label>
-          <p className={styles.small}>{t("builder.bp.pick.file_help")}</p>
+          {tooLarge ? (
+            <Note tone="amber" alert>
+              {t("builder.bp.pick.too_large")}
+            </Note>
+          ) : (
+            <p className={styles.small}>{t("builder.bp.pick.file_help")}</p>
+          )}
           <Shows value={shows} onChange={setShows} />
         </>
       }
@@ -485,7 +502,7 @@ function Upload({ siteId, pictures, done, back }: PanelProps) {
   );
 }
 
-function ByAddress({ siteId, pictures, done, back }: PanelProps) {
+function ByAddress({ siteId, pictures, done, back, addWords }: PanelProps) {
   const queries = useQueryClient();
   const [address, setAddress] = useState("");
   const [got, setGot] = useState<SiteMedia>();
@@ -513,6 +530,7 @@ function ByAddress({ siteId, pictures, done, back }: PanelProps) {
   return (
     <Halves
       back={back}
+      addWords={addWords}
       ready={got !== undefined && shows.trim() !== ""}
       busy={add.isPending}
       add={() => {
@@ -576,7 +594,7 @@ function ByAddress({ siteId, pictures, done, back }: PanelProps) {
 
 /* ---------------- one the site already has ---------------- */
 
-function OnSite({ siteId, pictures, done, back }: PanelProps) {
+function OnSite({ siteId, pictures, done, back, addWords }: PanelProps) {
   const queries = useQueryClient();
   const media = useQuery({
     queryKey: ["site-media", siteId, "picker"],
@@ -602,6 +620,7 @@ function OnSite({ siteId, pictures, done, back }: PanelProps) {
   return (
     <Halves
       back={back}
+      addWords={addWords}
       ready={chosen !== undefined && shows.trim() !== ""}
       busy={add.isPending}
       add={() => {

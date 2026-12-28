@@ -542,3 +542,20 @@ export async function publish(page: Page): Promise<void> {
   // S-113): a visitor sooner than that may still get the one before.
   await page.waitForTimeout(2_100);
 }
+
+/** Uploads a picture in "Add a photo", with its description and that it may be shown (S-2760). */
+export async function uploadIn(
+  picker: Locator,
+  file: { readonly name: string; readonly buffer: Buffer },
+  shows: string,
+  add = "Add to the page",
+): Promise<void> {
+  await picker.getByRole("tab", { name: "Upload a file" }).click();
+  await picker
+    .getByLabel(/Picture file/)
+    .setInputFiles({ name: file.name, mimeType: "image/png", buffer: file.buffer });
+  await picker.getByLabel(/What the picture shows/).fill(shows);
+  await picker.getByLabel("May we show it?").selectOption("permission");
+  await picker.getByRole("button", { name: add }).click();
+  await expect(picker).toHaveCount(0);
+}

@@ -15,6 +15,7 @@ export function PicturePicker(props: {
   readonly siteId: string;
   readonly pictures: Pictures;
   readonly title: string;
+  readonly addWords?: string;
   /** Undefined when the person closes the picker without choosing. */
   readonly onDone: (picked: PickedMedia | undefined) => void;
 }) {
@@ -44,6 +45,7 @@ export function PicturePicker(props: {
             pictures={props.pictures}
             done={props.onDone}
             back={close}
+            addWords={props.addWords}
           />
         </Dialog>
       </Modal>

@@ -169,6 +169,8 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.bp.pick.choose_file": "Choose a file",
   "builder.bp.pick.another_file": "Choose another file",
   "builder.bp.pick.file_help": "PNG, JPEG or WebP, at most 5 MB.",
+  "builder.bp.pick.too_large":
+    "That picture is larger than 5 MB. Save a smaller copy of it, then choose that.",
   "builder.bp.pick.what_it_shows": "What the picture shows",
   "builder.bp.pick.what_it_shows_help": "Read aloud to people who cannot see it.",
   "builder.bp.pick.why_upload": "Oculus does not know this picture, so tell it where it came from.",

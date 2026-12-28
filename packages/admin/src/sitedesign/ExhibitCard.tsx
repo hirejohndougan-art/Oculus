@@ -321,6 +321,7 @@ export function ExhibitCardTab(props: { readonly work: ExhibitWork }) {
             siteId={siteId}
             pictures={pictures}
             title={t("exhibit.card.pick_title")}
+            addWords={t("exhibit.card.pick_add")}
             onDone={(picked) => {
               setPicking(false);
               const [kind, id] = String(picked?.id ?? "").split(":");

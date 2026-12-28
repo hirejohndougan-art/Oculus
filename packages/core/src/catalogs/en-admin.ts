@@ -7995,6 +7995,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Choose one, or up to {n} that fade from one to the next. With none, the first picture on the exhibit's main page is used.",
   "exhibit.card.add_photo": "Add a photo",
   "exhibit.card.pick_title": "Choose a photo for the card",
+  "exhibit.card.pick_add": "Add to the card",
   "exhibit.card.photo_n": "Photo {n}",
   "exhibit.card.shows": "What photo {n} shows",
   "exhibit.card.shows_help": "For people who can't see it.",

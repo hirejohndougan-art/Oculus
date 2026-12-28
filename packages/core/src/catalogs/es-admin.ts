@@ -8148,6 +8148,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Elija una, o hasta {n} que se funden de una a otra. Sin ninguna, se usa la primera imagen de la página principal de la exhibición.",
   "exhibit.card.add_photo": "Añadir una foto",
   "exhibit.card.pick_title": "Elija una foto para la tarjeta",
+  "exhibit.card.pick_add": "Agregar a la tarjeta",
   "exhibit.card.photo_n": "Foto {n}",
   "exhibit.card.shows": "Lo que muestra la foto {n}",
   "exhibit.card.shows_help": "Para las personas que no pueden verla.",

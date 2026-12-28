@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, signInRoot } from "./helpers";
+import { accessible, collectErrors, gradientPng, signInRoot, uploadIn } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -45,14 +45,11 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   await expect(canvas.getByText("Ada Example")).toBeVisible();
   await first.getByRole("button", { name: "Choose file" }).click();
   const picker = page.getByRole("dialog");
-  await picker.getByLabel(/Picture file/).setInputFiles({
-    name: "anchor.png",
-    mimeType: "image/png",
-    buffer: gradientPng(240, 120),
-  });
-  await picker.getByLabel(/What the picture shows/).fill("A blue anchor on a white ground");
-  await picker.getByRole("button", { name: "Add and use it" }).click();
-  await expect(picker).toHaveCount(0);
+  await uploadIn(
+    picker,
+    { name: "anchor.png", buffer: gradientPng(240, 120) },
+    "A blue anchor on a white ground",
+  );
   const logo = canvas.getByRole("img", { name: "A blue anchor on a white ground" });
   await expect(logo).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "filled.png") });

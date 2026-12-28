@@ -179,6 +179,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.bp.pick.choose_file": "Elegir un archivo",
   "builder.bp.pick.another_file": "Elegir otro archivo",
   "builder.bp.pick.file_help": "PNG, JPEG o WebP, de 5 MB como máximo.",
+  "builder.bp.pick.too_large":
+    "Esa imagen pesa más de 5 MB. Guarde una copia más pequeña y elija esa.",
   "builder.bp.pick.what_it_shows": "Lo que muestra la imagen",
   "builder.bp.pick.what_it_shows_help": "Se lee en voz alta a quienes no pueden verla.",
   "builder.bp.pick.why_upload": "Oculus no conoce esta imagen, así que dígale de dónde viene.",
