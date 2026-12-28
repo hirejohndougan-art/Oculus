@@ -233,7 +233,9 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await page.goto(`${exhibit}/header/builder`);
   await expect(page.getByRole("banner").getByText("Invented tides")).toBeVisible();
   await expect(
-    page.getByRole("navigation", { name: "The other pages" }).getByRole("link", { name: /^Header/ }),
+    page
+      .getByRole("navigation", { name: "The other pages" })
+      .getByRole("link", { name: /^Header/ }),
   ).toHaveAttribute("aria-current", "page");
   const canvas = page.locator("iframe").first().contentFrame();
   await expect(canvas.getByRole("link", { name: "To the invented archive" })).toBeVisible();
