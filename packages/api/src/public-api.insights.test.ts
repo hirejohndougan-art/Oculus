@@ -664,6 +664,11 @@ describe("visitor analytics on a public site (T-203)", () => {
   it("reads addresses, page shapes and sources plainly", () => {
     expect(countedAddress("/about/?q=1#x")).toBe("/about");
     expect(countedAddress("/")).toBe("/");
+    expect(countedAddress("///")).toBe("/");
+    // An address of slashes costs no more than any other (S-1500).
+    const began = performance.now();
+    countedAddress(`${"/".repeat(100_000)}x`);
+    expect(performance.now() - began).toBeLessThan(1_000);
     for (const url of ["/site/account", "/deed-of-gift/link?t=secret", "about", undefined]) {
       expect(countedAddress(url)).toBeUndefined();
     }

@@ -49,7 +49,11 @@ function same(a: string, b: string): boolean {
 
 /** A page's address as counted: its path alone; undefined for a page that is never counted. */
 export function countedAddress(url: string | undefined): string | undefined {
-  const path = /^[^?#]*/.exec(url ?? "")?.[0].replace(/(?<=.)\/+$/, "") ?? "";
+  let path = /^[^?#]*/.exec(url ?? "")?.[0] ?? "";
+  // One by one: a pattern's cost grows with the square of an address's slashes (S-1500).
+  let end = path.length;
+  while (end > 1 && path[end - 1] === "/") end -= 1;
+  path = path.slice(0, end);
   if (!/^\/[\x21-\x7e]*$/.test(path) || path.length > 200) return undefined;
   if (/^\/(?:site|deed-of-gift)(?:\/|$)/.test(path)) return undefined;
   return path;

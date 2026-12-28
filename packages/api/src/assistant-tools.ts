@@ -1303,7 +1303,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "set_image_rights",
     description:
-      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give both to change them (each null for not set here); without either it only reads what is set and what applies.",
+      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give either or both to change them (null for not set here; one left out stays as it is); without either it only reads what is set and what applies.",
     input_schema: schema(
       {
         siteId: SITE_ID,
@@ -1334,10 +1334,14 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       if (input.largestSide === undefined && input.watermark === undefined) {
         return outcome(await service.imageRights(context, target));
       }
+      // Both are saved together, so one left out is kept as set, never cleared:
+      // the public would get pictures without their watermark (S-1500).
+      const now = await service.imageRights(context, target);
+      if (!now.ok) return outcome(now);
       return outcome(
         await service.setImageRights(context, target, {
-          largestSide: input.largestSide ?? null,
-          watermark: input.watermark ?? null,
+          largestSide: input.largestSide === undefined ? now.value.largestSide : input.largestSide,
+          watermark: input.watermark === undefined ? now.value.watermark : input.watermark,
         }),
       );
     },
@@ -1494,7 +1498,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "upload_file",
     description:
-      "Uploads a file the person added to this conversation (by its attachment name, like a1) to a digital asset record. Make the digital asset first with create_record (kind digital_asset, representsId the record it shows) if there isn't one. The person's browser sends the file when they confirm.",
+      "Uploads a file the person added to this conversation (by its attachment name, like a1) to a digital asset record. Make the digital asset first with create_record (kind digital_asset, represents the ID of the record it shows) if there isn't one. The person's browser sends the file when they confirm.",
     input_schema: schema(
       {
         attachment: {
@@ -1829,6 +1833,9 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ["siteId"],
     ),
     kind: "change",
+    // Taking one off that was never published leaves nothing of it (S-1500).
+    kindOf: (input) => (input.remove === undefined ? "change" : "risky"),
+    riskyInputs: ["remove"],
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) => {
       const { document, remove, kind, hide, show } = input;
@@ -1881,7 +1888,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     description:
       "Throws away a site's unpublished design draft (what is live stays). Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not thrown away unseen.",
     input_schema: schema({ siteId: SITE_ID, draftTag: { type: "string" } }, ["siteId"]),
-    kind: "change",
+    // What was never published is gone for good, a whole exhibit at times (S-1500).
+    kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
       outcome(
@@ -2052,7 +2060,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
       ["siteId", "exhibitId"],
     ),
-    kind: "change",
+    // What was never published is gone for good, a whole exhibit at times (S-1500).
+    kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
       outcome(

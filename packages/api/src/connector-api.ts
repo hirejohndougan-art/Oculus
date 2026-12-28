@@ -252,7 +252,14 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
   /** Checks the `resource` a client names (RFC 8707): ours, with or without the path. */
   function resourceOf(value: unknown): string | undefined {
     if (value === undefined || value === "") return resource;
-    if (typeof value !== "string" || resource === undefined || admin === undefined)
+    // Its length first: anyone may send one, up to a body's megabyte, and the
+    // trim's cost grows with the square of its slashes (S-1500).
+    if (
+      typeof value !== "string" ||
+      value.length > 500 ||
+      resource === undefined ||
+      admin === undefined
+    )
       return undefined;
     const trimmed = value.replace(/\/+$/, "");
     return trimmed === resource || trimmed === admin ? resource : undefined;
@@ -318,7 +325,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
           description: risky
             ? `${t.description} Ask the person first: called without confirm it only says what it would do; call again with confirm: true once they agree.`
             : turnsRisky
-              ? `${t.description} A call that changes what the public sees${t.riskyInputs === undefined ? "" : ` (${t.riskyInputs.join(", ")})`} only says what it would do without confirm; call again with confirm: true once the person agrees.`
+              ? `${t.description} A call that changes what the public sees or can't be undone${t.riskyInputs === undefined ? "" : ` (${t.riskyInputs.join(", ")})`} only says what it would do without confirm; call again with confirm: true once the person agrees.`
               : t.riskyInputs === undefined
                 ? t.description
                 : `${t.description} This connection can't give ${t.riskyInputs.join(", ")}.`,
@@ -346,7 +353,8 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     const value = outcome.ok ? outcome.value : { refused: outcome.code, issues: outcome.issues };
     const out = JSON.stringify(value ?? null);
     return out.length > MAX_TOOL_RESULT_CHARS
-      ? `${out.slice(0, MAX_TOOL_RESULT_CHARS)}… (cut: ask for less at a time)`
+      ? // Never half a character, which some of Claude's apps refuse whole.
+        `${out.slice(0, MAX_TOOL_RESULT_CHARS).replace(/[\ud800-\udbff]$/, "")}… (cut: ask for less at a time)`
       : out;
   }
 
@@ -392,7 +400,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         outcome: "not_permitted",
       });
       return answer(
-        `This connection was allowed ${who.access} access, which doesn't include this change to what the public sees. The person can connect again with full access.`,
+        `This connection was allowed ${who.access} access, which doesn't include this change: it changes what the public sees, or can't be undone. The person can connect again with full access.`,
         true,
       );
     }

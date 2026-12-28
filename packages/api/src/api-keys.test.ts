@@ -133,6 +133,9 @@ describe("API keys (T-162b1)", () => {
     expect(
       (await call("POST", "/api/system/api-keys", "root", { name: "Invented project" })).status,
     ).toBe(422);
+    // A character the database can't keep is refused, not a fault (S-1500).
+    const nul = { name: "Invented\u0000project", confirm: true };
+    expect((await call("POST", "/api/system/api-keys", "root", nul)).status).toBe(422);
     const made = await call("POST", "/api/system/api-keys", "root", {
       name: "Invented county portal",
       rateScale: 2,

@@ -594,7 +594,7 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
     {
       name: "upload_from_url",
       description:
-        "Adds a file from a public web address (http or https) to a digital asset record: Oculus downloads it itself in the background (no size or time limit of a web request), virus-scans it as any upload, and keeps the name the address gives unless you give one. Answers the result if it finishes quickly, otherwise a downloadId for download_status. Make the digital asset first with create_record (kind digital_asset, representsId the record it shows) if there isn't one. Addresses on private networks or the server itself are refused.",
+        "Adds a file from a public web address (http or https) to a digital asset record: Oculus downloads it itself in the background (no size or time limit of a web request), virus-scans it as any upload, and keeps the name the address gives unless you give one. Answers the result if it finishes quickly, otherwise a downloadId for download_status. Make the digital asset first with create_record (kind digital_asset, represents the ID of the record it shows) if there isn't one. Addresses on private networks or the server itself are refused.",
       input_schema: {
         type: "object",
         properties: {
@@ -701,7 +701,10 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
           const target: Target = { kind: "record", recordId, version: read.value.version };
           const may = await mayStore(service, context, target, undefined);
           if (!may.ok) {
-            results.push({ recordId, refused: "not_permitted" });
+            results.push({
+              recordId,
+              refused: may.refusal.ok ? "refused" : may.refusal.code,
+            });
             continue;
           }
           const id = await queue.add(

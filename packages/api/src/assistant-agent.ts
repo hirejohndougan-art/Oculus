@@ -28,10 +28,13 @@
  *   transport's errors are reduced to fixed codes.
  *
  * Conversations are saved with their version, so a second window that
- * moved the same conversation on first wins (`conversation_busy`).
+ * moved the same conversation on first wins (`conversation_busy`). One is
+ * saved as soon as a change was made, before Claude is asked again: a
+ * request that dies during Claude's answer leaves the change as made, never
+ * waiting to be confirmed, and made, a second time (S-1500).
  */
 import { randomUUID } from "node:crypto";
-import { openAssistantApiKey, type Queryable, type SecretKeyring } from "@oculus/db";
+import { openAssistantApiKey, storableJson, type Queryable, type SecretKeyring } from "@oculus/db";
 import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import {
   ASSISTANT_TOOLS,
@@ -63,6 +66,19 @@ export const MAX_MESSAGE_CHARS = 20_000;
 export const MAX_ATTACHMENTS = 20;
 /** The most turns kept and sent: older ones are dropped from the front. */
 export const MAX_KEPT_MESSAGES = 120;
+/**
+ * The most bytes of a conversation kept and sent (S-1500): past it the oldest
+ * tool results are left out. Well under what a conversation's row holds
+ * (4 MiB, 0261) and what Claude reads at once.
+ */
+export const MAX_KEPT_BYTES = 600_000;
+/**
+ * The most bytes of one reply's tool results together (S-1500): they may wait
+ * beside a proposal, which holds 256 KiB (0261).
+ */
+export const MAX_STEP_RESULT_BYTES = 150_000;
+/** The longest reply asked of Claude, in tokens. */
+export const MAX_REPLY_TOKENS = 8192;
 
 /** A content block of the Messages API (only the kinds this module uses). */
 export type Block =
@@ -174,7 +190,7 @@ export function fetchTransport(
           "x-api-key": apiKey,
           "anthropic-version": ANTHROPIC_VERSION,
         },
-        body: JSON.stringify(body),
+        body: storableJson(body),
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -218,6 +234,8 @@ export function parseReply(text: string): ClaudeReply {
     if (typeof raw !== "object" || raw === null) continue;
     const b = raw as Record<string, unknown>;
     if (b.type === "text" && typeof b.text === "string") {
+      // The API sends blank text at times, and refuses it back (S-1500).
+      if (b.text.trim() === "") continue;
       content.push({ type: "text", text: b.text });
     } else if (
       b.type === "tool_use" &&
@@ -260,9 +278,28 @@ export function systemPrompt(facts: {
 }
 
 function truncate(text: string, limit: number): string {
-  return text.length <= limit
-    ? text
-    : `${text.slice(0, limit)}\n[… cut: ${String(text.length - limit)} more characters]`;
+  if (text.length <= limit) return text;
+  // Never half a character: the database and the API refuse one (S-1500).
+  const kept = text.slice(0, limit).replace(/[\ud800-\udbff]$/, "");
+  return `${kept}\n[… cut: ${String(text.length - kept.length)} more characters]`;
+}
+
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
+
+/** One reply's tool results, each cut shorter until they fit together. */
+function fitted(results: readonly Block[]): Block[] {
+  let fits = [...results];
+  for (
+    let limit = MAX_RESULT_CHARS;
+    limit > 500 && bytesOf(fits) > MAX_STEP_RESULT_BYTES;
+    limit = Math.floor(limit / 2)
+  ) {
+    const most = Math.floor(limit / 2);
+    fits = results.map((b) =>
+      b.type === "tool_result" ? { ...b, content: truncate(b.content, most) } : b,
+    );
+  }
+  return fits;
 }
 
 /** A tool's outcome as the tool_result Claude gets: JSON, cut to size. */
@@ -278,17 +315,61 @@ function resultBlock(toolUseId: string, result: ToolOutcome): Block {
   };
 }
 
-/** Keeps the conversation bounded, never starting on a tool result (it needs its tool call). */
-function bounded(messages: readonly Turn[]): Turn[] {
-  let start = Math.max(0, messages.length - MAX_KEPT_MESSAGES);
-  while (
-    start < messages.length &&
-    (messages[start]?.role !== "user" ||
-      (messages[start]?.content ?? []).some((b) => b.type === "tool_result"))
-  ) {
-    start += 1;
+const LEFT_OUT = "[An older result, left out to save room. Read it again if you need it.]";
+
+/**
+ * The last `most` turns or so, starting on something the person said: a tool
+ * result needs its tool call. When the cut falls inside one long task (a
+ * proposal confirmed again and again adds turns and no words), the task goes
+ * on after what the person last asked, never from nothing (S-1500).
+ */
+function lastTurns(messages: readonly Turn[], most: number): Turn[] {
+  if (messages.length <= most) return [...messages];
+  let start = messages.length - most;
+  const starts = (turn: Turn | undefined): boolean =>
+    turn === undefined ||
+    turn.role === "assistant" ||
+    !turn.content.some((b) => b.type === "tool_result");
+  while (!starts(messages[start])) start += 1;
+  const kept = messages.slice(start);
+  if (kept[0]?.role === "user") return kept;
+  const asked = messages
+    .slice(0, start)
+    .findLast((turn) => turn.role === "user" && turn.content.some((b) => b.type === "text"));
+  const words = (asked?.content ?? []).filter((b) => b.type === "text");
+  return words.length === 0 ? kept : [{ role: "user", content: words }, ...kept];
+}
+
+/** Leaves out the oldest tool results (never the last turn's) until the turns fit. */
+function lighter(messages: readonly Turn[]): Turn[] {
+  const turns = [...messages];
+  let bytes = bytesOf(turns);
+  for (let i = 0; i < turns.length - 1 && bytes > MAX_KEPT_BYTES; i++) {
+    const turn = turns[i];
+    if (turn?.content.some((b) => b.type === "tool_result") !== true) continue;
+    const without: Turn = {
+      ...turn,
+      content: turn.content.map((b) =>
+        b.type === "tool_result" && b.content.length > LEFT_OUT.length
+          ? { ...b, content: LEFT_OUT }
+          : b,
+      ),
+    };
+    bytes -= bytesOf(turn) - bytesOf(without);
+    turns[i] = without;
   }
-  return messages.slice(start);
+  return turns;
+}
+
+/** Keeps the conversation bounded, in turns and in bytes. */
+function bounded(messages: readonly Turn[]): Turn[] {
+  // An empty turn, kept before S-1500, would have the whole refused.
+  const said = messages.filter((turn) => turn.content.length > 0);
+  let kept = lighter(lastTurns(said, MAX_KEPT_MESSAGES));
+  for (let most = MAX_KEPT_MESSAGES / 2; most > 2 && bytesOf(kept) > MAX_KEPT_BYTES; most /= 2) {
+    kept = lighter(lastTurns(kept, Math.floor(most)));
+  }
+  return kept;
 }
 
 function isTurns(value: unknown): value is Turn[] {
@@ -411,6 +492,7 @@ export function createAgent(options: AgentOptions): Agent {
     start: Turn[],
   ): Promise<AgentResult> {
     let messages = bounded(start);
+    let at = version;
     let pending: Pending | null = null;
     let stopped: string | undefined;
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -429,7 +511,7 @@ export function createAgent(options: AgentOptions): Agent {
         apiKey,
         body: {
           model: mine.value.model,
-          max_tokens: 4096,
+          max_tokens: MAX_REPLY_TOKENS,
           system: systemPrompt({
             confirm: mine.value.confirm,
             level: mine.value.level,
@@ -443,6 +525,9 @@ export function createAgent(options: AgentOptions): Agent {
         stopped = reply.code;
         break;
       }
+      // Nothing said and nothing asked for: the turn is over. An empty turn is
+      // never kept, or the API would refuse the conversation from then on.
+      if (reply.content.length === 0) break;
       messages = [...messages, { role: "assistant", content: reply.content }];
       const calls = reply.content.filter(
         (b): b is Extract<Block, { type: "tool_use" }> => b.type === "tool_use",
@@ -450,23 +535,51 @@ export function createAgent(options: AgentOptions): Agent {
       if (calls.length === 0) break;
       const done: Block[] = [];
       const waiting: ProposedCall[] = [];
+      let changed = false;
+      // A reply that ran out of room ends in a call whose input may be cut
+      // short: a record without its last fields. It is never run (S-1500).
+      const cutShort = reply.stopReason === "max_tokens" ? reply.content.at(-1) : undefined;
       for (const call of calls) {
+        if (call === cutShort) {
+          done.push(
+            resultBlock(call.id, {
+              ok: false,
+              code: "cut_short",
+              issues: [
+                {
+                  message:
+                    "Your reply ran out of room before this call was whole, so it wasn't run. Make fewer or smaller changes at a time.",
+                },
+              ],
+            }),
+          );
+          continue;
+        }
         const tool = byName.get(call.name);
         const kind = tool === undefined ? undefined : callKind(tool, call.input);
         if (tool !== undefined && kind !== undefined && needsConfirm(kind, mine.value.confirm)) {
           waiting.push({ toolUseId: call.id, tool: tool.name, kind, input: call.input });
         } else {
           done.push(await runTool(context, conversationId, call, null));
+          if (kind !== undefined && kind !== "read") changed = true;
         }
       }
       if (waiting.length > 0) {
-        pending = { id: randomUUID(), done, calls: waiting };
+        pending = { id: randomUUID(), done: fitted(done), calls: waiting };
         break;
       }
-      messages = [...messages, { role: "user", content: done }];
+      messages = bounded([...messages, { role: "user", content: fitted(done) }]);
+      if (changed) {
+        const kept = await service.saveConversation(context, conversationId, at, {
+          messages,
+          pending: null,
+        });
+        if (!kept.ok) return kept;
+        at = kept.value.version;
+      }
       if (step === MAX_STEPS - 1) stopped = "max_steps";
     }
-    const saved = await service.saveConversation(context, conversationId, version, {
+    const saved = await service.saveConversation(context, conversationId, at, {
       messages,
       pending,
     });
@@ -622,10 +735,14 @@ export function createAgent(options: AgentOptions): Agent {
           ),
         );
       }
-      return proceed(context, conversationId, taken.value.version, [
-        ...stored,
-        { role: "user", content: results },
-      ]);
+      // Kept before Claude is asked again: these changes are made (S-1500).
+      const messages = bounded([...stored, { role: "user", content: fitted(results) }]);
+      const kept = await service.saveConversation(context, conversationId, taken.value.version, {
+        messages,
+        pending: null,
+      });
+      if (!kept.ok) return kept;
+      return proceed(context, conversationId, kept.value.version, messages);
     },
   };
 
