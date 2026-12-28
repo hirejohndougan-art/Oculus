@@ -259,12 +259,22 @@ export async function recordsInState(
       SELECT r.id, r.kind, c.site,
              CASE WHEN r.kind IN ('archival_unit', 'object') THEN c.dist + 1 ELSE c.dist END,
              CASE WHEN r.kind IN ('archival_unit', 'object') THEN 0 ELSE c.hops + 1 END
-      FROM covered c JOIN public.records r ON r.organization_id = ${organizationId}::uuid
-      WHERE (c.kind = 'archival_unit' AND r.kind IN ('archival_unit', 'object')
-             AND r.parent_id = c.id AND c.dist < 70)
-         OR (r.kind = 'digital_asset' AND r.represents_id = c.id
-             AND ((c.kind IN ('archival_unit', 'object') AND c.dist < 70)
-                  OR (c.kind = 'digital_asset' AND c.hops < 9)))
+      -- Each side asked of its own index: "BETWEEN x AND x" is "= x", which the
+      -- planner would answer from the whole catalogue in a large collection (S-1665).
+      FROM covered c
+      CROSS JOIN LATERAL (
+        SELECT p.id, p.kind FROM public.records p
+        WHERE p.organization_id = ${organizationId}::uuid
+          AND p.parent_id BETWEEN c.id AND c.id
+          AND p.kind IN ('archival_unit', 'object')
+          AND c.kind = 'archival_unit' AND c.dist < 70
+        UNION ALL
+        SELECT s.id, s.kind FROM public.records s
+        WHERE s.organization_id = ${organizationId}::uuid
+          AND s.represents_id BETWEEN c.id AND c.id
+          AND s.kind = 'digital_asset'
+          AND ((c.kind IN ('archival_unit', 'object') AND c.dist < 70)
+               OR (c.kind = 'digital_asset' AND c.hops < 9))) r
     )
     SELECT id::text AS id, kind, title, site_id::text AS site_id, version,
            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
@@ -288,9 +298,11 @@ export async function recordsInState(
       AND workflow_state = ${state}
       AND (${all}::boolean
            OR site_id = ANY(${all ? [] : [...sites]}::uuid[])
-           OR (site_id IS NOT NULL AND EXISTS (
-                 SELECT 1 FROM covered c
-                 WHERE c.id = rec.id AND (c.site IS NULL OR c.site = rec.site_id))))
+           -- Looked up, not searched through again for every record waiting (S-1665).
+           OR (site_id IS NOT NULL
+               AND (id IN (SELECT c.id FROM covered c WHERE c.site IS NULL)
+                    OR (id, site_id) IN (SELECT c.id, c.site FROM covered c
+                                         WHERE c.site IS NOT NULL))))
       AND (${after ?? null}::uuid IS NULL OR id > ${after ?? null}::uuid)
     ORDER BY id
     LIMIT ${limit + 1}::integer`);
