@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 6:57 PM CT · T-211 to T-214 merged (John: "You can go ahead and merge those as well")
+
+- The map by year, place pages, what is nearby, and walking and driving tours. Database update 1173, so the live site needs its SSH update.
+- 14,603 tests and 56 browser tests passed on both databases.
+
 ## 2026-12-27 5:59 PM CT · T-210 merged (John: "Yes")
 
 - Places say where they are and how sure their position is; no photo is put at the middle of town. Database update 1172, so the live site needs its SSH update.
