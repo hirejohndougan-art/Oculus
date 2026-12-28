@@ -97,6 +97,17 @@ describe("which scales a region may be read at (T-074b3)", () => {
     expect(regionScales(job(4000, 1000, 500, 500))).toEqual([2]);
   });
 
+  it("allows half of an odd size rounded up, as a picture's last tile is asked for (S-1570)", async () => {
+    expect(regionScales(job(17, 1024, 9, 512))).toEqual([2]);
+    expect(regionScales(job(17, 1023, 9, 512))).toEqual([2]);
+    expect(regionScales(job(17, 1024, 10, 512))).toEqual([]);
+    const wide = blockJpeg(3601, 3600, (k) => (k === 0 ? 90 : 128));
+    const last = { x: 3584, y: 0, w: 17, h: 1024, width: 9, height: 512 };
+    const tile = decodeJpeg(await renderRegion("image/jpeg", wide, last));
+    expect([tile.width, tile.height]).toEqual([9, 512]);
+    expect(Math.abs((tile.data[8 * 4] ?? 0) - 90)).toBeLessThanOrEqual(3);
+  });
+
   it("allows none for a region asked for at more than half its size, or a region that isn't whole numbers", () => {
     expect(regionScales(job(3600, 3600, 1801, 1801))).toEqual([]);
     expect(regionScales(job(512, 512, 512, 512))).toEqual([]);

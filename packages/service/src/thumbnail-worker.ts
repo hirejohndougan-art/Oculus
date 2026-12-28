@@ -3220,14 +3220,17 @@ function reduceRegion(image: Rgba, job: RegionJob, kx: number, ky: number): Rgba
  * The scales a region of a JPEG too large to decode whole may be read at
  * (T-074b3): those of `JPEG_SCALES` that leave at least the output's size
  * on each side of the region (so the scaled decode is never upscaled, as
- * the region never is), cheapest first. A region asked for at or above half
+ * the region never is), cheapest first. A region asked for at more than half
  * its size has none: the full-size decode it needs doesn't fit, as before.
+ * Half of an odd size counts rounded up, as a viewer asks for a picture's
+ * last tile (S-1570): the scaled decode has that last sample too.
  */
 export function regionScales(job: RegionJob): readonly number[] {
   if (!wholeNumber(job.w, 1, THUMBNAIL_LIMITS.maxSide)) return [];
   if (!wholeNumber(job.h, 1, THUMBNAIL_LIMITS.maxSide)) return [];
   const ratio = Math.min(job.w / job.width, job.h / job.height);
-  return JPEG_SCALES.filter((scale) => scale <= ratio);
+  const half = job.width <= Math.ceil(job.w / 2) && job.height <= Math.ceil(job.h / 2);
+  return JPEG_SCALES.filter((scale) => scale <= ratio || (scale === 2 && half));
 }
 
 /** What a region's output and its encoding cost beyond the decode: 16 bytes a pixel, counted in the plan of a scaled decode. */
@@ -3297,7 +3300,7 @@ function resampleBox(
  * scale that still leaves the output's size (`regionScales`: 1/2, 1/4 or
  * 1/8), and the region, whose coordinates are the full image's, is cut from
  * that decode through the scale factor (`resampleBox`): a region asked for
- * at half its size or more still has no rendering (`too_large`).
+ * at more than half its size still has no rendering (`too_large`).
  */
 export async function renderRegion(
   format: string,
@@ -3340,9 +3343,9 @@ export async function renderRegion(
   }
   const scale = image.scale ?? 1;
   if (scale > 1) {
-    // `regionScales` kept the scaled region at least the output's size.
+    // `regionScales` kept the scaled region at least the output's size, or half a sample short of it.
     const box = { x: job.x / scale, y: job.y / scale, w: job.w / scale, h: job.h / scale };
-    if (box.w < job.width || box.h < job.height) throw new ImageRefused("too_large");
+    if (box.w < job.width - 0.5 || box.h < job.height - 0.5) throw new ImageRefused("too_large");
     return jpeg.encode(
       applyPostSteps(resampleBox(image, box, job.width, job.height), steps),
       QUALITY,

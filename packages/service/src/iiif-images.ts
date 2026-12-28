@@ -51,6 +51,7 @@ import {
   iiifImageRequest,
   iiifListed,
   IIIF_OUTPUT_LIMITS,
+  IIIF_TILE_WIDTH,
   type IiifImageInformation,
   type IiifImageRequest,
   type ImageSize,
@@ -141,8 +142,12 @@ const sizes = new Map<string, ImageSize>();
 /** Decodes that failed, by `memoKey`: for good (`unrenderable`), or until `until`. */
 const failures = new Map<string, { readonly until: number }>();
 
-/** JPEGs too large to decode whole, by `memoKey` (S-1570): read at a scale only. */
-const scaledOnly = new Map<string, true>();
+/**
+ * JPEGs too large to decode whole, by `memoKey` (S-1570), each with how many
+ * of the decoder's scales weren't enough: 0, when only the whole picture
+ * wouldn't fit; 1, when 1/2 of it wouldn't either; 2, when 1/4 wouldn't.
+ */
+const scaledOnly = new Map<string, number>();
 
 const memoKey = (source: IiifSource): string =>
   `${source.organizationId}/${source.sha256}/${source.mediaType}`;
@@ -255,7 +260,27 @@ export async function iiifInformation(
   if (failedBefore(source, Date.now()) === "unrenderable") {
     return { ok: false, problem: "unrenderable" };
   }
-  return { ok: true, value: iiifImageInformation(id, sizes.value.shown, IIIF_OUTPUT_LIMITS) };
+  const information = iiifImageInformation(id, sizes.value.shown, IIIF_OUTPUT_LIMITS);
+  // Known to be too large for its closest tiles (S-1570): not offered, so a
+  // viewer draws the next ones instead of asking in vain.
+  const [tiles] = information.tiles;
+  const refused = scaledOnly.get(memoKey(source));
+  const closer = tiles?.scaleFactors.filter((factor) => factor > 2 ** (refused ?? 0)) ?? [];
+  if (
+    tiles === undefined ||
+    closer.length === 0 ||
+    refused === undefined ||
+    sizes.value.shown.width !== sizes.value.adjusted.width
+  ) {
+    return { ok: true, value: information };
+  }
+  return {
+    ok: true,
+    value: Object.freeze({
+      ...information,
+      tiles: Object.freeze([Object.freeze({ ...tiles, scaleFactors: Object.freeze(closer) })]),
+    }),
+  };
 }
 
 /**
@@ -405,7 +430,7 @@ export async function iiifImage(
   if (failed !== undefined) return { ok: false, problem: failed };
   // The scales the decoder may read this region at, when it can't read the whole picture.
   const scales = source.mediaType === "image/jpeg" ? regionScales(job).length : undefined;
-  if (scales === 0 && scaledOnly.has(memoKey(source))) {
+  if (scales !== undefined && scales <= (scaledOnly.get(memoKey(source)) ?? -1)) {
     return { ok: false, problem: "unrenderable", renderCode: "too_large" };
   }
   if (renderer.renderRegion === undefined || signal?.aborted === true) {
@@ -430,7 +455,11 @@ export async function iiifImage(
       result.why === "too_large" &&
       scales !== undefined &&
       scales < JPEG_SCALES.length;
-    if (tooFine && scales === 0) remember(scaledOnly, memoKey(source), true);
+    // A picture larger than a tile may be what didn't fit, not its scale.
+    if (tooFine && (scales === 0 || job.width * job.height <= IIIF_TILE_WIDTH ** 2)) {
+      const key = memoKey(source);
+      remember(scaledOnly, key, Math.max(scales, scaledOnly.get(key) ?? 0));
+    }
     const forGood = !tooFine && (result.code === "refused" || result.code === "killed");
     // Too large to make in process (T-111f): no rendering of this region
     // here, and not remembered, since it says nothing about the image's
