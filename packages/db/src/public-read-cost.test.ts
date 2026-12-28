@@ -100,11 +100,17 @@ const contents = async (record: string, offset: number, limit: number) => {
 
 let made: string[];
 let parts: string[];
+/** PostgreSQL 15 numbers a list (`row_number()`) by reading one row past the page; from 16 on it doesn't. */
+let ahead: number;
 
 beforeAll(async () => {
   testDb = await freshDatabase();
   await migrate({ connectionString: testDb.url });
   db = openDatabase(testDb.url, { max: 2 });
+  const [server] = await db.rows<{ version: number }>(
+    sql`SELECT current_setting('server_version_num')::int AS version`,
+  );
+  ahead = (server?.version ?? 0) < 160_000 ? 1 : 0;
   await db.execute(sql`
     INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'An invented museum')`);
   await db.execute(sql`
@@ -181,7 +187,7 @@ describe("what a public read costs", () => {
       more: true,
     });
     // The maker, then the ten shown, the one after and the marked one.
-    expect(first.asked).toBe(13);
+    expect(first.asked).toBe(13 + ahead);
     const last = await naming(maker, 20, 10);
     expect(last.answer?.records).toEqual(shown.slice(20));
     expect(last.answer?.more).toBe(false);
@@ -197,7 +203,7 @@ describe("what a public read costs", () => {
       shown.slice(0, 10).map((id) => ({ id, hasChildren: id === parts[0] })),
     );
     // The series, eleven parts and the marked one, and the first part's letter.
-    expect(first.asked).toBe(14);
+    expect(first.asked).toBe(14 + ahead);
     const last = await contents(series, 395, 10);
     expect(last.answer?.children.map((c) => c.id)).toEqual(shown.slice(395));
     expect(last.answer?.more).toBe(false);
