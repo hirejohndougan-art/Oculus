@@ -374,14 +374,16 @@ describe("a visitor unlocking a site", () => {
         },
       };
     };
-    const nothingCounted = async () => { expect(
+    const nothingCounted = async () => {
+      expect(
         await db.rows(sql`
           SELECT failures, last_failure_at AS last FROM public.sign_in_throttles
           WHERE key = ANY (${keys}::text[]) ORDER BY key`),
       ).toEqual([
         { failures: 0, last: null },
         { failures: 0, last: null },
-      ]); };
+      ]);
+    };
 
     let flood: Promise<string>[] = [];
     const full = afterCounting(() => {
