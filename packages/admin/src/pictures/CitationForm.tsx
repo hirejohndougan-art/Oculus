@@ -7,6 +7,7 @@ import { useId } from "react";
 import {
   CITATION_LIMITS,
   PICTURE_PERMISSIONS,
+  withoutPart,
   type PictureCitation,
   type PicturePermission,
 } from "@oculus/core/picture-citation";
@@ -78,7 +79,7 @@ export function CitationForm(props: {
           value={value.permission ?? ""}
           aria-describedby={statusId}
           onChange={(event) => {
-            const { permission: _was, ...rest } = value;
+            const rest = withoutPart(value, "permission");
             const answer = event.target.value as PicturePermission | "";
             onChange(answer === "" ? rest : { ...rest, permission: answer });
           }}

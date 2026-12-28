@@ -687,17 +687,17 @@ export function AddPicture(props: PanelProps) {
     ["site", t("builder.bp.pick.tab.site"), OnSite],
   ] as const;
   return (
-    <Tabs className={styles.tabs ?? ""}>
-      <TabList className={styles.tabList ?? ""} aria-label={t("builder.bp.pick.ways")}>
+    <Tabs className={styles.tabs}>
+      <TabList className={styles.tabList} aria-label={t("builder.bp.pick.ways")}>
         {ways.map(([id, label]) => (
-          <Tab key={id} id={id} className={styles.tab ?? ""}>
+          <Tab key={id} id={id} className={styles.tab}>
             {label}
           </Tab>
         ))}
       </TabList>
       {ways.map(([id, , Panel]) => (
         // What is filled in on one stays while another is looked at.
-        <TabPanel key={id} id={id} shouldForceMount className={styles.panel ?? ""}>
+        <TabPanel key={id} id={id} shouldForceMount className={styles.panel}>
           <Panel {...props} />
         </TabPanel>
       ))}

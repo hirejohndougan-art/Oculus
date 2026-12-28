@@ -75,7 +75,7 @@ export function checkPictureCitation(value: unknown): Validated<PictureCitation>
     const most = CITATION_LIMITS[key as Words];
     if (
       words === undefined ||
-      [...words].length > most ||
+      Array.from(words).length > most ||
       textProblem(words) !== undefined ||
       // eslint-disable-next-line no-control-regex -- one line, as the database keeps it
       /[\u0001-\u001f\u007f-\u009f]/.test(words)
@@ -91,6 +91,12 @@ export function checkPictureCitation(value: unknown): Validated<PictureCitation>
   }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, value: Object.freeze(out) };
 }
+
+/** A citation with one of its parts left out. */
+export const withoutPart = (
+  citation: PictureCitation,
+  part: keyof PictureCitation,
+): PictureCitation => Object.fromEntries(Object.entries(citation).filter(([key]) => key !== part));
 
 /** Its parts one after another, each ending as a sentence does. */
 const sentences = (parts: readonly string[]): string =>
