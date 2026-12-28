@@ -145,7 +145,6 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
         "storage",
         "public",
         "reports",
-        "settings",
       ]);
     });
     expect(within(nav).getByRole("link", { name: "Items" }).getAttribute("aria-current")).toBe(

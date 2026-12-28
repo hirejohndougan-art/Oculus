@@ -10,14 +10,16 @@ declare const styles: {
   readonly areaTabList: string;
   readonly areaTabs: string;
   readonly backdrop: string;
+  readonly barIcon: string;
   readonly body: string;
   readonly brand: string;
   readonly card: string;
   readonly cardLine: string;
-  readonly cards: string;
   readonly cardTitle: string;
+  readonly cards: string;
   readonly content: string;
   readonly frame: string;
+  readonly helpItem: string;
   readonly icon: string;
   readonly initials: string;
   readonly lead: string;
@@ -52,8 +54,8 @@ declare const styles: {
   readonly settingsBody: string;
   readonly settingsFrame: string;
   readonly settingsWait: string;
-  readonly sidebar: string;
   readonly sideNav: string;
+  readonly sidebar: string;
   readonly skip: string;
   readonly topbar: string;
   readonly topbarBrand: string;

@@ -400,14 +400,16 @@ export async function openItems(page: Page, siteName: string): Promise<void> {
  * tabs across the top, in a navigation with the area's name.
  */
 export async function openArea(page: Page, name: string): Promise<Locator> {
-  const link = page.getByRole("navigation", { name: "Oculus" }).getByRole("link", {
-    name,
-    exact: true,
-  });
+  // Settings is the cog in the top bar (S-3080).
+  const place =
+    name === "Settings"
+      ? page.getByRole("banner")
+      : page.getByRole("navigation", { name: "Oculus" });
+  const link = place.getByRole("link", { name, exact: true });
   await expect(link).toBeVisible();
   await link.focus();
   await page.keyboard.press("Enter");
-  // Settings has a list of its own beside the page (T-204h).
+  // Settings has two rows of tabs of its own (S-3080).
   const tabs = page.getByRole("navigation", {
     name: name === "Settings" ? "All settings" : name,
     exact: true,

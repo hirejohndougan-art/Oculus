@@ -38,7 +38,7 @@ export type NavGroupId =
   | "public"
   | "reports"
   | "settings"
-  // The top bar's Add menu: no link of its own in the sidebar.
+  // The top bar's cog and its Add menu: no links of their own in the sidebar.
   | "add";
 
 export interface NavGroup {
@@ -182,7 +182,7 @@ export function AreaTabs(props: {
   if (isPinnedPath(props.pinned ?? [], pathname)) return null;
   const id = groupOfPath(props.groups, pathname);
   const area = props.groups.find((group) => group.id === id);
-  // Settings has a list of its own beside the page (T-204h).
+  // Settings has two rows of tabs of its own (S-3080).
   if (area === undefined || area.id === "add" || area.id === "settings") return null;
   const tabs = areaTabsOf(area.links);
   if (tabs.length < 2 || !isLinkedPage(area.links, pathname)) return null;
@@ -212,14 +212,14 @@ export function SidebarNav(props: {
 }) {
   const location = useLocation();
   const groups = props.groups.filter((g) => g.links.length > 0);
-  const areas = groups.filter((g) => g.id !== "add");
+  const areas = groups.filter((g) => g.id !== "add" && g.id !== "settings");
   const pinned = props.pinned ?? [];
   // A pinned link's page belongs to no area.
   const current = isPinnedPath(pinned, location.pathname)
     ? undefined
     : groupOfPath(groups, location.pathname);
 
-  if (groups.length === 0 && pinned.length === 0) return null;
+  if (areas.length === 0) return null;
   return (
     <div className={styles.sideNav}>
       <ul className={styles.navList} data-areas="">

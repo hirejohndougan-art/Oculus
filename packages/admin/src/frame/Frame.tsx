@@ -28,6 +28,7 @@ import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { AddMenu } from "./AddMenu";
+import { HelpMenu, SettingsCog } from "./BarIcons";
 import {
   AreaTabs,
   PinnedLinks,
@@ -672,7 +673,9 @@ export function Frame() {
       });
   }
 
-  // A setting's page has the list of settings beside it (T-204h).
+  // The cog's: the first settings page the person may open (S-3080).
+  const settingsLink = shownGroups.find((group) => group.id === "settings")?.links[0];
+  // A setting's page has the settings' tabs above it (S-3080).
   const inSettings =
     groupOfPath(navGroups, location.pathname) === "settings" ||
     accountLinks.some((entry) => entry.to === location.pathname);
@@ -800,6 +803,11 @@ export function Frame() {
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
           <NotificationBell />
+          {/* Settings and Help by the account's button (S-3080). */}
+          {settingsLink === undefined ? null : (
+            <SettingsCog to={settingsLink.to} current={inSettings} />
+          )}
+          <HelpMenu systemAdmin={person.systemAdmin} />
           <MenuTrigger>
             <AriaButton
               className={styles.account}
