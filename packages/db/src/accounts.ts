@@ -41,8 +41,10 @@ import {
   RESET_NETWORK_THROTTLE,
   RESET_SOURCE_THROTTLE,
   SOURCE_THROTTLE,
+  SITE_PUBLIC_THROTTLE,
   SITE_THROTTLE,
   SITE_USER_THROTTLE,
+  VISITOR_THROTTLE,
   checkNewPassword,
   decideSignInAttempt,
   startPasswordWork,
@@ -1585,7 +1587,8 @@ export async function clearSignInThrottle(
 /**
  * Deletes counters that no longer matter: none at all, or no failure (or
  * reset request) for longer than their own rule's reset time: the account,
- * re-entry and reset-account counters 24 hours, the address counters 1 hour;
+ * re-entry, reset-account and site password counters of a person or a
+ * visitor's address 24 hours, the address and whole-site counters 1 hour;
  * and known addresses with no whole sign-in from there in 30 days (S-018).
  * For the cleanup command any scheduler runs (T-037, D-035). Returns how
  * many went.
@@ -1606,6 +1609,8 @@ export async function deleteExpiredSignInThrottles(
                  WHEN t.key LIKE 'reauth:%' THEN ${ACCOUNT_THROTTLE.resetAfterSeconds}::int
                  WHEN t.key LIKE 'site-user:%' THEN ${SITE_USER_THROTTLE.resetAfterSeconds}::int
                  WHEN t.key LIKE 'site:%' THEN ${SITE_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'site-public:%' THEN ${SITE_PUBLIC_THROTTLE.resetAfterSeconds}::int
+                 WHEN t.key LIKE 'visitor:%' THEN ${VISITOR_THROTTLE.resetAfterSeconds}::int
                  ELSE ${SOURCE_THROTTLE.resetAfterSeconds}::int END))`;
   // In batches (S-170); the condition again outside the subquery, so a
   // counter a sign-in raised while this waited for it is kept

@@ -28,10 +28,13 @@ export async function runRequireTwoStepCli(
     );
     return 2;
   }
-  const owner = openDatabase(connectionString, {
-    applicationName: "oculus-require-two-step",
-    max: 1,
-  });
+  let owner: ReturnType<typeof openDatabase>;
+  try {
+    owner = openDatabase(connectionString, { applicationName: "oculus-require-two-step", max: 1 });
+  } catch {
+    err(`${DATABASE_URL_VARIABLE} is not a usable postgresql:// URL (its value is not shown).`);
+    return 2;
+  }
   try {
     const removed = await unmarkDesktopInstall(owner);
     out(

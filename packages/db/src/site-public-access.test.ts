@@ -22,7 +22,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { createFirstSystemAdmin } from "./accounts.js";
+import { createFirstSystemAdmin, deleteExpiredSignInThrottles } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database } from "./client.js";
 import { migrate } from "./migrate.js";
@@ -326,6 +326,43 @@ describe("a visitor unlocking a site", () => {
         WHERE site_id = ${where.siteId}::uuid
           AND expires_at <> created_at + make_interval(secs => ${VISITOR_UNLOCK_SECONDS})`),
     ).toEqual([]);
+  });
+
+  it("doesn't count a right password as a try on the site, nor start its wait again", async () => {
+    const where = await place();
+    await givePassword(where.organizationId, where.siteId);
+    await setAccess(where, "password");
+    const key = siteThrottlePublicKey(where.siteId);
+    // Forty wrong tries by strangers, the last ten minutes ago.
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 40, clock_timestamp() - interval '10 minutes')`);
+    for (let i = 0; i < 2; i++) {
+      expect(
+        await unlockSiteForVisitor(db, { ...where, password: SITE_PASSWORD, address: address() }),
+      ).toMatchObject({ ok: true });
+    }
+    const [counter] = await db.rows<{ failures: number; age: number }>(sql`
+      SELECT failures, extract(epoch FROM clock_timestamp() - last_failure_at)::float8 AS age
+      FROM public.sign_in_throttles WHERE key = ${key}`);
+    expect(counter?.failures).toBe(40);
+    expect(counter?.age).toBeGreaterThan(590);
+  });
+
+  it("remembers an address's wrong tries for a day, and the site's for an hour", async () => {
+    const where = await place();
+    const visitor = visitorThrottleKey(address());
+    const old = visitorThrottleKey(address());
+    const site = siteThrottlePublicKey(where.siteId);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at) VALUES
+        (${visitor}, 9, clock_timestamp() - interval '2 hours'),
+        (${old}, 9, clock_timestamp() - interval '25 hours'),
+        (${site}, 9, clock_timestamp() - interval '2 hours')`);
+    await deleteExpiredSignInThrottles(db);
+    const left = await db.rows<{ key: string }>(sql`
+      SELECT key FROM public.sign_in_throttles WHERE key = ANY (${[visitor, old, site]}::text[])`);
+    expect(left.map((r) => r.key)).toEqual([visitor]);
   });
 
   it("makes an address wait after five wrong tries, without touching staff's counter", async () => {

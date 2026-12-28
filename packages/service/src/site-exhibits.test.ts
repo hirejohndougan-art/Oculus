@@ -3,10 +3,18 @@
 // change is published. Every name is invented.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { newOrganizationId, type Issue, type OrganizationId, type SiteId } from "@oculus/core";
+import {
+  newOrganizationId,
+  type Access,
+  type Issue,
+  type OrganizationId,
+  type SiteId,
+} from "@oculus/core";
 import {
   grantWriterRole,
   insertOrganization,
+  loadAccess,
+  lockPersonForRoleChange,
   migrate,
   openDatabase,
   readPublicSiteRedirect,
@@ -14,7 +22,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
-import { addExhibitEditor } from "@oculus/db/on-demand";
+import { addExhibitEditor, removeExhibitEditor } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -731,5 +739,32 @@ describe("editing one exhibit and nothing else (T-207f), as the writer role the 
     ok(await service.discardSiteExhibitDraft(as, site, mine.id));
     expect(await bell(them)).toEqual([]);
     expect((await service.listSitePages(them, site, {})).ok).toBe(false);
+  });
+
+  it("taken back while they save, isn't theirs to save any more", async () => {
+    const mine = ok(await service.startSiteExhibit(as, site, "Harbour lights"));
+    const volunteer = await folks.member(org, `volunteer-${String(count)}`);
+    await writer.transaction((tx) =>
+      addExhibitEditor(tx, org, site, mine.id, volunteer, folks.root),
+    );
+    let saving: Promise<Access | undefined> | undefined;
+    await writer.transaction(async (tx) => {
+      expect(await lockPersonForRoleChange(tx, volunteer)).toBe(true);
+      expect(await removeExhibitEditor(tx, org, site, mine.id, volunteer)).toBe(true);
+      saving = writer.transaction((q) => loadAccess(q, org, volunteer));
+      saving.catch(() => undefined);
+      // Until the save waits for this one.
+      for (let i = 0; ; i++) {
+        const [now] = await tx.rows<{ waiting: number }>(sql`
+          SELECT count(*)::int AS waiting FROM pg_catalog.pg_locks
+          WHERE NOT granted AND pg_catalog.pg_backend_pid() = ANY (pg_catalog.pg_blocking_pids(pid))`);
+        if ((now?.waiting ?? 0) > 0) break;
+        if (i > 200) throw new Error("The save never waited.");
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    });
+    const access = await saving;
+    expect(access).toBeDefined();
+    expect(access?.exhibits).toBeUndefined();
   });
 });
