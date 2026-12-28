@@ -744,17 +744,19 @@ function PartsToAdd(props: {
     },
     { limit: 10 },
   );
+  const found = list.parts.filter((p) => !p.removed);
   return (
     <>
       {props.help === undefined ? null : <p className={styles.help}>{props.help}</p>}
       <TextInput label={props.find} value={find} onChange={setFind} />
-      {list.loaded && list.parts.length === 0 ? (
-        <p className={styles.help}>{t("menus.add.none")}</p>
-      ) : null}
-      <ul className={styles.choices}>
-        {list.parts
-          .filter((p) => !p.removed)
-          .map((p) => (
+      {/* An empty list says nothing to someone who can't see it: none until there is something in it. */}
+      {found.length === 0 ? (
+        list.loaded ? (
+          <p className={styles.help}>{t("menus.add.none")}</p>
+        ) : null
+      ) : (
+        <ul className={styles.choices}>
+          {found.map((p) => (
             <Choice
               key={p.id}
               name={p.name}
@@ -767,7 +769,8 @@ function PartsToAdd(props: {
               }}
             />
           ))}
-      </ul>
+        </ul>
+      )}
       {failed || list.error !== null ? (
         <Note tone="amber" alert>
           {t("menus.add.failed")}

@@ -1291,6 +1291,24 @@ describe("menus (T-084c)", () => {
     expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
+  it("draws no empty list of what can be added, while it is read or when nothing is found", async () => {
+    let drawn = 0;
+    const watch = new MutationObserver(() => {
+      drawn += document.querySelectorAll("main ul:empty").length;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+    });
+    renderAt(`${DESIGN}/menus`);
+    expect(await screen.findByText("Nothing by that name.")).toBeTruthy();
+    watch.disconnect();
+    expect(drawn).toBe(0);
+  });
+
   it("edits the draft over the live menus with If-Match, and shows a refusal by its link", async () => {
     const draft = MENUS_DRAFT(
       {
