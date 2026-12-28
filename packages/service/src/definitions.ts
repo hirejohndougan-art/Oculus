@@ -43,7 +43,14 @@
  *      `publishes_records` and one `published_record_affected` issue per
  *      record (its path `["publishedRecords", id]`, every one a record the
  *      person may publish and so see);
- *   5. the new version is stored.
+ *      Too many to list are confirmed by their number instead
+ *      (`confirmPublishedCount`: S-039, S-118, S-1662);
+ *   5. the new version is stored, and a template's Dublin Core mapping loses
+ *      the entries of fields it no longer has or no longer shows (S-1660).
+ *
+ * A template keeps every record kind that its records or a record type
+ * starting from it still use (`kind_in_use`, S-1663): without it those
+ * records could be neither saved nor shown.
  *
  * A change's message counts every record of the organization it affects,
  * on every site; only system managers, who see every record, save
@@ -77,6 +84,7 @@ import {
   validateRecordType,
   validateTemplate,
   type Access,
+  type DublinCoreMapping,
   type FieldTemplate,
   type IdentifierType,
   type Issue,
@@ -90,6 +98,7 @@ import {
   insertIdentifierType,
   insertRecordTypeVersion,
   insertTemplateVersion,
+  listRecordTypes,
   listTemplates as listStoredTemplates,
   lockDefinition,
   lockIdentifierType,
@@ -363,6 +372,96 @@ function readConfirmPublished(
   return { ok: true, value };
 }
 
+/** `confirmPublishedCount`: how many published records the person was told a change shows on. */
+function readConfirmCount(
+  options: Readonly<Record<string, JsonValue>>,
+): ServiceResult<number | undefined> {
+  const value = options.confirmPublishedCount;
+  if (value === undefined) return { ok: true, value: undefined };
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value >= 2 ** 31 - 1) {
+    return refusal(
+      ["options", "confirmPublishedCount"],
+      "invalid_option",
+      "confirmPublishedCount is the number of published records the change shows on.",
+    );
+  }
+  return { ok: true, value };
+}
+
+/**
+ * Too many published records to list (S-039, S-118, S-1662): a first
+ * mapping, a type made public or a field added has no smaller steps, so the
+ * change is confirmed by its exact count, read under the definition's lock.
+ * A count out of date (records published or withdrawn since) asks again.
+ * Only a system manager, who may publish every record, may do it: a list
+ * can't be checked record by record here. `undefined` when `confirmed` is
+ * the count and the save may go on with nothing listed. `what` and `check`
+ * are the message's words for what is shown and what to look at first.
+ */
+async function countedGate(
+  checker: RecordAccess,
+  count: () => Promise<number>,
+  confirmed: number | undefined,
+  what: "values" | "numbers",
+  check: "mapping" | "type" | "template",
+): Promise<ServiceResult<never> | undefined> {
+  if (!checker.access.systemManager) {
+    return refusal(
+      [],
+      "not_permitted",
+      `This change would show ${what} at once on published records you may not publish.`,
+    );
+  }
+  const counted = await count();
+  if (confirmed === counted) return undefined;
+  return {
+    ok: false,
+    issues: [
+      issue(
+        ["confirmPublishedCount"],
+        "publishes_records",
+        `This change shows ${what} at once on ${String(counted)} published records, too many to list one by one. Check the ${check}, then confirm that number (confirmPublishedCount).`,
+      ),
+      issue(
+        ["publishedRecordCount", counted],
+        "published_records_counted",
+        "The number of published records the change shows on.",
+      ),
+    ],
+  };
+}
+
+/** Whether records of the template's kinds are published only with their rights (D-012). */
+function needsRights(template: FieldTemplate): boolean {
+  return template.appliesTo.some((k) => (RIGHTS_REQUIRED_KINDS as readonly string[]).includes(k));
+}
+
+const mapsRights = (entries: readonly { readonly field: string; readonly term: string }[]) =>
+  entries.some(
+    (e) => e.field === RIGHTS_FIELD_KEY && (e.term === "rights" || e.term === "license"),
+  );
+
+/**
+ * The mapping without the fields `template` no longer has or keeps to staff
+ * (S-1660), or `undefined` when it is to be left as it is: nothing goes, it
+ * doesn't read as a mapping, or it would lose the rights the records can't
+ * be published without (they are off the public sites either way, and back
+ * when the field is). Only entries go: nothing new is ever shown.
+ */
+function mappingFor(template: FieldTemplate, stored: unknown): DublinCoreMapping | undefined {
+  const entries = own(stored, "entries");
+  if (!Array.isArray(entries)) return undefined;
+  const shown = new Set(template.fields.filter((f) => f.visibility === "public").map((f) => f.key));
+  const kept = (entries as unknown[]).filter((e) => {
+    const field = own(e, "field");
+    return typeof field === "string" && shown.has(field);
+  });
+  if (kept.length === entries.length) return undefined;
+  const valid = validateDublinCoreMapping({ ...(stored as object), entries: kept }, template);
+  if (!valid.ok || (needsRights(template) && !mapsRights(valid.value.entries))) return undefined;
+  return valid.value;
+}
+
 /** The changes needing confirmation, unless `confirmed` names exactly those. */
 function unconfirmed(
   needed: readonly { code: string; key: string; message: string }[],
@@ -524,6 +623,43 @@ export function definitionOperations(
     return { ok: true, value: access.value };
   }
 
+  /** The most published records listed for confirming (tests set fewer). */
+  const listLimit =
+    settings.maxListedPublished === undefined ? {} : { limit: settings.maxListedPublished };
+
+  /**
+   * Refused when `after` leaves out a record kind that `records` (those
+   * using the template) or a record type starting from it still have
+   * (S-1663): they could then be neither saved nor shown to the public.
+   */
+  async function keepsKinds(
+    tx: Queryable,
+    org: OrganizationId,
+    before: FieldTemplate,
+    after: FieldTemplate,
+    records: readonly Record<string, unknown>[],
+  ): Promise<ServiceResult<never> | undefined> {
+    const gone = new Set<string>(before.appliesTo.filter((k) => !after.appliesTo.includes(k)));
+    if (gone.size === 0) return undefined;
+    const using = records.filter((r) => typeof r.kind === "string" && gone.has(r.kind)).length;
+    if (using > 0) {
+      return refusal(
+        ["appliesTo"],
+        "kind_in_use",
+        `${using === 1 ? "1 record" : `${String(using)} records`} of a kind you left out still ${using === 1 ? "uses" : "use"} this template. Move ${using === 1 ? "it" : "them"} to another template first.`,
+      );
+    }
+    const types = (await listRecordTypes(tx, org)).filter(
+      (t) => t.defaultTemplateKey === after.key && gone.has(t.kind),
+    );
+    if (types.length === 0) return undefined;
+    return refusal(
+      ["appliesTo"],
+      "kind_in_use",
+      `The record type ${types.map((t) => `“${t.label}”`).join(", ")} starts from this template and is of a kind you left out. Give it another template first.`,
+    );
+  }
+
   return {
     async listTemplates(context) {
       return run("listTemplates", context, async (tx, who) => {
@@ -575,7 +711,14 @@ export function definitionOperations(
         const org = who.organizationId;
         const access = await writerAccess(tx, who);
         if (!access.ok) return access;
-        const opts = readOptions(saveOptions, ["expectedVersion", "confirm", "confirmPublished"]);
+        const changedBy = actorUser(who.actor);
+        if (changedBy === undefined) return notPermitted();
+        const opts = readOptions(saveOptions, [
+          "expectedVersion",
+          "confirm",
+          "confirmPublished",
+          "confirmPublishedCount",
+        ]);
         if (!opts.ok) return opts;
         const expected = opts.value.expectedVersion;
         if (
@@ -594,6 +737,8 @@ export function definitionOperations(
         if (!confirm.ok) return confirm;
         const confirmPublished = readConfirmPublished(opts.value);
         if (!confirmPublished.ok) return confirmPublished;
+        const confirmCount = readConfirmCount(opts.value);
+        if (!confirmCount.ok) return confirmCount;
         const copied = plainObject(templateInput, "template");
         if (!copied.ok) return copied;
         const named = copied.value.organizationId;
@@ -644,6 +789,8 @@ export function definitionOperations(
               "Too many records use this template to check the change here.",
             );
           }
+          const kept = await keepsKinds(tx, org, current.value.template, template, records);
+          if (kept) return kept;
           const compared = templateChanges(current.value.template, template, records);
           if (!compared.ok) return compared;
           const changes = compared.value.changes;
@@ -667,7 +814,19 @@ export function definitionOperations(
             const ids = records
               .map((r) => r.id)
               .filter((id): id is RecordId => typeof id === "string");
-            affected = await publishedAmong(tx, org, ids, { below: true });
+            affected = await publishedAmong(tx, org, ids, { below: true, ...listLimit });
+            if (affected === undefined) {
+              const counted = await countedGate(
+                checker,
+                async () =>
+                  (await publishedAmong(tx, org, ids, { below: true, all: true }))?.length ?? 0,
+                confirmCount.value,
+                "values",
+                "template",
+              );
+              if (counted) return counted;
+              affected = [];
+            }
           }
         }
         const gate = await publishedGate(tx, who, checker, affected, confirmPublished.value);
@@ -676,13 +835,21 @@ export function definitionOperations(
         if (notConfirmed.length > 0) return { ok: false, issues: notConfirmed };
         const saved = await insertTemplateVersion(tx, template);
         if (!saved.ok) return saved;
+        // Public output refuses a mapping that names a field the template
+        // hasn't got or keeps to staff, and with it every published record.
+        const mapped = await readStoredMapping(tx, org, template.key, { lock: true });
+        const fitting = mapped && mappingFor(template, mapped.mapping);
+        if (mapped && fitting) {
+          const written = await writeDublinCoreMapping(tx, fitting, mapped.version, changedBy);
+          if (!written.ok) return written;
+        }
         return {
           ok: true,
           value: Object.freeze({
             key: template.key,
             version: saved.value.version,
             template: saved.value.template,
-            publishedRecords: Object.freeze([...(affected ?? [])]),
+            publishedRecords: Object.freeze([...affected]),
           }),
         };
       });
@@ -907,20 +1074,8 @@ export function definitionOperations(
           "confirmPublishedCount",
         ]);
         if (!opts.ok) return opts;
-        const countConfirmed = opts.value.confirmPublishedCount;
-        if (
-          countConfirmed !== undefined &&
-          (typeof countConfirmed !== "number" ||
-            !Number.isInteger(countConfirmed) ||
-            countConfirmed < 0 ||
-            countConfirmed >= 2 ** 31 - 1)
-        ) {
-          return refusal(
-            ["options", "confirmPublishedCount"],
-            "invalid_option",
-            "confirmPublishedCount is the number of published records the change shows on.",
-          );
-        }
+        const confirmCount = readConfirmCount(opts.value);
+        if (!confirmCount.ok) return confirmCount;
         const expected = opts.value.expectedVersion;
         if (
           typeof expected !== "number" ||
@@ -976,15 +1131,7 @@ export function definitionOperations(
         // kinds published only with them (core's `rights_not_mapped`), so
         // saving one would take every such published record off the public
         // sites at once: refused here with the same rule.
-        const needsRights = template.value.template.appliesTo.some((k) =>
-          (RIGHTS_REQUIRED_KINDS as readonly string[]).includes(k),
-        );
-        if (
-          needsRights &&
-          !valid.value.entries.some(
-            (e) => e.field === RIGHTS_FIELD_KEY && (e.term === "rights" || e.term === "license"),
-          )
-        ) {
+        if (needsRights(template.value.template) && !mapsRights(valid.value.entries)) {
           return refusal(
             ["entries"],
             "rights_not_mapped",
@@ -1010,38 +1157,18 @@ export function definitionOperations(
           // IDs only, under the lock (record saves and publishing wait).
           affected = await publishedUsingTemplate(tx, org, key, settings.maxListedPublished);
         }
-        // Too many to list (S-039): a first mapping has no smaller steps, so
-        // the change is confirmed by its exact count, read under the lock. A
-        // count that is out of date (records published or withdrawn since)
-        // asks again. Only someone who may publish every record may do it:
-        // a system manager (a list can't be checked record by record here).
+        // Too many to list: confirmed by their count (`countedGate`).
         let counted = 0;
         if (affected === undefined) {
-          if (!checker.access.systemManager) {
-            return refusal(
-              [],
-              "not_permitted",
-              "This change would show values at once on published records you may not publish.",
-            );
-          }
-          counted = await countPublishedUsingTemplate(tx, org, key);
-          if (countConfirmed !== counted) {
-            return {
-              ok: false,
-              issues: [
-                issue(
-                  ["confirmPublishedCount"],
-                  "publishes_records",
-                  `This change shows values at once on ${String(counted)} published records, too many to list one by one. Check the mapping, then confirm that number (confirmPublishedCount).`,
-                ),
-                issue(
-                  ["publishedRecordCount", counted],
-                  "published_records_counted",
-                  "The number of published records the change shows on.",
-                ),
-              ],
-            };
-          }
+          const refused = await countedGate(
+            checker,
+            () => countPublishedUsingTemplate(tx, org, key),
+            confirmCount.value,
+            "values",
+            "mapping",
+          );
+          if (refused) return refused;
+          counted = confirmCount.value ?? 0;
           affected = [];
         }
         const gate = await publishedGate(tx, who, checker, affected, confirmPublished.value);
@@ -1109,58 +1236,17 @@ export function definitionOperations(
             "confirmDropped lists the IDs of the published records the change takes off public sites.",
           );
         }
-        const countConfirmed = opts.value.confirmPublishedCount;
-        if (
-          countConfirmed !== undefined &&
-          (typeof countConfirmed !== "number" ||
-            !Number.isInteger(countConfirmed) ||
-            countConfirmed < 0 ||
-            countConfirmed >= 2 ** 31 - 1)
-        ) {
-          return refusal(
-            ["options", "confirmPublishedCount"],
-            "invalid_option",
-            "confirmPublishedCount is the number of published records the change shows on.",
+        const confirmCount = readConfirmCount(opts.value);
+        if (!confirmCount.ok) return confirmCount;
+        /** Too many published records to list (S-118): confirmed by their count. */
+        const typeGate = (key: string): Promise<ServiceResult<never> | undefined> =>
+          countedGate(
+            checker,
+            () => countPublishedHoldingType(tx, org, key),
+            confirmCount.value,
+            "numbers",
+            "type",
           );
-        }
-        // The most published records listed for confirming (tests set fewer).
-        const listLimit =
-          settings.maxListedPublished === undefined ? {} : { limit: settings.maxListedPublished };
-        /**
-         * Too many published records to list (S-118, as S-039 for a first
-         * mapping): making a type public has no smaller steps, so it is
-         * confirmed by the exact count, read under the type's lock. A count
-         * out of date (records published or withdrawn since) asks again.
-         * Only a system manager, who may publish every record, may do it: a
-         * list can't be checked record by record here. `undefined` when the
-         * count was confirmed and the save may go on with nothing listed.
-         */
-        const countedGate = async (key: string): Promise<ServiceResult<never> | undefined> => {
-          if (!checker.access.systemManager) {
-            return refusal(
-              [],
-              "not_permitted",
-              "This change would show numbers at once on published records you may not publish.",
-            );
-          }
-          const counted = await countPublishedHoldingType(tx, org, key);
-          if (countConfirmed === counted) return undefined;
-          return {
-            ok: false,
-            issues: [
-              issue(
-                ["confirmPublishedCount"],
-                "publishes_records",
-                `This change shows numbers at once on ${String(counted)} published records, too many to list one by one. Check the type, then confirm that number (confirmPublishedCount).`,
-              ),
-              issue(
-                ["publishedRecordCount", counted],
-                "published_records_counted",
-                "The number of published records the change shows on.",
-              ),
-            ],
-          };
-        };
         const expectedTag = opts.value.expectedTag;
         if (expectedTag !== null && (typeof expectedTag !== "string" || !TAG.test(expectedTag))) {
           return refusal(
@@ -1210,7 +1296,7 @@ export function definitionOperations(
                 })
               : [];
           if (affected === undefined) {
-            const refused = await countedGate(type.key);
+            const refused = await typeGate(type.key);
             if (refused) return refused;
             affected = [];
           }
@@ -1318,7 +1404,7 @@ export function definitionOperations(
         let affected = madePublic ? await publishedHoldingType(tx, org, type.key, listLimit) : [];
         // Too many to list: confirmed by their count instead (S-118).
         if (affected === undefined) {
-          const refused = await countedGate(type.key);
+          const refused = await typeGate(type.key);
           if (refused) {
             // With it, as with the list, what a new format takes off.
             return refused.ok || !refused.issues.some((i) => i.code === "publishes_records")

@@ -4732,7 +4732,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["template", "confirm", "confirmPublished"], reply);
+        const extra = onlyKeys(
+          body,
+          ["template", "confirm", "confirmPublished", "confirmPublishedCount"],
+          reply,
+        );
         if (extra) return extra;
         // A template can make staff-only fields public on every published
         // record, or take records off the public sites (S-060a).
@@ -4759,6 +4763,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
           },
         );
         return answer(result, reply, (value) => {
