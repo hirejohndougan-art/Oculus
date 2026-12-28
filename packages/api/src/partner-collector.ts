@@ -153,18 +153,16 @@ export async function collectFromPartners(options: {
     return { asked };
   };
 
-  let run = due.run;
+  // A pass whose first page never came begins again, with what to ask for worked out afresh.
+  let run = due.run?.token === null ? null : due.run;
   let from: string | null = null;
-  // One whose first page never came begins again, with what to ask for worked out afresh.
-  if (run === null || run.token === null) {
+  if (run === null) {
     const answer = await next({ verb: "Identify" });
     if (!answer.ok || answer.reply.kind !== "identify") return giveUp(answer);
     const { remembersDeleted, seconds } = answer.reply;
     // One that forgets what it removed is asked for everything each time, to see what is gone.
     const full = due.collectedUntil === null || due.wholeDue || !remembersDeleted;
-    if (!full && due.collectedUntil !== null) {
-      from = seconds ? due.collectedUntil : due.collectedUntil.slice(0, 10);
-    }
+    if (!full) from = seconds ? due.collectedUntil : due.collectedUntil.slice(0, 10);
     const id = await startPartnerRun(db, due, full);
     if (id === undefined) return { asked };
     run = { id, full, token: null };

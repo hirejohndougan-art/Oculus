@@ -15,8 +15,6 @@ import {
   issue,
   permits,
   type OrganizationId,
-  type SiteId,
-  type UserId,
 } from "@oculus/core";
 import { MAX_PARTNERS, checkPartner, type PartnerInput } from "@oculus/core/partner-collections";
 import { siteOfOrganization, sql, type Queryable } from "@oculus/db";
@@ -108,7 +106,7 @@ export function partnerOperations(run: Runner): PartnerOperations {
     }
     return {
       ok: true,
-      value: { organizationId: who.organizationId, siteId, actor: access.userId as UserId },
+      value: { organizationId: who.organizationId, siteId, actor: access.userId },
     };
   };
   const view = async (tx: Queryable, at: PartnerActor): Promise<ServiceResult<PartnersView>> => ({

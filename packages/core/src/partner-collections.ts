@@ -118,7 +118,7 @@ export function checkPartner(input: unknown): Validated<PartnerInput> {
   );
   if (baseUrl !== "") {
     const url = webAddress(baseUrl, true);
-    if (url === undefined || url.search !== "" || url.hash !== "") {
+    if (url?.search !== "" || url.hash !== "") {
       issues.push(
         issue(
           ["baseUrl"],

@@ -16,7 +16,7 @@ import {
 } from "@oculus/core/partner-collections";
 import type { Database, Queryable } from "./client.js";
 import { publicRead } from "./public-look.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 /** A partner is asked for what is new once in this many days. */
 export const PARTNER_DAYS = 7;
@@ -66,8 +66,8 @@ interface PartnerRow extends Record<string, unknown> {
   version: number;
   records: number;
   collecting: boolean;
-  finished_at: Date | null;
-  next_at: Date | null;
+  finished_at: string | null;
+  next_at: string | null;
   problem: PartnerProblem | null;
 }
 
@@ -93,15 +93,19 @@ const partnerOf = (row: PartnerRow): StoredPartner => ({
   enabled: row.enabled,
   records: row.records,
   collecting: row.collecting,
-  collectedAt: row.finished_at?.toISOString() ?? null,
-  nextAt: row.next_at?.toISOString() ?? null,
+  collectedAt: row.finished_at,
+  nextAt: row.next_at,
   problem: row.problem,
 });
+
+/** A time as text a browser reads. */
+const instant = (at: Sql): Sql =>
+  sql`to_char(${at} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
 const COLUMNS = sql`p.id, p.name, p.home_url, p.base_url, p.set_spec, p.about, p.credit,
   p.permission_by, p.permission_on::text AS permission_on, p.permission_document,
   p.permission_record, p.enabled, p.version, (p.run_id IS NOT NULL) AS collecting,
-  p.finished_at, p.next_at, p.problem,
+  ${instant(sql`p.finished_at`)} AS finished_at, ${instant(sql`p.next_at`)} AS next_at, p.problem,
   (SELECT count(*)::integer FROM public.partner_records r
    WHERE r.organization_id = p.organization_id AND r.partner_id = p.id) AS records`;
 
@@ -275,9 +279,9 @@ export async function listPartnerEvents(
     kind: PartnerEvent["kind"];
     partner_name: string;
     name: string;
-    at: Date;
+    at: string;
   }>(sql`
-    SELECT e.kind, e.partner_name, u.name, e.at
+    SELECT e.kind, e.partner_name, u.display_name AS name, ${instant(sql`e.at`)} AS at
     FROM public.partner_events e JOIN public.users u ON u.id = e.actor_id
     WHERE e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid
     ORDER BY e.at DESC, e.id LIMIT ${limit}`);
@@ -285,7 +289,7 @@ export async function listPartnerEvents(
     kind: row.kind,
     name: row.partner_name,
     by: row.name,
-    at: row.at.toISOString(),
+    at: row.at,
   }));
 }
 

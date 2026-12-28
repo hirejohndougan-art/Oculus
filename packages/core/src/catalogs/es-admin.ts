@@ -8641,6 +8641,99 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.name.books": "Libros",
   "standard_pages.name.newspapers": "Periódicos",
   "standard_pages.name.dictionary": "Diccionario",
+  "partners.link": "Colecciones asociadas",
+  "partners.back": "Configuración del sitio",
+  "partners.title": "Colecciones asociadas",
+  "partners.lead":
+    "Registros de otras organizaciones, mostrados en este sitio aparte de los suyos, con su permiso por escrito. Cada uno lleva su crédito y se abre en el sitio web de su dueño.",
+  "partners.list": "Organizaciones asociadas",
+  "partners.none":
+    "Todavía no hay ninguna. Los visitantes no ven nada de esto hasta que se active una.",
+  "partners.is_on": "Activada",
+  "partners.is_off": "Desactivada",
+  "partners.off": "Desactivada. No se recopila nada y los visitantes no la ven.",
+  "partners.off_no_permission": "Desactivada. Anote su permiso por escrito antes de activarla.",
+  "partners.records":
+    "{count, plural, =0 {Todavía sin registros.} one {# registro.} other {# registros.}}",
+  "partners.collecting": "Recopilando ahora, unos pocos a la vez.",
+  "partners.waiting": "Activada. Sus registros se recopilarán pronto, en segundo plano.",
+  "partners.collected": "Última recopilación: {when}.",
+  "partners.problem.no_answer":
+    "Su dirección no responde o remite a otra dirección. Oculus volverá a intentarlo.",
+  "partners.problem.not_found":
+    "No hay nada en su dirección. Compruébela con la organización. Oculus volverá a intentarlo.",
+  "partners.problem.server_error":
+    "El servidor de la organización tiene una falla. Oculus volverá a intentarlo.",
+  "partners.problem.not_oai":
+    "Lo que responde no es una lista OAI-PMH. Compruebe la dirección con la organización. Oculus volverá a intentarlo.",
+  "partners.problem.refused":
+    "El servidor de la organización se negó. Compruebe con ella la dirección y el conjunto. Oculus volverá a intentarlo.",
+  "partners.problem.busy":
+    "El servidor de la organización pidió a Oculus que espere. Volverá a intentarlo.",
+  "partners.problem.too_large":
+    "Tiene más de 20,000 registros, demasiados para este servidor, así que no se muestra ninguno. Pida a la organización un conjunto más pequeño.",
+  "partners.permission_line": "Permiso: {by}, {on}. {document}",
+  "partners.permission_open": "Abrir el registro del documento",
+  "partners.turn_on": "Activar",
+  "partners.turn_on_named": "Activar {name}",
+  "partners.turn_off": "Desactivar",
+  "partners.turn_off_named": "Desactivar {name}",
+  "partners.collect": "Recopilar de nuevo",
+  "partners.collect_named": "Recopilar de nuevo de {name}",
+  "partners.change": "Cambiar",
+  "partners.change_named": "Cambiar {name}",
+  "partners.remove": "Quitar",
+  "partners.remove_named": "Quitar {name}",
+  "partners.remove_title": "¿Quitar {name}?",
+  "partners.remove_why":
+    "{count, plural, =0 {No se ha recopilado nada de ella.} one {El registro recopilado de ella se elimina aquí.} other {Los # registros recopilados de ella se eliminan aquí.}} Nada cambia en el sitio web de la organización.",
+  "partners.done_on": "{name} está activada. Sus registros se recopilarán en segundo plano.",
+  "partners.done_off": "{name} está desactivada. Los visitantes ya no ven sus registros.",
+  "partners.done_collect":
+    "Oculus pedirá sus registros a {name} en la próxima ejecución en segundo plano.",
+  "partners.done_remove": "Se quitó {name}, con todo lo recopilado de ella.",
+  "partners.saved": "Se guardó {name}.",
+  "partners.where":
+    "Los visitantes los encuentran en la página Colecciones asociadas, en /partners. Añádala a un menú en Diseño, en Menús.",
+  "partners.add": "Añadir una organización",
+  "partners.change_title": "Cambiar {name}",
+  "partners.name": "Nombre de la organización",
+  "partners.home": "Sitio web de la organización",
+  "partners.home_help": "Adonde van los visitantes para saber más, como https://example.org.",
+  "partners.about": "Sobre la organización",
+  "partners.about_help":
+    "Unas palabras que ven los visitantes. Deje una línea en blanco entre párrafos.",
+  "partners.credit": "Línea de crédito",
+  "partners.credit_help":
+    "Se muestra con cada uno de sus registros, con las palabras que pidió la organización.",
+  "partners.from": "De dónde vienen sus registros",
+  "partners.base": "Dirección OAI-PMH",
+  "partners.base_help":
+    "El bibliotecario o archivista de la organización puede dársela. Empieza por https://.",
+  "partners.set": "Solo este conjunto",
+  "partners.set_help":
+    "Déjelo vacío para todo, o dé el nombre del conjunto si el permiso cubre solo una parte.",
+  "partners.permission": "Permiso por escrito",
+  "partners.permission_help":
+    "Se necesita antes de activar la organización. Los visitantes nunca lo ven.",
+  "partners.permission_by": "Quién lo dio",
+  "partners.permission_on": "Fecha en que se dio",
+  "partners.permission_on_help": "Año, mes y día, como 2026-12-28.",
+  "partners.permission_document": "Qué documento es y dónde se guarda",
+  "partners.permission_document_help":
+    "Por ejemplo: Carta de la directora, en la carpeta Organizaciones asociadas.",
+  "partners.permission_record": "Su registro en Oculus",
+  "partners.permission_record_help":
+    "Si guardó una copia digital en Oculus, pegue la dirección de ese registro.",
+  "partners.moving":
+    "Cambiar de dónde vienen sus registros desactiva la organización y elimina lo recopilado. Compruebe que el permiso cubre la nueva dirección y actívela de nuevo.",
+  "partners.save": "Guardar",
+  "partners.history": "Cambios",
+  "partners.event_added": "{when}: {by} añadió {name}.",
+  "partners.event_changed": "{when}: {by} cambió {name}.",
+  "partners.event_turned_on": "{when}: {by} activó {name}.",
+  "partners.event_turned_off": "{when}: {by} desactivó {name}.",
+  "partners.event_removed": "{when}: {by} quitó {name}.",
   "standard_pages.name.lessons": "Lecciones",
   "standard_pages.name.partners": "Colecciones asociadas",
   "standard_pages.name.deed": "Escritura de donación",
