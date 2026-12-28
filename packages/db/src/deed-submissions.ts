@@ -239,17 +239,58 @@ const COLUMNS = sql`id::text AS id, site_id::text AS site_id, template_id::text 
   client_address, user_agent, digest, state, accession_id::text AS accession_id,
   to_char(reviewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS reviewed_at`;
 
-/** The organization's submissions, newest first (at most 500). */
+/** A signed form as a list shows it: nothing of its answers or signatures but the donor's name. */
+export interface StoredDeedSubmissionSummary {
+  readonly id: string;
+  readonly siteId: string;
+  readonly templateId: string;
+  readonly templateVersion: number;
+  readonly signedAt: string;
+  readonly state: DeedSubmissionState;
+  readonly accessionId: string | null;
+  readonly donorName: string;
+}
+
+/**
+ * The organization's submissions, those waiting for review first, then
+ * newest first (at most 500). The answers, with every stroke of a drawn
+ * signature, stay in the database: a list and the bell read this (S-1743).
+ */
 export async function listDeedSubmissions(
   db: Queryable,
   organizationId: OrganizationId,
-): Promise<readonly StoredDeedSubmission[]> {
+): Promise<readonly StoredDeedSubmissionSummary[]> {
   if (!isOrganizationId(organizationId)) return [];
-  const rows = await db.rows<Row>(sql`
-    SELECT ${COLUMNS} FROM public.deed_submissions
+  const rows = await db.rows<{
+    id: string;
+    site_id: string;
+    template_id: string;
+    template_version: number;
+    signed_at: string;
+    state: DeedSubmissionState;
+    accession_id: string | null;
+    donor_name: string | null;
+  }>(sql`
+    SELECT id::text AS id, site_id::text AS site_id, template_id::text AS template_id,
+           template_version, to_char(signed_at AT TIME ZONE 'UTC', ${STAMP}) AS signed_at,
+           state, accession_id::text AS accession_id, merged ->> 'donor.name' AS donor_name
+    FROM public.deed_submissions d
     WHERE organization_id = ${organizationId}::uuid
-    ORDER BY signed_at DESC, id LIMIT 500`);
-  return Object.freeze(rows.map(stored));
+    ORDER BY (d.state = 'waiting_review') DESC, d.signed_at DESC, d.id LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        id: r.id,
+        siteId: r.site_id,
+        templateId: r.template_id,
+        templateVersion: r.template_version,
+        signedAt: r.signed_at,
+        state: r.state,
+        accessionId: r.accession_id,
+        donorName: r.donor_name ?? "",
+      }),
+    ),
+  );
 }
 
 /** One submission, or `undefined`; `lock` takes it FOR UPDATE. */

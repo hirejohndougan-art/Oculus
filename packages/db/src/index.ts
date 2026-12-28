@@ -1203,6 +1203,7 @@ export {
 export type {
   DeedFormLanguage,
   StoredDeedSubmission,
+  StoredDeedSubmissionSummary,
   DeedSubmissionState,
   DeedFormSource,
 } from "./deed-submissions.js";

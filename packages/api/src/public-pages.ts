@@ -11333,7 +11333,7 @@ export function publicPages(options: PublicPageOptions): {
         action: actionOf(request, form.value),
         words: wordsFor(form.value.template),
       },
-      new Date(now).toISOString().slice(0, 10),
+      form.value.today,
     );
   };
 
@@ -11360,7 +11360,7 @@ export function publicPages(options: PublicPageOptions): {
           )
         : {};
     const now = clock();
-    const today = new Date(now).toISOString().slice(0, 10);
+    const today = form.value.today;
     const key = {
       siteId: site.siteId,
       templateId: form.value.templateId,
