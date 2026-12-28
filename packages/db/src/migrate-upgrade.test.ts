@@ -363,9 +363,6 @@ const COVERED = [
   // 1235 (S-1612) widens who may close a lapsed request to remove a system
   // manager: its own test below keeps every kind of request through it.
   "1235_lapsed_removals.sql",
-  // 1483 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
-  // the test of 0822 below keeps notes through it.
-  "1483_file_text_pages_read.sql",
   // 1401 (S-2860) rewrites usage_counts' kind check with `missed`, wider.
   "1401_missed_addresses.sql",
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
@@ -380,6 +377,9 @@ const COVERED = [
   // 1465 (T-215) widens deletion_file_parts' kinds by one: its own test below
   // keeps what a deletion kept before it.
   "1465_old_maps.sql",
+  // 1483 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
+  // the test of 0822 below keeps notes through it.
+  "1483_file_text_pages_read.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
