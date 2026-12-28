@@ -18,6 +18,20 @@ export interface DrawnPicture {
   readonly alt?: string;
   /** What it's a picture of, to name a link round it. */
   readonly title?: string;
+  /** Where one of the site's own pictures came from (S-2760): its line, its entry, its page there. */
+  readonly source?: PictureSource;
+}
+
+export interface PictureSource {
+  readonly line: string;
+  readonly entry: string;
+  readonly href?: string;
+}
+
+/** One of a page's sources, for its list (S-2750). */
+export interface PageSource {
+  readonly words: string;
+  readonly href?: string;
 }
 
 /** What drawing needs to know about the site: the public site and the canvas each give their own. */
@@ -37,6 +51,10 @@ export interface PageName {
 export interface DrawSite {
   /** The page's headings, found when it has a table of contents. Drawing fills this in itself. */
   readonly headings?: readonly PageHeading[];
+  /** What the page's pictures and records bring to its list of sources. Drawing fills this in itself. */
+  readonly sources?: readonly PageSource[];
+  /** A record's title, when it may be named here: for the list of sources. */
+  readonly recordTitle?: (recordId: string) => string | undefined;
   /** In the editor's canvas: every element is marked, and empty or hidden ones show. */
   readonly editor: boolean;
   /** A link's address, or undefined when it can't be followed (its page or record isn't public). */
@@ -127,6 +145,8 @@ export interface DrawSite {
     /** In the canvas, a table of contents with nothing to list (S-2220). */
     readonly noContents: string;
     readonly noFigures: string;
+    /** In the canvas, a list of sources with none in it yet (S-2750). */
+    readonly noSources?: string;
     /** Before what a chart shows, and the button that opens its table. */
     readonly chart: (what: string) => string;
     readonly figures: string;
@@ -201,6 +221,33 @@ export function linked(
 ): string {
   const link = linkAttributes(value, site);
   return link ? `<a${attributes({ ...extra, ...link })}>${html}${newTab(link, site)}</a>` : html;
+}
+
+/** A web address a source may lead to: nothing that runs. */
+const isWeb = (href: string | undefined): href is string =>
+  href !== undefined && /^(?:https?:\/\/|\/(?!\/))/i.test(href);
+
+/** A source's words, with a link where they have one. */
+export const sourceHtml = ({ words, href }: PageSource): string =>
+  isWeb(href) ? `<a${attributes({ href })}>${escapeText(words)}</a>` : escapeText(words);
+
+/** Where a picture's source leads: its record, or its page on the site that holds it. */
+export function sourceHref(
+  chosen: PictureValue,
+  picture: DrawnPicture,
+  site: DrawSite,
+): string | undefined {
+  return chosen.recordId === undefined
+    ? picture.source?.href
+    : site.link({ type: "record", recordId: chosen.recordId });
+}
+
+/** The line under a picture that says where it is from, or nothing. */
+export function sourceLine(chosen: PictureValue, picture: DrawnPicture, site: DrawSite): string {
+  const words = (chosen.source ?? picture.source?.line ?? "").trim();
+  if (words === "") return "";
+  const href = sourceHref(chosen, picture, site);
+  return `<span class="bpb-source">${sourceHtml({ words, ...(href === undefined ? {} : { href }) })}</span>`;
 }
 
 /** Typed words, with their line breaks. */

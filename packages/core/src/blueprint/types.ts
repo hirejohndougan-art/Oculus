@@ -106,7 +106,13 @@ export interface LinkValue {
 export type PictureValue = (
   | { readonly recordId: string; readonly mediaId?: undefined }
   | { readonly mediaId: string; readonly recordId?: undefined }
-) & { readonly alt?: string };
+) & {
+  readonly alt?: string;
+  /** The line under it saying where it is from (S-2750). Left out: the site picture's own citation, if any. */
+  readonly source?: string;
+  /** Its entry in the page's sources, in place of the picture's own. */
+  readonly entry?: string;
+};
 
 export type TextValue = readonly RichBlock[];
 

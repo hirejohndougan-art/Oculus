@@ -63,6 +63,14 @@ const ALT: Setting = {
   description: "For people who can't see the picture. Leave empty for the record's title.",
 };
 
+/** What the page's list of sources says of a record someone put on the page (S-2750). */
+const ENTRY: Setting = {
+  name: "entry",
+  type: "text",
+  label: "In the page's sources",
+  description: "What the list of sources says of it. Filled in when you choose the record.",
+};
+
 const TITLE_OR_HEADING: Setting = {
   ...HEADING,
   description: "Leave empty for the record's title.",
@@ -207,6 +215,24 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
       ],
     },
   ),
+  // Where the page's facts and pictures came from (S-2750), drawn by draw-sources.ts.
+  "page-sources": content(
+    "Sources for this page",
+    { ...HEADING_OR_NONE, default: "Sources for this page" },
+    {
+      name: "entries",
+      type: "repeater",
+      label: "Sources you add",
+      description:
+        "Such as a book, a newspaper or a letter. They are numbered first. Pictures and records on the page add their own after them, and take them away when they go.",
+      title_field: "text",
+      default: [],
+      fields: [
+        { name: "text", type: "text", label: "Source" },
+        { name: "link", type: "url", label: "Link" },
+      ],
+    },
+  ),
   "nav-menu": content("Menu", {
     name: "menu",
     type: "select",
@@ -282,13 +308,20 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     record("record", "Record", "It shows once it's public."),
     ALT,
     { name: "caption", type: "text", label: "Caption" },
+    ENTRY,
   ),
-  postcard: content("Postcard", record("record", "Record", "It shows once it's public."), ALT, {
-    name: "message",
-    type: "textarea",
-    label: "Message",
-    rows: 4,
-  }),
+  postcard: content(
+    "Postcard",
+    record("record", "Record", "It shows once it's public."),
+    ALT,
+    {
+      name: "message",
+      type: "textarea",
+      label: "Message",
+      rows: 4,
+    },
+    ENTRY,
+  ),
   "browse-facets": content("Browse the collection", HEADING),
   "arrivals-board": content("Arrivals board", HEADING, howMany(6, BLOCK_LIMITS.recent)),
   recording: content(
@@ -299,6 +332,7 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
       "Its public sound and film files play here, with their captions and transcript.",
     ),
     TITLE_OR_HEADING,
+    ENTRY,
   ),
   video: content(
     "Video",
@@ -326,6 +360,7 @@ const OWN_BLOCKS: Readonly<Record<string, SettingBlock>> = {
     "File download",
     record("record", "Record", "Its public files show with their kind and size."),
     TITLE_OR_HEADING,
+    ENTRY,
   ),
   "visiting-details": content(
     "Visiting details",
@@ -438,6 +473,9 @@ export const OCULUS_WIDGETS: Readonly<Record<string, WidgetInfo>> = Object.fromE
   own("credits", "Credits", "users", [
     ...["credits", "curator", "sponsor", "lender", "donor", "thanks"],
     ...["acknowledgements", "logos", "exhibit"],
+  ]),
+  own("page-sources", "Sources for This Page", "list", [
+    ...["sources", "references", "bibliography", "citation", "credit", "footnotes"],
   ]),
   own("nav-menu", "Menu", "menu", ["navigation", "links", "header"], false),
   own("oculus-block", "Oculus Block", "box", [], false),
