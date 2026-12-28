@@ -24,7 +24,8 @@ interface Size {
   readonly height: number;
 }
 
-const four = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
+const four = (value: number): number =>
+  Math.round(Math.min(1, Math.max(0, value)) * 10_000) / 10_000;
 
 /**
  * The part `width` pixels wide with the frame's shape, its middle as near

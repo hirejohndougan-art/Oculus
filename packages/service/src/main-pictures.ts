@@ -20,7 +20,13 @@
  *
  * STAFF ONLY.
  */
-import { isAuthorityKind, isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
+import {
+  isAuthorityKind,
+  isRecordId,
+  issue,
+  type OrganizationId,
+  type RecordId,
+} from "@oculus/core";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { validateMainPicture } from "@oculus/core/main-pictures";
 import type { TagRegion } from "@oculus/core/photo-tags";

@@ -736,8 +736,16 @@ function Editor(props: EditorProps) {
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   // Details as lines (T-204c): the fields opened to be changed, the last one
   // opened by hand (it takes the focus), and whether this browser opens them all.
-  const [openFields, setOpenFields] = useState<ReadonlySet<string>>(new Set());
-  const [focusField, setFocusField] = useState<string>();
+  // A link to one field ("Find a match" on a card, S-2870) opens it.
+  const askedField = search.get("field");
+  const linkedField =
+    askedField !== null && /^[a-z][a-z0-9_]{0,63}$/.test(askedField)
+      ? `fields.${askedField}`
+      : undefined;
+  const [openFields, setOpenFields] = useState<ReadonlySet<string>>(
+    () => new Set(linkedField === undefined ? [] : [linkedField]),
+  );
+  const [focusField, setFocusField] = useState<string | undefined>(linkedField);
   // The field just closed: its line's button has the focus again.
   const [closedField, setClosedField] = useState<string>();
   const [printing, setPrinting] = useState(false);

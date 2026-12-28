@@ -383,7 +383,12 @@ export interface PublicMainPicture {
   /** Staff chose it; else it is the first there is. */
   readonly chosen?: true;
   /** The part staff chose, in fractions of the picture as shown (its recipe applied). */
-  readonly part?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+  readonly part?: {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+  };
   /** Where the person is tagged, in fractions of the file as uploaded. */
   readonly tag?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 }

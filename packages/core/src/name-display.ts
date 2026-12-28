@@ -23,28 +23,33 @@ export interface NameDisplay {
   readonly dates?: string;
 }
 
+/** How a span of dates is said, in the reader's language. */
+export interface DateWords {
+  readonly to: (from: string, until: string) => string;
+  readonly from: (from: string) => string;
+  readonly until: (until: string) => string;
+}
+
+const ENGLISH: DateWords = {
+  to: (a, b) => `${a} to ${b}`,
+  from: (a) => `From ${a}`,
+  until: (b) => `Until ${b}`,
+};
+
 /** Dates as a card says them: `1866-1934` and EDTF's `1866/1934` are "1866 to 1934". */
-export function datesInWords(
-  text: string,
-  words: { readonly to: string; readonly from: string; readonly until: string } = {
-    to: "{a} to {b}",
-    from: "From {a}",
-    until: "Until {b}",
-  },
-): string {
+export function datesInWords(text: string, words: DateWords = ENGLISH): string {
   const plain = text.replace(/\s+/g, " ").trim();
-  const span =
-    /^(\d{3,4}|\.\.|X{4})?\s*[-–/]\s*(\d{3,4}|\.\.|X{4})?$/u.exec(plain) ?? undefined;
+  const span = /^(\d{3,4}|\.\.|X{4})?\s*[-–/]\s*(\d{3,4}|\.\.|X{4})?$/u.exec(plain) ?? undefined;
   if (span === undefined) return /^X{4}$/u.test(plain) ? "" : plain;
   const known = (part: string | undefined) =>
     part === undefined || part === ".." || part === "XXXX" ? undefined : part;
   const a = known(span[1]);
   const b = known(span[2]);
   if (a !== undefined && b !== undefined) {
-    return a === b ? a : words.to.replace("{a}", a).replace("{b}", b);
+    return a === b ? a : words.to(a, b);
   }
-  if (a !== undefined) return words.from.replace("{a}", a);
-  if (b !== undefined) return words.until.replace("{b}", b);
+  if (a !== undefined) return words.from(a);
+  if (b !== undefined) return words.until(b);
   return "";
 }
 
@@ -52,7 +57,7 @@ export function datesInWords(
 export function nameDisplay(
   heading: string,
   agentType: string | null | undefined,
-  words?: Parameters<typeof datesInWords>[1],
+  words?: DateWords,
 ): NameDisplay {
   if (agentType !== "person") return Object.freeze({ name: heading });
   const found = DATES.exec(heading);
