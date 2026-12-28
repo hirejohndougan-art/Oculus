@@ -13,6 +13,10 @@
  *   uses a key that records already hold left-over (staff) values for.
  *   Always needs confirmation. Without records, every new public field is
  *   reported, since its key may hold left-overs nobody can see.
+ *   Also a public field whose show-when rules change (S-1650): records that
+ *   hold a value in it while it was hidden (a staff value, T-194) and where
+ *   the new rules show it. Without records, every such field that could be
+ *   hidden is reported.
  * - `key_reused`: a new field uses a key the old template lacked, and records
  *   hold left-over values for it, which will now be read as the new field's.
  *   Without records, every new field is reported.
@@ -93,6 +97,7 @@ import type { RecordId } from "./record-id.js";
 import {
   MAX_LONG_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
+  hiddenFields,
   validateLegacyTemplate,
   validateTemplate,
   type FieldDefinition,
@@ -284,6 +289,7 @@ function compare(
   const oldFields = byKey(before.value);
   const newFields = byKey(after.value);
   const found: Found[] = [];
+  const again = shownAgain(before.value, after.value);
   for (const [key, was] of oldFields) {
     const now = newFields.get(key);
     if (now === undefined) {
@@ -292,6 +298,8 @@ function compare(
     }
     if (was.visibility === "staff" && now.visibility === "public") {
       found.push({ code: "made_public", key });
+    } else if (now.visibility === "public" && again?.mayHaveHidden.has(key) === true) {
+      found.push({ code: "made_public", key, shownIn: (record) => again.shows(record).has(key) });
     }
     // A group whose parts change so stored values may stop fitting counts as
     // a change of kind (T-155d1): the same confirmation, the same records.
@@ -325,7 +333,11 @@ function compare(
 
   const usage = records === undefined ? undefined : scan(records, found, added, newKinds);
   const changes: TemplateChange[] = [];
-  for (const f of found) changes.push(finish(f, usage));
+  for (const f of found) {
+    // New show-when rules that show no hidden value publish nothing.
+    if (f.shownIn !== undefined && usage?.byFound.get(f)?.count === 0) continue;
+    changes.push(finish(f, usage));
+  }
   for (const now of added) {
     // Without records, any new key may hold left-overs nobody can see.
     const held = usage?.byKey.get(now.key);
@@ -359,6 +371,8 @@ interface Found {
   readonly toSingle?: boolean;
   /** made_public: the key was only a left-over in the records. */
   readonly leftOver?: boolean;
+  /** made_public: true for a record whose hidden value the new show-when rules show (S-1650). */
+  readonly shownIn?: (record: CatalogRecord) => boolean;
   /** key_removed: the field was inherited, so descendants may change. */
   readonly wasInherited?: boolean;
   /** inherited_changed: the field is inherited now. */
@@ -372,6 +386,53 @@ interface Found {
   /** record_kind_removed: no link checker, so every link may be affected. */
   readonly targetsUnchecked?: boolean;
   readonly removedCodes?: readonly string[];
+}
+
+/**
+ * Whether a template edit shows fields that were hidden (S-1650): undefined
+ * when no show-when rule changes. A value kept in a hidden field is staff
+ * only (T-194, D-612), so a rule changed or taken away publishes it as making
+ * the field public would. `shows` gives the keys hidden on a record by the
+ * old rules and shown by the new.
+ */
+function shownAgain(
+  was: FieldTemplate,
+  now: FieldTemplate,
+):
+  | {
+      readonly mayHaveHidden: ReadonlySet<string>;
+      readonly shows: (record: CatalogRecord) => ReadonlySet<string>;
+    }
+  | undefined {
+  const rules = (t: FieldTemplate): string =>
+    JSON.stringify(
+      t.fields
+        .filter((f) => f.showWhen !== undefined || f.translationOf !== undefined)
+        .map((f) => [f.key, f.showWhen ?? null, f.translationOf ?? null])
+        .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
+    );
+  if (rules(was) === rules(now)) return undefined;
+  const ruled = new Set(was.fields.filter((f) => f.showWhen !== undefined).map((f) => f.key));
+  // A translation is hidden with its original (S-468).
+  const mayHaveHidden = new Set(
+    was.fields
+      .filter((f) => ruled.has(f.key) || ruled.has(f.translationOf?.field ?? ""))
+      .map((f) => f.key),
+  );
+  let last: { readonly record: CatalogRecord; readonly keys: ReadonlySet<string> } | undefined;
+  return {
+    mayHaveHidden,
+    shows: (record) => {
+      if (last?.record !== record) {
+        const after = hiddenFields(now, record.fields);
+        const keys = [...hiddenFields(was, record.fields)].filter(
+          (key) => !after.has(key) && Object.hasOwn(record.fields, key),
+        );
+        last = { record, keys: new Set(keys) };
+      }
+      return last.keys;
+    },
+  };
 }
 
 /** Changes to a field of the same kind that leave stored values or records not fitting it. */
@@ -563,11 +624,16 @@ function scan(
   const keys = [...byKey];
   const byFound = new Map<Found, Held>();
   for (const f of found)
-    if (f.refuses !== undefined || f.missing === true) byFound.set(f, new Held());
+    if (f.refuses !== undefined || f.missing === true || f.shownIn !== undefined)
+      byFound.set(f, new Held());
   const tests = [...byFound];
   for (const record of records) {
     byKind.get(record.kind)?.add(record.id);
     for (const [f, held] of tests) {
+      if (f.shownIn !== undefined) {
+        if (f.shownIn(record)) held.add(record.id);
+        continue;
+      }
       const has = Object.hasOwn(record.fields, f.key);
       if (f.missing === true) {
         if (!has) held.add(record.id);
@@ -665,6 +731,11 @@ function message(f: Found, count: number | undefined, several: number): string {
         : `${records(count)} hold a value for it.`;
   switch (f.code) {
     case "made_public":
+      if (f.shownIn !== undefined) {
+        return count === undefined
+          ? `The field ${key} may be hidden on records that still hold a value for it, which is staff only while it is hidden. Records weren't checked, so the new show-when rules could publish them. Confirm first.`
+          : `The field ${key} is hidden on ${records(count)} that still hold a value for it, which is staff only while it is hidden. The new show-when rules show it there, which publishes those values. Confirm first.`;
+      }
       if (f.leftOver === true && count === undefined) {
         return `The new public field ${key} may use a key that records still hold staff-only left-over values for. Records weren't checked, so saving could publish them. Confirm first.`;
       }
@@ -855,7 +926,8 @@ export interface TemplateMoveChanges {
  * during the move was never stored under the old template. For each:
  *
  * - `made_public`: staff in the old template, or not a field there (a
- *   left-over, which is staff), and public in the new one. Saving would
+ *   left-over, which is staff) or hidden by its show-when rule (S-1650),
+ *   and public and shown in the new one. Saving would
  *   publish a value stored as staff. Always needs confirmation.
  * - `now_inherited`: inherited in the new template and not in the old, so
  *   lower levels (including ones using other templates) take the value.
@@ -971,6 +1043,9 @@ function compareMove(
         before.value.fields[key] !== undefined,
     )
     .sort();
+  // A value its show-when rule hides is staff only, whatever the field says (T-194).
+  const hiddenBefore = hiddenFields(from.value, before.value.fields);
+  const hiddenAfter = hiddenFields(to.value, after.value.fields);
   const changes: TemplateMoveChange[] = [];
   const add = (code: TemplateMoveCode, key: string, needsConfirmation: boolean): void => {
     changes.push(
@@ -980,8 +1055,9 @@ function compareMove(
   for (const key of held) {
     const was = oldFields.get(key);
     const now = newFields.get(key);
-    const wasPublic = was?.visibility === "public";
-    if (now?.visibility === "public" && !wasPublic) add("made_public", key, true);
+    const wasPublic = was?.visibility === "public" && !hiddenBefore.has(key);
+    if (now?.visibility === "public" && !hiddenAfter.has(key) && !wasPublic)
+      add("made_public", key, true);
     if (was !== undefined && now === undefined) add("left_over", key, false);
     if (was !== undefined && now !== undefined) {
       if (was.kind !== now.kind || groupNarrowed(was, now)) add("kind_changed", key, false);

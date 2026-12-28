@@ -17,7 +17,9 @@
  * `restore` version: the deletion and the restore both show in its History
  * and in the audit trail. Links in its fields to records that still exist
  * come back as they were; links to records deleted since are dropped, and
- * which fields lost them is reported (`droppedLinks`). Its term usages are
+ * which fields lost them is reported (`droppedLinks`); a place named in a
+ * place field keeps its name and address, and loses only the link (S-1652,
+ * 1245). Its term usages are
  * rebuilt by the service (`refreshRecordTerms`), as after any save, and its
  * TK and BC Labels and Notices are put back from their log (T-173a), and
  * so is its NAGPRA mark (T-171b1, S-942): the mark goes with the row, and
@@ -67,6 +69,7 @@ import {
   isOrganizationId,
   isRecordId,
   issue,
+  sameJson,
   type CatalogRecord,
   type Issue,
   type OrganizationId,
@@ -76,7 +79,7 @@ import {
   type Validated,
 } from "@oculus/core";
 import { deleteInBatches, type CleanupBatches } from "./batched-delete.js";
-import { columnsOf, inSavepoint } from "./catalog.js";
+import { columnsOf, inSavepoint, readTemplate } from "./catalog.js";
 import { writeRecordLabels, type StoredCulturalLabel } from "./cultural-labels.js";
 import type { Queryable } from "./client.js";
 import { writeNagpraMark } from "./nagpra.js";
@@ -482,7 +485,14 @@ export async function restoreDeletedRecord(
         "The record this was a scan or recording of was deleted too. Restore that first.",
       );
     }
-    const { fields, dropped } = withoutLinksTo(was.fields, living);
+    // A place's name was written for the person who reads it: only its link goes.
+    const template = await readTemplate(db, org, was.templateKey);
+    const places = new Set(
+      template?.ok === true
+        ? template.value.template.fields.filter((f) => f.kind === "place").map((f) => f.key)
+        : [],
+    );
+    const { fields, dropped } = withoutLinksTo(was.fields, living, places);
     const candidate = {
       ...was,
       fields,
@@ -512,10 +522,16 @@ export async function restoreDeletedRecord(
     // Today's checks, with the row and its numbers back (its identifier
     // fields are read against the numbers it holds). A refusal rolls the row
     // and the numbers back with the savepoint.
-    const problems: Issue[] = await recordCheckIssues(db, candidate, undefined, {
-      messages: "fixed",
-      identifierFields: true,
-    });
+    // A calculated field comes back as it was (S-1651): its template's sums
+    // may have changed since, for this record as for every living one, and
+    // the next save fills it in again. Nobody can type it, so a refusal
+    // would lose the record for good.
+    const problems: Issue[] = (
+      await recordCheckIssues(db, candidate, undefined, {
+        messages: "fixed",
+        identifierFields: true,
+      })
+    ).filter((i) => i.code !== "calculated_mismatch");
     if (problems.length > 0) return { ok: false, issues: problems };
     const [written] = await db.rows<{ version: number; recorded_at: string }>(sql`
       INSERT INTO public.record_versions (organization_id, record_id, version, record, actor,
@@ -685,11 +701,14 @@ async function restoreNagpraMark(
 /**
  * `fields` without the link values (`{ recordId }` items, single or in a
  * list, at a field's top level as `linkedIds` reads them) whose record is
- * not in `living`. A field left with no value at all is left out.
+ * not in `living`. A field left with no value at all is left out. In the
+ * fields `places` names, a value with a name keeps it and loses its
+ * `recordId` only (S-1652), unless the list holds that name already.
  */
 export function withoutLinksTo(
   fields: CatalogRecord["fields"],
   living: ReadonlySet<string>,
+  places: ReadonlySet<string> = new Set(),
 ): {
   readonly fields: CatalogRecord["fields"];
   readonly dropped: { readonly field: string; readonly count: number }[];
@@ -701,14 +720,31 @@ export function withoutLinksTo(
     const id = (item as Readonly<Record<string, unknown>>).recordId;
     return isRecordId(id) && !living.has(id);
   };
+  /** A place without its link: its name, and its address if it has one. */
+  const unlinked = (item: unknown): unknown => {
+    const { label, uri } = item as Readonly<Record<string, unknown>>;
+    return uri === undefined ? { label } : { label, uri };
+  };
   for (const [key, value] of Object.entries(fields)) {
     if (Array.isArray(value)) {
-      const kept = (value as readonly unknown[]).filter((item) => !dead(item));
-      if (kept.length < value.length)
-        dropped.push({ field: key, count: value.length - kept.length });
+      const list = value as readonly unknown[];
+      const count = list.filter(dead).length;
+      if (count > 0) dropped.push({ field: key, count });
+      const kept: unknown[] = [];
+      for (const item of list) {
+        if (!dead(item)) kept.push(item);
+        else if (places.has(key)) {
+          const place = unlinked(item) as CatalogRecord["fields"][string];
+          const twice = [...list.filter((other) => !dead(other)), ...kept].some((other) =>
+            sameJson(other as CatalogRecord["fields"][string], place),
+          );
+          if (!twice) kept.push(place);
+        }
+      }
       if (kept.length > 0) out[key] = kept;
     } else if (dead(value)) {
       dropped.push({ field: key, count: 1 });
+      if (places.has(key)) out[key] = unlinked(value);
     } else {
       out[key] = value;
     }

@@ -19,6 +19,8 @@
  *   the identifier checker against today's identifier types, record links
  *   and place links to records of the organization that exist now, of the
  *   kinds the field allows; a template that no longer applies to the kind);
+ *   A calculated field is worked out again first, and a field its
+ *   show-when rule hides takes what the version held, staff only (S-1651);
  * - identifier fields against the record's identifiers **as they are now**
  *   (`identifierFieldIssues`: a field may only show a number the record
  *   currently holds);
@@ -85,7 +87,7 @@ import {
   type RecordUpdateResult,
 } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { fixedMessages, recordCheckIssues } from "./record-checks.js";
+import { fixedMessages, recordCheckIssues, withCalculatedFields } from "./record-checks.js";
 import { MAX_REASON_LENGTH, readVersion, validateRecordChange } from "./record-versions.js";
 import { sql } from "./sql.js";
 
@@ -294,13 +296,15 @@ export async function restoreVersion(
     const stored = current.value.record;
     // A version written before the record had a home site keeps the one it
     // has now (D-074): an absent siteId means "unchanged", never "no site".
-    const candidate = {
+    // Calculated fields are worked out again (T-194): nobody can type them, so
+    // a template whose sums changed since would keep every older version out (S-1651).
+    const candidate = await withCalculatedFields(db, {
       ...old.value.record,
       ...(old.value.record.siteId === undefined && stored.siteId !== undefined
         ? { siteId: stored.siteId }
         : {}),
       updatedAt: later(stored.updatedAt, now.toISOString()),
-    } as CatalogRecord;
+    } as CatalogRecord);
     const compared = compareRecords(stored, candidate);
     if (!compared.ok) return { ok: false, issues: fixedMessages(compared.issues, []) };
     if (compared.value.differences.length === 0) {
