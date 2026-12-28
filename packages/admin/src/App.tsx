@@ -409,7 +409,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/home", element: <SiteHomeScreen /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/setup", element: <SiteSetupForSiteLazy /> },
-          { path: "sites/:siteId/partners", element: <PartnerCollections /> },
+          { path: "sites/:siteId/settings/partners", element: <PartnerCollections /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },

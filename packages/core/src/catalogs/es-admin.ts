@@ -8695,6 +8695,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "partners.saved": "Se guardó {name}.",
   "partners.where":
     "Los visitantes los encuentran en la página Colecciones asociadas, en /partners. Añádala a un menú en Diseño, en Menús.",
+  "partners.where_none":
+    "Mientras ninguna organización esté activada, los visitantes no tienen la página Colecciones asociadas. Si un menú enlaza a ella, quite ese enlace.",
   "partners.add": "Añadir una organización",
   "partners.change_title": "Cambiar {name}",
   "partners.name": "Nombre de la organización",

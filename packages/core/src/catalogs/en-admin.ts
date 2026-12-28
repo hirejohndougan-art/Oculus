@@ -8525,6 +8525,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "partners.saved": "{name} is saved.",
   "partners.where":
     "Visitors find them on the page Partner collections, at /partners. Add it to a menu in Design, under Menus.",
+  "partners.where_none":
+    "While no partner is on, visitors have no page Partner collections. If a menu links to it, take that link out.",
   "partners.add": "Add a partner",
   "partners.change_title": "Change {name}",
   "partners.name": "Partner's name",

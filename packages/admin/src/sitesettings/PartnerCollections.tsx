@@ -313,6 +313,8 @@ export function PartnerCollections() {
         </ConfirmPanel>
         {partners.some((p) => p.enabled) ? (
           <p className={records.meta}>{t("partners.where")}</p>
+        ) : partners.length > 0 ? (
+          <p className={records.meta}>{t("partners.where_none")}</p>
         ) : null}
         <div className={records.actions}>
           <Button

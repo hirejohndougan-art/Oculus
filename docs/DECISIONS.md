@@ -7086,3 +7086,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1470: A partner's records are a kept-apart, credited copy that needs written permission (T-216; 2026-12-28, John: "Please include it")
+- They have tables of their own (1470) and one page, `/partners`. They are never records, so no list, search, count, export or feed of the site's own can hold one, and they have no page here: each leads to its owner's.
+- The database refuses a partner that is on without who gave the permission, when, and which document. Off hides at once; another address turns it off and deletes what came from the old one.
+- Text only (`oai_dc`), no pictures: a picture would be fetched from the partner by every visitor. Outgoing requests go through the guarded `publicFetch` (https, no redirect, public addresses).
+- One that doesn't keep word of what it removed is asked for everything each week, and what isn't there any more goes. Past 20,000 records nothing is kept, so a part is never shown as the whole.
+- *Rejected:* making them records marked as a partner's (every list would need to leave them out); live search at the partner (slow, and it would learn what visitors look for).

@@ -48,7 +48,7 @@ function open(found: object, more: Record<string, [number, object]> = {}) {
     [`GET ${PATH}`]: [200, found],
     ...more,
   });
-  renderAt(`/sites/${SITE_1}/partners`);
+  renderAt(`/sites/${SITE_1}/settings/partners`);
   return sent;
 }
 
