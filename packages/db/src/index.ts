@@ -1169,6 +1169,7 @@ export {
   listSiteMedia,
   mediaNotOnSite,
   readSiteMedia,
+  replaceSiteMediaContent,
   updateSiteMediaCitation,
   updateSiteMediaDescription,
   type SiteMedia,

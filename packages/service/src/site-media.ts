@@ -42,6 +42,7 @@ import {
   organizationHasContent,
   queueScan,
   readSiteMedia,
+  replaceSiteMediaContent,
   scanState,
   scanStates,
   siteOfOrganization,
@@ -73,6 +74,8 @@ export interface SiteMediaView {
   readonly description: string;
   /** Where it came from (S-2760). One whose permission is `unsure` is on no live page. */
   readonly citation: PictureCitation;
+  /** The folder it is in (S-2810), or null. */
+  readonly folderId: string | null;
   /** Pass it as `expectedVersion` when changing the description. */
   readonly version: number;
   readonly setAt: string;
@@ -95,7 +98,7 @@ export interface SiteMediaOperations {
   mayAddSiteMedia(
     context: unknown,
     siteId: unknown,
-    check: { readonly declaredBytes?: number },
+    check: { readonly declaredBytes?: number; readonly replacing?: true },
   ): Promise<ServiceResult<{ readonly maxFileBytes: number; readonly usedBytes: number }>>;
   /** Adds a received image with its description. */
   addSiteMedia(
@@ -110,6 +113,14 @@ export interface SiteMediaOperations {
     siteId: unknown,
     mediaId: unknown,
     input: { readonly description: unknown; readonly citation: unknown },
+    options: { readonly expectedVersion: unknown },
+  ): Promise<ServiceResult<SiteMediaView>>;
+  /** Puts a received image in another's place wherever it is used, from the version read (S-2810). */
+  replaceSiteMedia(
+    context: unknown,
+    siteId: unknown,
+    mediaId: unknown,
+    received: ReceivedFile,
     options: { readonly expectedVersion: unknown },
   ): Promise<ServiceResult<SiteMediaView>>;
   /** Changes an image's description, from the version read. */
@@ -140,7 +151,7 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 
 const UNKNOWN_SITE = (): ServiceRefusal =>
   refusal(["siteId"], "unknown_site", "There is no such site here.");
-const UNKNOWN_MEDIA = (): ServiceRefusal =>
+export const UNKNOWN_MEDIA = (): ServiceRefusal =>
   refusal(["mediaId"], "unknown_media", "This site has no such image.");
 const NO_STORE = (): ServiceRefusal =>
   refusal(["files"], "files_unavailable", "Files can't be stored on this server.");
@@ -164,6 +175,26 @@ const TOO_MANY = (): ServiceRefusal =>
     "too_many_media",
     `A site holds at most ${String(SITE_MEDIA_MAX_PER_SITE)} images. Remove one first.`,
   );
+const BAD_VERSION = (): ServiceRefusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "invalid_version",
+    "Give the image's version you started from as expectedVersion.",
+  );
+const CHANGED_MEANWHILE = (): ServiceRefusal =>
+  refusal(
+    ["options", "expectedVersion"],
+    "version_conflict",
+    "Someone else changed the image meanwhile. Read it again.",
+  );
+const expectedVersionOf = (
+  options: { readonly expectedVersion: unknown } | undefined,
+): number | undefined => {
+  const expected = options?.expectedVersion;
+  return typeof expected === "number" && Number.isSafeInteger(expected) && expected >= 1
+    ? expected
+    : undefined;
+};
 const QUOTA = (): ServiceRefusal =>
   refusal(["files"], "quota_exceeded", "Your organization has used all its space for files.");
 
@@ -177,6 +208,22 @@ const citationOf = async (
     ? checked
     : { ok: false, issues: checked.issues.map((i) => ({ ...i, path: ["citation", ...i.path] })) };
 };
+
+/** The site, if it is the organization's and the person may manage its settings. */
+export async function managedSite(
+  tx: Queryable,
+  who: { organizationId: OrganizationId; actor: string },
+  siteId: unknown,
+): Promise<{ ok: true; siteId: SiteId } | ServiceRefusal> {
+  const access = await readAccess(tx, who.organizationId, who.actor);
+  if (!access.ok) return access;
+  if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
+    return UNKNOWN_SITE();
+  }
+  // One the person can't manage answers like a missing one.
+  if (!permits(access.value, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
+  return { ok: true, siteId };
+}
 
 export function siteMediaOperations(
   run: Runner,
@@ -198,22 +245,6 @@ export function siteMediaOperations(
     warn("copy_time_unchanged");
     return true;
   };
-
-  /** The site, if it is the organization's and the person may manage its settings. */
-  async function managedSite(
-    tx: Queryable,
-    who: { organizationId: OrganizationId; actor: string },
-    siteId: unknown,
-  ): Promise<{ ok: true; siteId: SiteId } | ServiceRefusal> {
-    const access = await readAccess(tx, who.organizationId, who.actor);
-    if (!access.ok) return access;
-    if (!isSiteId(siteId) || !(await siteOfOrganization(tx, who.organizationId, siteId))) {
-      return UNKNOWN_SITE();
-    }
-    // One the person can't manage answers like a missing one.
-    if (!permits(access.value, "site.settings", { on: "site", siteId })) return UNKNOWN_SITE();
-    return { ok: true, siteId };
-  }
 
   /** Each image as it is listed, their scans asked for in one query (S-1447). */
   async function viewsOf(
@@ -247,6 +278,7 @@ export function siteMediaOperations(
       height: media.height,
       description: media.description,
       citation: media.citation,
+      folderId: media.folderId,
       version: media.version,
       setAt: media.setAt,
       scan: shownScanState(
@@ -259,6 +291,150 @@ export function siteMediaOperations(
 
   const mediaIdOf = (value: unknown): string | undefined =>
     typeof value === "string" ? value : undefined;
+
+  /** Logs an image's copy as let go, with the copy's own time (S-052). */
+  async function logRemoved(
+    tx: Queryable,
+    who: { readonly organizationId: OrganizationId; readonly actor: string },
+    old: SiteMedia,
+  ): Promise<void> {
+    const stamp = await store?.copyStamp(who.organizationId, old.sha256);
+    const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
+    await insertSiteMediaEvent(tx, who.organizationId, "removed", old, who.actor, mtime);
+  }
+
+  /** Keeps a received image: a new one with its words, or in the place of the one with this ID. */
+  async function keep(
+    context: unknown,
+    siteId: unknown,
+    received: ReceivedFile,
+    as:
+      | { readonly description: string; readonly citation: PictureCitation }
+      | { readonly id: string; readonly expected: number },
+  ): Promise<ServiceResult<SiteMediaView>> {
+    if (received.size > limit()) return TOO_LARGE();
+    // By the bytes only (D-086), and its size from its header.
+    const mediaType = sniffMediaType(received.head);
+    if (!SITE_MEDIA_TYPES.has(mediaType)) return NOT_AN_IMAGE();
+    const size = viewDimensions(mediaType, received.head, received.size);
+    if (
+      size === undefined ||
+      size.width < 1 ||
+      size.height < 1 ||
+      size.width > SITE_MEDIA_MAX_SIDE ||
+      size.height > SITE_MEDIA_MAX_SIDE
+    ) {
+      return NOT_AN_IMAGE();
+    }
+    const mediaId = "id" in as ? as.id : randomUUID();
+    const wrongOrganization = (): ServiceRefusal =>
+      refusal(["file"], "wrong_organization", "The file was received for another organization.");
+    // The intent, committed before any copy is placed, as the logo's.
+    const intent = await run(
+      "siteMediaIntent",
+      context,
+      async (tx, who): Promise<ServiceResult<true>> => {
+        if (store === undefined) return NO_STORE();
+        if (received.organizationId !== who.organizationId) return wrongOrganization();
+        const site = await managedSite(tx, who, siteId);
+        if (!site.ok) return site;
+        const touched = await store.touch(who.organizationId, received.sha256);
+        await insertSiteMediaEvent(
+          tx,
+          who.organizationId,
+          "placing",
+          { id: mediaId, siteId: site.siteId, sha256: received.sha256, size: received.size },
+          who.actor,
+          undefined,
+          untouchable(touched),
+        );
+        return { ok: true, value: true };
+      },
+    );
+    if (!intent.ok) return intent;
+    const prior = await store?.inspect(received).catch(() => undefined);
+    const added = await run(
+      "addSiteMedia",
+      context,
+      async (tx, who): Promise<ServiceResult<SiteMediaView>> => {
+        if (store === undefined) return NO_STORE();
+        if (received.organizationId !== who.organizationId) return wrongOrganization();
+        const site = await managedSite(tx, who, siteId);
+        if (!site.ok) return site;
+        await lockOrganizationFiles(tx, who.organizationId);
+        const old =
+          "id" in as
+            ? await readSiteMedia(tx, who.organizationId, site.siteId, as.id, { lock: true })
+            : undefined;
+        if ("id" in as) {
+          if (old === undefined) return UNKNOWN_MEDIA();
+          if (old.version !== as.expected) return CHANGED_MEANWHILE();
+        } else if (
+          // Counted again under the organization's file lock, so two uploads can't both pass.
+          (await countSiteMedia(tx, who.organizationId, site.siteId)) >= SITE_MEDIA_MAX_PER_SITE
+        ) {
+          return TOO_MANY();
+        }
+        const back = await store.restoreFromTrash(who.organizationId, received.sha256);
+        if (back !== "none") {
+          await insertSystemEvent(tx, {
+            actorId: userOf(who.actor),
+            kind: "files_restored",
+            files: 1,
+            bytes: received.size,
+          });
+        }
+        if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
+          const used = await organizationFileBytes(tx, who.organizationId);
+          if (used + received.size > store.maxOrganizationBytes) return QUOTA();
+        }
+        const content = {
+          sha256: received.sha256,
+          size: received.size,
+          mediaType,
+          width: size.width,
+          height: size.height,
+        };
+        const media =
+          "id" in as
+            ? await replaceSiteMediaContent(
+                tx,
+                who.organizationId,
+                site.siteId,
+                as.id,
+                content,
+                who.actor,
+              )
+            : await insertSiteMedia(tx, {
+                organizationId: who.organizationId,
+                siteId: site.siteId,
+                id: mediaId,
+                ...content,
+                description: as.description,
+                citation: as.citation,
+                setBy: who.actor,
+              });
+        if (media === undefined) return UNKNOWN_MEDIA();
+        if (scanning) await queueScan(tx, who.organizationId, received.sha256);
+        await store.place(received, prior);
+        const touched = await store.touch(who.organizationId, received.sha256);
+        await insertSiteMediaEvent(
+          tx,
+          who.organizationId,
+          "attached",
+          media,
+          who.actor,
+          undefined,
+          untouchable(touched),
+        );
+        // The copy it had is free once nothing else holds it, as a removed image's is.
+        if (old !== undefined && old.sha256 !== media.sha256) await logRemoved(tx, who, old);
+        return { ok: true, value: await view(tx, who.organizationId, media) };
+      },
+    );
+    if (added.ok) scans?.kick();
+    return added;
+  }
 
   /** A change of an image's words, from the version read. */
   function changed(
@@ -286,24 +462,12 @@ export function siteMediaOperations(
       if (id === undefined) return UNKNOWN_MEDIA();
       const description = typeof input === "string" ? input.trim() : undefined;
       if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
-      const expected = options?.expectedVersion;
-      if (typeof expected !== "number" || !Number.isSafeInteger(expected) || expected < 1) {
-        return refusal(
-          ["options", "expectedVersion"],
-          "invalid_version",
-          "Give the image's version you started from as expectedVersion.",
-        );
-      }
+      const expected = expectedVersionOf(options);
+      if (expected === undefined) return BAD_VERSION();
       const org = who.organizationId;
       const current = await readSiteMedia(tx, org, site.siteId, id, { lock: true });
       if (current === undefined) return UNKNOWN_MEDIA();
-      if (current.version !== expected) {
-        return refusal(
-          ["options", "expectedVersion"],
-          "version_conflict",
-          "Someone else changed the image meanwhile. Read it again.",
-        );
-      }
+      if (current.version !== expected) return CHANGED_MEANWHILE();
       const at = { org, siteId: site.siteId, id, description, actor: who.actor };
       const saved = await save(tx, at);
       return saved === undefined
@@ -328,6 +492,7 @@ export function siteMediaOperations(
         const site = await managedSite(tx, who, siteId);
         if (!site.ok) return site;
         if (
+          check.replacing !== true &&
           (await countSiteMedia(tx, who.organizationId, site.siteId)) >= SITE_MEDIA_MAX_PER_SITE
         ) {
           return TOO_MANY();
@@ -352,109 +517,22 @@ export function siteMediaOperations(
         if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
         const citation = await citationOf(options.citation ?? {});
         if (!citation.ok) return citation;
-        if (received.size > limit()) return TOO_LARGE();
-        // By the bytes only (D-086), and its size from its header.
-        const mediaType = sniffMediaType(received.head);
-        if (!SITE_MEDIA_TYPES.has(mediaType)) return NOT_AN_IMAGE();
-        const size = viewDimensions(mediaType, received.head, received.size);
-        if (
-          size === undefined ||
-          size.width < 1 ||
-          size.height < 1 ||
-          size.width > SITE_MEDIA_MAX_SIDE ||
-          size.height > SITE_MEDIA_MAX_SIDE
-        ) {
-          return NOT_AN_IMAGE();
-        }
-        const mediaId = randomUUID();
-        const wrongOrganization = (): ServiceRefusal =>
-          refusal(
-            ["file"],
-            "wrong_organization",
-            "The file was received for another organization.",
-          );
-        // The intent, committed before any copy is placed, as the logo's.
-        const intent = await run(
-          "siteMediaIntent",
-          context,
-          async (tx, who): Promise<ServiceResult<true>> => {
-            if (store === undefined) return NO_STORE();
-            if (received.organizationId !== who.organizationId) return wrongOrganization();
-            const site = await managedSite(tx, who, siteId);
-            if (!site.ok) return site;
-            const touched = await store.touch(who.organizationId, received.sha256);
-            await insertSiteMediaEvent(
-              tx,
-              who.organizationId,
-              "placing",
-              { id: mediaId, siteId: site.siteId, sha256: received.sha256, size: received.size },
-              who.actor,
-              undefined,
-              untouchable(touched),
-            );
-            return { ok: true, value: true };
-          },
-        );
-        if (!intent.ok) return intent;
-        const prior = await store?.inspect(received).catch(() => undefined);
-        const added = await run(
-          "addSiteMedia",
-          context,
-          async (tx, who): Promise<ServiceResult<SiteMediaView>> => {
-            if (store === undefined) return NO_STORE();
-            if (received.organizationId !== who.organizationId) return wrongOrganization();
-            const site = await managedSite(tx, who, siteId);
-            if (!site.ok) return site;
-            await lockOrganizationFiles(tx, who.organizationId);
-            // Counted again under the organization's file lock, so two uploads can't both pass.
-            if (
-              (await countSiteMedia(tx, who.organizationId, site.siteId)) >= SITE_MEDIA_MAX_PER_SITE
-            ) {
-              return TOO_MANY();
-            }
-            const back = await store.restoreFromTrash(who.organizationId, received.sha256);
-            if (back !== "none") {
-              await insertSystemEvent(tx, {
-                actorId: userOf(who.actor),
-                kind: "files_restored",
-                files: 1,
-                bytes: received.size,
-              });
-            }
-            if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
-              const used = await organizationFileBytes(tx, who.organizationId);
-              if (used + received.size > store.maxOrganizationBytes) return QUOTA();
-            }
-            const media = await insertSiteMedia(tx, {
-              organizationId: who.organizationId,
-              siteId: site.siteId,
-              id: mediaId,
-              sha256: received.sha256,
-              size: received.size,
-              mediaType,
-              width: size.width,
-              height: size.height,
-              description,
-              citation: citation.value,
-              setBy: who.actor,
-            });
-            if (scanning) await queueScan(tx, who.organizationId, received.sha256);
-            await store.place(received, prior);
-            const touched = await store.touch(who.organizationId, received.sha256);
-            await insertSiteMediaEvent(
-              tx,
-              who.organizationId,
-              "attached",
-              media,
-              who.actor,
-              undefined,
-              untouchable(touched),
-            );
-            return { ok: true, value: await view(tx, who.organizationId, media) };
-          },
-        );
-        if (added.ok) scans?.kick();
-        return added;
+        return await keep(context, siteId, received, {
+          description,
+          citation: citation.value,
+        });
+      } finally {
+        await store?.discard(received).catch(() => undefined);
+      }
+    },
+
+    async replaceSiteMedia(context, siteId, mediaId, received, options) {
+      try {
+        const id = mediaIdOf(mediaId);
+        if (id === undefined) return UNKNOWN_MEDIA();
+        const expected = expectedVersionOf(options);
+        if (expected === undefined) return BAD_VERSION();
+        return await keep(context, siteId, received, { id, expected });
       } finally {
         await store?.discard(received).catch(() => undefined);
       }
@@ -504,9 +582,7 @@ export function siteMediaOperations(
           });
           if (old === undefined) return UNKNOWN_MEDIA();
           await deleteSiteMedia(tx, who.organizationId, site.siteId, id);
-          const stamp = await store?.copyStamp(who.organizationId, old.sha256);
-          const mtime = stamp !== undefined && stamp.mtimeNs >= 0n ? stamp.mtimeNs : undefined;
-          await insertSiteMediaEvent(tx, who.organizationId, "removed", old, who.actor, mtime);
+          await logRemoved(tx, who, old);
           return { ok: true, value: Object.freeze({ removed: true as const }) };
         },
       );

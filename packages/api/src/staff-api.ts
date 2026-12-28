@@ -556,6 +556,17 @@ export const PERSONNEL_ROUTES = Object.freeze([
   { method: "PUT", path: "/api/me/profiles/:siteId" },
 ] as const);
 
+/** The media browser (S-2810), its module loaded on first use. */
+export const SITE_PICTURE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:siteId/pictures" },
+  { method: "POST", path: "/api/sites/:siteId/picture-folders" },
+  { method: "PUT", path: "/api/sites/:siteId/picture-folders/:folderId" },
+  { method: "DELETE", path: "/api/sites/:siteId/picture-folders/:folderId" },
+  { method: "PUT", path: "/api/sites/:siteId/media/:mediaId/folder" },
+  { method: "PUT", path: "/api/sites/:siteId/pictures/archive/:recordId" },
+  { method: "DELETE", path: "/api/sites/:siteId/pictures/archive/:recordId" },
+] as const);
+
 /** Emergency planning's routes (S-627, D-672), their module loaded on first use. */
 export const EMERGENCY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/emergency-plan" },
@@ -3096,21 +3107,24 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => ({ media: value }));
       }),
     },
-    {
+    // Added (POST …/media), or put in another's place wherever it is used (POST …/replace, If-Match; S-2810).
+    ...([false, true] as const).map((replacing): OculusRoute => ({
       method: "POST",
-      path: "/api/sites/:siteId/media",
+      path: replacing ? "/api/sites/:siteId/media/:mediaId/replace" : "/api/sites/:siteId/media",
       upload: { maxBytes: SITE_MEDIA_MAX_BYTES },
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         if (files === undefined) throw new Refusal(503, "files_unavailable");
+        const expectedVersion = replacing ? ifMatchVersion(request) : undefined;
         // Its text description (D-027) rides in the query, as the logo's.
-        const description = queryText(request, "description");
+        const description = replacing ? undefined : queryText(request, "description");
         const siteId = request.params.siteId ?? "";
         const declared = upload.declaredBytes;
         if (declared === 0) throw new Refusal(400, "empty_file");
         const check = await service.mayAddSiteMedia(context, siteId, {
           ...(declared === undefined ? {} : { declaredBytes: declared }),
+          ...(replacing ? { replacing } : {}),
         });
         if (!check.ok) {
           const fixed = fileRefusal(check);
@@ -3134,20 +3148,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
               throw new Refusal(413, "payload_too_large");
           }
         }
-        const result = await service.addSiteMedia(context, siteId, received.file, {
-          description,
-          // Off every live page until where it is from has been answered (S-2760).
-          ...(request.query.unsure === "1" ? { citation: { permission: "unsure" } } : {}),
-        });
+        const result = replacing
+          ? await service.replaceSiteMedia(
+              context,
+              siteId,
+              request.params.mediaId ?? "",
+              received.file,
+              { expectedVersion },
+            )
+          : await service.addSiteMedia(context, siteId, received.file, {
+              description,
+              // Off every live page until where it is from has been answered (S-2760).
+              ...(request.query.unsure === "1" ? { citation: { permission: "unsure" } } : {}),
+            });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;
           return refused(result, reply, log);
         }
-        reply.status(201);
+        if (!replacing) reply.status(201);
         return { media: result.value };
       }),
-    },
+    })),
     {
       method: "PUT",
       path: "/api/sites/:siteId/media/:mediaId/description",
@@ -4447,6 +4469,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // The people a site names in public (T-201, D-730).
     ...lazyRoutes(PERSONNEL_ROUTES, async () =>
       (await import("./personnel-api.js")).personnelApiRoutes({ service, log, signedIn }),
+    ),
+    // The media browser (S-2810).
+    ...lazyRoutes(SITE_PICTURE_ROUTES, async () =>
+      (await import("./site-pictures-api.js")).sitePictureApiRoutes({ service, log, signedIn }),
     ),
     // Emergency planning (S-627, D-672).
     ...lazyRoutes(EMERGENCY_ROUTES, async () =>

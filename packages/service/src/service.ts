@@ -250,6 +250,7 @@ import type { CareNeedsOperations } from "./care-needs.js";
 import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { PersonnelOperations } from "./personnel.js";
+import type { SitePictureOperations } from "./site-pictures.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { RightsRecordOperations } from "./rights-records.js";
 import type { ReproductionOperations } from "./reproductions.js";
@@ -1182,6 +1183,7 @@ export interface RecordService
     CareTaskOperations,
     EmergencyOperations,
     PersonnelOperations,
+    SitePictureOperations,
     IncidentOperations,
     RightsRecordOperations,
     ReproductionOperations,
@@ -8156,6 +8158,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<CareNeedsOperations>(
       async () => (await import("./care-needs.js")).careNeedsOperations(run),
       ["careNeeds", "saveCareNeeds", "plannedChecks"],
+    ),
+    // The media browser (S-2810).
+    ...onDemand<SitePictureOperations>(
+      async () => (await import("./site-pictures.js")).sitePictureOperations(run),
+      [
+        "sitePictures",
+        "saveMediaFolder",
+        "removeMediaFolder",
+        "fileMediaPicture",
+        "keepArchivePicture",
+        "dropArchivePicture",
+      ],
     ),
     // The people a site names in public (T-201, D-730).
     ...onDemand<PersonnelOperations>(
