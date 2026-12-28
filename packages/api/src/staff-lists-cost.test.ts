@@ -186,6 +186,53 @@ describe("a staff list's questions to the database", () => {
   });
 });
 
+describe("the memberships due for renewal (S-1467)", () => {
+  it("are read together, with whether each has an email", async () => {
+    done(
+      await c.w.service.saveMembershipLevel(root(), "friend", { label: "Friend", months: 12 }, NEW),
+    );
+    const today = await c.today();
+    const add = async (n: number, email: boolean) => {
+      const agentId = await c.record(c.w.a1, `Invented Member ${String(n)}`, {
+        kind: "agent",
+        agentType: "person",
+      });
+      done(
+        await c.w.service.saveMembership(
+          root(),
+          null,
+          {
+            agentId,
+            levelKey: "friend",
+            joinedOn: "2020-01-01",
+            expiresOn: today,
+            status: "active",
+          },
+          NEW,
+        ),
+      );
+      if (!email) return;
+      done(
+        await c.w.service.saveDonorContact(
+          root(),
+          agentId as never,
+          { email: `member${String(n)}@example.org` },
+          NEW,
+        ),
+      );
+    };
+    await add(1, true);
+    const one = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    expect(one.value).toHaveLength(1);
+    for (let n = 2; n <= 9; n += 1) await add(n, n % 2 === 1);
+    const many = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    expect(many.value.map((m) => [m.agentTitle, m.hasEmail]).sort()).toEqual(
+      Array.from({ length: 9 }, (_, i) => [`Invented Member ${String(i + 1)}`, i % 2 === 0]),
+    );
+    expect(many.questions).toBeLessThanOrEqual(one.questions + 1);
+  });
+});
+
 describe("a shared report's questions to the database", () => {
   it("are as few for one photograph of many as for the only one", async () => {
     const quilt = await c.record(c.w.a1, "Invented quilt");
