@@ -188,12 +188,17 @@ beforeAll(async () => {
         label: key,
         appliesTo: [...appliesTo],
         fields: [...fields],
-      } as never),
+      }),
     );
     ok(
-      await w.service.saveDublinCoreMapping(root(), key, { entries: [...entries] } as never, {
-        expectedVersion: 0,
-      }),
+      await w.service.saveDublinCoreMapping(
+        root(),
+        key,
+        { entries: [...entries] },
+        {
+          expectedVersion: 0,
+        },
+      ),
     );
   }
   await make("quill", agent("Quill, Imogen, 1866-1934"));

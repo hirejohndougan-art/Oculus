@@ -13,7 +13,7 @@
  * for records newer than it, from the public reader; each one drawn is read
  * again and must still say so. A link only staff see counts for nothing.
  */
-import type { OrganizationId, PublicOutput } from "@oculus/core";
+import type { PublicOutput } from "@oculus/core";
 import { isRecordId } from "@oculus/core";
 import {
   readPublicRecordsNaming,
@@ -92,7 +92,7 @@ function names(output: PublicOutput, url: string, heading: string, place: boolea
   ];
   if (typed.some((value) => value.trim() === heading)) return true;
   return JSON.stringify([output.dublinCore, output.jsonLd]).includes(
-    `${JSON.stringify(url).slice(1, -1)}`,
+    JSON.stringify(url).slice(1, -1),
   );
 }
 
@@ -332,12 +332,9 @@ export function nameCards(deps: NameCardDeps) {
     const labels =
       keys.length === 0
         ? new Map<string, PublicRelationLabels>()
-        : await readPublicRelationLabels(
-            deps.db,
-            organizationId as OrganizationId,
-            [...new Set(keys)],
-            limits,
-          ).catch(() => new Map<string, PublicRelationLabels>());
+        : await readPublicRelationLabels(deps.db, organizationId, [...new Set(keys)], limits).catch(
+            () => new Map<string, PublicRelationLabels>(),
+          );
     const inverse = (list: readonly string[]) =>
       [...new Set(list.flatMap((key) => labels.get(key)?.inverseLabel ?? []))].join(", ");
 
