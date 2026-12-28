@@ -7086,3 +7086,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1475: A machine's reading of handwriting is a draft of its own until a person approves it (T-217; 2026-12-28, John: "Please include it")
+- Drafts are in `handwriting_pages` (1475), not in `file_texts`: machine text there is found by staff search, and John asked that nothing be searchable before it is checked. Approval writes `file_texts` as a person's.
+- Pages travel as files a person carries: a ZIP out, a JSON back. No key, no open port and no account for the other computer, and no Kraken or model in the repository.
+- The picture sent is the one staff see (turned and adjusted, up to 4 megapixels), so the lines' places fit it.
+- Errors are counted as the single changes from the reading to the approved text, by letter and by word, for each program and model.
+- *Rejected:* a key for the other computer to fetch pages itself (one more secret to keep, for a trial of a few pages); keeping drafts as machine page text.
