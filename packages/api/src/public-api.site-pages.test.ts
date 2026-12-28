@@ -906,6 +906,102 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
   });
 });
 
+describe("a news post's day and picture (S-2850)", () => {
+  it("waits for its day on the organization's clocks, as missing as a draft until then", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    // The furthest zones there are: their days differ by one or two at every moment.
+    const dayIn = (zone: string, days = 0) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(Date.now() + days * 86_400_000);
+    const zoneTo = (zone: string) =>
+      w.db.transaction((q) =>
+        q.execute(sql`UPDATE public.organizations SET time_zone = ${zone} WHERE id = ${w.a}::uuid`),
+      );
+    const [{ zone: before } = { zone: "UTC" }] = await w.db.transaction((q) =>
+      q.rows<{ zone: string }>(
+        sql`SELECT time_zone AS zone FROM public.organizations WHERE id = ${w.a}::uuid`,
+      ),
+    );
+    const made: { id: string; version: number }[] = [];
+    const post = async (slug: string, date: string) =>
+      made.push(
+        ok(
+          await w.service.saveNewsPost(
+            as,
+            w.a1,
+            null,
+            { title: `Post ${slug}`, slug, date, paragraphs: ["Words."], state: "published" },
+            { expectedVersion: 0 },
+          ),
+        ),
+      );
+    await post("today-far-east", dayIn("Pacific/Kiritimati"));
+    await post("next-year", dayIn("UTC", 400));
+    try {
+      await zoneTo("Pacific/Kiritimati");
+      expect((await get("/news/today-far-east", BROWSER)).statusCode).toBe(200);
+      const list = (await get("/news", BROWSER)).body;
+      expect(list).toContain("today-far-east");
+      expect(list).not.toContain("next-year");
+      expect((await get("/news/next-year", BROWSER)).statusCode).toBe(404);
+      // The same moment is still the day before there.
+      await zoneTo("Pacific/Pago_Pago");
+      expect((await get("/news/today-far-east", BROWSER)).statusCode).toBe(404);
+      expect((await get("/news", BROWSER)).body).not.toContain("today-far-east");
+    } finally {
+      await zoneTo(before);
+      for (const p of made)
+        ok(await w.service.deleteNewsPost(as, w.a1, p.id, { expectedVersion: p.version }));
+    }
+  });
+
+  it("shows one of the site's own pictures, never another site's", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const add = async (site: string, description: string, shade: number) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/sites/${site}/media?description=${encodeURIComponent(description)}`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+        },
+        payload: pngOf(300, 200, new Uint8Array([shade])),
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json<{ media: { id: string; version: number } }>().media;
+    };
+    const depot = await add(w.a1, "The <depot>", 21);
+    const theirs = await add(w.a2, "Theirs", 22);
+    const save = (mediaId: string) =>
+      w.service.saveNewsPost(
+        as,
+        w.a1,
+        null,
+        {
+          title: "Pictured",
+          slug: "pictured",
+          date: "2026-02-03",
+          paragraphs: ["Words."],
+          mediaId,
+          state: "published",
+        },
+        { expectedVersion: 0 },
+      );
+    const refused = await save(theirs.id);
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    const made = ok(await save(depot.id));
+    const src = `src="/site/media/${depot.id}?v=${String(depot.version)}"`;
+    expect((await get("/news", BROWSER)).body).toContain(src);
+    const one = (await get("/news/pictured", BROWSER)).body;
+    expect(one).toContain(src);
+    expect(one).toContain('alt="The &lt;depot&gt;"');
+    ok(await w.service.deleteNewsPost(as, w.a1, made.id, { expectedVersion: made.version }));
+  });
+});
+
 describe("news and events on the public host (T-088j2, D-176)", () => {
   it("shows published posts and coming events only, as text, and nothing else", async () => {
     const as = { organizationId: w.a, actor: actorOf(w.root) };

@@ -1560,7 +1560,7 @@ export function siteCss(look: Look): string {
     ".site-header{flex-wrap:wrap}.site-header .site-blocks{flex-basis:100%}",
     `.site-blocks p{margin:${unit(0.25)} 0}`,
     // News and events lists (T-088j2).
-    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}`,
+    `.news-list{list-style:none;padding:0}.news-list li{margin:0 0 ${unit(1.25)}}.news-list h2{margin:0 0 ${unit(0.25)}}.news-list .news-picture{float:left;width:9rem;height:6rem;object-fit:cover;margin:0 1rem .5rem 0}.news-list li::after{content:"";display:block;clear:both}article>.news-picture{display:block;max-width:100%;height:auto;margin:0 0 1rem}`,
     `.pager{display:flex;gap:${unit(1.25)};margin-top:${unit(1.25)}}`,
     // The dated notice (T-088b): the text colour on the surface, a pair the contrast check holds at 4.5:1.
     `.site-notice{background:${color(c.surface)};color:${color(c.text)};border-bottom:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.highlight)};padding:${unit(0.5)} ${unit(1.25)};font-weight:600}`,
@@ -4090,14 +4090,34 @@ export function listPage(
   );
 }
 
+/** A post's picture where the site may show it now (S-2850). */
+export interface NewsPicture {
+  readonly src: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+const newsPicture = (picture: NewsPicture | undefined, alt?: string): SafeHtml | "" =>
+  picture === undefined
+    ? ""
+    : html`<img
+        class="news-picture"
+        src="${picture.src}"
+        alt="${alt ?? picture.alt}"
+        width="${picture.width}"
+        height="${picture.height}"
+      />`;
+
 /** The site's news (T-088j2): one page of published posts, newest first. */
 export function newsListPage(
   look: Look,
   list: { readonly posts: readonly NewsPost[]; readonly page: number; readonly more: boolean },
+  pictures: ReadonlyMap<string, NewsPicture> = new Map(),
 ): PageReply {
   const items = list.posts.map(
     (post) =>
       html`<li>
+        ${newsPicture(pictures.get(post.mediaId ?? ""), "")}
         <h2><a href="/news/${post.slug}">${post.title}</a></h2>
         <p class="muted">
           <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
@@ -4120,7 +4140,7 @@ export function newsListPage(
 }
 
 /** One published news post (T-088j2). */
-export function newsPostPage(look: Look, post: NewsPost): PageReply {
+export function newsPostPage(look: Look, post: NewsPost, picture?: NewsPicture): PageReply {
   return pageReply(
     200,
     layout(look, {
@@ -4130,7 +4150,7 @@ export function newsPostPage(look: Look, post: NewsPost): PageReply {
         <p class="muted">
           <time datetime="${post.date}">${newsDay(post.date, look.language)}</time>
         </p>
-        ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
+        ${newsPicture(picture)} ${post.paragraphs.map((p) => html`<p>${p}</p>`)}
         <p><a href="/news">${pt(look.language, "public.news.all")}</a></p>
       </article>`,
     }),
@@ -10372,6 +10392,27 @@ export function publicPages(options: PublicPageOptions): {
     if (!slots.take()) return "unavailable";
     try {
       const at = { organizationId: site.organizationId, siteId: site.siteId };
+      const picturesOf = async (posts: readonly NewsPost[]) => {
+        const out = new Map<string, NewsPicture>();
+        if (options.files === undefined) return out;
+        for (const id of new Set(posts.flatMap((p) => p.mediaId ?? []))) {
+          const image = await readPublicSiteMedia(
+            options.db,
+            at.organizationId,
+            at.siteId,
+            id,
+            timeLimit,
+          );
+          if (image === undefined || !imageServed(image)) continue;
+          out.set(id, {
+            src: `/site/media/${id}?v=${String(image.version)}`,
+            alt: image.description,
+            width: image.width,
+            height: image.height,
+          });
+        }
+        return out;
+      };
       switch (address.kind) {
         case "news": {
           const list = await readPublicNews(
@@ -10387,7 +10428,11 @@ export function publicPages(options: PublicPageOptions): {
             const post = validateNewsPost(doc);
             return post.ok ? [post.value] : [];
           });
-          return newsListPage(look, { posts, page: address.page, more: list.more });
+          return newsListPage(
+            look,
+            { posts, page: address.page, more: list.more },
+            await picturesOf(posts),
+          );
         }
         case "post": {
           const doc = await readPublicNewsPost(
@@ -10399,7 +10444,11 @@ export function publicPages(options: PublicPageOptions): {
           );
           const post = doc === undefined ? undefined : validateNewsPost(doc);
           return post?.ok === true && post.value.slug === address.slug
-            ? newsPostPage(look, post.value)
+            ? newsPostPage(
+                look,
+                post.value,
+                (await picturesOf([post.value])).get(post.value.mediaId ?? ""),
+              )
             : undefined;
         }
         case "events": {
