@@ -110,11 +110,12 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     ["desktop", 1280],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${design}/exhibits`);
+    // Never published, so they are all in Drafts (S-2940).
+    await page.goto(`${design}/exhibits?show=drafts`);
     await expect(page.getByText("Showing 50 of 60")).toBeVisible();
     expect(await fits(page)).toBeLessThanOrEqual(0);
     await page.getByRole("textbox", { name: /Find an exhibit/ }).fill("060");
-    await expect(page.getByRole("row")).toHaveCount(2);
+    await expect(page.getByRole("region", { name: "Drafts" }).getByRole("listitem")).toHaveCount(1);
     await accessible(page, `Design, many exhibits (${name})`);
     await page.screenshot({ path: join(shots, `exhibits-${name}.png`), fullPage: true });
   }
@@ -153,7 +154,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     remove: pages.map((p) => p.id),
     versions: Object.fromEntries(pages.map((p, i) => [p.id, versionOf(i + 1)])),
   });
-  await page.goto(`${design}/exhibits`);
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await page.goto(`${design}/exhibits?show=drafts`);
+  await expect(page.getByText("There are no drafts.")).toBeVisible();
   expect(errors).toEqual([]);
 });
