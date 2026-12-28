@@ -115,7 +115,9 @@ function Form(props: {
     },
   });
   const shown = props.templates.filter((t) => t.fields.length > 0);
-  const [last, setLast] = useState(shown[0]?.key);
+  // The kind of item drawn beside: one with rights, as every item has, not a person's page.
+  const isItem = (one: FieldDisplayTemplate) => one.fields.some((field) => !field.hideable);
+  const [last, setLast] = useState((shown.find(isItem) ?? shown[0])?.key);
   const { onSeen } = props;
   const seen = shown.find((one) => one.key === last);
   useEffect(() => {
@@ -128,7 +130,7 @@ function Form(props: {
 
   function toggle(template: string, field: string, show: boolean) {
     changed();
-    setLast(template);
+    if (shown.some((one) => one.key === template && isItem(one))) setLast(template);
     setHidden((old) => {
       const next = new Set(old[template] ?? []);
       if (show) next.delete(field);

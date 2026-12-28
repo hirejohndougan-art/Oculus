@@ -6590,7 +6590,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} a {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Quitar {name}",
   "admin.sitedesign.field_display.loading": "Cargando…",
-  "admin.sitedesign.field_display.fields_shown": "Campos visibles",
+  "admin.sitedesign.field_display.fields_shown": "Lo que muestra la página",
   "admin.sitedesign.field_display.turn_a_field_off_to":
     "Desactive un campo para dejarlo fuera de las páginas públicas de este sitio y de los datos que envían. Los campos solo para el personal nunca se muestran y no aparecen aquí; la declaración de derechos siempre se muestra.",
   "admin.sitedesign.field_display.no_template_has_a_public":
@@ -7072,9 +7072,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.save_colours_and_fonts": "Guardar colores y tipos de letra",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
     "Elija primero un tema en la pestaña Tema. Después podrá elegir aquí cómo se distribuye cada tipo de página.",
-  "admin.sitedesign.site_design.page_templates": "Plantillas de página",
+  "admin.sitedesign.site_design.page_templates": "Páginas de elementos, colecciones y búsqueda",
   "admin.sitedesign.site_design.how_each_kind_of_public":
-    "Cómo se distribuye cada tipo de página pública. «La del tema» sigue lo que elija el tema, ahora y después de que se actualice.",
+    "Estas opciones se aplican a la vez a todas las páginas de cada tipo, así que nunca se eligen una por una.",
   "admin.sitedesign.site_design.the_page_not_found_restricted":
     "Las páginas de no encontrada, restringida y contraseña tienen una sola distribución cada una.",
   "admin.sitedesign.site_design.layouts_saved_in_the_draft":

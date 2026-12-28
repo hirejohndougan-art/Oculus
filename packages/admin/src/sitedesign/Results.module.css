@@ -291,6 +291,10 @@
   font-size: var(--size-small);
   overflow-wrap: anywhere;
 }
+/* One part of the header and footer's settings: room between its fields. */
+.set > * + * {
+  margin-top: 12px;
+}
 /* How a page is laid out. */
 .kinds {
   display: flex;

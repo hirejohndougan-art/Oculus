@@ -26,6 +26,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import results from "./Results.module.css";
 import { reasonsAt } from "./links";
 import { FooterSeen, HeaderSeen, type SeenWith } from "./HeaderSeen";
 import { siteMenusKey } from "./MenusTab";
@@ -288,7 +289,7 @@ function Form(props: {
       <p className={records.meta}>
         {t("admin.sitedesign.headers_footers_tab.this_site_has_one_header")}
       </p>
-      <fieldset className={styles.menu}>
+      <fieldset className={`${styles.menu} ${results.set}`}>
         <legend className={records.sectionTitle}>
           {t("admin.sitedesign.headers_footers_tab.notice")}
         </legend>
@@ -345,7 +346,7 @@ function Form(props: {
         )}
       </fieldset>
       {PARTS.map((part) => (
-        <fieldset key={part} className={styles.menu}>
+        <fieldset key={part} className={`${styles.menu} ${results.set}`}>
           <legend className={records.sectionTitle}>{PART_TITLES[part]}</legend>
           <p className={records.meta}>{PART_HELP[part]}</p>
           {part === "header" ? (
@@ -530,7 +531,7 @@ function Form(props: {
           )}
         </fieldset>
       ))}
-      <fieldset className={styles.menu}>
+      <fieldset className={`${styles.menu} ${results.set}`}>
         <legend className={records.sectionTitle}>
           {t("admin.sitedesign.headers_footers_tab.item_page_tabs")}
         </legend>

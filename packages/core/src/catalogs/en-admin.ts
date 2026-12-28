@@ -6420,7 +6420,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.exhibits_tab.what_to_what2": "{what} to {what2}",
   "admin.sitedesign.exhibits_tab.remove_name": "Remove {name}",
   "admin.sitedesign.field_display.loading": "Loading…",
-  "admin.sitedesign.field_display.fields_shown": "Fields shown",
+  "admin.sitedesign.field_display.fields_shown": "What the page shows",
   "admin.sitedesign.field_display.turn_a_field_off_to":
     "Turn a field off to leave it out of this site's public pages and the data they send. Staff-only fields are never shown and aren't listed here; the rights statement always shows.",
   "admin.sitedesign.field_display.no_template_has_a_public": "No template has a public field yet.",
@@ -6886,9 +6886,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.save_colours_and_fonts": "Save colors and fonts",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
     "Choose a theme on the Theme tab first. Then you can choose how each kind of page is laid out here.",
-  "admin.sitedesign.site_design.page_templates": "Page templates",
+  "admin.sitedesign.site_design.page_templates": "Item, collection and search pages",
   "admin.sitedesign.site_design.how_each_kind_of_public":
-    'How each kind of public page is laid out. "The theme\'s" follows whatever the theme chooses, now and after it is updated.',
+    "These choices apply to every page of a kind at once, so you never set them one by one.",
   "admin.sitedesign.site_design.the_page_not_found_restricted":
     "The page-not-found, restricted and password pages have one layout each.",
   "admin.sitedesign.site_design.layouts_saved_in_the_draft":

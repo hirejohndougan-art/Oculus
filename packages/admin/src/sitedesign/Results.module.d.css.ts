@@ -13,6 +13,7 @@ declare const styles: {
   readonly now: string;
   readonly photo: string;
   readonly seen: string;
+  readonly set: string;
   readonly side: string;
   readonly site: string;
   readonly siteBar: string;
