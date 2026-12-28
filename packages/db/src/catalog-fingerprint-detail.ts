@@ -1757,7 +1757,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_site_insights: "cdd6185e65cf9c2b",
     public_site_languages: "7a69a221bf2b8fc3",
     public_site_look: "e7ec09b73b2d16b2",
-    public_site_media: "eeea4f0c5386cf15",
+    public_site_media: "f557bee4cce29822",
     public_site_news: "fcc446063e02334e",
     public_site_news_post: "d0d9cec581a7cff1",
     public_site_page: "ec2036b8cd0b706e",
