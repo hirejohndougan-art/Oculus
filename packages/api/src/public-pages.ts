@@ -1416,8 +1416,10 @@ export function descriptionText(value: string, length: number = PAGE_DESCRIPTION
  * the site's own color changes where words can be read with them.
  */
 function triedOn(stored: PublicSiteLook): PublicSiteLook {
-  const theme = visitorRequest()?.trying?.theme;
+  const { key = "", theme } = visitorRequest()?.trying ?? {};
   if (theme === undefined) return stored;
+  // A look saved from Design (its SaveLook.tsx) has the site's colors of that day in it.
+  if (key.startsWith("copy-")) return { ...stored, theme, adjustments: {} };
   const [checked, own] = [validateTheme(theme), validateThemeAdjustments(stored.adjustments ?? {})];
   const fits =
     checked.ok &&

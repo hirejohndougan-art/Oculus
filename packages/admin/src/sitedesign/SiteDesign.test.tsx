@@ -512,7 +512,7 @@ describe("theme settings", () => {
     expect(await screen.findByText(/Choose a theme on the Theme tab first/)).toBeTruthy();
   });
 
-  it("sends only the changed colours and fonts, and catches a malformed colour first", async () => {
+  it("sends only the changed colors and fonts, and catches a malformed colour first", async () => {
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
       [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => [
@@ -533,13 +533,13 @@ describe("theme settings", () => {
     await everyColor();
     const link = await screen.findByRole("textbox", { name: "Links" });
     await user.type(link, "blue");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
     expect(sent.some((s) => s.method === "PUT")).toBe(false);
     await user.clear(link);
     await user.type(link, "#2A5F8A");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    expect(await screen.findByText("Colours and fonts saved.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    expect(await screen.findByText("Colors and fonts saved.")).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({
       themeKey: "reading-room",
@@ -570,7 +570,7 @@ describe("theme settings", () => {
     renderAt(`${DESIGN}/theme-settings`);
     await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#eeeeee");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/has a contrast of 1.20:1/)).toBeTruthy();
   });
 
@@ -604,7 +604,7 @@ describe("theme settings", () => {
     await everyColor();
     const text = await screen.findByRole("textbox", { name: "Body text" });
     await user.type(text, "#eeeeee");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Some colours are too low in contrast/)).toBeTruthy();
     // On the field, with the other colour's label, not the server's role names.
     await waitFor(() => {
@@ -721,7 +721,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     renderAt(`${DESIGN}/theme-settings`);
     await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#222222");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Load their version" }));
@@ -734,8 +734,8 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Body text" }).value).toBe("");
     expect(screen.queryByText(/Someone else changed this/)).toBeNull();
     await user.type(screen.getByRole("textbox", { name: "Body text" }), "#222222");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    const status = await screen.findByText("Colours and fonts saved.");
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    const status = await screen.findByText("Colors and fonts saved.");
     const puts = sent.filter((s) => s.method === "PUT");
     expect(puts[1]?.headers["if-match"]).toBe('"v2"');
     expect(puts[1]?.body).toEqual({
@@ -746,9 +746,9 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(status.closest('[role="status"]')).toBe(document.activeElement);
     // A later try that is refused doesn't leave "saved" standing beside the refusal.
     await user.type(screen.getByRole("textbox", { name: "Headings" }), "nope");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
-    expect(screen.queryByText("Colours and fonts saved.")).toBeNull();
+    expect(screen.queryByText("Colors and fonts saved.")).toBeNull();
   });
 
   it("shows the theme's own value beside a colour the site changed, and marks nothing before Save", async () => {
@@ -782,7 +782,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     await user.type(link, "#2a");
     expect(screen.queryByText(/Write it as # and six digits/)).toBeNull();
     // …until Save is tried: then the field is marked and focus goes to it.
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
     await waitFor(() => {
       expect(document.activeElement).toBe(link);
@@ -943,8 +943,8 @@ describe("page templates (T-084e)", () => {
     renderAt(`${DESIGN}/theme-settings`);
     await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Links" }), "#0b3d5c");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    await screen.findByText("Colours and fonts saved.");
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    await screen.findByText("Colors and fonts saved.");
     expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
       themeKey: "reading-room",
       adjustments: { layouts: { collection: "grid" }, colors: { link: "#0b3d5c" } },
@@ -1664,7 +1664,7 @@ describe("drop-down menus (T-131v)", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByText("Maps is now under Home, 1 of 1.")).toBeTruthy();
     // What is under one can be folded away, and seen as visitors would.
-    await userEvent.click(within(order).getByRole("button", { name: "Hide 1 under Home" }));
+    await userEvent.click(within(order).getByRole("button", { name: "Hide 1 under it: Home" }));
     expect(names()).toEqual(["Edit Home", "Edit About", "Edit Hours"]);
     const seen = screen.getByRole("region", { name: "What visitors see" });
     await userEvent.click(within(seen).getByRole("button", { name: "Home" }));

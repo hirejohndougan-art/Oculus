@@ -72,6 +72,7 @@ import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import { useSaved } from "./saved";
 import { draftStartOf, saveDraftPart } from "./draftStart";
+import { keptWith } from "./SaveLook";
 import { ThemeCards } from "./ThemeCards";
 import { MainColors } from "./MainColors";
 import settings from "../settings/Settings.module.css";
@@ -480,13 +481,17 @@ function ThemesTab(props: {
           siteName={props.siteName}
           themes={themes.data}
           current={props.current}
+          systemManager={props.systemManager}
           busy={busy}
           onApply={(theme) => {
             setChosen(theme.name);
             setWarnings(undefined);
             goLive.reset();
             save.mutate(
-              { themeKey: theme.key, adjustments: props.current?.adjustments ?? {} },
+              {
+                themeKey: theme.key,
+                adjustments: keptWith(theme.key, props.current?.adjustments),
+              },
               {
                 onSuccess: () => {
                   goLive.mutate(undefined);

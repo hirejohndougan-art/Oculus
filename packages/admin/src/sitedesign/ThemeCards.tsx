@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import styles from "./Results.module.css";
 import { useOpenSite } from "./OpenSite";
+import { SaveLook } from "./SaveLook";
 import { SmallPicture } from "./SitePicture";
 import { ThemePreview } from "./ThemePreview";
 import type { InstalledTheme, SiteThemeView } from "./types";
@@ -17,6 +18,8 @@ export function ThemeCards(props: {
   readonly siteName: string;
   readonly themes: readonly InstalledTheme[];
   readonly current: SiteThemeView | null;
+  /** May install themes, so may save a look as one. */
+  readonly systemManager: boolean;
   readonly busy: boolean;
   readonly onApply: (theme: InstalledTheme["theme"]) => void;
 }) {
@@ -46,18 +49,10 @@ export function ThemeCards(props: {
               <TextLink href={`/sites/${siteId}/design/theme-settings`}>
                 {t("look.change_colors")}
               </TextLink>
-              <Button
-                variant="link"
-                onPress={() => {
-                  const title = document.getElementById("site-packs-title");
-                  title?.setAttribute("tabindex", "-1");
-                  title?.scrollIntoView({ block: "start" });
-                  title?.focus();
-                }}
-              >
-                {t("look.save_copy")}
-              </Button>
             </p>
+            {now === undefined || !props.systemManager ? null : (
+              <SaveLook theme={now} current={current} />
+            )}
           </div>
         </section>
       )}

@@ -6857,12 +6857,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Their version couldn't be loaded. Check your connection and try again.",
   "admin.sitedesign.site_design.load_their_version": "Load their version",
   "admin.sitedesign.site_design.this_site_s_own_colours":
-    "This site's own colours and fonts were saved in a form this version of Oculus can't read, so the theme's are used. Your next save here replaces them.",
+    "This site's own colors and fonts were saved in a form this version of Oculus can't read, so the theme's are used. Your next save here replaces them.",
   "admin.sitedesign.site_design.no_themes_are_installed_yet":
     "No themes are installed yet. A system manager installs them in System settings.",
   "admin.sitedesign.site_design.themes": "Themes",
   "admin.sitedesign.site_design.a_theme_sets_the_colours":
-    "A theme sets the colours, fonts and shapes of the public pages. Your site's own colours and fonts stay as they are when you change theme.",
+    "A theme sets the colours, fonts and shapes of the public pages. Your site's own colors and fonts stay as they are when you change theme.",
   "admin.sitedesign.site_design.this_site_s_theme": "This site's theme",
   "admin.sitedesign.site_design.apply": "Apply",
   "admin.sitedesign.site_design.not_now": "Not now",
@@ -6872,18 +6872,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.these_colours_pass_but_only":
     "These colours pass, but only just. Text may be hard to read for some people:",
   "admin.sitedesign.site_design.choose_a_theme_on_the":
-    "Choose a theme on the Theme tab first. Then you can change its colours and fonts here.",
-  "admin.sitedesign.site_design.colours_and_fonts_saved": "Colours and fonts saved.",
-  "admin.sitedesign.site_design.colours_and_fonts": "Colours and fonts",
+    "Choose a theme on the Theme tab first. Then you can change its colors and fonts here.",
+  "admin.sitedesign.site_design.colours_and_fonts_saved": "Colors and fonts saved.",
+  "admin.sitedesign.site_design.colours_and_fonts": "Colors and fonts",
   "admin.sitedesign.site_design.leave_a_colour_empty_to":
     "Leave a colour empty to use the theme's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
   "admin.sitedesign.site_design.the_theme_s_own_colours":
-    "The theme's own colours and fonts couldn't be loaded, so they aren't shown beside the fields. You can still change and save the site's.",
+    "The theme's own colors and fonts couldn't be loaded, so they aren't shown beside the fields. You can still change and save the site's.",
   "admin.sitedesign.site_design.colours": "Colours",
   "admin.sitedesign.site_design.fonts": "Fonts",
   "admin.sitedesign.site_design.some_colours_are_too_low":
     "Some colours are too low in contrast to read, so nothing was saved. They are marked above.",
-  "admin.sitedesign.site_design.save_colours_and_fonts": "Save colours and fonts",
+  "admin.sitedesign.site_design.save_colours_and_fonts": "Save colors and fonts",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
     "Choose a theme on the Theme tab first. Then you can choose how each kind of page is laid out here.",
   "admin.sitedesign.site_design.page_templates": "Page templates",
@@ -7934,7 +7934,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.tab.pages": "Pages",
   "exhibit.tab.header": "Header",
   "exhibit.tab.menus": "Menus",
-  "exhibit.tab.look": "Colours and fonts",
+  "exhibit.tab.look": "Colors and fonts",
   "exhibit.tab.card": "Card",
   "exhibit.card.lead":
     "This is what people click to open the exhibit, wherever its card is shown. To show it, add the Exhibit Card element to a page in the page builder.",
@@ -7967,7 +7967,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.card.tone": "Behind the words",
   "exhibit.card.tone_dark": "Dark",
   "exhibit.card.tone_light": "Light",
-  "exhibit.card.colors": "Colours and fonts",
+  "exhibit.card.colors": "Colors and fonts",
   "exhibit.card.colors_own": "Match this exhibit",
   "exhibit.card.colors_site": "Match the main site",
   "exhibit.card.preview": "Preview",
@@ -7975,19 +7975,19 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.card.go": "See the exhibit",
   "exhibit.card.save": "Save card",
   "exhibit.look.lead":
-    "This exhibit has the main site's colours and fonts until you change one here. The footer keeps the site's.",
+    "This exhibit has the main site's colors and fonts until you change one here. The footer keeps the site's.",
   "exhibit.look.help":
     "Leave a colour empty to use the site's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
   "exhibit.look.unreadable":
-    "The main site's colours changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colours and fonts until you change the colours here and publish.",
+    "The main site's colours changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colors and fonts until you change the colours here and publish.",
   "exhibit.look.site_color": "Site: {color}",
   "exhibit.look.site_font": "The site's ({font})",
   "exhibit.look.site_font_unknown": "The site's",
   "exhibit.look.clear": "Use the site's again",
   "exhibit.look.sites":
-    "This exhibit is shown with the main site's header, menus, colours and fonts. Once it has its own header and menu, it can have its own colours and fonts too.",
+    "This exhibit is shown with the main site's header, menus, colors and fonts. Once it has its own header and menu, it can have its own colors and fonts too.",
   "exhibit.look.sites_only":
-    "This exhibit is shown with the main site's header, menus, colours and fonts. A site manager can give it its own.",
+    "This exhibit is shown with the main site's header, menus, colors and fonts. A site manager can give it its own.",
   "exhibit.tab.review": "Send for review",
   "exhibit.editor.lead_only":
     "Everything here is only this exhibit's. Visitors see your changes once a site manager publishes them.",
@@ -8587,10 +8587,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "look.now_changed": "{name}, with your own color or font changes.",
   "look.change_colors": "Change its colors",
   "look.save_copy": "Save a copy of this look",
+  "look.to_save_copy": "To save a look",
+  "look.copy_name": "{name}, saved {date}",
+  "look.copy_saved": "Saved as “{name}”. It is among the looks below.",
   "look.choose": "Choose a look",
   "look.try_another": "Try another",
   "look.see": "See it on my site",
-  "look.see_label": "See {name} on my site",
+  "look.see_label": "See it on my site: {name}",
   "look.count":
     "There {count, plural, one {is # look} other {are # looks}} in all. “See it on my site” shows your real pages in that look, and only you can see it. “Apply” puts it on your site for everyone.",
   "look.colors": "Colors",
@@ -8687,8 +8690,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "menus.goes.heading": "Only opens its list",
   "menus.show_n": "Show {count, number} under it",
   "menus.hide_n": "Hide {count, number} under it",
-  "menus.show_under": "Show {count, number} under {name}",
-  "menus.hide_under": "Hide {count, number} under {name}",
+  "menus.show_under": "Show {count, number} under it: {name}",
+  "menus.hide_under": "Hide {count, number} under it: {name}",
   "menus.edit": "Edit",
   "menus.edit_one": "Edit {name}",
   "menus.close": "Close",

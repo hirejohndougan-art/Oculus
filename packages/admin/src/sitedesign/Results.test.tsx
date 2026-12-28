@@ -3,9 +3,10 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { STARTER_THEMES } from "../../../core/src/index";
+import { STARTER_THEMES, validateTheme } from "../../../core/src/index";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { hardToRead, madeReadable } from "./MainColors";
+import { keptWith } from "./SaveLook";
 import { columnsOfPage } from "./HeaderSeen";
 import type { Colors } from "./SitePicture";
 
@@ -69,7 +70,7 @@ describe("Theme", () => {
     });
     renderAt(`${DESIGN}/themes`);
     await userEvent.click(
-      await screen.findByRole("button", { name: `See ${other?.name ?? ""} on my site` }),
+      await screen.findByRole("button", { name: `See it on my site: ${other?.name ?? ""}` }),
     );
     await waitFor(() => {
       expect(tab.location.href).toContain("look=l");
@@ -81,6 +82,40 @@ describe("Theme", () => {
     expect(within(mine).getByRole("link", { name: "Change its colors" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: `Apply ${now.name}` })).toBeNull();
     expect(screen.getByText(/^There are 3 looks in all/)).toBeTruthy();
+  });
+});
+
+describe("Save a copy of this look", () => {
+  it("makes the theme with the site's own colors one to choose, and gives it back as it was", async () => {
+    const colors = { ...now.colors, link: "#0b3d5c" };
+    const sent = serve({
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/themes/starters": [200, { starters: [] }],
+      "GET /api/packs": [200, { packs: [] }],
+      [`GET /api/sites/${SITE_1}/theme`]: [
+        200,
+        {
+          settings: {
+            ...VIEW,
+            adjustments: { colors: { link: "#0b3d5c" } },
+            effective: { ...VIEW.effective, colors },
+          },
+        },
+      ],
+      "POST /api/themes": [201, {}],
+    });
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("button", { name: "Save a copy of this look" }));
+    expect(await screen.findByText(/^Saved as “/)).toBeTruthy();
+    const { theme } = sent.find((s) => s.method === "POST" && s.path === "/api/themes")?.body as {
+      theme: { key: string };
+    };
+    expect(validateTheme(theme)).toMatchObject({ ok: true, value: { colors } });
+    // Applied later, today's changes don't go over it.
+    expect(keptWith(theme.key, { colors: { link: "#111111" } })).toEqual({});
+    expect(keptWith(now.key, { colors: { link: "#111111" } })).toEqual({
+      colors: { link: "#111111" },
+    });
   });
 });
 
@@ -102,7 +137,7 @@ describe("Colors", () => {
     expect(screen.getByText(/^Some words would be hard to read/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Make them easy to read" }));
     expect(screen.getByText("These colors are easy to read.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     await waitFor(() => {
       const put = sent.find((s) => s.method === "PUT")?.body as {
         adjustments: { colors: Record<string, string> };
