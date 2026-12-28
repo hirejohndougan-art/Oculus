@@ -303,7 +303,22 @@ export async function answerCgiRequest(
     err(`Oculus refused this request: ${error instanceof Error ? error.message : "bad settings"}`);
     return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
   }
-  const db = openDatabase(url, cgiPoolOptions());
+  // Both pools before anything is asked of them: nothing connects yet, and an
+  // address the driver can't use is the settings' fault, never the visitor's
+  // (S-1542: it was answered "400 Bad request", with nothing in the log).
+  let db: Database;
+  let publicDb: Database | undefined;
+  try {
+    db = openDatabase(url, cgiPoolOptions());
+    const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
+    if (publicUrl !== undefined && publicUrl.trim() !== "") {
+      publicDb = openDatabase(publicUrl, publicPoolOptions());
+    }
+  } catch (error) {
+    // The message never shows a value (S-017).
+    err(`Oculus refused this request: ${error instanceof Error ? error.message : "bad settings"}`);
+    return errorAnswer(503, "Oculus can't answer until its settings are fixed.");
+  }
   // With the names kept in Oculus (S-197, D-289): one small query.
   const names = { unread: false };
   const paths = await loadPathSites(env, envPaths, db, (line) => {
@@ -322,16 +337,13 @@ export async function answerCgiRequest(
   }
   await recordBundleFailure(db, request.bundleFailed);
   const serverEnv = frontServerEnv(env, paths);
-  // A spooled body (S-199, D-282): checked and opened before anything else
-  // is started, so a bad path costs no database connection.
+  // A spooled body (S-199, D-282): checked and opened before the server is built.
   const spooled = await requestBodyFile(request, env, err);
-  if (spooled === "refused") return errorAnswer(503, "Oculus could not read this request's body.");
+  if (spooled === "refused") {
+    await db.close().catch(() => undefined);
+    return errorAnswer(503, "Oculus could not read this request's body.");
+  }
   const phpLimits = phpLimitsFrom(request.phpLimits);
-  const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
-  const publicDb =
-    publicUrl !== undefined && publicUrl.trim() !== ""
-      ? openDatabase(publicUrl, publicPoolOptions())
-      : undefined;
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   try {
@@ -390,7 +402,9 @@ export async function answerCgiRequest(
     // first (S-1410). Not for a password link: its answer has waited already,
     // and more would show that there was an email to send.
     // Nor is that one kept for later: keeping it would take time too.
-    if (request.url.split("?")[0] === "/api/password-reset") {
+    // The path as the server reads it: `/api/password-reset#x` was answered as
+    // this address but not held as it, so its time told who has an account (S-1543).
+    if (pathOf(request.url) === "/api/password-reset") {
       await mailer?.close().catch(() => undefined);
     } else {
       await mailer?.flush(MAIL_WAIT_MS);
@@ -695,12 +709,25 @@ if (
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
+  let request: CgiRequest | undefined;
+  try {
+    request = JSON.parse(await readStdin()) as CgiRequest;
+  } catch {
+    // Not a request: 400 below.
+  }
   let answer: CgiAnswer;
   try {
-    const request = JSON.parse(await readStdin()) as CgiRequest;
-    answer = await answerCgiRequest(request, process.env);
-  } catch {
-    answer = errorAnswer(400, "Bad request");
+    answer =
+      typeof request?.url === "string" && typeof request.method === "string"
+        ? await answerCgiRequest(request, process.env)
+        : errorAnswer(400, "Bad request");
+  } catch (error) {
+    // Oculus's own fault, never the visitor's: said in the log and answered
+    // so that a search robot comes back (S-1542).
+    process.stderr.write(
+      `Oculus could not answer this request: ${error instanceof Error ? error.name : "unknown"}\n`,
+    );
+    answer = errorAnswer(503, "Oculus could not answer this request.");
   }
   // Exit only once the whole answer has reached the pipe: PHP reads it
   // through one, and Node writes to pipes in pieces, so exiting straight

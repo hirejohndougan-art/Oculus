@@ -96,6 +96,20 @@ describe("the crash watch", () => {
     ]);
   });
 
+  it("counts the pages' failures while a long run is still at work too (S-1541)", async () => {
+    const run = JSON.stringify({ pid: process.ppid, startedAt: NOW - 300_000, logBytes: 0 });
+    writeFileSync(mark(), run);
+    writeFileSync(
+      join(home, "oculus-cgi.log"),
+      "2026-12-24T00:07:00+00:00 index.php: Oculus gave no answer (exit status 99)\n",
+    );
+    await watchForCrashes(db, { HOME: home }, { now: NOW, lastRunAt: NOW - 300_000 });
+    expect((await problems()).filter((p) => p.code === "exit_99")).toEqual([
+      { place: "index.php: no answer", code: "exit_99", n: 1 },
+    ]);
+    expect(readFileSync(mark(), "utf8")).toBe(run);
+  });
+
   it("never writes through a link, and never stops the run", async () => {
     const other = join(home, "other");
     writeFileSync(other, "kept");

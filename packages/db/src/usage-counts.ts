@@ -38,20 +38,47 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
+ * A subject that names a record, as its ID: the records' own key is used to
+ * find its title, not a read of every record there is (S-1540). Words that
+ * aren't an ID name none.
+ */
+const SUBJECT_ID = sql`CASE WHEN u.subject ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+                       THEN u.subject::uuid END`;
+
+/**
+ * The rows with each counter once, its counts added up: one statement can't
+ * add to the same counter twice. Two that differ here can be one to the
+ * database, which stores half a character (words cut at their limit) as the
+ * same mark (S-1540).
+ */
+function eachCounterOnce(rows: readonly UsageCount[]): UsageCount[] {
+  const once = new Map<string, UsageCount>();
+  for (const row of rows) {
+    const subject = Buffer.from(row.subject, "utf8").toString("utf8");
+    const key = JSON.stringify([row.organizationId, row.siteId, row.day, row.kind, subject]);
+    const held = once.get(key);
+    once.set(key, { ...row, subject, count: row.count + (held?.count ?? 0) });
+  }
+  return [...once.values()];
+}
+
+/**
  * Adds counts in one statement per `MAX_USAGE_BATCH` rows (each counter's
  * row added to, or made). Rows that aren't well formed are dropped.
  */
 export async function addUsageCounts(db: Queryable, rows: readonly UsageCount[]): Promise<number> {
-  const good = rows.filter(
-    (r) =>
-      UUID.test(r.organizationId) &&
-      UUID.test(r.siteId) &&
-      DAY.test(r.day) &&
-      (USAGE_KINDS as readonly string[]).includes(r.kind) &&
-      r.subject.length <= 200 &&
-      !/[\p{Cc}]/u.test(r.subject) &&
-      Number.isSafeInteger(r.count) &&
-      r.count > 0,
+  const good = eachCounterOnce(
+    rows.filter(
+      (r) =>
+        UUID.test(r.organizationId) &&
+        UUID.test(r.siteId) &&
+        DAY.test(r.day) &&
+        (USAGE_KINDS as readonly string[]).includes(r.kind) &&
+        r.subject.length <= 200 &&
+        !/[\p{Cc}]/u.test(r.subject) &&
+        Number.isSafeInteger(r.count) &&
+        r.count > 0,
+    ),
   );
   let added = 0;
   for (let at = 0; at < good.length; at += MAX_USAGE_BATCH) {
@@ -180,7 +207,7 @@ export async function usageReport(
             WHERE ${where} AND kind = ${kind}
             GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
       LEFT JOIN public.records r
-        ON r.organization_id = ${organizationId}::uuid AND r.id::text = u.subject
+        ON r.organization_id = ${organizationId}::uuid AND r.id = ${SUBJECT_ID}
       ORDER BY u.n DESC, u.subject`);
   // A scan's subject is any record ID a visitor typed after /r/, so its
   // title is read only for a record of this site: no other site's is shown.
@@ -201,7 +228,7 @@ export async function usageReport(
             WHERE ${where} AND kind = 'scan'
             GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
       LEFT JOIN public.records r
-        ON r.organization_id = ${organizationId}::uuid AND r.id::text = u.subject
+        ON r.organization_id = ${organizationId}::uuid AND r.id = ${SUBJECT_ID}
        AND r.site_id = ${siteId}::uuid
       LEFT JOIN public.site_page_parts p
         ON p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid

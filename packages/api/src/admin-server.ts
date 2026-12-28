@@ -1226,6 +1226,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     const used = process.cpuUsage(cpuBefore);
     return (used.user + used.system) / 1000 > CRON_CPU_MS;
   };
+  // What the jobs below do first, done only once the files folder is known to
+  // be this install's (it is bound by then) and the server is built (S-1544): a start refused for
+  // its folder or a setting had already claimed downloads, which three such
+  // starts gave up for good, and begun writing in the folder it was refused.
+  const atStart: (() => void)[] = [];
   const runsDownloads =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun);
   const downloadWorker = runsDownloads
@@ -1251,7 +1256,11 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         },
       })
     : undefined;
-  if (cronRun) downloadWorker?.kick();
+  if (cronRun) {
+    atStart.push(() => {
+      downloadWorker?.kick();
+    });
+  }
   // The public cards' pictures (S-194, D-270): thumbnails a visitor's page
   // wanted, made here in the background job, never in the request. A
   // server on a port looks every minute; on shared hosting the cron run
@@ -1306,7 +1315,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, CARD_PICTURES_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1360,7 +1369,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, OCR_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1403,7 +1412,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, SYNC_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1437,7 +1446,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           // A server on a port leaves its start alone; a cron run has no later.
           const timer = cronRun ? undefined : setInterval(pass, LINKS_EVERY_MS);
           timer?.unref();
-          if (cronRun) pass();
+          if (cronRun) atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1467,7 +1476,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, DATES_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1534,7 +1543,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, FORMAT_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1548,25 +1557,27 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // that stays up starts, and each cron run, any site page, header or footer
   // not yet marked with today's checks (after an update) is checked and
   // marked, so its visitors' pages load no checks. Loaded only when it runs.
-  const siteCheckPass =
-    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
-      ? import("@oculus/db/on-demand")
-          .then(async ({ markUncheckedSites }) => {
-            await markUncheckedSites(options.db);
-            // Every live site to the page builder's format, looking the same (S-999, D-981).
-            const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
-            await moveSitesToBlueprint(options.db, (error) => {
-              jobLog({
-                event: "service_error",
-                operation: "blueprintMove",
-                ...redactedError(error),
-              });
+  let siteCheckPass: Promise<void> | undefined;
+  if (options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)) {
+    atStart.push(() => {
+      siteCheckPass = import("@oculus/db/on-demand")
+        .then(async ({ markUncheckedSites }) => {
+          await markUncheckedSites(options.db);
+          // Every live site to the page builder's format, looking the same (S-999, D-981).
+          const { moveSitesToBlueprint } = await import("@oculus/service/blueprint-move");
+          await moveSitesToBlueprint(options.db, (error) => {
+            jobLog({
+              event: "service_error",
+              operation: "blueprintMove",
+              ...redactedError(error),
             });
-          })
-          .catch((error: unknown) => {
-            jobLog({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
-          })
-      : undefined;
+          });
+        })
+        .catch((error: unknown) => {
+          jobLog({ event: "service_error", operation: "siteCheckPass", ...redactedError(error) });
+        });
+    });
+  }
   // Scheduled fixity checks (T-144b2, D-544): each stored content read
   // again and its SHA-256 compared, the contents due first, at most 20
   // seconds a cron run (John's answer 4), in the background job only. A
@@ -1584,13 +1595,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
               const { checkFixity, FIXITY_PASS_ALWAYS_ON_MS } = await import("./fixity-pass.js");
               // The second location's copies too, once it is set and marked (T-144b7).
               const { secondStoreForChecks } = await import("./second-copy-pass.js");
-              const wantsSecond =
-                (env.OCULUS_SECOND_COPY_DIR ?? "").trim() !== "" ||
-                (env.OCULUS_SECOND_COPY_BUCKET ?? "").trim() !== "";
-              for (let i = 0; wantsSecond && i < 80 && files.boundTo() === undefined; i++) {
-                if (stop.signal.aborted) return;
-                await new Promise((resolve) => setTimeout(resolve, 250));
-              }
               const second = await secondStoreForChecks(options.db, env, files.boundTo());
               await checkFixity({
                 db: options.db,
@@ -1616,7 +1620,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, FIXITY_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1657,12 +1661,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 SECOND_COPY_PASS_ALWAYS_ON_MS,
                 SECOND_COPY_PASS_MS,
               } = await import("./second-copy-pass.js");
-              // The folder is bound to its install as the server starts, after
-              // this pass is set off: it waits for that (20 s at most).
-              for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
-                if (stop.signal.aborted) return;
-                await new Promise((resolve) => setTimeout(resolve, 250));
-              }
               const time = await paceOf(
                 "copyPace",
                 SECOND_COPY_PASS_MS,
@@ -1696,7 +1694,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, SECOND_COPY_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1752,7 +1750,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, COPY_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1950,7 +1948,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, BAG_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1981,11 +1979,6 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 OFFSITE_PASS_ALWAYS_ON_MS,
                 OFFSITE_PASS_MS,
               } = await import("./offsite-pass.js");
-              // The files folder is bound to its install as the server starts (20 s at most).
-              for (let i = 0; i < 80 && files.boundTo() === undefined; i++) {
-                if (stop.signal.aborted) return;
-                await new Promise((resolve) => setTimeout(resolve, 250));
-              }
               const time = await paceOf("copyPace", OFFSITE_PASS_MS, OFFSITE_PASS_ALWAYS_ON_MS);
               await copyOffsite({
                 db: options.db,
@@ -2017,7 +2010,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, OFFSITE_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2075,7 +2068,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           const timer = cronRun ? undefined : setInterval(pass, ARCHIVEMATICA_EVERY_MS);
           timer?.unref();
-          pass();
+          atStart.push(pass);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2664,6 +2657,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   }
   // Started once the server is built, so a start that fails counts nothing.
   publicSubjects?.start();
+  for (const begin of atStart) begin();
   // A few minutes after the start, never delaying it (T-106).
   updateChecker?.start();
   automaticUpdates?.start();

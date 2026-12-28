@@ -217,6 +217,18 @@ describe("email from one-request mode", () => {
     }
   }, 90_000);
 
+  it("holds the address of the link however it is written (S-1543)", async () => {
+    // Someone not asked for above: each address has its own small count.
+    const [donor] = await w.db.rows<{ email: string }>(
+      sql`SELECT email FROM public.users WHERE id = ${w.donor}::uuid`,
+    );
+    // The server reads this as /api/password-reset.
+    smtp.stallNext(1);
+    const hung = await post("/api/password-reset#x", { email: donor?.email }, "10.62.1.1");
+    expect(hung.status).toBe(202);
+    expect(hung.ms).toBeLessThan(RESET_HOLD_MS + 5_000);
+  }, 60_000);
+
   it("sends a donor their copy of the deed form, made after the reply, before the process ends", async () => {
     await asOwner("CREATE ROLE %I LOGIN", reader);
     await w.db.transaction((q) => grantPublicReaderRole(q, reader));

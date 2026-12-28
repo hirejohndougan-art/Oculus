@@ -31,6 +31,7 @@ import {
   readCronRuns,
   recordCronEnd,
   recordCronStart,
+  type Database,
   type DatabaseOptions,
 } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -91,7 +92,14 @@ export async function runCgiCron(
     err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
     return 1;
   }
-  const db = openDatabase(url, cronPoolOptions());
+  // An address the driver can't use is said in words, never its value (S-1542).
+  let db: Database;
+  try {
+    db = openDatabase(url, cronPoolOptions());
+  } catch (error) {
+    err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
+    return 1;
+  }
   // With the names kept in Oculus (S-197, D-289).
   const paths = await loadPathSites(env, envPaths, db, err);
   const serverEnv: Record<string, string | undefined> = {
@@ -99,15 +107,15 @@ export async function runCgiCron(
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
-  const publicDb =
-    publicUrl !== undefined && publicUrl.trim() !== ""
-      ? openDatabase(publicUrl, publicPoolOptions())
-      : undefined;
+  let publicDb: Database | undefined;
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   let started = false;
   let crashWatchOver: () => void = () => undefined;
   try {
+    if (publicUrl !== undefined && publicUrl.trim() !== "") {
+      publicDb = openDatabase(publicUrl, publicPoolOptions());
+    }
     const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     // Before the server starts, so this run's own host check sees it (T-111e).
