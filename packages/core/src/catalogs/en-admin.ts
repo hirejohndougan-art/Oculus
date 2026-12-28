@@ -6526,7 +6526,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.header_picture.kind_color": "A plain color",
   "admin.sitedesign.header_picture.kind_none": "Nothing",
   "admin.sitedesign.header_picture.from_archive": "A picture from the archive",
-  "admin.sitedesign.header_picture.from_archive_help": "A record's own picture. Visitors see it only while the record is public.",
+  "admin.sitedesign.header_picture.from_archive_help":
+    "A record's own picture. Visitors see it only while the record is public.",
   "admin.sitedesign.header_picture.image": "The picture",
   "admin.sitedesign.header_picture.no_images":
     "This site has no pictures yet. Add one under Media, then choose it here.",

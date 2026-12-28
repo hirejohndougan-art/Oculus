@@ -6701,7 +6701,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.header_picture.kind_color": "Un color liso",
   "admin.sitedesign.header_picture.kind_none": "Nada",
   "admin.sitedesign.header_picture.from_archive": "Una imagen del archivo",
-  "admin.sitedesign.header_picture.from_archive_help": "La imagen de una ficha. Los visitantes la ven solo mientras la ficha sea pública.",
+  "admin.sitedesign.header_picture.from_archive_help":
+    "La imagen de una ficha. Los visitantes la ven solo mientras la ficha sea pública.",
   "admin.sitedesign.header_picture.image": "La imagen",
   "admin.sitedesign.header_picture.no_images":
     "Este sitio aún no tiene imágenes. Agregue una en Medios y luego elíjala aquí.",
