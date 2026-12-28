@@ -1,3 +1,29 @@
+# JOHN'S LIST: S-2750 to S-2970, build AND merge (John, 2026-12-27 10:39 PM CT: "schedule everything to build and merge starting at 3am")
+
+**This section wins over everything below it for these 23 tasks only.** For them John lifted the merge hold and "one scheduled builder at a time". Everything else stays held, the review runs' fixes (S-1450, S-1460 and later) above all. The scheduled task "Oculus: build John's list" starts at 3, 6, 9 AM, noon, 3, 6 and 9 PM CT from December 28 and does one group each time.
+
+| Run | Tasks, in order | Mockup folder | Status |
+| --- | --- | --- | --- |
+| B1 | S-2890, S-2800, S-2840, S-2850, S-2860 | design-area | Not started |
+| B2 | S-2820, S-2830 | design-area, and exhibit-builder's Menu screens | Not started |
+| B3 | S-2940, S-2960 | exhibit-builder | Not started |
+| B4 | S-2950 | exhibit-builder | Not started |
+| B5 | S-2970 | exhibit-builder | Not started |
+| B6 | S-2750, S-2760, S-2770 | exhibit-builder's Pick screens | Not started |
+| B7 | S-2810 | design-area | Not started |
+| B8 | S-2780, S-2790 | exhibit-builder's ItemA, photo-viewer's Turn screens | Not started |
+| B9 | S-2870, S-2880 | names-and-places | Not started |
+| B10 | S-2900, S-2910, S-2920, S-2930 | public-people-places-subjects | Not started |
+| B11 | Final check: anything `[!]` or unfinished above, each screen beside its mockup, the full test on main | all | Not started |
+
+- **Read first:** this section, each task's roadmap line, and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts.
+- **Numbers:** migrations and decisions 1400 to 1449, follow-ups S-3000 to S-3049. A migration must sort above main's highest when merged.
+- **Build** the group on one branch, `autopilot/list-b<n>`, from main, one commit or more per task, pushed at least hourly. A fault gets a test that fails without the fix. Then typecheck, eslint and prettier on changed files, i18n-literals and Spanish, the tests for what changed, build and budgets, and the browser tests for the screens touched. Take pictures of the new screens, computer and phone, and compare them with the mockup.
+- **Nothing lost:** everything a changed screen can do today stays reachable, old addresses keep working, and permission and public rules stay exactly as strict, with tests.
+- **Merge:** full gate passed on GitHub on both PostgreSQL versions (`[gate]` in the commit message). If code on main moved since, merge it in and test again. Then push fast-forward only, and in the same push: `gate-baseline.json` raised (never lowered), each roadmap line `[x] ... MERGED, NOT REVIEWED (John's list B<n>, <date>):`, a short PROGRESS.md note, and MERGE-LOCK.md: "MERGED WITH JOHN'S LEAVE: ..." and then his hold line again with the new time. Set the run's Status to Done here.
+- **A task that fails twice:** `[!]` with one sentence, take it off the branch, merge the rest. Never merge a branch whose gate didn't pass.
+- **John's live site installs a merge by itself unless it has a database change.** So main must never be broken, a half-built screen is never merged, and the report says which of the two it is. Never deploy, use the Oculus connector, or change a live menu, page or record.
+
 # ONE CHAT PER TASK: C1 to C9 (John, 2026-12-26 1:11 PM CT: "Open a chat for each remaining item and start building immediately. Hold the merging. When they all finish I'll ask you to merge them 1 at a time in order")
 
 **This section wins over everything below it for these nine tasks.** It replaces "one scheduled builder at a time" and groups G13, G14 and G15, which are turned off so nothing is built twice. **Build and hold: no chat merges code to main or takes the merge turn.** Only the chat John asks merges them, one at a time, in the order below (small and safe first, public pages last).
