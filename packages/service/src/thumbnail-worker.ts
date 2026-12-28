@@ -2906,7 +2906,7 @@ function checkStraighten(value: unknown): StraightenStep | undefined {
   const whole = (n: unknown): n is number =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 1 && n <= 100_000;
   if (
-    !finite(v.angle, -10, 10) ||
+    !finite(v.angle, -45, 45) ||
     !finite(v.x, -1e6, 1e6) ||
     !finite(v.y, -1e6, 1e6) ||
     !whole(v.width) ||

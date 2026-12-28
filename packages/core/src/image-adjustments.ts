@@ -12,7 +12,7 @@
  *    (mirrored left to right). Every rotate and flip a person can ask for
  *    is one of these eight (`applyImageSteps`), so a recipe never piles up
  *    steps.
- * 2. **Straighten** (S-437d): a turn of up to 10° clockwise (`angle`,
+ * 2. **Straighten** (S-437d): a turn of up to 45° clockwise (`angle`,
  *    negative anticlockwise) about the turned image's centre, cut to the
  *    largest upright rectangle inside it (`straightenedSize`).
  * 3. **Crop:** a rectangle in the straightened image's pixels.
@@ -100,8 +100,11 @@ const isNumberIn = (v: unknown, min: number, max: number): v is number =>
 /** A number rounded to at most two decimals (so a recipe's key is stable). */
 const two = (n: number): number => Math.round(n * 100) / 100;
 
-/** The most a picture may be straightened, in degrees either way (S-437d). */
-export const MAX_STRAIGHTEN_DEGREES = 10;
+/**
+ * The most a picture may be turned by hand, in degrees either way (S-437d;
+ * 45 since S-2790): with the quarter turns, any angle there is.
+ */
+export const MAX_STRAIGHTEN_DEGREES = 45;
 
 const KEYS = new Set([
   "turns",
@@ -157,7 +160,7 @@ export function parseImageAdjustment(value: unknown): Validated<ImageAdjustment>
   let angle = 0;
   if (!isNumberIn(angleValue, -MAX_STRAIGHTEN_DEGREES, MAX_STRAIGHTEN_DEGREES)) {
     issues.push(
-      issue(["angle"], "bad_angle", "Straightening is a number of degrees from -10 to 10."),
+      issue(["angle"], "bad_angle", "Straightening is a number of degrees from -45 to 45."),
     );
   } else {
     angle = two(angleValue);

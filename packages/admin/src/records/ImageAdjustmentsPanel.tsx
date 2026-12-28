@@ -283,8 +283,8 @@ export function ImageAdjustmentsPanel(props: {
             <NumberField
               label={t("adjust.straighten")}
               value={draft.angle ?? 0}
-              min={-10}
-              max={10}
+              min={-45}
+              max={45}
               step={0.1}
               disabled={busy}
               onChange={(angle) => {

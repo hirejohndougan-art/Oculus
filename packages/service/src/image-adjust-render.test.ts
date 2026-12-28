@@ -494,7 +494,7 @@ describe("straightening in the decoder and the image service (S-437d)", () => {
         turns: 0,
         flip: false,
         greyscale: false,
-        straighten: { angle: 20, x: 1, y: 1, width: 3, height: 2 },
+        straighten: { angle: 50, x: 1, y: 1, width: 3, height: 2 },
       }),
     ).toThrow(ImageRefused);
     expect(() =>
@@ -507,10 +507,10 @@ describe("straightening in the decoder and the image service (S-437d)", () => {
     ).toThrow(ImageRefused);
   });
 
-  it(
-    "renders the straightened picture, a tile of it matching the whole, and its thumbnail",
+  it.each([6, 45])(
+    "renders the picture turned by %i degrees, a tile of it matching the whole, and its thumbnail",
     { timeout: 60_000 },
-    async () => {
+    async (angle) => {
       forgetIiifMemory();
       const bytes = makeJpeg(1300, 700);
       async function* one(): AsyncIterable<Uint8Array> {
@@ -526,7 +526,7 @@ describe("straightening in the decoder and the image service (S-437d)", () => {
         sha256,
         size: bytes.length,
         mediaType: "image/jpeg",
-        adjust: recipe({ angle: 6 }),
+        adjust: recipe({ angle }),
       };
       const info = await iiifInformation(store, source, "https://archive.example.org/iiif/3/s1");
       if (!info.ok) throw new Error("no info");
@@ -547,14 +547,14 @@ describe("straightening in the decoder and the image service (S-437d)", () => {
       const [, gRight = 0] = pixel(full, W - 3, 2);
       expect(gLeft).toBeGreaterThan(gRight + 10);
       // A tile is the same part of the whole.
-      const tile = await iiifImage(store, renderer, source, request("300,200,256,128", "256,"));
+      const tile = await iiifImage(store, renderer, source, request("200,200,256,128", "256,"));
       if (!tile.ok) throw new Error("tile not rendered");
       const t = decodeJpeg(tile.value.jpeg);
       let diff = 0;
       for (let y = 4; y < 124; y += 8) {
         for (let x = 4; x < 252; x += 8) {
           const a = pixel(t, x, y);
-          const b = pixel(full, 300 + x, 200 + y);
+          const b = pixel(full, 200 + x, 200 + y);
           diff += Math.abs((a[0] ?? 0) - (b[0] ?? 0)) + Math.abs((a[1] ?? 0) - (b[1] ?? 0));
         }
       }
