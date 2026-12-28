@@ -196,6 +196,7 @@ import {
   sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicRelationLabels,
+  type PublicNaming,
   type PublicRelationLabels,
   readPublicHiddenAsset,
   readPublicHiddenAssets,
@@ -9381,6 +9382,7 @@ export function publicPages(options: PublicPageOptions): {
     site: PublicSite,
     view: PublicItemView,
     look: Look,
+    live: PublicNaming,
     shown: ReadonlySet<string> | undefined,
   ): Promise<NamePieces | undefined> => {
     if (!slots.take()) return undefined;
@@ -9394,6 +9396,7 @@ export function publicPages(options: PublicPageOptions): {
       }).pieces(
         site,
         view,
+        live,
         {
           messages: options.itemMessages !== undefined && view.membersOnly !== true,
           related: arrangedPage(look, "entity")?.words("related"),
@@ -9421,14 +9424,14 @@ export function publicPages(options: PublicPageOptions): {
       site.organizationId,
       site.siteId,
       view.recordId,
-      { offset: 0, limit: 1, ...timeLimit },
+      { offset: 0, limit: 200, ...timeLimit },
     ).catch((error: unknown) => {
       failed("publicNaming", error);
       return undefined;
     });
     if (kind === undefined) return undefined;
     const place = kind.kind === "place" ? await placeParts(site, view, look.language) : undefined;
-    const name = await namePieces(site, view, look, place?.shown);
+    const name = await namePieces(site, view, look, kind, place?.shown);
     const naming: EntityNaming | undefined =
       name === undefined
         ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)

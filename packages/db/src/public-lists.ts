@@ -90,13 +90,25 @@ const LIST = sql`CASE WHEN r.kind = 'place' THEN 'places'
   ELSE 'people' END`;
 
 /** `b`: the site's records public now, but scans shown on their item's page. */
-function shownNow(organizationId: string, siteId: string): Sql {
+function shownNow(
+  organizationId: string,
+  siteId: string,
+  /** How well each matches a search's words; null for one that doesn't. */
+  words?: Sql,
+): Sql {
   const { from, rule } = publicNow(organizationId);
   return sql`${from},
     b AS MATERIALIZED (
       SELECT d.record_id, r.kind::text AS kind, r.parent_id, ${LIST} AS list, d.heading,
              d.sort_title, d.has_image, d.subjects, d.places, d.names, d.year_from, d.year_to,
              ${NOT_AN_ITEM} AS holds, r.level::text AS level
+             ${
+               words === undefined
+                 ? sql``
+                 : sql`, CASE WHEN d.document @@ ${words}
+                     THEN pg_catalog.ts_rank(d.title_words, ${words}) * 4
+                          + pg_catalog.ts_rank(d.document, ${words}) END AS rank`
+             }
       FROM public.public_search_documents d
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
@@ -178,6 +190,8 @@ export async function publicNames(
     }>(sql`
       WITH RECURSIVE ${shownNow(organizationId, siteId)},
       ${NAMED},
+      -- Counted once for all of them: a large site has thousands of names.
+      tally AS MATERIALIZED (SELECT m.name, count(*) AS n FROM named m GROUP BY m.name),
       n AS MATERIALIZED (
         SELECT b.record_id, b.list, b.has_image, b.fold, ${LETTER} AS letter
         FROM (SELECT x.record_id, x.list,
@@ -218,10 +232,9 @@ export async function publicNames(
       ),
       pictured AS (
         SELECT n.record_id, n.list,
-               row_number() OVER (ORDER BY (SELECT count(*) FROM named m
-                                            WHERE m.name = n.record_id) DESC,
-                                           n.fold, n.record_id) AS place
-        FROM n WHERE n.has_image AND ${pictured > 0}::boolean
+               row_number() OVER (ORDER BY coalesce(t.n, 0) DESC, n.fold, n.record_id) AS place
+        FROM n LEFT JOIN tally t ON t.name = n.record_id
+        WHERE n.has_image AND ${pictured > 0}::boolean
         ORDER BY place LIMIT ${pictured}
       )
       SELECT 'count' AS what, NULL AS id, n.list, count(*)::text AS n, 0::bigint AS place
@@ -230,11 +243,11 @@ export async function publicNames(
       UNION ALL SELECT 'here', here.letter, NULL, '0', 0 FROM here
       UNION ALL SELECT 'total', NULL, NULL, count(*)::text, 0 FROM found
       UNION ALL SELECT 'name', p.record_id::text, p.list,
-                       (SELECT count(*) FROM named m WHERE m.name = p.record_id)::text, p.place
-                FROM page p
+                       coalesce(t.n, 0)::text, p.place
+                FROM page p LEFT JOIN tally t ON t.name = p.record_id
       UNION ALL SELECT 'pictured', p.record_id::text, p.list,
-                       (SELECT count(*) FROM named m WHERE m.name = p.record_id)::text, p.place
-                FROM pictured p
+                       coalesce(t.n, 0)::text, p.place
+                FROM pictured p LEFT JOIN tally t ON t.name = p.record_id
       ORDER BY what, place`);
     const of = (what: string) => rows.filter((row) => row.what === what);
     const names = (what: string): readonly ListedName[] =>
@@ -537,13 +550,17 @@ export async function publicSubjectHeads(
       written AS (
         SELECT ${HEAD(sql`v`)} AS head, v AS heading, count(*) AS n
         FROM b, unnest(b.subjects) AS v GROUP BY v
-      )
+      ),
+      under AS (
+        SELECT w.head, jsonb_agg(jsonb_build_object('heading', w.heading, 'records', w.n)
+                                 ORDER BY w.n DESC, w.heading) AS headings
+        FROM written w GROUP BY w.head
+      ),
+      titles AS (SELECT DISTINCT b.heading FROM b WHERE b.list IS NOT NULL AND b.heading IS NOT NULL)
       SELECT h.head, h.n::text AS n, coalesce(h.pictures[1:6], '{}') AS pictures,
-             EXISTS (SELECT 1 FROM b WHERE b.list IS NOT NULL AND b.heading = h.head) AS name,
-             (SELECT jsonb_agg(jsonb_build_object('heading', w.heading, 'records', w.n)
-                               ORDER BY w.n DESC, w.heading)
-              FROM written w WHERE w.head = h.head) AS headings
-      FROM heads h ORDER BY h.n DESC, h.head`);
+             t.heading IS NOT NULL AS name, u.headings
+      FROM heads h JOIN under u ON u.head = h.head LEFT JOIN titles t ON t.heading = h.head
+      ORDER BY h.n DESC, h.head`);
     return Object.freeze(
       rows.map(({ head, n, pictures, name, headings }) =>
         Object.freeze({ head, records: Number(n), pictures, name, headings }),
@@ -679,16 +696,12 @@ export async function publicFoundByKind(
       n: string;
       place: string;
     }>(sql`
-      WITH RECURSIVE ${shownNow(organizationId, siteId)},
+      WITH RECURSIVE ${shownNow(organizationId, siteId, words)},
       ${NAMED},
       h AS MATERIALIZED (
-        SELECT b.record_id, b.kind, b.list, b.level, b.has_image, b.year_from, b.year_to, b.names,
-               b.sort_title,
-               ${words === undefined ? sql`1::real` : sql`pg_catalog.ts_rank(d.title_words, ${words}) * 4 + pg_catalog.ts_rank(d.document, ${words})`} AS rank
-        FROM b JOIN public.public_search_documents d
-          ON d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
-         AND d.record_id = b.record_id
-        WHERE ${words === undefined ? sql`true` : sql`d.document @@ ${words}`}
+        SELECT b.record_id, b.kind, b.list, b.level, b.year_from, b.year_to, b.sort_title,
+               ${words === undefined ? sql`1::real AS rank` : sql`b.rank`}
+        FROM b WHERE ${words === undefined ? sql`true` : sql`b.rank IS NOT NULL`}
         ORDER BY rank DESC, b.record_id LIMIT ${MAX_FOUND}
       ),
       sorted AS (
@@ -709,13 +722,18 @@ export async function publicFoundByKind(
         FROM sorted s
       ),
       shown AS (SELECT p.* FROM placed p WHERE p.place <= ${limit}),
-      beside AS (
-        SELECT m.name, n.list, count(*) AS n
+      -- Counted first, and only the few most often found looked up.
+      often AS MATERIALIZED (
+        SELECT m.name, count(*) AS n
         FROM named m JOIN h ON h.record_id = m.record_id AND ${within}
-        JOIN b n ON n.record_id = m.name
-        WHERE NOT EXISTS (SELECT 1 FROM sorted s WHERE s.record_id = m.name)
-        GROUP BY m.name, n.list
-        ORDER BY count(*) DESC, m.name LIMIT ${limit}
+        GROUP BY m.name
+        ORDER BY count(*) DESC, m.name LIMIT ${limit * 3}
+      ),
+      beside AS (
+        SELECT o.name, n.list, o.n
+        FROM often o JOIN b n ON n.record_id = o.name
+        WHERE NOT EXISTS (SELECT 1 FROM sorted s WHERE s.record_id = o.name)
+        ORDER BY o.n DESC, o.name LIMIT ${limit}
       ),
       near AS (
         -- In the same records, people beside places and places beside people.
