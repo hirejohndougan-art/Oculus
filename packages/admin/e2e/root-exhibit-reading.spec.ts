@@ -169,6 +169,15 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
               settings: { title: "Sources for this page" },
             },
             words("w4", "[1] An invented newspaper, 1900."),
+            {
+              ...{ id: "p2", elType: "widget", widgetType: "oculus-block" },
+              settings: {
+                block: {
+                  ...{ type: "image", recordId: photo, description: "The boxcar again" },
+                  caption: "A second look",
+                },
+              },
+            },
           ),
         ],
       },
@@ -321,8 +330,28 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     await expect(overlay.getByRole("button", { name: "Zoom out" })).toBeEnabled();
     const seen = await overlay.boundingBox();
     expect((seen?.width ?? 0) / width).toBeGreaterThan(0.9);
+    // Its story beside it (S-2740): its record's title and words, and its source.
+    const story = overlay.locator(".overlay-story");
+    await expect(story.getByRole("heading")).toHaveText("Invented boxcar at the depot");
+    await expect(story).toContainText("It stood in for the depot");
+    await expect(story.getByRole("link")).toHaveAttribute("href", new RegExp(`/records/${photo}$`));
+    await expect(story).toContainText("Image 1 of 2");
     await accessible(visitor, `An exhibit's photo full screen (${size})`);
     await visitor.screenshot({ path: join(SHOTS, `larger-${size}.png`) });
+    // The page's next photo, the keyboard still on the button; then back by its small picture.
+    const next = story.getByRole("button", { name: "Next" });
+    await next.click();
+    await expect(story.getByRole("heading")).toHaveText("A second look");
+    await expect(story).toContainText("Image 2 of 2");
+    await expect(next).toBeFocused();
+    await visitor.screenshot({ path: join(SHOTS, `larger-next-${size}.png`) });
+    await story.getByRole("button", { name: "Show image 1 of 2" }).click();
+    await expect(story).toContainText("Image 1 of 2");
+    // Seen whole, the arrow keys turn too.
+    await overlay.locator(".zoom-view").press("ArrowRight");
+    await expect(story).toContainText("Image 2 of 2");
+    await overlay.locator(".zoom-view").press("ArrowRight");
+    await expect(story).toContainText("Image 1 of 2");
     await visitor.keyboard.press("Escape");
     await expect(overlay).toBeHidden();
     await expect(larger).toBeFocused();

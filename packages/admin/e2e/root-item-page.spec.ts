@@ -201,6 +201,11 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
   const box = await larger.boundingBox();
   expect(box?.width ?? 0).toBeGreaterThan(1100);
   await expect(larger.getByText("Image 1 of 2")).toBeVisible();
+  // The same look as an exhibit's photos (S-2740): the item's title beside it, and its other pictures.
+  await expect(larger.getByRole("heading")).toHaveText(
+    (await visitor.locator("main h1").textContent())?.trim() ?? "",
+  );
+  await expect(larger.getByRole("button", { name: "Show image 2 of 2" })).toBeVisible();
   await accessible(visitor, "Larger picture");
   await larger.getByRole("button", { name: "Zoom in" }).click();
   await expect(larger.locator(".zoom-tile").first()).toBeAttached();
@@ -223,13 +228,13 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
     visitor.locator("#item-image-2").getByRole("button", { name: "Zoom" }),
   ).toBeFocused();
 
-  // On a phone it fits, and a click on the dimmed page closes it.
+  // On a phone it fits, its words under the picture, and its button closes it.
   await visitor.setViewportSize({ width: 360, height: 740 });
   await visitor.locator("#item-image-2").getByRole("button", { name: "Zoom" }).click();
   await expect(larger).toBeVisible();
   await accessible(visitor, "Larger picture on a phone");
   await visitor.screenshot({ path: join(shots, "larger-phone.png") });
-  await visitor.mouse.click(2, 2);
+  await larger.getByRole("button", { name: "Close the larger picture" }).click();
   await expect(larger).toBeHidden();
   expect(
     await visitor.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

@@ -675,6 +675,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.exhibits.none_found_now":
     "Ninguna exhibición abierta tiene todas esas palabras. Las pasadas que sí las tienen están abajo.",
   "public.image.open_larger": "Ver más grande: {title}",
+  "public.image.see_record": "Ver su registro",
   "public.link_card.open": "Abrir la página",
   "public.link_card.loading": "Cargando…",
   "public.list_tools.view": "Mostrar como",
