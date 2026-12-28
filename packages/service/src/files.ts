@@ -1688,6 +1688,19 @@ export function fileOperations(
   const holdDecided = (): ServiceRefusal =>
     refusal(["holdId"], "not_pending", "This file change was already decided.");
 
+  /** The refusal while someone checks a draft of the file's handwriting: it wouldn't come back with it (S-1707). */
+  async function handwritingWaits(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    field: "fileId" | "holdId",
+    fileId: string,
+  ): Promise<ServiceRefusal | undefined> {
+    const { handwritingDrafts } = await import("@oculus/db/on-demand");
+    if ((await handwritingDrafts(tx, organizationId, [fileId])) === 0) return undefined;
+    const { HANDWRITING_WAITS } = await import("./record-deletion.js");
+    return refusal([field], "waiting_handwriting", HANDWRITING_WAITS);
+  }
+
   /**
    * Takes a file off its asset, logged with the copy's own time (S-052):
    * the purge takes the copy only while its time is still this one. A time
@@ -1746,7 +1759,15 @@ export function fileOperations(
       if (file === undefined && state === "approved") {
         return refusal(["holdId"], "unknown_file", "The record no longer has this file.");
       }
-      if (remove && file !== undefined) await takeOff(tx, who, recordId, file);
+      if (remove && file !== undefined) {
+        // A held attach was never public, and goes with whatever was made of it.
+        const checking =
+          hold.change === "remove"
+            ? await handwritingWaits(tx, who.organizationId, "holdId", file.id)
+            : undefined;
+        if (checking) return checking;
+        await takeOff(tx, who, recordId, file);
+      }
       if (
         !(await decideFileHold(tx, who.organizationId, hold.id, { state, decidedBy: who.actor }))
       ) {
@@ -2044,6 +2065,8 @@ export function fileOperations(
         if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
           return notPermitted();
         }
+        const checking = await handwritingWaits(tx, who.organizationId, "fileId", fileId);
+        if (checking) return checking;
         // The approval step (S-082, D-181), under the record's row lock
         // and the file lock. A removal is reviewed while the asset is
         // published and the step is on (the record's row is locked, so it

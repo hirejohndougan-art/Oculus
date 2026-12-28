@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_STORAGE_LEVELS,
+  MAX_NEW_CONTAINERS,
   createStorageMove,
   indexLocations,
   indexMoves,
@@ -131,6 +132,29 @@ describe("planContainerLinks", () => {
       ),
     ]),
   );
+
+  it("goes over a full room once, not once a record (S-1705)", () => {
+    const boxes = Array.from({ length: 3000 }, (_, i) =>
+      loc(`Box ${String(i)}`, 2, {
+        parentId: room.id,
+        container: true,
+        containerType: "Box",
+        indicator: String(i),
+      }),
+    );
+    const full = ok(indexLocations(LEVELS, [room, ...boxes]));
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      recordId: newRecordId(),
+      text: `Box ${String(i * 2)}; Folder 1`,
+    }));
+    const started = performance.now();
+    const plan = planContainerLinks(full, ok(indexMoves(full, [])), room.id, items);
+    // Forty seconds when each record went over every box; well under one now.
+    expect(performance.now() - started).toBeLessThan(10_000);
+    expect(plan?.make).toHaveLength(MAX_NEW_CONTAINERS);
+    expect(plan?.make[1]?.parent).toEqual({ existing: boxes[2]?.id });
+    expect(plan?.unplaced.map((u) => u.reason)).toEqual(new Array(500).fill("too_many"));
+  });
 
   it("finds boxes already there, makes the rest once, and places each record", () => {
     const [a, b, c, d] = [newRecordId(), newRecordId(), newRecordId(), newRecordId()];
