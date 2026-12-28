@@ -11,12 +11,23 @@
  * keeps its file. Every add, change and removal is in the change log
  * (0550's events) in the same transaction. What the public sees is 0550's
  * functions' (staff-only tags and agents not public on the site left out).
+ * **A photo kept under the NAGPRA mark** (T-171b3b, D-605) keeps its tags
+ * with it: who is in it, and staff's notes, are its content. Without
+ * `nagpra.view` they are left out, and none is added, changed or removed
+ * (S-1742).
  *
  * STAFF ONLY.
  */
-import { isRecordId, isSiteId, issue, type RecordId, type SiteId } from "@oculus/core";
+import {
+  isRecordId,
+  isSiteId,
+  issue,
+  type OrganizationId,
+  type RecordId,
+  type SiteId,
+} from "@oculus/core";
 import { MAX_TAGS_PER_FILE, validatePhotoTag, type TagRegion } from "@oculus/core/photo-tags";
-import type { Queryable } from "@oculus/db";
+import { sql, type Queryable } from "@oculus/db";
 import {
   agentTitles,
   countFileTags,
@@ -35,7 +46,7 @@ import {
   type StoredPhotoTag,
   type UnidentifiedPhoto,
 } from "@oculus/db/on-demand";
-import { RecordAccess, noSuchRecord, readAccess } from "./access.js";
+import { RecordAccess, nagpraKept, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
 import { mayReadItemMessages } from "./item-messages.js";
@@ -115,6 +126,34 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 
 const MISSING_TAG = (): ServiceRefusal => refusal(["id"], "unknown_tag", "There is no such tag.");
 
+/**
+ * The assets among `ids` whose files the person may not see under the NAGPRA
+ * mark (as `nagpraKeepsFiles`): marked, or a scan of a marked record, and no
+ * `nagpra.view` on the asset or, for a scan, on the record it shows.
+ */
+async function keptAssets(
+  tx: Queryable,
+  org: OrganizationId,
+  checker: RecordAccess,
+  ids: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const marked = await tx.rows<{ id: RecordId; shows: RecordId | null }>(sql`
+    SELECT r.id::text AS id, r.represents_id::text AS shows FROM public.records r
+    WHERE r.organization_id = ${org}::uuid AND r.id = ANY(${[...new Set(ids)]}::uuid[])
+      AND public.record_nagpra_hides(r)`);
+  if (marked.length === 0) return new Set();
+  const views = await checker.allowedAmongUnlocked(
+    [...new Set(marked.flatMap((m) => (m.shows === null ? [m.id] : [m.id, m.shows])))],
+    ["nagpra.view"],
+  );
+  return new Set(
+    marked
+      .filter((m) => !views.has(m.id) || (m.shows !== null && !views.has(m.shows)))
+      .map((m) => m.id),
+  );
+}
+
 export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
   async function views(
     tx: Queryable,
@@ -124,6 +163,7 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
   ): Promise<PhotoTagView[]> {
     const assets = [...new Set(tags.map((t) => t.assetId as RecordId))];
     const seenAssets = await checker.allowedAmongUnlocked(assets, []);
+    const kept = await keptAssets(tx, org, checker, assets);
     const editable = await checker.allowedAmongUnlocked(assets, ["records.edit"]);
     const people = [...new Set(tags.flatMap((t) => (t.personId === null ? [] : [t.personId])))];
     const seenPeople = await checker.allowedAmongUnlocked(people as RecordId[], []);
@@ -133,7 +173,7 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
       people.filter((p) => seenPeople.has(p as RecordId)),
     );
     return tags
-      .filter((t) => seenAssets.has(t.assetId as RecordId))
+      .filter((t) => seenAssets.has(t.assetId as RecordId) && !kept.has(t.assetId))
       .map((t) => {
         const title = t.personId === null ? undefined : titles.get(t.personId);
         return Object.freeze({
@@ -181,6 +221,12 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
             [...new Set(events.map((e) => e.assetId as RecordId))],
             [],
           );
+          const kept = await keptAssets(
+            tx,
+            who.organizationId,
+            checker,
+            events.map((e) => e.assetId),
+          );
           const named = [
             ...new Set(
               events.flatMap((e) => {
@@ -192,7 +238,7 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
           const seenNamed = await checker.allowedAmongUnlocked(named, []);
           // Only the reader's assets, and never an agent they can't see.
           const history = events
-            .filter((e) => eventAssets.has(e.assetId as RecordId))
+            .filter((e) => eventAssets.has(e.assetId as RecordId) && !kept.has(e.assetId))
             .map((e) => {
               const p = e.tag.personId;
               if (typeof p !== "string" || seenNamed.has(p as RecordId)) return e;
@@ -275,6 +321,7 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
             ? refusal([], "not_permitted", "You don't have permission to do this.")
             : unknownFile();
         }
+        if ((await keptAssets(tx, org, checker, [file.assetId])).size > 0) return nagpraKept();
         if (!TAGGABLE.test(file.mediaType)) {
           return refusal(
             ["tag", "fileId"],
@@ -384,6 +431,9 @@ export function photoTagOperations(run: SiteRunner): PhotoTagOperations {
           return seen?.allowed === true
             ? refusal([], "not_permitted", "You don't have permission to do this.")
             : MISSING_TAG();
+        }
+        if ((await keptAssets(tx, who.organizationId, checker, [existing.assetId])).size > 0) {
+          return nagpraKept();
         }
         if (existing.version !== expectedVersion) {
           return refusal(

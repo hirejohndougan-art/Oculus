@@ -14,8 +14,11 @@
  * - **Answers** (`validateFormAnswers`) are an object of field keys to
  *   text: only the kind's fields, each required one present, empty ones
  *   left out; NFC, trimmed; one-line fields without line breaks; longer
- *   fields keep line breaks (as `\n`) but no other control or format
- *   characters, and no broken surrogate halves; an email address in a
+ *   fields keep line breaks (as `\n`) but no other control characters, no
+ *   direction overrides and no broken surrogate halves; characters no one
+ *   sees or typed on purpose (a soft hyphen from a web page, the marks a
+ *   phone puts around a number) are taken out, never refused, and the
+ *   joiners emoji and several scripts need are kept (S-1744); an email address in a
  *   plain `local@domain.tld` shape; a phone number of digits, spaces and
  *   `+ ( ) - .`. Never markup: drawn as text wherever shown.
  */
@@ -142,11 +145,14 @@ export function isFormKind(value: unknown): value is FormKind {
 /** What a visitor sent: field keys to text, empty fields left out. */
 export type FormAnswers = Readonly<Record<string, string>>;
 
-// Control and format characters (C0, DEL, C1, bidi controls, zero-width,
-// the BOM, the soft hyphen) and the Unicode line and paragraph separators,
-// as the menus' plain text (site-menus.ts); a line break and a tab are
-// handled first where a field allows them.
-const BAD = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+// Control and format characters (C0, DEL, C1, direction overrides) and the
+// Unicode line and paragraph separators, but not the joiners and tags emoji
+// and several scripts are written with (as core's `textProblem`); a line
+// break and a tab are handled first where a field allows them.
+const BAD = /(?![\u200c\u200d\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+// Invisible, harmless and never typed on purpose: they come with pasted and
+// autofilled text, and the visitor could not find what was refused (S-1744).
+const UNSEEN = /[\u00ad\u061c\u200b\u200e\u200f\u2060\ufeff]/gu;
 const EMAIL_SHAPE =
   /^[^\s@"<>()[\]\\,;:]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const PHONE_SHAPE = /^\+?[0-9 ().-]{4,40}$/;
@@ -179,7 +185,13 @@ function checkField(
     issues.push(issue(path, "invalid_text", `"${field.label}" has characters that can't be kept.`));
     return undefined;
   }
-  let text = value.normalize("NFC").replace(/\r\n?/g, "\n");
+  // An address or a number has no invisible characters at all: a phone's own
+  // contacts put direction marks around a number.
+  const seen = value.replace(
+    field.type === "email" || field.type === "phone" ? /\p{Cf}/gu : UNSEEN,
+    "",
+  );
+  let text = seen.normalize("NFC").replace(/\r\n?/g, "\n");
   if (field.type === "paragraphs") {
     text = text
       .split("\n")

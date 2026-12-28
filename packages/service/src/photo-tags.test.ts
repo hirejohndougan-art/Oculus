@@ -372,6 +372,30 @@ describe("people tagged in a photo (T-195)", () => {
     expect(JSON.stringify(listed)).not.toContain("Invented Visitor");
   });
 
+  it("keeps the tags of a photo kept under the NAGPRA mark, and their history, from anyone without NAGPRA access (S-1742)", async () => {
+    const w = await world();
+    const cataloger = at(w.org, w.cataloger, w.s1);
+    const root = at(w.org, w.root, w.s1);
+    const id = newRecordId();
+    const tag = { fileId: w.fileId, region, name: "Invented Ancestor", staffOnly: true };
+    ok(await service.savePhotoTag(cataloger, id, { tag, expectedVersion: 0 }));
+    // The mark is on the item the photo shows, not on the photo.
+    await s.owner.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.org}::uuid, ${w.picnic}::uuid, 'sacred_object', ${w.root}::uuid)`);
+    for (const record of [w.picnic, w.scan]) {
+      expect(ok(await service.listPhotoTags(cataloger, record))).toEqual({ tags: [], history: [] });
+      const seen = ok(await service.listPhotoTags(root, record));
+      expect(seen.tags.map((t) => t.name)).toEqual(["Invented Ancestor"]);
+      expect(seen.history).toHaveLength(1);
+    }
+    expect(codes(await service.savePhotoTag(cataloger, id, { tag, expectedVersion: 1 }))).toEqual([
+      "nagpra_restricted",
+    ]);
+    expect(codes(await service.deletePhotoTag(cataloger, id, 1))).toEqual(["nagpra_restricted"]);
+    ok(await service.deletePhotoTag(root, id, 1));
+  });
+
   it("lists photos with unidentified people and people with no photo (T-195c2)", async () => {
     const w = await world();
     const root = at(w.org, w.root, w.s1);
