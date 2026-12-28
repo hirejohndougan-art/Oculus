@@ -7086,3 +7086,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1465: An old map's page is the one public page with a moving map in the browser (T-215; 2026-12-28, John: "Please include it"; amends D-179)
+- Leaflet and Allmaps are bundled into one script of ours that only that page loads, with D-179's tiles, no other service and no looser page policy: workers and `data:` pictures are built out. Without scripts or WebGL 2 the server's map, the outline and the list of places on the sheet stay.
+- What staff paste is read, and only sizes, points and outlines are kept, never an address, so no annotation can send a visitor's browser anywhere. It is off until staff show it, and shows only while the item's own page shows that picture.
+- One whole picture is asked for and bent; its parts only when a visitor looks closer, two at a time. On the simulated shared host (one processor, a 27-megapixel scan) the whole took 2.0 seconds the first time and 0.5 after; 24 parts, four at once, took 59 and then 13, and some were refused.
+- *Rejected:* Allmaps' own viewer in a frame (another service); asking for parts from the start; bending on the server.
