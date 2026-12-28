@@ -180,15 +180,29 @@ export function useReviewQueue(siteId: string, after: string | undefined) {
   });
 }
 
-export function useVersions(siteId: string, recordId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: versionsKey(recordId),
-    queryFn: () =>
-      api<{ versions: VersionSummary[]; next: number | null }>(
-        `/api/records/${encodeURIComponent(recordId)}/versions?limit=100`,
+/** How many versions one page of the history holds. */
+const VERSIONS_PAGE = 100;
+
+/**
+ * A record's versions, the newest page first (S-1684): the server lists them
+ * oldest first, so each page asks for the hundred up to a version, and
+ * `fetchNextPage` for the hundred before those.
+ */
+export function useVersions(siteId: string, recordId: string, currentVersion: number) {
+  return useInfiniteQuery({
+    queryKey: [...versionsKey(recordId), currentVersion],
+    queryFn: async ({ pageParam: newest }) => {
+      const after = Math.max(0, newest - VERSIONS_PAGE);
+      const reply = await api<{ versions: VersionSummary[] }>(
+        `/api/records/${encodeURIComponent(recordId)}/versions?limit=${String(VERSIONS_PAGE)}${
+          after === 0 ? "" : `&after=${String(after)}`
+        }`,
         { site: siteId },
-      ),
-    enabled,
+      );
+      return { versions: reply.versions.filter((v) => v.version <= newest), before: after };
+    },
+    initialPageParam: currentVersion,
+    getNextPageParam: (last) => (last.before === 0 ? undefined : last.before),
   });
 }
 

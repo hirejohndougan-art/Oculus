@@ -4,7 +4,7 @@
 // list's query (never in the page's address), the working site in
 // X-Oculus-Site, "+ Catalog an item" and "Waiting for review" only for
 // people who may, and record text shown as text.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, openArea, renderAt, SITE_1, type Reply } from "../testing.fixtures";
@@ -68,6 +68,20 @@ describe("Item records", () => {
     // Only the editor's route in the address.
     expect(router.state.location.pathname).toBe(`/sites/${SITE_1}`);
     expect(router.state.location.search).toBe("");
+  });
+
+  it("keeps one set however often its button is pressed (S-1689)", async () => {
+    const sent = server();
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    const form = screen.getByRole("form", { name: "Keep as a set" });
+    await userEvent.type(within(form).getByRole("textbox"), "Lamps");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => {
+      expect(sent.some((s) => s.path.startsWith("/api/sets/"))).toBe(true);
+    });
+    expect(sent.filter((s) => s.path.startsWith("/api/sets/"))).toHaveLength(1);
   });
 
   it("marks imported staff-only units, and units under one, in words beside the status (S-096b2)", async () => {

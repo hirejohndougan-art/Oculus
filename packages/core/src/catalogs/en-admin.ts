@@ -3213,6 +3213,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.history_panel.reason_reason": "Reason: {reason}",
   "admin.records.history_panel.view_version_version": "View version {version}",
   "admin.records.history_panel.restore_version_version_2": "Restore version {version}",
+  "admin.records.history_panel.show_earlier_versions": "Show earlier versions",
+  "admin.records.history_panel.restore_sent_for_approval":
+    "Restoring version {version} was sent for approval. The record stays as it is until someone who may publish approves it.",
   "admin.records.history_panel.close_version_version": "Close version {version}",
   "admin.records.history_panel.versions_from_and_to_are_the":
     "Versions {from} and {to} are the same.",
@@ -3450,10 +3453,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.rapid_entry.check": "Check",
   "admin.records.rapid_entry.save_the_rows_as_drafts": "Save the rows as drafts",
   "admin.records.rapid_entry.working": "Working…",
-  "admin.records.rapid_entry.file": "File",
-  "admin.records.rapid_entry.item": "Item",
-  "admin.records.rapid_entry.subseries": "Subseries",
-  "admin.records.rapid_entry.series": "Series",
   "admin.records.rapid_entry.box": "Box",
   "admin.records.rapid_entry.folder": "Folder",
   "admin.records.rapid_entry.title": "Title",

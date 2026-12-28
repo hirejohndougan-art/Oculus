@@ -975,33 +975,33 @@ F18	test	packages/api/src/record-batch-file-api.test.ts	355
 F18	test	packages/api/src/record-batch-limits.test.ts	282		
 F18	test	packages/api/src/record-batch-speed.test.ts	169		
 F18	test	packages/service/src/service.test.ts	2816		
-F19	code	packages/api/src/staff-api.ts	6623		
-F19	code	packages/admin/src/collections/Collections.module.css	97		
-F19	code	packages/admin/src/collections/Collections.tsx	694		
-F19	code	packages/admin/src/collections/UnitPanels.tsx	471		
-F19	code	packages/admin/src/collections/queries.ts	157		
-F19	code	packages/admin/src/components/AuthLayout.module.css	111		
-F19	code	packages/admin/src/components/AuthLayout.tsx	44		
-F19	code	packages/admin/src/components/OrganizationPicker.module.css	39		
-F19	code	packages/admin/src/components/OrganizationPicker.tsx	36		
-F19	code	packages/admin/src/components/QrCode.tsx	44		
-F19	code	packages/admin/src/components/tabRow.ts	29		
-F19	code	packages/admin/src/components/ui.module.css	100		
-F19	code	packages/admin/src/components/ui.tsx	149		
-F19	code	packages/admin/src/deleted/DeletedRecords.tsx	514		
-F19	code	packages/admin/src/deleted/lazy.tsx	13		
-F19	code	packages/admin/src/records/CommunityRecordsPanel.tsx	700		
-F19	code	packages/admin/src/records/CommunityWaiting.tsx	64		
-F19	code	packages/admin/src/records/FieldInput.tsx	622		
-F19	code	packages/admin/src/records/FieldLines.tsx	270		
-F19	code	packages/admin/src/records/HistoryPanel.tsx	367		
-F19	code	packages/admin/src/records/ItemList.tsx	366		
-F19	code	packages/admin/src/records/KeyFacts.tsx	257		
-F19	code	packages/admin/src/records/MapPicker.module.css	67		
-F19	code	packages/admin/src/records/MapPicker.tsx	297		
-F19	code	packages/admin/src/records/PageUses.tsx	108		
-F19	code	packages/admin/src/records/ProposalQueue.tsx	492		
-F19	code	packages/admin/src/records/RapidEntry.tsx	393		
+F19	code	packages/api/src/staff-api.ts	6623	2026-12-28	62a22d74b6
+F19	code	packages/admin/src/collections/Collections.module.css	97	2026-12-28	bdd93db2bd
+F19	code	packages/admin/src/collections/Collections.tsx	694	2026-12-28	267874cc96
+F19	code	packages/admin/src/collections/UnitPanels.tsx	471	2026-12-28	68733cdd95
+F19	code	packages/admin/src/collections/queries.ts	157	2026-12-28	3b8e415eab
+F19	code	packages/admin/src/components/AuthLayout.module.css	111	2026-12-28	56590ef16a
+F19	code	packages/admin/src/components/AuthLayout.tsx	44	2026-12-28	96ab896be1
+F19	code	packages/admin/src/components/OrganizationPicker.module.css	39	2026-12-28	e4cdc2884b
+F19	code	packages/admin/src/components/OrganizationPicker.tsx	36	2026-12-28	091a9bdf44
+F19	code	packages/admin/src/components/QrCode.tsx	44	2026-12-28	a80eaf9370
+F19	code	packages/admin/src/components/tabRow.ts	29	2026-12-28	24b0634244
+F19	code	packages/admin/src/components/ui.module.css	100	2026-12-28	9fdb300b39
+F19	code	packages/admin/src/components/ui.tsx	149	2026-12-28	79c96e49d3
+F19	code	packages/admin/src/deleted/DeletedRecords.tsx	514	2026-12-28	90c8c138ae
+F19	code	packages/admin/src/deleted/lazy.tsx	13	2026-12-28	34e582ce3d
+F19	code	packages/admin/src/records/CommunityRecordsPanel.tsx	700	2026-12-28	d82dcfa0b7
+F19	code	packages/admin/src/records/CommunityWaiting.tsx	64	2026-12-28	466672294d
+F19	code	packages/admin/src/records/FieldInput.tsx	622	2026-12-28	1b4a48fc18
+F19	code	packages/admin/src/records/FieldLines.tsx	270	2026-12-28	3aa79ede78
+F19	code	packages/admin/src/records/HistoryPanel.tsx	367	2026-12-28	eee01140a5
+F19	code	packages/admin/src/records/ItemList.tsx	366	2026-12-28	93a33af4b1
+F19	code	packages/admin/src/records/KeyFacts.tsx	257	2026-12-28	e7b4836acc
+F19	code	packages/admin/src/records/MapPicker.module.css	67	2026-12-28	72bef5aada
+F19	code	packages/admin/src/records/MapPicker.tsx	297	2026-12-28	a725a4bdb5
+F19	code	packages/admin/src/records/PageUses.tsx	108	2026-12-28	ee0992a203
+F19	code	packages/admin/src/records/ProposalQueue.tsx	492	2026-12-28	6817e994f7
+F19	code	packages/admin/src/records/RapidEntry.tsx	393	2026-12-28	f4db019ba5
 F19	test	packages/admin/src/deleted/DeletedRecords.test.tsx	220		
 F19	test	packages/admin/src/records/CommunityRecordsPanel.test.tsx	262		
 F19	test	packages/admin/src/records/FieldInput.test.tsx	227		

@@ -779,7 +779,12 @@ export interface FileOperations {
     context: ServiceContext,
     accessionId: string,
     received: ReceivedFile,
-    options: { readonly name: string; readonly claimedType?: string },
+    options: {
+      readonly name: string;
+      readonly claimedType?: string;
+      /** The uploader's session: refused `no_session` once it has ended (S-1680). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<{ readonly file: AccessionFile; readonly created: boolean }>>;
   /** Removes one file from an accession (`donors.edit`); the copy stays for the purge. */
   removeAccessionFile(
@@ -893,7 +898,12 @@ export interface FileOperations {
     documentId: string,
     consultationId: string,
     received: ReceivedFile,
-    options: { readonly name: string; readonly claimedType?: string },
+    options: {
+      readonly name: string;
+      readonly claimedType?: string;
+      /** The uploader's session: refused `no_session` once it has ended (S-1680). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<{ readonly file: NagpraConsultationFile; readonly created: boolean }>>;
   /** Takes one file off a consultation (`nagpra.edit`); the copy stays for the purge. */
   removeNagpraConsultationFile(
@@ -2841,6 +2851,8 @@ export function fileOperations(
             }
             const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
             if (refused) return refused;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const touched = await store.touch(who.organizationId, received.sha256);
             await insertAccessionFileEvent(
               tx,
@@ -2888,6 +2900,8 @@ export function fileOperations(
             }
             const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
             if (refused) return refused;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             await lockOrganizationFiles(tx, who.organizationId);
             const back = await store.restoreFromTrash(who.organizationId, received.sha256);
             if (back !== "none") {
@@ -3120,6 +3134,8 @@ export function fileOperations(
             if (received.organizationId !== who.organizationId) return wrongOrganization();
             const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
             if (!got.ok) return got;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const touched = await store.touch(who.organizationId, received.sha256);
             await db.insertNagpraConsultationFileEvent(
               tx,
@@ -3166,6 +3182,8 @@ export function fileOperations(
             }
             const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
             if (!got.ok) return got;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const consultation = got.consultation.id;
             await lockOrganizationFiles(tx, who.organizationId);
             const back = await store.restoreFromTrash(who.organizationId, received.sha256);

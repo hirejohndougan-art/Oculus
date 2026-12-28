@@ -3530,6 +3530,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.history_panel.reason_reason": "Motivo: {reason}",
   "admin.records.history_panel.view_version_version": "Ver la versión {version}",
   "admin.records.history_panel.restore_version_version_2": "Restaurar la versión {version}",
+  "admin.records.history_panel.show_earlier_versions": "Mostrar versiones anteriores",
+  "admin.records.history_panel.restore_sent_for_approval":
+    "La restauración de la versión {version} se envió para su aprobación. El registro queda como está hasta que la apruebe alguien que pueda publicar.",
   "admin.records.history_panel.close_version_version": "Cerrar la versión {version}",
   "admin.records.history_panel.versions_from_and_to_are_the":
     "Las versiones {from} y {to} son iguales.",
@@ -3772,10 +3775,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.rapid_entry.check": "Revisar",
   "admin.records.rapid_entry.save_the_rows_as_drafts": "Guardar las filas como borradores",
   "admin.records.rapid_entry.working": "Procesando…",
-  "admin.records.rapid_entry.file": "Expediente",
-  "admin.records.rapid_entry.item": "Objeto",
-  "admin.records.rapid_entry.subseries": "Subserie",
-  "admin.records.rapid_entry.series": "Serie",
   "admin.records.rapid_entry.box": "Caja",
   "admin.records.rapid_entry.folder": "Carpeta",
   "admin.records.rapid_entry.title": "Título",
