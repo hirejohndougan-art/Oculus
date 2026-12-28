@@ -332,7 +332,8 @@ describe("the card's photos (S-2880)", () => {
     expect((await screen.findAllByRole("button", { name: "Add a photo" })).length).toBe(2);
     expect(screen.getByText(/^No photos yet\. Photos they are tagged in/)).toBeTruthy();
     expect(document.querySelector("main img")).toBeNull();
-    const input = document.querySelector("input[type=file]") as HTMLInputElement;
+    const input = document.querySelector<HTMLInputElement>("input[type=file]");
+    if (input === null) throw new Error("no file field");
     await userEvent.upload(input, new File(["x"], "ada.jpg", { type: "image/jpeg" }));
     expect(await screen.findByText(/^The photo was added\./)).toBeTruthy();
     expect(sent.find((s) => s.path === "/api/records")?.body).toMatchObject({
