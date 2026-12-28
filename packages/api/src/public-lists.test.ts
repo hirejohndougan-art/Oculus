@@ -170,6 +170,7 @@ beforeAll(async () => {
       [{ field: "description", term: "description" }],
     ],
     ["t-thing", ["object"], things, thingTerms],
+    ["t-happening", ["event"], things, thingTerms],
     ["t-scan", ["digital_asset"], things, thingTerms],
     [
       "t-set",
@@ -263,6 +264,20 @@ beforeAll(async () => {
     { publish: false },
   );
   await make("gone", item("A gone thing", { subjects: ["Gone things"], who: [link("jack")] }), {});
+  const happening = (title: string, fields: object) => ({
+    kind: "event",
+    title,
+    templateKey: "t-happening",
+    fields: { rights: { uri: INC }, ...fields },
+  });
+  await make(
+    "picnic",
+    happening("Rope mill picnic", { made: "1952", who: [link("quill")], where: link("cafe") }),
+  );
+  await make("fair", happening("Rope mill fair", { made: "1931" }));
+  await make("draftEvent", happening("Rope mill Secret meeting", { made: "1952" }), {
+    publish: false,
+  });
   await picture("portrait", "Portrait of Imogen", ids.quill);
   await picture("menuScan", "Scan of the menu", ids.menu);
   await picture("station", "The station", undefined, {
@@ -301,8 +316,8 @@ describe("People and places (S-2900)", () => {
 
   it("lists a letter's names with their years and the records that name them", async () => {
     expect(listed(await body("/people?letter=Q"))).toEqual([
-      // By link, by link and heading, by heading alone, and in a picture: four.
-      "Quill, Imogen | 1866 to 1934 · 4 records",
+      // By link, by link and heading, by heading alone, in a picture and at an event: five.
+      "Quill, Imogen | 1866 to 1934 · 5 records",
       "Quill, Jack, Jr.",
     ]);
     expect(listed(await body("/people?list=families"))).toEqual(["Quill family"]);
@@ -310,7 +325,7 @@ describe("People and places (S-2900)", () => {
       "Rope Mill Company | 1 record",
     ]);
     const places = await body("/places");
-    expect(listed(places)).toEqual(["Fern&#39;s Cafe | Opened 1922 · 2 records"]);
+    expect(listed(places)).toEqual(["Fern&#39;s Cafe | Opened 1922 · 3 records"]);
     expect(places).toContain('href="/places?view=map"');
   });
 
@@ -327,13 +342,13 @@ describe("People and places (S-2900)", () => {
   it("finds any of them by part of a name, whatever its case, order or accents", async () => {
     expect(listed(await body("/people?q=quill"))).toEqual([
       "Quill family | Family",
-      "Quill, Imogen | 1866 to 1934 · 4 records",
+      "Quill, Imogen | 1866 to 1934 · 5 records",
       "Quill, Jack, Jr.",
     ]);
     expect(listed(await body("/people?q=imogen+quill"))).toHaveLength(1);
     expect(listed(await body("/people?q=zoe"))).toEqual(["Élan, Zoë"]);
     expect(listed(await body("/people?q=cafe"))).toEqual([
-      "Fern&#39;s Cafe | Opened 1922 · 2 records · Place",
+      "Fern&#39;s Cafe | Opened 1922 · 3 records · Place",
     ]);
     const none = await body("/people?q=%3Cb%3Enobody");
     expect(none).toContain("Nothing by that name");
@@ -389,6 +404,8 @@ describe("Browse (S-2930)", () => {
       "A menu",
       "Linked by staff",
       "Only typed",
+      "Rope mill fair",
+      "Rope mill picnic",
       "The station",
     ]);
     expect(page).toContain('<a href="/collections">Collections</a>');
@@ -527,11 +544,12 @@ describe("a name's page as a card (S-2910)", () => {
     const page = await body(`/records/${ids.quill ?? ""}`);
     expect(page).toContain("<h1>Imogen Quill</h1>");
     expect(card(page)).toContain('<p class="name-years">1866 to 1934</p>');
-    expect(page).toContain("In our collection (4)");
+    expect(page).toContain("In our collection (5)");
     expect([...cards(page)].sort()).toEqual([
       "A ledger",
       "A letter from Imogen",
       "Only typed",
+      "Rope mill picnic",
       "The station",
     ]);
     expect(beside(page)).toContain("Rope Mill Company");
@@ -583,7 +601,7 @@ describe("a name's page as a card (S-2910)", () => {
 
   it("lists all of them on pages, the old numbered addresses with them", async () => {
     const all = await body(`/records/${ids.quill ?? ""}?view=list`);
-    expect(cards(all)).toHaveLength(4);
+    expect(cards(all)).toHaveLength(5);
     expect(all).toContain("Back to the card");
     expect(await body(`/records/${ids.quill ?? ""}?page=2`)).toContain("No more records.");
   });
@@ -603,5 +621,96 @@ describe("a name's page as a card (S-2910)", () => {
     expect(page).toContain("The station");
     expect(page.match(/>A menu</g)).toHaveLength(1);
     expect(page).not.toMatch(HIDDEN);
+  });
+});
+
+describe("one search for people, places, dates and events (T-218)", () => {
+  const found = (page: string) =>
+    /<section class="found-kinds".*?(?=<div class="quick"|<nav |<p> ?<a href="\/search|$)/.exec(
+      page,
+    )?.[0] ?? "";
+  const group = (page: string, kind: string) =>
+    new RegExp(`<h3 id="found-${kind}">.*?</section>`).exec(page)?.[0] ?? "";
+  const linksIn = (part: string) =>
+    [...part.matchAll(/<a href="([^"]*)">([^<]*)<\/a>/g)].map((m) => m[2] ?? "");
+
+  it("groups what the words name by kind, above the records found", async () => {
+    const page = await body("/search?q=rope+mill");
+    expect(linksIn(group(page, "people"))[0]).toBe("Rope Mill Company");
+    expect(linksIn(group(page, "events"))).toEqual(
+      expect.arrayContaining(["Rope mill picnic", "Rope mill fair"]),
+    );
+    expect(page.indexOf('id="found-kinds"')).toBeLessThan(page.indexOf('class="home-cards"'));
+    // Every kind is still in the records found.
+    expect(cards(page)).toEqual(expect.arrayContaining(["Rope mill picnic", "Rope Mill Company"]));
+    expect(page).not.toMatch(HIDDEN);
+  });
+
+  it("links each to what it is found with: an event to its people and place, a person to places", async () => {
+    const events = group(await body("/search?q=picnic"), "events");
+    expect(events).toContain("Quill, Imogen");
+    expect(events).toContain("Fern&#39;s Cafe");
+    expect(group(await body("/search?q=imogen"), "people")).toContain("Fern&#39;s Cafe");
+    expect(group(await body("/search?q=cafe"), "places")).toContain("Quill, Imogen");
+  });
+
+  it("reads a year, a decade or a span among the words as a date", async () => {
+    const page = await body("/search?q=rope+mill+1950s");
+    expect(linksIn(group(page, "events"))[0]).toBe("Rope mill picnic");
+    expect(group(page, "events")).not.toContain("Rope mill fair");
+    expect(group(page, "dates")).toContain(
+      'href="/search?q=rope%20mill&amp;from=1950&amp;to=1959">1950 to 1959<',
+    );
+    const year = await body("/search?q=1931");
+    expect(linksIn(group(year, "events"))).toEqual(["Rope mill fair"]);
+    expect(group(year, "dates")).toContain('href="/places?view=map&amp;year=1931"');
+  });
+
+  it("says who and where the records found are about when the words name nobody", async () => {
+    const page = await body("/search?q=ledger");
+    expect(group(page, "beside")).toContain("Rope Mill Company");
+    expect(group(page, "beside")).toContain("In 1 of the records found");
+  });
+
+  it("shows everything of one kind on a page of its own", async () => {
+    const page = await body("/search?q=rope+mill&kind=events");
+    expect(page).toContain("Rope mill picnic");
+    expect(page).toContain("Back to everything found");
+    expect(cards(page)).toEqual([]);
+    for (const bad of ["kind=x", "kind=events&type=Image", "kind=events&format=csv"]) {
+      expect(await status(`/search?q=rope&${bad}`), bad).toBe(404);
+    }
+    expect(await status("/search?kind=events")).toBe(404);
+  });
+
+  it("never names, counts or links what isn't public now", async () => {
+    for (const q of [
+      "secret",
+      "xanadu",
+      "yonder",
+      "vault",
+      "zed",
+      "gone",
+      "draft",
+      "hidden",
+      "1952",
+    ]) {
+      const page = await body(`/search?q=${q}`);
+      const part = found(page);
+      expect(part, q).not.toMatch(HIDDEN);
+      for (const key of ["draft", "withdrawn", "held", "elsewhere", "gone", "draftEvent"]) {
+        expect(page, `${q}, ${key}`).not.toContain(ids[key] ?? "none");
+      }
+    }
+    // A staff-only link: Jack is found with nothing.
+    const jack = group(await body("/search?q=jack"), "people");
+    expect(linksIn(jack)).toEqual(["Quill, Jack, Jr."]);
+    // The draft event of 1952 isn't in the year's count.
+    expect(group(await body("/search?q=rope+mill+1952"), "dates")).toContain("1 record<");
+  });
+
+  it("leaves a narrowed search as it was", async () => {
+    expect(await body("/search?q=rope&type=x")).not.toContain('id="found-kinds"');
+    expect(await body("/search?q=rope&in=title")).not.toContain('id="found-kinds"');
   });
 });

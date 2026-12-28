@@ -13143,6 +13143,43 @@ export function publicPages(options: PublicPageOptions): {
               }
             }
           }
+          // What the words name, by kind (T-218): of a plain search's first
+          // page, and never while what is public now can't be read.
+          const only = request.query.kind;
+          const plain =
+            state.page === 1 &&
+            state.q.trim() !== "" &&
+            state.q.length <= MAX_PUBLIC_SEARCH_QUERY &&
+            state.part === undefined &&
+            !state.exact &&
+            state.conditions.length === 0 &&
+            !hasFilters(state.filters);
+          const byKind = async (how: "first" | "all") => {
+            const kinds = await import("./public-search-kinds.js");
+            const limit = how === "all" ? kinds.KIND_ALL : kinds.KIND_FIRST;
+            const groups =
+              gone === undefined || !plain || !slots.take()
+                ? undefined
+                : await kinds
+                    .readFoundGroups({ listDb, ...listReads }, site, state.q, limit, look.language)
+                    .catch((error: unknown) => {
+                      failed("searchKinds", error);
+                      return undefined;
+                    })
+                    .finally(() => {
+                      slots.give();
+                    });
+            return { kinds, groups };
+          };
+          if (only !== undefined) {
+            const { kinds, groups } = await byKind("all");
+            if (!kinds.isFoundKind(only) || !plain || format === "csv") {
+              throw new Refusal(404, "not_found");
+            }
+            return searchResultsPage(draw, state, view, undefined, {
+              only: kinds.foundKindHtml(state.q, only, groups, look.language),
+            });
+          }
           if (!isSearch(state)) {
             if (format === "csv") throw new Refusal(404, "not_found");
             const siteFacets =
@@ -13309,6 +13346,14 @@ export function publicPages(options: PublicPageOptions): {
               return undefined;
             }
           };
+          // A slot of its own, after the results' (its reads never queue behind them).
+          const groupsHtml = async (): Promise<SafeHtml | ""> => {
+            if (!plain) return "";
+            const { kinds, groups } = await byKind("first");
+            return groups === undefined
+              ? ""
+              : kinds.foundGroupsHtml(state.q, groups, look.language);
+          };
           let before: number | undefined;
           const chipCounts = new Map<string, number>();
           let noResults: NoResultsHelp | undefined;
@@ -13340,14 +13385,20 @@ export function publicPages(options: PublicPageOptions): {
                   site.origin,
                 );
               }
-              return searchResultsPage(draw, state, view, {
+              return searchResultsPage(
+                draw,
                 state,
                 view,
-                entries,
-                more: false,
-                ...(total === undefined ? {} : { total }),
-                ...(noResults === undefined ? {} : { noResults }),
-              });
+                {
+                  state,
+                  view,
+                  entries,
+                  more: false,
+                  ...(total === undefined ? {} : { total }),
+                  ...(noResults === undefined ? {} : { noResults }),
+                },
+                { groups: await groupsHtml() },
+              );
             }
             total = await count(state);
             try {
@@ -13391,18 +13442,24 @@ export function publicPages(options: PublicPageOptions): {
               site.origin,
             );
           }
-          return searchResultsPage(draw, state, view, {
+          return searchResultsPage(
+            draw,
             state,
             view,
-            entries,
-            more,
-            ...(total === undefined ? {} : { total }),
-            ...(facets === undefined ? {} : { facets }),
-            ...(before === undefined ? {} : { before }),
-            chipCounts,
-            ...(noResults === undefined ? {} : { noResults }),
-            ...(sortFields === undefined ? {} : { sortFields }),
-          });
+            {
+              state,
+              view,
+              entries,
+              more,
+              ...(total === undefined ? {} : { total }),
+              ...(facets === undefined ? {} : { facets }),
+              ...(before === undefined ? {} : { before }),
+              chipCounts,
+              ...(noResults === undefined ? {} : { noResults }),
+              ...(sortFields === undefined ? {} : { sortFields }),
+            },
+            { groups: await groupsHtml() },
+          );
         },
       },
       {

@@ -1304,9 +1304,17 @@ export function searchResultsPage(
   state: SearchState,
   view: SearchView,
   results: SearchResults | undefined,
-  options: { readonly tooLong?: boolean; readonly siteFacets?: SearchFacets } = {},
+  options: {
+    readonly tooLong?: boolean;
+    readonly siteFacets?: SearchFacets;
+    /** What the words name, by kind, above the records found (T-218). */
+    readonly groups?: SafeHtml | "";
+    /** Everything of one kind instead of the records found (T-218). */
+    readonly only?: SafeHtml;
+  } = {},
 ): PageReply {
   const { language, arranged } = draw;
+  const groups = options.groups ?? "";
   const say = sayIn(language);
   // New words keep the narrowing by values and the sort, not the old words' fine-tuning.
   const keep = withState(state, {
@@ -1336,7 +1344,10 @@ export function searchResultsPage(
     title: html`<h1>${arranged?.words("title") ?? say("public.search.submit")}</h1>`,
     search: form,
   };
-  if (options.tooLong === true) {
+  if (options.only !== undefined) {
+    body = options.only;
+    pieces.results = body;
+  } else if (options.tooLong === true) {
     body = html`<p role="status">
       ${say("public.search.too_long", { max: MAX_PUBLIC_SEARCH_QUERY })}
     </p>`;
@@ -1421,7 +1432,7 @@ export function searchResultsPage(
       heading: head,
       filters: chips,
       advanced: tuning,
-      results: list,
+      results: html`${groups} ${list}`,
       page_numbers: numbers,
     });
     if (view === "research") {
@@ -1436,7 +1447,7 @@ export function searchResultsPage(
               >${say("public.search.csv")}</a
             >
           </div>`;
-      body = html`${top}
+      body = html`${top} ${groups}
         <div class="research">
           ${sidebar}
           <div class="research-results">${tools} ${list} ${numbers}</div>
@@ -1450,7 +1461,7 @@ export function searchResultsPage(
         nothing || sortFields.length === 0 ? "" : sortControl(state, sortFields, say);
       const quick = nothing ? "" : quickChips(results, language);
       const explore = nothing ? "" : keepExploring(results, language);
-      body = html`${top} ${quick} ${browseSort} ${list} ${numbers} ${explore}`;
+      body = html`${top} ${groups} ${quick} ${browseSort} ${list} ${numbers} ${explore}`;
       Object.assign(pieces, { filters: html`${chips} ${quick}`, sort: browseSort, explore });
     }
   }

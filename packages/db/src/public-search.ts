@@ -300,6 +300,12 @@ function checkQuery(query: unknown): void {
   }
 }
 
+/** What a search's words ask of the index, checked; none when there are no words (T-218). */
+export function searchTerms(query: SearchQuery): Sql | undefined {
+  checkQuery(query);
+  return tsQueryOf(query);
+}
+
 /**
  * The query as one tsquery expression, or undefined when it holds no words.
  * Folded as the index is (S-1433): staff search's own rule, so accents don't

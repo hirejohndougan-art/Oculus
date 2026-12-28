@@ -1116,6 +1116,21 @@ export const ES: MessageCatalog = Object.freeze({
   "public.names.fact.ended": "Hasta",
   "public.names.fact.work": "Trabajo",
   "public.names.fact.also": "También llamado",
+  "public.found.title": "Personas, lugares, fechas y eventos",
+  "public.found.people": "Personas y grupos",
+  "public.found.places": "Lugares",
+  "public.found.events": "Eventos",
+  "public.found.collections": "Colecciones",
+  "public.found.dates": "Fechas",
+  "public.found.beside": "Personas y lugares de estos registros",
+  "public.found.in":
+    "{count, plural, one {En # de los registros encontrados} other {En # de los registros encontrados}}",
+  "public.found.with": "Aparece con",
+  "public.found.map": "Qué había en {year}, en el mapa",
+  "public.found.none": "Nada de este tipo tiene esas palabras.",
+  "public.found.some":
+    "Se muestran los primeros {count, number}. Con más palabras se encuentran menos.",
+  "public.found.all": "Volver a todo lo encontrado",
   "public.collections.title": "Colecciones",
   "public.collections.lead":
     "Todo aquí está organizado en colecciones. Elija una para ver qué contiene.",
