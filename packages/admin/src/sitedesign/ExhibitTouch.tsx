@@ -11,6 +11,7 @@ import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { t } from "../i18n";
 import { Choice } from "../records/controls";
 import records from "../records/Records.module.css";
+import { useSaved } from "./saved";
 import { useExhibit } from "./ExhibitBar";
 import { without } from "./exhibits";
 import { Saving, type ExhibitWork } from "./exhibitWork";
@@ -34,7 +35,7 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
   const main = useExhibitAddress(siteId, exhibit.id);
   const address = main === undefined ? undefined : `${main}/touch`;
   const [minutes, setMinutes] = useState(exhibit.touchMinutes ?? USUAL);
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const sending = useMutation({
     mutationFn: () =>
       save({
@@ -42,7 +43,7 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
         ...(minutes === USUAL ? {} : { touchMinutes: minutes }),
       }),
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
   return (
@@ -51,7 +52,7 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
       aria-labelledby="exhibit-touch"
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        setSaved(false);
+        sent();
         sending.mutate();
       }}
     >
@@ -79,7 +80,7 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
         }))}
         help={t("exhibit.touch.wait_help")}
         onChange={(value) => {
-          setSaved(false);
+          changed();
           setMinutes(Number(value));
         }}
       />

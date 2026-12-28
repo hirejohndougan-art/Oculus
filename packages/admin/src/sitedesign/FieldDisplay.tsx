@@ -11,6 +11,7 @@
 import { useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { useSaved } from "./saved";
 import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
@@ -93,7 +94,7 @@ function Form(props: {
       Object.entries(props.start.hidden).map(([key, keys]) => [key, new Set(keys)]),
     ),
   );
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const save = useMutation({
     mutationFn: async (body: SiteFieldDisplay) => {
       const reply = await saveDraftPart<{ fieldDisplay: FieldDisplayDraftView }>(
@@ -112,7 +113,7 @@ function Form(props: {
   const shown = props.templates.filter((t) => t.fields.length > 0);
 
   function toggle(template: string, field: string, show: boolean) {
-    setSaved(false);
+    changed();
     setHidden((old) => {
       const next = new Set(old[template] ?? []);
       if (show) next.delete(field);
@@ -123,10 +124,10 @@ function Form(props: {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     save.mutate(fieldDisplayOf(hidden), {
       onSuccess: () => {
-        setSaved(true);
+        done();
       },
     });
   }

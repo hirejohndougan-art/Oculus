@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
+import { useSaved } from "./saved";
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import HeaderElements from "./HeaderElements";
 import HeaderSettings from "./HeaderSettings";
@@ -92,7 +93,7 @@ function HeaderForm(props: {
   const { siteId, exhibit, save, reload } = work;
   const [page, setPage] = useState<BlueprintPage>();
   const [look, setLook] = useState(() => headerSettingsOf(header));
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const sending = useMutation({
     mutationFn: () =>
       save({
@@ -105,7 +106,7 @@ function HeaderForm(props: {
         },
       }),
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
   const why = reasonsAt(sending.error, ["pages", "exhibits", 0, "header"]);
@@ -115,7 +116,7 @@ function HeaderForm(props: {
       aria-labelledby="exhibit-header"
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        setSaved(false);
+        sent();
         sending.mutate();
       }}
     >
@@ -132,7 +133,7 @@ function HeaderForm(props: {
         of="exhibit"
         pictures={!work.exhibitOnly}
         onChange={(next) => {
-          setSaved(false);
+          changed();
           setLook(next);
         }}
       />
@@ -143,7 +144,7 @@ function HeaderForm(props: {
           start={header}
           exhibit={{ menus: exhibit.more ?? [] }}
           onChange={(next) => {
-            setSaved(false);
+            changed();
             setPage(next);
           }}
         />

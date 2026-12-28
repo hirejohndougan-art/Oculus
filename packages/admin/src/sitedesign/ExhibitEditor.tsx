@@ -21,6 +21,7 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
+import { useSaved } from "./saved";
 import { draftStartOf } from "./draftStart";
 import { ExhibitBar, useExhibit } from "./ExhibitBar";
 import { ExhibitCardTab } from "./ExhibitCard";
@@ -228,7 +229,7 @@ function Words(props: { readonly work: ExhibitWork }) {
     closesOn: exhibit.closesOn ?? "",
     linkNames: exhibit.linkNames !== false,
   });
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const sending = useMutation({
     mutationFn: () => {
       const said = (key: "summary" | "opensOn" | "closesOn") =>
@@ -243,11 +244,11 @@ function Words(props: { readonly work: ExhibitWork }) {
       });
     },
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
   const change = (part: Partial<typeof row>) => {
-    setSaved(false);
+    changed();
     setRow((old) => ({ ...old, ...part }));
   };
   const at = (key: string) => reasonsAt(sending.error, ["pages", "exhibits", 0, key]);
@@ -257,7 +258,7 @@ function Words(props: { readonly work: ExhibitWork }) {
       aria-labelledby="exhibit-words"
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        setSaved(false);
+        sent();
         sending.mutate();
       }}
     >

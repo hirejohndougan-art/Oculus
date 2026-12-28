@@ -22,6 +22,7 @@ import {
   type PagePart,
 } from "@oculus/core/page-part-list";
 import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
+import { useSaved } from "./saved";
 import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -171,7 +172,7 @@ function Editor(props: {
   const [{ rows, off }, setParts] = useState(() => startOf(page, start.pageParts?.[page]));
   const [open, setOpen] = useState<number>();
   const [said, setSaid] = useState("");
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   // Words only on a page seen by people the site is closed to: a link would lead nowhere,
   // and a picture wouldn't be sent.
   const addable = CLOSED_PAGE_KEYS.has(page)
@@ -198,13 +199,14 @@ function Editor(props: {
       }));
     },
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
 
   function change(next: { rows?: readonly Row[]; off?: readonly PagePart[] }, words = "") {
-    setSaved(false);
-    save.reset();
+    changed();
+    // Not while it is on its way: its answer is still wanted, and no second one goes meanwhile.
+    if (!save.isPending) save.reset();
     setSaid(words);
     setParts((old) => ({ rows: [...(next.rows ?? old.rows)], off: [...(next.off ?? old.off)] }));
   }
@@ -265,6 +267,7 @@ function Editor(props: {
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        sent();
         save.mutate(entriesOf(rows, off));
       }}
     >
@@ -419,6 +422,7 @@ function Editor(props: {
           isDisabled={save.isPending}
           onPress={() => {
             change(startOf(page, undefined), t("page_parts.put_back_done"));
+            sent();
             save.mutate(undefined);
           }}
         >

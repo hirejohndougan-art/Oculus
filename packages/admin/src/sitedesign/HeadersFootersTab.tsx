@@ -16,6 +16,7 @@
 import { lazy, Suspense, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import { useSaved } from "./saved";
 import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
@@ -199,7 +200,7 @@ function Form(props: {
   const [arranging, setArranging] = useState(isBuilt(props.start.header));
   const [header, setHeader] = useState<BlueprintPage>();
   const [look, setLook] = useState(() => headerSettingsOf(props.start.header));
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
       const reply = await saveDraftPart<{ headerFooter: HeaderFooterDraftView }>(
@@ -217,13 +218,13 @@ function Form(props: {
   });
 
   function change(part: Part, update: (list: readonly BlockRow[]) => readonly BlockRow[]) {
-    setSaved(false);
+    changed();
     setRows((old) => ({ ...old, [part]: update(old[part]) }));
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     const dated = noticeOf(notice.text, notice.start, notice.end);
     const itemTabs = itemTabsOf(tabs.about, tabs.details);
     save.mutate(
@@ -245,7 +246,7 @@ function Form(props: {
       },
       {
         onSuccess: () => {
-          setSaved(true);
+          done();
         },
       },
     );
@@ -274,7 +275,7 @@ function Form(props: {
           value={notice.text}
           maxLength={MAX_NOTICE_TEXT}
           onChange={(text) => {
-            setSaved(false);
+            changed();
             setNotice((old) => ({ ...old, text }));
           }}
         />
@@ -285,7 +286,7 @@ function Form(props: {
             type="datetime-local"
             value={notice.start}
             onChange={(start) => {
-              setSaved(false);
+              changed();
               setNotice((old) => ({ ...old, start }));
             }}
           />
@@ -295,7 +296,7 @@ function Form(props: {
             type="datetime-local"
             value={notice.end}
             onChange={(end) => {
-              setSaved(false);
+              changed();
               setNotice((old) => ({ ...old, end }));
             }}
           />
@@ -321,7 +322,7 @@ function Form(props: {
             maxLength={MAX_ITEM_TAB_LABEL}
             help={t("admin.sitedesign.headers_footers_tab.usually_about_this_type")}
             onChange={(about) => {
-              setSaved(false);
+              changed();
               setTabs((old) => ({ ...old, about }));
             }}
           />
@@ -332,7 +333,7 @@ function Form(props: {
             maxLength={MAX_ITEM_TAB_LABEL}
             help={t("admin.sitedesign.headers_footers_tab.usually_technical_details")}
             onChange={(details) => {
-              setSaved(false);
+              changed();
               setTabs((old) => ({ ...old, details }));
             }}
           />
@@ -347,7 +348,7 @@ function Form(props: {
           value={look}
           of="site"
           onChange={(next) => {
-            setSaved(false);
+            changed();
             setLook(next);
           }}
         />
@@ -495,7 +496,7 @@ function Form(props: {
                     : { blocks: rows.header.map(blockOf) }
                 }
                 onChange={(next) => {
-                  setSaved(false);
+                  changed();
                   setHeader(next);
                 }}
               />

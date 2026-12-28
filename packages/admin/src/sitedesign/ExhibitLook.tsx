@@ -11,6 +11,7 @@ import { problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
+import { useSaved } from "./saved";
 import { useExhibit } from "./ExhibitBar";
 import { GiveItsOwn } from "./ExhibitHeader";
 import type { ExhibitWork } from "./exhibitWork";
@@ -44,7 +45,7 @@ function LookForm(props: { readonly work: ExhibitWork }) {
     ...exhibit.look?.colors,
   });
   const [fonts, setFonts] = useState<NonNullable<ExhibitLook["fonts"]>>({ ...exhibit.look?.fonts });
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   // Malformed colours are marked once Save has been tried, not at the first key.
   const [tried, setTried] = useState(0);
   const sending = useMutation({
@@ -56,7 +57,7 @@ function LookForm(props: { readonly work: ExhibitWork }) {
       });
     },
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
     onError: (error) => {
       if (contrastRefusals(error) !== undefined) setTried((n) => n + 1);
@@ -77,7 +78,7 @@ function LookForm(props: { readonly work: ExhibitWork }) {
       aria-labelledby="exhibit-look"
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        setSaved(false);
+        sent();
         if (bad.length > 0) {
           sending.reset();
           setTried((n) => n + 1);
@@ -103,11 +104,11 @@ function LookForm(props: { readonly work: ExhibitWork }) {
         fonts={fonts}
         disabled={sending.isPending}
         onColor={(role, value) => {
-          setSaved(false);
+          changed();
           setColors((old) => ({ ...old, [role]: value }));
         }}
         onFont={(use, value) => {
-          setSaved(false);
+          changed();
           setFonts((old) => ({ ...old, [use]: value }));
         }}
         under={(role) => site?.colors[role] ?? ""}
@@ -143,7 +144,7 @@ function LookForm(props: { readonly work: ExhibitWork }) {
             variant="secondary"
             isDisabled={sending.isPending}
             onPress={() => {
-              setSaved(false);
+              changed();
               setColors({});
               setFonts({});
             }}

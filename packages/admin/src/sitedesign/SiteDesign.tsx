@@ -70,6 +70,7 @@ import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
+import { useSaved } from "./saved";
 import { draftStartOf, saveDraftPart } from "./draftStart";
 import { ThemePreview } from "./ThemePreview";
 import settings from "../settings/Settings.module.css";
@@ -842,7 +843,7 @@ function PageTemplatesTab(props: {
   const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
     ...(current?.adjustments.layouts ?? {}),
   });
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const save = useSaveTheme(props.siteId, props.draft, props.current?.version);
   if (current === null) {
     return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>;
@@ -850,7 +851,7 @@ function PageTemplatesTab(props: {
   const theirs = current;
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     // Only the choices that differ from the theme's are kept as the site's own.
     const picked = Object.fromEntries(
       PAGE_TEMPLATE_KEYS.flatMap((page) => {
@@ -869,7 +870,7 @@ function PageTemplatesTab(props: {
       },
       {
         onSuccess: () => {
-          setSaved(true);
+          done();
         },
       },
     );
@@ -903,7 +904,7 @@ function PageTemplatesTab(props: {
             ]}
             onChange={(value) => {
               setLayouts((old) => ({ ...old, [page]: value }));
-              setSaved(false);
+              changed();
             }}
           />
         );
