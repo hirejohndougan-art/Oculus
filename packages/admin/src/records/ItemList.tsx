@@ -52,6 +52,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const missing = useMissingIndex(siteId);
   const [setName, setSetName] = useState("");
   const [setProblem, setSetProblem] = useState<string | undefined>();
+  const [keeping, setKeeping] = useState(false);
 
   function update(next: ListParams, nextPages: (string | undefined)[]) {
     setParamsState(next);
@@ -307,6 +308,9 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           aria-label={t("admin.records.item_list.keep_as_a_set")}
           onSubmit={(event) => {
             event.preventDefault();
+            // Pressed twice, it is still one set (S-1689).
+            if (keeping) return;
+            setKeeping(true);
             setSetProblem(undefined);
             saveSet(siteId, crypto.randomUUID(), 0, {
               name: setName,
@@ -320,6 +324,9 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               })
               .catch((error: unknown) => {
                 setSetProblem(problemText(error));
+              })
+              .finally(() => {
+                setKeeping(false);
               });
           }}
         >
@@ -329,7 +336,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
             onChange={setSetName}
             maxLength={200}
           />
-          <Button type="submit" variant="secondary" isDisabled={setName.trim() === ""}>
+          <Button type="submit" variant="secondary" isDisabled={keeping || setName.trim() === ""}>
             {t("admin.records.item_list.keep_as_a_set")}
           </Button>
           {setProblem === undefined ? null : <Note tone="amber">{setProblem}</Note>}

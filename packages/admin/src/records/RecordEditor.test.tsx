@@ -950,6 +950,65 @@ describe("the history panel", () => {
     expect(restores.map((s) => s.body)).toEqual([{}, { confirmMadePublic: ["note"] }]);
     expect(restores.every((s) => s.headers["if-match"] === '"v3"')).toBe(true);
   });
+
+  it("sends a restore for approval when changes of the record are reviewed first (S-1685)", async () => {
+    const sent = server(() => [200, recordReply({ can: CATALOGER, version: 3 })], {
+      [`POST ${API}/versions/1/restore`]: [
+        409,
+        {
+          error: "review_required",
+          issues: [{ path: ["recordId"], code: "review_required", message: "Propose it." }],
+        },
+      ],
+      [`POST ${API}/versions/1/restore-proposals`]: [201, { change: { id: "c1" } }],
+    });
+    renderAt(`${PATH}?tab=history`);
+    await opened();
+    await userEvent.click(await screen.findByRole("button", { name: "Restore version 1" }));
+    const ask = await screen.findByRole("region", { name: "Restore version 1?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Restore this version" }));
+    expect(await screen.findByText(/^Restoring version 1 was sent for approval\./)).toBeTruthy();
+    const proposed = sent.find((s) => s.path === `${API}/versions/1/restore-proposals`);
+    expect(proposed?.headers["if-match"]).toBe('"v3"');
+    expect(screen.queryByText(/The record is now at version/)).toBeNull();
+  });
+
+  it("shows the newest of a long history first, and the earlier ones when asked (S-1684)", async () => {
+    // As the server lists them: oldest first, a hundred at a time.
+    const page = (after: number) => ({
+      versions: Array.from({ length: Math.min(100, 205 - after) }, (_, i) => ({
+        version: after + 1 + i,
+        action: "updated",
+        actor: "user:someone",
+        recordedAt: "2026-12-02T09:00:00.000Z",
+        changedFields: [],
+      })),
+      next: after + 100 < 205 ? after + 100 : null,
+    });
+    server(() => [200, recordReply({ can: CATALOGER, version: 205 })], {
+      [`GET ${API}/versions?limit=100`]: [200, page(0)],
+      [`GET ${API}/versions?limit=100&after=5`]: [200, page(5)],
+      [`GET ${API}/versions?limit=100&after=105`]: [200, page(105)],
+    });
+    renderAt(`${PATH}?tab=history`);
+    await opened();
+    const list = await screen.findByRole("list", { name: "Versions, newest first" });
+    const shown = () =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((li) => Number(/Version (\d+)/.exec(li.textContent)?.[1]));
+    expect(shown().slice(0, 2)).toEqual([205, 204]);
+    expect(shown()).toHaveLength(100);
+    await userEvent.click(screen.getByRole("button", { name: "Show earlier versions" }));
+    await waitFor(() => {
+      expect(shown()).toHaveLength(200);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Show earlier versions" }));
+    await waitFor(() => {
+      expect(shown()).toEqual(Array.from({ length: 205 }, (_, i) => 205 - i));
+    });
+    expect(screen.queryByRole("button", { name: "Show earlier versions" })).toBeNull();
+  });
 });
 
 /** The editor's own link back to the list. */

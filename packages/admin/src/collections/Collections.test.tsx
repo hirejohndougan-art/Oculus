@@ -361,6 +361,32 @@ describe("A unit and its tree", () => {
     expect(put?.body).toEqual({ record: { ...stored, parentId: OTHER } });
   });
 
+  it("finds, and never moves, when Enter is pressed in the words (S-1688)", async () => {
+    const sent = server({
+      "GET /api/collections?targets=1&limit=20": [
+        200,
+        { collections: [FONDS_ROW, SERIES_ROW, OTHER_ROW], next: null },
+      ],
+      "GET /api/collections?q=lamps&targets=1&limit=20": [200, { collections: [], next: null }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/collections/${FONDS}`);
+    await user.click(await screen.findByRole("button", { name: "Move Invented correspondence" }));
+    const form = await screen.findByRole("form", { name: "Move Invented correspondence" });
+    await user.click(
+      await within(form).findByRole("radio", { name: /Invented Lighthouse collection/ }),
+    );
+    // Then they think again and look for another.
+    await user.type(
+      within(form).getByRole("textbox", { name: "Find a unit by title" }),
+      "lamps{Enter}",
+    );
+    expect(await within(form).findByText("No unit matches. Try other words.")).toBeTruthy();
+    expect(sent.some((s) => s.path === `/api/records/${SERIES}`)).toBe(false);
+    await user.click(within(form).getByRole("button", { name: "Move it" }));
+    expect(sent.some((s) => s.path === `/api/records/${SERIES}`)).toBe(false);
+  });
+
   it("proposes the move for review when the organization reviews published changes", async () => {
     const stored = {
       id: SERIES,
