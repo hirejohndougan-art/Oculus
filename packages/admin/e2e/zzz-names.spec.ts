@@ -226,12 +226,29 @@ test("visitors find people, places, subjects and collections, without a script",
     await visitor.getByRole("link", { name: "Show all of them" }).click();
     await expect(visitor.locator(".home-cards li")).toHaveCount(2);
 
+    // One search over all of them (T-218): each kind, with what it is found with.
+    await visitor.goto(`${site}/search`);
+    await visitor.getByLabel("Search the collection").first().fill("wrenfield");
+    await visitor.keyboard.press("Enter");
+    const kinds = visitor.getByRole("region", { name: "People, places, dates and events" });
+    await expect(kinds.getByRole("link", { name: "Wrenfield, Odile" })).toBeVisible();
+    await expect(kinds.getByRole("link", { name: "Wrenfield Depot" })).toBeVisible();
+    await expect(kinds.getByRole("link", { name: "Wrenfield papers" })).toBeVisible();
+    await expect(visitor.getByText("Wrenhidden")).toHaveCount(0);
+    await visitor.screenshot({ path: join(SHOTS, `${name}-search.png`), fullPage: true });
+
     await visitor.goto(`${site}/browse`);
     await expect(visitor.locator(".home-cards")).not.toContainText("Wrenfield");
 
     // Half the pages at each width: every one is checked, and has to fit.
     for (const path of name === "desktop"
-      ? ["/people", `/records/${wren}`, "/subjects?subject=Wrenways", "/collections"]
+      ? [
+          "/people",
+          `/records/${wren}`,
+          "/subjects?subject=Wrenways",
+          "/collections",
+          "/search?q=wrenfield",
+        ]
       : [
           "/people?q=wrenfield",
           "/places",

@@ -234,7 +234,7 @@ function datesHtml(q: string, groups: FoundGroups, language: string | undefined)
   const words = years?.rest ?? q;
   return html`<section aria-labelledby="found-dates">
     <h3 id="found-dates">${pt(language, "public.found.dates")}</h3>
-    <ul>
+    <ul class="${dated ? "" : "found-decades"}">
       ${
         dated
           ? html`<li>
