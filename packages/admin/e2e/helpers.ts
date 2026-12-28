@@ -562,8 +562,8 @@ export async function makeExhibit(page: Page, siteId: string, name: string): Pro
 
 /** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */
 export async function savedByItself(page: Page, part = "Name and description"): Promise<void> {
-  const status = page.getByRole("region", { name: part }).getByRole("status");
-  await expect(status).toHaveText(/^Saved by itself, /);
+  const region = page.getByRole("region", { name: part });
+  await expect(region.getByText(/^Saved by itself, /)).toBeVisible();
 }
 
 /** Moves an exhibit to the Trash, from the site, or with `place` from there, and erases it for good. */

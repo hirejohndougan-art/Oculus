@@ -31,7 +31,7 @@ export function usePictureAddress(
   siteId: string,
   photo: CardPhoto | undefined,
 ): { readonly address: string; readonly pictures: Pictures } {
-  const pictures = useMemo(() => new Pictures(siteId, true), [siteId]);
+  const pictures = useMemo(() => new Pictures(siteId), [siteId]);
   const [, setKnown] = useState(0);
   const recordId = photo?.recordId;
   useEffect(() => {

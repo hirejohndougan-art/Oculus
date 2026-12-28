@@ -95,7 +95,11 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
   it("start as the site's, and are its pages' alone once published", async () => {
     const started = await now();
     expect(started.exhibit.look).toBeUndefined();
-    expect(started.siteLook).toEqual({ colors: site.colors, fonts: site.fonts });
+    expect(started.siteLook).toEqual({
+      colors: site.colors,
+      fonts: site.fonts,
+      headerStyle: site.header.style,
+    });
     const before = await sheets("/exhibits/night-ferries");
     expect(before).toContain(`body{margin:0;background:${site.colors.page};`);
     const whole = await styleLinks("/exhibits");

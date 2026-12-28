@@ -7092,3 +7092,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The background job closes an exhibit the day after its last day and erases what has been in the Trash 30 days, unless the site still links to it. Out of the Trash nothing goes straight on the site.
 - While in the Trash an exhibit keeps its pages' addresses, so it can always come back as it was; a new one of the same name gets a number after its address.
 - *Rejected:* a hidden mark on live exhibits (every public read would have to know it); keeping a copy aside (links, pictures and versions would have to be put back together).
+
+## D-1415: An exhibit's drafts save by themselves, and a new one starts with a plain header (S-2950; 2026-12-28, John's list)
+- What saves by itself is always the draft, by the same save and the same check for someone else's change as the Save button. One refused isn't sent again until something changes, so nobody's work is written over.
+- Only an exhibit's pages and header do so in the page builder: the site's own pages keep their Save button, since many people share them.
+- `setup` on the exhibit holds the step reached; the wizard changes only what is still as Oculus started it. A header's picture may be a record's, drawn only while that record is public.
+- *Rejected:* keeping an unfinished exhibit in the browser until the last step (lost with the tab, and nobody else could carry it on).

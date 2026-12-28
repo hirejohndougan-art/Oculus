@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { accessible, collectErrors, eraseExhibit, signInRoot } from "./helpers";
 
-test.describe.configure({ timeout: 240_000 });
+test.describe.configure({ timeout: 120_000 });
 
 const SHOTS = join("test-results", "exhibit-wizard");
 const WIDTHS = [
@@ -84,12 +84,13 @@ test("an exhibit is made in five steps, left for later and carried on, then buil
   await expect(page).toHaveURL(/\/builder$/);
   const canvas = page.frameLocator("iframe.bpb-frame");
   await expect(canvas.getByText("Every spring, invented trains.")).toBeVisible();
-  await canvas.getByText("Every spring, invented trains.").click();
-  await page.getByRole("button", { name: "Duplicate" }).first().click();
+  const editor = page.locator("#bpb-editor");
+  await editor.getByRole("button", { name: "Text Editor", exact: true }).first().click();
+  await editor.locator(".bpb-rte__area").fill("Carloads of invented berries.");
   await expect(page.getByText(/^Saved by itself, /)).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "builder.png") });
   await page.reload();
-  await expect(canvas.getByText("Every spring, invented trains.")).toHaveCount(2);
+  await expect(canvas.getByText("Carloads of invented berries.")).toBeVisible();
   const visitor = await browser.newPage();
   expect((await visitor.goto(`${publicSite}/exhibits/invented-berry-trains`))?.status()).toBe(404);
 

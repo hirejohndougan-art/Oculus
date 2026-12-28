@@ -77,6 +77,9 @@
   border-radius: 6px;
   background: var(--surface-soft);
 }
+.example h2 {
+  margin-bottom: 12px;
+}
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -108,11 +111,11 @@
   font-weight: 600;
 }
 /* An arrow between them, drawn, never read out. */
-.path li + li::before {
+.path li:not(:last-child)::after {
   content: "";
   position: absolute;
   top: 50%;
-  left: -19px;
+  right: -17px;
   width: 9px;
   height: 9px;
   border-top: 2px solid var(--ink);
