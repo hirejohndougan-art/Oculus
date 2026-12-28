@@ -99,6 +99,9 @@ export interface AuthorityRelation {
   readonly otherId: string;
   readonly otherTitle: string;
   readonly recordedOn: "own" | "other";
+  /** Its kind of agent and its dates, for its small card (S-2870); left out by older servers. */
+  readonly otherType?: string;
+  readonly otherDates?: string;
 }
 
 export interface AuthorityUsesReply {
@@ -155,5 +158,7 @@ export function useAuthorityUses(
         }`,
         { site: siteId },
       ),
+    // Another page of the same one's records: the card stays while it comes.
+    placeholderData: (before) => (before?.authority.recordId === recordId ? before : undefined),
   });
 }

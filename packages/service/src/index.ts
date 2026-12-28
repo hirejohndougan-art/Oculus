@@ -524,6 +524,7 @@ export type {
   RecordPositionView,
 } from "./record-positions.js";
 export type { ScanOrderOperations, ScanOrderResult } from "./scan-order.js";
+export type { AuthorityPhoto, AuthorityPhotos, MainPictureOperations } from "./main-pictures.js";
 export type {
   ExhibitGoneItem,
   PageUse,

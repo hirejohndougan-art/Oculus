@@ -146,11 +146,12 @@ describe("An authority's page", () => {
     );
     const used = screen.getByRole("link", { name: "Invented lantern" });
     expect(used.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
-    const row = used.closest("tr") as HTMLElement;
-    expect(within(row).getByText("creator, subjects")).toBeTruthy();
-    expect(within(row).getByText("A. Teller; Invented Ada Teller")).toBeTruthy();
+    const row = used.closest("li") as HTMLElement;
+    expect(within(row).getByText("creator")).toBeTruthy();
+    expect(within(row).getByText("subjects")).toBeTruthy();
+    expect(within(row).getByText(/Shown there as A\. Teller; Invented Ada Teller/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Needs attention" })).toBeTruthy();
-    expect(screen.getByText(/\(1 link\)/)).toBeTruthy();
+    expect(screen.getByText("One link still shows this name another way.")).toBeTruthy();
     expect(
       sent.find((s) => s.path.startsWith(`/api/authorities/${AGENT_ID}`))?.headers["x-oculus-site"],
     ).toBe(SITE_1);
@@ -181,10 +182,9 @@ describe("An authority's page", () => {
       ],
     });
     renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
-    expect(
-      await screen.findByRole("heading", { name: "Related people, families and organizations" }),
-    ).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Invented Teller <b>parent</b>" });
+    expect(await screen.findByRole("heading", { name: "Related people" })).toBeTruthy();
+    const link = screen.getByRole("link", { name: /^Invented Teller <b>parent<\/b>/ });
+    expect(link.textContent).toContain("Parent (recorded on their record)");
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/authorities/${OTHER}`);
     expect(document.querySelector("b")).toBeNull();
   });

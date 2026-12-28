@@ -59,6 +59,8 @@ export async function addFileTo(
     /** A template that allows digital assets. */
     readonly scanTemplate: string;
     readonly scan?: MadeScan | undefined;
+    /** Its scan record's title; its file's name when left out. */
+    readonly title?: string;
     readonly onProgress?: (sent: number) => void;
   },
 ): Promise<AddedFile> {
@@ -71,7 +73,9 @@ export async function addFileTo(
           body: {
             record: {
               kind: "digital_asset",
-              title: file.name.trim().slice(0, 200) || t("admin.records.add_file.untitled_file"),
+              title:
+                (options.title ?? file.name).trim().slice(0, 200) ||
+                t("admin.records.add_file.untitled_file"),
               templateKey: options.scanTemplate,
               fields: {},
               mediaType: scanMediaType(file),

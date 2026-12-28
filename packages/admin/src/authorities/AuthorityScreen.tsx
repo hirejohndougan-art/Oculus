@@ -1,9 +1,7 @@
 /**
- * One authority's page (T-138a, D-293): its name, kind and status, what
- * needs attention, and every record on this site that links to it, with
- * the field holding the link and the label that record gives it. "Open the
- * record" edits the authority itself in the record editor, whose tabs show
- * the same parts (T-204i): its related people, and the records that use it.
+ * One authority's page (T-138a, D-293): its card (AuthorityCard.tsx, S-2870).
+ * On tabs of its own record (T-204i), one part of it: its related people, or
+ * what needs attention and the records that use it.
  *
  * STAFF ONLY: link labels are the linking records' own text.
  */
@@ -14,7 +12,8 @@ import { Button, Note, TextLink } from "../components/ui";
 import { StatePill } from "../records/controls";
 import { KIND_LABELS, recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
-import { AttentionMarks, authorityPath } from "./Authorities";
+import { AttentionMarks } from "./Authorities";
+import { AuthorityCard } from "./AuthorityCard";
 import { MergePanel } from "./MergePanel";
 import { ATTENTION_HELP, ATTENTION_LABELS, useAuthorityUses } from "./queries";
 import { t } from "../i18n";
@@ -54,33 +53,36 @@ export function AuthorityScreen(props: {
     );
   }
   const { authority, records, next, relations } = uses.data;
-  const own = recordPath(siteId, authority.recordId);
-  const linked = authority.linkedRecords;
+
+  const pager =
+    pages.length > 1 || next !== null ? (
+      <nav className={styles.pager} aria-label={t("admin.authorities.authority_screen.pages")}>
+        <Button
+          variant="secondary"
+          isDisabled={pages.length <= 1}
+          onPress={() => {
+            setPages(pages.slice(0, -1));
+          }}
+        >
+          {t("admin.authorities.authority_screen.previous_page")}
+        </Button>
+        <Button
+          variant="secondary"
+          isDisabled={next === null}
+          onPress={() => {
+            if (next !== null) setPages([...pages, next]);
+          }}
+        >
+          {t("admin.authorities.authority_screen.next_page")}
+        </Button>
+      </nav>
+    ) : null;
+  if (part === undefined) {
+    return <AuthorityCard siteId={siteId} uses={uses.data} page={pages.length} pager={pager} />;
+  }
 
   return (
     <>
-      {part !== undefined ? null : (
-        <div className={styles.header}>
-          <div>
-            <h1 className={styles.pageTitle}>{authority.title}</h1>
-            <p className={styles.lead}>
-              {KIND_LABELS[authority.kind] ?? authority.kind}
-              {authority.agentType === null ? null : ` · ${authority.agentType}`} ·{" "}
-              <StatePill state={authority.state} />
-              {" · "}
-              {t("admin.authorities.authority_screen.used_by_n_records_on_this", { linked })}
-            </p>
-          </div>
-          <div className={styles.actions}>
-            {own === undefined ? null : (
-              <TextLink href={own}>
-                {t("admin.authorities.authority_screen.open_the_record")}
-              </TextLink>
-            )}
-          </div>
-        </div>
-      )}
-
       {part === "related" || authority.attention.length === 0 ? null : (
         <section aria-labelledby="attention-heading">
           <h2 id="attention-heading">{t("admin.authorities.authority_screen.needs_attention")}</h2>
@@ -110,8 +112,7 @@ export function AuthorityScreen(props: {
           ) : (
             <ul>
               {relations.list.map((r) => {
-                // From a record's own tab to the other's record; from this page to theirs.
-                const href = (part === undefined ? authorityPath : recordPath)(siteId, r.otherId);
+                const href = recordPath(siteId, r.otherId);
                 return (
                   <li key={`${r.field}-${r.otherId}`}>
                     <strong>{r.label}:</strong>{" "}
@@ -203,35 +204,9 @@ export function AuthorityScreen(props: {
             )}
           </section>
 
-          {pages.length > 1 || next !== null ? (
-            <nav
-              className={styles.pager}
-              aria-label={t("admin.authorities.authority_screen.pages")}
-            >
-              <Button
-                variant="secondary"
-                isDisabled={pages.length <= 1}
-                onPress={() => {
-                  setPages(pages.slice(0, -1));
-                }}
-              >
-                {t("admin.authorities.authority_screen.previous_page")}
-              </Button>
-              <Button
-                variant="secondary"
-                isDisabled={next === null}
-                onPress={() => {
-                  if (next !== null) setPages([...pages, next]);
-                }}
-              >
-                {t("admin.authorities.authority_screen.next_page")}
-              </Button>
-            </nav>
-          ) : null}
+          {pager}
         </>
       )}
-
-      {part === undefined ? <p>{back}</p> : null}
     </>
   );
 }

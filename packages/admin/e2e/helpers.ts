@@ -88,8 +88,17 @@ const IN_SCOPE = [...rules].filter((rule) => {
   return levels.length === 0 || levels.some((l) => l === "A" || l === "AA");
 });
 
-/** Runs Alfa's rules on the page as it is now; fails with the failed rules' addresses. */
-export async function accessible(page: Page, screen: string): Promise<void> {
+/**
+ * Runs Alfa's rules on the page as it is now; fails with the failed rules'
+ * addresses. `modal`: a dialog that hides the rest of the page is open (see
+ * `accessibleDialog`).
+ */
+export async function accessible(
+  page: Page,
+  screen: string,
+  options: { readonly modal?: boolean } = {},
+): Promise<void> {
+  if (options.modal === true) return accessibleDialog(page, screen);
   expect(await failures(page), `Alfa on ${screen}`).toEqual([]);
 }
 

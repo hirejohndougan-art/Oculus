@@ -7100,3 +7100,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 
 ## D-1206: A sign-in with a provider has no password, so nothing meant for a typed password takes it (S-1522, S-1525; 2026-12-28, full review run F03; amends D-342, D-414 and D-417)
 "Password only" (S-366) and "Lost your code?" (D-414) both took a sign-in begun with Google or Microsoft as if a password had been typed, so the provider's word, or the mailbox it runs, was enough alone. Now such a sign-in always needs the person's own code or a recovery code, whatever the sign-in rules say, and is offered no reset link (migration 1206 holds both). Someone who lost their code signs in with their password first, or asks a system manager. *Rejected:* refusing provider sign-ins while the rules ask no code (people with an app can still give one).
+
+## D-1440: A card's main picture is one that shows the person, and the public sees it only when it may see the photo (S-2880; 2026-12-28, John: "please no silhouette"; amends D-471, D-474)
+- A card's photos are the record's own, those a person is tagged in, and for a place or an event those of records that name it. Staff choose one and the part that shows (a 4 by 5 box, in fractions of the photo as shown); with no choice, the first of its own or tagged photos stands there, around the tag. A place never takes a record's photo by itself: it may be a letter.
+- The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.
+- A photo turned later keeps the choice and drops the part. The row has no foreign keys, so a restored record or file has its main picture back.
+- *Rejected:* cutting a new image file for the frame (another copy to keep in step); a circle, or a silhouette when there is none (John).

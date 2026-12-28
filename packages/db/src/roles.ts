@@ -646,6 +646,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // An item's scans in their own order (S-878, 0960): an item's order
   // replaced whole (DELETE then INSERT).
   scan_order: ["INSERT", "DELETE"],
+  // The main picture of a person, place or event (S-2880, 1440): chosen, and
+  // changed in place.
+  main_pictures: ["INSERT", "UPDATE"],
   // The NAGPRA switch and mark (T-171b1): the mark made, changed and taken
   // off; its log insert only.
   ...NAGPRA_TABLE_PRIVILEGES,
@@ -1420,6 +1423,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
+  // S-2880 (D-1440): the picture on a public person's, place's or event's card.
+  "public.public_main_picture(uuid, uuid, uuid)",
   // T-155b3b (D-524): the labels of the relationship types a public output names.
   "public.public_relationship_labels(uuid, text[])",
   // T-173b (D-600): the TK and BC Labels and Notices of a public record.

@@ -62,8 +62,12 @@ function oneText(field: FieldDefinition, one: unknown): string {
 
 /** What a field holds, in words for its line; nothing when it is empty. */
 export function lineText(field: FieldDefinition, value: FormValue | undefined): string {
-  const stored = storedValueOf(field, value);
-  if (stored === undefined) return "";
+  return storedText(field, storedValueOf(field, value));
+}
+
+/** The same of a value as the server keeps it (a card's facts, S-2870). */
+export function storedText(field: FieldDefinition, stored: unknown): string {
+  if (stored === undefined || stored === null) return "";
   return Array.isArray(stored)
     ? stored.map((one) => oneText(field, one)).join("; ")
     : oneText(field, stored);

@@ -173,6 +173,7 @@ const ALL_TABLES = [
   "loan_reminders",
   "loan_versions",
   "loans",
+  "main_pictures",
   "membership_level_versions",
   "membership_levels",
   "membership_reminders",

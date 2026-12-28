@@ -218,6 +218,7 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ScanOrderOperations } from "./scan-order.js";
+import type { MainPictureOperations } from "./main-pictures.js";
 import type { RecordPageUseOperations } from "./record-page-uses.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
@@ -1143,6 +1144,7 @@ export interface RecordService
     RecordPositionOperations,
     ImageAdjustmentOperations,
     ScanOrderOperations,
+    MainPictureOperations,
     RecordPageUseOperations,
     ImageRightsOperations,
     SignInPictureOperations,
@@ -7758,6 +7760,12 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<ScanOrderOperations>(
       async () => (await import("./scan-order.js")).scanOrderOperations(run, mayChangePublicOutput),
       ["setScanOrder"],
+    ),
+    // The pictures of a person, place or event, and the main one (S-2880, D-1440).
+    ...onDemand<MainPictureOperations>(
+      async () =>
+        (await import("./main-pictures.js")).mainPictureOperations(run, mayChangePublicOutput),
+      ["authorityPhotos", "setMainPicture"],
     ),
     // Which pages and exhibits use a record, and what left an exhibit (T-207i).
     ...onDemand<RecordPageUseOperations>(
