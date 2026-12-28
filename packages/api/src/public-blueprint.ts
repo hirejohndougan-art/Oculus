@@ -98,41 +98,59 @@ export interface DrawOwn {
   /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
   readonly here?: PageName;
   readonly pages?: readonly PageName[];
-  /** An exhibit's page: each picture and the words beside it stand in one box (S-2410). */
+  /** An exhibit's page: its sections stand in boxes (S-2410, S-2720). */
   readonly inExhibit?: boolean;
+  /** Goes above the element with this ID (S-2730). */
+  readonly above?: { readonly id: string; readonly what: SafeHtml };
 }
 
-const PICTURES: ReadonlySet<string> = new Set(["image", "image-box", "image-hotspot"]);
-const PICTURE_BLOCKS: ReadonlySet<unknown> = new Set(["image", "media", "featured"]);
-const WORDS: ReadonlySet<string> = new Set(["text-editor", "heading"]);
 /** What gives a section a look of its own: it keeps that, and gets no box. */
 const OWN_LOOK = ["background", "_background", "border", "_border", "text_color", "heading_color"];
+/** What needs no box: spaces, lines and menus, and the list of pages, which has its own. */
+const UNBOXED: ReadonlySet<string> = new Set([
+  "spacer",
+  "divider",
+  "nav-menu",
+  "breadcrumbs",
+  "exhibit-pages",
+  "exhibit-card",
+]);
 
-function holds(elements: readonly PageElement[], is: (w: WidgetElement) => boolean): boolean {
-  return elements.some((e) => (e.elType === "widget" ? is(e) : holds(e.elements, is)));
-}
-const isPicture = ({ widgetType, settings }: WidgetElement): boolean =>
-  PICTURES.has(widgetType) ||
-  (widgetType === "oculus-block" &&
-    PICTURE_BLOCKS.has((settings.block as { readonly type?: unknown } | undefined)?.type));
+const widgetsIn = (elements: readonly PageElement[]): readonly WidgetElement[] =>
+  elements.flatMap((e) => (e.elType === "widget" ? [e] : widgetsIn(e.elements)));
 
 /**
- * The sections of an exhibit's page that hold a picture with words beside it
- * (S-2410; John, 2026-12-27: "you know that fire in a box car goes with the
- * box car image"): two columns or more, a picture in one and words in another.
+ * The sections of an exhibit's page that stand in a box: every one with
+ * something in it and no look of its own (S-2720; John, 2026-12-27: "make
+ * sure all eliminants/sections in the exhibits have the boxed background";
+ * S-2410 boxed only a picture with words beside it).
  */
-export function pairedSections(elements: readonly PageElement[]): ReadonlySet<string> {
-  const paired = elements.filter((section) => {
-    if (section.elType !== "section" || section.elements.length < 2) return false;
-    if (OWN_LOOK.some((key) => section.settings[key] !== undefined)) return false;
-    const columns = section.elements.map((c) => c.elements);
-    return columns.some(
-      (one, at) =>
-        holds(one, isPicture) &&
-        columns.some((other, n) => n !== at && holds(other, (w) => WORDS.has(w.widgetType))),
-    );
-  });
-  return new Set(paired.map((s) => s.id));
+export function boxedSections(elements: readonly PageElement[]): ReadonlySet<string> {
+  const boxed = elements.filter(
+    (section) =>
+      (section.elType === "section" || section.elType === "container") &&
+      !OWN_LOOK.some((key) => section.settings[key] !== undefined) &&
+      widgetsIn(section.elements).some((w) => !UNBOXED.has(w.widgetType)),
+  );
+  return new Set(boxed.map((s) => s.id));
+}
+
+/**
+ * The section a page ends with that lists its sources, by its heading, when
+ * something comes before it: Previous and Next go above it (S-2730; John,
+ * 2026-12-27: "the exhibit forward and backwards buttons above the sources").
+ */
+export function sourcesSection(elements: readonly PageElement[]): string | undefined {
+  const full = elements.filter((e) =>
+    widgetsIn([e]).some((w) => w.widgetType !== "spacer" && w.widgetType !== "divider"),
+  );
+  const last = full.length < 2 ? undefined : full.at(-1);
+  if (last === undefined || last.elType === "widget") return undefined;
+  const heading = widgetsIn([last]).find((w) => w.widgetType === "heading")?.settings.title;
+  return typeof heading === "string" &&
+    /^\s*(?:sources?|references|bibliography|fuentes|referencias|bibliograf[ií]a)\b/i.test(heading)
+    ? last.id
+    : undefined;
 }
 
 /** The elements' markup. */
@@ -142,7 +160,17 @@ export function blueprintHtml(
   shown: Shown,
   draw: DrawOwn,
 ): SafeHtml {
-  return blueprintMarkup(drawBlueprint, page.elements, {
+  const { above } = draw;
+  const drawn: typeof drawBlueprint = (elements, site) => {
+    const markup = drawBlueprint(elements, site);
+    if (above === undefined) return markup;
+    // Where its opening tag starts: found by the class only it has.
+    const named = markup.search(new RegExp(` bpb-el-${above.id}(?=[ "])`));
+    if (named === -1) return `${markup}${above.what.toString()}`;
+    const at = markup.lastIndexOf("<", named);
+    return `${markup.slice(0, at)}${above.what.toString()}${markup.slice(at)}`;
+  };
+  return blueprintMarkup(drawn, page.elements, {
     editor: false,
     link: shown.href,
     picture: (p) => pictureOf(p, shown),
@@ -151,7 +179,7 @@ export function blueprintHtml(
     ...(draw.page === undefined ? {} : { page: draw.page }),
     ...(draw.here === undefined ? {} : { here: draw.here }),
     ...(draw.pages === undefined ? {} : { pages: draw.pages }),
-    ...(draw.inExhibit === true ? { boxed: pairedSections(page.elements) } : {}),
+    ...(draw.inExhibit === true ? { boxed: boxedSections(page.elements) } : {}),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },
     own: (element, settings) => draw.own(element, settings)?.toString(),

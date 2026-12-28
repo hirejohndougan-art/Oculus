@@ -1570,6 +1570,9 @@ export function siteCss(look: Look): string {
     `.site-footer .site-blocks h2,.site-footer .site-blocks h3{color:${color(f.footerText)};font-size:1rem;margin:${unit(0.5)} 0 ${unit(0.25)}}`,
     `.page-image{margin:${unit(1.25)} 0}.page-image img{max-width:100%;height:auto}`,
     `.page-image figcaption{color:${color(c.muted)};font-size:0.9rem}`,
+    // In the page builder the boxes are already spaced, so a picture adds none of its own; and a line
+    // under its caption, such as where it is from, sits with it (S-2710).
+    `.bpb-widget__inner>.page-image{margin:0}.bpb-widget:has(>.bpb-widget__inner>.page-image figcaption)+.bpb-widget-text-editor:has(.bpb-text>p:only-child>a){margin-top:calc(${unit(0.35)} - var(--bpb-widgets-space,20px))}`,
     // Pictures added to an arranged page (S-1120): nothing for a site without one.
     ...(pagePartsEngine !== undefined &&
     Object.values(look.pageParts ?? {}).some((list) => list.some((e) => "picture" in e))
@@ -1657,7 +1660,7 @@ export function siteCss(look: Look): string {
     `.photo-larger{position:relative;display:block;width:fit-content;max-width:100%}.photo-larger img{cursor:zoom-in}.photo-larger-button{position:absolute;top:0.5rem;right:0.5rem;display:grid;place-items:center;width:2.75rem;height:2.75rem;margin:0;padding:0;border:2px solid ${color(c.link)};border-radius:50%;background:${color(c.surface)};color:${color(c.link)};cursor:zoom-in}.photo-larger-button::before{content:"";width:0.95rem;height:0.95rem;box-sizing:border-box;background:linear-gradient(currentColor,currentColor) 0 0/0.5rem 2px,linear-gradient(currentColor,currentColor) 0 0/2px 0.5rem,linear-gradient(currentColor,currentColor) 100% 100%/0.5rem 2px,linear-gradient(currentColor,currentColor) 100% 100%/2px 0.5rem;background-repeat:no-repeat}.photo-larger-button[aria-busy]{opacity:0.6}`,
     `.link-card{position:fixed;z-index:30;box-sizing:border-box;width:20rem;max-width:calc(100vw - 1rem);max-height:80vh;overflow:auto;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};font-size:0.95rem;line-height:1.45}.link-card[hidden]{display:none}.link-card>img{display:block;width:100%;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;aspect-ratio:3/2;object-fit:cover}.link-card-words{padding:${unit(0.75)} ${unit(1)} 0}.link-card-words p{margin:0 0 ${unit(0.35)}}.link-card-kind{font-size:0.85rem;color:${color(c.muted)}}.link-card-name{font-weight:700;color:${color(c.heading)}}.link-card-row{display:flex;gap:${unit(0.5)};padding:${unit(0.5)} ${unit(1)} ${unit(1)}}.link-card-open,.link-card .link-card-close{display:inline-flex;align-items:center;box-sizing:border-box;min-height:2.75rem;margin:0;padding:0 ${unit(1.25)};border:2px solid ${color(c.accent)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.accent)};color:${color(c.onAccent)};font:inherit;font-weight:700;text-decoration:none;cursor:pointer}.link-card .link-card-close{border-color:${color(c.link)};background:${color(c.surface)};color:${color(c.link)}}@media (hover:hover){.link-card .link-card-close{display:none}}@media (max-width:30rem){.link-card{left:0.5rem!important;right:0.5rem;top:auto!important;bottom:0.5rem;width:auto}}`,
     // The list of its pages (S-2420), and each picture with the words beside it (S-2410), in a box.
-    `.exhibit-menu,.bpb-boxed>.bpb-container{box-sizing:border-box;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};padding:clamp(1rem,3vw,1.75rem)}.exhibit-menu>h2:first-child{margin-top:0}.exhibit-menu>:last-child{margin-bottom:0}`,
+    `.exhibit-menu,.bpb-boxed>.bpb-container,.bpb-boxed>.bpb-con__inner{box-sizing:border-box;background:${color(c.surface)};color:${color(c.text)};border:1px solid ${color(c.border)};border-radius:${px(Math.max(look.shape.corner, 4), 0, 12)};padding:clamp(1rem,3vw,1.75rem)}.exhibit-menu>h2:first-child{margin-top:0}.exhibit-menu>:last-child{margin-bottom:0}.bpb-boxed .exhibit-menu{margin:0;padding:0;border:0;background:none}`,
     // Its pages by chapter (S-2300): side by side with room, each opened at a tap
     // without. A browser that can't show a closed one's pages keeps the taps.
     `.exhibit-chapters{display:grid;gap:0 ${unit(2)}}.exhibit-chapters h3{display:none;margin:${unit(0.75)} 0 0}.exhibit-chapters summary{box-sizing:border-box;min-height:44px;padding:${unit(0.6)} 0;border-top:1px solid ${color(c.border)};font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:space-between}.exhibit-chapters summary::after{content:"";flex:none;width:0.45em;height:0.45em;margin:0 0.4em 0.2em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.exhibit-chapters [open]>summary::after{transform:rotate(225deg);margin-bottom:-0.2em}.exhibit-chapters summary:focus-visible{outline:3px solid ${color(c.accent)};outline-offset:2px}.exhibit-chapters ul{list-style:none;margin:0 0 ${unit(1)};padding:0}.exhibit-chapters li{margin:0}.exhibit-chapters li a{display:inline-block;padding:${unit(0.35)} 0}`,
@@ -1667,6 +1670,8 @@ export function siteCss(look: Look): string {
     // way on, so it is the filled one. Each colour pair is one a theme is checked for.
     `.exhibit-pager{display:flex;justify-content:space-between;gap:${unit(1)}}.exhibit-pager a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;max-width:calc(50% - ${unit(0.5)});padding:${unit(0.5)} ${unit(1.25)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.link)};font-weight:700;text-align:center;text-decoration:none;overflow-wrap:anywhere}`,
     `.exhibit-pager a:last-child{margin-inline-start:auto;background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)}}.exhibit-pager a:hover{text-decoration:underline}`,
+    // Drawn among the page's own boxes (S-2730), where links have the text's colour.
+    `.bpb nav.exhibit-pager a:not(.bpb-button){color:${color(c.link)}}.bpb nav.exhibit-pager a:not(.bpb-button):last-child{color:${color(c.onAccent)}}.bpb-boxed+.bpb-boxed>:is(.bpb-container,.bpb-con__inner){margin-top:${unit(0.75)}}`,
     "@media (max-width:47.99rem){.exhibit-pager{flex-direction:column}.exhibit-pager a:nth-child(n){max-width:none;margin:0}}",
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,
@@ -1776,7 +1781,9 @@ export function siteCss(look: Look): string {
     `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
-    `.site-footer .powered-by{margin:${unit(0.5)} 0 0;font-size:0.85rem}`,
+    // The last line: the site's name and the credit side by side (S-2700).
+    `.footer-end{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:${unit(0.25)} ${unit(1)};margin-top:${unit(1)};padding-top:${unit(1)};border-top:1px solid ${color(f.border)};font-size:0.85rem}.site-footer .footer-end p{margin:0}`,
+    `.site-footer .powered-by{border-left:1px solid;padding-left:${unit(1)}}`,
     `.page-links{padding-left:1.25rem}`,
     // The edit bar (T-087a, D-166): the skip link's checked pair of colours.
     `.editor-bar{background:${color(c.accent)};color:${color(c.onAccent)};display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1.25)};align-items:center;padding:${unit(0.5)} ${unit(1.25)}}`,
@@ -2272,6 +2279,16 @@ export function layout(
   const turning = [builtHeader, page.main].some((part) =>
     String(part ?? "").includes(' data-turns="'),
   );
+  /** The footer the site made: its built one, or its blocks and menu. */
+  const ownFooter = html`${
+    built?.blueprint?.footer !== undefined
+      ? drawBlueprintPart(built.blueprint.footer, "footer")
+      : built?.footer === undefined
+        ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+        : html`<div class="site-footer-built">
+            ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
+          </div>`
+  }`;
   return html`<!doctype html>
     <html
       lang="${page.lang ?? look.language ?? "en"}"
@@ -2325,17 +2342,13 @@ export function layout(
               : html`<main id="main" tabindex="-1">${page.main}</main>`
           }
           <footer class="site-footer" role="contentinfo">
+            ${ownFooter} ${nav("Legal", look.legal)}
             ${
-              built?.blueprint?.footer !== undefined
-                ? drawBlueprintPart(built.blueprint.footer, "footer")
-                : built?.footer === undefined
-                  ? html`${blocksHtml(look.headerFooter?.footer)}
-                    ${nav("Footer", look.menus?.footer)}`
-                  : html`<div class="site-footer-built">
-                      ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
-                    </div>`
+              // One link is enough when the site's own footer has it (S-2700).
+              ownFooter.toString().includes(`${READING_PAGE_ADDRESS}"`)
+                ? ""
+                : readingLinkHtml(look, "reading-link")
             }
-            ${nav("Legal", look.legal)} ${readingLinkHtml(look, "reading-link")}
             ${
               look.visitorSignIn === true
                 ? nav(pt(look.language, "public.account.title"), [
@@ -2344,8 +2357,10 @@ export function layout(
                 : ""
             }
             ${languageSwitchHtml(look)}
-            <p>${look.siteName}</p>
-            ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
+            <div class="footer-end">
+              <p>${look.siteName}</p>
+              ${look.poweredBy === false ? "" : poweredByHtml(page.poweredBy ?? pt(look.language, "public.powered_by"))}
+            </div>
           </footer>
         </div>
         ${turning ? html`<script src="/site/slides.js?v=${blueprintEngine().SLIDES_VERSION}"></script>` : ""}
@@ -3504,8 +3519,16 @@ export function sitePage(
         }
       }
     }
+    const sources =
+      found.exhibit !== undefined && found.exhibit.at > 0 && !print
+        ? engine.sourcesSection(elements.elements)
+        : undefined;
+    const pager = sources === undefined ? "" : exhibitHtml(found, look.language, false).bottom;
     return html`<div class="bpb bpb-doc">
       ${engine.blueprintHtml(elements, look, shownNow, {
+        ...(sources === undefined || pager === ""
+          ? {}
+          : { above: { id: sources, what: html`${pager}` } }),
         richText: (content) => richTextParts(content, records, found.pageAddresses),
         own: (element, s) => {
           if (element.widgetType === "nav-menu") return html`${siteMenuHtml(look, s.menu)}`;
@@ -3581,7 +3604,11 @@ export function sitePage(
     // The popup's too (S-177): a map there draws now that its data is read.
     (blocks.some((b) => b.toString().includes('class="map"')) ||
       popup.toString().includes('class="map"'));
-  const exhibit = exhibitHtml(found, look.language, listsPages);
+  // Drawn once: at the end, unless they are above the page's sources (S-2730).
+  const exhibit = {
+    ...exhibitHtml(found, look.language, listsPages),
+    ...(blocks.some((b) => b.toString().includes('class="exhibit-pager"')) ? { bottom: "" } : {}),
+  };
   const lesson =
     page.lesson === undefined || lessons === undefined
       ? undefined

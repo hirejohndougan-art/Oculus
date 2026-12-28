@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 8:44 PM CT · Merged: the footer's last line, photo sources, boxes and buttons in exhibits (S-2700 to S-2730)
+
+- The footer ends with the site's name and Powered by Oculus side by side, and leaves out the "How to read our records" line where the site's own footer links to it. A photo's source sits under its caption. Every section of an exhibit's page has a box unless it has a look of its own. Previous and Next come before a page's sources.
+- The full test passed on PostgreSQL 15 and 19: 14,608 tests and 56 in the browser. No migration.
+
 ## 2026-12-27 7:30 PM CT · Review run 6 done: the page builder, headers and menus, standard pages, copies and versions, touch screens, lessons, Home and Settings
 
 - Read for bugs, security and shared-host cost: saving, publishing, copying and taking down pages and exhibits; the header's versions; arranged pages; lessons; touch screens; the broken links check; the links made of names; how the page builder opens, saves and publishes; and in the admin, an exhibit's workspace, Pages, Menus, Headers and Footers, Arrange, Statistics, Home and the list of settings (T-203's screens and those of T-207f, l and m among them).
