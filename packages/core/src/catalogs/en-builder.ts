@@ -255,7 +255,7 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.pictures.not_a_picture": "Only PNG, JPEG and WebP pictures can be added.",
   "builder.pictures.a_picture": "A picture",
   "builder.pictures.answer": "Say where it came from",
-  "builder.pictures.answer_for": "Say where {name} came from",
+  "builder.pictures.answer_for": "Say where it came from: {name}",
   "builder.pictures.each_asks":
     "Each one asks where it came from. You can answer now or later, but it stays off the live site until you do.",
   "builder.pictures.add_to": "Add to Pictures",

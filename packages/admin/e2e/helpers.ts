@@ -573,6 +573,28 @@ export async function uploadIn(
   await expect(picker).toHaveCount(0);
 }
 
+/** Adds a picture under Design's Pictures, saying what it shows and that it may be shown (S-2810). */
+export async function addSitePicture(
+  page: Page,
+  design: string,
+  file: { readonly name: string; readonly buffer: Buffer },
+  shows: string,
+): Promise<void> {
+  await page.goto(`${design}/media`);
+  await page.getByRole("button", { name: "Add pictures" }).click();
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles({ name: file.name, mimeType: "image/png", buffer: file.buffer });
+  await page.getByRole("button", { name: `Say where it came from: ${file.name}` }).click();
+  const asked = page.getByRole("dialog", { name: "Where it came from" });
+  await asked.getByLabel(/What the picture shows/).fill(shows);
+  await asked.getByLabel("May we show it?").selectOption("permission");
+  await asked.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Done" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the pictures" }).click();
+  await expect(page.getByRole("button", { name: shows })).toBeVisible();
+}
+
 /** Design's Pages (S-2840): the built-in ones, one of them opened to arrange. */
 export async function arrangePage(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "Built-in pages", exact: true }).click();

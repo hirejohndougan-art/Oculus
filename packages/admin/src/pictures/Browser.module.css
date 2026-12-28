@@ -61,11 +61,15 @@
 }
 .body {
   display: grid;
-  grid-template-areas: "shelves pictures beside" "tools pictures beside";
-  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  grid-template-areas: "shelves pictures" "tools pictures";
+  grid-template-columns: 11rem minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   align-items: start;
   gap: 0.5rem 1rem;
+}
+.body:has(> .panel) {
+  grid-template-areas: "shelves pictures beside" "tools pictures beside";
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
 }
 .shelves {
   grid-area: shelves;
@@ -427,6 +431,13 @@
 }
 .addingState {
   font: 700 var(--size-caption) var(--font-body);
+}
+.addingState[data-state="done"] {
+  color: var(--pill-green-text);
+}
+.addingState[data-state="needs_source"],
+.addingState[data-state="not_added"] {
+  color: var(--pill-red-text);
 }
 .addingNote {
   align-self: flex-start;

@@ -188,6 +188,14 @@ export function AddPictures(props: {
       <ul className={styles.adding} aria-label={t("builder.pictures.being_added")}>
         {list.map((one) => {
           const answered = one.media !== undefined && mayShow(one.media.citation);
+          const state =
+            one.problem !== undefined
+              ? "not_added"
+              : one.media === undefined
+                ? "adding"
+                : answered
+                  ? "done"
+                  : "needs_source";
           return (
             <li key={one.id}>
               <span className={styles.addingPicture}>
@@ -207,14 +215,8 @@ export function AddPictures(props: {
                   <span className={styles.held}>{one.problem}</span>
                 )}
               </span>
-              <span className={styles.addingState} role="status">
-                {one.problem !== undefined
-                  ? t("builder.pictures.not_added")
-                  : one.media === undefined
-                    ? t("builder.pictures.adding")
-                    : answered
-                      ? t("builder.pictures.done")
-                      : t("builder.pictures.needs_source")}
+              <span className={styles.addingState} role="status" data-state={state}>
+                {t(`builder.pictures.${state}`)}
               </span>
               {one.media === undefined || answered ? null : (
                 <Button

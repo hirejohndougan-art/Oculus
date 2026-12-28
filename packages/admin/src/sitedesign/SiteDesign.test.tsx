@@ -1113,7 +1113,10 @@ describe("media (T-088e3, S-2810)", () => {
       ...PICTURES,
       [`GET ${MEDIA}`]: () => [200, { media: list }],
     });
-    const uploads = fakeXhr([201, { media: { ...IMAGE, id: "added" } }]);
+    const uploads = fakeXhr([
+      201,
+      { media: { ...IMAGE, id: "added", citation: { permission: "unsure" } } },
+    ]);
     const user = userEvent.setup();
     renderAt(`${DESIGN}/media`);
     // A tile's picture is empty of words: its name is said beside it.
@@ -1123,7 +1126,7 @@ describe("media (T-088e3, S-2810)", () => {
     );
     // One still being checked for viruses is listed, not shown.
     expect(
-      screen.getByRole("button", { name: /^A banner being checked/ }).querySelector("img"),
+      screen.getByRole("button", { name: /A banner being checked/ }).querySelector("img"),
     ).toBeNull();
     expect(screen.getByText("Being checked for viruses.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: IMAGE.description }));
@@ -1141,7 +1144,7 @@ describe("media (T-088e3, S-2810)", () => {
     );
     expect(uploads[0]?.headers["x-oculus-site"]).toBe(SITE_1);
     await user.click(screen.getByRole("button", { name: "Back to the pictures" }));
-    expect(await screen.findByRole("button", { name: /^Harbour & boats/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Harbour & boats/ })).toBeTruthy();
   });
 
   it("describes an image again with If-Match, and removes one only after asking", async () => {

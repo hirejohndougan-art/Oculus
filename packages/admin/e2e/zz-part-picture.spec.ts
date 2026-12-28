@@ -7,7 +7,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, publish, seed, signInRoot } from "./helpers";
+import {
+  addSitePicture,
+  accessible,
+  collectErrors,
+  gradientPng,
+  publish,
+  seed,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const shots = join("test-results", "part-picture");
@@ -43,15 +51,8 @@ test("a picture is added beside an element, and a visitor sees it so until it is
   const origin = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
   const design = `/sites/${siteId}/design`;
 
-  await page.goto(`${design}/media`);
-  await page.getByLabel("Image", { exact: true }).setInputFiles({
-    name: "invented-boathouse.png",
-    mimeType: "image/png",
-    buffer: gradientPng(1600, 1000),
-  });
-  await page.getByRole("textbox", { name: /What the image shows/ }).fill("The invented boathouse");
-  await page.getByRole("button", { name: "Add image" }).click();
-  await expect(page.getByRole("img", { name: "The invented boathouse" })).toBeVisible();
+  const file = { name: "invented-boathouse.png", buffer: gradientPng(1600, 1000) };
+  await addSitePicture(page, design, file, "The invented boathouse");
 
   const add = async (key: string, side?: string) => {
     await page.goto(`${design}/pages/${key}/parts`);
@@ -145,15 +146,13 @@ test("a picture is added beside an element, and a visitor sees it so until it is
     await visitor.screenshot({ path: join(shots, `not-found${size}.png`), fullPage: true });
   }
 
-  // Removed from Media: gone from the pages, whose other elements stay.
+  // Deleted from Pictures: gone from the pages, whose other elements stay.
   await page.goto(`${design}/media`);
-  await page
-    .getByRole("listitem")
-    .filter({ has: page.getByRole("img", { name: "The invented boathouse" }) })
-    .getByRole("button", { name: "Remove", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Remove it" }).click();
-  await expect(page.getByRole("img", { name: "The invented boathouse" })).toHaveCount(0);
+  const tile = page.getByRole("button", { name: "The invented boathouse" });
+  await tile.click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(tile).toHaveCount(0);
   await expect
     .poll(async () => {
       await visitor.goto(`${origin}/`);

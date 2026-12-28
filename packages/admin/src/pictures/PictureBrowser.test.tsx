@@ -371,7 +371,7 @@ describe("adding several at once (S-2810)", () => {
       `${S}/media?description=picnic%201&unsure=1`,
       `${S}/media?description=depot%20train&unsure=1`,
     ]);
-    await press("Say where picnic-1.jpg came from");
+    await press("Say where it came from: picnic-1.jpg");
     const dialog = within(await screen.findByRole("dialog", { name: "Where it came from" }));
     await userEvent.type(
       dialog.getByRole("textbox", { name: /What the picture shows/ }),
