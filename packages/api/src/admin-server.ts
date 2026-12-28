@@ -2450,6 +2450,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           publicDb,
           sites: publicSites,
           adminEmail: oaiEmail,
+          // The same in every process (S-1460): the next page may be another's.
+          tokenKey: sealKeyFor(keys, "oai token"),
           log,
           slots: publicSlots,
           slowReads,

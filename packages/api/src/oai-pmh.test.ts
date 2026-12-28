@@ -322,6 +322,43 @@ describe("GET /oai on a public host", () => {
     expect(stamps.map((s) => s.stamp)).toEqual(stamps.map((s) => s.stamp).sort());
   });
 
+  it("goes on in another process of the same server, as one-request mode does (S-1460)", async () => {
+    const counts = openDatabase(w.testDb.url, { max: 1 });
+    const process = () =>
+      buildAdminServer({
+        db: w.db,
+        publicDb: reader,
+        countsDb: counts,
+        env: envFor({ OCULUS_OAI_ADMIN_EMAIL: EMAIL }),
+        adminFiles: loadAdminFiles(dir),
+        log: () => undefined,
+        servingMode: "one-request",
+        housekeeping: false,
+      });
+    const one = await process();
+    let token: string | undefined;
+    try {
+      const page = await oai("verb=ListRecords&metadataPrefix=oai_dc", "127.0.0.1", one);
+      token = tokenIn(page.body);
+    } finally {
+      await one.close();
+    }
+    expect(token).toBeDefined();
+    const two = await process();
+    try {
+      const next = await oai(
+        `verb=ListRecords&resumptionToken=${token ?? ""}`,
+        "127.0.0.1",
+        two,
+      );
+      expect(errorCode(next.body)).toBeUndefined();
+      expect(identifiers(next.body)).toHaveLength(more.length + 1 - OAI_PAGE_SIZE);
+    } finally {
+      await two.close();
+      await counts.close();
+    }
+  });
+
   it("ListRecords: the same records with their oai_dc, and nothing held back", async () => {
     const reply = await oai("verb=ListRecords&metadataPrefix=oai_dc");
     expect(errorCode(reply.body)).toBeUndefined();
