@@ -30,8 +30,15 @@ export interface Values {
   readonly pages: readonly LinkedPage[];
   /** A picture's address in the admin, or "" while it isn't known. */
   readonly pictureUrl: (picture: PictureValue) => string;
+  /** What a site picture's own citation says, and whether it is on no live page yet (S-2760). */
+  readonly pictureNote?: (picture: PictureValue) => PictureNote | undefined;
   /** While drawing: a link that goes nowhere yet is left out instead of refused. */
   readonly lenient?: boolean;
+}
+
+export interface PictureNote {
+  readonly cited?: { readonly line: string; readonly entry: string };
+  readonly held?: true;
 }
 
 /** A link typed as words that go nowhere: told to the person, never dropped. */
@@ -211,14 +218,26 @@ export function htmlRich(
 function shownPicture(picture: PictureValue, v: Values): object {
   const id =
     picture.recordId === undefined ? `media:${picture.mediaId}` : `record:${picture.recordId}`;
-  return { id, url: v.pictureUrl(picture), alt: picture.alt ?? "" };
+  return {
+    id,
+    url: v.pictureUrl(picture),
+    alt: picture.alt ?? "",
+    ...(picture.source === undefined ? {} : { source: picture.source }),
+    ...(picture.entry === undefined ? {} : { entry: picture.entry }),
+    ...v.pictureNote?.(picture),
+  };
 }
 
 function keptPicture(value: Record<string, unknown>): PictureValue | undefined {
   const [kind, id = ""] = words(value.id).split(":");
-  const alt = words(value.alt).trim() === "" ? {} : { alt: words(value.alt).trim() };
-  if (kind === "record") return { recordId: id, ...alt };
-  if (kind === "media") return { mediaId: id, ...alt };
+  const own = {
+    ...(words(value.alt).trim() === "" ? {} : { alt: words(value.alt).trim() }),
+    // Emptied by the person: said as nothing, not left to the picture's own.
+    ...(typeof value.source === "string" ? { source: value.source.trim() } : {}),
+    ...(typeof value.entry === "string" ? { entry: value.entry.trim() } : {}),
+  };
+  if (kind === "record") return { recordId: id, ...own };
+  if (kind === "media") return { mediaId: id, ...own };
   return undefined;
 }
 

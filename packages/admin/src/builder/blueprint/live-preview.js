@@ -18,6 +18,7 @@
  *
  * The tree diff is pure (no React, no WordPress) so tests/js can run it.
  */
+import { sourcesKey } from "./sources";
 import { wp } from "./wp";
 
 /** More changed elements than this in one go renders the whole page instead. */
@@ -271,7 +272,9 @@ export function createPreview(o) {
     let items = null;
     if ("patch" === kind) {
       const changed = shown && !o.stylebook() ? changedElements(shown, st.elements) : null;
-      if (null === changed || changed.length > PATCH_MAX) {
+      // The page's sources follow its pictures (S-2750): they are drawn with the whole page.
+      const sources = changed && changed.length && sourcesKey(st.elements) !== sourcesKey(shown);
+      if (null === changed || changed.length > PATCH_MAX || sources) {
         kind = "full";
       } else {
         items = changed;

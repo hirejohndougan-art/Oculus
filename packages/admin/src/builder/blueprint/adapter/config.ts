@@ -106,6 +106,29 @@ function canvasHtml(language: string, part: string, title: string): string {
   );
 }
 
+/**
+ * What choosing a picture or a record also fills in beside it (S-2750): its
+ * caption, where it has one, and its entry in the page's sources.
+ */
+function withSiblings(control: Setting, beside: readonly Setting[]): Setting {
+  const has = (name: string) => beside.some((s) => s.name === name && s.type === "text");
+  const fields = control.fields?.map((f) => withSiblings(f, control.fields ?? []));
+  return {
+    ...control,
+    ...(fields === undefined ? {} : { fields }),
+    ...(control.type === "media" && has("caption")
+      ? {
+          fills: beside.some((s) => s.name === "caption_source")
+            ? { caption: "caption", caption_source: "custom" }
+            : { caption: "caption" },
+        }
+      : {}),
+    ...(control.type === "url" && control.name === "record" && has("entry")
+      ? { fills: { entry: "entry" } }
+      : {}),
+  };
+}
+
 /** Tabs a control's block is shown under, and each control told which. */
 function widgetConfig(name: string, menus: Record<string, string>, inExhibit: boolean): object {
   const info = ALL_WIDGETS[name];
@@ -122,7 +145,8 @@ function widgetConfig(name: string, menus: Record<string, string>, inExhibit: bo
       tab: block.tab,
       condition: block.condition ?? [],
     });
-    for (const control of block.controls) {
+    for (const plain of block.controls) {
+      const control = withSiblings(plain, block.controls);
       if (control.default !== undefined) defaults[control.name] = editorDefault(control);
       controls.push({
         ...control,
@@ -254,6 +278,11 @@ export function postOf(
     canvasUrl: "",
     listUrl: list,
     templateType: part ? id : "",
+    // Where the pictures and items someone adds are listed (S-2750): always on an exhibit's
+    // page; elsewhere only for a picture that has nowhere to say where it is from.
+    ...(part
+      ? {}
+      : { sources: { all: site.inExhibit(id), heading: t("builder.bp.sources_heading") } }),
     ...keptOf(site, id, elements),
   };
 }

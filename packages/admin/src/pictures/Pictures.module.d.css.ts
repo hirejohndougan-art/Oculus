@@ -1,0 +1,30 @@
+// The class names of Pictures.module.css (checked by styles.test.ts).
+declare const styles: {
+  readonly address: string;
+  readonly check: string;
+  readonly choice: string;
+  readonly fileButton: string;
+  readonly fileName: string;
+  readonly foot: string;
+  readonly good: string;
+  readonly halves: string;
+  readonly heading: string;
+  readonly held: string;
+  readonly hiddenFile: string;
+  readonly left: string;
+  readonly noPicture: string;
+  readonly pair: string;
+  readonly panel: string;
+  readonly preview: string;
+  readonly questions: string;
+  readonly right: string;
+  readonly small: string;
+  readonly tab: string;
+  readonly tabList: string;
+  readonly tabs: string;
+  readonly tile: string;
+  readonly tiles: string;
+  readonly under: string;
+  readonly underTitle: string;
+};
+export default styles;

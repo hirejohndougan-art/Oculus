@@ -143,6 +143,7 @@ export function EditorScreen() {
           return site.pages;
         },
         pictureUrl: (p) => pictures.url(p),
+        pictureNote: (p) => pictures.note(p),
       };
       const elements = editorElements(copy.page.elements, values);
       const shown = start.look ?? look;

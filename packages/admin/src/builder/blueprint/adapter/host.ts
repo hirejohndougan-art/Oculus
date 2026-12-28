@@ -18,6 +18,7 @@ import {
 import type { PageLayout } from "@oculus/core/builder";
 import { ApiError, api, problemText } from "../../../api";
 import { t } from "../../../i18n";
+import { recordWords } from "../../../pictures/sources";
 import { confirmationOf, issuesOf, type Issue } from "../../../settings/templateForm";
 import { asBuilt } from "../../pages";
 import { writeTarget } from "../../richtext";
@@ -69,6 +70,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       return site.pages;
     },
     pictureUrl: (p) => pictures.url(p),
+    pictureNote: (p) => pictures.note(p),
   };
   const shown = async (page: { readonly elements: readonly PageElement[] }) => {
     await Promise.all([pictures.know(page.elements), site.learn(page.elements)]);
@@ -89,7 +91,14 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     link: (link) => writeTarget(link, site.pages),
     picture: (p) => {
       const src = pictureUrl(p);
-      return src === undefined ? undefined : { src };
+      if (src === undefined) return undefined;
+      const { cited, href } = pictures.note(p) ?? {};
+      return {
+        src,
+        ...(cited === undefined
+          ? {}
+          : { source: { ...cited, ...(href === undefined ? {} : { href }) } }),
+      };
     },
     richText: (content) => richHtml(content, site.pages),
     name: options.siteName ?? "",
@@ -152,6 +161,7 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       noPages: t("builder.bp.no_pages"),
       noContents: t("builder.bp.no_contents"),
       noFigures: t("builder.bp.no_figures"),
+      noSources: t("builder.bp.no_sources"),
       chart: (what) => t("builder.bp.chart", { what }),
       figures: t("builder.bp.figures"),
       other: t("builder.bp.other"),
@@ -400,6 +410,9 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       // Oculus ships no ready-made pages of Blueprint's.
       case "GET /bpb/v1/library/pages":
         return [];
+      // What an item says of itself where it is put on the page (S-2750).
+      case "GET /oculus/v1/record-words":
+        return recordWords(site.siteId, url.searchParams.get("id") ?? "");
       case "GET /wp/v2/search":
         return searchLinks(url.searchParams.get("search") ?? "");
     }

@@ -176,3 +176,16 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Where a picture is from, beside it (S-2750). */
+.bpb-media__source {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 8px;
+}
+#bpb-editor .bpb-media__said {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 12px;
+}
