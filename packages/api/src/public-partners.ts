@@ -144,7 +144,7 @@ export function partnersPage(
           )}
         </ul>`
       : html`${chosen === undefined ? "" : html`<p>${visit(chosen)}</p>`}
-          <h2 role="status">${pt(language, "public.partners.found", { count: found.total })}</h2>
+          <h2>${pt(language, "public.partners.found", { count: found.total })}</h2>
           ${
             found.records.length === 0
               ? ""

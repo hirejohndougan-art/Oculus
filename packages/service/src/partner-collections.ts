@@ -10,12 +10,7 @@
  * records at once; removing it deletes them. Nothing here asks the partner
  * anything: the background job does (partner-collector.ts in packages/api).
  */
-import {
-  isSiteId,
-  issue,
-  permits,
-  type OrganizationId,
-} from "@oculus/core";
+import { isSiteId, issue, permits, type OrganizationId } from "@oculus/core";
 import { MAX_PARTNERS, checkPartner, type PartnerInput } from "@oculus/core/partner-collections";
 import { siteOfOrganization, sql, type Queryable } from "@oculus/db";
 import {
