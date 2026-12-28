@@ -79,6 +79,34 @@ export interface PublicSearchDocument {
    * `MAX_SORT_FIELDS`).
    */
   readonly sortFields?: Readonly<Record<string, number>>;
+  /** Its first public title as written, when the index can hold it (S-2900). */
+  readonly heading?: string;
+  /** The records its public output links to (S-2900): `linkedRecords`, by the background pass. */
+  readonly names?: readonly string[];
+}
+
+/** The most records one record's row says it links to (S-2900). */
+export const MAX_LINKED_RECORDS = 200;
+
+/**
+ * The records under `baseUrl` that a record's public output links to, itself
+ * left out: what its page's readers can follow, so never a link kept in a
+ * staff-only field.
+ */
+export function linkedRecords(
+  output: { readonly dublinCore: unknown; readonly jsonLd: unknown },
+  baseUrl: string,
+  own: string,
+): readonly string[] {
+  const text = JSON.stringify([output.dublinCore, output.jsonLd]);
+  const start = JSON.stringify(baseUrl).slice(1, -1);
+  const out = new Set<string>();
+  for (let at = text.indexOf(start); at !== -1; at = text.indexOf(start, at + 1)) {
+    const id = text.slice(at + start.length, at + start.length + 36);
+    if (id !== own && isRecordId(id)) out.add(id);
+    if (out.size >= MAX_LINKED_RECORDS) break;
+  }
+  return Object.freeze([...out]);
 }
 
 /** The most sortable fields one record keeps a sort key for (S-214; 0309's note). */
@@ -373,6 +401,8 @@ export function publicSearchDocument(
      * record in any of them. Words only: never a facet or a sort key.
      */
     readonly translations?: PublicOutput["translations"] | undefined;
+    /** The records its public output links to (S-2900). */
+    readonly names?: readonly string[];
   } = {},
 ): PublicSearchDocument {
   const of = (term: string): readonly string[] => {
@@ -397,6 +427,7 @@ export function publicSearchDocument(
     ]),
   ) as Record<SearchPart, string>;
   const sortTitle = sortKey(of("title")[0]);
+  const heading = facetValues(of("title").slice(0, 1))[0];
   // The record's own number, not the page address Dublin Core also carries (S-183).
   const sortIdentifier = sortKey(of("identifier").find((v) => !/^https?:\/\//i.test(v)));
   return Object.freeze({
@@ -418,6 +449,8 @@ export function publicSearchDocument(
       ]),
     ),
     hasImage: options.hasImage === true,
+    ...(heading === undefined ? {} : { heading }),
+    ...(options.names === undefined || options.names.length === 0 ? {} : { names: options.names }),
     ...(sortTitle === undefined ? {} : { sortTitle }),
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),
     ...(years.length === 0 ? {} : { yearFrom: Math.min(...years), yearTo: Math.max(...years) }),
@@ -453,6 +486,9 @@ export async function writePublicSearchDocuments(
     if (places.length > MAX_FACET_VALUES || !places.every(isFacetValue)) bad();
     if (collections.length > MAX_FACET_VALUES || !collections.every(isFacetValue)) bad();
     if (doc.hasImage !== undefined && typeof doc.hasImage !== "boolean") bad();
+    if (doc.heading !== undefined && !isFacetValue(doc.heading)) bad();
+    const names = doc.names ?? [];
+    if (names.length > MAX_LINKED_RECORDS || !names.every((n) => isRecordId(n))) bad();
     for (const key of [doc.sortTitle, doc.sortIdentifier]) {
       if (key !== undefined && (typeof key !== "string" || key.length > MAX_SORT_KEY)) bad();
     }
@@ -524,7 +560,7 @@ async function upsert(
       (organization_id, site_id, record_id, document, types, subjects, decades,
        places, collections, has_image, sort_title, sort_identifier, year_from, year_to,
        title_words, description_words, creator_words, subject_words, identifier_words,
-       sort_fields)
+       sort_fields, heading, names)
     SELECT ${organizationId}::uuid, ${siteId}::uuid, i.record_id,
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.words)),
            ARRAY(SELECT jsonb_array_elements_text(i.types)),
@@ -538,7 +574,7 @@ async function upsert(
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.creator_words)),
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.subject_words)),
            pg_catalog.to_tsvector('pg_catalog.simple'::regconfig, public.search_fold(i.identifier_words)),
-           i.sort_fields
+           i.sort_fields, i.heading, ARRAY(SELECT jsonb_array_elements_text(i.names)::uuid)
     FROM unnest(${ids}::uuid[], ${texts}::text[], ${json((d) => d.types)}::jsonb[],
                 ${json((d) => d.subjects)}::jsonb[], ${json((d) => d.decades)}::jsonb[],
                 ${json((d) => d.places ?? [])}::jsonb[],
@@ -551,10 +587,12 @@ async function upsert(
                 ${part("title")}::text[], ${part("description")}::text[],
                 ${part("creator")}::text[], ${part("subject")}::text[],
                 ${part("identifier")}::text[],
-                ${docs.map((d) => JSON.stringify(d.sortFields ?? {}))}::jsonb[])
+                ${docs.map((d) => JSON.stringify(d.sortFields ?? {}))}::jsonb[],
+                ${docs.map((d) => d.heading ?? null)}::text[],
+                ${json((d) => d.names ?? [])}::jsonb[])
       AS i(record_id, words, types, subjects, decades, places, collections, has_image,
            sort_title, sort_identifier, year_from, year_to, title_words, description_words,
-           creator_words, subject_words, identifier_words, sort_fields)
+           creator_words, subject_words, identifier_words, sort_fields, heading, names)
     ON CONFLICT (organization_id, site_id, record_id) DO UPDATE
       SET document = EXCLUDED.document, types = EXCLUDED.types,
           subjects = EXCLUDED.subjects, decades = EXCLUDED.decades,
@@ -564,17 +602,18 @@ async function upsert(
           year_to = EXCLUDED.year_to, title_words = EXCLUDED.title_words,
           description_words = EXCLUDED.description_words,
           creator_words = EXCLUDED.creator_words, subject_words = EXCLUDED.subject_words,
-          identifier_words = EXCLUDED.identifier_words, sort_fields = EXCLUDED.sort_fields
+          identifier_words = EXCLUDED.identifier_words, sort_fields = EXCLUDED.sort_fields,
+          heading = EXCLUDED.heading, names = EXCLUDED.names
       WHERE (d.document, d.types, d.subjects, d.decades, d.places, d.collections, d.has_image,
              d.sort_title, d.sort_identifier, d.year_from, d.year_to, d.title_words,
              d.description_words, d.creator_words, d.subject_words, d.identifier_words,
-             d.sort_fields)
+             d.sort_fields, d.heading, d.names)
         IS DISTINCT FROM (EXCLUDED.document, EXCLUDED.types, EXCLUDED.subjects,
              EXCLUDED.decades, EXCLUDED.places, EXCLUDED.collections, EXCLUDED.has_image,
              EXCLUDED.sort_title, EXCLUDED.sort_identifier, EXCLUDED.year_from,
              EXCLUDED.year_to, EXCLUDED.title_words, EXCLUDED.description_words,
              EXCLUDED.creator_words, EXCLUDED.subject_words, EXCLUDED.identifier_words,
-             EXCLUDED.sort_fields)`);
+             EXCLUDED.sort_fields, EXCLUDED.heading, EXCLUDED.names)`);
 }
 
 function checkSearch(

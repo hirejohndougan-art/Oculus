@@ -6,6 +6,8 @@
  * so the date bars' lengths are ten fixed classes.
  */
 
+import { listsCss } from "./public-lists-css.js";
+
 /** What `siteCss` hands over: its checked colour and size helpers. */
 export interface CssHelpers {
   readonly color: (value: string) => string;
@@ -77,5 +79,6 @@ export function searchAndItemCss(h: CssHelpers): string[] {
     "@media print{.lesson-print{display:none}}",
     "@media print{.item-fold::details-content,.item-more::details-content{content-visibility:visible;display:block;height:auto}}",
     `.citation{${box};padding:${unit(0.75)};font-family:inherit;margin:${unit(0.5)} 0}.format-links{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)} ${unit(1)}}`,
+    ...listsCss(h),
   ];
 }

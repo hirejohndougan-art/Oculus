@@ -28,6 +28,10 @@
       "types": "./dist/browse-filters.d.ts",
       "import": "./dist/browse-filters.js"
     },
+    "./public-lists": {
+      "types": "./dist/public-lists.d.ts",
+      "import": "./dist/public-lists.js"
+    },
     "./lessons": {
       "types": "./dist/lessons.d.ts",
       "import": "./dist/lessons.js"

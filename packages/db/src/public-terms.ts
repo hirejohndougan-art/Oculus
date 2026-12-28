@@ -68,6 +68,7 @@ import {
   MAX_SORT_FIELDS,
   publicSearchDocument,
   type PublicSearchDocument,
+  linkedRecords,
 } from "./public-search.js";
 
 /** At most this many records public on one site are counted (more refuses). */
@@ -324,6 +325,7 @@ async function countIn(
     const shownDublinCore = new Map<string, Readonly<Record<string, readonly string[]>>>();
     const translated = new Map<string, PublicOutput["translations"]>();
     const sortKeys = new Map<string, Readonly<Record<string, number>>>();
+    const linked = new Map<string, readonly string[]>();
     const leftOut = new Map<string, number>();
     for (const id of ids) {
       if (shouldStop?.() === true) return refused([], "stopped", "The count was stopped.");
@@ -370,6 +372,7 @@ async function countIn(
       // Only what the public output shows (T-080d2, T-080d3): its Dublin Core.
       shownDublinCore.set(id, output.dublinCore);
       if (output.translations !== undefined) translated.set(id, output.translations);
+      linked.set(id, linkedRecords(output, baseUrl, id));
       const mapped = validateDublinCoreMapping(mapping, template);
       if (!mapped.ok) continue;
       // S-214: the sortable fields' keys, from what this site's output shows.
@@ -506,6 +509,7 @@ async function countIn(
           ...(above === undefined ? {} : { ancestors: above }),
           ...(places.has(id) ? { place: true } : {}),
           translations: translated.get(id),
+          names: linked.get(id) ?? [],
         }),
       );
     }

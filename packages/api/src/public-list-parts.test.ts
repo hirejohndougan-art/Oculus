@@ -8,10 +8,10 @@ import { html, isPageReply } from "./pages.js";
 import { booksPage } from "./public-books.js";
 import { browseFilters, browseHref, filterWords } from "./public-browse-filters.js";
 import { dictionaryPage } from "./public-dictionary.js";
+import { namesPage } from "./public-name-lists.js";
 import type { DrawnEntry } from "./public-page-parts.js";
 import {
   DEFAULT_LOOK,
-  LISTINGS,
   arrangedPage,
   browsePage,
   eventsListPage,
@@ -37,7 +37,19 @@ const look = (key: Key, entries?: readonly DrawnEntry[]): Look => ({
 const usual = (key: Key): DrawnEntry[] => PAGE_PARTS[key].map((p) => ({ part: p.key }));
 
 const cards = [{ id: "r1", title: "An invented <lantern>", marked: false }] as never;
-const listing = (path: string) => LISTINGS.find((l) => l.path === path);
+/** The names list as its two addresses draw it (S-2900). */
+const names = (list: "people" | "places") => (l: Look) =>
+  namesPage(
+    l,
+    { list, typed: "", page: 1 },
+    {
+      counts: { people: 100, families: 0, organizations: 1, places: 100 },
+      letters: ["A", "B"],
+      letter: "A",
+      total: 100,
+    },
+    [{ id: "r1", list, records: 2, title: "An invented <lantern>, 1901-1950" }],
+  ).body;
 const PHOTOGRAPH = "http://purl.org/dc/dcmitype/StillImage";
 const STATE: SearchState = {
   q: "old lamp",
@@ -96,14 +108,14 @@ const PAGES: readonly (readonly [string, Key, (l: Look) => string])[] = [
     "browse, narrowed",
     "browse",
     (l) =>
-      browsePage(l, cards, 1, 3, undefined, {
+      browsePage(l, cards, 1, 3, {
         filters: browseFilters({ decade: 1920 }, NARROWED, undefined),
         words: filterWords({ decade: 1920 }),
         href: (n) => browseHref({ decade: 1920 }, n),
       }).body,
   ],
-  ["people", "people", (l) => browsePage(l, cards, 1, 3, listing("/people")).body],
-  ["places", "places", (l) => browsePage(l, cards, 1, 3, listing("/places")).body],
+  ["people", "people", names("people")],
+  ["places", "places", names("places")],
   [
     "subjects",
     "subjects",
