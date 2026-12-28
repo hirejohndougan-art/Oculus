@@ -28,7 +28,12 @@ afterAll(() => {
 });
 
 /** Runs index.php as the web server would, with these ini settings and server variables. */
-function run(ini: Record<string, string>, server: Record<string, string>) {
+function run(
+  ini: Record<string, string>,
+  server: Record<string, string>,
+  /** Variables whose bytes aren't UTF-8, as printf writes them. */
+  bytes: Record<string, string> = {},
+) {
   const web = join(home, "www", "site", "public_html");
   mkdirSync(web, { recursive: true });
   writeFileSync(join(web, "index.php"), readFileSync(INDEX));
@@ -45,7 +50,9 @@ function run(ini: Record<string, string>, server: Record<string, string>) {
     `OCULUS_NODE_BIN='${fakeNode}'\nOCULUS_APP_DIR='${home}'\n`,
   );
   const args = Object.entries(ini).flatMap(([k, v]) => ["-d", `${k}=${v}`]);
-  const result = spawnSync("php", [...args, join(web, "index.php")], {
+  const set = Object.entries(bytes).map(([k, v]) => `${k}="$(printf '${v}')"; export ${k}; `);
+  const script = `${set.join("")}exec php "$@"`;
+  const result = spawnSync("sh", ["-c", script, "sh", ...args, join(web, "index.php")], {
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       REQUEST_METHOD: "POST",
@@ -90,6 +97,23 @@ describe.skipIf(!hasPhp())("index.php and PHP's limits (T-111g)", () => {
     expect(phpUploadBytes({ ...limits, spoolsBodies: false })).toBe(
       Math.floor((248 * 1024 * 1024) / 4),
     );
+  });
+
+  it("hands on a request whose headers or address aren't UTF-8 (S-1556)", () => {
+    const { request } = run(
+      {},
+      { REQUEST_METHOD: "GET" },
+      {
+        REQUEST_URI: "/archives/caf\\351",
+        HTTP_USER_AGENT: "Invented\\351 Browser",
+        HTTP_COOKIE: "other=\\377; __Host-oculus_session=abc",
+      },
+    );
+    expect(request?.method).toBe("GET");
+    expect(request?.url).toBe("/archives/caf\ufffd");
+    const headers = request?.headers as Record<string, string>;
+    expect(headers["user-agent"]).toBe("Invented\ufffd Browser");
+    expect(headers.cookie).toBe("other=\ufffd; __Host-oculus_session=abc");
   });
 
   it("reads no limit as none, and shorthand in G and K", () => {

@@ -418,11 +418,20 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Every stand-in origin in `text` as the address visitors use. */
+/**
+ * Every stand-in origin in `text` as the address visitors use, also where it
+ * is encoded inside another address: a share button's link holds the page's
+ * (S-1555), and it sent people to a host that doesn't exist.
+ */
 export function replaceStandIns(paths: PathSites, text: string): string {
   let out = text;
   for (const site of paths.sites) {
-    if (out.includes(site.standIn)) out = out.split(site.standIn).join(site.base);
+    for (const [from, to] of [
+      [site.standIn, site.base],
+      [encodeURIComponent(site.standIn), encodeURIComponent(site.base)],
+    ] as const) {
+      if (out.includes(from)) out = out.split(from).join(to);
+    }
   }
   return out;
 }

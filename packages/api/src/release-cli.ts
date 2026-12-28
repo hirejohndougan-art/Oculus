@@ -379,6 +379,19 @@ const USAGE = [
   "  npm run release -- install <package> --dir <updates folder>",
 ].join("\n");
 
+/**
+ * What each command takes. A name it doesn't know is refused (S-1557): a
+ * mistyped `--note` made and signed a release with no notes, saying nothing.
+ */
+const COMMAND_FLAGS: ReadonlyMap<string | undefined, readonly string[]> = new Map([
+  ["keygen", ["out"]],
+  ["pack", ["key", "version", "notes", "out", "shipped-keys"]],
+  ["sign-directory", ["key"]],
+  ["verify-directory", []],
+  ["verify", []],
+  ["install", ["dir"]],
+]);
+
 /** Runs the command; returns the exit code. */
 export async function runReleaseCli(
   args: readonly string[],
@@ -397,6 +410,13 @@ export async function runReleaseCli(
     return 2;
   }
   const { positional, named } = parsed;
+  const known = COMMAND_FLAGS.get(command);
+  const unknown = [...named.keys()].find((name) => known?.includes(name) === false);
+  if (unknown !== undefined) {
+    err(`${command ?? ""} has no --${unknown}; nothing was done.`);
+    err(USAGE);
+    return 2;
+  }
   const base = env.INIT_CWD !== undefined && env.INIT_CWD !== "" ? env.INIT_CWD : process.cwd();
   const at = (p: string) => resolve(base, p);
   // The variable, else the running copy's shipped file (S-150); never the package's own.

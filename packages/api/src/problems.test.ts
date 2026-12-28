@@ -182,6 +182,29 @@ describe("what is kept of an error", () => {
       SELECT occurrences::text, oculus_version FROM public.system_problems WHERE place = 'cleanup'`);
     expect(row).toEqual({ occurrences: "50", oculus_version: "1.2.3" });
   });
+
+  it("writes what came in while it was writing, before it stops (S-1554)", async () => {
+    let go = (): void => undefined;
+    const held = createProblemRecorder({
+      db: w.db,
+      flushMs: 60_000,
+      version: () =>
+        new Promise((resolve) => {
+          go = () => {
+            resolve("1.2.3");
+          };
+        }),
+    });
+    held.report({ source: "job", place: "inventedFirst", errorName: "TimeLimitError" });
+    const writing = held.flush();
+    held.report({ source: "job", place: "inventedSecond", errorName: "TimeLimitError" });
+    const stopped = held.stop();
+    go();
+    await Promise.all([writing, stopped]);
+    const rows = await w.db.rows<{ place: string }>(sql`
+      SELECT place FROM public.system_problems WHERE place LIKE 'invented%' ORDER BY place`);
+    expect(rows.map((r) => r.place)).toEqual(["inventedFirst", "inventedSecond"]);
+  });
 });
 
 describe("problems over HTTP", () => {

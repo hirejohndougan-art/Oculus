@@ -216,6 +216,13 @@ describe("the commands", () => {
     expect(
       await run(["pack", "--key", "main.pem", "--version", "1.0.2", "--notes", "x".repeat(4001)]),
     ).toBe(2);
+    // A mistyped name is said, not left out of what is signed (S-1557).
+    lines.length = 0;
+    expect(
+      await run(["pack", "--key", "main.pem", "--version", "1.0.2", "--note", "Invented"]),
+    ).toBe(2);
+    expect(lines.join("\n")).toContain("pack has no --note; nothing was done.");
+    await expect(stat(join(work, "oculus-1.0.2.zip"))).rejects.toThrow();
     // A leftover control file stops it before anything is written.
     expect(
       await run(["pack", "--key", "main.pem", "--version", "1.0.1", "--out", "again.zip"]),
