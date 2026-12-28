@@ -26,9 +26,9 @@
  * - **The edit bar** (T-087a, D-166): "View the site with the edit bar"
  *   opens the public site in a new tab with the bar; its Edit page comes
  *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
- * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
+ * - **Old links** (T-088a, D-167): old links sent on to new addresses on
  *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
- * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ * - **Google** (T-088c3, D-169): whether search engines are
  *   asked not to list the site, and its description; saved live, not
  *   drafted; SearchTab.tsx.
  * - **Media** (T-088e3, D-171): the site's own images, added, described and
@@ -270,7 +270,7 @@ export function SiteDesign() {
         ) : known.path === "news" ? (
           <NewsTab siteId={siteId} />
         ) : known.path === "broken-links" ? (
-          <BrokenLinksTab siteId={siteId} />
+          <BrokenLinksTab siteId={siteId} publicOrigin={site?.publicOrigin} />
         ) : known.path === "events" ? (
           <EventsTab siteId={siteId} />
         ) : (

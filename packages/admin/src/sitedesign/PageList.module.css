@@ -33,6 +33,9 @@
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
+.note {
+  margin: 10px 0;
+}
 .sorting {
   margin-top: 10px;
 }

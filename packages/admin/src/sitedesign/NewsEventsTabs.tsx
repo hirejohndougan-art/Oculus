@@ -233,7 +233,7 @@ export function NewsTab(props: { readonly siteId: string }) {
           }
           onSubmit={submit}
         >
-          <fieldset className={styles.menu}>
+          <fieldset className={`${styles.menu} ${records.stack}`}>
             <legend className={records.sectionTitle}>
               {editing.id === null
                 ? t("admin.sitedesign.news_events_tabs.a_new_post")
@@ -562,7 +562,7 @@ export function EventsTab(props: { readonly siteId: string }) {
           }
           onSubmit={submit}
         >
-          <fieldset className={styles.menu}>
+          <fieldset className={`${styles.menu} ${records.stack}`}>
             <legend className={records.sectionTitle}>
               {editing.id === null
                 ? t("admin.sitedesign.news_events_tabs.a_new_event")
@@ -691,14 +691,16 @@ export function EventsTab(props: { readonly siteId: string }) {
         {t("admin.sitedesign.news_events_tabs.the_published_coming_events_of")}
       </p>
       {!browsing ? (
-        <Button
-          variant="secondary"
-          onPress={() => {
-            setBrowsing(true);
-          }}
-        >
-          {t("admin.sitedesign.news_events_tabs.show_other_sites_events")}
-        </Button>
+        <div className={records.actions}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setBrowsing(true);
+            }}
+          >
+            {t("admin.sitedesign.news_events_tabs.show_other_sites_events")}
+          </Button>
+        </div>
       ) : importable.data === undefined ? (
         importable.error === null ? (
           <p role="status">{t("admin.sitedesign.news_events_tabs.loading")}</p>

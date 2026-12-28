@@ -1,5 +1,6 @@
 /**
- * One of the site's own pictures, or none, for a news post (S-2850): small
+ * One of the site's own pictures, or none, for a news post (S-2850) or the
+ * site's shared links (S-2860): small
  * pictures to choose from, by their descriptions. More are added in Pictures.
  */
 import { useId } from "react";
@@ -17,6 +18,8 @@ export const mediaAddress = (siteId: string, id: string) =>
 
 export function PictureChoice(props: {
   readonly siteId: string;
+  /** What it is for; a news post's when left out. */
+  readonly label?: string;
   readonly value: string | undefined;
   readonly errors: readonly string[];
   readonly onChange: (mediaId: string | undefined) => void;
@@ -31,7 +34,7 @@ export function PictureChoice(props: {
   const images = (media.data ?? []).filter((m) => m.scan === "clean" || m.scan === "not_scanned");
   return (
     <fieldset className={styles.images}>
-      <legend>{t("news.picture")}</legend>
+      <legend>{props.label ?? t("news.picture")}</legend>
       {media.error === null ? null : <Note tone="amber">{problemText(media.error)}</Note>}
       <label className={styles.image}>
         <input

@@ -1,7 +1,9 @@
 /**
- * Design › Search and sharing (T-088c3, D-169): whether search engines are
- * asked not to list the site, and the one-line description used when its
- * pages are listed or shared (`GET`/`PUT /api/sites/:id/search`).
+ * Design › Google (T-088c3, D-169; S-2860): the site in a sentence or two
+ * and the picture its links are shared with, each beside how that looks on
+ * Google and on Facebook; whether search engines are asked not to list the
+ * site; showing the archive on another website; and the small pictures the
+ * site is known by (`GET`/`PUT /api/sites/:id/search`).
  *
  * Unlike the rest of Design these are site settings, saved live (D-169):
  * the tab says so. Asking search engines not to list the site hides
@@ -10,7 +12,7 @@
  * server checks the settings (core's `validateSiteSearchSettings`); its
  * reasons are shown by the field. Every value is plain text.
  */
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
@@ -22,8 +24,11 @@ import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
 import { CategoryIcons } from "./CategoryIcons";
 import { EmbedSettings, embedLines } from "./EmbedSettings";
+import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { reasonsAt } from "./links";
+import styles from "./Links.module.css";
 import { siteMediaKey } from "./MediaTab";
+import { mediaAddress, PictureChoice } from "./PictureChoice";
 import type { SiteMedia } from "./types";
 
 /** The longest description (core's `MAX_SITE_DESCRIPTION`). */
@@ -42,6 +47,8 @@ export interface SiteSearchSettings {
   readonly favicon?: string;
   /** The websites that may show this site's embed pages in a frame (T-167); none: embedding off. */
   readonly embedOrigins?: readonly string[];
+  /** The ID of the site's picture a page with none of its own is shared with (S-2860). */
+  readonly shareImage?: string;
 }
 
 /** Whether an image can be a site's icon: square, 32 to 512 pixels, at most 256 KB (core's `faviconProblem`; the server checks again). */
@@ -98,21 +105,6 @@ export interface SiteSearchView {
   readonly version: number;
 }
 
-const INDEXING_CHOICES: readonly { id: SiteIndexing; label: string }[] = [
-  {
-    id: "allow",
-    get label() {
-      return t("admin.sitedesign.search_tab.let_search_engines_list_this_site");
-    },
-  },
-  {
-    id: "ask_not",
-    get label() {
-      return t("admin.sitedesign.search_tab.ask_search_engines_not_to_list");
-    },
-  },
-];
-
 export function siteSearchKey(siteId: string) {
   return ["site", siteId, "search"] as const;
 }
@@ -138,6 +130,7 @@ export function SearchTab(props: {
   }
   return (
     <SearchForm
+      key={props.siteId}
       siteId={props.siteId}
       siteName={props.siteName ?? ""}
       publicOrigin={props.publicOrigin}
@@ -165,7 +158,10 @@ function SearchForm(props: {
     props.start.settings.exhibitionHistory === true,
   );
   const [embedText, setEmbedText] = useState((props.start.settings.embedOrigins ?? []).join("\n"));
+  const [shareImage, setShareImage] = useState(props.start.settings.shareImage);
+  const [choosing, setChoosing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const listing = useId();
   const save = useMutation({
     mutationFn: (body: SiteSearchSettings) =>
       api<SiteSearchView>(`/api/sites/${encodeURIComponent(siteId)}/search`, {
@@ -187,6 +183,7 @@ function SearchForm(props: {
         ...(favicon === "" ? {} : { favicon }),
         ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
         ...(embedOrigins.length === 0 ? {} : { embedOrigins }),
+        ...(shareImage === undefined ? {} : { shareImage }),
       },
       {
         onSuccess: (reply) => {
@@ -198,82 +195,187 @@ function SearchForm(props: {
           setFavicon(reply.settings.favicon ?? "");
           setExhibitionHistory(reply.settings.exhibitionHistory === true);
           setEmbedText((reply.settings.embedOrigins ?? []).join("\n"));
+          setShareImage(reply.settings.shareImage);
+          setChoosing(false);
           setSaved(true);
         },
       },
     );
   }
 
+  const home = publicHomeAddress(props.publicOrigin);
+  const picture = shareImage === undefined ? undefined : mediaAddress(siteId, shareImage);
+  const on = indexing === "allow";
+  const smallErrors = reasonsAt(save.error, ["favicon"]);
+  const embedErrors = reasonsAt(save.error, ["embedOrigins"]);
   return (
-    <form className={records.panel} aria-labelledby="search-title" onSubmit={submit}>
-      <h2 id="search-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.search_tab.search_and_sharing")}
-      </h2>
+    <form className={styles.stack} aria-label={t("design.tab.google")} onSubmit={submit}>
       <p className={records.meta}>{t("admin.sitedesign.search_tab.these_take_effect_as_soon")}</p>
-      <Choice
-        label={t("admin.sitedesign.search_tab.search_engines")}
-        value={indexing}
-        options={INDEXING_CHOICES}
-        errors={reasonsAt(save.error, ["indexing"])}
-        onChange={(value) => {
-          setSaved(false);
-          setIndexing(value === "ask_not" ? "ask_not" : "allow");
-        }}
-      />
-      {indexing === "ask_not" ? (
-        <Note tone="blue">{t("admin.sitedesign.search_tab.this_asks_search_engines_not")}</Note>
-      ) : null}
-      <TextInput
-        label={t("admin.sitedesign.search_tab.description")}
-        help={t("admin.sitedesign.search_tab.one_line_about_the_site")}
-        value={description}
-        maxLength={MAX_SITE_DESCRIPTION}
-        errors={reasonsAt(save.error, ["description"])}
-        onChange={(value) => {
-          setSaved(false);
-          setDescription(value);
-        }}
-      />
-      <FaviconChoice
-        siteId={siteId}
-        value={favicon}
-        errors={reasonsAt(save.error, ["favicon"])}
-        onChange={(id) => {
-          setSaved(false);
-          setFavicon(id);
-        }}
-      />
-      <CategoryIcons
-        siteId={siteId}
-        value={categoryIcons}
-        onChange={(next) => {
-          setSaved(false);
-          setCategoryIcons(next);
-        }}
-      />
-      <CheckboxField
-        isSelected={exhibitionHistory}
-        onChange={(value) => {
-          setSaved(false);
-          setExhibitionHistory(value);
-        }}
+      <div className={styles.pairs}>
+        <section className={records.panel} aria-label={t("google.words")}>
+          <TextInput
+            label={t("google.words")}
+            help={t("google.words_help")}
+            value={description}
+            multiline
+            maxLength={MAX_SITE_DESCRIPTION}
+            errors={reasonsAt(save.error, ["description"])}
+            onChange={(value) => {
+              setSaved(false);
+              // Shown as one line wherever it is used.
+              setDescription(value.replace(/\s*\n\s*/g, " "));
+            }}
+          />
+        </section>
+        <section className={records.panel} aria-labelledby="google-result">
+          <h2 id="google-result" className={records.sectionTitle}>
+            {t("google.on_google")}
+          </h2>
+          {on ? (
+            <div className={`${styles.shown} ${styles.result}`}>
+              <p className={records.meta}>
+                {home === undefined ? t("google.no_address") : new URL(home).host}
+              </p>
+              <p className={styles.name}>{props.siteName}</p>
+              <p>{description}</p>
+            </div>
+          ) : (
+            <p>{t("google.not_listed")}</p>
+          )}
+        </section>
+        <section className={records.panel} aria-labelledby="google-picture">
+          <h2 id="google-picture" className={records.sectionTitle}>
+            {t("google.picture")}
+          </h2>
+          <p className={records.meta}>{t("google.picture_help")}</p>
+          {picture === undefined ? (
+            <p>{t("google.no_picture")}</p>
+          ) : (
+            <img className={styles.picture} src={picture} alt="" />
+          )}
+          <div className={records.actions}>
+            <Button
+              variant="secondary"
+              expanded={choosing}
+              onPress={() => {
+                setChoosing(!choosing);
+              }}
+            >
+              {t(picture === undefined ? "google.choose" : "google.choose_another")}
+            </Button>
+          </div>
+          {choosing ? (
+            <PictureChoice
+              siteId={siteId}
+              label={t("google.picture")}
+              value={shareImage}
+              errors={reasonsAt(save.error, ["settings", "shareImage"])}
+              onChange={(id) => {
+                setSaved(false);
+                setShareImage(id);
+              }}
+            />
+          ) : null}
+        </section>
+        <section className={records.panel} aria-labelledby="google-facebook">
+          <h2 id="google-facebook" className={records.sectionTitle}>
+            {t("google.on_facebook")}
+          </h2>
+          <div className={styles.shown}>
+            {picture === undefined ? null : <img className={styles.picture} src={picture} alt="" />}
+            <div className={styles.shared}>
+              <strong>{props.siteName}</strong>
+              <p>{description}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section className={records.panel} aria-labelledby={listing}>
+        <div className={styles.head}>
+          <div>
+            <h2 id={listing} className={records.sectionTitle}>
+              {t("google.list")}
+            </h2>
+            <p>{t("google.list_help")}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={on}
+            id={`${listing}-switch`}
+            aria-labelledby={`${listing} ${listing}-switch`}
+            className={styles.switch}
+            onClick={() => {
+              setSaved(false);
+              setIndexing(on ? "ask_not" : "allow");
+            }}
+          >
+            {t(on ? "google.on" : "google.off")}
+          </button>
+        </div>
+        {on ? null : (
+          <Note tone="blue">{t("admin.sitedesign.search_tab.this_asks_search_engines_not")}</Note>
+        )}
+        {reasonsAt(save.error, ["indexing"]).map((line) => (
+          <Note key={line} tone="amber">
+            {line}
+          </Note>
+        ))}
+      </section>
+      <Opened
+        title={t("google.elsewhere")}
+        help={t("google.elsewhere_help")}
+        button={t("google.set_up")}
+        wrong={embedErrors.length > 0}
       >
-        <CheckboxButton className={settingsStyles.check}>
-          <span className={settingsStyles.box} aria-hidden="true" />
-          {t("search.exhibition_history")}
-        </CheckboxButton>
-      </CheckboxField>
-      <p className={records.meta}>{t("search.exhibition_history_help")}</p>
-      <EmbedSettings
-        siteName={props.siteName}
-        publicOrigin={props.publicOrigin}
-        value={embedText}
-        errors={reasonsAt(save.error, ["embedOrigins"])}
-        onChange={(text) => {
-          setSaved(false);
-          setEmbedText(text);
-        }}
-      />
+        <EmbedSettings
+          siteName={props.siteName}
+          publicOrigin={props.publicOrigin}
+          value={embedText}
+          errors={embedErrors}
+          onChange={(text) => {
+            setSaved(false);
+            setEmbedText(text);
+          }}
+        />
+      </Opened>
+      <Opened
+        title={t("google.small")}
+        help={t("google.small_help")}
+        button={t("google.small_open")}
+        wrong={smallErrors.length > 0}
+      >
+        <FaviconChoice
+          siteId={siteId}
+          value={favicon}
+          errors={smallErrors}
+          onChange={(id) => {
+            setSaved(false);
+            setFavicon(id);
+          }}
+        />
+        <CategoryIcons
+          siteId={siteId}
+          value={categoryIcons}
+          onChange={(next) => {
+            setSaved(false);
+            setCategoryIcons(next);
+          }}
+        />
+        <CheckboxField
+          isSelected={exhibitionHistory}
+          onChange={(value) => {
+            setSaved(false);
+            setExhibitionHistory(value);
+          }}
+        >
+          <CheckboxButton className={settingsStyles.check}>
+            <span className={settingsStyles.box} aria-hidden="true" />
+            {t("search.exhibition_history")}
+          </CheckboxButton>
+        </CheckboxField>
+        <p className={records.meta}>{t("search.exhibition_history_help")}</p>
+      </Opened>
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">
@@ -282,9 +384,44 @@ function SearchForm(props: {
       ) : null}
       <div className={records.actions}>
         <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          {t("admin.sitedesign.search_tab.save_search_and_sharing")}
+          {t("google.save")}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Settings few change, behind a button; open by themselves when the server refused one. */
+function Opened(props: {
+  readonly title: string;
+  readonly help: string;
+  readonly button: string;
+  readonly wrong: boolean;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const title = useId();
+  const shown = open || props.wrong;
+  return (
+    <section className={records.panel} aria-labelledby={title}>
+      <div className={styles.head}>
+        <div>
+          <h2 id={title} className={records.sectionTitle}>
+            {props.title}
+          </h2>
+          <p>{props.help}</p>
+        </div>
+        <Button
+          variant="secondary"
+          expanded={shown}
+          onPress={() => {
+            setOpen(!shown);
+          }}
+        >
+          {props.button}
+        </Button>
+      </div>
+      {shown ? props.children : null}
+    </section>
   );
 }

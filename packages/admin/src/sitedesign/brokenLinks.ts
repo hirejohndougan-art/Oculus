@@ -11,6 +11,8 @@ export interface BrokenLink {
   readonly name?: string;
   readonly address?: string;
   readonly since: string | null;
+  /** Put right in the draft, and still on the site until it is published (S-2860). */
+  readonly drafted?: true;
 }
 export interface BrokenLinks {
   readonly links: readonly BrokenLink[];

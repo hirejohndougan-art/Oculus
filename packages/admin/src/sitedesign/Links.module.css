@@ -1,0 +1,144 @@
+/* Design's Google, Broken links and Old links (S-2860). */
+.head,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.head > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.head p,
+.head h2 {
+  margin: 0;
+}
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 18px;
+}
+.stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.words {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.words strong {
+  color: var(--ink);
+}
+.address {
+  color: var(--pill-red-text);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+.arrow {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+/* A field and the button beside it: level while neither has a line under it. */
+.send {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+.send > div:not(.go) {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.go {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding-top: 26px;
+}
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.shown {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.shown p {
+  margin: 0;
+}
+.result {
+  padding: 14px;
+}
+.name {
+  color: var(--link);
+  font: 600 1.125rem / 1.35 var(--font-body);
+}
+.shared {
+  padding: 10px 14px;
+  background: var(--surface-soft);
+}
+.shared strong {
+  color: var(--ink);
+}
+.picture {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  background: var(--fill-soft);
+}
+.switch {
+  flex: none;
+  min-width: 90px;
+  min-height: var(--control-height);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: 700 var(--size-body) var(--font-body);
+  cursor: pointer;
+}
+.switch[aria-checked="true"] {
+  border-color: var(--pill-green-text);
+  background: var(--pill-green-text);
+  color: var(--surface);
+}
+.switch:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .go {
+    padding-top: 0;
+  }
+}

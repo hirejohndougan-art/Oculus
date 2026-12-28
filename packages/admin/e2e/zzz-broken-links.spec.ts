@@ -35,6 +35,9 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
     const draft = (await ask(page, siteId, "PUT", menus, { main, footer: [] }, fresh)) as object;
     expect(draft).toBeTruthy();
     await page.goto(`/sites/${siteId}/design/menus`);
+    await published();
+  };
+  const published = async () => {
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     const anyway = page.getByRole("button", { name: "Publish anyway" });
     const done = page.getByText("Published. The public site shows", { exact: false });
@@ -46,7 +49,7 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
   const homeLink = { label: "Home", link: { type: "home" } };
 
   await page.goto(tab);
-  await expect(page.getByRole("heading", { name: "Broken links" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Broken links" })).toBeVisible();
   await publish([homeLink, { label: "Old railroad page", link: { type: "url", url: GONE } }]);
   const db = openDatabase(seed().databaseUrl, { max: 1 });
   try {
@@ -89,13 +92,22 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
     await page.screenshot({ path: join(shots, `list${size}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("button", { name: "Check again" }).click();
+  await page.getByRole("button", { name: "Check again now" }).click();
   await expect(page.getByText(/A check is under way/)).toBeVisible();
-  await page.getByRole("link", { name: "Fix in the main menu" }).click();
+  await page.getByRole("link", { name: "the main menu" }).click();
   await expect(page).toHaveURL(/\/design\/menus$/);
 
-  // Taken out and published: the list lets go of it at once.
-  await publish([homeLink]);
+  // Taken off where it is listed (S-2860): in the draft, then published. The list lets go of it at once.
+  await page.goto(tab);
+  await page.getByRole("button", { name: "Take the link off" }).click();
+  await expect(page.getByText("Fixed in your changes.", { exact: false })).toBeVisible();
+  await accessible(page, "Broken links, fixed in the draft");
+  await page.screenshot({ path: join(shots, "fixed.png"), fullPage: true });
+  const drafted = (await ask(page, siteId, "GET", `/api/sites/${siteId}/design`, undefined)) as {
+    draft: { menus: { menus: { main: { label: string }[] } } };
+  };
+  expect(drafted.draft.menus.menus.main.map((m) => m.label)).toEqual(["Home"]);
+  await published();
   await page.goto(tab);
   await expect(
     page.getByText("No broken links found.").or(page.getByText(/checked yet/)),
