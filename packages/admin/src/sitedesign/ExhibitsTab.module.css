@@ -66,6 +66,9 @@
   font: 700 var(--size-card-title) var(--font-heading);
   color: var(--ink);
 }
+.name a {
+  font: inherit;
+}
 .about {
   margin: 0;
   color: var(--text-soft, var(--text));

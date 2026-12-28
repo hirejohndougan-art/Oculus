@@ -79,7 +79,7 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   // Moved to Past exhibits, it is off the site: its old link says it has closed (S-2940).
   const list = `${design}/exhibits`;
   await page.goto(list);
-  await page.getByRole("button", { name: "Move Invented harbour lights to past exhibits" }).click();
+  await page.getByRole("button", { name: "Move to past: Invented harbour lights" }).click();
   await accessible(page, "Design, the exhibits, asking before one is moved");
   await page.getByRole("button", { name: "Move it to past exhibits" }).click();
   await expect(page.getByText(/is in Past exhibits\. Visitors no longer see it/)).toBeVisible();
@@ -100,12 +100,12 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   const place = (name: RegExp) => page.getByRole("link", { name }).click();
   await place(/^Past exhibits/);
   const opened = page.waitForEvent("popup");
-  await page.getByRole("button", { name: /^Look through Invented harbour lights/ }).click();
+  await page.getByRole("button", { name: /^Look through it: Invented harbour lights/ }).click();
   const past = await opened;
   await expect(past.getByText("Invented words about lights.").first()).toBeVisible();
   await past.close();
   await shoot(page, "past");
-  await page.getByRole("button", { name: "Put Invented harbour lights back on the site" }).click();
+  await page.getByRole("button", { name: "Put back on the site: Invented harbour lights" }).click();
   await page.getByRole("button", { name: "Put it back", exact: true }).click();
   await expect(page.getByText("Invented harbour lights is on the site again.")).toBeVisible();
   await place(/^On the site/);
@@ -113,7 +113,7 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   await shoot(page, "site");
   await visitor.goto(`${publicSite}/exhibits/invented-harbour-lights`);
   await expect(visitor.getByRole("heading", { name: "In this exhibit" })).toHaveCount(1);
-  await page.getByRole("button", { name: "Delete Invented harbour lights", exact: true }).click();
+  await page.getByRole("button", { name: "Delete: Invented harbour lights", exact: true }).click();
   await page.getByRole("button", { name: "Delete it" }).click();
   await expect(page.getByText("Invented harbour lights was deleted.")).toBeVisible();
   await place(/^Trash/);

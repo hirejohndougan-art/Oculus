@@ -93,7 +93,10 @@ export async function accessible(page: Page, screen: string): Promise<void> {
   const handle = await page.evaluateHandle(() => window.document);
   const alfaPage = await Playwright.toPage(handle);
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
-  const failed = [...outcomes].filter((o) => Outcome.isFailed(o)).map((o) => o.rule.uri);
+  const failed = [...outcomes]
+    .filter((o) => Outcome.isFailed(o))
+    // The rule, and the element it is about, so what to change is known.
+    .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`);
   expect(failed, `Alfa on ${screen}`).toEqual([]);
 }
 
@@ -563,12 +566,12 @@ export async function eraseExhibit(
   const list = `/sites/${siteId}/design/exhibits`;
   if (place !== "trash") {
     await page.goto(place === "site" ? list : `${list}?show=${place}`);
-    await page.getByRole("button", { name: `Delete ${name}`, exact: true }).click();
+    await page.getByRole("button", { name: `Delete: ${name}`, exact: true }).click();
     await page.getByRole("button", { name: "Delete it" }).click();
     await expect(page.getByText(`${name} was deleted.`)).toBeVisible();
   }
   await page.goto(`${list}?show=trash`);
-  await page.getByRole("button", { name: `Delete ${name} forever now` }).click();
+  await page.getByRole("button", { name: `Delete forever now: ${name}` }).click();
   await page.getByRole("button", { name: "Erase it for good" }).click();
   await expect(page.getByText(`${name} was erased for good.`)).toBeVisible();
 }
@@ -579,7 +582,7 @@ export async function throwAway(page: Page, siteId: string): Promise<void> {
   await page.getByRole("button", { name: "Move it to the Trash" }).click();
   await expect(page).toHaveURL(/\/design\/exhibits$/);
   await page.goto(`/sites/${siteId}/design/exhibits?show=trash`);
-  const erase = page.getByRole("button", { name: /^Delete .* forever now$/ });
+  const erase = page.getByRole("button", { name: /^Delete forever now: / });
   await expect(erase.first()).toBeVisible();
   for (let left = await erase.count(); left > 0; left -= 1) {
     await erase.first().click();

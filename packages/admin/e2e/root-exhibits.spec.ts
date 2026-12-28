@@ -75,7 +75,7 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
     ["desktop", 1280],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${design}/exhibits`);
+    await page.goto(`${design}/exhibits?show=drafts`);
     await page.getByRole("link", { name: "Lamps of the town" }).click();
     await page.getByRole("link", { name: "Publish", exact: true }).click();
     await expect(page.getByText("This exhibit isn't published yet.")).toBeVisible();
@@ -216,7 +216,7 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     for (const part of ["", "/overview", "/pages", "/header", "/menus", "/look", "/publish"]) {
-      const path = part === "" ? `${design}/exhibits` : `${exhibit}${part}`;
+      const path = part === "" ? `${design}/exhibits?show=drafts` : `${exhibit}${part}`;
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);

@@ -27,7 +27,7 @@ export function CopyField(props: {
         )}
         <Button
           variant="secondary"
-          aria-label={t("copy_field.name", { label })}
+          aria-label={`${t(said === "copied" ? "copy_field.copied" : "copy_field.copy")}: ${label}`}
           onPress={() => {
             // Refused or missing (an http address), it can still be copied by hand.
             void Promise.resolve()

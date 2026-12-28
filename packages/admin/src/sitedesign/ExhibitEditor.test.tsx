@@ -199,7 +199,7 @@ describe("the touch screen in the museum (T-207q)", () => {
     // Not published: the link is there to set up with, and says it doesn't work yet.
     const later = serve("", undefined, {}, "https://archives.example.org");
     await screen.findByText("3 pages, always on view");
-    await press("Move Saving the depot to past exhibits");
+    await press("Move to past: Saving the depot");
     await press("Move it to past exhibits");
     await screen.findByText(/is in Past exhibits/);
     await later.router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
@@ -333,7 +333,7 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
   it("takes one off and leaves its pages to the site, when that is asked for", async () => {
     const { put, store } = serve("");
     await screen.findByText("3 pages, always on view");
-    await press("Delete Saving the depot");
+    await press("Delete: Saving the depot");
     const asks = await screen.findByRole("group", { name: "Move Saving the depot to the Trash?" });
     await userEvent.click(within(asks).getByRole("checkbox", { name: "Its 3 pages go too" }));
     expect(within(asks).getByText(/The exhibit itself comes off once you publish/)).toBeTruthy();
@@ -357,7 +357,7 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
   it("moves one to Past exhibits after asking, and back on the site", async () => {
     const { sent, store } = serve("");
     await screen.findByText("3 pages, always on view");
-    await press("Move Saving the depot to past exhibits");
+    await press("Move to past: Saving the depot");
     const asks = await screen.findByRole("group", {
       name: "Move Saving the depot to Past exhibits?",
     });
@@ -366,7 +366,7 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
     expect(sentTo(sent, "/past")).toHaveLength(0);
     await press("Leave it as it is");
     expect(screen.queryByRole("group", { name: /Past exhibits\?/ })).toBeNull();
-    await press("Move Saving the depot to past exhibits");
+    await press("Move to past: Saving the depot");
     await press("Move it to past exhibits");
     await screen.findByText("Saving the depot is in Past exhibits. Visitors no longer see it.");
     expect(sentTo(sent, "/past")[0]).toMatchObject({ body: {} });
@@ -375,7 +375,7 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
 
     await tab("Past exhibits (1)");
     expect(await screen.findByText(/^Moved here .*, 3 pages$/)).toBeTruthy();
-    await press("Put Saving the depot back on the site");
+    await press("Put back on the site: Saving the depot");
     await screen.findByText("Visitors see it again now, as it is here.");
     await press("Put it back");
     await screen.findByText("Saving the depot is on the site again.");
@@ -386,11 +386,11 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
   it("shows the accessibility check's warnings before one goes back on the site", async () => {
     const { sent, store } = serve("");
     await screen.findByText("3 pages, always on view");
-    await press("Move Saving the depot to past exhibits");
+    await press("Move to past: Saving the depot");
     await press("Move it to past exhibits");
     await tab("Past exhibits (1)");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Put Saving the depot back on the site" }),
+      await screen.findByRole("button", { name: "Put back on the site: Saving the depot" }),
     );
     store.refusals.push([
       409,
@@ -417,7 +417,7 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
   it("deletes one to the Trash with the day it is erased, puts it back, and erases it only once asked", async () => {
     const { sent, store } = serve("");
     await screen.findByText("3 pages, always on view");
-    await press("Delete Saving the depot");
+    await press("Delete: Saving the depot");
     await press("Delete it");
     await screen.findByText("Saving the depot was deleted.");
     await tab("Trash (1)");
@@ -426,19 +426,19 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
     ).toBeTruthy();
     // It can't be opened from here.
     expect(screen.queryByRole("link", { name: "Saving the depot" })).toBeNull();
-    await press("Take Saving the depot out of the Trash");
+    await press("Put back: Saving the depot");
     await screen.findByText(/Saving the depot is out of the Trash/);
     expect(await screen.findByText("The Trash is empty.")).toBeTruthy();
 
     await tab("Drafts (1)");
     await screen.findByText(/^Last saved .*, 3 pages so far$/);
     expect(names()).toEqual(["Saving the depot"]);
-    await press("Delete Saving the depot");
+    await press("Delete: Saving the depot");
     await press("Delete it");
     await screen.findByText("There are no drafts.");
     await tab("Trash (1)");
     await userEvent.click(
-      await screen.findByRole("button", { name: "Delete Saving the depot forever now" }),
+      await screen.findByRole("button", { name: "Delete forever now: Saving the depot" }),
     );
     await screen.findByText(/can't be brought back after this/);
     expect(store.whole().exhibits).toHaveLength(1);
@@ -468,11 +468,11 @@ describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
       "https://archives.example.org",
     );
     await screen.findByText("3 pages, always on view");
-    await press("Move Saving the depot to past exhibits");
+    await press("Move to past: Saving the depot");
     await press("Move it to past exhibits");
     await tab("Past exhibits (1)");
     await userEvent.click(
-      await screen.findByRole("button", { name: /^Look through Saving the depot/ }),
+      await screen.findByRole("button", { name: /^Look through it: Saving the depot/ }),
     );
     await waitFor(() => {
       expect(replace).toHaveBeenCalledWith("https://archives.example.org/preview/secret-words");
