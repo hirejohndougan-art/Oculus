@@ -245,33 +245,33 @@ F05	test	packages/db/src/sql-database.test.ts	204
 F05	test	packages/db/src/sql.test.ts	210		
 F05	test	packages/db/src/system-events-owner.test.ts	94		
 F05	test	packages/service/src/lease-lock.test.ts	256	2026-12-26	174771405f
-F06	code	packages/api/src/host-check.ts	1414		
-F06	code	packages/api/src/hub-check-cli.ts	369		
-F06	code	packages/api/src/index.ts	129		
+F06	code	packages/api/src/host-check.ts	1414	2026-12-28	4e7a031268
+F06	code	packages/api/src/hub-check-cli.ts	369	2026-12-28	7dadba4459
+F06	code	packages/api/src/index.ts	129	2026-12-28	58ff4083d4
 F06	code	packages/api/src/link-checker.ts	136	2026-12-27	54eff6c818
 F06	code	packages/api/src/multipart-form.ts	152	2026-12-27	fb66efc5d0
-F06	code	packages/api/src/path-sites.ts	563		
-F06	code	packages/api/src/paths.ts	205	2026-12-27	0f7f9a5fb1
-F06	code	packages/api/src/php-limits.ts	103		
-F06	code	packages/api/src/problems-api.ts	301		
-F06	code	packages/api/src/problems.ts	226		
-F06	code	packages/api/src/proxy.ts	146		
+F06	code	packages/api/src/path-sites.ts	563	2026-12-28	6350afd9b4
+F06	code	packages/api/src/paths.ts	205	2026-12-28	ad7bb5f910
+F06	code	packages/api/src/php-limits.ts	103	2026-12-28	18271261d8
+F06	code	packages/api/src/problems-api.ts	301	2026-12-28	6f39260200
+F06	code	packages/api/src/problems.ts	226	2026-12-28	ac8669e18b
+F06	code	packages/api/src/proxy.ts	146	2026-12-28	5d1bb924f8
 F06	code	packages/api/src/public-fetch.ts	119	2026-12-26	b20d91a458
-F06	code	packages/api/src/release-cli.ts	622		
-F06	code	packages/api/src/routes.ts	631		
-F06	code	packages/api/src/saved-visits.ts	101	2026-12-27	c1a3c7fc1b
-F06	code	packages/api/src/server-check-cli.ts	85		
-F06	code	packages/api/src/server-check.ts	690		
-F06	code	packages/api/src/server-logs.ts	193		
-F06	code	packages/api/src/server.ts	1492		
-F06	code	packages/api/src/spooled-body.ts	326		
-F06	code	packages/api/src/staff-pool.ts	71		
-F06	code	packages/api/src/static-cache.ts	557	2026-12-27	1a239321a4
-F06	code	packages/api/src/usage-counter.ts	164		
-F06	code	packages/api/src/with-env.ts	165		
-F06	code	packages/api/src/worker-memory.ts	23		
-F06	code	deploy/siteground/index.php	1144	2026-12-27	ec3a0debda
-F06	code	deploy/siteground/update.sh	764		
+F06	code	packages/api/src/release-cli.ts	622	2026-12-28	4f57c7e3f5
+F06	code	packages/api/src/routes.ts	631	2026-12-28	95d3d8061d
+F06	code	packages/api/src/saved-visits.ts	101	2026-12-28	1796140b56
+F06	code	packages/api/src/server-check-cli.ts	85	2026-12-28	0d13bfb66e
+F06	code	packages/api/src/server-check.ts	690	2026-12-28	f14c043fba
+F06	code	packages/api/src/server-logs.ts	193	2026-12-28	67aff6309e
+F06	code	packages/api/src/server.ts	1492	2026-12-28	cf9f3c873c
+F06	code	packages/api/src/spooled-body.ts	326	2026-12-28	2c27050ba1
+F06	code	packages/api/src/staff-pool.ts	71	2026-12-28	876333db2d
+F06	code	packages/api/src/static-cache.ts	557	2026-12-28	9cf8a3bd37
+F06	code	packages/api/src/usage-counter.ts	164	2026-12-28	5681d50ebe
+F06	code	packages/api/src/with-env.ts	165	2026-12-28	fc368bc761
+F06	code	packages/api/src/worker-memory.ts	23	2026-12-28	bc0c1f3cff
+F06	code	deploy/siteground/index.php	1144	2026-12-28	4ee0a861ca
+F06	code	deploy/siteground/update.sh	764	2026-12-28	3078b38382
 F06	test	packages/admin/src/routes.test.ts	164		
 F06	test	packages/api/src/host-check.test.ts	923		
 F06	test	packages/api/src/hub-check-cli.test.ts	198		
@@ -3507,3 +3507,4 @@ F55	test	packages/service/src/make-jpeg-dc-fixtures.py	109
 F55	test	scripts/build-order.test.mjs	35		
 F54	code	docs/review/check.py	89		
 F54	code	docs/review/page.py	138		
+F06	test	packages/api/src/static-cache.sweep.test.ts	45		

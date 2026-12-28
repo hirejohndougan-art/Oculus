@@ -1,0 +1,13 @@
+run	found_on	state	problem	could_have
+F06	2026-12-28	held	A site kept behind a password or closed to the public still answered a few half addresses, such as the one for items with no item named, with its own page-not-found page	Shown strangers a closed site's name, look and menus, with the names of its exhibits and pages
+F06	2026-12-28	held	When the page-not-found page couldn't be finished, the visitor was sent the server's own words for the fault	Told strangers about the inside of the server, such as its database's user name
+F06	2026-12-28	held	The share buttons on a site that lives at a path of the admin's address, as the archives site does, passed on an address that doesn't exist	Every shared page a dead link on Facebook, by email and elsewhere
+F06	2026-12-28	held	A visitor whose browser sent one odd character, such as another website's cookie on the same address, got "Bad request" for every page	Kept that visitor out of the whole site with no way to tell why
+F06	2026-12-28	held	Reading the server's own log for Claude took minutes when the log held one very long line, as it does after some crashes	Every page stopping while the log was read, just when something had already gone wrong
+F06	2026-12-28	held	Short forms of a visitor's newer-style internet address weren't blanked out of the log given to Claude	A visitor's address passed on, though Oculus says they are taken out
+F06	2026-12-28	held	After an update, the page builder's shapes (waves and curves) kept being shown from the copies of the old version	Old or missing shapes on the public sites until someone cleared the copies by hand
+F06	2026-12-28	held	The database update run by hand couldn't find the owner's settings file when it was named without its folder, and said the file was wrong	An update that built for minutes, then gave up with a misleading reason
+F06	2026-12-28	held	System settings > Health said the host blocks email when the mail server had only refused the connection or its certificate was wrong	Someone asking the host to fix what was a wrong setting in Oculus
+F06	2026-12-28	held	Problems that came in while others were being saved were lost if the server stopped just then	A crash or fault never appearing in the Problems list
+F06	2026-12-28	held	A mistyped option when making a release was ignored without a word	A signed release sent out with no notes on what changed
+F06	2026-12-28	held	One folder of old public copies that couldn't be deleted ended the whole background job	No emails, backups or updates until someone found the folder
