@@ -5,7 +5,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  gradientPng,
+  makeExhibit,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -22,11 +29,7 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented kites");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented kites" })).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+  const exhibit = await makeExhibit(page, siteId, "Invented kites");
   await page.goto(`${exhibit}/pages`);
   await page.getByRole("link", { name: "Edit First page" }).click();
   const canvas = page.frameLocator("iframe.bpb-frame");
@@ -82,13 +85,6 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
     await visitor.close();
   }
 
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented kites" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Invented kites");
   expect(errors).toEqual([]);
 });

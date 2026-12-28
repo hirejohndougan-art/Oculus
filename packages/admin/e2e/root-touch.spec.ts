@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -208,8 +208,6 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
   await expect(page.getByText("This exhibit isn't published yet.", { exact: true })).toBeVisible();
   const gone = await page.request.get(start, { headers: { accept: "text/html" } });
   expect(gone.status()).toBe(404);
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await throwAway(page, siteId);
   expect(errors).toEqual([]);
 });

@@ -8299,6 +8299,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibits.said.erased": "{name} was erased for good.",
   "exhibits.said.out_of_trash":
     "{name} is out of the Trash. If it had been on the site it is in Past exhibits, else in Drafts.",
+  "exhibit.to_trash": "Move to the Trash",
+  "exhibit.to_trash_yes": "Move it to the Trash",
   "exhibit.discarded_new": "The exhibit is in the Trash.",
   "exhibit.unseen_past":
     "This is a past exhibit: visitors don't see it. Publish it, or put it back from the list of exhibits, to show it again.",

@@ -121,9 +121,9 @@ describe("an exhibit's own draft (T-207b)", () => {
     await press("Take it down now");
     await screen.findByText("This exhibit isn't published yet.");
     expect(store.live().map((p) => p.id)).not.toContain(id(1));
-    await press("Discard changes");
+    await press("Move to the Trash");
     await screen.findByText(/This exhibit isn't on the site. Move the whole of it to the Trash/);
-    await press("Throw them away");
+    await press("Move it to the Trash");
     await waitFor(() => {
       expect(store.whole().exhibits.map((e) => e.id)).toEqual([TIDES.id]);
     });

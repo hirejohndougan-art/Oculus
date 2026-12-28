@@ -5,7 +5,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, makeMember, seed, signInAndSetUp, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  makeExhibit,
+  makeMember,
+  seed,
+  signInAndSetUp,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -32,11 +41,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const design = `/sites/${siteId}/design`;
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented ferries");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+  const exhibit = await makeExhibit(page, siteId, "Invented ferries");
 
   // Given to them on its Overview.
   const card = page.getByRole("region", { name: "Who can edit only this exhibit" });
@@ -126,14 +131,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   expect(shut.status()).toBe(403);
   await context.close();
 
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented ferries" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Invented ferries");
   expect(errors).toEqual([]);
   expect(theirErrors).toEqual([]);
 });

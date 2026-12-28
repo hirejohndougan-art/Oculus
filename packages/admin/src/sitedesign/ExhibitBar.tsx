@@ -116,6 +116,9 @@ export function ExhibitBar(props: {
         words={{
           publish: t("exhibit.publish"),
           sure: live ? t("exhibit.discard_sure") : t("exhibit.discard_new_sure"),
+          ...(live
+            ? {}
+            : { discard: t("exhibit.to_trash"), discardYes: t("exhibit.to_trash_yes") }),
         }}
         more={
           live && !asking ? (

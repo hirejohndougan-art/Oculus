@@ -8455,6 +8455,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibits.said.erased": "{name} se borró para siempre.",
   "exhibits.said.out_of_trash":
     "{name} salió de la papelera. Si había estado en el sitio está en Exhibiciones pasadas; si no, en Borradores.",
+  "exhibit.to_trash": "Mover a la papelera",
+  "exhibit.to_trash_yes": "Moverla a la papelera",
   "exhibit.discarded_new": "La exhibición está en la papelera.",
   "exhibit.unseen_past":
     "Esta es una exhibición pasada: los visitantes no la ven. Publíquela, o vuelva a ponerla desde la lista de exhibiciones, para mostrarla otra vez.",

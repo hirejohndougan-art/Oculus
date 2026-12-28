@@ -5,7 +5,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  gradientPng,
+  makeExhibit,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -29,14 +36,8 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  const list = `/sites/${siteId}/design/exhibits`;
-
   const make = async (name: string): Promise<string> => {
-    await page.goto(list);
-    await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
-    await page.getByRole("button", { name: "Make the exhibit" }).click();
-    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    return new URL(page.url()).pathname.replace(/\/overview$/, "");
+    return makeExhibit(page, siteId, name);
   };
   const publish = async (exhibit: string) => {
     await page.goto(`${exhibit}/publish`);
@@ -163,14 +164,7 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   }
 
   for (const name of ["Invented orchards", "Invented wharves"]) {
-    await page.goto(list);
-    await page.getByRole("button", { name: `Remove ${name}` }).click();
-    await page.getByRole("button", { name: "Take it off" }).click();
-    await page
-      .getByRole("region", { name: "Coming off the site" })
-      .getByRole("button", { name: "Publish the exhibit" })
-      .click();
-    await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+    await eraseExhibit(page, siteId, name);
   }
   expect(errors).toEqual([]);
 });

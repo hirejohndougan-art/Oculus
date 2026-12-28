@@ -30,7 +30,13 @@ export function PublishBar(props: {
   /** Called once they were thrown away and `refresh` is done. */
   readonly onDiscarded?: () => void;
   /** The words of its buttons, where they aren't the site's. */
-  readonly words?: { readonly publish: string; readonly sure: string };
+  readonly words?: {
+    readonly publish: string;
+    readonly sure: string;
+    /** Throwing them away, and saying yes to that. */
+    readonly discard?: string;
+    readonly discardYes?: string;
+  };
   /** Beside the buttons, or alone when nothing waits. */
   readonly more?: ReactNode;
 }) {
@@ -93,7 +99,7 @@ export function PublishBar(props: {
                 discard.mutate();
               }}
             >
-              {t("admin.sitedesign.site_design.throw_them_away")}
+              {props.words?.discardYes ?? t("admin.sitedesign.site_design.throw_them_away")}
             </Button>
             <Button
               variant="secondary"
@@ -154,7 +160,7 @@ export function PublishBar(props: {
                 setConfirmDiscard(true);
               }}
             >
-              {t("admin.sitedesign.site_design.discard_changes")}
+              {props.words?.discard ?? t("admin.sitedesign.site_design.discard_changes")}
             </Button>
             {props.more}
           </div>

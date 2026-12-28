@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { openItems, seed, signInRoot } from "./helpers";
+import { eraseExhibit, openItems, seed, signInRoot, throwAway } from "./helpers";
 import { measure } from "./measure";
 
 const WIDTH = Number(process.env.OCULUS_PHONE_WIDTH ?? "360");
@@ -345,6 +345,10 @@ test("every main admin screen fits a phone", async ({ page }) => {
       return open(page, route);
     };
     await patiently(`/sites/${siteId}/design/exhibits`);
+    await check(
+      `/sites/${siteId}/design/exhibits/new`,
+      await patiently(`/sites/${siteId}/design/exhibits/new`),
+    );
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Phone check ferries");
     await page.getByRole("button", { name: "Make the exhibit" }).click();
     await expect(
@@ -356,9 +360,7 @@ test("every main admin screen fits a phone", async ({ page }) => {
         `/sites/${siteId}/design/exhibits/one/${tab}`,
         await patiently(`${exhibit}/${tab}`),
       );
-    await page.getByRole("button", { name: "Discard changes" }).click();
-    await page.getByRole("button", { name: "Throw them away" }).click();
-    await expect(page).toHaveURL(/\/design\/exhibits$/);
+    await throwAway(page, siteId);
   }
 
   if (siteId !== undefined && only.test(`/sites/${siteId}/inventories`)) {
