@@ -19,7 +19,7 @@ import {
   menusChange,
   themeChange,
   waitingOf,
-} from "./designChanges";
+} from "./waitingChanges";
 import { draftTagOf } from "./designDraft";
 import { useDesignRefresh, type useSitePublishing } from "./DesignFrame";
 import styles from "./DesignFrame.module.css";
