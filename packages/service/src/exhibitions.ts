@@ -374,6 +374,55 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     return log.ok ? log.value : undefined;
   }
 
+  /** The objects another installed exhibition shows at this one's place. */
+  async function shownThereByOthers(
+    tx: Queryable,
+    org: OrganizationId,
+    exhibition: Exhibition,
+  ): Promise<ReadonlySet<string>> {
+    const shown = new Set<string>();
+    for (const other of await readExhibitions(tx, org)) {
+      const e = readStored(other);
+      if (
+        e !== undefined &&
+        e.id !== exhibition.id &&
+        e.status === "installed" &&
+        e.locationId === exhibition.locationId
+      ) {
+        for (const o of e.objects) shown.add(o.recordId);
+      }
+    }
+    return shown;
+  }
+
+  /**
+   * Whether one of these objects, taken off an installed exhibition's list,
+   * is still where installing put it (S-1576): closing moves back only what
+   * the list names, so it would stay at the gallery on paper for good.
+   */
+  async function leftOnShow(
+    tx: Queryable,
+    org: OrganizationId,
+    exhibition: Exhibition,
+    taken: readonly RecordId[],
+  ): Promise<boolean> {
+    if (taken.length === 0 || exhibition.locationId === undefined) return false;
+    const log = moveLogOf(org, await readStorage(tx, org));
+    if (log === undefined) return false;
+    const there = taken.filter((id) => {
+      const where = whereabouts(log, id);
+      return (
+        where.ok &&
+        where.value != null &&
+        where.value.current.id === exhibition.locationId &&
+        where.value.reason === "exhibition"
+      );
+    });
+    if (there.length === 0) return false;
+    const kept = await shownThereByOthers(tx, org, exhibition);
+    return there.some((id) => !kept.has(id));
+  }
+
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
     const [row] = await tx.rows<{ today: string | null }>(
       sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
@@ -464,20 +513,8 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     const movedOn = (await today(tx, org)) || now.toISOString().slice(0, 10);
     // Objects another installed exhibition shows at the same place stay
     // there when this one closes.
-    const keptByOthers = new Set<string>();
-    if (action === "close") {
-      for (const other of await readExhibitions(tx, org)) {
-        const e = readStored(other);
-        if (
-          e !== undefined &&
-          e.id !== exhibition.id &&
-          e.status === "installed" &&
-          e.locationId === locationId
-        ) {
-          for (const o of e.objects) keptByOthers.add(o.recordId);
-        }
-      }
-    }
+    const keptByOthers =
+      action === "close" ? await shownThereByOthers(tx, org, exhibition) : new Set<string>();
     const moved: StorageMove[] = [];
     const left: {
       recordId: RecordId;
@@ -708,6 +745,15 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
               ["exhibition", "status"],
               "use_install_or_close",
               "Install or close the exhibition to change that: it moves the objects too.",
+            );
+          }
+          const shown = new Set<string>(next.objects.map((o) => o.recordId));
+          const taken = before.objects.map((o) => o.recordId).filter((id) => !shown.has(id));
+          if (was === "installed" && (await leftOnShow(tx, org, before, taken))) {
+            return refusal(
+              ["exhibition", "objects"],
+              "still_on_show",
+              "An object you took off the list is still in the gallery. Record its move back first, then take it off the list.",
             );
           }
         }
