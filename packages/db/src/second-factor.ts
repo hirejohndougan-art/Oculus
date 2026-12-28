@@ -148,6 +148,7 @@ import {
   type SessionCallOptions,
   type SessionFailure,
   WRONG_CODE_MEMORY_SECONDS,
+  beganWithProvider,
 } from "./sessions.js";
 import { sql } from "./sql.js";
 
@@ -1378,7 +1379,9 @@ export async function completeDesktopSignIn(
  * new token, as after a code. Refused as `code_required` when the rule
  * doesn't allow it, or the person set up a second step (then their code is
  * asked for); the database checks the stored rule and the set-up again in
- * the transaction that makes the session full (0363). Promotion's own
+ * the transaction that makes the session full (0363). Never for a sign-in a
+ * provider began (S-1522): no password was typed, and the provider's word
+ * alone lets nobody in (D-417; 1206 holds it too). Promotion's own
  * refusals (`choose_organization` and the rest) as `completeSecondStep`.
  */
 export async function completePasswordOnlySignIn(
@@ -1400,6 +1403,7 @@ export async function completePasswordOnlySignIn(
     const pending = await readPendingSession(db, token, call);
     if (!pending.ok) return pending;
     const { sessionId, userId } = pending.session;
+    if (await beganWithProvider(db, sessionId)) return CODE_REQUIRED;
     const factor = await liveFactor(db, userId);
     if (!(await passwordOnlyRuleFor(db, factor))) return CODE_REQUIRED;
     const proof = passedSecondStep(sessionId, userId, PASSWORD_PASS);
@@ -1985,7 +1989,8 @@ class RollBack extends Error {
  * Writes a pass for `who` in a transaction (after `first`, which takes the
  * row locks every path takes before a factor row) and runs `then` in it. A
  * refused pass (the code used meanwhile) is a lost race, not counted. The
- * counters are cleared on success.
+ * counters are cleared on success, and the attempt given back when `then`
+ * rolls back.
  */
 async function withPass<T>(
   db: Database,
@@ -2022,6 +2027,10 @@ async function withPass<T>(
       // (not a desktop install, or a set-up came into use meanwhile).
       return "keys" in checked ? lostRace(db, checked) : CODE_REQUIRED;
     }
+    // Rolled back for another reason (the person disabled meanwhile, a
+    // request already closed, the database gone): the code was right, so it
+    // isn't left counted against the person or their session (S-1521).
+    if ("keys" in checked) await giveBackCodeAttempt(db, checked).catch(() => undefined);
     throw error;
   }
 }
@@ -2583,11 +2592,12 @@ export async function confirmAuthenticatorMove(
     // The person's emailed (or recovery) code first, then the new app's.
     const first = await checkCode(db, keys, who, emailFactor, proof, "move");
     if (!first.ok) return first;
-    const second = await settled(db, first, () => checkCode(db, keys, who, factor, code, "move"));
-    if (!second.ok) {
-      await giveBackCodeAttempt(db, first);
-      return second;
-    }
+    // It was right: taken off the counters before the app's code goes on
+    // them (S-1520), or the two would count as two tries and someone with
+    // four wrong codes behind them could never finish.
+    await giveBackCodeAttempt(db, first);
+    const second = await checkCode(db, keys, who, factor, code, "move");
+    if (!second.ok) return second;
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, () => newRecoveryCode());
     let ended = 0;
     try {
@@ -2605,20 +2615,17 @@ export async function confirmAuthenticatorMove(
       });
     } catch (error) {
       if (!secondStepGuardRefused(error)) {
-        await giveBackCodeAttempt(db, first).catch(() => undefined);
         await giveBackCodeAttempt(db, second).catch(() => undefined);
         throw error;
       }
       // A code used meanwhile (a race lost), or the move or the email
       // factor gone (replaced, reset): neither is a wrong guess.
-      await giveBackCodeAttempt(db, first);
       await giveBackCodeAttempt(db, second);
       const constraint = constraintOf(error);
       return constraint === "second_factors_move" || constraint === "second_step_passes_factor"
         ? MOVE_NOT_STARTED
         : INVALID_CODE;
     }
-    await clearCodeAttempts(db, first);
     await clearCodeAttempts(db, second);
     return {
       ok: true,

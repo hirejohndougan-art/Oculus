@@ -553,6 +553,56 @@ describe("moving from emailed codes to an authenticator", () => {
     }
   });
 
+  // Full review run F03 (S-1520): the two codes of one confirmation were
+  // counted as two tries, the first right one included.
+  it("takes the two right codes after four wrong ones, as any other code is", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    const start = await startAuthenticatorMove(db, keys, here.token);
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    ok2(await sendSecondStepCode(db, here.token, "move", person.mail.deliver));
+    const emailCode = person.mail.last();
+    const confirm = async (which: "email" | "app" | "none") => {
+      const code = await codeNow(secretOf(start));
+      const not = (c: string): string => (c === "000000" ? "000001" : "000000");
+      return confirmAuthenticatorMove(db, keys, here.token, {
+        code: which === "app" ? not(code) : code,
+        emailCode: which === "email" ? not(emailCode) : emailCode,
+        source: source(),
+      });
+    };
+    // Four wrong tries, whichever code was the wrong one.
+    for (const which of ["email", "app", "email", "app"] as const) {
+      expect(await confirm(which)).toMatchObject({ ok: false, code: "invalid_code" });
+    }
+    expect(await confirm("none")).toMatchObject({ ok: true });
+    expect(await resolveSession(db, here.token)).toMatchObject({ ok: true });
+  });
+
+  it("still ends the session at the fifth wrong code, whichever one it is", async () => {
+    await ready();
+    const org = await organization();
+    const person = await emailPerson(org);
+    const here = await signInByEmail(person);
+    const start = await startAuthenticatorMove(db, keys, here.token);
+    if (!start.ok) throw new Error(JSON.stringify(start));
+    ok2(await sendSecondStepCode(db, here.token, "move", person.mail.deliver));
+    const emailCode = person.mail.last();
+    for (let i = 1; i <= 5; i++) {
+      const right = await codeNow(secretOf(start));
+      expect(
+        await confirmAuthenticatorMove(db, keys, here.token, {
+          code: right === "000000" ? "000001" : "000000",
+          emailCode,
+          source: source(),
+        }),
+      ).toMatchObject({ ok: false, code: i < 5 ? "invalid_code" : "too_many_attempts" });
+    }
+    expect(await resolveSession(db, here.token)).toMatchObject({ code: "no_session" });
+  });
+
   it("signs in by one last emailed code while the rule is authenticator only, then moves", async () => {
     await ready();
     const org = await organization();

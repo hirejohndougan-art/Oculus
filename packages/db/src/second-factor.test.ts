@@ -46,6 +46,7 @@ import {
   confirmEnrolment,
   enrolmentProof,
   reauthenticate,
+  makeSystemManagerWithSecondStep,
   regenerateRecoveryCodes,
   resealSecondFactorSecrets,
   resetSecondFactor,
@@ -2961,6 +2962,29 @@ describe("each sign-in's own unexplained codes, counted once known wrong (S-054b
     expect(await unexplained(person.userId)).toBe(0);
     await cleanupLater(person.userId);
     expect(await alertsOf(person.userId)).toEqual([]);
+  });
+
+  // Full review run F03 (S-1521).
+  it("a right code for something then refused for another reason is given back too, in a full session", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    await db.execute(sql`
+      UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${person.userId}::uuid`);
+    const here = await full(admin, org);
+    const before = await counters(admin);
+    // Five right codes: none of them a guess, so nobody is signed out.
+    const code = await freshCode(admin);
+    for (let i = 0; i < 5; i++) {
+      expect(
+        await makeSystemManagerWithSecondStep(db, keys, here.token, person.userId, {
+          source: source(),
+          code,
+        }),
+      ).toMatchObject({ ok: false, issues: [{ code: "cannot_make_system_manager" }] });
+      expect(await counters(admin)).toBe(before);
+    }
+    expect(await resolveSession(db, here.token)).toMatchObject({ ok: true });
   });
 
   it("a wrong code is still counted when its own session ends while it is checked (review)", async () => {

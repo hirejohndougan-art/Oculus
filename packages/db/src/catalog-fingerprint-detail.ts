@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1206_provider_asks_code.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1877,6 +1877,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_passes_append_only: "b4f648a83897e440",
     second_step_passes_check_new: "0839adf2469d3c07",
     second_step_passes_check_reset_manager: "e755f0af13185791",
+    second_step_passes_provider: "5f20d1b5a74de0da",
     second_step_recovery_codes_check_change: "8b1c1dc6217545cc",
     second_step_recovery_codes_check_new: "b185ae58abd580dd",
     second_step_recovery_codes_supersede: "a29b88bf77afe011",
@@ -2181,7 +2182,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_email_codes: "9867317f6b6a82a4",
     second_step_enrolment_tokens: "180a9327c1b6f15a",
     second_step_lost_code_links: "8a58738e4940d98b",
-    second_step_passes: "373947f6befa7b7f",
+    second_step_passes: "2cd74e74be31a815",
     second_step_recovery_codes: "57c094b10d1b5d94",
     session_site_unlocks: "1be55e6c25d56deb",
     sessions: "30ad7e442aea4e47",

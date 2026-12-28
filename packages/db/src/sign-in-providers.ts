@@ -245,7 +245,12 @@ export type ProviderWriteResult =
   | { readonly ok: true; readonly provider: StoredSignInProvider }
   | {
       readonly ok: false;
-      readonly code: "version_conflict" | "unknown_provider" | "too_many" | "already_added";
+      readonly code:
+        | "version_conflict"
+        | "unknown_provider"
+        | "too_many"
+        | "already_added"
+        | "secret_required";
     };
 
 function constraintOf(error: unknown): string | undefined {
@@ -256,8 +261,9 @@ function constraintOf(error: unknown): string | undefined {
 
 /**
  * Adds a provider (`id` undefined; a secret required) or changes one at
- * `expectedVersion` (the secret kept when left out). Run inside the
- * service's transaction; logs each kind of change.
+ * `expectedVersion` (the secret kept when left out, but `secret_required`
+ * with a new issuer or client ID: S-1523). Run inside the service's
+ * transaction; logs each kind of change.
  */
 export async function writeSignInProvider(
   tx: Queryable,
@@ -302,6 +308,15 @@ export async function writeSignInProvider(
     const before = await readSignInProvider(tx, input.id, { lock: true });
     if (before === undefined) return { ok: false, code: "unknown_provider" };
     if (before.version !== input.expectedVersion) return { ok: false, code: "version_conflict" };
+    // A secret belongs to its client at its issuer: never sent for, or to,
+    // another (as visitor-providers.ts), or whoever may change the address
+    // could have the kept secret sent to a server of their own.
+    if (
+      input.secret === undefined &&
+      (before.issuer !== f.issuer || before.clientId !== f.clientId)
+    ) {
+      return { ok: false, code: "secret_required" };
+    }
     const sealed =
       input.secret === undefined
         ? undefined
