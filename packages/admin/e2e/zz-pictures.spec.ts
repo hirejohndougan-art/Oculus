@@ -109,8 +109,19 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   await page.screenshot({ path: join(SHOTS, "pictures.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await fits(page)).toBeLessThanOrEqual(0);
+  // At the end of the page the details are after the pictures, over none of them.
+  await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
   await accessible(page, "Pictures (phone)");
-  await page.screenshot({ path: join(SHOTS, "pictures-phone.png"), fullPage: true });
+  // The pictures stay in sight over the chosen one's details.
+  await page.getByRole("textbox", { name: "Find a picture" }).evaluate((e) => {
+    e.scrollIntoView();
+  });
+  const tile = await pictures.getByRole("listitem").first().boundingBox();
+  const sheet = await about.boundingBox();
+  expect((tile?.y ?? 0) + (tile?.height ?? 999)).toBeLessThanOrEqual(sheet?.y ?? 0);
+  await page.screenshot({ path: join(SHOTS, "pictures-phone.png") });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("button", { name: "List", exact: true }).click();
   await expect(page.getByRole("row", { name: /Crates full/ })).toContainText("1 place");
@@ -137,14 +148,6 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   });
   await expect(about.getByText(/500 × 200 pixels/)).toBeVisible();
 
-  // Deleted only after saying where it is used.
-  await about.getByRole("button", { name: "Delete", exact: true }).click();
-  const before = about.getByRole("group", { name: "Before it goes" });
-  await expect(before.getByRole("listitem")).toHaveText(["Invented farms page (not live yet)"]);
-  await page.screenshot({ path: join(SHOTS, "delete.png") });
-  await before.getByRole("button", { name: "Delete it" }).click();
-  await expect(pictures.getByRole("button")).toHaveCount(2);
-
   // The page builder picks from the same browser.
   await page.goto(`/sites/${siteId}/design/pages`);
   await page.getByRole("link", { name: "Edit Invented farms" }).click();
@@ -158,6 +161,16 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   await accessibleDialog(page, "Add a photo already on this site");
   await page.screenshot({ path: join(SHOTS, "picker.png") });
   await picker.getByRole("button", { name: "Close" }).click();
+  // Deleted only after saying where it is used.
+  await page.goto(`/sites/${siteId}/design/media`);
+  await pictures.getByRole("button", { name: "Crates full of strawberries" }).click();
+  await about.getByRole("button", { name: "Delete", exact: true }).click();
+  const before = about.getByRole("group", { name: "Before it goes" });
+  await expect(before.getByRole("listitem")).toHaveText(["Invented farms page (not live yet)"]);
+  await page.screenshot({ path: join(SHOTS, "delete.png") });
+  await before.getByRole("button", { name: "Delete it" }).click();
+  await expect(pictures.getByRole("button")).toHaveCount(2);
+
   expect(errors).toEqual([]);
 
   // As it was, for the tests after this one.

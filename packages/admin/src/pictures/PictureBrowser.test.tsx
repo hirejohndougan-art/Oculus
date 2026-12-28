@@ -256,6 +256,15 @@ describe("one picture (S-2810)", () => {
     expect(sent.find((s) => s.method === "PUT")?.headers["if-match"]).toBe('"v1"');
   });
 
+  it("closes its details when it is pressed again", async () => {
+    open();
+    const lamp = await screen.findByRole("button", { name: "The harbour lamp" });
+    await userEvent.click(lamp);
+    await panel("The harbour lamp");
+    await userEvent.click(lamp);
+    expect(screen.queryByRole("region", { name: /^About/ })).toBeNull();
+  });
+
   it("is deleted only after saying every place that uses it", async () => {
     const w = world();
     const { sent } = open(w, {

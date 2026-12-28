@@ -14,7 +14,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { AddPictures } from "./AddPictures";
 import { PicturePanel } from "./PicturePanel";
-import { PictureShelf, type Shelf } from "./PictureShelf";
+import { PictureShelf, PlusMark, type Shelf } from "./PictureShelf";
 import { libraryKey, readLibrary } from "./sources";
 
 export function PictureBrowser(props: {
@@ -51,7 +51,8 @@ export function PictureBrowser(props: {
       }}
       chosen={chosen}
       onChoose={(one) => {
-        setChosen(one.key);
+        // Pressed again, its details close: on a phone they are over the pictures.
+        setChosen(one.key === chosen ? undefined : one.key);
       }}
       tools={
         <Button
@@ -61,6 +62,7 @@ export function PictureBrowser(props: {
             setAdding(!adding);
           }}
         >
+          <PlusMark />
           {t("builder.pictures.add")}
         </Button>
       }

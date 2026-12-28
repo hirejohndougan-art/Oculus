@@ -25,6 +25,15 @@ import styles from "./Browser.module.css";
 /** What the shelf shows: a folder's ID, or one of these. */
 export type Shelf = "all" | "archive" | "unused" | "unanswered" | (string & {});
 
+/** The mark before "Add pictures" and "New folder", as on the mockups. */
+export function PlusMark() {
+  return (
+    <svg className={styles.plus} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M8 2v12M2 8h12" />
+    </svg>
+  );
+}
+
 const FIXED = ["all", "archive", "unused", "unanswered"] as const;
 /** How many are drawn at first, and with each press for more. */
 const PAGE = 60;
@@ -308,16 +317,6 @@ export function PictureShelf(props: {
         </nav>
         {manage ? (
           <div className={styles.folderTools}>
-            {folder === undefined ? null : (
-              <FolderTools
-                key={folder.id}
-                siteId={siteId}
-                folder={folder}
-                gone={() => {
-                  go("all");
-                }}
-              />
-            )}
             {naming ? (
               <NameFolder
                 siteId={siteId}
@@ -334,8 +333,19 @@ export function PictureShelf(props: {
                   setNaming(true);
                 }}
               >
+                <PlusMark />
                 {t("builder.pictures.new_folder")}
               </Button>
+            )}
+            {folder === undefined ? null : (
+              <FolderTools
+                key={folder.id}
+                siteId={siteId}
+                folder={folder}
+                gone={() => {
+                  go("all");
+                }}
+              />
             )}
           </div>
         ) : null}

@@ -179,24 +179,6 @@ export function PicturePanel(props: {
                 height: media.height,
               })}
         </p>
-        <div className={styles.choice}>
-          <label htmlFor={folderId}>{t("builder.pictures.folder")}</label>
-          <select
-            id={folderId}
-            value={picture.folderId ?? ""}
-            disabled={file_.isPending}
-            onChange={(event) => {
-              file_.mutate(event.target.value === "" ? null : event.target.value);
-            }}
-          >
-            <option value="">{t("builder.pictures.no_folder")}</option>
-            {library.folders.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
       <div className={styles.doing}>
         {media === undefined ? (
@@ -252,6 +234,24 @@ export function PicturePanel(props: {
             </span>
           </Button>
         ) : null}
+      </div>
+      <div className={`${styles.choice ?? ""} ${styles.filing ?? ""}`}>
+        <label htmlFor={folderId}>{t("builder.pictures.folder")}</label>
+        <select
+          id={folderId}
+          value={picture.folderId ?? ""}
+          disabled={file_.isPending}
+          onChange={(event) => {
+            file_.mutate(event.target.value === "" ? null : event.target.value);
+          }}
+        >
+          <option value="">{t("builder.pictures.no_folder")}</option>
+          {library.folders.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.name}
+            </option>
+          ))}
+        </select>
       </div>
       {open === "delete" ? (
         <div
