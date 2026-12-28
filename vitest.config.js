@@ -192,6 +192,12 @@ export default defineConfig({
       "@oculus/core/map-points": fileURLToPath(
         new URL("./packages/core/src/map-points.ts", import.meta.url),
       ),
+      "@oculus/core/main-pictures": fileURLToPath(
+        new URL("./packages/core/src/main-pictures.ts", import.meta.url),
+      ),
+      "@oculus/core/name-display": fileURLToPath(
+        new URL("./packages/core/src/name-display.ts", import.meta.url),
+      ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
       ),

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1440_main_pictures.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -162,6 +162,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_reminders: "a4d08dbb36c609fc",
     loan_versions: "3718afd854f11b5c",
     loans: "2105289d42d950ac",
+    main_pictures: "a50c17ab83c50bca",
     membership_level_versions: "f0932a79af89ee88",
     membership_levels: "2836bed4e1a156b1",
     membership_reminders: "b64a9b978ac33cc6",
@@ -553,6 +554,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_reminders: "a029af9d8e75449e",
     loan_versions: "850e81b688f97679",
     loans: "385f4169e3d2b700",
+    main_pictures: "87635e591add046c",
     membership_level_versions: "46b703eb55a8d008",
     membership_levels: "da89aca3dbd5dcfd",
     membership_reminders: "26d79d227d8f444e",
@@ -939,6 +941,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_reminders: "910217ae9da55e23",
     loan_versions: "ae400be1ffb63698",
     loans: "558367a1d1c87879",
+    main_pictures: "31d2b5d784b410e4",
     membership_level_versions: "552f394274493549",
     membership_levels: "73c87644163d7972",
     membership_reminders: "836a67151b97b7c9",
@@ -1323,6 +1326,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_reminders: "a8143d458dd480ed",
     loan_versions: "dd8ebb2006a1d258",
     loans: "9dc38659eeada1a6",
+    main_pictures: "24480a4185f944a5",
     membership_level_versions: "3286ba6ca8ad0936",
     membership_levels: "503f71266de80da7",
     membership_reminders: "de7e5ea6a2d0189a",
@@ -1683,6 +1687,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_reminders_stamp: "4d0661636be2cf94",
     loans_after: "5d58c584076ddb68",
     loans_guard: "7ec136cb8c5f39ab",
+    main_pictures_check: "2f15222e6f9bba44",
     membership_levels_after: "947c04c7b6649217",
     membership_levels_guard: "d3719cbc813abb56",
     membership_reminders_stamp: "0ef6494940af01a9",
@@ -1732,6 +1737,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_exhibit_preview_records: "f2bc2d0e348e78e9",
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
+    public_main_picture: "39ef0fc6fc76f0e7",
     public_map_tiles: "7bb7474cc9e65456",
     public_page_texts: "5844fd4ec81b6c7c",
     public_photo_tags: "ced44b798ab66a10",
@@ -2105,6 +2111,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     loan_agreement_wordings: "148e2ebaf7be01aa",
     loan_reminders: "93e5427e76c5b74f",
     loans: "63657de961271778",
+    main_pictures: "5d1b347deaa0b81d",
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",

@@ -784,6 +784,12 @@ export const WIZARD_DRAFT_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/wizard-drafts/:id" },
 ] as const);
 
+/** The pictures on an authority's card (S-2880), their module loaded on first use. */
+export const MAIN_PICTURE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/authorities/:id/photos" },
+  { method: "PUT", path: "/api/authorities/:id/main-picture" },
+] as const);
+
 /** Photo tags' staff routes (T-195), their module loaded on first use. */
 export const PHOTO_TAG_ROUTES = Object.freeze([
   { method: "GET", path: "/api/records/:id/photo-tags" },
@@ -4341,6 +4347,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         servingMode: options.toolSetting?.servingMode,
       }),
+    ),
+    // The pictures on an authority's card (S-2880, D-1440).
+    ...lazyRoutes(MAIN_PICTURE_ROUTES, async () =>
+      (await import("./main-pictures-api.js")).mainPictureApiRoutes({ service, log, signedIn }),
     ),
     // People tagged in a photo (T-195, D-471).
     ...lazyRoutes(PHOTO_TAG_ROUTES, async () =>

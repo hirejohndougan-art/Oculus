@@ -1060,6 +1060,7 @@ export {
   MAX_PUBLIC_PHOTO_TAGS,
   MAX_PUBLIC_RELATION_KEYS,
   readPublicCommunityRecords,
+  readPublicMainPicture,
   readPublicPhotoTags,
   readPublicRelationLabels,
   readPublicPhotosOfPerson,
@@ -1067,6 +1068,7 @@ export {
   readPublicRecordsNaming,
 } from "./public-contents.js";
 export type {
+  PublicMainPicture,
   PublicRelationLabels,
   PublicContents,
   PublicNaming,
