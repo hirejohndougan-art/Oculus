@@ -17,6 +17,7 @@
  */
 import { useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -41,6 +42,8 @@ export interface ScanEntry {
   readonly title: string;
   readonly mediaType?: string;
   readonly state: string;
+  /** Its first picture, and the recipe it is shown with (S-2780). */
+  readonly picture?: { readonly fileId: string; readonly adjust?: ImageAdjustment };
 }
 
 export const scansKey = (recordId: string) => ["record", recordId, "scans"] as const;

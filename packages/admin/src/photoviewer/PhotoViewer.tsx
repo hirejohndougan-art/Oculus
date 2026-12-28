@@ -1,6 +1,6 @@
 /**
- * The one photo viewer in the admin (S-2880), as visitors have it (S-2740):
- * the photo over a dark page with its story beside it (under it on a phone),
+ * The one photo viewer in the admin (S-2880), as visitors have it (S-2740),
+ * with turning a photo and keeping it turned (S-2790, TurnTools.tsx): the photo over a dark page with its story beside it (under it on a phone),
  * the other photos with it, Previous and Next, and zoom by its buttons, the
  * + and - keys, Ctrl and the wheel, or a double click; a zoomed photo is
  * moved by dragging, or by the arrow keys. It is a modal dialog: the keyboard
@@ -11,12 +11,21 @@
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import { useQuery } from "@tanstack/react-query";
+import {
+  NO_IMAGE_ADJUSTMENT,
+  imageAdjustmentKey,
+  type ImageAdjustment,
+} from "@oculus/core/image-adjustments";
+import { api } from "../api";
 import { Button, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { fileUrl, viewErrorText } from "../records/FileViewer";
 import { Thumbnail } from "../records/FilesPanel";
-import { DrawnPhoto } from "./DrawnPhoto";
+import { DrawnPhoto, useNaturalSize } from "./DrawnPhoto";
+import { imageAdjustmentsKey } from "./recipes";
+import { TurnTools } from "./TurnTools";
+import { thumbUrl } from "./thumbs";
 import styles from "./PhotoViewer.module.css";
 
 /** One photo the viewer shows. */
@@ -35,7 +44,12 @@ const MOST = 8;
 const STEP = 1.5;
 
 /** The dark side: the photo, whole or zoomed. */
-function Stage(props: { readonly photo: ViewerPhoto; readonly onMove: (by: 1 | -1) => void }) {
+function Stage(props: {
+  readonly photo: ViewerPhoto;
+  /** How it is shown now: its recipe, or one tried and not saved. */
+  readonly adjust: ImageAdjustment;
+  readonly onMove: (by: 1 | -1) => void;
+}) {
   const { photo } = props;
   const src = fileUrl(photo.recordId, photo.fileId, "view");
   const box = useRef<HTMLDivElement>(null);
@@ -102,7 +116,7 @@ function Stage(props: { readonly photo: ViewerPhoto; readonly onMove: (by: 1 | -
           >
             <DrawnPhoto
               src={src}
-              adjust={photo.adjust}
+              adjust={props.adjust}
               alt={photo.title}
               className={styles.photo}
               onError={() => {
@@ -158,7 +172,77 @@ function Stage(props: { readonly photo: ViewerPhoto; readonly onMove: (by: 1 | -
   );
 }
 
+/** One photo with its story, and how it is turned: tried here, kept by "Save". */
+function Photo(props: {
+  readonly siteId: string;
+  readonly photo: ViewerPhoto;
+  readonly onMove: (by: 1 | -1) => void;
+  readonly onClose: () => void;
+  readonly actions: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const { siteId, photo } = props;
+  const adjustments = useQuery({
+    queryKey: imageAdjustmentsKey(photo.recordId),
+    queryFn: () =>
+      api<{
+        files: readonly { readonly fileId: string; readonly adjust: ImageAdjustment | null }[];
+        canAdjust: boolean;
+      }>(`/api/records/${encodeURIComponent(photo.recordId)}/image-adjustments`, { site: siteId }),
+    retry: false,
+  });
+  const file = adjustments.data?.files.find((f) => f.fileId === photo.fileId);
+  const saved =
+    (file === undefined ? photo.adjust : (file.adjust ?? undefined)) ?? NO_IMAGE_ADJUSTMENT;
+  // What is saved changed: start from it again (while rendering, never in an effect).
+  const savedKey = imageAdjustmentKey(saved);
+  const [tried, setTried] = useState({ from: savedKey, draft: saved });
+  if (tried.from !== savedKey) setTried({ from: savedKey, draft: saved });
+  const size = useNaturalSize(
+    fileUrl(photo.recordId, photo.fileId, "view"),
+    saved.crop !== undefined,
+  );
+  return (
+    <>
+      <Stage photo={photo} adjust={tried.draft} onMove={props.onMove} />
+      <div className={styles.story}>
+        <div className={styles.close}>
+          <Button variant="secondary" onPress={props.onClose}>
+            {t("photoviewer.close")}
+          </Button>
+        </div>
+        <div className={styles.words}>
+          <Heading slot="title" className={styles.title}>
+            {photo.title}
+          </Heading>
+          {photo.text === undefined ? null : <p>{photo.text}</p>}
+          {photo.link === undefined ? null : (
+            <p>
+              <TextLink href={photo.link.href}>{photo.link.text}</TextLink>
+            </p>
+          )}
+        </div>
+        {props.actions}
+        <TurnTools
+          siteId={siteId}
+          recordId={photo.recordId}
+          fileId={photo.fileId}
+          saved={saved}
+          draft={tried.draft}
+          size={size}
+          canSave={adjustments.data?.canAdjust === true && file !== undefined}
+          onDraft={(draft) => {
+            setTried({ from: savedKey, draft });
+          }}
+        />
+        {props.children}
+      </div>
+    </>
+  );
+}
+
 export function PhotoViewer(props: {
+  readonly siteId: string;
   readonly photos: readonly ViewerPhoto[];
   /** Which is shown; undefined while the viewer is closed. */
   readonly index: number | undefined;
@@ -185,31 +269,16 @@ export function PhotoViewer(props: {
       <Modal className={styles.modal}>
         {photo === undefined || index === undefined ? null : (
           <Dialog className={styles.dialog}>
-            <Stage
+            <Photo
               key={`${photo.recordId}-${photo.fileId}`}
+              siteId={props.siteId}
               photo={photo}
               onMove={(by) => {
                 move(by);
               }}
-            />
-            <div className={styles.story}>
-              <div className={styles.close}>
-                <Button variant="secondary" onPress={props.onClose}>
-                  {t("photoviewer.close")}
-                </Button>
-              </div>
-              <div className={styles.words}>
-                <Heading slot="title" className={styles.title}>
-                  {photo.title}
-                </Heading>
-                {photo.text === undefined ? null : <p>{photo.text}</p>}
-                {photo.link === undefined ? null : (
-                  <p>
-                    <TextLink href={photo.link.href}>{photo.link.text}</TextLink>
-                  </p>
-                )}
-              </div>
-              {props.actions?.(photo, index)}
+              onClose={props.onClose}
+              actions={props.actions?.(photo, index)}
+            >
               {count < 2 ? null : (
                 <>
                   <p className={styles.count} aria-live="polite">
@@ -226,10 +295,7 @@ export function PhotoViewer(props: {
                             props.onIndex(n);
                           }}
                         >
-                          <Thumbnail
-                            url={`${fileUrl(p.recordId, p.fileId, "thumbnail")}?size=medium`}
-                            label=""
-                          />
+                          <Thumbnail url={thumbUrl(p.recordId, p.fileId, p.adjust)} label="" />
                         </button>
                       </li>
                     ))}
@@ -254,7 +320,7 @@ export function PhotoViewer(props: {
                   </div>
                 </>
               )}
-            </div>
+            </Photo>
           </Dialog>
         )}
       </Modal>

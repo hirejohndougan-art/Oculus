@@ -11,10 +11,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { thumbUrl } from "../photoviewer/thumbs";
 import { PhotoViewer, type ViewerPhoto } from "../photoviewer/PhotoViewer";
 import type { TagRegion } from "../phototags/model";
 import { addFileTo } from "../records/addFile";
-import { fileUrl } from "../records/FileViewer";
 import { Thumbnail } from "../records/FilesPanel";
 import { scanTemplateFor } from "../records/ItemFiles";
 import { recordPath } from "../records/model";
@@ -235,10 +235,7 @@ export function CardPhotos(props: {
                 }}
               >
                 <span className={styles.photoPicture}>
-                  <Thumbnail
-                    url={`${fileUrl(p.recordId, p.fileId, "thumbnail")}?size=medium`}
-                    label=""
-                  />
+                  <Thumbnail url={thumbUrl(p.recordId, p.fileId, p.adjust)} label="" />
                 </span>
                 <span className={styles.photoWords}>
                   {p.title}
@@ -252,6 +249,7 @@ export function CardPhotos(props: {
         </ul>
       )}
       <PhotoViewer
+        siteId={siteId}
         photos={viewerPhotos}
         index={open?.choosing === false ? open.at : undefined}
         onIndex={(at) => {

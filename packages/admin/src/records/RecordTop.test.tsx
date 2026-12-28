@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// The top of a record (T-204e): its scans flipped through (round at the ends,
-// only the near ones read), a picture turned and kept, zoomed; the key facts,
+// A record's photos beside its fields (S-2780): moved along round at the ends,
+// opened in the one viewer, turned there and kept only on Save (S-2790), with
+// what is typed left alone; the key facts,
 // each opening its tab, none the server won't answer; the More menu's items by
 // permission; Done, Cancel and the count of unsaved changes.
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -8,7 +9,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { RECORD_ID, TEMPLATES_REPLY, TYPES_REPLY, recordReply } from "./records.fixtures";
-import { flowOffset } from "./ScanFlow";
 
 const A1 = {
   siteId: SITE_1,
@@ -30,13 +30,13 @@ afterEach(() => {
 function server(scans: number, extra: Record<string, Reply> = {}, can = ALL) {
   const routes: Record<string, Reply> = {};
   for (let n = 1; n <= scans; n += 1) {
-    routes[`GET /api/records/${scanId(n)}/files`] = [
-      200,
-      { files: [{ id: `file-${String(n)}`, name: "a.jpg", mediaType: "image/jpeg", size: 9 }] },
-    ];
     routes[`GET /api/records/${scanId(n)}/image-adjustments`] = [
       200,
-      { recordId: scanId(n), files: [], canAdjust: true },
+      {
+        recordId: scanId(n),
+        files: [{ fileId: `file-${String(n)}`, mediaType: "image/jpeg", adjust: null }],
+        canAdjust: true,
+      },
     ];
   }
   return fakeServer({
@@ -56,6 +56,7 @@ function server(scans: number, extra: Record<string, Reply> = {}, can = ALL) {
           id: scanId(i + 1),
           title: `Scan ${String(i + 1)}`,
           state: "published",
+          picture: { fileId: `file-${String(i + 1)}` },
         })),
       },
     ],
@@ -65,14 +66,8 @@ function server(scans: number, extra: Record<string, Reply> = {}, can = ALL) {
 }
 const flow = () => screen.findByRole("region", { name: "Its pictures" });
 
-describe("flipping through the scans", () => {
-  it("counts the shorter way round", () => {
-    expect([0, 1, 2, 3, 4].map((i) => flowOffset(i, 0, 5))).toEqual([0, 1, 2, -2, -1]);
-    expect([0, 1].map((i) => flowOffset(i, 1, 2))).toEqual([1, 0]);
-    expect(flowOffset(0, 0, 1)).toBe(0);
-  });
-
-  it("moves with the buttons, the arrow keys and a neighbour, round at the ends", async () => {
+describe("the photos beside the fields (S-2780)", () => {
+  it("move with the buttons, the arrow keys and a small picture, round at the ends", async () => {
     server(3);
     renderAt(PATH, { lines: true });
     const region = await flow();
@@ -88,34 +83,15 @@ describe("flipping through the scans", () => {
     expect(within(region).getByText("2 of 3")).toBeTruthy();
   });
 
-  it("reads only the scans near the open one", async () => {
+  it("ask for the list once, never for each scan's files", async () => {
     const sent = server(9);
     renderAt(PATH, { lines: true });
-    await flow();
-    await waitFor(() => {
-      const read = sent.filter((r) => /-0000-.*\/files$/.test(r.path)).map((r) => r.path);
-      expect(new Set(read).size).toBe(5);
-    });
-  });
-
-  it("asks for one preview at a time, the open picture first", async () => {
-    server(3);
-    renderAt(PATH, { lines: true });
     const region = await flow();
-    const previews = () =>
-      [...region.querySelectorAll("img")].map((i) => /records\/(\d)/.exec(i.src)?.[1]);
-    await waitFor(() => {
-      expect(previews()).toEqual(["1"]);
-    });
-    const first = region.querySelector("img");
-    if (first === null) throw new Error("no picture");
-    fireEvent.load(first);
-    await waitFor(() => {
-      expect(previews()).toEqual(["1", "2"]);
-    });
+    expect(within(region).getAllByRole("listitem")).toHaveLength(9);
+    expect(sent.filter((r) => /-0000-.*\/files$/.test(r.path))).toEqual([]);
   });
 
-  it("shows no arrows for one scan, and nothing at all for none", async () => {
+  it("show no arrows for one scan, and nothing at all for none", async () => {
     server(1);
     const first = renderAt(PATH, { lines: true });
     expect(within(await flow()).queryByRole("button", { name: "Next picture" })).toBeNull();
@@ -127,35 +103,132 @@ describe("flipping through the scans", () => {
     expect(screen.queryByRole("region", { name: "Its pictures" })).toBeNull();
   });
 
-  it("turns a picture on screen first, and keeps it only when asked", async () => {
-    const PUT = `/api/records/${scanId(1)}/image-adjustments`;
-    const sent = server(1, { [`PUT ${PUT}`]: [200, {}] });
+  it("say so for a scan with no picture", async () => {
+    server(0, {
+      [`GET ${API}/scans`]: [
+        200,
+        { scans: [{ id: scanId(1), title: "Invented tape", state: "draft" }] },
+      ],
+    });
     renderAt(PATH, { lines: true });
     const region = await flow();
-    const turn = await within(region).findByRole("button", { name: "Turn" });
-    await userEvent.click(turn);
-    await userEvent.click(turn);
-    expect(sent.some((r) => r.method === "PUT")).toBe(false);
-    await userEvent.click(within(region).getByRole("button", { name: "Save it turned" }));
-    expect(await within(region).findByText(/^Turned\./)).toBeTruthy();
-    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({
-      fileId: "file-1",
-      steps: ["rotate_right", "rotate_right"],
-    });
-    expect(within(region).queryByRole("button", { name: "Save it turned" })).toBeNull();
+    expect(within(region).getByText("Invented tape has no picture to show.")).toBeTruthy();
+    expect(within(region).queryByRole("button", { name: "Turn" })).toBeNull();
   });
 
-  it("enlarges the open picture and goes back", async () => {
+  it("open in the viewer and close, with what was being typed still there", async () => {
     server(2);
     renderAt(PATH, { lines: true });
     const region = await flow();
-    await userEvent.click(await within(region).findByRole("button", { name: "Zoom in" }));
-    const large = within(region).getByRole("group", { name: "Enlarged: Scan 1" });
-    expect(large.querySelector("img")?.getAttribute("src")).toBe(
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Title" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /^Title/ }), " of tin");
+    await userEvent.click(within(region).getByRole("button", { name: "Open Scan 1 large" }));
+    const viewer = await screen.findByRole("dialog", { name: "Scan 1" });
+    expect(viewer.querySelector("img")?.getAttribute("src")).toBe(
       `/api/records/${scanId(1)}/files/file-1/view`,
     );
-    await userEvent.click(within(region).getByRole("button", { name: "Zoom out" }));
-    expect(within(region).queryByRole("group", { name: "Enlarged: Scan 1" })).toBeNull();
+    await userEvent.click(within(viewer).getByRole("button", { name: "Next" }));
+    await screen.findByRole("dialog", { name: "Scan 2" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    // The page is on the one last seen.
+    expect(within(region).getByText("2 of 2")).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ }).value).toBe(
+      "An invented lantern of tin",
+    );
+  });
+});
+
+describe("turning a photo (S-2790)", () => {
+  const PUT = `/api/records/${scanId(1)}/image-adjustments`;
+  const openIt = async () => {
+    await userEvent.click(within(await flow()).getByRole("button", { name: "Turn" }));
+    return screen.findByRole("dialog", { name: "Scan 1" });
+  };
+
+  it("turns, flips and tilts it to look, and keeps it only on Save", async () => {
+    const sent = server(1, { [`PUT ${PUT}`]: [200, {}] });
+    renderAt(PATH, { lines: true });
+    const viewer = await openIt();
+    const save = await within(viewer).findByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+    await userEvent.click(within(viewer).getByRole("button", { name: "Turn right" }));
+    await userEvent.click(within(viewer).getByRole("button", { name: "Turn right" }));
+    await userEvent.click(within(viewer).getByRole("button", { name: "Flip" }));
+    fireEvent.change(within(viewer).getByRole("slider", { name: "Turn by hand" }), {
+      target: { value: "-32.5" },
+    });
+    expect(within(viewer).getByText("-32.5 degrees")).toBeTruthy();
+    expect(sent.some((r) => r.method === "PUT")).toBe(false);
+    await userEvent.click(save);
+    expect(
+      await within(viewer).findByText("Saved. It shows this way everywhere now."),
+    ).toBeTruthy();
+    expect(sent.find((r) => r.method === "PUT")?.body).toEqual({
+      fileId: "file-1",
+      adjust: { turns: 2, flip: true, angle: -32.5 },
+    });
+  });
+
+  it("goes back to the photo as uploaded with Restore, kept by Save", async () => {
+    const sent = server(1, {
+      [`GET ${PUT}`]: [
+        200,
+        {
+          recordId: scanId(1),
+          files: [
+            {
+              fileId: "file-1",
+              mediaType: "image/jpeg",
+              adjust: {
+                turns: 1,
+                flip: false,
+                brightness: 0,
+                contrast: 0,
+                invert: false,
+                greyscale: false,
+              },
+            },
+          ],
+          canAdjust: true,
+        },
+      ],
+      [`PUT ${PUT}`]: [200, {}],
+    });
+    renderAt(PATH, { lines: true });
+    const viewer = await openIt();
+    await within(viewer).findByRole("button", { name: "Save" });
+    await userEvent.click(within(viewer).getByRole("button", { name: "Restore" }));
+    await userEvent.click(within(viewer).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.find((r) => r.method === "PUT")?.body).toEqual({
+        fileId: "file-1",
+        reset: true,
+      });
+    });
+  });
+
+  it("lets someone who may not change it turn it, with nothing to save", async () => {
+    const sent = server(1, {
+      [`GET ${PUT}`]: [
+        200,
+        {
+          recordId: scanId(1),
+          files: [{ fileId: "file-1", mediaType: "image/jpeg", adjust: null }],
+          canAdjust: false,
+        },
+      ],
+    });
+    renderAt(PATH, { lines: true });
+    const viewer = await openIt();
+    await userEvent.click(within(viewer).getByRole("button", { name: "Turn left" }));
+    expect(
+      within(viewer).getByText("This only changes what you see. Nothing is saved."),
+    ).toBeTruthy();
+    expect(within(viewer).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(sent.some((r) => r.method === "PUT")).toBe(false);
   });
 });
 

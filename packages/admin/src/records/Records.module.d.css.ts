@@ -30,14 +30,8 @@ declare const styles: {
   readonly fileActions: string;
   readonly filters: string;
   readonly flow: string;
-  readonly flowArrow: string;
   readonly flowBar: string;
-  readonly flowKeys: string;
-  readonly flowNoPicture: string;
-  readonly flowPicture: string;
-  readonly flowStage: string;
   readonly flowTitle: string;
-  readonly flowZoomed: string;
   readonly gray: string;
   readonly green: string;
   readonly grid: string;

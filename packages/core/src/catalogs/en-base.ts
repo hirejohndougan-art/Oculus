@@ -329,7 +329,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Turning and fixing an asset's pictures (S-437c, D-430).
   "adjust.title": "Turn and fix the pictures",
   "adjust.help":
-    "Turn, flip, crop or tone a picture as Oculus shows it, here and on the public sites. The uploaded file is never changed: “Back as uploaded” undoes everything.",
+    "Turn, flip, crop or tone a picture as Oculus shows it, here and on the public sites. The uploaded file is never changed: “Restore” undoes everything.",
   "adjust.unreadable": "The pictures' adjustments couldn't be read: {problem}",
   "adjust.picture": "Picture",
   "adjust.picture_n": "Picture {n}",
@@ -366,7 +366,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "adjust.preview_saved": "As shown now.",
   "adjust.save": "Save",
   "adjust.save_all": "Save for every picture",
-  "adjust.reset": "Back as uploaded",
+  "adjust.reset": "Restore",
   "adjust.undo": "Undo changes",
   "adjust.done.saved": "Saved. The picture is shown this way everywhere.",
   "adjust.done.saved_all": "Saved for every picture of this item.",
