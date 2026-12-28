@@ -1231,8 +1231,7 @@ export function fromExiftool(json: unknown): ToolAnswer | undefined {
       if (!LAYOUT_TAGS.test(name)) exif.set(name, plain);
     } else if (group === "GPS" && !/Ref$|VersionID$/.test(name)) {
       exif.set(name, signedPlace(name, plain, top[`GPS:${name}Ref`]));
-    }
-    else if (group === "IPTC" && name !== "ApplicationRecordVersion") iptc.set(name, plain);
+    } else if (group === "IPTC" && name !== "ApplicationRecordVersion") iptc.set(name, plain);
     else if (group.startsWith("XMP-") && group !== "XMP-x") {
       xmp.set(`${group.slice(4)}:${name}`, plain);
     }

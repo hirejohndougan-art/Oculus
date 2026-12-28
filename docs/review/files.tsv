@@ -1376,33 +1376,33 @@ F20	test	packages/admin/src/records/TextTab.test.tsx	288
 F20	test	packages/admin/src/records/ViewOnPublicSite.test.tsx	198		
 F20	test	packages/admin/src/records/model.test.ts	383		
 F20	test	packages/admin/src/wizard/model.test.ts	116		
-F21	code	packages/core/src/file-formats.ts	844		
-F21	code	packages/core/src/file-name-identifiers.ts	259		
-F21	code	packages/core/src/files.ts	273		
-F21	code	packages/core/src/format-registry.ts	237		
-F21	code	packages/core/src/image-adjustments.ts	813		
-F21	code	packages/core/src/image-rights.ts	132		
-F21	code	packages/core/src/media-details.ts	711		
-F21	code	packages/core/src/omeka-files.ts	178		
-F21	code	packages/core/src/profiles.ts	773		
-F21	code	packages/core/src/storage.ts	2390		
-F21	code	packages/core/src/technical-metadata.ts	1362		
-F21	code	packages/core/src/watermark.ts	455		
-F21	code	packages/core/src/webvtt.ts	409		
-F21	code	packages/db/src/accession-files.ts	390		
-F21	code	packages/db/src/deletion-files.ts	430		
-F21	code	packages/db/src/file-fixity.ts	1134		
-F21	code	packages/db/src/file-formats.ts	594		
-F21	code	packages/db/src/file-history.ts	337		
-F21	code	packages/db/src/file-holds.ts	252		
-F21	code	packages/db/src/file-scans.ts	698		
-F21	code	packages/db/src/file-text-words.ts	249		
-F21	code	packages/db/src/file-texts.ts	797		
-F21	code	packages/db/src/nagpra-consultation-files.ts	241		
-F21	code	packages/db/src/record-positions.ts	271	2026-12-27	9a75ed517f
-F21	code	packages/db/src/recording-tracks.ts	417		
-F21	code	packages/db/src/scan-order.ts	75		
-F21	code	packages/db/src/storage.ts	276		
+F21	code	packages/core/src/file-formats.ts	844	2026-12-28	c4eb7453bb
+F21	code	packages/core/src/file-name-identifiers.ts	259	2026-12-28	dc77660803
+F21	code	packages/core/src/files.ts	273	2026-12-28	87132d4362
+F21	code	packages/core/src/format-registry.ts	237	2026-12-28	704807263a
+F21	code	packages/core/src/image-adjustments.ts	813	2026-12-28	ebefe016c0
+F21	code	packages/core/src/image-rights.ts	132	2026-12-28	c53e5cd482
+F21	code	packages/core/src/media-details.ts	711	2026-12-28	b8d455fd50
+F21	code	packages/core/src/omeka-files.ts	178	2026-12-28	be78eb8846
+F21	code	packages/core/src/profiles.ts	773	2026-12-28	e41243e115
+F21	code	packages/core/src/storage.ts	2390	2026-12-28	e55e174739
+F21	code	packages/core/src/technical-metadata.ts	1362	2026-12-28	2179c242d5
+F21	code	packages/core/src/watermark.ts	455	2026-12-28	e847971b4b
+F21	code	packages/core/src/webvtt.ts	409	2026-12-28	b825033a58
+F21	code	packages/db/src/accession-files.ts	390	2026-12-28	6b06eee2fe
+F21	code	packages/db/src/deletion-files.ts	430	2026-12-28	8361465241
+F21	code	packages/db/src/file-fixity.ts	1134	2026-12-28	44ceedae03
+F21	code	packages/db/src/file-formats.ts	594	2026-12-28	95ad10e6be
+F21	code	packages/db/src/file-history.ts	337	2026-12-28	9e56f02e19
+F21	code	packages/db/src/file-holds.ts	252	2026-12-28	b5de9a5cc5
+F21	code	packages/db/src/file-scans.ts	698	2026-12-28	a2fa9a497b
+F21	code	packages/db/src/file-text-words.ts	249	2026-12-28	bbc35ca8b7
+F21	code	packages/db/src/file-texts.ts	797	2026-12-28	0535c80429
+F21	code	packages/db/src/nagpra-consultation-files.ts	241	2026-12-28	380b16eb2d
+F21	code	packages/db/src/record-positions.ts	271	2026-12-28	bea1c5044f
+F21	code	packages/db/src/recording-tracks.ts	417	2026-12-28	36b1bcf129
+F21	code	packages/db/src/scan-order.ts	75	2026-12-28	09a010fff4
+F21	code	packages/db/src/storage.ts	276	2026-12-28	3827fc7b57
 F21	test	packages/admin/e2e/files.spec.ts	136		
 F21	test	packages/admin/src/settings/Profiles.test.tsx	197		
 F21	test	packages/admin/src/storage/Storage.test.tsx	462		

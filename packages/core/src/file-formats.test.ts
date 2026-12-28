@@ -411,6 +411,16 @@ describe("hostile and awkward input (independent review)", () => {
     expect(identifyFormat(Uint8Array.from(words)).puid).toBe("x-fmt/111");
   });
 
+  it("takes a ZIP that holds a PDF as it is for a ZIP (S-1706)", () => {
+    const zip = bytes(
+      [0x50, 0x4b, 3, 4, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0],
+      "deed.pdf",
+      "%PDF-1.4",
+    );
+    expect(identifyFormat(zip).puid).toBe("x-fmt/263");
+  });
+
   it("takes a ZIP whose first entry names no media type it knows for a ZIP (S-1706)", () => {
     for (const odd of ["constructor", "toString", "__proto__"]) {
       const zip = bytes(

@@ -151,8 +151,7 @@ export function ftypBrand(head: Uint8Array): string | undefined {
   if (brandType(major) !== undefined) return major;
   if (NOT_A_FILM.has(major)) return undefined;
   const size =
-    (head[0] ?? 0) * 0x1000000 +
-    (((head[1] ?? 0) << 16) | ((head[2] ?? 0) << 8) | (head[3] ?? 0));
+    (head[0] ?? 0) * 0x1000000 + (((head[1] ?? 0) << 16) | ((head[2] ?? 0) << 8) | (head[3] ?? 0));
   const end = Math.min(head.length, size, 16 + 4 * 64);
   for (let at = 16; at + 4 <= end; at += 4) {
     const brand = text4(head, at);

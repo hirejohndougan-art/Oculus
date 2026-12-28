@@ -127,9 +127,11 @@ export function identifyFormat(head: Uint8Array, tail?: Uint8Array): FileFormat 
   if (h.length === 0) return UNIDENTIFIED;
   return (
     image(h) ??
-    pdf(h, t) ??
     audioVideo(h) ??
     container(h, t) ??
+    // After what starts with a mark of its own: a PDF's may come up to 1,024
+    // bytes in, and so may one packed whole in a ZIP.
+    pdf(h, t) ??
     markup(h) ??
     plainText(h) ??
     UNIDENTIFIED
