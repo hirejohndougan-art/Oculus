@@ -1,33 +1,67 @@
-# JOHN'S LIST: everything left, build AND merge (John, 2026-12-27 10:39 PM CT: "schedule everything to build and merge starting at 3am"; 10:42 PM: "go through the full build and make sure everything is scheduled to build and merge at 3am, make your best choices for me and merge when done")
+# JOHN'S LIST: everything left, in parallel chats, merged as soon as it passes (John, 2026-12-28 2:56 AM CT, with Time Machine part 2 added at 2:59 AM: "Reassess everything left to do ... Reschedule and plan everything in multiple chats to complete it all and merge as soon as possible")
 
-**This section wins over everything below it for the tasks in the table and the review runs' fixes.** For them John lifted the merge hold and "one scheduled builder at a time". **Not in it, and still held:** S-139 (waits six months after the Omeka cutover, or people could lose their sign-in) and S-140 (waits for the server to have Node 24.7, or nobody could sign in with a password). The scheduled task "Oculus: build John's list" starts at 3, 6, 9 AM, noon, 3, 6 and 9 PM CT from December 28 and does one group each time.
+**This section wins over everything below it, over REVIEW-FULL.md and over the project's "hold the merge" and "one builder at a time" rules, for the work listed here.** It replaces the one-group-at-a-time plan of December 27. **Still held, never merged:** S-139 (waits six months after the Omeka cutover) and S-140 (waits for Node 24.7 on the server). **Only John can do, so no chat takes them:** T-210g, T-210h, S-426, S-612, S-176, T-051, S-034f, T-100. Every other open `[ ]` or `[~]` line on the roadmap is a parent entry whose parts are all done (checked 2026-12-28); B13 closes them.
 
-| Run | Tasks, in order | Mockup folder | Status |
-| --- | --- | --- | --- |
-| B0 | Merge S-1450 and S-1460: `autopilot/review-all`, once its test run 52235699721 (52225443081 failed on a fault now fixed, S-1460a) has passed (if main's code moved, join and test again). Short, so the same start goes on to B1 | none | Done (Dec 28, 2:32 AM CT, 1c6a348c1) |
-| B1 | S-2890, S-2800, S-2840, S-2850, S-2860 | design-area | Not started |
-| B2 | S-2820, S-2830 | design-area, and exhibit-builder's Menu screens | Not started |
-| B3 | S-2940, S-2960 | exhibit-builder | Not started |
-| B4 | S-2950 | exhibit-builder | Not started |
-| B5 | S-2970 | exhibit-builder | Not started |
-| B6 | S-2750, S-2760, S-2770 | exhibit-builder's Pick screens | Not started |
-| B7 | S-2810 | design-area | Not started |
-| B8 | S-2780, S-2790 | exhibit-builder's ItemA, photo-viewer's Turn screens | Not started |
-| B9 | S-2870, S-2880 | names-and-places | Not started |
-| B10 | S-2900, S-2910, S-2920, S-2930 | public-people-places-subjects | Not started |
-| B11 | S-1448, S-1459a, S-1459b, S-1463, S-1468, S-1469 (small jobs the review found) | none | Not started |
-| B12 | T-218, one public search for people, places, dates and events, grouped by kind | public-people-places-subjects, for the look | Not started |
-| B13 | Final check: anything `[!]` or unfinished above, each screen beside its mockup, roadmap entries whose parts are all done closed, the full test on main | all | Not started |
+## How it works
 
-- **Read first:** this section, each task's roadmap line, and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts.
-- **Numbers:** migrations and decisions 1400 to 1449, follow-ups S-3000 to S-3049. A migration must sort above main's highest when merged.
-- **Build** the group on one branch, `autopilot/list-b<n>`, from main, one commit or more per task, pushed at least hourly. A fault gets a test that fails without the fix. Then typecheck, eslint and prettier on changed files, i18n-literals and Spanish, the tests for what changed, build and budgets, and the browser tests for the screens touched. Take pictures of the new screens, computer and phone, and compare them with the mockup.
-- **Nothing lost:** everything a changed screen can do today stays reachable, old addresses keep working, and permission and public rules stay exactly as strict, with tests.
-- **The full review's fixes too** (F01 to F56, John, 10:42 PM). When a group is built, look in HELD.md for `autopilot/full-<nn>` branches whose own full test passed: join them into the group's branch before its gate, so one gate covers both, and merge them with it (their roadmap and HELD.md lines, and `held` to `merged` in docs/review/problems.tsv). Never one still being worked on. If joining one breaks something you can't fix quickly, leave it held and say so. After B13 is done, each start only does this, and the task turns itself off once F56 is merged.
-- **T-218:** John hadn't answered "approved?" for it; Claude chose yes for him, as asked. It uses only Oculus's own database, public output only, nothing hidden ever named. T-215 (needs scanned maps and an outside service), T-216 (needs written permission from partners) and T-217 (needs another computer) stay out.
-- **Merge:** full gate passed on GitHub on both PostgreSQL versions (`[gate]` in the commit message). If code on main moved since, merge it in and test again. Then push fast-forward only, and in the same push: `gate-baseline.json` raised (never lowered), each roadmap line `[x] ... MERGED, NOT REVIEWED (John's list B<n>, <date>):`, a short PROGRESS.md note, and MERGE-LOCK.md: "MERGED WITH JOHN'S LEAVE: ..." and then his hold line again with the new time. Set the run's Status to Done here.
-- **A task that fails twice:** `[!]` with one sentence, take it off the branch, merge the rest. Never merge a branch whose gate didn't pass.
-- **John's live site installs a merge by itself unless it has a database change.** So main must never be broken, a half-built screen is never merged, and the report says which of the two it is. Never deploy, use the Oculus connector, or change a live menu, page or record.
+- **Build chats and review chats never merge and never push to main,** not even documents. All their work, documents included, is on their own branch. **One merge run** (scheduled task "Oculus: merge run", every 2 hours) joins every finished branch, tests them together once, merges, and does all the bookkeeping on main.
+- **A claim is a branch.** To take a group or review run: fetch; if `origin/autopilot/<branch>` doesn't exist, make it from main with one empty commit `CLAIM <id> <your chat's name> <time CT>` and push it without force. If the push is refused, another chat took it: take the next one.
+- **Is someone on it?** A branch whose newest commit is under 60 minutes old, and doesn't start with `READY:`, is being worked on. Push at least every 30 minutes, an empty commit if need be. After 60 minutes without one, it stopped early: push `TAKEOVER <id> <chat> <time>` and carry on from it, never start over.
+- **Finished:** the newest commit's subject starts `READY: <ids>`. Its body holds, in plain words: what is new and where, each task's roadmap line (under 30 words each), choices made for John, migrations added (or none), tests run, anything left out and why. Nothing may be pushed to that branch after it except by the merge run, which writes to the branch only to ask for a fix: `FIX: <what failed>` as the newest commit. The branch's own chat does that first at its next start, then marks it READY again.
+- **Before READY:** merge main in; typecheck, eslint and prettier on changed files, i18n-literals and Spanish, the tests for what changed, build and budgets, and the browser tests for screens touched. **No full test per branch:** the merge run does it. Never use `[gate]`.
+- A task that fails twice: leave it out of the branch, say so in the READY body, finish the rest.
+
+## Build groups
+
+| Group | Tasks, in order | Chat | Starts from | Mockup folder | Migrations and decisions | Follow-ups |
+| --- | --- | --- | --- | --- | --- | --- |
+| B0 | S-1450, S-1460 | done, Dec 28, 2:32 AM CT | | | | |
+| B1 | S-2800, S-2890, S-2840, S-2850, S-2860 | Design | main | design-area | 1400 to 1404 | S-3000 to S-3004 |
+| B2 | S-2820, S-2830 | Small fixes (after B11) | `list-b1`, once S-2800 is on it | design-area, and exhibit-builder's Menu screens | 1405 to 1409 | S-3005 to S-3009 |
+| B3 | S-2940, S-2960 | Exhibits | main | exhibit-builder | 1410 to 1414 | S-3010 to S-3014 |
+| B4 | S-2950 | Exhibits | `list-b3` | exhibit-builder | 1415 to 1419 | S-3015 to S-3019 |
+| B5 | S-2970 | Exhibits | `list-b4` | exhibit-builder | 1420 to 1424 | S-3020 to S-3024 |
+| B6 | S-2750, S-2760, S-2770 | Pictures | main | exhibit-builder's Pick screens | 1425 to 1429 | S-3025 to S-3029 |
+| B7 | S-2810 | Pictures | `list-b6`, with `list-b1` merged in | design-area | 1430 to 1434 | S-3030 to S-3034 |
+| B8 | S-2780, S-2790 | Names and photos | main | exhibit-builder's ItemA, photo-viewer's Turn screens | 1435 to 1439 | S-3035 to S-3039 |
+| B9 | S-2870, S-2880 | Names and photos | main | names-and-places | 1440 to 1444 | S-3040 to S-3044 |
+| B10 | S-2900, S-2930, S-2920 (with S-2890 from `list-b1`), S-2910 (with S-2880 from `list-b9`) | Public pages | main | public-people-places-subjects | 1445 to 1449 | S-3045 to S-3049 |
+| B11 | S-1448, S-1459a, S-1463, S-1468, S-1469, S-1459b (last: it touches the Design screens, so on top of `list-b1`) | Small fixes | main | none | 1450 to 1454 | S-3050 to S-3054 |
+| B12 | T-218, one public search for people, places, dates and events | Public pages | `list-b10` | public-people-places-subjects, for the look | 1455 to 1459 | S-3055 to S-3059 |
+| B13 | Final check: anything unfinished above, each new screen beside its mockup, finished parent entries closed | the merge run | main | all | 1460 to 1464 | S-3060 to S-3064 |
+| B14 | T-215, old maps over today's | Old maps | main | none | 1465 to 1469 | S-3065 to S-3069 |
+| B15 | T-216, partner collections | Partners and handwriting | main | none | 1470 to 1474 | S-3070 to S-3074 |
+| B16 | T-217, handwriting checked by a person | Partners and handwriting | main | none | 1475 to 1479 | S-3075 to S-3079 |
+
+- Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
+- **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.
+- **Nothing lost:** everything a changed screen can do today stays reachable, old addresses keep working, and permission and public rules stay exactly as strict, with tests. A fault gets a test that fails without the fix. Take pictures of new screens, computer and phone, and compare them with the mockup.
+- **Side by side:** Design, Menus, Exhibits, Pictures and Small fixes all touch the admin's site screens. Put new code in files of its own and keep changes to shared files (the catalogs, `service.ts`, `staff-api.ts`, the Design frame) small.
+- **B14 to B16 (Time Machine part 2; John, 2026-12-28 2:59 AM CT: "Please include it"):** John approved building them. Read their roadmap lines and the project doc `claude/oculus-time-machine-plan.md`. Build everything that doesn't need what only John can supply, test it with invented data, and leave the feature switched off, unseen by visitors, until staff set it up. Phone, keyboard and screen reader as in the Time Machine's goal. The READY body says what John must do to use each.
+  - **T-215:** one page with a script map (a decision entry, since D-179 has none), a fade control, a text alternative, and a place in the admin to paste or upload a map's Georeference Annotation, stored in Oculus. Packages with a permissive license only, loaded on that page only, no account or key; the tiles come from D-179's setting. Mend the item page's IIIF manifest link too. Measure many image requests on the simulated shared host. No scan is lined up by you: that needs John's maps.
+  - **T-216:** a partner is off until a manager records its written permission (who, when, the document) and turns it on. Collected in small batches in the background job, kept apart from the Society's records, credited, linked back, removals followed. Guard its outgoing requests as the other outside fetches are guarded. Contact no real partner: test against a local stand-in.
+  - **T-217:** Oculus's side (sending pages out, taking text back as a draft, comparing it with the scan, approving, the error rate) and a small script with a guide for running Kraken on another computer. No model or Kraken code in the repository. Nothing is public or searchable before a person approves it.
+- **T-218:** Claude chose yes for John. Oculus's own database only, public output only, nothing hidden ever named.
+
+## The full review, F01 to F56, by four chats at once
+
+The rules in REVIEW-FULL.md hold, except: a run is claimed by its branch `autopilot/full-<nn>` as above, not on main; no full test of its own; no row, roadmap, HELD.md, PROGRESS.md or problems.tsv change (the merge run does those); no publishing of John's review page (the merge run does it). Each run's marks in `docs/review/files.tsv` are on its branch. Its problems go in a new file `docs/review/new/F<nn>.tsv`, same columns, `held`. A run with no problems still marks its files and says READY.
+
+- **First, any order from the top:** F02 to F06, F08, F11 to F19, F21 to F23, F25 to F33, F35, F37 to F39, F46, F48, F49, F51 to F54.
+- **Only once these build groups are on main,** since they change the same files: F07, F09, F10 after B10 and B12; F20, F24 after B8 and B7; F34, F36, F50 after B11; F40 to F45 after B1 to B7; F47 after B9.
+- **F55** after all of those and B14 to B16, whose new files it adds to a run and reads. **F56** last, when F01 to F55 are merged: the checker says nothing is left, everything changed since it was read is read again, `npm audit`, and anything found fixed.
+- Take the first run in that order that has no branch, or one that stopped early.
+
+## The merge run
+
+1. **One at a time.** If `autopilot/merge-run` has a commit under 100 minutes old, or its test is running on GitHub, and it isn't on main, stop; if that run died after its test passed, finish its merge.
+2. **Collect** every `autopilot/list-b*` and `autopilot/full-*` branch not on main whose newest commit starts `READY:` (and `autopilot/full-01`, once its own full test passed). Nothing ready: stop with one line. A group that starts from another merges only with or after it.
+3. **Join** them on `autopilot/merge-run`, made new from main (delete nothing; if the branch exists from an earlier merge, fast-forward it to main first). Keep both sides of every clash. A migration must sort above main's highest: renumber the new ones in order (never one on main), then `npm run db:fingerprints`. Run typecheck, lint, build and budgets here, and look for two branches changing the same screen.
+4. **Full test:** last commit with `[gate]`; wait for it in the foreground (about 80 minutes). It must pass on both PostgreSQL versions. A failure you can fix quickly: fix it with a test. Otherwise take the branch at fault out, push `FIX: <what failed>` to it, and test the rest again. Never merge without a pass.
+5. **Merge** fast-forward only. In the same push: `gate-baseline.json` raised, never lowered; each task `[x] <ID> MERGED, NOT REVIEWED (John's list, <date>): <under 30 words>`; review runs' rows Done with the date and problems fixed; `docs/review/new/*` moved into problems.tsv as `merged`; a short PROGRESS.md note; MERGE-LOCK.md "MERGED WITH JOHN'S LEAVE: ..." then his hold line again. Then John's review page, as REVIEW-FULL.md says.
+6. **Then look again** (step 2) and carry on while something is ready and you have room. When B1 to B12 and B14 to B16 are merged, do B13. When F56 is merged too, turn off every scheduled task of this section whose name starts "Oculus build:", "Oculus review:" or "Oculus: merge run".
+
+**John's live site installs a merge by itself unless it has a database change.** So main must never be broken, a half-built screen is never merged, and the report says which of the two it is. **Never,** in any of these chats: deploy, use the Oculus connector, change a live site, menu, page or record, force-push, use git stash, delete what you didn't create, handle real passwords or keys, or weaken a test.
 
 # ONE CHAT PER TASK: C1 to C9 (John, 2026-12-26 1:11 PM CT: "Open a chat for each remaining item and start building immediately. Hold the merging. When they all finish I'll ask you to merge them 1 at a time in order")
 

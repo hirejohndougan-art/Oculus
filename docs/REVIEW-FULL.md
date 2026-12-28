@@ -70,6 +70,8 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F55 | Light check: mockups, translations, icons and lists | 392 | 72,140 | 12 | S-2040 to S-2049 | 1362 to 1364 | Jan 7, 9:40 PM | Not started |
 | F56 | Final check: anything changed or missed, all fixes joined, full test |  |  |  | S-2050 to S-2059 | 1365 to 1367 | Jan 8, 1:40 AM | Not started |
 
+**Changed December 28, 2026 (John: "complete it all and merge as soon as possible"):** four chats now take these runs side by side, and one merge run tests and merges their fixes. The section JOHN'S LIST at the top of BUILD-LEAN.md says how, and wins over what is below. The planned times in the table no longer hold.
+
 ## The list and its checker
 
 `python3 docs/review/check.py` says how much is read, what each run has left, which files changed after they were read, and which are new and belong to no run. It changes nothing.
