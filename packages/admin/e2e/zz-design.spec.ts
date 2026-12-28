@@ -56,6 +56,8 @@ test("Design starts with a picture of the site, and each change is undone by its
   const picture = gradientPng(640, 320).toString("base64");
   await ask(page, siteId, "POST", `/api/sites/${siteId}/media?description=Depot`, picture);
 
+  // Drafts earlier tests left would be told of too.
+  await ask(page, siteId, "DELETE", `/api/sites/${siteId}/design/draft`, undefined);
   await ask(page, siteId, "PUT", pagesOf, {
     pages: [{ ...HOURS, blocks: text("Open on Tuesdays.") }],
     versions: { [HOURS.id]: 0 },

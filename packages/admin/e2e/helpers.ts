@@ -463,7 +463,9 @@ export async function ask(
       const got = await fetch(path, {
         method,
         headers: {
-          "content-type": file ? "application/octet-stream" : "application/json",
+          ...(body === undefined
+            ? {}
+            : { "content-type": file ? "application/octet-stream" : "application/json" }),
           "x-oculus-csrf": me.csrfToken,
           "x-oculus-site": siteId,
           ...headers,
