@@ -540,6 +540,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   site_link_sweeps: ["INSERT", "UPDATE"],
   site_links: ["INSERT", "DELETE"],
   site_link_checks: ["INSERT", "UPDATE", "DELETE"],
+  // Handwriting read on another computer (T-217, D-1475): one not judged yet may be taken off.
+  handwriting_pages: ["INSERT", "UPDATE", "DELETE"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],

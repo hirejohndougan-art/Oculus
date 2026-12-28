@@ -32,6 +32,10 @@
       "types": "./dist/lessons.d.ts",
       "import": "./dist/lessons.js"
     },
+    "./handwriting": {
+      "types": "./dist/handwriting.d.ts",
+      "import": "./dist/handwriting.js"
+    },
     "./link-checks": {
       "types": "./dist/link-checks.d.ts",
       "import": "./dist/link-checks.js"

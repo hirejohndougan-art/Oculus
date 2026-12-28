@@ -76,6 +76,10 @@
       "types": "./dist/incidents.d.ts",
       "import": "./dist/incidents.js"
     },
+    "./handwriting": {
+      "types": "./dist/handwriting.d.ts",
+      "import": "./dist/handwriting.js"
+    },
     "./documentation": {
       "types": "./dist/documentation.d.ts",
       "import": "./dist/documentation.js"

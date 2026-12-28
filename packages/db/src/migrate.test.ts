@@ -139,6 +139,7 @@ const ALL_TABLES = [
   "gift_designations",
   "gift_versions",
   "gifts",
+  "handwriting_pages",
   "hidden_asset_events",
   "hidden_assets",
   "host_checks",
