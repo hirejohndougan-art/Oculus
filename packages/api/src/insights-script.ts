@@ -8,7 +8,8 @@
  * before they accept, where the site asks first). Its own counts go in one
  * message as the page is left, so a page costs a shared host one small
  * request. Google's script is loaded only when counting is allowed, and is
- * told the page's address without its query (but for campaign names).
+ * told the page's address, and the one before it, without their queries (but
+ * for campaign names): a search's words are in them.
  */
 export const INSIGHTS_SCRIPT = `"use strict";
 (function (w, d) {
@@ -110,7 +111,10 @@ export const INSIGHTS_SCRIPT = `"use strict";
     w.dataLayer = w.dataLayer || [];
     w.gtag = function () { w.dataLayer.push(arguments); };
     w.gtag("js", new Date());
-    google.forEach(function (id) { w.gtag("config", id, { page_location: at }); });
+    var told = { page_location: at };
+    // The page before may be a search of this site, with its words in its address.
+    if (d.referrer) try { var b = new URL(d.referrer); told.page_referrer = b.origin + b.pathname; } catch (e) { told.page_referrer = ""; }
+    google.forEach(function (id) { w.gtag("config", id, told); });
     var s = d.createElement("script");
     s.async = true;
     s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(google[0]);

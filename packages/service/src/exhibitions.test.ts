@@ -476,6 +476,13 @@ describe("exhibitions (T-154a)", () => {
         ),
       ),
     ).toEqual(["use_install_or_close"]);
+    // Nor take an object off the list that closing would then leave at the gallery (S-1576).
+    const withoutLedger = draft(w, { status: "installed", locationId: gallery.id });
+    expect(
+      codes(
+        await service.saveExhibition(c, bare.exhibition.id, withoutLedger, { expectedVersion: 3 }),
+      ),
+    ).toEqual(["still_on_show"]);
     // The ledger comes off display early, by hand.
     ok(
       await service.recordMove(c, {
@@ -485,7 +492,23 @@ describe("exhibitions (T-154a)", () => {
         reason: "return",
       }),
     );
-    const closed = ok(await service.closeExhibition(c, bare.exhibition.id, { expectedVersion: 3 }));
+    // Back in the store room, it may come off the list, and go on it again.
+    ok(await service.saveExhibition(c, bare.exhibition.id, withoutLedger, { expectedVersion: 3 }));
+    ok(
+      await service.saveExhibition(
+        c,
+        bare.exhibition.id,
+        {
+          ...withoutLedger,
+          objects: [
+            { recordId: w.lantern, case: "Case 3", position: "Top shelf" },
+            { recordId: w.ledger },
+          ],
+        },
+        { expectedVersion: 4 },
+      ),
+    );
+    const closed = ok(await service.closeExhibition(c, bare.exhibition.id, { expectedVersion: 5 }));
     expect(closed.view.exhibition.status).toBe("closed");
     expect(closed.moved.map((m) => [m.recordId, m.reason, m.locationId])).toEqual([
       [w.lantern, "return", store.id],
@@ -494,10 +517,10 @@ describe("exhibitions (T-154a)", () => {
     expect(ok(await service.recordStorage(c, w.lantern)).whereabouts?.current.id).toBe(store.id);
     // Closed is closed: neither installed nor closed again.
     expect(
-      codes(await service.installExhibition(c, bare.exhibition.id, { expectedVersion: 4 })),
+      codes(await service.installExhibition(c, bare.exhibition.id, { expectedVersion: 6 })),
     ).toEqual(["wrong_status"]);
     expect(
-      codes(await service.closeExhibition(c, bare.exhibition.id, { expectedVersion: 4 })),
+      codes(await service.closeExhibition(c, bare.exhibition.id, { expectedVersion: 6 })),
     ).toEqual(["wrong_status"]);
   });
 

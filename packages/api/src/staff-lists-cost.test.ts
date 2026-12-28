@@ -186,6 +186,42 @@ describe("a staff list's questions to the database", () => {
   });
 });
 
+describe("an exhibition's objects (S-1574)", () => {
+  it("are checked together when it is saved, and for its history", async () => {
+    const curator = await c.record(c.w.a1, "Invented Curator of Many", {
+      kind: "agent",
+      agentType: "person",
+    });
+    const costs = async (n: number) => {
+      const objects: { recordId: string }[] = [];
+      for (let i = 0; i < n; i += 1) {
+        objects.push({
+          recordId: await c.record(c.w.a1, `Invented shown ${String(n)}-${String(i)}`),
+        });
+      }
+      const shown = {
+        number: `EXH-${String(n)}`,
+        title: "Invented railroad days",
+        type: "temporary",
+        status: "planned",
+        curatorIds: [curator],
+        objects,
+      };
+      const saved = await asked(async () =>
+        done(await counted.saveExhibition(manager(), null, shown, NEW)),
+      );
+      const id = saved.value.exhibition.id;
+      const history = await asked(async () => done(await counted.exhibitionHistory(manager(), id)));
+      expect(history.value).toHaveLength(1);
+      return [saved.questions, history.questions];
+    };
+    const few = await costs(1);
+    const many = await costs(12);
+    expect(many[0]).toBeLessThanOrEqual((few[0] ?? 0) + 1);
+    expect(many[1]).toBeLessThanOrEqual((few[1] ?? 0) + 1);
+  });
+});
+
 describe("the memberships due for renewal (S-1467)", () => {
   it("are read together, with whether each has an email", async () => {
     done(

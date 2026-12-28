@@ -47,7 +47,6 @@ import {
   type RolePermission,
 } from "@oculus/core";
 import {
-  readRecordPlace,
   insertStorageMove,
   lockStorage,
   readStorage,
@@ -329,8 +328,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         "curator",
       ]),
     ];
+    await places.load(
+      tx,
+      org,
+      named.map(([id]) => id),
+    );
     for (const [id, path, role] of named) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = await placeOf(tx, org, id);
       if (place === undefined) return UNKNOWN_RECORD(path);
       if (
         !access.systemManager &&
@@ -368,6 +372,55 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     if (!index.ok) return undefined;
     const log = indexMoves(index.value, stored.moves);
     return log.ok ? log.value : undefined;
+  }
+
+  /** The objects another installed exhibition shows at this one's place. */
+  async function shownThereByOthers(
+    tx: Queryable,
+    org: OrganizationId,
+    exhibition: Exhibition,
+  ): Promise<ReadonlySet<string>> {
+    const shown = new Set<string>();
+    for (const other of await readExhibitions(tx, org)) {
+      const e = readStored(other);
+      if (
+        e !== undefined &&
+        e.id !== exhibition.id &&
+        e.status === "installed" &&
+        e.locationId === exhibition.locationId
+      ) {
+        for (const o of e.objects) shown.add(o.recordId);
+      }
+    }
+    return shown;
+  }
+
+  /**
+   * Whether one of these objects, taken off an installed exhibition's list,
+   * is still where installing put it (S-1576): closing moves back only what
+   * the list names, so it would stay at the gallery on paper for good.
+   */
+  async function leftOnShow(
+    tx: Queryable,
+    org: OrganizationId,
+    exhibition: Exhibition,
+    taken: readonly RecordId[],
+  ): Promise<boolean> {
+    if (taken.length === 0 || exhibition.locationId === undefined) return false;
+    const log = moveLogOf(org, await readStorage(tx, org));
+    if (log === undefined) return false;
+    const there = taken.filter((id) => {
+      const where = whereabouts(log, id);
+      return (
+        where.ok &&
+        where.value != null &&
+        where.value.current.id === exhibition.locationId &&
+        where.value.reason === "exhibition"
+      );
+    });
+    if (there.length === 0) return false;
+    const kept = await shownThereByOthers(tx, org, exhibition);
+    return there.some((id) => !kept.has(id));
   }
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
@@ -460,20 +513,8 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     const movedOn = (await today(tx, org)) || now.toISOString().slice(0, 10);
     // Objects another installed exhibition shows at the same place stay
     // there when this one closes.
-    const keptByOthers = new Set<string>();
-    if (action === "close") {
-      for (const other of await readExhibitions(tx, org)) {
-        const e = readStored(other);
-        if (
-          e !== undefined &&
-          e.id !== exhibition.id &&
-          e.status === "installed" &&
-          e.locationId === locationId
-        ) {
-          for (const o of e.objects) keptByOthers.add(o.recordId);
-        }
-      }
-    }
+    const keptByOthers =
+      action === "close" ? await shownThereByOthers(tx, org, exhibition) : new Set<string>();
     const moved: StorageMove[] = [];
     const left: {
       recordId: RecordId;
@@ -706,6 +747,15 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
               "Install or close the exhibition to change that: it moves the objects too.",
             );
           }
+          const shown = new Set<string>(next.objects.map((o) => o.recordId));
+          const taken = before.objects.map((o) => o.recordId).filter((id) => !shown.has(id));
+          if (was === "installed" && (await leftOnShow(tx, org, before, taken))) {
+            return refusal(
+              ["exhibition", "objects"],
+              "still_on_show",
+              "An object you took off the list is still in the gallery. Record its move back first, then take it off the list.",
+            );
+          }
         }
         const refused = await checkRecords(tx, org, may.access, next);
         if (refused !== undefined) return refused;
@@ -777,13 +827,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           ...recordsOf(now),
           ...versions.flatMap((v) => recordsOf(v.exhibition)),
         ]);
-        for (const id of named) {
-          const place = await readRecordPlace(tx, org, id);
+        if (!may.access.systemManager) await places.load(tx, org, named);
+        for (const id of may.access.systemManager ? [] : named) {
+          const place = await placeOf(tx, org, id);
           if (place === undefined) continue;
           if (
-            !may.access.systemManager &&
-            (place.siteId === null ||
-              !holdsForWholeCatalog(may.access, "records.view", place.siteId))
+            place.siteId === null ||
+            !holdsForWholeCatalog(may.access, "records.view", place.siteId)
           ) {
             return UNKNOWN_EXHIBITION();
           }

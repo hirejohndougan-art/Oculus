@@ -373,43 +373,43 @@ F07	test	packages/db/src/public-terms.sort-keys.test.ts	75
 F07	test	packages/db/src/site-public-access.test.ts	414		
 F07	test	packages/service/src/exhibitions.test.ts	572		
 F07	test	packages/service/src/site-public-access.test.ts	151		
-F08	code	packages/service/src/exhibit-editors.ts	261		
-F08	code	packages/service/src/exhibit-looks.ts	155		
-F08	code	packages/service/src/exhibit-previews.ts	90		
-F08	code	packages/service/src/exhibit-reviews.ts	91		
-F08	code	packages/service/src/exhibitions.ts	829		
-F08	code	packages/service/src/hidden-assets.ts	182		
-F08	code	packages/service/src/hidden-links.ts	130		
-F08	code	packages/service/src/iiif-images.ts	436		
-F08	code	packages/service/src/insights.ts	251		
-F08	code	packages/service/src/portal-sites.ts	91		
+F08	code	packages/service/src/exhibit-editors.ts	261	2026-12-28	45478db881
+F08	code	packages/service/src/exhibit-looks.ts	155	2026-12-28	f17e3ed9da
+F08	code	packages/service/src/exhibit-previews.ts	90	2026-12-28	7e5618a6c5
+F08	code	packages/service/src/exhibit-reviews.ts	91	2026-12-28	388b472508
+F08	code	packages/service/src/exhibitions.ts	829	2026-12-28	0a17ac0a6d
+F08	code	packages/service/src/hidden-assets.ts	182	2026-12-28	2aeb2af2b5
+F08	code	packages/service/src/hidden-links.ts	130	2026-12-28	aa0024d77e
+F08	code	packages/service/src/iiif-images.ts	436	2026-12-28	4f22a77b8e
+F08	code	packages/service/src/insights.ts	251	2026-12-28	b5a5df5c71
+F08	code	packages/service/src/portal-sites.ts	91	2026-12-28	6edf1907d5
 F08	code	packages/service/src/publish-dates.ts	143	2026-12-27	9444a6dc81
-F08	code	packages/service/src/site-public-access.ts	127		
-F08	code	packages/service/src/site-showings.ts	406		
-F08	code	packages/api/src/collection-uses-api.ts	206		
-F08	code	packages/api/src/directory-sign.ts	120		
-F08	code	packages/api/src/directory.ts	301		
-F08	code	packages/api/src/editor-bar.ts	290		
+F08	code	packages/service/src/site-public-access.ts	127	2026-12-28	248f0a870a
+F08	code	packages/service/src/site-showings.ts	406	2026-12-28	8bf2b2d625
+F08	code	packages/api/src/collection-uses-api.ts	206	2026-12-28	b5b9331d04
+F08	code	packages/api/src/directory-sign.ts	120	2026-12-28	f5c64aa0e4
+F08	code	packages/api/src/directory.ts	301	2026-12-28	af47a63231
+F08	code	packages/api/src/editor-bar.ts	290	2026-12-28	38cd80598e
 F08	code	packages/api/src/iiif.ts	325	2026-12-27	e908753e32
-F08	code	packages/api/src/insights-script.ts	285		
-F08	code	packages/api/src/logo-watermark.ts	114		
-F08	code	packages/api/src/news-api.ts	200		
-F08	code	packages/api/src/newspaper-import-api.ts	461		
-F08	code	packages/api/src/newspaper-import.ts	586		
-F08	code	packages/api/src/oai-pmh.ts	1455		
-F08	code	packages/api/src/pages.ts	555		
-F08	code	packages/api/src/public-api.ts	3688		
-F08	code	packages/api/src/public-books.ts	129		
-F08	code	packages/api/src/public-browse-filters.ts	169		
-F08	code	packages/api/src/public-dictionary.ts	184		
+F08	code	packages/api/src/insights-script.ts	285	2026-12-28	c83b61d116
+F08	code	packages/api/src/logo-watermark.ts	114	2026-12-28	87231234ea
+F08	code	packages/api/src/news-api.ts	200	2026-12-28	902f4a791d
+F08	code	packages/api/src/newspaper-import-api.ts	461	2026-12-28	3f4a08b6e9
+F08	code	packages/api/src/newspaper-import.ts	586	2026-12-28	1d622bf576
+F08	code	packages/api/src/oai-pmh.ts	1455	2026-12-28	138dca0b91
+F08	code	packages/api/src/pages.ts	555	2026-12-28	bcfb91e871
+F08	code	packages/api/src/public-api.ts	3688	2026-12-28	0b50c0427f
+F08	code	packages/api/src/public-books.ts	129	2026-12-28	c53360453a
+F08	code	packages/api/src/public-browse-filters.ts	169	2026-12-28	c1106a0313
+F08	code	packages/api/src/public-dictionary.ts	184	2026-12-28	3e7399b47b
 F08	code	packages/api/src/public-download.ts	225	2026-12-26	21aa123746
-F08	code	packages/api/src/public-elsewhere.ts	265		
+F08	code	packages/api/src/public-elsewhere.ts	265	2026-12-28	ec77c112fd
 F08	code	packages/api/src/public-embed.ts	337	2026-12-27	dd54ef25af
-F08	code	packages/api/src/public-exhibits.ts	113		
-F08	code	packages/api/src/public-fonts.ts	61		
-F08	code	packages/api/src/public-home.ts	72		
-F08	code	packages/api/src/public-icons.ts	41		
-F08	code	packages/api/src/public-insights.ts	442		
+F08	code	packages/api/src/public-exhibits.ts	113	2026-12-28	3061770739
+F08	code	packages/api/src/public-fonts.ts	61	2026-12-28	d0a3ccee2a
+F08	code	packages/api/src/public-home.ts	72	2026-12-28	eb9905b547
+F08	code	packages/api/src/public-icons.ts	41	2026-12-28	ee212a22da
+F08	code	packages/api/src/public-insights.ts	442	2026-12-28	eb6f7afb4f
 F08	test	packages/admin/src/builder/pages.test.ts	42		
 F08	test	packages/admin/src/sitedesign/pages.fixtures.ts	338		
 F08	test	packages/api/src/collection-uses-api.test.ts	497		
@@ -3510,3 +3510,5 @@ F54	code	docs/review/page.py	138
 F05	test	packages/api/src/bad-database-address.test.ts	33		
 F05	test	packages/db/src/problems-full.test.ts	51		
 F05	test	packages/db/src/usage-counts.test.ts	97		
+F08	test	packages/api/src/insights-script.test.ts	56		
+F08	test	packages/service/src/hidden-links.test.ts	51		

@@ -7,7 +7,15 @@
 // makes nothing twice; only system managers may look records up by Omeka
 // ID. Invented records.
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -335,6 +343,34 @@ describe("serviceOmekaImportPort (T-093c)", () => {
     const result = await runOmekaImport(plan, port, options);
     expect(result.failures).toEqual([{ omekaId: 31, step: "attach", code: "checksum_mismatch" }]);
     expect(result).toMatchObject({ created: 6, filesAttached: 0 });
+  });
+
+  it("leaves no original open when the disk is too full to take it (S-1571)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const { dir, plan } = snapshot(invented());
+    const storeDir = mkdtempSync(join(tmpdir(), "oculus-omeka-full-"));
+    try {
+      const files = await openFileStore({ dir: storeDir, minFreeBytes: Number.MAX_SAFE_INTEGER });
+      const port = serviceOmekaImportPort({ service, context, files, snapshotDir: dir });
+      const result = await runOmekaImport(plan, port, options);
+      expect(result.failures).toEqual([{ omekaId: 31, step: "attach", code: "disk_full" }]);
+      const open = () =>
+        !existsSync("/proc/self/fd")
+          ? []
+          : readdirSync("/proc/self/fd").flatMap((fd) => {
+              try {
+                const path = readlinkSync(`/proc/self/fd/${fd}`);
+                return path.startsWith(dir) ? [path] : [];
+              } catch {
+                return [];
+              }
+            });
+      await expect.poll(open).toEqual([]);
+    } finally {
+      rmSync(storeDir, { recursive: true, force: true });
+    }
   });
 
   it("is for system managers only: a site manager's import stops at the setup", async () => {
