@@ -72,7 +72,9 @@
  *   warnings are `409 confirmation_required`, one `needs_confirmation`
  *   issue each with path `["confirm", code, key]`, until `confirm` lists
  *   exactly those `{ code, key }` pairs.
- * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
+ * - `DELETE /api/sites/:id/design/draft`: throws the drafts away; with
+ *   `?undo=` a part's name, `page_list` (which built-in pages show, and the
+ *   order) or a page's or global block's ID, only that change (S-2800).
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
  * - `PUT /api/sites/:id/design/menus` `{ main, footer, more? }` (with
@@ -142,7 +144,8 @@
  * - `GET /api/sites/:id/search`: the site's search and sharing settings
  *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
  *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
- * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon? }` (with
+ * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon?,
+ *   exhibitionHistory?, embedOrigins?, shareImage? }` (with
  *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
  *   saves them, live at once (not part of the design draft).
  *
@@ -1019,7 +1022,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["indexing", "description", "categoryIcons", "favicon", "exhibitionHistory"],
+          [
+            "indexing",
+            "description",
+            "categoryIcons",
+            "favicon",
+            "exhibitionHistory",
+            "embedOrigins",
+            "shareImage",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -1581,8 +1592,10 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const expectedDraft = draftMatch(request);
+        const { undo } = request.query;
         const result = await service.discardSiteDesignDraft(context, request.params.id ?? "", {
           expectedDraft,
+          ...(undo === undefined ? {} : { undo }),
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;

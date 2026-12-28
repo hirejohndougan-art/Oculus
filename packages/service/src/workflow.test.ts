@@ -994,6 +994,75 @@ describe("public subject counts come from public output only (T-034d, D-095)", (
     expect(ok(noUnits).recordsCounted).toBe(2);
   }, 60_000);
 
+  it("counts subjects kept as plain text too, each once a record (S-2890)", async () => {
+    await ready();
+    const org = await organization();
+    const key = "pub-plain";
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key,
+        organizationId: org,
+        label: key,
+        appliesTo: ["object"],
+        fields: [
+          field("rights", "rights"),
+          field("subject", "controlled_term", { repeatable: true }),
+          field("keywords", "text", { repeatable: true }),
+          field("private", "text", { visibility: "staff" }),
+          field("about", "text"),
+        ],
+      }),
+    );
+    const item = async (title: string, fields: Record<string, unknown>, publish = true) => {
+      const { record } = await create(org, {
+        kind: "object",
+        title,
+        templateKey: key,
+        fields: { rights: { uri: INC }, ...fields },
+      });
+      if (publish) ok(await service.publish(ctx(org), record.id, { expectedVersion: 1 }));
+    };
+    await item("An invented depot", {
+      subject: [term("Lighthouses", LIGHT), term("Railroads")],
+      // Two are under Subject too: this record counts once for each.
+      keywords: ["Railroads", "Depots", "Lighthouses"],
+      private: "Staff words",
+      about: "Words mapped elsewhere",
+    });
+    await item("An invented siding", { keywords: ["Depots", "Lighthouses"] });
+    await item("An invented draft", { keywords: ["Depots", "Never published"] }, false);
+    const count = (more: object) =>
+      publicTermCounts(s.writer, org, siteFor(org), {
+        baseUrl: BASE,
+        mappings: [
+          {
+            organizationId: org,
+            template: key,
+            entries: [
+              { field: "rights", term: "rights" },
+              { field: "subject", term: "subject" },
+              { field: "keywords", term: "subject" },
+              { field: "about", term: "description" },
+            ],
+          },
+        ],
+        ...more,
+      });
+    const subjects = await count({ terms: ["subject"] });
+    expect(counted(subjects)).toEqual([
+      ["Depots", 2, null],
+      // Written the same as the one heading that has an address: it is that one.
+      ["Lighthouses", 2, LIGHT],
+      ["Railroads", 1, null],
+    ]);
+    expect(JSON.stringify(subjects)).not.toMatch(/Staff words|mapped elsewhere|Never published/);
+    // Asked for no Dublin Core terms, only controlled ones count, as before.
+    expect(counted(await count({}))).toEqual([
+      ["Lighthouses", 1, LIGHT],
+      ["Railroads", 1, null],
+    ]);
+  }, 60_000);
+
   it("counts only fields mapped to the Dublin Core terms asked for (S-038)", async () => {
     const { org } = await world();
     const by = async (terms: string[]) =>

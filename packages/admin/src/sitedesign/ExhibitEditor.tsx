@@ -42,7 +42,7 @@ import { ShowMore } from "./PageList";
 import { SavedLine } from "./SavedLine";
 import { SaveProblems } from "./SaveProblems";
 import { readPart, savePages, sitePagesKey, usePartList, type PartView } from "./pageLists";
-import { designDraftKey } from "./SiteDesign";
+import { designDraftKey } from "./designDraft";
 import list from "./ExhibitsTab.module.css";
 import styles from "./SiteDesign.module.css";
 import { MAX_PAGE_TITLE } from "./types";

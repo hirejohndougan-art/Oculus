@@ -56,11 +56,18 @@ function serve(live: WholePages) {
   return { sent, store };
 }
 
-const added = () => screen.getByRole("region", { name: "Pages you added" });
+const added = () => screen.getByRole("region", { name: "Pages you write" });
+/** Opens a page's name, address and settings, which are under its More (S-2840). */
+async function settingsOf(page: HTMLElement) {
+  await userEvent.click(within(page).getByRole("button", { name: /^More for / }));
+  await userEvent.click(within(page).getByRole("button", { name: "Name, address and settings" }));
+}
+/** The added ones: those Oculus or a new site starts with are listed with them. */
 const shownPages = () =>
   within(added())
     .getAllByRole("group", { name: /^Page: / })
-    .map((g) => (g.getAttribute("aria-label") ?? "").replace("Page: ", ""));
+    .map((g) => (g.getAttribute("aria-label") ?? "").replace("Page: ", ""))
+    .filter((name) => /^Page \d/.test(name));
 const wholeReads = (sent: readonly Sent[]) =>
   sent.filter((x) => x.method === "GET" && /\/pages\/[^?]+$/.test(x.path));
 
@@ -85,7 +92,7 @@ describe("a site with many pages (T-208c)", () => {
     }
 
     const last = screen.getByRole("group", { name: "Page: Page 120" });
-    await userEvent.click(within(last).getByRole("button", { name: "Edit" }));
+    await settingsOf(last);
     await userEvent.type(await screen.findByRole("textbox", { name: /Title/ }), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Pages saved in the draft. Publish to show them.");
@@ -106,7 +113,6 @@ describe("a site with many pages (T-208c)", () => {
     await waitFor(() => {
       expect(shownPages()).toHaveLength(10);
     });
-    expect(screen.queryByRole("region", { name: "System pages" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Order/ }));
     await userEvent.click(await screen.findByRole("option", { name: "By name" }));
     await waitFor(() => {
@@ -122,7 +128,7 @@ describe("a site with many pages (T-208c)", () => {
       expect(shownPages()).toEqual(["Page 007", "Page 090"]);
     });
     expect(within(added()).getByText("/page-90 · in Exhibit 001")).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Standard pages" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Page: Contact" })).toBeNull();
     expect(wholeReads(sent)).toEqual([]);
   });
 
@@ -130,7 +136,7 @@ describe("a site with many pages (T-208c)", () => {
     const { store } = serve({ pages: PAGES });
     renderAt(`${DESIGN}/pages`);
     const first = await screen.findByRole("group", { name: "Page: Page 001" });
-    await userEvent.click(within(first).getByRole("button", { name: "Edit" }));
+    await settingsOf(first);
     await userEvent.type(await screen.findByRole("textbox", { name: /Title/ }), " mine");
     const save = store.routes[`PUT /api/sites/${SITE_1}/design/pages`];
     save?.({
@@ -150,7 +156,7 @@ describe("a site with many pages (T-208c)", () => {
     );
     // Theirs is loaded in its place; what is typed on another page meanwhile stays.
     const second = screen.getByRole("group", { name: "Page: Page 002" });
-    await userEvent.click(within(second).getByRole("button", { name: "Edit" }));
+    await settingsOf(second);
     await waitFor(() => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
         "Page 002",

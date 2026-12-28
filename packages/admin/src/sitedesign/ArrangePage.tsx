@@ -40,7 +40,7 @@ import {
   type BlockRow,
 } from "./PagesTab";
 import { PartPictureFields, PartPictureSketch, type Side } from "./PartPicture";
-import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
+import { designDraftKey, useSiteDesignDraft } from "./designDraft";
 import type {
   HeaderFooterDraftView,
   PageEntry,

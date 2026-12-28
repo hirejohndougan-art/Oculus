@@ -30,7 +30,11 @@
  * Terms are told apart by what the public sees: a term with a URI by
  * `termUriKey(uri)` (so an http and an https copy of one address count as
  * one term), any other by its exact label. The vocabulary is never read,
- * since public output never shows it. Each count shows the label and URI the
+ * since public output never shows it. Asked for Dublin Core terms (the
+ * Subjects page asks for `subject`), a value those show that is plain text
+ * and no controlled term counts too, once a record, as a term with no URI
+ * (S-2890): a search by subject finds it, so the list says it. What is
+ * written like exactly one term with a URI is that term. Each count shows the label and URI the
  * most counted records show (ties to the lowest in code unit order).
  *
  * The work grows with the records on the site (one snapshot each), so a
@@ -66,6 +70,7 @@ import { publicRecordIn } from "./workflow.js";
 import {
   MAX_PUBLIC_PAGE_TEXT,
   MAX_SORT_FIELDS,
+  isFacetValue,
   publicSearchDocument,
   type PublicSearchDocument,
   linkedRecords,
@@ -194,7 +199,8 @@ function readOptions(options: unknown): Validated<ReadOptions> {
 }
 
 interface Tally {
-  records: number;
+  /** The counted records that show it, by their place in the count. */
+  readonly records: Set<number>;
   /** How many counted records show each `label\0uri`. */
   shown: Map<string, number>;
 }
@@ -399,13 +405,23 @@ async function countIn(
           if (!seen.has(key)) seen.set(key, term);
         }
       }
+      // Plain text the asked-for terms show (S-2890), as the search index keeps it.
+      if (terms !== undefined && fields === undefined) {
+        const labels = new Set([...seen.values()].map((t) => t.label));
+        const shown: Readonly<Record<string, readonly string[] | undefined>> = output.dublinCore;
+        for (const label of [...terms].flatMap((t) => shown[t] ?? [])) {
+          if (labels.has(label) || !isFacetValue(label)) continue;
+          labels.add(label);
+          seen.set(keyOf({ label }), { label });
+        }
+      }
       for (const [key, term] of seen) {
         let tally = tallies.get(key);
         if (tally === undefined) {
-          tally = { records: 0, shown: new Map() };
+          tally = { records: new Set(), shown: new Map() };
           tallies.set(key, tally);
         }
-        tally.records += 1;
+        tally.records.add(counted);
         const shown = `${term.label}\u0000${term.uri ?? ""}`;
         tally.shown.set(shown, (tally.shown.get(shown) ?? 0) + 1);
       }
@@ -513,9 +529,10 @@ async function countIn(
         }),
       );
     }
+    mergeWritten(tallies);
     const counts = [...tallies.values()].map((t) => {
       const [label = "", uri = ""] = mostShown(t.shown).split("\u0000");
-      return Object.freeze({ label, ...(uri === "" ? {} : { uri }), records: t.records });
+      return Object.freeze({ label, ...(uri === "" ? {} : { uri }), records: t.records.size });
     });
     counts.sort(
       (a, b) =>
@@ -538,6 +555,24 @@ async function countIn(
 const CANT_COUNT = "The records public on this site can't be read for counting.";
 function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** A term with no URI, written like exactly one term that has one, is counted with it (S-2890). */
+function mergeWritten(tallies: Map<string, Tally>): void {
+  const written = new Map<string, Set<string>>();
+  for (const [key, { shown }] of tallies) {
+    for (const [label = "", uri = ""] of [...shown.keys()].map((s) => s.split("\u0000"))) {
+      if (uri !== "") written.set(label, (written.get(label) ?? new Set()).add(key));
+    }
+  }
+  for (const [label, keys] of written) {
+    const [into] = keys;
+    const alone = tallies.get(keyOf({ label }));
+    const tally = into === undefined ? undefined : tallies.get(into);
+    if (keys.size !== 1 || alone === undefined || tally === undefined) continue;
+    for (const record of alone.records) tally.records.add(record);
+    tallies.delete(keyOf({ label }));
+  }
 }
 
 /** The `label\0uri` most records show; ties to the lowest in code unit order. */

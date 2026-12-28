@@ -15,6 +15,80 @@ import settings from "../settings/Settings.module.css";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
 import styles from "./SiteDesign.module.css";
 
+/** Publishing, with the accessibility check's warnings kept until they are accepted or left. */
+export function usePublishing(props: {
+  readonly publish: (confirm?: Confirmation["confirm"]) => Promise<unknown>;
+  /** What is said once it is published. */
+  readonly published: string;
+  readonly refresh: () => Promise<unknown>;
+}) {
+  const [done, setDone] = useState<string>();
+  const [warnings, setWarnings] = useState<Confirmation>();
+  const publish = useMutation({
+    mutationFn: props.publish,
+    onSuccess: async () => {
+      setWarnings(undefined);
+      setDone(props.published);
+      await props.refresh();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "confirmation_required") {
+        const asked = confirmationOf(issuesOf(error.body));
+        setWarnings(asked.confirm.length > 0 ? asked : undefined);
+      } else {
+        setWarnings(undefined);
+      }
+    },
+  });
+  return {
+    done,
+    say: setDone,
+    warnings,
+    pending: publish.isPending,
+    error:
+      publish.error instanceof ApiError && publish.error.code === "confirmation_required"
+        ? null
+        : publish.error,
+    press: () => {
+      setDone(undefined);
+      publish.mutate(undefined);
+    },
+    back: () => {
+      setWarnings(undefined);
+      publish.reset();
+    },
+    anyway: () => {
+      if (warnings !== undefined) publish.mutate(warnings.confirm);
+    },
+  };
+}
+
+/** The warnings, and publishing all the same. */
+export function PublishWarnings(props: { readonly of: ReturnType<typeof usePublishing> }) {
+  const { warnings, pending, back, anyway } = props.of;
+  if (warnings === undefined) return null;
+  return (
+    <div role="alert">
+      <Note tone="amber">
+        {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
+        <ul className={records.issues}>
+          {warnings.messages.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      </Note>
+      <div className={settings.row}>
+        <Button variant="secondary" onPress={back}>
+          {t("admin.sitedesign.site_design.go_back_and_fix_them")}
+        </Button>
+        <Button variant="primary" isDisabled={pending} onPress={anyway}>
+          {t("admin.sitedesign.site_design.publish_anyway")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function PublishBar(props: {
   /** What waits; undefined when nothing does. */
   readonly text: string | undefined;
@@ -40,29 +114,9 @@ export function PublishBar(props: {
   /** Beside the buttons, or alone when nothing waits. */
   readonly more?: ReactNode;
 }) {
-  const [done, setDone] = useState<string>();
+  const publishing = usePublishing(props);
+  const { done, say: setDone, warnings } = publishing;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [warnings, setWarnings] = useState<Confirmation>();
-  const publish = useMutation({
-    mutationFn: props.publish,
-    onSuccess: async () => {
-      setWarnings(undefined);
-      setDone(props.published);
-      await props.refresh();
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.code === "confirmation_required") {
-        const asked = confirmationOf(issuesOf(error.body));
-        setWarnings(asked.confirm.length > 0 ? asked : undefined);
-      } else {
-        setWarnings(undefined);
-      }
-    },
-  });
-  const publishError =
-    publish.error instanceof ApiError && publish.error.code === "confirmation_required"
-      ? null
-      : publish.error;
   const discard = useMutation({
     mutationFn: props.discard,
     onSuccess: async () => {
@@ -111,46 +165,10 @@ export function PublishBar(props: {
             </Button>
           </div>
         ) : warnings !== undefined ? (
-          <div role="alert">
-            <Note tone="amber">
-              {t("admin.sitedesign.site_design.the_accessibility_check_found_things")}
-              <ul className={records.issues}>
-                {warnings.messages.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-            </Note>
-            <div className={settings.row}>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setWarnings(undefined);
-                  publish.reset();
-                }}
-              >
-                {t("admin.sitedesign.site_design.go_back_and_fix_them")}
-              </Button>
-              <Button
-                variant="primary"
-                isDisabled={publish.isPending}
-                onPress={() => {
-                  publish.mutate(warnings.confirm);
-                }}
-              >
-                {t("admin.sitedesign.site_design.publish_anyway")}
-              </Button>
-            </div>
-          </div>
+          <PublishWarnings of={publishing} />
         ) : (
           <div className={settings.row}>
-            <Button
-              variant="primary"
-              isDisabled={publish.isPending}
-              onPress={() => {
-                setDone(undefined);
-                publish.mutate(undefined);
-              }}
-            >
+            <Button variant="primary" isDisabled={publishing.pending} onPress={publishing.press}>
               {props.words?.publish ?? t("admin.sitedesign.site_design.publish_changes")}
             </Button>
             <Button
@@ -165,7 +183,7 @@ export function PublishBar(props: {
             {props.more}
           </div>
         )}
-        <Problems error={publishError ?? discard.error} />
+        <Problems error={publishing.error ?? discard.error} />
       </div>
     </div>
   );

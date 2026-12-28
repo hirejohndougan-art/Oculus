@@ -49,7 +49,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await save({ pages, versions: zeros(pages) });
   await save({ exhibits, versions: zeros(exhibits) });
 
-  const added = page.getByRole("region", { name: "Pages you added" });
+  const added = page.getByRole("region", { name: "Pages you write" });
   const rows = added.getByRole("group", { name: /^Page: Invented page/ });
   const find = page.getByRole("textbox", { name: "Find a page" });
   for (const [name, width] of [
@@ -58,6 +58,10 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${design}/pages`);
+    // With the exhibits' own pages, which are left out unless asked for (S-2840).
+    await page.getByText("Order, and exhibits' pages").click();
+    await page.getByRole("button", { name: /Belongs to/ }).click();
+    await page.getByRole("option", { name: "The site or an exhibit" }).click();
     await expect(added.getByText(/^Showing 50 of \d+$/)).toBeVisible();
     await added.getByRole("button", { name: "Show more" }).click();
     await expect(added.getByText(/^Showing 100 of \d+$/)).toBeVisible();
@@ -69,7 +73,11 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   }
 
   // A page found, opened, renamed and saved, on the phone.
-  await rows.first().getByRole("button", { name: "Edit" }).click();
+  await rows
+    .first()
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await rows.first().getByRole("button", { name: "Name, address and settings" }).click();
   const title = page.getByRole("textbox", { name: /Title/ });
   await expect(title).toHaveValue("Invented page 110");
   await title.fill("Invented page 110, renamed");

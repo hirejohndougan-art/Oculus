@@ -145,7 +145,7 @@ test("a picture is added beside an element, and a visitor sees it so until it is
     await visitor.screenshot({ path: join(shots, `not-found${size}.png`), fullPage: true });
   }
 
-  // Removed from Media: gone from the pages, whose other elements stay.
+  // Removed from Pictures: gone from the pages, whose other elements stay.
   await page.goto(`${design}/media`);
   await page
     .getByRole("listitem")
@@ -165,7 +165,7 @@ test("a picture is added beside an element, and a visitor sees it so until it is
   await context.close();
   await page.goto(`${design}/pages/home/parts`);
   await page.getByRole("button", { name: "Picture", exact: true }).first().click();
-  await expect(page.getByText(/was removed from Media/)).toBeVisible();
+  await expect(page.getByText(/was removed from Pictures/)).toBeVisible();
 
   // Back as they were, for the tests after this one.
   for (const key of ["home", "not_found"]) {

@@ -475,7 +475,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // A site's own icon (S-161).
   "favicon.label": "The site's icon",
   "favicon.help":
-    "The small picture in a browser's tab for this site's public pages. Add a square image (32 to 512 pixels, at most 256 KB) under Media first; until you choose one, the pages show the Oculus icon.",
+    "The small picture in a browser's tab for this site's public pages. Add a square image (32 to 512 pixels, at most 256 KB) under Pictures first; until you choose one, the pages show the Oculus icon.",
   "favicon.none": "No icon chosen: the Oculus icon",
   "favicon.unavailable": "The icon chosen earlier (no longer available: choose another or none)",
   // Exhibit labels and object tags (T-166).

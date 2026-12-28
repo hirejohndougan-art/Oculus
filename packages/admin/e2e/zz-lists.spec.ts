@@ -5,7 +5,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
+import {
+  arrangePage,
+  accessible,
+  collectErrors,
+  openSeedSite,
+  publish,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 150_000 });
 const SHOTS = join("test-results", "lists");
@@ -35,7 +42,7 @@ test("Browse and Search are arranged, and Subjects is a page", async ({ page }) 
       );
 
   await page.goto(`${design}/pages`);
-  await page.getByRole("link", { name: "Arrange Browse", exact: true }).click();
+  await arrangePage(page, "Browse");
   await expect(page.getByRole("heading", { level: 1, name: "Browse" })).toBeVisible();
   const title = (await order())[0] ?? "";
   await page.getByRole("button", { name: title, exact: false }).first().click();
@@ -55,7 +62,7 @@ test("Browse and Search are arranged, and Subjects is a page", async ({ page }) 
   await expect(page.getByText("Saved in the draft.", { exact: false })).toBeVisible();
 
   await page.goto(`${design}/pages`);
-  await page.getByRole("link", { name: "Arrange Search", exact: true }).click();
+  await arrangePage(page, "Search");
   const box = page.getByRole("button", { name: "Move Search box down" });
   for (let i = 0; i < 9; i += 1) await box.click();
   await page.getByRole("button", { name: "Save this page" }).click();

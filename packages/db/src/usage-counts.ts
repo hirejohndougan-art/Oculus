@@ -8,7 +8,7 @@ import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
 export type UsageKind =
-  "view" | "download" | "search" | "search_empty" | "referrer" | "scan" | "page";
+  "view" | "download" | "search" | "search_empty" | "referrer" | "scan" | "page" | "missed";
 export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
   "view",
   "download",
@@ -20,7 +20,11 @@ export const USAGE_KINDS: readonly UsageKind[] = Object.freeze([
   // The home page, browse and the site's own pages (S-626, 0816): the page's
   // address, without its query, as subject.
   "page",
+  // An address nothing answered (S-2860, 1401), without its query.
+  "missed",
 ]);
+/** The most different missed addresses one site's day keeps: anyone can make one up. */
+export const MAX_MISSED_A_DAY = 500;
 
 export interface UsageCount {
   readonly organizationId: string;
@@ -95,6 +99,13 @@ export async function addUsageCounts(db: Queryable, rows: readonly UsageCount[])
       ) AS x(o, s, d, k, j, c)
       -- Counters of a site removed meanwhile are dropped, never an error.
       WHERE EXISTS (SELECT 1 FROM public.sites t WHERE t.organization_id = x.o AND t.id = x.s)
+        AND (x.k <> 'missed'
+             OR EXISTS (SELECT 1 FROM public.usage_counts h
+                        WHERE h.organization_id = x.o AND h.site_id = x.s AND h.day = x.d
+                          AND h.kind = 'missed' AND h.subject = x.j)
+             OR (SELECT count(*) FROM public.usage_counts h
+                 WHERE h.organization_id = x.o AND h.site_id = x.s AND h.day = x.d
+                   AND h.kind = 'missed') < ${MAX_MISSED_A_DAY})
       ON CONFLICT (organization_id, site_id, day, kind, subject)
       DO UPDATE SET count = u.count + EXCLUDED.count`);
   }
@@ -187,7 +198,7 @@ export async function usageReport(
   } as const;
   const totals = { views: 0, downloads: 0, searches: 0, emptySearches: 0, scans: 0, pages: 0 };
   for (const row of periods) {
-    if (row.kind === "referrer") continue;
+    if (row.kind === "referrer" || row.kind === "missed") continue;
     const entry = byPeriod.get(row.period) ?? {
       views: 0,
       downloads: 0,
@@ -272,4 +283,62 @@ export async function usageReport(
     emptySearches: empty.map((r) => ({ words: r.subject, count: Number(r.n) })),
     referrers: referrers.map((r) => ({ host: r.subject, count: Number(r.n) })),
   };
+}
+
+/** How far back missed addresses are listed, and how many at most. */
+export const MISSED_DAYS = 30;
+export const MISSED_LISTED = 50;
+
+export interface MissedAddress {
+  readonly address: string;
+  /** How many times in the last `MISSED_DAYS` days: times, never people. */
+  readonly count: number;
+}
+
+/**
+ * Addresses tried on a site that found nothing (S-2860), most tried first:
+ * not those sent on since, answered by a page of the site now, or ignored.
+ */
+export async function listMissedAddresses(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+): Promise<readonly MissedAddress[]> {
+  const rows = await db.rows<{ address: string; n: string }>(sql`
+    SELECT u.subject AS address, sum(u.count)::text AS n
+    FROM public.usage_counts u
+    WHERE u.organization_id = ${organizationId}::uuid AND u.site_id = ${siteId}::uuid
+      AND u.kind = 'missed' AND u.day > (now() AT TIME ZONE 'UTC')::date - ${MISSED_DAYS}::integer
+      AND NOT EXISTS (SELECT 1 FROM public.site_redirects r
+                      WHERE r.organization_id = u.organization_id AND r.site_id = u.site_id
+                        AND r.from_path = u.subject)
+      AND NOT EXISTS (SELECT 1 FROM public.site_page_parts p
+                      WHERE p.organization_id = u.organization_id AND p.site_id = u.site_id
+                        AND p.live_address = u.subject)
+      AND NOT EXISTS (SELECT 1 FROM public.site_ignored_addresses i
+                      WHERE i.organization_id = u.organization_id AND i.site_id = u.site_id
+                        AND i.address = u.subject)
+    GROUP BY u.subject ORDER BY sum(u.count) DESC, u.subject LIMIT ${MISSED_LISTED}`);
+  return rows.map((r) => ({ address: r.address, count: Number(r.n) }));
+}
+
+/** Leaves one out of that list from now on, or puts it back. */
+export async function ignoreMissedAddress(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: string,
+  address: string,
+  ignore: boolean,
+): Promise<void> {
+  await db.execute(
+    ignore
+      ? sql`
+        INSERT INTO public.site_ignored_addresses (organization_id, site_id, address)
+        VALUES (${organizationId}::uuid, ${siteId}::uuid, ${address})
+        ON CONFLICT DO NOTHING`
+      : sql`
+        DELETE FROM public.site_ignored_addresses
+        WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+          AND address = ${address}`,
+  );
 }

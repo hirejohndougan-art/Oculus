@@ -2117,7 +2117,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "save_news_post",
     description:
-      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public.",
+      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public; one dated ahead is public from that day on.",
     input_schema: schema(
       {
         siteId: SITE_ID,

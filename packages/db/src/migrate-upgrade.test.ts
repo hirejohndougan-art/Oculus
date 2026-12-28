@@ -360,6 +360,8 @@ const COVERED = [
   "1170_deletion_keeps_beside.sql",
   // 1171 (S-1430a) adds one kind more: the same test.
   "1171_deletion_keeps_stage.sql",
+  // 1401 (S-2860) rewrites usage_counts' kind check with `missed`, wider.
+  "1401_missed_addresses.sql",
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
   // stored one: its own test below.
   "1425_site_media_citation.sql",

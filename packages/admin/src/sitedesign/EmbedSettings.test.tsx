@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Design › Search and sharing › Show on other websites (T-167, D-493): the
+// Design › Google › Show your archive on another website (T-167, D-493): the
 // embed code for the site's search, newest records, a collection or one
 // item, made from the site's public address, with every value escaped; the
 // websites typed one a line. Every name here is invented.

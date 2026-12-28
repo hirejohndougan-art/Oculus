@@ -69,6 +69,10 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   // The page went under the cover, and says whose it is.
   await page.goto(`${design}/pages`);
   const lamplighter = page.getByRole("group", { name: "Page: The lamplighter" });
+  // An exhibit's own pages are listed when looked for (S-2840).
+  const find = page.getByRole("textbox", { name: "Find a page" });
+  await expect(lamplighter).toHaveCount(0);
+  await find.fill("lamplighter");
   await expect(lamplighter).toContainText("/invented-lamps/lamplighter · in Lamps of the town");
 
   for (const [name, width] of [
@@ -96,9 +100,9 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   // Design says so; the exhibits' own screen doesn't (S-2240).
   await page.goto(`${design}/exhibits`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Exhibits of");
-  await expect(page.getByText(/^Not published yet: the pages/)).toHaveCount(0);
+  await expect(page.getByText(/not live yet$/)).toHaveCount(0);
   await page.goto(`${design}/pages`);
-  await expect(page.getByText(/^Not published yet: the pages/)).toBeVisible();
+  await expect(page.getByText(/not live yet$/)).toBeVisible();
 
   // Its cover moves, its pages with it, and the old addresses go on.
   const cover = (
@@ -138,7 +142,9 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   await throwAway(page, siteId);
   await page.goto(`${design}/pages`);
   await expect(page.getByRole("group", { name: "Page: Waiting page" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Page: The lamplighter" })).toHaveCount(0);
+  await find.fill("lamplighter");
+  await expect(page.getByRole("group", { name: "Page: Waiting page" })).toHaveCount(0);
+  await expect(lamplighter).toHaveCount(0);
   await ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, {
     remove: [uuid(3)],
     versions: { [uuid(3)]: 1 },

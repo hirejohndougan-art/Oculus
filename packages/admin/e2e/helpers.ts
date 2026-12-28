@@ -493,7 +493,9 @@ export async function ask(
       const got = await fetch(path, {
         method,
         headers: {
-          "content-type": file ? "application/octet-stream" : "application/json",
+          ...(body === undefined
+            ? {}
+            : { "content-type": file ? "application/octet-stream" : "application/json" }),
           "x-oculus-csrf": me.csrfToken,
           "x-oculus-site": siteId,
           ...headers,
@@ -560,11 +562,11 @@ export async function publish(page: Page): Promise<void> {
       page.waitForResponse(
         (r) => r.request().method() === "POST" && r.url().endsWith("/design/publish"),
       ),
-      page.getByRole("button", { name }).click(),
+      page.getByRole("button", { name, exact: true }).click(),
     ]);
     return answer.status();
   };
-  let status = await press("Publish changes");
+  let status = await press("Publish");
   if (status === 409) status = await press("Publish anyway");
   expect(status).toBe(200);
   await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();
@@ -664,4 +666,10 @@ export async function scene(
   const png = await page.screenshot({ type: "png" });
   await page.close();
   return png;
+}
+
+/** Design's Pages (S-2840): the built-in ones, one of them opened to arrange. */
+export async function arrangePage(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "Built-in pages", exact: true }).click();
+  await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
 }

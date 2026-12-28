@@ -6,6 +6,9 @@
  * field they are about. Times are entered in this computer's time zone and
  * sent as UTC instants (T-088b's helpers).
  *
+ * News is cards, newest first; one dated ahead waits for its day. Events is a
+ * month's calendar with the coming ones listed under it (S-2850).
+ *
  * The Events tab also lists other sites' published, coming events (D-028,
  * the one exception to keeping organizations apart) and imports a copy this
  * site owns; nothing stays linked.
@@ -21,7 +24,11 @@ import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { instantOf, localInputOf } from "./HeadersFootersTab";
+import { EventCalendar } from "./EventCalendar";
 import { reasonsAt } from "./links";
+import news from "./News.module.css";
+import { NewsCard } from "./NewsCard";
+import { PictureChoice, mediaAddress } from "./PictureChoice";
 import { t } from "../i18n";
 
 type State = "draft" | "published";
@@ -31,6 +38,7 @@ interface NewsPost {
   readonly slug: string;
   readonly date: string;
   readonly paragraphs: readonly string[];
+  readonly mediaId?: string;
 }
 
 interface NewsPostView {
@@ -93,37 +101,17 @@ const siteUrl = (siteId: string, rest: string) =>
 /** A time as this computer shows it. */
 function shownTime(instant: string): string {
   const date = new Date(instant);
-  return Number.isNaN(date.getTime()) ? instant : date.toLocaleString();
+  return Number.isNaN(date.getTime())
+    ? instant
+    : date.toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
 }
 
-/** Delete, then confirm: two presses, so a slip doesn't lose a post. */
-function DeleteButton(props: { readonly name: string; readonly onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false);
-  return asking ? (
-    <>
-      <Button variant="secondary" onPress={props.onConfirm}>
-        {t("admin.sitedesign.news_events_tabs.delete_props_for_good", { props: props.name })}
-      </Button>
-      <Button
-        variant="secondary"
-        onPress={() => {
-          setAsking(false);
-        }}
-      >
-        {t("admin.sitedesign.news_events_tabs.keep_it")}
-      </Button>
-    </>
-  ) : (
-    <Button
-      variant="secondary"
-      onPress={() => {
-        setAsking(true);
-      }}
-    >
-      {t("admin.sitedesign.news_events_tabs.delete")}
-    </Button>
-  );
-}
+/** A post's day in words. */
+const shownDay = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
 
 // ---------------------------------------------------------------------------
 // News
@@ -133,6 +121,7 @@ interface PostForm {
   readonly slug: string;
   readonly date: string;
   readonly text: string;
+  readonly mediaId?: string | undefined;
   readonly state: State;
 }
 
@@ -162,6 +151,7 @@ export function NewsTab(props: { readonly siteId: string }) {
         slug: form.slug,
         date: form.date,
         paragraphs: paragraphsOf(form.text),
+        ...(form.mediaId === undefined ? {} : { mediaId: form.mediaId }),
         state: form.state,
       };
       const id = editing?.id ?? null;
@@ -178,6 +168,16 @@ export function NewsTab(props: { readonly siteId: string }) {
       setEditing(undefined);
       await queries.invalidateQueries({ queryKey: key });
     },
+  });
+  /** Published, or a draft again, from its card. */
+  const show = useMutation({
+    mutationFn: ({ post, published }: { post: NewsPostView; published: boolean }) =>
+      api(siteUrl(siteId, `news/${encodeURIComponent(post.id)}`), {
+        method: "PUT",
+        body: { ...post.post, state: published ? "published" : "draft" },
+        ifMatch: post.version,
+      }),
+    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
   });
   const remove = useMutation({
     mutationFn: (post: NewsPostView) =>
@@ -204,69 +204,17 @@ export function NewsTab(props: { readonly siteId: string }) {
       </Note>
     );
   }
+  const today = localToday();
   return (
     <section className={records.panel} aria-labelledby="news-title">
       <h2 id="news-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.news")}
       </h2>
-      <p className={records.meta}>
-        {t("admin.sitedesign.news_events_tabs.posts_shown_at_this_site")}
-      </p>
-      {list.data.posts.length === 0 ? (
-        <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_news_yet")}</p>
-      ) : null}
-      <ul className={styles.menuList}>
-        {list.data.posts.map((p) => (
-          <li
-            key={p.id}
-            className={styles.pageRow}
-            role="group"
-            aria-label={t("admin.sitedesign.news_events_tabs.post_title", { title: p.post.title })}
-          >
-            <span>
-              <strong>{p.post.title}</strong>{" "}
-              <span className={records.meta}>
-                {t("admin.sitedesign.news_events_tabs.date_news_slug_what", {
-                  date: p.post.date,
-                  slug: p.post.slug,
-                  what:
-                    p.state === "published"
-                      ? t("admin.sitedesign.news_events_tabs.published")
-                      : t("admin.sitedesign.news_events_tabs.draft"),
-                })}
-              </span>
-            </span>
-            <div className={settings.row}>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setSaved(false);
-                  setEditing({ id: p.id, version: p.version });
-                  setForm({
-                    title: p.post.title,
-                    slug: p.post.slug,
-                    date: p.post.date,
-                    text: p.post.paragraphs.join("\n\n"),
-                    state: p.state,
-                  });
-                }}
-              >
-                {t("admin.sitedesign.news_events_tabs.edit")}
-              </Button>
-              <DeleteButton
-                name={p.post.title}
-                onConfirm={() => {
-                  remove.mutate(p);
-                }}
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {remove.error === null ? null : <Note tone="amber">{problemText(remove.error)}</Note>}
-      {editing === undefined ? (
+      <div className={news.top}>
+        <p>{t("news.lead")}</p>
         <Button
-          variant="secondary"
+          variant="primary"
+          isDisabled={editing !== undefined}
           onPress={() => {
             setSaved(false);
             setForm(emptyPost());
@@ -275,7 +223,8 @@ export function NewsTab(props: { readonly siteId: string }) {
         >
           {t("admin.sitedesign.news_events_tabs.write_a_post")}
         </Button>
-      ) : (
+      </div>
+      {editing === undefined ? null : (
         <form
           aria-label={
             editing.id === null
@@ -284,13 +233,14 @@ export function NewsTab(props: { readonly siteId: string }) {
           }
           onSubmit={submit}
         >
-          <fieldset className={styles.menu}>
+          <fieldset className={`${styles.menu} ${records.stack}`}>
             <legend className={records.sectionTitle}>
               {editing.id === null
                 ? t("admin.sitedesign.news_events_tabs.a_new_post")
                 : t("admin.sitedesign.news_events_tabs.edit_the_post")}
             </legend>
             <TextInput
+              autoFocus
               label={t("admin.sitedesign.news_events_tabs.title")}
               value={form.title}
               maxLength={200}
@@ -311,14 +261,24 @@ export function NewsTab(props: { readonly siteId: string }) {
                 setForm((f) => ({ ...f, slug }));
               }}
             />
-            <TextInput
+            <Field
               label={t("admin.sitedesign.news_events_tabs.date")}
-              help={t("admin.sitedesign.news_events_tabs.written_2026_12_01")}
+              name="post-date"
+              type="date"
+              help={t("news.date_help")}
               value={form.date}
               isRequired
-              errors={at("date")}
+              error={at("date").length === 0 ? undefined : at("date").join(" ")}
               onChange={(date) => {
                 setForm((f) => ({ ...f, date }));
+              }}
+            />
+            <PictureChoice
+              siteId={siteId}
+              value={form.mediaId}
+              errors={at("mediaId")}
+              onChange={(mediaId) => {
+                setForm((f) => ({ ...f, mediaId }));
               }}
             />
             <TextInput
@@ -362,6 +322,49 @@ export function NewsTab(props: { readonly siteId: string }) {
           <Note tone="green">{t("admin.sitedesign.news_events_tabs.post_saved")}</Note>
         </div>
       ) : null}
+      {list.data.posts.length === 0 ? (
+        <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_news_yet")}</p>
+      ) : null}
+      <ul className={news.cards}>
+        {list.data.posts.map((p) => {
+          const showing = p.state === "draft" ? "draft" : p.post.date > today ? "waiting" : "live";
+          const date = shownDay(p.post.date);
+          return (
+            <NewsCard
+              key={p.id}
+              label={t("admin.sitedesign.news_events_tabs.post_title", { title: p.post.title })}
+              title={p.post.title}
+              pictured
+              image={
+                p.post.mediaId === undefined ? undefined : mediaAddress(siteId, p.post.mediaId)
+              }
+              when={t(`news.when.${showing}`, { date, slug: p.post.slug })}
+              words={<p>{p.post.paragraphs[0]}</p>}
+              showing={showing}
+              busy={show.isPending || remove.isPending}
+              onEdit={() => {
+                setSaved(false);
+                setEditing({ id: p.id, version: p.version });
+                setForm({
+                  title: p.post.title,
+                  slug: p.post.slug,
+                  date: p.post.date,
+                  text: p.post.paragraphs.join("\n\n"),
+                  mediaId: p.post.mediaId,
+                  state: p.state,
+                });
+              }}
+              onShow={(published) => {
+                show.mutate({ post: p, published });
+              }}
+              onDelete={() => {
+                remove.mutate(p);
+              }}
+            />
+          );
+        })}
+      </ul>
+      <Problems error={show.error ?? remove.error} />
     </section>
   );
 }
@@ -397,6 +400,8 @@ export function EventsTab(props: { readonly siteId: string }) {
     queryFn: () => api<{ events: SiteEventView[] }>(siteUrl(siteId, "events")),
   });
   const [browsing, setBrowsing] = useState(false);
+  /** When the screen was opened: what is over by then is under Past events. */
+  const [opened] = useState(() => Date.now());
   const importable = useQuery({
     queryKey: importableKey,
     queryFn: () => api<{ events: ImportableEvent[] }>(siteUrl(siteId, "events/importable")),
@@ -405,6 +410,7 @@ export function EventsTab(props: { readonly siteId: string }) {
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<EventForm>(emptyEvent);
   const [saved, setSaved] = useState<string>();
+  const [showPast, setShowPast] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       const body = {
@@ -429,6 +435,16 @@ export function EventsTab(props: { readonly siteId: string }) {
       setEditing(undefined);
       await queries.invalidateQueries({ queryKey: key });
     },
+  });
+  /** Published, or a draft again, from its card. */
+  const show = useMutation({
+    mutationFn: ({ event, published }: { event: SiteEventView; published: boolean }) =>
+      api(siteUrl(siteId, `events/${encodeURIComponent(event.id)}`), {
+        method: "PUT",
+        body: { ...event.event, state: published ? "published" : "draft" },
+        ifMatch: event.version,
+      }),
+    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
   });
   const remove = useMutation({
     mutationFn: (event: SiteEventView) =>
@@ -470,73 +486,66 @@ export function EventsTab(props: { readonly siteId: string }) {
       </Note>
     );
   }
+  const edit = (e: SiteEventView) => {
+    setSaved(undefined);
+    setEditing({ id: e.id, version: e.version });
+    setForm({
+      title: e.event.title,
+      start: localInputOf(e.event.startsAt),
+      end: localInputOf(e.event.endsAt),
+      place: e.event.place ?? "",
+      text: e.event.paragraphs.join("\n\n"),
+      state: e.state,
+    });
+  };
+  const { events } = list.data;
+  const over = (e: SiteEventView) => new Date(e.event.endsAt).getTime() <= opened;
+  const card = (e: SiteEventView) => (
+    <NewsCard
+      key={e.id}
+      label={t("admin.sitedesign.news_events_tabs.event_title", { title: e.event.title })}
+      title={e.event.title}
+      when={[
+        shownTime(e.event.startsAt),
+        ...(e.event.place === undefined ? [] : [e.event.place]),
+      ].join(" · ")}
+      words={
+        e.importedFrom === null ? null : (
+          <p className={records.meta}>
+            {t("admin.sitedesign.news_events_tabs.imported_from_site", {
+              site: e.importedFrom.site ?? t("admin.sitedesign.news_events_tabs.another_site"),
+            })}
+          </p>
+        )
+      }
+      showing={e.state === "published" ? "live" : "draft"}
+      busy={show.isPending || remove.isPending}
+      onEdit={() => {
+        edit(e);
+      }}
+      onShow={(published) => {
+        show.mutate({ event: e, published });
+      }}
+      onDelete={() => {
+        remove.mutate(e);
+      }}
+    />
+  );
+  const [coming, past] = [events.filter((e) => !over(e)), events.filter(over).reverse()];
   return (
     <section className={records.panel} aria-labelledby="events-title">
       <h2 id="events-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.events")}
       </h2>
-      <p className={records.meta}>
-        {t("admin.sitedesign.news_events_tabs.events_shown_at_this_site_s", {
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        })}
-      </p>
-      {list.data.events.length === 0 ? (
-        <p className={records.meta}>{t("admin.sitedesign.news_events_tabs.no_events_yet")}</p>
-      ) : null}
-      <ul className={styles.menuList}>
-        {list.data.events.map((e) => (
-          <li
-            key={e.id}
-            className={styles.pageRow}
-            role="group"
-            aria-label={t("admin.sitedesign.news_events_tabs.event_title", {
-              title: e.event.title,
-            })}
-          >
-            <span>
-              <strong>{e.event.title}</strong>{" "}
-              <span className={records.meta}>
-                {shownTime(e.event.startsAt)} ·{" "}
-                {e.state === "published"
-                  ? t("admin.sitedesign.news_events_tabs.published")
-                  : t("admin.sitedesign.news_events_tabs.draft")}
-                {e.importedFrom === null
-                  ? ""
-                  : ` · ${t("admin.sitedesign.news_events_tabs.imported_from_site", { site: e.importedFrom.site ?? t("admin.sitedesign.news_events_tabs.another_site") })}`}
-              </span>
-            </span>
-            <div className={settings.row}>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setSaved(undefined);
-                  setEditing({ id: e.id, version: e.version });
-                  setForm({
-                    title: e.event.title,
-                    start: localInputOf(e.event.startsAt),
-                    end: localInputOf(e.event.endsAt),
-                    place: e.event.place ?? "",
-                    text: e.event.paragraphs.join("\n\n"),
-                    state: e.state,
-                  });
-                }}
-              >
-                {t("admin.sitedesign.news_events_tabs.edit")}
-              </Button>
-              <DeleteButton
-                name={e.event.title}
-                onConfirm={() => {
-                  remove.mutate(e);
-                }}
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {remove.error === null ? null : <Note tone="amber">{problemText(remove.error)}</Note>}
-      {editing === undefined ? (
+      <div className={news.top}>
+        <p className={records.meta}>
+          {t("admin.sitedesign.news_events_tabs.events_shown_at_this_site_s", {
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          })}
+        </p>
         <Button
-          variant="secondary"
+          variant="primary"
+          isDisabled={editing !== undefined}
           onPress={() => {
             setSaved(undefined);
             setForm(emptyEvent());
@@ -545,7 +554,8 @@ export function EventsTab(props: { readonly siteId: string }) {
         >
           {t("admin.sitedesign.news_events_tabs.add_an_event")}
         </Button>
-      ) : (
+      </div>
+      {editing === undefined ? null : (
         <form
           aria-label={
             editing.id === null
@@ -554,13 +564,14 @@ export function EventsTab(props: { readonly siteId: string }) {
           }
           onSubmit={submit}
         >
-          <fieldset className={styles.menu}>
+          <fieldset className={`${styles.menu} ${records.stack}`}>
             <legend className={records.sectionTitle}>
               {editing.id === null
                 ? t("admin.sitedesign.news_events_tabs.a_new_event")
                 : t("admin.sitedesign.news_events_tabs.edit_the_event")}
             </legend>
             <TextInput
+              autoFocus
               label={t("admin.sitedesign.news_events_tabs.title")}
               value={form.title}
               maxLength={200}
@@ -641,6 +652,40 @@ export function EventsTab(props: { readonly siteId: string }) {
           <Note tone="green">{saved}</Note>
         </div>
       )}
+      <EventCalendar
+        events={events.map((e) => ({ id: e.id, ...e.event }))}
+        onOpen={(id) => {
+          const found = events.find((e) => e.id === id);
+          if (found !== undefined) edit(found);
+        }}
+      />
+      <h3 className={records.sectionTitle}>{t("events.coming")}</h3>
+      {coming.length === 0 ? (
+        <p className={records.meta}>
+          {t(
+            events.length === 0 ? "admin.sitedesign.news_events_tabs.no_events_yet" : "events.none",
+          )}
+        </p>
+      ) : (
+        <ul className={news.cards}>{coming.map(card)}</ul>
+      )}
+      {past.length === 0 ? null : (
+        <>
+          <div>
+            <Button
+              variant="secondary"
+              expanded={showPast}
+              onPress={() => {
+                setShowPast(!showPast);
+              }}
+            >
+              {t("events.past", { count: past.length })}
+            </Button>
+          </div>
+          {showPast ? <ul className={news.cards}>{past.map(card)}</ul> : null}
+        </>
+      )}
+      <Problems error={show.error ?? remove.error} />
       <h3 className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.other_sites_events")}
       </h3>
@@ -648,14 +693,16 @@ export function EventsTab(props: { readonly siteId: string }) {
         {t("admin.sitedesign.news_events_tabs.the_published_coming_events_of")}
       </p>
       {!browsing ? (
-        <Button
-          variant="secondary"
-          onPress={() => {
-            setBrowsing(true);
-          }}
-        >
-          {t("admin.sitedesign.news_events_tabs.show_other_sites_events")}
-        </Button>
+        <div className={records.actions}>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              setBrowsing(true);
+            }}
+          >
+            {t("admin.sitedesign.news_events_tabs.show_other_sites_events")}
+          </Button>
+        </div>
       ) : importable.data === undefined ? (
         importable.error === null ? (
           <p role="status">{t("admin.sitedesign.news_events_tabs.loading")}</p>
