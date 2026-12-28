@@ -71,7 +71,7 @@ BEGIN
     IF NEW.sha256 IS NOT DISTINCT FROM OLD.sha256
        AND (NEW.byte_size, NEW.media_type, NEW.width, NEW.height)
          IS DISTINCT FROM (OLD.byte_size, OLD.media_type, OLD.width, OLD.height) THEN
-      RAISE EXCEPTION 'The same content has the same size and type.'
+      RAISE EXCEPTION 'The size of site media never changes in place: put another image there.'
         USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'site_media_same_size';
     END IF;
   END IF;
