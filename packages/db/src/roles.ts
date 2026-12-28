@@ -434,6 +434,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   emergency_plans: ["INSERT"],
   salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
   // The people a site names in public (T-201, D-730, 0824), their groups and the change log.
+  // The media browser's folders, and the archive's pictures kept in them (S-2810).
+  site_media_folders: ["INSERT", "UPDATE", "DELETE"],
+  site_archive_pictures: ["INSERT", "UPDATE", "DELETE"],
   personnel_types: ["INSERT", "UPDATE"],
   personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
   personnel_events: ["INSERT"],

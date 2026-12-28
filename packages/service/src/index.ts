@@ -538,5 +538,11 @@ export type {
   PersonnelProfileView,
   SitePersonnelView,
 } from "./personnel.js";
+export type {
+  ArchivePictureView,
+  PictureUse,
+  SitePictureOperations,
+  SitePictures,
+} from "./site-pictures.js";
 export type { AskedFile, DeletionQuestion, DeletionWithFiles } from "./record-deletion.js";
 export type { PartnersView, PartnerOperations } from "./partner-collections.js";

@@ -16,11 +16,11 @@ Most of Design works on a **draft**. You change things, save, and visitors still
 
 - **Drafted** (published together): the theme, colours, fonts and layouts, Menus, Pages, the header, footer and notice, and Fields shown.
 - **Each exhibit by itself**: its pages, header, menus and words are its own draft, published from the exhibit, never with the site.
-- **Live at once** (no draft): the logo, Media, Redirects, Search and sharing, and Site settings.
+- **Live at once** (no draft): the logo, Pictures, Redirects, Search and sharing, and Site settings.
 
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
 
-The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing, Media, News, Events and Broken links.
+The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing, Pictures, News, Events and Broken links.
 
 ## Menus
 
@@ -100,7 +100,7 @@ An item's page has its picture with the title, description, main facts and the *
 
 One header and one footer for the whole site, each with up to 10 blocks of headings, text and links. The **Notice** is a dated bar above the header on every page: **Notice text** (up to 300 characters, plain text), **Starts** and **Ends** (in your computer's time zone; the end must be after the start). Leave them empty for no notice.
 
-**Header picture** is the band at the top of every page: the **falling icons** (what a site has until you change it), one of the site's **pictures** from Media or a picture from the archive (seen only while its record is public), a **plain color** of the theme, or **nothing**. Set its height for a computer and for a phone, how wide it is, and whether it is above, behind or below the menu.
+**Header picture** is the band at the top of every page: the **falling icons** (what a site has until you change it), one of the site's **pictures** from Pictures or a picture from the archive (seen only while its record is public), a **plain color** of the theme, or **nothing**. Set its height for a computer and for a phone, how wide it is, and whether it is above, behind or below the menu.
 
 **The home page has its own header** (an exhibit's says "the main page"): tick it to choose another header picture for that page alone, such as a tall one there and none elsewhere. The menu and the header's other parts are the same on every page.
 
@@ -126,9 +126,13 @@ Live at once. **Search engines**: let them list the site, or ask them not to. **
 
 Once a week Oculus tries every link on the published pages, menus, header and footer, a few at a time in the background, and lists those that don't work: the link, where it is, what is wrong, and a way to fix it. A web address is listed only after it fails twice, a day or more apart. A link to a record or page visitors can't open is listed too; they aren't shown it. A site that answers but turns programs away counts as working. **Check again** asks for a check at the next background run.
 
-## Media
+## Pictures
 
-The site's own images, such as banners, separate from the catalog's files: PNG, JPEG or WebP, up to 5 MB, each with a description (required). Virus-scanned, like other files. Pages use one through the block "An image from the site's media". Removing one asks first, and pages that show it stop showing it.
+Every picture the site has, in one place: its own (PNG, JPEG or WebP, up to 5 MB each and 1,000 a site, virus-scanned like other files) and those of the archive that its pages show. **Find a picture** looks through their names, sources and the pages they are on. On the left are **From the archive**, **Not used anywhere**, **Needs a source** when there are some, and your **folders**. A folder is only for finding: it changes no address and hides nothing.
+
+**Add pictures** takes as many as you like at once, dropped in or chosen, from the archive, or from a web address. Each one asks where it came from. You can answer later; until someone says it may be shown, it is on no live page.
+
+Choose a picture to see where it is used and where it came from, and to rename it, move it to a folder, **Turn, crop**, **Replace** (everywhere it is used, at the same address), **Copy link** or **Delete**, which says first where it is used. A picture of the archive is turned and replaced on its own record; here it can only be filed, or taken out of the list. All of it is live at once.
 
 ## Site settings: who can see the public site
 

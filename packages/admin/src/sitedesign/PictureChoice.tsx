@@ -12,6 +12,7 @@ import records from "../records/Records.module.css";
 import styles from "./HeaderPictureCard.module.css";
 import { siteMediaKey } from "./MediaTab";
 import type { SiteMedia } from "./types";
+import { pictureWords } from "./pictureWords";
 
 export const mediaAddress = (siteId: string, id: string) =>
   `/api/sites/${encodeURIComponent(siteId)}/media/${encodeURIComponent(id)}/content`;
@@ -58,7 +59,7 @@ export function PictureChoice(props: {
             }}
           />
           <img src={mediaAddress(siteId, m.id)} alt="" loading="lazy" />
-          <span>{m.description === "" ? m.id : m.description}</span>
+          <span>{pictureWords(m)}</span>
         </label>
       ))}
       <p className={records.meta}>

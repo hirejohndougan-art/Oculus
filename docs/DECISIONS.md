@@ -7136,3 +7136,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Only an exhibit's pages and header do so in the page builder: the site's own pages keep their Save button, since many people share them.
 - `setup` on the exhibit holds the step reached; the wizard changes only what is still as Oculus started it. A header's picture may be a record's, drawn only while that record is public.
 - *Rejected:* keeping an unfinished exhibit in the browser until the last step (lost with the tab, and nobody else could carry it on).
+
+## D-1430: The media browser's folders, the archive's pictures and replacing one in place (S-2810; 2026-12-28, John: "the media part needs to have a media browser")
+- **A folder is only a name a picture is under** (migration 1430): moving or deleting one changes no address, no page and no permission.
+- **A picture of the archive is kept by its record's ID alone**, never copied, so it is always the record's own, shows only where the record does, and goes when the record goes. It is turned and replaced on its record.
+- **Replacing or cropping one of the site's own keeps its ID and gives it its next version**, so every page has the new one at once and nothing kept by a browser shows the old.

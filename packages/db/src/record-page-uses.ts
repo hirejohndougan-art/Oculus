@@ -31,12 +31,15 @@ export interface RecordPageUse {
 
 /** The most uses one read lists. */
 export const MAX_PAGE_USES = 500;
+/** The same for one site's, asked about all of its pictures at once (S-2810). */
+export const MAX_SITE_USES = 5000;
 
-/** Where these records are used, live or drafted, on every site of the organization. */
+/** Where these records are used, live or drafted, on every site of the organization, or on `siteId` alone. */
 export async function pageUsesOfRecords(
   db: Queryable,
   organizationId: OrganizationId,
   recordIds: readonly string[],
+  siteId?: string,
 ): Promise<readonly RecordPageUse[]> {
   if (recordIds.length === 0) return [];
   const wanted = sql`${[...recordIds]}::uuid[]`;
@@ -73,8 +76,9 @@ export async function pageUsesOfRecords(
             SELECT x.exhibit_id FROM public.site_exhibit_pages x
             WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id
               AND NOT x.live AND x.page_id = p.id), p.id))
+      AND (${siteId === undefined} OR p.site_id = ${siteId ?? null}::uuid)
     ORDER BY w.id, s.name, p.site_id, p.kind, coalesce(p.live_position, p.next_position), p.id
-    LIMIT ${MAX_PAGE_USES}`);
+    LIMIT ${siteId === undefined ? MAX_PAGE_USES : MAX_SITE_USES}`);
 }
 
 /** An item an exhibit still names and visitors can no longer see. */

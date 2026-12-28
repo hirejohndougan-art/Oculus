@@ -14,6 +14,7 @@ import cards from "./HeaderPictureCard.module.css";
 import styles from "./PartPicture.module.css";
 import type { BlockRow } from "./PagesTab";
 import type { SiteMedia } from "./types";
+import { pictureWords } from "./pictureWords";
 
 export type Side = "left" | "right";
 
@@ -83,7 +84,7 @@ export function PartPictureFields(props: {
                 }}
               />
               <img src={contentOf(siteId, m.id)} alt="" loading="lazy" />
-              <span>{m.description === "" ? m.id : m.description}</span>
+              <span>{pictureWords(m)}</span>
             </label>
           ))}
         </fieldset>

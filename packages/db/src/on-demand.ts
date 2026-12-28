@@ -529,6 +529,23 @@ export {
   type GoneExhibitItem,
   type RecordPageUse,
 } from "./record-page-uses.js";
+// The media browser (S-2810).
+export {
+  MAX_ARCHIVE_PICTURES,
+  MAX_MEDIA_FOLDERS,
+  deleteMediaFolder,
+  dropArchivePicture,
+  fileSiteMedia,
+  insertMediaFolder,
+  keepArchivePicture,
+  listArchivePictures,
+  listMediaFolders,
+  otherUsesOfMedia,
+  renameMediaFolder,
+  type ArchivePicture,
+  type MediaFolder,
+  type OtherUse,
+} from "./site-pictures.js";
 export {
   markSiteDocument,
   markSiteParts,

@@ -286,6 +286,8 @@ export interface SiteMedia {
   readonly description: string;
   /** Where it came from (S-2760); one whose permission is `unsure` is on no live page. */
   readonly citation: PictureCitation;
+  /** The folder it is in (S-2810), or null. */
+  readonly folderId?: string | null;
   /** Pass it as If-Match when changing the description. */
   readonly version: number;
   readonly setAt: string;

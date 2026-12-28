@@ -365,6 +365,9 @@ const COVERED = [
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
   // stored one: its own test below.
   "1425_site_media_citation.sql",
+  // 1430 (S-2810) adds a picture's folder, NULL for every stored one: the
+  // same test.
+  "1430_site_media_browser.sql",
   // 1445 (S-2900) adds heading and names to public_search_documents: its own
   // test below keeps what the last pass wrote.
   "1445_public_search_names.sql",
@@ -2784,7 +2787,7 @@ describe("upgrading a database that holds data", () => {
     expect(await row()).toEqual({
       ...before,
       ...{ title: null, creator: null, made: null, holder: null },
-      ...{ source_url: null, credit_line: null, permission: null },
+      ...{ source_url: null, credit_line: null, permission: null, folder_id: null },
     });
     // Nobody was asked about it, so visitors still see it; one nobody is sure of, they don't.
     expect(await seen()).toMatchObject({ version: 1, citation: {} });

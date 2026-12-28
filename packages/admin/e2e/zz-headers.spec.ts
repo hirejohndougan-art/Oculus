@@ -6,7 +6,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
+import {
+  addSitePicture,
+  accessible,
+  collectErrors,
+  openSeedSite,
+  publish,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
@@ -142,18 +149,12 @@ test("the header's picture is chosen, sized and placed (T-206b)", async () => {
   await expect(band.locator("svg").first()).toBeAttached();
   expect((await band.boundingBox())?.height).toBe(160);
 
-  // A picture of the site's, added under Media and described there.
+  // A picture of the site's, added under Pictures and answered for there.
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFElEQVR4nGNkYPjPwMDAxAADjAwAAAz9AQUu0qjPAAAAAElFTkSuQmCC",
     "base64",
   );
-  await page.goto(`${design}/media`);
-  await page
-    .getByLabel("Image", { exact: true })
-    .setInputFiles({ name: "quay.png", mimeType: "image/png", buffer: png });
-  await page.getByRole("textbox", { name: /What the image shows/ }).fill("The invented quay");
-  await page.getByRole("button", { name: "Add image" }).click();
-  await expect(page.getByRole("img", { name: "The invented quay" })).toBeVisible();
+  await addSitePicture(page, design, { name: "quay.png", buffer: png }, "The invented quay");
 
   await page.goto(`${design}/headers-footers`);
   await pick(/What it is/, "A picture");

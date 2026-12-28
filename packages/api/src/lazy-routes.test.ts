@@ -27,6 +27,7 @@ import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
 import { personnelApiRoutes } from "./personnel-api.js";
+import { sitePictureApiRoutes } from "./site-pictures-api.js";
 import { incidentApiRoutes } from "./incidents-api.js";
 import { rightsApiRoutes } from "./rights-records-api.js";
 import { reproductionApiRoutes } from "./reproductions-api.js";
@@ -48,6 +49,7 @@ import {
   CARE_ROUTES,
   EMERGENCY_ROUTES,
   PERSONNEL_ROUTES,
+  SITE_PICTURE_ROUTES,
   INCIDENT_ROUTES,
   RIGHTS_ROUTES,
   REPRODUCTION_ROUTES,
@@ -123,6 +125,7 @@ describe("lazy routes", () => {
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
       [PERSONNEL_ROUTES, personnelApiRoutes(shared)],
+      [SITE_PICTURE_ROUTES, sitePictureApiRoutes(shared)],
       [INCIDENT_ROUTES, incidentApiRoutes(shared)],
       [RIGHTS_ROUTES, rightsApiRoutes(shared)],
       [REPRODUCTION_ROUTES, reproductionApiRoutes(shared)],

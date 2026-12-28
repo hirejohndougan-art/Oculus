@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import type { PictureCitation } from "@oculus/core/picture-citation";
-import { api, problemText, serverWords } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import type { Pictures } from "../builder/blueprint/adapter/pictures";
 import type { PickedMedia } from "../builder/blueprint/wp";
 import "../builder/words";
@@ -17,17 +17,21 @@ import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import type { SiteMedia } from "../sitedesign/types";
 import { CitationForm, UnderPicture } from "./CitationForm";
+import { PictureShelf, type Shelf } from "./PictureShelf";
 import {
+  MAX_PICTURE_BYTES,
   citeMedia,
   citedHere,
   contentOf,
-  listMedia,
+  libraryKey,
   mayShow,
   pictureFromAddress,
+  readLibrary,
   recordWords,
   removeMedia,
   uploadPicture,
   usable,
+  type Picture,
   type RecordWords,
 } from "./sources";
 import styles from "./Pictures.module.css";
@@ -39,6 +43,8 @@ interface PanelProps {
   readonly back: () => void;
   /** What the button that takes it says; left out: "Add to the page". */
   readonly addWords?: string | undefined;
+  /** This way alone, with no tabs: the media browser's own buttons lead to it (S-2810). */
+  readonly only?: "archive" | "address";
 }
 
 /** A picture of the site's own, as the editor holds it. */
@@ -63,7 +69,7 @@ function Problem(props: { readonly error: unknown }) {
 }
 
 /** The two halves of each tab, and its buttons. */
-function Halves(props: {
+export function Halves(props: {
   readonly left: ReactNode;
   readonly right: ReactNode;
   readonly back: () => void;
@@ -208,30 +214,33 @@ function Item(props: {
   );
 }
 
-function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
-  const [words, setWords] = useState("");
-  const [unseen, setUnseen] = useState(false);
-  const [chosen, setChosen] = useState<Found>();
-  const [caption, setCaption] = useState<string>();
-  const asked = useSettled(words);
-  const found = useQuery({
-    queryKey: ["picker", "archive", siteId, asked, unseen],
-    enabled: asked !== "",
-    placeholderData: keepPreviousData,
-    queryFn: () => find(siteId, pictures, asked, unseen),
-  });
+/**
+ * What an item says of itself on a page, for the person to check, and how it
+ * is taken: its caption may be changed, its source is its record's.
+ */
+function useArchiveItem(
+  siteId: string,
+  pictures: Pictures,
+  chosen: Found | undefined,
+  done: (picked: PickedMedia) => void,
+) {
+  const [caption, setCaption] = useState<{ readonly of: string; readonly words: string }>();
   const said = useQuery({
     queryKey: ["picker", "source", siteId, chosen?.recordId],
     enabled: chosen !== undefined && chosen.unseen !== true,
+    retry: false,
     queryFn: () => recordWords(siteId, chosen?.recordId ?? ""),
   });
   // One visitors can't see has nothing public to say of itself yet but its name.
+  const unseen =
+    chosen?.unseen === true || (said.error instanceof ApiError && said.error.status === 404);
   const own: RecordWords | undefined =
-    chosen?.unseen === true
+    chosen !== undefined && unseen
       ? { caption: chosen.title, source: "", entry: chosen.title.slice(0, 500) }
       : said.data;
-  const shownCaption = caption ?? own?.caption ?? "";
-  const add = useMutation({
+  const shown =
+    caption !== undefined && caption.of === chosen?.recordId ? caption.words : (own?.caption ?? "");
+  const take = useMutation({
     mutationFn: async (of: { readonly item: Found; readonly words: RecordWords }) => {
       const picture = { recordId: of.item.recordId };
       await pictures.know(picture);
@@ -243,21 +252,82 @@ function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
         id: `record:${item.recordId}`,
         url,
         alt: item.title.slice(0, 250),
-        caption: shownCaption.trim(),
+        caption: shown.trim(),
         ...(source === "" ? {} : { source }),
         entry,
       });
     },
   });
+  return {
+    ready: chosen !== undefined && own !== undefined,
+    busy: take.isPending,
+    add: () => {
+      if (chosen !== undefined && own !== undefined) take.mutate({ item: chosen, words: own });
+    },
+    words:
+      own === undefined ? (
+        said.error === null ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : (
+          <Note tone="amber" alert>
+            {problemText(said.error)}
+          </Note>
+        )
+      ) : (
+        <div className={styles.questions}>
+          <div>
+            <h3 className={styles.heading}>{t("builder.bp.pick.citation")}</h3>
+            <p className={styles.small}>{t("builder.bp.pick.filled_in")}</p>
+          </div>
+          <TextInput
+            label={t("builder.bp.pick.caption")}
+            value={shown}
+            onChange={(words) => {
+              setCaption({ of: chosen?.recordId ?? "", words });
+            }}
+            maxLength={500}
+          />
+          {unseen ? (
+            <Note tone="amber">{t("builder.bp.pick.unseen_source")}</Note>
+          ) : (
+            <Note tone="green">
+              <strong>{t("builder.bp.pick.from_record")}</strong>
+              <br />
+              {own.source}
+              <br />
+              {t("builder.bp.pick.links_there")}
+            </Note>
+          )}
+          {take.data?.url === "" && take.data.item.recordId === chosen?.recordId && (
+            <Note tone="amber" alert>
+              {t("builder.bp.pick.no_picture")}
+            </Note>
+          )}
+          <UnderPicture caption={shown} source={own.source === "" ? undefined : own.source} />
+        </div>
+      ),
+  };
+}
+
+function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
+  const [words, setWords] = useState("");
+  const [unseen, setUnseen] = useState(false);
+  const [chosen, setChosen] = useState<Found>();
+  const asked = useSettled(words);
+  const found = useQuery({
+    queryKey: ["picker", "archive", siteId, asked, unseen],
+    enabled: asked !== "",
+    placeholderData: keepPreviousData,
+    queryFn: () => find(siteId, pictures, asked, unseen),
+  });
+  const item = useArchiveItem(siteId, pictures, chosen, done);
   return (
     <Halves
       back={back}
       addWords={addWords}
-      ready={chosen !== undefined && own !== undefined}
-      busy={add.isPending}
-      add={() => {
-        if (chosen !== undefined && own !== undefined) add.mutate({ item: chosen, words: own });
-      }}
+      ready={item.ready}
+      busy={item.busy}
+      add={item.add}
       left={
         <>
           <TextInput
@@ -285,8 +355,6 @@ function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
                   chosen={one.recordId === chosen?.recordId}
                   choose={() => {
                     setChosen(one);
-                    setCaption(undefined);
-                    add.reset();
                   }}
                 />
               ))}
@@ -310,47 +378,8 @@ function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
       right={
         chosen === undefined ? (
           <p className={styles.small}>{t("builder.bp.pick.choose_first")}</p>
-        ) : own === undefined ? (
-          said.error === null ? (
-            <p role="status">{t("common.loading")}</p>
-          ) : (
-            <Note tone="amber" alert>
-              {problemText(said.error)}
-            </Note>
-          )
         ) : (
-          <div className={styles.questions}>
-            <div>
-              <h3 className={styles.heading}>{t("builder.bp.pick.citation")}</h3>
-              <p className={styles.small}>{t("builder.bp.pick.filled_in")}</p>
-            </div>
-            <TextInput
-              label={t("builder.bp.pick.caption")}
-              value={shownCaption}
-              onChange={setCaption}
-              maxLength={500}
-            />
-            {chosen.unseen === true ? (
-              <Note tone="amber">{t("builder.bp.pick.unseen_source")}</Note>
-            ) : (
-              <Note tone="green">
-                <strong>{t("builder.bp.pick.from_record")}</strong>
-                <br />
-                {own.source}
-                <br />
-                {t("builder.bp.pick.links_there")}
-              </Note>
-            )}
-            {add.data?.url === "" && (
-              <Note tone="amber" alert>
-                {t("builder.bp.pick.no_picture")}
-              </Note>
-            )}
-            <UnderPicture
-              caption={shownCaption}
-              source={own.source === "" ? undefined : own.source}
-            />
-          </div>
+          item.words
         )
       }
     />
@@ -359,7 +388,10 @@ function FromArchive({ siteId, pictures, done, back, addWords }: PanelProps) {
 
 /* ---------------- a picture's own questions ---------------- */
 
-function Shows(props: { readonly value: string; readonly onChange: (words: string) => void }) {
+export function Shows(props: {
+  readonly value: string;
+  readonly onChange: (words: string) => void;
+}) {
   return (
     <TextInput
       label={t("builder.bp.pick.what_it_shows")}
@@ -417,9 +449,6 @@ function useUnlessKept(siteId: string) {
   };
 }
 
-/** The most the server takes (core's site media limit), said before anything is sent. */
-const MAX_BYTES = 5 * 1024 * 1024;
-
 function Upload({ siteId, pictures, done, back, addWords }: PanelProps) {
   const queries = useQueryClient();
   const copy = useUnlessKept(siteId);
@@ -428,7 +457,7 @@ function Upload({ siteId, pictures, done, back, addWords }: PanelProps) {
   const [file, setFile] = useState<File>();
   const [shows, setShows] = useState("");
   const [citation, setCitation] = useState<PictureCitation>({ permission: "unsure" });
-  const tooLarge = (file?.size ?? 0) > MAX_BYTES;
+  const tooLarge = (file?.size ?? 0) > MAX_PICTURE_BYTES;
   const preview = useFilePicture(tooLarge ? undefined : file);
   /** The file once it is there, so asking again only saves its citation. */
   const sent = useRef<{ readonly file: File; readonly media: SiteMedia }>(undefined);
@@ -594,73 +623,73 @@ function ByAddress({ siteId, pictures, done, back, addWords }: PanelProps) {
 
 /* ---------------- one the site already has ---------------- */
 
+/** The media browser's own shelf (S-2810), to choose from. */
 function OnSite({ siteId, pictures, done, back, addWords }: PanelProps) {
   const queries = useQueryClient();
-  const media = useQuery({
-    queryKey: ["site-media", siteId, "picker"],
-    queryFn: () => listMedia(siteId),
-  });
-  const [chosen, setChosen] = useState<SiteMedia>();
+  const library = useQuery({ queryKey: libraryKey(siteId), queryFn: () => readLibrary(siteId) });
+  const [shelf, setShelf] = useState<Shelf>("all");
+  const [chosen, setChosen] = useState<Picture>();
   const [shows, setShows] = useState("");
   const [citation, setCitation] = useState<PictureCitation>({});
+  const { media, record } = chosen ?? {};
   const changed =
-    chosen !== undefined &&
-    (shows.trim() !== chosen.description ||
-      JSON.stringify(citation) !== JSON.stringify(chosen.citation));
+    media !== undefined &&
+    (shows.trim() !== media.description ||
+      JSON.stringify(citation) !== JSON.stringify(media.citation));
   const add = useMutation({
     mutationFn: async (one: SiteMedia) =>
       changed ? citeMedia(siteId, one, shows.trim(), citation) : one,
     onSuccess: async (one) => {
       pictures.learn(one);
-      if (one !== chosen) await queries.invalidateQueries({ queryKey: ["site-media", siteId] });
+      if (one !== media) await queries.invalidateQueries({ queryKey: ["site-media", siteId] });
       done(pickedMedia(siteId, one));
     },
   });
-  const list = media.data?.filter(usable);
+  // One of the archive's says of itself what it says from its own tab.
+  const item = useArchiveItem(
+    siteId,
+    pictures,
+    record === undefined ? undefined : { recordId: record.id, title: chosen?.name ?? "" },
+    done,
+  );
   return (
     <Halves
       back={back}
       addWords={addWords}
-      ready={chosen !== undefined && shows.trim() !== ""}
-      busy={add.isPending}
+      ready={record !== undefined ? item.ready : media !== undefined && shows.trim() !== ""}
+      busy={add.isPending || item.busy}
       add={() => {
-        if (chosen !== undefined) add.mutate(chosen);
+        if (record !== undefined) item.add();
+        else if (media !== undefined) add.mutate(media);
       }}
       left={
-        <>
-          <Problem error={media.error} />
-          {list === undefined ? (
-            media.error === null && <p role="status">{t("common.loading")}</p>
-          ) : list.length === 0 ? (
-            <p>{t("builder.bp.pick.none_yet")}</p>
+        library.data === undefined ? (
+          library.error === null ? (
+            <p role="status">{t("common.loading")}</p>
           ) : (
-            <ul className={styles.tiles} aria-label={t("builder.bp.pick.site")}>
-              {list.map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    className={styles.tile}
-                    aria-pressed={m.id === chosen?.id}
-                    onClick={() => {
-                      setChosen(m);
-                      setShows(m.description);
-                      setCitation(m.citation);
-                      add.reset();
-                    }}
-                  >
-                    <img src={contentOf(siteId, m.id)} alt="" loading="lazy" />
-                    <span>{m.citation.title ?? m.description}</span>
-                    {mayShow(m.citation) ? null : <small>{t("builder.bp.pick.held_short")}</small>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
+            <Problem error={library.error} />
+          )
+        ) : (
+          <PictureShelf
+            siteId={siteId}
+            library={library.data}
+            shelf={shelf}
+            onShelf={setShelf}
+            chosen={chosen?.key}
+            onChoose={(one) => {
+              setChosen(one);
+              setShows(one.media?.description ?? "");
+              setCitation(one.media?.citation ?? {});
+              add.reset();
+            }}
+          />
+        )
       }
       right={
         chosen === undefined ? (
           <p className={styles.small}>{t("builder.bp.pick.choose_first")}</p>
+        ) : record !== undefined ? (
+          item.words
         ) : (
           <>
             <Shows value={shows} onChange={setShows} />
@@ -679,7 +708,12 @@ function OnSite({ siteId, pictures, done, back, addWords }: PanelProps) {
 
 /** Every way to add a picture; someone who may edit only an exhibit has the archive's (T-207f). */
 export function AddPicture(props: PanelProps) {
-  if (props.pictures.shownOnly) return <FromArchive {...props} />;
+  if (props.pictures.shownOnly || props.only !== undefined)
+    return (
+      <div className={styles.panel}>
+        {props.only === "address" ? <ByAddress {...props} /> : <FromArchive {...props} />}
+      </div>
+    );
   const ways = [
     ["archive", t("builder.bp.pick.tab.archive"), FromArchive],
     ["upload", t("builder.bp.pick.tab.upload"), Upload],

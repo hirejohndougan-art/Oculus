@@ -72,6 +72,7 @@ async function open(exhibit: Exhibit = FERRIES, more: object = {}, exhibitOnly =
       200,
       { media: [picture(1, "A lamp"), picture(2, "A ferry at night")] },
     ],
+    [`GET /api/sites/${SITE_1}/pictures`]: [200, { folders: [], archive: [], uses: {} }],
     [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
     ...store.routes,
     [one]: (request): Reply => {

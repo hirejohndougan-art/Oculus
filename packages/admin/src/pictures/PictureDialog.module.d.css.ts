@@ -1,4 +1,4 @@
-// The class names of PicturePicker.module.css (checked by styles.test.ts).
+// The class names of PictureDialog.module.css (checked by styles.test.ts).
 declare const styles: {
   readonly dialog: string;
   readonly head: string;

@@ -64,6 +64,7 @@ function open(routes: Record<string, Reply | Handler> = {}, how: { shownOnly?: b
     [`GET ${S}/shown-records/r1/source`]: [200, { source: SAID }],
     "GET /api/records/r1/files": [200, { files: [{ id: "f1", mediaType: "image/png" }] }],
     [`GET ${S}/media`]: [200, { media: [media("m1", {}), media("m2", { permission: "unsure" })] }],
+    [`GET ${S}/pictures`]: [200, { folders: [], archive: [], uses: {} }],
     [`HEAD ${S}/shown-records/r1/picture`]: [200, {}],
     ...routes,
   });
@@ -278,7 +279,7 @@ describe("a photo from elsewhere (S-2760, S-2770)", () => {
     await tab("Already on this site");
     const tiles = await shown().findAllByRole("button", { name: /Crates/ });
     expect(tiles).toHaveLength(2);
-    expect(tiles[1]?.textContent).toContain("Not on the live page yet");
+    expect(tiles[1]?.textContent).toContain("Needs a source");
     await userEvent.click(tiles[0] ?? document.body);
     expect(shown().getByRole("option", { name: "Nobody has said yet" })).toBeTruthy();
     await press("Add to the page");

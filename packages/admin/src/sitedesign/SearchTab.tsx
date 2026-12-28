@@ -30,6 +30,7 @@ import styles from "./Links.module.css";
 import { siteMediaKey } from "./MediaTab";
 import { mediaAddress, PictureChoice } from "./PictureChoice";
 import type { SiteMedia } from "./types";
+import { pictureWords } from "./pictureWords";
 
 /** The longest description (core's `MAX_SITE_DESCRIPTION`). */
 export const MAX_SITE_DESCRIPTION = 300;
@@ -81,7 +82,7 @@ function FaviconChoice(props: {
     { id: "", label: t("favicon.none") },
     ...fitting.map((m) => ({
       id: m.id,
-      label: `${m.description} (${String(m.width)} × ${String(m.height)})`,
+      label: `${pictureWords(m)} (${String(m.width)} × ${String(m.height)})`,
     })),
     ...(props.value !== "" && !fitting.some((m) => m.id === props.value)
       ? [{ id: props.value, label: t("favicon.unavailable") }]
