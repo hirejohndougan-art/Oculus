@@ -371,6 +371,70 @@ export async function readPublicPhotosOfPerson(
   });
 }
 
+/** The picture on a public card (S-2880, D-1440). */
+export interface PublicMainPicture {
+  /** The digital asset holding it, whose files the public pages serve. */
+  readonly assetId: RecordId;
+  readonly fileId: string;
+  /** What it is a picture of: the item's title when that is public, else the asset's. */
+  readonly title: string;
+  /** The item it shows, when that is public on the site too. */
+  readonly itemId?: RecordId;
+  /** Staff chose it; else it is the first there is. */
+  readonly chosen?: true;
+  /** The part staff chose, in fractions of the picture as shown (its recipe applied). */
+  readonly part?: {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+  };
+  /** Where the person is tagged, in fractions of the file as uploaded. */
+  readonly tag?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+}
+
+/**
+ * The picture that stands on the public card of a person, family,
+ * organization, place or event (S-2880; 1440's `public_main_picture`),
+ * through the public reader only: the one staff chose, else the first of its
+ * own public pictures, else the first public one it is tagged in. Undefined
+ * for none, and for a record not public on the site.
+ */
+export async function readPublicMainPicture(
+  db: Database,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  recordId: RecordId,
+  options: { readonly timeLimitMs?: number } = {},
+): Promise<PublicMainPicture | undefined> {
+  if (!isOrganizationId(organizationId) || !isSiteId(siteId) || !isRecordId(recordId)) {
+    return undefined;
+  }
+  const timeLimitMs = timeLimitOf(options.timeLimitMs);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`);
+    await tx.execute(
+      sql`SELECT pg_catalog.set_config('statement_timeout', ${String(timeLimitMs)}, true)`,
+    );
+    const rows = await tx.rows<{ picture: unknown }>(sql`
+      SELECT public.public_main_picture(${organizationId}::uuid, ${siteId}::uuid,
+        ${recordId}::uuid) AS picture`);
+    const raw = rows[0]?.picture;
+    if (typeof raw !== "object" || raw === null) return undefined;
+    const p = raw as Record<string, unknown>;
+    const box = (v: unknown) =>
+      v === undefined || (typeof v === "object" && v !== null && boxOk(v as typeof p));
+    return isRecordId(p.assetId) &&
+      isRecordId(p.fileId) &&
+      typeof p.title === "string" &&
+      (p.itemId === undefined || isRecordId(p.itemId)) &&
+      box(p.part) &&
+      box(p.tag)
+      ? Object.freeze(p as unknown as PublicMainPicture)
+      : undefined;
+  });
+}
+
 /** The most relationship types one public page asks the labels of (0573's limit). */
 export const MAX_PUBLIC_RELATION_KEYS = 50;
 

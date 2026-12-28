@@ -4,7 +4,7 @@
  * happen, merge, and undo straight after if it was the wrong one. The
  * server checks everything, and never names records the person can't see.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
@@ -22,11 +22,13 @@ interface MergeReply {
 export function MergePanel(props: {
   readonly siteId: string;
   readonly authority: ListedAuthority;
+  /** Opens it with these words looked for (the card's "Find the duplicate"). */
+  readonly find?: string;
 }) {
   const { siteId, authority } = props;
   const queries = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [words, setWords] = useState("");
+  const [open, setOpen] = useState(props.find !== undefined);
+  const [words, setWords] = useState(props.find ?? "");
   const [found, setFound] = useState<readonly ListedAuthority[]>();
   const [chosen, setChosen] = useState<ListedAuthority>();
   const [done, setDone] = useState<{ merge: MergeReply; title: string }>();
@@ -48,6 +50,24 @@ export function MergePanel(props: {
       setBusy(false);
     }
   }
+
+  const look = (text: string) =>
+    attempt(async () => {
+      const reply = await api<AuthorityListReply>(
+        authoritiesUrl({ kind: authority.kind, attention: "", q: text, after: undefined }),
+        { site: siteId },
+      );
+      setFound(reply.authorities.filter((a) => a.recordId !== authority.recordId));
+      setChosen(undefined);
+    });
+  const heading = useRef<HTMLHeadingElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (props.find === undefined || asked.current) return;
+    asked.current = true;
+    heading.current?.focus();
+    void look(props.find);
+  });
 
   if (done !== undefined) {
     return (
@@ -97,21 +117,16 @@ export function MergePanel(props: {
   }
   return (
     <section aria-labelledby="merge-heading">
-      <h2 id="merge-heading">{t("admin.authorities.merge_panel.merge_a_duplicate_into_this")}</h2>
+      <h2 id="merge-heading" ref={heading} tabIndex={-1}>
+        {t("admin.authorities.merge_panel.merge_a_duplicate_into_this")}
+      </h2>
       <p className={styles.meta}>{t("admin.authorities.merge_panel.every_record_that_links_to")}</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           const q = words.trim();
           if (q === "") return;
-          void attempt(async () => {
-            const reply = await api<AuthorityListReply>(
-              authoritiesUrl({ kind: authority.kind, attention: "", q, after: undefined }),
-              { site: siteId },
-            );
-            setFound(reply.authorities.filter((a) => a.recordId !== authority.recordId));
-            setChosen(undefined);
-          });
+          void look(q);
         }}
       >
         <TextInput

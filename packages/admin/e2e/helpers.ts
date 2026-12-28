@@ -88,12 +88,29 @@ const IN_SCOPE = [...rules].filter((rule) => {
   return levels.length === 0 || levels.some((l) => l === "A" || l === "AA");
 });
 
-/** Runs Alfa's rules on the page as it is now; fails with the failed rules' addresses. */
-export async function accessible(page: Page, screen: string): Promise<void> {
+/**
+ * How a page begins (its first heading, and a skip link first): best practice
+ * about a page, not about a modal dialog, which hides the page under it.
+ */
+const PAGE_BEGINNING = ["sia-r61", "sia-r87"];
+
+/**
+ * Runs Alfa's rules on the page as it is now; fails with the failed rules'
+ * addresses. `modal`: a dialog that hides the rest of the page is open, so
+ * the two rules about how a page begins don't apply.
+ */
+export async function accessible(
+  page: Page,
+  screen: string,
+  options: { readonly modal?: boolean } = {},
+): Promise<void> {
   const handle = await page.evaluateHandle(() => window.document);
   const alfaPage = await Playwright.toPage(handle);
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
-  const failed = [...outcomes].filter((o) => Outcome.isFailed(o)).map((o) => o.rule.uri);
+  const failed = [...outcomes]
+    .filter((o) => Outcome.isFailed(o))
+    .map((o) => o.rule.uri)
+    .filter((uri) => options.modal !== true || !PAGE_BEGINNING.some((r) => uri.endsWith(r)));
   expect(failed, `Alfa on ${screen}`).toEqual([]);
 }
 

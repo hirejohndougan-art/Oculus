@@ -412,6 +412,10 @@ export interface RelatedAgentRow {
   readonly kind: "agent";
   readonly organizationId: OrganizationId;
   readonly title: string;
+  /** `person`, `organization` or `family`. */
+  readonly agentType: string | null;
+  /** Its dates as recorded (`dates_of_existence`), for its card (S-2870). */
+  readonly dates: string | null;
   /** Only the keys asked for, those the record holds. */
   readonly fields: Readonly<Record<string, unknown>>;
 }
@@ -450,6 +454,8 @@ export async function agentsRelatedTo(
   const rows = await db.rows<{
     id: string;
     title: string;
+    agent_type: string | null;
+    dates: string | null;
     fields: Record<string, unknown> | null;
   }>(sql`
     WITH me AS (
@@ -466,7 +472,9 @@ export async function agentsRelatedTo(
       ) AS v
       WHERE f.key = ANY(${[...keys]}::text[])
     )
-    SELECT r.id::text AS id, r.title,
+    SELECT r.id::text AS id, r.title, r.agent_type,
+           CASE WHEN jsonb_typeof(r.fields -> 'dates_of_existence') = 'string'
+                THEN r.fields ->> 'dates_of_existence' END AS dates,
            (SELECT jsonb_object_agg(k, r.fields -> k)
               FROM unnest(${[...keys]}::text[]) AS k WHERE r.fields ? k) AS fields
     FROM public.records r
@@ -490,6 +498,8 @@ export async function agentsRelatedTo(
       kind: "agent",
       organizationId,
       title: row.title,
+      agentType: row.agent_type,
+      dates: row.dates,
       fields: Object.freeze({ ...(row.fields ?? {}) }),
     });
   });

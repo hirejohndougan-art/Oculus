@@ -1,0 +1,193 @@
+/* The one photo viewer (S-2880), as the public pages' (S-2740): the photo over
+   a dark page, its story beside it, under it on a phone. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #111312;
+}
+.modal,
+.dialog {
+  width: 100%;
+  height: 100%;
+}
+.dialog {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) 23rem;
+  outline: none;
+}
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  color: #ffffff;
+}
+.view {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.view:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+}
+.view[data-zoomed="true"] {
+  cursor: grab;
+}
+.canvas {
+  box-sizing: border-box;
+  padding: 16px 16px 72px;
+}
+.photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.problem {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+}
+.tools {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: 2rem;
+  background: #2a2e2c;
+  font: 700 var(--size-small) var(--font-body);
+}
+.tools span {
+  min-width: 3.75rem;
+  text-align: center;
+}
+.tools button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 2rem;
+  background: none;
+  color: #ffffff;
+  cursor: pointer;
+}
+.tools button:hover:not(:disabled) {
+  background: #474d4a;
+}
+.tools button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+}
+.tools button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.tools svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.story {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  background: var(--surface);
+  color: var(--text);
+}
+.close {
+  align-self: flex-end;
+}
+.words {
+  margin-bottom: auto;
+  overflow-wrap: anywhere;
+}
+.words p {
+  margin: 0 0 10px;
+}
+.title {
+  margin: 0 0 10px;
+  font: 700 1.375rem/1.25 var(--font-heading);
+  color: var(--ink);
+}
+.count {
+  margin: 0;
+  font-weight: 700;
+}
+.thumbs {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 3px;
+  overflow-x: auto;
+  list-style: none;
+}
+.thumbs button {
+  display: block;
+  width: 5.25rem;
+  height: 3.9rem;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--fill-soft);
+  cursor: pointer;
+}
+.thumbs button[aria-current="true"] {
+  border-color: var(--link);
+}
+.thumbs button > * {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+.steps {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 48rem) and (min-height: 32rem) {
+  .dialog {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .story {
+    max-height: 52dvh;
+    padding: 12px 16px 16px;
+    border-radius: 1rem 1rem 0 0;
+  }
+  .words {
+    margin: 0;
+  }
+  .title {
+    margin-bottom: 6px;
+    font-size: 1.125rem;
+  }
+}
+@media (max-height: 32rem) {
+  .dialog {
+    grid-template-columns: minmax(0, 1fr) 17rem;
+  }
+}
