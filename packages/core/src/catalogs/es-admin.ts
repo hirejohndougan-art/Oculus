@@ -1616,8 +1616,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.authorities.authority_screen.pages": "Páginas",
   "admin.authorities.authority_screen.previous_page": "Página anterior",
   "admin.authorities.authority_screen.next_page": "Página siguiente",
-  "admin.authorities.authority_screen.used_by_n_records_on_this":
-    "Usado por {linked, plural, one {# registro} other {# registros}} en este sitio",
   "admin.authorities.authority_screen.n_links":
     "({staleLabels, plural, one {# enlace} other {# enlaces}})",
   "admin.authorities.authority_screen.recorded_on_their_record": "(anotado en su registro)",

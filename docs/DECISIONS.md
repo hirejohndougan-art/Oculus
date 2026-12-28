@@ -7086,3 +7086,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1440: A card's main picture is one that shows the person, and the public sees it only when it may see the photo (S-2880; 2026-12-28, John: "please no silhouette"; amends D-471, D-474)
+- A card's photos are the record's own, those a person is tagged in, and for a place or an event those of records that name it. Staff choose one and the part that shows (a 4 by 5 box, in fractions of the photo as shown); with no choice, the first of its own or tagged photos stands there, around the tag. A place never takes a record's photo by itself: it may be a letter.
+- The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.
+- A photo turned later keeps the choice and drops the part. The row has no foreign keys, so a restored record or file has its main picture back.
+- *Rejected:* cutting a new image file for the frame (another copy to keep in step); a circle, or a silhouette when there is none (John).
