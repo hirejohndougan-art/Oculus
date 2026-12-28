@@ -91,6 +91,7 @@ import {
   type RecordUpdate,
   type StoredTemplate,
   type VersionConflict,
+  oneBelow,
 } from "./catalog.js";
 import { TimeLimitError, type Database, type Queryable } from "./client.js";
 import {
@@ -105,7 +106,6 @@ import {
 import { holdsFrom, readAccessionHolds } from "./accessions.js";
 import { linkedIds } from "./record-checks.js";
 import { validateRecordChange, writeVersion, type RecordVersion } from "./record-versions.js";
-import { oneBelow } from "./records-below.js";
 import { sql } from "./sql.js";
 import { approvalRequired } from "./approval-step.js";
 

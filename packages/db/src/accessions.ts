@@ -31,9 +31,8 @@ import {
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
-import { readRecordClosure } from "./catalog.js";
+import { readRecordClosure, oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { oneBelow } from "./records-below.js";
 import { sql } from "./sql.js";
 
 /**

@@ -22,9 +22,8 @@ import {
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
-import { readRecordsForChecks } from "./catalog.js";
+import { readRecordsForChecks, oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { oneBelow } from "./records-below.js";
 import { sql, type Sql } from "./sql.js";
 
 const BAD_ORGANIZATION = "The organization ID must be a lowercase version 4 UUID.";

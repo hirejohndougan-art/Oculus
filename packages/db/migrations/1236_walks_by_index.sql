@@ -10,7 +10,7 @@
 --    side is asked of its own index; `BETWEEN x AND x` is `= x` with a guess
 --    that doesn't depend on the collections' sizes. The same for completing a
 --    deaccession (0397) and for filing records under one (0850). The server's
---    own walks do the same (records-below.ts).
+--    own walks do the same (catalog.ts, `oneBelow`).
 -- 2. public_record_points (0628, 0629, 1172) asked whether each place of the
 --    site is public again for every record: millions of times, minutes, past
 --    the 5 seconds a public read is given. Now each place is asked once, and

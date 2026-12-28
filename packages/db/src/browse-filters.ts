@@ -14,6 +14,7 @@
  */
 import { createHash } from "node:crypto";
 import { isOrganizationId, isSiteId } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Database, Queryable } from "./client.js";
 import { MAX_SHOWN_OFFSET } from "./oai.js";
 import {
@@ -25,7 +26,6 @@ import {
   type NotPublicNow,
   type PublicSearchFilters,
 } from "./public-search.js";
-import { oneBelow } from "./records-below.js";
 import { sql, type Sql } from "./sql.js";
 
 /** What Browse can be narrowed by: one value of each at most. */

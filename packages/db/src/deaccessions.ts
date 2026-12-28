@@ -22,8 +22,8 @@
  * STAFF ONLY: nothing here may reach a public reply.
  */
 import { isOrganizationId, isRecordId, type OrganizationId, type RecordId } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
-import { oneBelow } from "./records-below.js";
 import { sql } from "./sql.js";
 
 /** The most deaccessions one organization's list reads. */
