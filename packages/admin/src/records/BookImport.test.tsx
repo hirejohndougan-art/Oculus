@@ -91,4 +91,45 @@ describe("BookImport", () => {
       ]);
     });
   });
+
+  it("asks before importing a file again that was imported here before (S-1461)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([site])],
+      "GET /api/templates": [200, { templates }],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "POST /api/book-imports/plan?template=library-book": [
+        200,
+        {
+          wouldCreate: 2,
+          refused: 0,
+          recordCount: 2,
+          rows: [{ record: 1, status: "create", title: "Invented", problems: [] }],
+          alreadySaved: { lastSavedAt: "2026-12-27T10:00:00.000Z", created: 1 },
+        },
+      ],
+      "POST /api/book-imports?template=library-book&again=1": [
+        201,
+        { created: 1, skippedRefused: 0, records: [{ record: 1, recordId: BOOK_ID }] },
+      ],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <BookImport siteId={SITE_1} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findAllByText("Library book (MARC 21)");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, new File(["<collection/>"], "books.xml", { type: "text/xml" }));
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByText(/saved as drafts here before/)).toBeTruthy();
+    const go = screen.getByRole<HTMLButtonElement>("button", { name: /^Import 2 books/ });
+    expect(go.disabled).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Yes, save it again" }));
+    await userEvent.click(go);
+    await screen.findByRole("link", { name: "Record 1: made" });
+    expect(sent.at(-1)?.path).toBe("/api/book-imports?template=library-book&again=1");
+  });
 });

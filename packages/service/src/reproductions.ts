@@ -330,9 +330,13 @@ export function reproductionOperations(run: SiteRunner): ReproductionOperations 
     }
     if (issues.length > 0) return { ok: false, issues };
     const answer = answerOf(r);
+    const answered = answerOf(before);
+    // Taking an answer back, or a refusal out of sight, changes it too (S-1466).
+    const undone =
+      answered !== undefined &&
+      (r.status === "asked" || (before?.status === "refused" && r.status === "cancelled"));
     if (
-      answer !== undefined &&
-      (answer !== answerOf(before) || added.length > 0) &&
+      (undone || (answer !== undefined && (answer !== answered || added.length > 0))) &&
       !mayDecideAt(access, siteId)
     ) {
       return refusal(

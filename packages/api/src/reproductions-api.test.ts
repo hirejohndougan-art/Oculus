@@ -143,6 +143,23 @@ describe("a reproduction request", () => {
   });
 });
 
+describe("an answer once given (S-1466)", () => {
+  it("is taken back only by someone who may give one", async () => {
+    const made = await post("root", {
+      status: "refused",
+      decidedOn: today,
+      decision: "The family asked us not to.",
+    });
+    expect(made.status, made.body).toBe(201);
+    const url = `/api/reproduction-requests/${made.json.id as string}`;
+    const put = (as: PersonName, extra: Record<string, unknown>) =>
+      c.call("PUT", url, as, { request: request(extra), expectedVersion: 1 });
+    expect((await put("cataloger", { status: "asked" })).status).toBe(403);
+    expect((await put("cataloger", { status: "cancelled" })).status).toBe(403);
+    expect((await put("root", { status: "asked" })).status).toBe(200);
+  });
+});
+
 describe("a copy's own details", () => {
   it("are kept on the digital file, version by version, and go with it", async () => {
     const file = await c.record(c.w.a1, "Invented photograph", {

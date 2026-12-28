@@ -38,6 +38,7 @@ import { untilAborted } from "./abortable.js";
 import { omekaImports } from "./omeka-import-jobs.js";
 import { MAX_SNAPSHOT_ZIP_BYTES } from "./omeka-snapshot-zip.js";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
+import { needsRunningServer } from "./running-server.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -64,6 +65,8 @@ interface Shared {
   readonly omekaDir: string | undefined;
   /** Why the folder named can't be used (S-602). */
   readonly folderProblem?: "in_files" | undefined;
+  /** The process ends with its answer (S-1462). */
+  readonly endsWithAnswer?: boolean | undefined;
   /** One job at a time across servers (S-602). */
   readonly hold?: HoldImport;
   readonly files?: FileStore;
@@ -151,6 +154,8 @@ export function omekaImportApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(body, READ_KEYS, reply);
         if (extra !== undefined) return extra;
+        const no = needsRunningServer(shared.endsWithAnswer, reply);
+        if (no !== undefined) return no;
         return answer(reply, log)(await imports.startRead(context, body), 202);
       }),
     },
@@ -160,6 +165,8 @@ export function omekaImportApiRoutes(shared: Shared): OculusRoute[] {
       upload: { maxBytes: MAX_SNAPSHOT_ZIP_BYTES },
       handler: signedIn("import", true, async (request, reply, { session, context }) => {
         recentSignIn(session);
+        const no = needsRunningServer(shared.endsWithAnswer, reply);
+        if (no !== undefined) return no;
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         const replace = request.query.replace;
@@ -222,6 +229,8 @@ export function omekaImportApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("import", true, async (_request, reply, { session, context }) => {
         recentSignIn(session);
         if (shared.files === undefined) throw new Refusal(503, "files_unavailable");
+        const no = needsRunningServer(shared.endsWithAnswer, reply);
+        if (no !== undefined) return no;
         return answer(reply, log)(await imports.startImport(context), 202);
       }),
     },

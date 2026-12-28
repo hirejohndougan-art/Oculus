@@ -40,9 +40,9 @@ afterAll(async () => {
   await w.testDb.drop();
 });
 
-async function post(path: string, as: string, payload: string) {
+async function post(path: string, as: string, payload: string, server = app) {
   const token = tokens[as] ?? "";
-  const res = await app.inject({
+  const res = await server.inject({
     method: "POST",
     url: path,
     headers: {
@@ -56,6 +56,18 @@ async function post(path: string, as: string, payload: string) {
   });
   return { status: res.statusCode, json: res.json<Record<string, unknown>>() };
 }
+
+/** A server whose service does some things its own way. */
+const serverWith = (own: Partial<World["service"]>) =>
+  buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: { ...w.service, ...own },
+      log: () => undefined,
+      rateLimits: { import: 1000 },
+    }),
+  });
 
 const record = (title: string | undefined, isbn = "0140328726") => `
   <record>
@@ -112,6 +124,57 @@ describe("book imports (T-149c)", () => {
     );
     expect(read.ok && read.value.record.title).toBe("Invented third book");
     expect(read.ok && read.value.state).toBe("draft");
+  });
+
+  it("tells of a file imported before, or stopped partway, instead of making its books twice (S-1461)", async () => {
+    const at = "/api/book-imports?template=t-object";
+    const body = file(...Array.from({ length: 4 }, (_, i) => record(`Invented twin ${String(i)}`)));
+    // The host stops Oculus after the second book: nothing more runs, the end included.
+    let made = 0;
+    let stopped = false;
+    const stopping = await serverWith({
+      createRecord: (...args) => {
+        stopped ||= made === 2;
+        if (stopped) return Promise.reject(new Error("stopped"));
+        made += 1;
+        return w.service.createRecord(...args);
+      },
+      noteSpreadsheetFile: (...args) =>
+        stopped ? Promise.reject(new Error("stopped")) : w.service.noteSpreadsheetFile(...args),
+    });
+    expect((await post(at, "cataloger", body, stopping)).status).toBe(500);
+    await stopping.close();
+    const retried = await post(at, "cataloger", body);
+    expect(retried.status).toBe(409);
+    expect(retried.json).toMatchObject({ error: "same_file", created: 1 });
+    const plan = await post("/api/book-imports/plan?template=t-object", "cataloger", body);
+    expect(plan.json.alreadySaved).toMatchObject({ created: 1 });
+    const meant = await post(`${at}&again=1`, "cataloger", body);
+    expect(meant.json).toMatchObject({ created: 4 });
+  });
+
+  it("imports a file once when it is asked for twice at the same moment (S-1461)", async () => {
+    const body = file(record("Invented double click"), record("Invented second of it"));
+    const both = await Promise.all(
+      [1, 2].map(() => post("/api/book-imports?template=t-object", "cataloger", body)),
+    );
+    expect(both.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(both.filter((r) => r.status === 409 || r.status === 503)).toHaveLength(1);
+  });
+
+  it("lets a file nothing was made of be saved again at once", async () => {
+    const body = file(record("Invented refused book"));
+    const refusing = await serverWith({
+      createRecord: () =>
+        Promise.resolve({ ok: false, issues: [{ path: [], code: "x", message: "No." }] }),
+    });
+    const none = await post("/api/book-imports?template=t-object", "cataloger", body, refusing);
+    expect(none.json).toMatchObject({ created: 0 });
+    await refusing.close();
+    const plan = await post("/api/book-imports/plan?template=t-object", "cataloger", body);
+    expect(plan.json.alreadySaved).toBeNull();
+    const now = await post("/api/book-imports?template=t-object", "cataloger", body);
+    expect(now.json).toMatchObject({ created: 1 });
   });
 
   it("refuses readers, other files and a template that isn't for objects", async () => {

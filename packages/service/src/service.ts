@@ -1608,7 +1608,26 @@ export interface RecordService
     context: ServiceContext,
     sha256: unknown,
   ): Promise<ServiceResult<SpreadsheetFileSaved | null>>;
-  /** Notes a spreadsheet whose rows were just saved as `created` drafts on the working site. */
+  /**
+   * Says that a file's rows are about to be saved as drafts on the working
+   * site (S-1461), before the first one is: a save the host stops partway,
+   * or one asked for twice at once, is never begun again unawares. `started`
+   * false: with `saved`, it was saved before (say `again` to mean it); with
+   * null, it is being saved now, or was stopped before its first draft within
+   * the last ten minutes.
+   */
+  startSpreadsheetFile(
+    context: ServiceContext,
+    sha256: unknown,
+    again: boolean,
+  ): Promise<
+    ServiceResult<{ readonly started: boolean; readonly saved: SpreadsheetFileSaved | null }>
+  >;
+  /**
+   * Notes how many drafts a started file has made so far: as it goes and at
+   * its end, so the count stands wherever it stops. 0 at the end: nothing was
+   * made, and the file may be saved at once.
+   */
   noteSpreadsheetFile(
     context: ServiceContext,
     sha256: unknown,
@@ -7410,9 +7429,34 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return run("spreadsheetFileSaved", context, async (tx, who) => {
         const site = await sheetSite(tx, who, sha256);
         if (!site.ok) return site;
+        const saved = await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string);
+        // Begun and nothing made yet: not saved before.
+        return { ok: true, value: saved === null || saved.created === 0 ? null : saved };
+      });
+    },
+
+    async startSpreadsheetFile(context, sha256, again) {
+      return run("startSpreadsheetFile", context, async (tx, who) => {
+        const site = await sheetSite(tx, who, sha256);
+        if (!site.ok) return site;
+        const begun = await tx.rows(sql`
+          INSERT INTO public.spreadsheet_import_files AS f
+            (organization_id, site_id, sha256, created, first_saved_by)
+          VALUES (${who.organizationId}::uuid, ${site.siteId}::uuid, ${sha256}, 0,
+                  ${site.userId}::uuid)
+          ON CONFLICT (organization_id, site_id, sha256) DO UPDATE
+            SET times = CASE WHEN f.created = 0 THEN f.times ELSE f.times + 1 END,
+                last_saved_at = clock_timestamp()
+            WHERE (f.created > 0 AND ${again}::boolean)
+               OR (f.created = 0 AND f.last_saved_at < clock_timestamp() - interval '10 minutes')
+          RETURNING 1 AS one`);
+        const saved = await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string);
         return {
           ok: true,
-          value: await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string),
+          value: Object.freeze({
+            started: begun.length > 0,
+            saved: saved === null || saved.created === 0 ? null : saved,
+          }),
         };
       });
     },
@@ -7428,14 +7472,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         }
         const site = await sheetSite(tx, who, sha256);
         if (!site.ok) return site;
+        // Nothing made: free to be saved again at once, and an earlier count stands.
         await tx.execute(sql`
-          INSERT INTO public.spreadsheet_import_files
-            (organization_id, site_id, sha256, created, first_saved_by)
-          VALUES (${who.organizationId}::uuid, ${site.siteId}::uuid, ${sha256},
-                  ${created}::int, ${site.userId}::uuid)
-          ON CONFLICT (organization_id, site_id, sha256) DO UPDATE
-            SET created = EXCLUDED.created, times = spreadsheet_import_files.times + 1,
-                last_saved_at = clock_timestamp()`);
+          UPDATE public.spreadsheet_import_files
+          SET created = CASE WHEN ${created}::int = 0 THEN created ELSE ${created}::int END,
+              last_saved_at = CASE WHEN ${created}::int = 0 AND created = 0
+                                   THEN clock_timestamp() - interval '1 day'
+                                   ELSE clock_timestamp() END
+          WHERE organization_id = ${who.organizationId}::uuid AND site_id = ${site.siteId}::uuid
+            AND sha256 = ${sha256}`);
         const saved = await readSheetFile(tx, who.organizationId, site.siteId, sha256 as string);
         if (saved === null) return refusal([], "not_saved", "The file couldn't be noted.");
         return { ok: true, value: saved };
