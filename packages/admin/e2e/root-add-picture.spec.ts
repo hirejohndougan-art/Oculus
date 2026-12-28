@@ -13,6 +13,7 @@ import {
   accessibleDialog,
   ask,
   collectErrors,
+  eraseExhibit,
   gradientPng,
   openSeedSite,
   seed,
@@ -285,12 +286,7 @@ test("a photo brings or asks for its source", async ({ page, browser }) => {
   expect(errors.filter((e) => !e.includes("422"))).toEqual([]);
 
   // Taken off again, with its records, so the tests after this one find the lists as they were.
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("button", { name: "Remove Strawberry season" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  const off = page.getByRole("region", { name: "Coming off the site" });
-  await off.getByRole("button", { name: "Publish the exhibit" }).click();
-  await expect(off).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Strawberry season");
   for (const id of photos) {
     const record = `/api/records/${id}`;
     const match = async () => {
