@@ -586,90 +586,90 @@ F11	code	packages/db/migrations/0159_public_site_pages.sql	107
 F11	code	packages/db/migrations/0195_ead_settings.sql	134		
 F11	code	packages/db/migrations/0200_ead_import_scans.sql	19		
 F11	code	packages/db/migrations/0201_ead_originals_in_store.sql	111		
-F12	code	packages/db/migrations/0202_custom_roles_manage_people.sql	138		
-F12	code	packages/db/migrations/0203_deed_templates.sql	113		
-F12	code	packages/db/migrations/0204_deed_template_translations.sql	40		
-F12	code	packages/db/migrations/0205_deed_submissions.sql	75		
-F12	code	packages/db/migrations/0206_deed_form_files.sql	239		
-F12	code	packages/db/migrations/0207_deed_form_links.sql	79		
-F12	code	packages/db/migrations/0208_ead_import_originals.sql	164		
-F12	code	packages/db/migrations/0230_site_header_footers.sql	113		
-F12	code	packages/db/migrations/0231_site_field_displays.sql	82		
-F12	code	packages/db/migrations/0232_site_media.sql	220		
-F12	code	packages/db/migrations/0233_site_redirects.sql	43		
-F12	code	packages/db/migrations/0234_site_search_settings.sql	77		
-F12	code	packages/db/migrations/0235_public_site_media.sql	35		
-F12	code	packages/db/migrations/0236_public_site_page_globals.sql	70		
-F12	code	packages/db/migrations/0237_public_site_page_popups.sql	68		
-F12	code	packages/db/migrations/0238_public_map.sql	48		
-F12	code	packages/db/migrations/0239_public_submissions.sql	69		
-F12	code	packages/db/migrations/0240_public_site_page_exhibits.sql	112		
-F12	code	packages/db/migrations/0241_site_news_events.sql	103		
-F12	code	packages/db/migrations/0242_public_site_news_events.sql	87		
-F12	code	packages/db/migrations/0243_site_logo_descriptions.sql	77		
-F12	code	packages/db/migrations/0251_file_holds_closed.sql	70		
-F12	code	packages/db/migrations/0252_argon2id_passwords.sql	39		
-F12	code	packages/db/migrations/0260_assistant.sql	119		
-F12	code	packages/db/migrations/0261_assistant_conversations.sql	36		
-F12	code	packages/db/migrations/0262_system_problems.sql	54		
-F12	code	packages/db/migrations/0263_automatic_updates.sql	50		
-F12	code	packages/db/migrations/0264_emailed_codes.sql	513		
-F12	code	packages/db/migrations/0265_desktop_mark.sql	152		
-F12	code	packages/db/migrations/0266_reading_room_installed.sql	58		
-F12	code	packages/db/migrations/0267_site_footer_credits.sql	133		
-F12	code	packages/db/migrations/0268_authenticator_move.sql	455		
-F12	code	packages/db/migrations/0269_all_themes_installed.sql	121		
-F12	code	packages/db/migrations/0270_site_rights_choices.sql	117		
-F12	code	packages/db/migrations/0271_move_follow_ups.sql	153		
-F12	code	packages/db/migrations/0272_request_counts.sql	22		
-F12	code	packages/db/migrations/0273_host_checks.sql	25		
-F12	code	packages/db/migrations/0274_claude_connector.sql	92		
-F12	code	packages/db/migrations/0275_cron_runs.sql	20		
-F12	code	packages/db/migrations/0292_site_public_paths.sql	96		
-F12	code	packages/db/migrations/0298_record_site_showings.sql	195		
-F12	code	packages/db/migrations/0301_scheduled_backups.sql	106		
-F12	code	packages/db/migrations/0302_backup_links.sql	42		
-F12	code	packages/db/migrations/0305_public_search_research.sql	36		
-F12	code	packages/db/migrations/0306_container_profiles.sql	85		
-F12	code	packages/db/migrations/0309_public_search_field_sorts.sql	14		
-F12	code	packages/db/migrations/0321_system_managers.sql	300		
-F12	code	packages/db/migrations/0322_shared_scan_home.sql	70		
-F12	code	packages/db/migrations/0326_authority_merges.sql	86		
-F12	code	packages/db/migrations/0327_saved_reports.sql	64		
-F12	code	packages/db/migrations/0328_exhibitions.sql	125		
-F12	code	packages/db/migrations/0331_relationship_types.sql	117		
-F12	code	packages/db/migrations/0334_collection_events.sql	51		
-F12	code	packages/db/migrations/0339_system_manager_removals.sql	315		
-F12	code	packages/db/migrations/0340_finances_permission.sql	114		
-F12	code	packages/db/migrations/0342_memberships.sql	185		
-F12	code	packages/db/migrations/0346_gifts.sql	158		
-F12	code	packages/db/migrations/0347_pledges.sql	110		
-F12	code	packages/db/migrations/0351_volunteers.sql	144		
-F12	code	packages/db/migrations/0354_researcher_permissions.sql	63		
-F12	code	packages/db/migrations/0355_researchers.sql	153		
-F12	code	packages/db/migrations/0360_records_top_units.sql	9		
-F12	code	packages/db/migrations/0363_sign_in_rules.sql	345		
-F12	code	packages/db/migrations/0364_oai_set_of_each_record.sql	31		
-F12	code	packages/db/migrations/0369_membership_reminders.sql	43		
-F12	code	packages/db/migrations/0370_deaccessions.sql	254		
-F12	code	packages/db/migrations/0381_reading_room_checkouts.sql	116		
-F12	code	packages/db/migrations/0382_api_keys.sql	68		
-F12	code	packages/db/migrations/0390_record_sets.sql	68		
-F12	code	packages/db/migrations/0391_intakes.sql	130		
-F12	code	packages/db/migrations/0392_exits.sql	137		
-F12	code	packages/db/migrations/0395_sync_keys.sql	69		
-F12	code	packages/db/migrations/0397_deaccession_parts.sql	129		
-F12	code	packages/db/migrations/0398_reading_room_copies.sql	65		
-F12	code	packages/db/migrations/0400_reading_room_retention.sql	78		
-F12	code	packages/db/migrations/0401_recording_tracks.sql	58		
-F12	code	packages/db/migrations/0403_password_only_unticked_methods.sql	237		
-F12	code	packages/db/migrations/0404_recording_track_events.sql	119		
-F12	code	packages/db/migrations/0412_password_only_sessions_end.sql	101		
-F12	code	packages/db/migrations/0416_wizard_drafts.sql	66		
-F12	code	packages/db/migrations/0419_items_in_collections.sql	77		
-F12	code	packages/db/migrations/0422_set_up_from_account.sql	362		
-F12	code	packages/db/migrations/0425_hidden_assets.sql	138		
-F12	code	packages/db/migrations/0427_file_texts.sql	83		
+F12	code	packages/db/migrations/0202_custom_roles_manage_people.sql	138	2026-12-28	9044d5dcae
+F12	code	packages/db/migrations/0203_deed_templates.sql	113	2026-12-28	780575b024
+F12	code	packages/db/migrations/0204_deed_template_translations.sql	40	2026-12-28	748148fc69
+F12	code	packages/db/migrations/0205_deed_submissions.sql	75	2026-12-28	50901ca9ef
+F12	code	packages/db/migrations/0206_deed_form_files.sql	239	2026-12-28	ece183deed
+F12	code	packages/db/migrations/0207_deed_form_links.sql	79	2026-12-28	45017715ba
+F12	code	packages/db/migrations/0208_ead_import_originals.sql	164	2026-12-28	a04d6c4083
+F12	code	packages/db/migrations/0230_site_header_footers.sql	113	2026-12-28	51a8b73d4d
+F12	code	packages/db/migrations/0231_site_field_displays.sql	82	2026-12-28	8e571ebaeb
+F12	code	packages/db/migrations/0232_site_media.sql	220	2026-12-28	6d81250deb
+F12	code	packages/db/migrations/0233_site_redirects.sql	43	2026-12-28	b0f34b81f6
+F12	code	packages/db/migrations/0234_site_search_settings.sql	77	2026-12-28	ba3e5aa71a
+F12	code	packages/db/migrations/0235_public_site_media.sql	35	2026-12-28	54a91af2ad
+F12	code	packages/db/migrations/0236_public_site_page_globals.sql	70	2026-12-28	9857169e3e
+F12	code	packages/db/migrations/0237_public_site_page_popups.sql	68	2026-12-28	354500e4e4
+F12	code	packages/db/migrations/0238_public_map.sql	48	2026-12-28	5debb5d535
+F12	code	packages/db/migrations/0239_public_submissions.sql	69	2026-12-28	e762387f1b
+F12	code	packages/db/migrations/0240_public_site_page_exhibits.sql	112	2026-12-28	54a675c1fa
+F12	code	packages/db/migrations/0241_site_news_events.sql	103	2026-12-28	ea3468be97
+F12	code	packages/db/migrations/0242_public_site_news_events.sql	87	2026-12-28	ed5895bd41
+F12	code	packages/db/migrations/0243_site_logo_descriptions.sql	77	2026-12-28	2cd3476d71
+F12	code	packages/db/migrations/0251_file_holds_closed.sql	70	2026-12-28	71a8a2431a
+F12	code	packages/db/migrations/0252_argon2id_passwords.sql	39	2026-12-28	da264273c1
+F12	code	packages/db/migrations/0260_assistant.sql	119	2026-12-28	83dfc7c75a
+F12	code	packages/db/migrations/0261_assistant_conversations.sql	36	2026-12-28	467dcd40b9
+F12	code	packages/db/migrations/0262_system_problems.sql	54	2026-12-28	bd52fb7f70
+F12	code	packages/db/migrations/0263_automatic_updates.sql	50	2026-12-28	903a536058
+F12	code	packages/db/migrations/0264_emailed_codes.sql	513	2026-12-28	3fadd77769
+F12	code	packages/db/migrations/0265_desktop_mark.sql	152	2026-12-28	611646ca15
+F12	code	packages/db/migrations/0266_reading_room_installed.sql	58	2026-12-28	069712612f
+F12	code	packages/db/migrations/0267_site_footer_credits.sql	133	2026-12-28	78725065c4
+F12	code	packages/db/migrations/0268_authenticator_move.sql	455	2026-12-28	3507d6acc3
+F12	code	packages/db/migrations/0269_all_themes_installed.sql	121	2026-12-28	1b2f7ec367
+F12	code	packages/db/migrations/0270_site_rights_choices.sql	117	2026-12-28	930891b027
+F12	code	packages/db/migrations/0271_move_follow_ups.sql	153	2026-12-28	4a8135de75
+F12	code	packages/db/migrations/0272_request_counts.sql	22	2026-12-28	fd24bd926b
+F12	code	packages/db/migrations/0273_host_checks.sql	25	2026-12-28	fec3ef19d9
+F12	code	packages/db/migrations/0274_claude_connector.sql	92	2026-12-28	f27f8ba297
+F12	code	packages/db/migrations/0275_cron_runs.sql	20	2026-12-28	122c98f508
+F12	code	packages/db/migrations/0292_site_public_paths.sql	96	2026-12-28	da5a3eb593
+F12	code	packages/db/migrations/0298_record_site_showings.sql	195	2026-12-28	053a71d4d1
+F12	code	packages/db/migrations/0301_scheduled_backups.sql	106	2026-12-28	96f61adad0
+F12	code	packages/db/migrations/0302_backup_links.sql	42	2026-12-28	b0864c9e16
+F12	code	packages/db/migrations/0305_public_search_research.sql	36	2026-12-28	c0bff991b1
+F12	code	packages/db/migrations/0306_container_profiles.sql	85	2026-12-28	3f12564250
+F12	code	packages/db/migrations/0309_public_search_field_sorts.sql	14	2026-12-28	12f91e6f29
+F12	code	packages/db/migrations/0321_system_managers.sql	300	2026-12-28	210f7cb866
+F12	code	packages/db/migrations/0322_shared_scan_home.sql	70	2026-12-28	c78be3cf5a
+F12	code	packages/db/migrations/0326_authority_merges.sql	86	2026-12-28	36542833eb
+F12	code	packages/db/migrations/0327_saved_reports.sql	64	2026-12-28	3900bfc734
+F12	code	packages/db/migrations/0328_exhibitions.sql	125	2026-12-28	a7784184bf
+F12	code	packages/db/migrations/0331_relationship_types.sql	117	2026-12-28	8ca00ae023
+F12	code	packages/db/migrations/0334_collection_events.sql	51	2026-12-28	b72494c52b
+F12	code	packages/db/migrations/0339_system_manager_removals.sql	315	2026-12-28	e484aee5c9
+F12	code	packages/db/migrations/0340_finances_permission.sql	114	2026-12-28	8775798a5e
+F12	code	packages/db/migrations/0342_memberships.sql	185	2026-12-28	bbb1a68d12
+F12	code	packages/db/migrations/0346_gifts.sql	158	2026-12-28	7d427fcb63
+F12	code	packages/db/migrations/0347_pledges.sql	110	2026-12-28	d926715a66
+F12	code	packages/db/migrations/0351_volunteers.sql	144	2026-12-28	f59174fe1e
+F12	code	packages/db/migrations/0354_researcher_permissions.sql	63	2026-12-28	8f5984d889
+F12	code	packages/db/migrations/0355_researchers.sql	153	2026-12-28	ebdf529cd9
+F12	code	packages/db/migrations/0360_records_top_units.sql	9	2026-12-28	4fdf7685e3
+F12	code	packages/db/migrations/0363_sign_in_rules.sql	345	2026-12-28	dea767a5f0
+F12	code	packages/db/migrations/0364_oai_set_of_each_record.sql	31	2026-12-28	ef296fe019
+F12	code	packages/db/migrations/0369_membership_reminders.sql	43	2026-12-28	91264e4fae
+F12	code	packages/db/migrations/0370_deaccessions.sql	254	2026-12-28	40cb2c2c0a
+F12	code	packages/db/migrations/0381_reading_room_checkouts.sql	116	2026-12-28	ce424804fb
+F12	code	packages/db/migrations/0382_api_keys.sql	68	2026-12-28	b08d5d1b63
+F12	code	packages/db/migrations/0390_record_sets.sql	68	2026-12-28	d86df07518
+F12	code	packages/db/migrations/0391_intakes.sql	130	2026-12-28	2ee5c8edbd
+F12	code	packages/db/migrations/0392_exits.sql	137	2026-12-28	8e5dedd260
+F12	code	packages/db/migrations/0395_sync_keys.sql	69	2026-12-28	9d125eb8c0
+F12	code	packages/db/migrations/0397_deaccession_parts.sql	129	2026-12-28	267c6f9d15
+F12	code	packages/db/migrations/0398_reading_room_copies.sql	65	2026-12-28	17fbd8a168
+F12	code	packages/db/migrations/0400_reading_room_retention.sql	78	2026-12-28	b7b2d2d02b
+F12	code	packages/db/migrations/0401_recording_tracks.sql	58	2026-12-28	5dad9f058d
+F12	code	packages/db/migrations/0403_password_only_unticked_methods.sql	237	2026-12-28	b922c83a65
+F12	code	packages/db/migrations/0404_recording_track_events.sql	119	2026-12-28	b00cac3828
+F12	code	packages/db/migrations/0412_password_only_sessions_end.sql	101	2026-12-28	f6c005b95e
+F12	code	packages/db/migrations/0416_wizard_drafts.sql	66	2026-12-28	f6b0392097
+F12	code	packages/db/migrations/0419_items_in_collections.sql	77	2026-12-28	5f0472891b
+F12	code	packages/db/migrations/0422_set_up_from_account.sql	362	2026-12-28	e3fe210378
+F12	code	packages/db/migrations/0425_hidden_assets.sql	138	2026-12-28	0cb4387af1
+F12	code	packages/db/migrations/0427_file_texts.sql	83	2026-12-28	fabb239e35
 F13	code	packages/db/migrations/0428_system_manager_grant_requests.sql	273		
 F13	code	packages/db/migrations/0432_collection_assessments.sql	52		
 F13	code	packages/db/migrations/0433_person_language.sql	12		
