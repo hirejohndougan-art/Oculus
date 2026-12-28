@@ -531,17 +531,12 @@ function consultationFileRoutes(shared: Shared): OculusRoute[] {
           ...check.value,
           scanned: true,
         });
-        const result = await service.attachNagpraConsultationFile(
-          context,
-          ...ids(request),
-          file,
-          {
-            name,
-            // Still live and this person's when the file is kept (S-1680).
-            sessionId: session.sessionId,
-            ...(claimed === undefined ? {} : { claimedType: claimed }),
-          },
-        );
+        const result = await service.attachNagpraConsultationFile(context, ...ids(request), file, {
+          name,
+          // Still live and this person's when the file is kept (S-1680).
+          sessionId: session.sessionId,
+          ...(claimed === undefined ? {} : { claimedType: claimed }),
+        });
         if (!result.ok) {
           const fixed = fileRefusal(result);
           if (fixed !== undefined) throw fixed;

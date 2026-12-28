@@ -2142,10 +2142,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         : lane === "picture"
           ? [MAX_PICTURES_PER_SESSION, MAX_PICTURES_PER_USER]
           : [downloadLimits.perSession, downloadLimits.perUser];
-    if (
-      streaming.count(keys[0] ?? "") >= perSession ||
-      streaming.count(keys[1] ?? "") >= perUser
-    ) {
+    if (streaming.count(keys[0] ?? "") >= perSession || streaming.count(keys[1] ?? "") >= perUser) {
       throw new Refusal(429, "too_many_downloads");
     }
     const release = streaming.hold(keys);
@@ -3194,13 +3191,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // Still live and this person's when it is kept (S-1680).
         const sessionId = session.sessionId;
         const result = replacing
-          ? await service.replaceSiteMedia(
-              context,
-              siteId,
-              request.params.mediaId ?? "",
-              file,
-              { expectedVersion, sessionId },
-            )
+          ? await service.replaceSiteMedia(context, siteId, request.params.mediaId ?? "", file, {
+              expectedVersion,
+              sessionId,
+            })
           : await service.addSiteMedia(context, siteId, file, {
               description,
               sessionId,
