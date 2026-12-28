@@ -7092,3 +7092,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.
 - A photo turned later keeps the choice and drops the part. The row has no foreign keys, so a restored record or file has its main picture back.
 - *Rejected:* cutting a new image file for the frame (another copy to keep in step); a circle, or a silhouette when there is none (John).
+
+## D-1435: Anyone may turn a photo to look, any angle may be saved, and only staff save (S-2790; 2026-12-28, John: "you can only save the orientation in the backend when editing"; amends D-430)
+- A recipe's angle reaches 45 degrees each way (it was 10), which with the quarter turns is any angle. A saved angle is still cut to the largest upright rectangle inside, so no page shows empty corners; a visitor's turn cuts nothing and is forgotten with the next photo.
+- "Restore" takes the place of "Put it back" and "Back as uploaded": in the admin the photo as uploaded, on the public side as it is kept.
+- Found on the way: the angle was never stored (S-437d), so straightening a photo did nothing once saved. It is now.
