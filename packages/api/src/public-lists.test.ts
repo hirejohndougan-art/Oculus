@@ -505,3 +505,98 @@ describe("Subjects (S-2920)", () => {
     expect(await draw({ q: "hidden" })).toContain("No subject by that name");
   });
 });
+
+describe("a name's page as a card (S-2910)", () => {
+  const card = (page: string) =>
+    /<div class="name-card">.*?<section|<div class="name-card">.*/.exec(page)?.[0] ?? "";
+  const frame = (page: string) => /<div class="name-frame">.*?<\/div>/.exec(page)?.[0] ?? "";
+  const beside = (page: string) => /<div class="beside-lists">.*?<\/div>/.exec(page)?.[0] ?? "";
+  const fileOf = async (id: string) =>
+    (
+      await h.w.db.rows<{ id: string }>(
+        sql`SELECT id::text AS id FROM public.stored_files WHERE record_id = ${id}::uuid`,
+      )
+    )[0]?.id ?? "";
+
+  it("says the name as people do, its years, and every record that names it once", async () => {
+    const page = await body(`/records/${ids.quill ?? ""}`);
+    expect(page).toContain("<h1>Imogen Quill</h1>");
+    expect(card(page)).toContain('<p class="name-years">1866 to 1934</p>');
+    expect(page).toContain("In our collection (4)");
+    expect([...cards(page)].sort()).toEqual([
+      "A ledger",
+      "A letter from Imogen",
+      "Only typed",
+      "The station",
+    ]);
+    expect(beside(page)).toContain("Rope Mill Company");
+    expect(beside(page)).toContain("Fern&#39;s Cafe");
+    expect(beside(page)).toContain("/subjects?subject=Railroad%20stations");
+    expect(page).toMatch(/Do you know more about Imogen\?/);
+    expect(page).not.toMatch(/this item/i);
+    expect(page).not.toMatch(HIDDEN);
+  });
+
+  it("shows the main picture in the frame, by the part staff chose", async () => {
+    const at = `/records/${ids.quill ?? ""}`;
+    expect(frame(await body(at))).toContain(`/site/images/${ids.portrait ?? ""}/`);
+    const fileId = await fileOf(ids.portrait ?? "");
+    const put = await h.staff(h.w.root, "PUT", `/api/authorities/${ids.quill ?? ""}/main-picture`, {
+      fileId,
+      part: { x: 0.25, y: 0, w: 0.5, h: 0.5 },
+    });
+    expect(put.statusCode, put.body).toBeLessThan(300);
+    expect(frame(await body(at))).toContain('viewBox="2500 0 5000 5000"');
+  });
+
+  it("has the same card with the frame empty, with no word, icon or outline in it", async () => {
+    const page = await body(`/records/${ids.jack ?? ""}`);
+    expect(card(page)).toContain("<h1>Jack Quill Jr.</h1>");
+    expect(frame(page)).toBe('<div class="name-frame"></div>');
+    expect(card(page)).not.toMatch(/<svg|<img|artifact-icons/);
+  });
+
+  it("never shows, counts or names what only staff see", async () => {
+    // Jack: a staff-only link, a draft and a withdrawn record link to him, and a draft's subject is his name.
+    const page = await body(`/records/${ids.jack ?? ""}`);
+    expect(page).not.toMatch(HIDDEN);
+    expect(page).not.toContain("In our collection");
+    expect(beside(page)).toBe("");
+    // A staff-only tag on a public photo gives him no picture, on his card or the list.
+    await h.w.db.execute(sql`
+      INSERT INTO public.photo_tags (organization_id, id, file_id, x, y, w, h, person_id,
+        staff_only, version)
+      VALUES (${h.w.a}::uuid, ${crypto.randomUUID()}::uuid,
+        ${await fileOf(ids.station ?? "")}::uuid, 0.1, 0.1, 0.2, 0.2,
+        ${ids.jack ?? ""}::uuid, true, 1)`);
+    expect(frame(await body(`/records/${ids.jack ?? ""}`))).toBe('<div class="name-frame"></div>');
+    expect(await body("/people")).not.toContain("Jack Quill");
+    for (const key of ["draft", "withdrawn", "held", "elsewhere"]) {
+      expect(await status(`/records/${ids[key] ?? ""}`), key).toBe(404);
+    }
+  });
+
+  it("lists all of them on pages, the old numbered addresses with them", async () => {
+    const all = await body(`/records/${ids.quill ?? ""}?view=list`);
+    expect(cards(all)).toHaveLength(4);
+    expect(all).toContain("Back to the card");
+    expect(await body(`/records/${ids.quill ?? ""}?page=2`)).toContain("No more records.");
+  });
+
+  it("finds a record newer than the background pass, by a link its public output has", async () => {
+    await make("late", item("A late find", { who: [link("elan")] }));
+    await make("lateStaff", item("A late staff find", { staff_who: link("elan") }));
+    const page = await body(`/records/${ids.elan ?? ""}`);
+    expect(cards(page)).toEqual(["A late find"]);
+    expect(page).toContain("In our collection (1)");
+  });
+
+  it("puts a place's photos by year on its page, and keeps the list of the rest", async () => {
+    const page = await body(`/records/${ids.cafe ?? ""}`);
+    expect(page).toContain("<h1>Fern&#39;s Cafe</h1>");
+    expect(page).toContain('href="/places">Back to People and places');
+    expect(page).toContain("The station");
+    expect(page.match(/>A menu</g)).toHaveLength(1);
+    expect(page).not.toMatch(HIDDEN);
+  });
+});

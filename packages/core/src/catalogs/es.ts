@@ -1104,6 +1104,11 @@ export const ES: MessageCatalog = Object.freeze({
   "public.names.together":
     "{count, plural, one {En # de los mismos registros} other {En # de los mismos registros}}",
   "public.names.know_more": "¿Sabe algo más sobre {name}?",
+  "public.names.tell_more": "Cuéntenos más",
+  "public.names.cite_intro":
+    "Cite esta página en un trabajo o un proyecto. Copie el estilo que pida su docente o editorial.",
+  "public.names.cite_check":
+    "Hecha a partir del registro de catálogo de esta página. Revísela con su guía de estilo antes de entregarla.",
   "public.names.know_more_words": "Cuéntenos una historia, una fecha o un nombre que nos falte.",
   "public.names.fact.born": "Nació",
   "public.names.fact.died": "Murió",
@@ -1224,7 +1229,7 @@ export const ES: MessageCatalog = Object.freeze({
     "Solo se muestran los primeros {count, number} números de este año.",
   "public.message.link_more": "¿Sabe algo más sobre este objeto?",
   "public.message.link_problem": "Informar de un problema",
-  "public.message.title": "¿Sabe algo más sobre este objeto?",
+  "public.message.title": "¿Sabe algo más sobre esto?",
   "public.message.about": "Sobre: {title}",
   "public.message.intro":
     "Envíe a las personas que cuidan esta colección lo que sabe, o avíseles de un problema. Puede que se pongan en contacto con usted. Su nombre y sus datos de contacto nunca se publican.",

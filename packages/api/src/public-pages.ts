@@ -5449,7 +5449,11 @@ export function itemPage(
     ...(rights === "" ? [] : [{ tab: "rights" as const, body: rights }]),
     {
       tab: "citations",
-      body: citationsPanel(citationSource(dc, look.siteName, ownUrl, today), look.language),
+      body: citationsPanel(
+        citationSource(dc, look.siteName, ownUrl, today),
+        look.language,
+        name !== undefined,
+      ),
     },
     { tab: "details", body: details },
     // The published exhibits that use it, beside the rest (S-2500).

@@ -1657,6 +1657,11 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.names.together":
     "{count, plural, one {In # of the same records} other {In # of the same records}}",
   "public.names.know_more": "Do you know more about {name}?",
+  "public.names.tell_more": "Tell us more",
+  "public.names.cite_intro":
+    "Cite this page in a paper or a project. Copy the style your teacher or publisher asks for.",
+  "public.names.cite_check":
+    "Made from this page’s catalog record. Check it against your style guide before you hand it in.",
   "public.names.know_more_words": "Tell us a story, a date or a name we are missing.",
   "public.names.fact.born": "Born",
   "public.names.fact.died": "Died",
@@ -2876,7 +2881,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // "Do you know more about this item? · Report a problem" (T-196a).
   "public.message.link_more": "Do you know more about this item?",
   "public.message.link_problem": "Report a problem",
-  "public.message.title": "Do you know more about this item?",
+  "public.message.title": "Do you know more about this?",
   "public.message.about": "About: {title}",
   "public.message.intro":
     "Send the people who look after this collection what you know, or tell them about a problem. They may contact you about it. Your name and contact details are never published.",

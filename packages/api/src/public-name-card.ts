@@ -527,7 +527,7 @@ export function nameCards(deps: NameCardDeps) {
               </h2>
               <p>${say("public.names.know_more_words")}</p>
             </div>
-            <a class="button" href="/site/messages/${id}">${say("public.item.tell_more")}</a>
+            <a class="button" href="/site/messages/${id}">${say("public.names.tell_more")}</a>
             <a href="/site/messages/${id}">${say("public.message.link_problem")}</a>
           </section>`
         : html``,
