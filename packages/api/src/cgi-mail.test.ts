@@ -218,7 +218,8 @@ describe("email from one-request mode", () => {
   }, 90_000);
 
   it("holds the address of the link however it is written (S-1543)", async () => {
-    // Someone not asked for above: each address has its own small count.
+    // Someone who hasn't asked yet: each address may ask only a few times.
+    await giveTestFactor(w.db, testKeyring(), w.donor, 1);
     const [donor] = await w.db.rows<{ email: string }>(
       sql`SELECT email FROM public.users WHERE id = ${w.donor}::uuid`,
     );
@@ -227,6 +228,9 @@ describe("email from one-request mode", () => {
     const hung = await post("/api/password-reset#x", { email: donor?.email }, "10.62.1.1");
     expect(hung.status).toBe(202);
     expect(hung.ms).toBeLessThan(RESET_HOLD_MS + 5_000);
+    // Not waited for, and not kept for later, which takes time too: either
+    // would tell that this address has an account.
+    expect(await w.db.rows(sql`SELECT id FROM public.unsent_mail`)).toEqual([]);
   }, 60_000);
 
   it("sends a donor their copy of the deed form, made after the reply, before the process ends", async () => {

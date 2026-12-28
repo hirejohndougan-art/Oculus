@@ -64,14 +64,15 @@ describe("addUsageCounts", () => {
 describe("usageReport", () => {
   it("finds the titles by the records' own key, never by reading every record (S-1540)", async () => {
     const plans: string[] = [];
-    await db.transaction(async (tx) => {
-      // As many as a small archive has; their triggers and links are left out.
+    // As many records as a small archive has, without their versions: never kept.
+    const undone = new Error("rolled back");
+    const work = db.transaction(async (tx) => {
       await tx.rows(sql`SELECT set_config('session_replication_role', 'replica', true)`);
       await tx.execute(sql`
         INSERT INTO public.records (id, organization_id, site_id, kind, template_key, title,
                                     created_at, updated_at)
         SELECT gen_random_uuid(), ${org}::uuid, ${site}::uuid, 'object', 'object',
-               'Invented record ' || n, now(), now()
+               'Invented record ' || n, '2026-12-01', '2026-12-01'
         FROM generate_series(1, 3000) n`);
       await tx.execute(sql`ANALYZE public.records`);
       const watched: Queryable = {
@@ -84,7 +85,9 @@ describe("usageReport", () => {
       };
       const report = await usageReport(watched, org, site, "2026-01-01", "2026-12-31", "year");
       expect(report.topSearches[0]).toEqual({ words: "railroad", count: 7 });
+      throw undone;
     });
+    await expect(work).rejects.toBe(undone);
     const titled = plans.filter((plan) => plan.includes(" on records r"));
     expect(titled.length).toBeGreaterThan(0);
     for (const plan of titled) {
