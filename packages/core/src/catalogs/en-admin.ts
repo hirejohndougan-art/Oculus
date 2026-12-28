@@ -3109,6 +3109,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.the_server_is_running_out_of":
     "The server is running out of disk space. Ask whoever runs Oculus.",
   "admin.records.files_panel.the_file_is_empty": "The file is empty.",
+  "admin.records.files_panel.it_has_all_the_files_it_can":
+    "This digital item has all the files it can keep (1,000). Put the rest on another one.",
   "admin.records.files_panel.its_name_can_t_be_kept":
     "Its name can't be kept: rename it and try again.",
   "admin.records.files_panel.someone_else_changed_this_record_reload":

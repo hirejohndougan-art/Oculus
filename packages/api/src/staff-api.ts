@@ -1608,6 +1608,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("files_unavailable")) return new Refusal(503, "files_unavailable");
   if (codes.has("file_too_large")) return new Refusal(413, "payload_too_large");
   if (codes.has("quota_exceeded")) return new Refusal(413, "quota_exceeded");
+  // A digital item, an accession or a consultation with all the files it can keep.
+  if (codes.has("too_many_files")) return new Refusal(409, "too_many_files");
   if (codes.has("disk_full")) return new Refusal(507, "disk_full");
   // The session ended while an upload ran (S-060b).
   if (codes.has("no_session")) return new Refusal(401, "unauthenticated");
