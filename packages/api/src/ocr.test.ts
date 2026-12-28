@@ -1013,6 +1013,11 @@ describe("OCR on more than one server (S-415)", () => {
         code: "too_large",
       });
     }
+    // The command gone since it was found: nothing said about the image (S-1727).
+    expect(await readPageImage({ OCULUS_TESSERACT: join(dir, "gone") }, page, "eng")).toEqual({
+      ok: false,
+      code: "failed",
+    });
     // With no cap, the same exit is the image's.
     expect(
       await readPageImage({ OCULUS_TESSERACT: starved }, page, "eng", { prlimit: null }),

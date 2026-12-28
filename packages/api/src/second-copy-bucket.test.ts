@@ -155,6 +155,8 @@ describe("an S3-compatible bucket as the second location (S-542b)", () => {
 
   it("sends a large content in parts across runs, taking up where the last run got", async () => {
     await attach(BIG, "invented-big.tif");
+    // As MinIO and other services write their lists (S-1724).
+    s3.quote = "&#34;";
     let clock = 1_000_000;
     let partsSeen = 0;
     s3.onPart = () => {
