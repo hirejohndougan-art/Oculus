@@ -3508,4 +3508,4 @@ F55	test	scripts/build-order.test.mjs	35
 F54	code	docs/review/check.py	89		
 F54	code	docs/review/page.py	138		
 F11	code	packages/db/migrations/1230_public_reads_by_key.sql	285	2026-12-28	7486f36d4b
-F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	a5f0a9322b
+F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	91a35c9257
