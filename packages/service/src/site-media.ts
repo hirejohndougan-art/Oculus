@@ -59,7 +59,7 @@ import type { Runner } from "./admin.js";
 import type { FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
 import { shownScanState, type FileScanState } from "./files.js";
-import { checkPictureCitation, type PictureCitation } from "@oculus/core/picture-citation";
+import type { PictureCitation } from "@oculus/core/picture-citation";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { viewDimensions } from "./thumbnail-worker.js";
 
@@ -167,7 +167,11 @@ const TOO_MANY = (): ServiceRefusal =>
 const QUOTA = (): ServiceRefusal =>
   refusal(["files"], "quota_exceeded", "Your organization has used all its space for files.");
 
-const citationOf = (input: unknown): ServiceRefusal | { ok: true; value: PictureCitation } => {
+const citationOf = async (
+  input: unknown,
+): Promise<ServiceRefusal | { ok: true; value: PictureCitation }> => {
+  // Loaded with the first picture (S-188's start-up budget).
+  const { checkPictureCitation } = await import("@oculus/core/picture-citation");
   const checked = checkPictureCitation(input);
   return checked.ok
     ? checked
@@ -346,7 +350,7 @@ export function siteMediaOperations(
         const description =
           typeof options.description === "string" ? options.description.trim() : undefined;
         if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
-        const citation = citationOf(options.citation ?? {});
+        const citation = await citationOf(options.citation ?? {});
         if (!citation.ok) return citation;
         if (received.size > limit()) return TOO_LARGE();
         // By the bytes only (D-086), and its size from its header.
@@ -463,7 +467,7 @@ export function siteMediaOperations(
     },
 
     async citeSiteMedia(context, siteId, mediaId, input, options) {
-      const citation = citationOf(input.citation);
+      const citation = await citationOf(input.citation);
       if (!citation.ok) return citation;
       return changed(
         "citeSiteMedia",

@@ -316,7 +316,7 @@ import type { RecordMapView, recordMapHtml } from "./record-map.js";
 import type { ShownWord, ShownWordList } from "./public-dictionary.js";
 import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
-import { citedSource, type CitedSource, type PictureCitation } from "@oculus/core/picture-citation";
+import type { CitedSource, PictureCitation } from "@oculus/core/picture-citation";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
 import type { PlaceParts } from "./public-places.js";
@@ -385,7 +385,7 @@ import {
   type FromSite,
   type PublicSite,
 } from "./public-sites.js";
-import { recordSource, type RecordSource } from "./record-source.js";
+import type { RecordSource } from "./record-source.js";
 import type { OfferedItem, SeenIn } from "./public-elsewhere.js";
 import {
   FONT_FILE_NAMES,
@@ -2399,11 +2399,16 @@ export interface PageMedia {
   readonly citation?: PictureCitation;
 }
 
+/** Loaded with the first picture that has a citation (S-188's start-up budget). */
+let citations: typeof import("@oculus/core/picture-citation") | undefined;
+
 /** What a picture's citation says to visitors, in the site's language. */
 export const citedIn = (media: PageMedia, language: string | undefined): CitedSource | undefined =>
   media.citation === undefined
     ? undefined
-    : citedSource(media.citation, (from) => pt(language, "public.picture.source", { from }));
+    : citations?.citedSource(media.citation, (from) =>
+        pt(language, "public.picture.source", { from }),
+      );
 
 /**
  * What a page's collection blocks show (T-085a), read for the request:
@@ -10298,6 +10303,8 @@ export function publicPages(options: PublicPageOptions): {
           timeLimit,
         );
         if (image !== undefined && imageServed(image)) {
+          const cited = Object.keys(image.citation ?? {}).length > 0;
+          if (cited) citations ??= await import("@oculus/core/picture-citation");
           out.set(
             mediaId,
             Object.freeze({
@@ -10305,7 +10312,7 @@ export function publicPages(options: PublicPageOptions): {
               version: image.version,
               width: image.width,
               height: image.height,
-              ...(image.citation === undefined ? {} : { citation: image.citation }),
+              ...(cited ? { citation: image.citation } : {}),
             }),
           );
         }
@@ -11519,6 +11526,7 @@ export function publicPages(options: PublicPageOptions): {
     if (site === undefined || !isRecordId(recordId)) return undefined;
     if (!slots.take()) throw new Refusal(503, "busy");
     try {
+      const { recordSource } = await import("./record-source.js");
       const look = await read(site);
       const language = look?.languages?.default;
       const of = async (home: PublicSite, name: string) => {
