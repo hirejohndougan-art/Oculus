@@ -2089,6 +2089,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const wrapped = streaming.wrap([], open);
     return () => {
       const stream = wrapped();
+      // This one, the counter's and the reply's own "close" listeners pass Node's warning at 10.
+      stream.setMaxListeners(20);
       const unwatch = watchSession(session, () => {
         stream.destroy(new SessionEndedError());
       });
