@@ -2321,13 +2321,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const release = (): void => {
       eadBySession.delete(session.sessionId);
     };
-    let sending = false;
+    // Whether the reply frees it.
+    const sending = { value: false };
     try {
       const result = await work(() => {
-        sending = true;
+        sending.value = true;
         return release;
       });
-      if (!sending) release();
+      if (!sending.value) release();
       return result;
     } catch (error) {
       release();
