@@ -128,5 +128,14 @@ test("each of Design's look screens shows its result, and a theme is tried on al
   await look("menus-edit");
   await page.getByRole("button", { name: /^Remove this menu/ }).click();
   await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
+  // Nothing of it is left waiting for the tests that follow.
+  await expect(page.getByRole("button", { name: /^Second menu/ })).toHaveCount(0);
+  await page.goto(`${design}/start`);
+  const { draft } = (await ask(page, siteId, "GET", `/api/sites/${siteId}/design`, undefined)) as {
+    draft: { tag: string };
+  };
+  await ask(page, siteId, "DELETE", `/api/sites/${siteId}/design/draft`, undefined, {
+    "if-match": `"${draft.tag}"`,
+  });
   expect(errors).toEqual([]);
 });

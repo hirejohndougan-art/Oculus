@@ -116,6 +116,9 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     window.scrollTo(0, 0);
   });
   await accessible(page, "Design, a page chosen");
+  // It was saved as it was made: taken out again for the tests that follow.
+  await page.getByRole("button", { name: "Remove from the menu" }).click();
+  await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
 
   for (const [name, width] of [
     ["phone", 390],
