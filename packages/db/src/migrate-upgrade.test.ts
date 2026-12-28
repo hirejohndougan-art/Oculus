@@ -363,9 +363,9 @@ const COVERED = [
   // 1235 (S-1612) widens who may close a lapsed request to remove a system
   // manager: its own test below keeps every kind of request through it.
   "1235_lapsed_removals.sql",
-  // 1266 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
+  // 1483 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
   // the test of 0822 below keeps notes through it.
-  "1266_file_text_pages_read.sql",
+  "1483_file_text_pages_read.sql",
   // 1401 (S-2860) rewrites usage_counts' kind check with `missed`, wider.
   "1401_missed_addresses.sql",
   // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
@@ -2562,7 +2562,7 @@ describe("upgrading a database that holds data", () => {
     );
   });
 
-  it("keeps notes of files to read through 0822 and 1266, none of them backlog or begun", async () => {
+  it("keeps notes of files to read through 0822 and 1483, none of them backlog or begun", async () => {
     const { db, url } = await migratedTo("0822");
     const org = randomUUID();
     await db.execute(
@@ -2585,7 +2585,7 @@ describe("upgrading a database that holds data", () => {
     expect(before).toHaveLength(3);
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0822_read_all_page_text.sql");
-    expect(result.applied).toContain("1266_file_text_pages_read.sql");
+    expect(result.applied).toContain("1483_file_text_pages_read.sql");
     expect(await rows()).toEqual(
       before.map((r) => ({ row: { ...r.row, backlog: false, pages_read: 0 } })),
     );
