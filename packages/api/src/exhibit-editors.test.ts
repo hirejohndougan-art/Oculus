@@ -722,6 +722,9 @@ describe("what is beyond it", () => {
       { part: "header", elements: [] },
       { part: "footer", elements: [] },
       { part: "header", elements: [], exhibit: theirs.id },
+      { part: "page", elements: [], around: true },
+      { part: "header", elements: [], exhibit: theirs.id, around: true },
+      { part: "header", elements: [], exhibit: mine.id, around: "yes" },
     ])
       expect([body, (await call(session, "POST", at, body)).statusCode >= 400]).toEqual([
         body,

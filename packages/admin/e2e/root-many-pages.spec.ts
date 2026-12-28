@@ -132,7 +132,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     .getByRole("navigation", { name: "This exhibit" })
     .getByRole("link", { name: "Pages" })
     .click();
-  await expect(page.getByRole("combobox", { name: /Use another page as the main/ })).toHaveValue(
+  await expect(page.getByRole("combobox", { name: /Use another page as the opening/ })).toHaveValue(
     "Invented page 060 (/invented/page-60)",
   );
   const add = page.getByRole("combobox", { name: /Or a page the site has/ });

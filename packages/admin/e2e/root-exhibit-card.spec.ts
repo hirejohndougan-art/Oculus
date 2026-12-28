@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  allTools,
   accessible,
   collectErrors,
   eraseExhibit,
@@ -32,6 +33,7 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);

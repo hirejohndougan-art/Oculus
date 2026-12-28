@@ -85,7 +85,8 @@ test("an exhibit is made in five steps, left for later and carried on, then buil
   const canvas = page.frameLocator("iframe.bpb-frame");
   await expect(canvas.getByText("Every spring, invented trains.")).toBeVisible();
   const editor = page.locator("#bpb-editor");
-  await editor.getByRole("button", { name: "Text Editor", exact: true }).first().click();
+  await canvas.getByRole("button", { name: "Add something here" }).last().click();
+  await page.getByRole("button", { name: /^Words/ }).click();
   await editor.locator(".bpb-rte__area").fill("Carloads of invented berries.");
   await expect(page.getByText(/^Saved by itself, /)).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "builder.png") });

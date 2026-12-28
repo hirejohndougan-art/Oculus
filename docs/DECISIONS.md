@@ -7148,3 +7148,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The picture sent is the one staff see (turned and adjusted, up to 4 megapixels), so the lines' places fit it.
 - Errors are counted as the single changes from the reading to the approved text, by letter and by word, for each program and model.
 - *Rejected:* a key for the other computer to fetch pages itself (one more secret to keep, for a trial of a few pages); keeping drafts as machine page text.
+
+## D-1420: The plain builder is a layout over the same editor, not another one (S-2970; 2026-12-28, John's list)
+- `plain.tsx` and its pure parts (`plain-parts.ts`, `plain-header.ts`) draw the bar, the other pages, one panel and "Add something here" over the editor's own state, actions, saving and undo. "All tools" shows the full editor, whose tests run as before; the choice is this browser's.
+- A "part" is a section of several columns, a Box, or each element of a one-column section. Moving, copying and deleting act on the part; what a page always keeps is refused by the same check as before.
+- The header and footer shown round a page are the public page's own drawing (`builder-preview` with `around`), with nothing in them to click; an exhibit's as its draft has it.
+- *Rejected:* a second, simpler editor (two places for every rule and fix); taking tools away from the full one.

@@ -1963,7 +1963,7 @@ function pickMedia(type, control, onChange, onChangeMany) {
 }
 
 /** Where a picture is from: the line under it, and what the page's sources say of it. */
-function MediaSource({ v, onChange, line }) {
+export function MediaSource({ v, onChange, line }) {
   const [busy, setBusy] = useState(false);
   const cited = v.cited || {};
   const isRecord = String(v.id || "").startsWith("record:");
@@ -2157,7 +2157,7 @@ function IconControl({ value, onChange }) {
 
 /* ---------------- rich text ---------------- */
 
-function WysiwygControl({ value, onChange }) {
+function WysiwygControl({ value, onChange, control }) {
   const ref = useRef(null);
   const last = useRef(value);
   useEffect(() => {
@@ -2258,6 +2258,7 @@ function WysiwygControl({ value, onChange }) {
         onBlur={emit}
         role="textbox"
         aria-multiline="true"
+        aria-label={(control && control.label) || __("Text", "blueprint-builder")}
       />
     </div>
   );

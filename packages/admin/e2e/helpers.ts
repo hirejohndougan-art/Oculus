@@ -120,10 +120,14 @@ async function failures(page: Page): Promise<readonly string[]> {
     [...outcomes]
       .filter((o) => Outcome.isFailed(o))
       // The rule, and the element it is about, so what to change is known.
-      .map(
-        (o) =>
-          `${o.rule.uri} ${(o.target as { toString(): string }).toString().replace(/\s+/g, " ").slice(0, 200)}`,
-      )
+      .map((o) => {
+        // One rule is about several elements at once.
+        const { target } = o as { target: { toString: () => string } };
+        const alone = target.toString();
+        const several = Symbol.iterator in target && alone.startsWith("[object");
+        const about = several ? [...(target as Iterable<unknown>)].map(String).join(" | ") : alone;
+        return `${o.rule.uri} ${about.replace(/\s+/g, " ").slice(0, 200)}`;
+      })
   );
 }
 
@@ -587,6 +591,13 @@ export async function makeExhibit(page: Page, siteId: string, name: string): Pro
   await page.goto(`${exhibit}/overview`);
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   return exhibit;
+}
+
+/** The page builder with all its tools from the start (S-2970), as someone who chose them has it. */
+export async function allTools(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("oculus-builder-all-tools", "1");
+  });
 }
 
 /** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */

@@ -1084,9 +1084,9 @@ export async function planExhibit(
     if (ready.length === pages.length) {
       if (plan.drafted.some((p) => p.id === exhibitId)) wholeExhibits.push(exhibitId);
     } else if (plan.waiting.has(e.coverPageId)) {
-      waits = `"${plan.waiting.get(e.coverPageId)?.name ?? ""}", the main page of "${e.title}", is still marked as a draft. Mark it as ready, then publish.`;
+      waits = `"${plan.waiting.get(e.coverPageId)?.name ?? ""}", the opening page of "${e.title}", is still marked as a draft. Mark it as ready, then publish.`;
     } else if (ready.length === 1) {
-      waits = `Every page of "${e.title}" but its main page is still marked as a draft. Mark one as ready, then publish.`;
+      waits = `Every page of "${e.title}" but its opening page is still marked as a draft. Mark one as ready, then publish.`;
     } else {
       const [live] = await readSiteParts(tx, org, site, [exhibitId], true);
       const shown = { ...e, pageIds: ready.slice(1) };

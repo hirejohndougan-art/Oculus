@@ -24,6 +24,8 @@ import {
   type TextValue,
   type ThemeFont,
 } from "@oculus/core/blueprint";
+import type { Around } from "./own";
+import type { Plain } from "./plain";
 import { certainElements, partsToMark } from "@oculus/core/standard-page-list";
 import { t } from "../../../i18n";
 import { COLOR_LABELS, COLOR_ROLES, FONTS, type SiteThemeView } from "../../../sitedesign/types";
@@ -86,8 +88,17 @@ function themeCss(look: Look, siteCss: string): string {
   ].join("");
 }
 
+/**
+ * The header or footer above or below the page (S-2970), as visitors see it:
+ * `inert`, so nothing in it is reached but the button that opens its builder.
+ */
+const aroundHtml = (part: "header" | "footer", html: string | undefined): string =>
+  html === undefined
+    ? ""
+    : `<div class="bpbc-around bpb-location bpb-location-${part}" data-bpb-doc="${part}" role="region" aria-label="${t(`builder.plain.${part}`)}"><div inert aria-hidden="true">${html}</div></div>`;
+
 /** The canvas's empty document: the editor fills it in, and gives it its styles. */
-function canvasHtml(language: string, part: string, title: string): string {
+function canvasHtml(language: string, part: string, title: string, around: Around = {}): string {
   const url = (path: string) =>
     path.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const root = '<div class="bpb bpb-doc" id="bpb-root"></div>';
@@ -96,7 +107,9 @@ function canvasHtml(language: string, part: string, title: string): string {
       ? `<header class="site-header site-header-bp">${root}</header>`
       : part === "footer"
         ? `<footer class="site-footer">${root}</footer>`
-        : `<main class="blueprint-page"><h1 id="oculus-page-title">${url(title)}</h1>${root}</main>`;
+        : aroundHtml("header", around.header) +
+          `<main class="blueprint-page"><h1 id="oculus-page-title">${url(title)}</h1>${root}</main>` +
+          aroundHtml("footer", around.footer);
   return (
     `<!DOCTYPE html><html lang="${url(language)}"><head><meta charset="utf-8">` +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -248,6 +261,9 @@ export interface OpenWith {
   readonly menus?: Menus;
   /** The public site's own stylesheet in the look being drafted, or "". */
   readonly siteCss: string;
+  /** The plain layout (S-2970): what is beside the page, and the header and footer round it. */
+  readonly plain?: Plain;
+  readonly around?: Around;
 }
 
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
@@ -442,6 +458,8 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
     themeCss: themeCss(look, open.siteCss),
     siteCss: open.siteCss,
     canvasHtmlFor: (post_: { readonly templateType: string }, title: string) =>
-      canvasHtml(open.language, post_.templateType, title),
+      canvasHtml(open.language, post_.templateType, title, open.around),
+    aroundCss: open.around?.css ?? "",
+    ...(open.plain === undefined ? {} : { plain: open.plain }),
   };
 }

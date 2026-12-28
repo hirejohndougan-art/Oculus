@@ -552,7 +552,7 @@ describe("publishing what changed (T-208a)", () => {
     // Its main page isn't ready: nothing of it goes live, its other pages neither.
     const early = await publishExhibit(waits.id);
     expect(codes(early)).toEqual(["exhibit_waits"]);
-    expect(issuesOf(early)[0]?.message).toContain('"At /lamps", the main page of "Lamps"');
+    expect(issuesOf(early)[0]?.message).toContain('"At /lamps", the opening page of "Lamps"');
     // Ready, a page goes live with its place in the exhibit.
     ok(await save({ pages: [c], versions: { [c.id]: 1 } }));
     ok(await publishExhibit(tides.id));
