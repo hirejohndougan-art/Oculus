@@ -397,4 +397,29 @@ describe("hostile and awkward input (independent review)", () => {
     ).toBe("fmt/945");
     expect(identifyFormat(bytes("BMW owners' club minutes, 1962.")).puid).toBe("x-fmt/111");
   });
+
+  it("names films by the kinds they are compatible with, and text saved as UTF-16 (S-1701, S-1700)", () => {
+    const ftyp = (major: string, ...compatible: string[]) =>
+      bytes([0, 0, 0, 16 + compatible.length * 4], "ftyp", major, [0, 0, 0, 0], ...compatible);
+    expect(identifyFormat(ftyp("XAVC", "XAVC", "mp42")).puid).toBe("fmt/199");
+    expect(identifyFormat(ftyp("iso5", "iso5", "mp41")).puid).toBe("fmt/199");
+    expect(identifyFormat(ftyp("crx ", "crx ", "isom")).risk).toBe("unidentified");
+    const words = Array.from("\ufeffAn invented ledger.").flatMap((c) => [
+      c.charCodeAt(0) & 255,
+      c.charCodeAt(0) >> 8,
+    ]);
+    expect(identifyFormat(Uint8Array.from(words)).puid).toBe("x-fmt/111");
+  });
+
+  it("takes a ZIP whose first entry names no media type it knows for a ZIP (S-1706)", () => {
+    for (const odd of ["constructor", "toString", "__proto__"]) {
+      const zip = bytes(
+        [0x50, 0x4b, 3, 4, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        [odd.length, 0, 0, 0, odd.length, 0, 0, 0, 8, 0, 0, 0],
+        "mimetype",
+        odd,
+      );
+      expect(identifyFormat(zip)).toMatchObject({ puid: "x-fmt/263", name: "ZIP Format" });
+    }
+  });
 });

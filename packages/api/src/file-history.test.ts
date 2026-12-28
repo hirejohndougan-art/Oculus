@@ -138,7 +138,7 @@ describe("the preservation history (T-144b3)", () => {
       version: null,
       mediaType: "image/tiff",
       risk: "acceptable" as const,
-      identifier: "oculus-signatures 1",
+      identifier: "oculus-signatures 2",
     };
     await saveFileFormat(w.db, w.a, sha(BODY), found, null);
     await w.db.execute(sql`
@@ -155,7 +155,7 @@ describe("the preservation history (T-144b3)", () => {
     const readings = history?.events.filter((e) => e.type === "format identification") ?? [];
     expect(readings.map((e) => e.agent)).toEqual([
       "siegfried 1.11.1 (default.sig)",
-      "oculus-signatures 1",
+      "oculus-signatures 2",
     ]);
     expect(readings[0]?.format).toEqual({
       puid: "fmt/353",

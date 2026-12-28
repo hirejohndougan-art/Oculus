@@ -1229,7 +1229,9 @@ export function fromExiftool(json: unknown): ToolAnswer | undefined {
     }
     if (group === "IFD0" || group === "ExifIFD") {
       if (!LAYOUT_TAGS.test(name)) exif.set(name, plain);
-    } else if (group === "GPS" && !/Ref$|VersionID$/.test(name)) exif.set(name, plain);
+    } else if (group === "GPS" && !/Ref$|VersionID$/.test(name)) {
+      exif.set(name, signedPlace(name, plain, top[`GPS:${name}Ref`]));
+    }
     else if (group === "IPTC" && name !== "ApplicationRecordVersion") iptc.set(name, plain);
     else if (group.startsWith("XMP-") && group !== "XMP-x") {
       xmp.set(`${group.slice(4)}:${name}`, plain);
@@ -1265,6 +1267,19 @@ export function fromExiftool(json: unknown): ToolAnswer | undefined {
       ...(Object.keys(embedded).length > 0 ? { embedded } : {}),
     },
   };
+}
+
+/**
+ * EXIF keeps a place as numbers with no sign, and which side of the line it
+ * is on beside them; exiftool's `-n` gives them so. Signed here, as Oculus's
+ * own reader has it (S-1702: Texas was in Tibet).
+ */
+function signedPlace<T>(name: string, value: T, ref: unknown): T | number {
+  if (typeof value !== "number") return value;
+  const below =
+    (/(Latitude|Longitude)$/.test(name) && typeof ref === "string" && /^[SW]/i.test(ref)) ||
+    (name === "GPSAltitude" && String(ref) === "1");
+  return below ? -Math.abs(value) : value;
 }
 
 function textOf(value: unknown): string | undefined {

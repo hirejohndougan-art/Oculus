@@ -163,7 +163,7 @@ describe("the format pass (T-144b1)", () => {
     expect(await formatOf(PNG)).toMatchObject({
       puid: "fmt/13",
       risk: "preferred",
-      identifier: "oculus-signatures 1",
+      identifier: "oculus-signatures 2",
     });
     expect(await formatOf(TIFF)).toMatchObject({ puid: "fmt/353" });
     expect(await formatOf(HEIC)).toMatchObject({ puid: "fmt/1101", risk: "at_risk" });
@@ -269,7 +269,7 @@ describe("the format pass (T-144b1)", () => {
       risk: "preferred",
       identifier: "siegfried 1.11.2 (default.sig)",
     });
-    expect(await formatOf(odd)).toMatchObject({ puid: "fmt/4", identifier: "oculus-signatures 1" });
+    expect(await formatOf(odd)).toMatchObject({ puid: "fmt/4", identifier: "oculus-signatures 2" });
     // The private copies are gone.
     const { readdirSync } = await import("node:fs");
     expect(seen).toHaveLength(2);
@@ -341,7 +341,7 @@ describe("the Formats report (T-144b1)", () => {
     );
     const done = await identifyWaitingFormats({ db: w.db, store, env: {} });
     expect(done.identified).toBe(1);
-    expect(await formatOf(TIFF)).toMatchObject({ identifier: "oculus-signatures 1" });
+    expect(await formatOf(TIFF)).toMatchObject({ identifier: "oculus-signatures 2" });
   });
 
   it("never lets a result be removed or moved to another content", async () => {

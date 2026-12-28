@@ -60,6 +60,11 @@ const MAGIC: readonly {
   readonly bytes: readonly number[];
   readonly at?: number;
   readonly type: string;
+  /**
+   * Letters a person's own words may start with ("BM: I was born…"): only a
+   * file that doesn't read as text is one (S-1700).
+   */
+  readonly letters?: true;
 }[] = [
   { bytes: [0xff, 0xd8, 0xff], type: "image/jpeg" },
   { bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], type: "image/png" },
@@ -76,7 +81,7 @@ const MAGIC: readonly {
   },
   { bytes: ascii("8BPS"), type: "image/vnd.adobe.photoshop" },
   { bytes: [0x00, 0x00, 0x01, 0x00], type: "image/vnd.microsoft.icon" },
-  { bytes: ascii("BM"), type: "image/bmp" },
+  { bytes: ascii("BM"), type: "image/bmp", letters: true },
   { bytes: ascii("AT&TFORM"), type: "image/vnd.djvu" },
   { bytes: ascii("%PDF-"), type: "application/pdf" },
   { bytes: ascii("{\\rtf"), type: "application/rtf" },
@@ -87,7 +92,7 @@ const MAGIC: readonly {
   { bytes: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], type: "application/x-ole-storage" },
   { bytes: ascii("OggS"), type: "application/ogg" },
   { bytes: ascii("fLaC"), type: "audio/flac" },
-  { bytes: ascii("ID3"), type: "audio/mpeg" },
+  { bytes: ascii("ID3"), type: "audio/mpeg", letters: true },
   { bytes: [0x1a, 0x45, 0xdf, 0xa3], type: "video/webm" },
 ];
 
@@ -98,12 +103,14 @@ const RIFF: Readonly<Record<string, string>> = {
   "AVI ": "video/x-msvideo",
 };
 
-/** ISO base media (`ftyp` at offset 4): the major brand at offset 8. */
+/** ISO base media (`ftyp` at offset 4), by brand (`ftypBrand`). */
 const FTYP_BRANDS: Readonly<Record<string, string>> = {
   heic: "image/heic",
   heix: "image/heic",
   heim: "image/heic",
   heis: "image/heic",
+  hevc: "image/heic",
+  hevx: "image/heic",
   mif1: "image/heif",
   msf1: "image/heif",
   avif: "image/avif",
@@ -118,10 +125,41 @@ const FTYP_BRANDS: Readonly<Record<string, string>> = {
   mp42: "video/mp4",
   avc1: "video/mp4",
   dash: "video/mp4",
-  "3gp4": "video/3gpp",
-  "3gp5": "video/3gpp",
-  "3g2a": "video/3gpp2",
 };
+
+/** Later editions of the same families, which cameras, phones and recorders write (S-1701). */
+function brandType(brand: string): string | undefined {
+  const named = FTYP_BRANDS[brand];
+  if (named !== undefined) return named;
+  if (/^iso[3-9a-c]$/.test(brand)) return "video/mp4";
+  if (/^3g2[0-9a-z]$/.test(brand)) return "video/3gpp2";
+  if (/^3g[a-z][0-9a-z]$/.test(brand)) return "video/3gpp";
+  return undefined;
+}
+
+/** Pictures kept in the same kind of file, which say they are compatible with films'. */
+const NOT_A_FILM = new Set(["crx "]);
+
+/**
+ * The brand that says what an ISO base media file (`ftyp`) is: its major one
+ * when it is known here, else the first known one it names as compatible
+ * (S-1701: a Sony camera's `XAVC` names `mp42`). `undefined` for neither.
+ */
+export function ftypBrand(head: Uint8Array): string | undefined {
+  if (head.length < 12 || text4(head, 4) !== "ftyp") return undefined;
+  const major = text4(head, 8);
+  if (brandType(major) !== undefined) return major;
+  if (NOT_A_FILM.has(major)) return undefined;
+  const size =
+    (head[0] ?? 0) * 0x1000000 +
+    (((head[1] ?? 0) << 16) | ((head[2] ?? 0) << 8) | (head[3] ?? 0));
+  const end = Math.min(head.length, size, 16 + 4 * 64);
+  for (let at = 16; at + 4 <= end; at += 4) {
+    const brand = text4(head, at);
+    if (brandType(brand) !== undefined) return brand;
+  }
+  return undefined;
+}
 
 function text4(head: Uint8Array, at: number): string {
   return String.fromCharCode(...head.subarray(at, at + 4));
@@ -216,6 +254,31 @@ function looksLikeText(head: Uint8Array): boolean {
 }
 
 /**
+ * True for text saved as UTF-16 with its byte order mark (what Windows
+ * Notepad calls Unicode), whole or cut at the sample's end, with no control
+ * character but those `looksLikeText` allows (S-1700).
+ */
+export function isUtf16Text(head: Uint8Array): boolean {
+  const little = startsWith(head, [0xff, 0xfe]);
+  if (!little && !startsWith(head, [0xfe, 0xff])) return false;
+  const whole = head.length - (head.length % 2);
+  // The last character may be cut in the middle of its two halves.
+  for (const end of [whole, whole - 2]) {
+    if (end < 2) return false;
+    try {
+      const text = new TextDecoder(little ? "utf-16le" : "utf-16be", { fatal: true }).decode(
+        head.subarray(0, end),
+      );
+      // eslint-disable-next-line no-control-regex -- the characters no text holds
+      return !/[\u0000-\u0008\u000b\u000e-\u001a\u001c-\u001f\u007f]/.test(text);
+    } catch {
+      // Try without the last character.
+    }
+  }
+  return false;
+}
+
+/**
  * The media type of a file from its first bytes (at most `SNIFF_BYTES` are
  * looked at). Never throws; anything unrecognised is
  * `application/octet-stream`. An empty file is `application/octet-stream`.
@@ -223,16 +286,18 @@ function looksLikeText(head: Uint8Array): boolean {
 export function sniffMediaType(input: Uint8Array): string {
   const head = input.subarray(0, SNIFF_BYTES);
   for (const magic of MAGIC) {
-    if (startsWith(head, magic.bytes, magic.at)) return magic.type;
+    if (startsWith(head, magic.bytes, magic.at) && !(magic.letters && looksLikeText(head))) {
+      return magic.type;
+    }
   }
   if (startsWith(head, ascii("RIFF")) && head.length >= 12) {
     const form = RIFF[text4(head, 8)];
     if (form !== undefined) return form;
   }
-  if (head.length >= 12 && text4(head, 4) === "ftyp") {
-    const brand = FTYP_BRANDS[text4(head, 8)];
-    if (brand !== undefined) return brand;
-  }
+  const brand = ftypBrand(head);
+  if (brand !== undefined) return brandType(brand) ?? "application/octet-stream";
+  // Before the sound below: UTF-16's mark reads as an MPEG frame's start too.
+  if (isUtf16Text(head)) return "text/plain";
   // MPEG audio frame sync (no ID3 tag): 11 set bits, a valid layer.
   if (
     head.length >= 2 &&
