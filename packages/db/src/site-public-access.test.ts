@@ -8,6 +8,8 @@
 // invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  MAX_CONCURRENT_HASHES,
+  MAX_QUEUED_HASHES,
   VISITOR_UNLOCK_SECONDS,
   hashPassword,
   hashVisitorToken,
@@ -348,6 +350,60 @@ describe("a visitor unlocking a site", () => {
     expect(counter?.failures).toBe(40);
     expect(counter?.age).toBeGreaterThan(590);
   });
+
+  it("gives a try back that couldn't be checked, or whose password changed meanwhile", async () => {
+    const where = await place();
+    await givePassword(where.organizationId, where.siteId);
+    await setAccess(where, "password");
+    const from = address();
+    const keys = [siteThrottlePublicKey(where.siteId), visitorThrottleKey(from)];
+    /** The database, doing `then` once the try has been counted. */
+    const afterCounting = (then: () => Promise<void>): Database => {
+      let counted = false;
+      return {
+        rows: (query) => db.rows(query),
+        execute: (query) => db.execute(query),
+        close: () => db.close(),
+        transaction: async (work) => {
+          const result = await db.transaction(work);
+          if (!counted) {
+            counted = true;
+            await then();
+          }
+          return result;
+        },
+      };
+    };
+    const nothingCounted = async () => { expect(
+        await db.rows(sql`
+          SELECT failures, last_failure_at AS last FROM public.sign_in_throttles
+          WHERE key = ANY (${keys}::text[]) ORDER BY key`),
+      ).toEqual([
+        { failures: 0, last: null },
+        { failures: 0, last: null },
+      ]); };
+
+    let flood: Promise<string>[] = [];
+    const full = afterCounting(() => {
+      flood = Array.from({ length: MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES }, () =>
+        hashPassword("filling the queue for a test"),
+      );
+      return Promise.resolve();
+    });
+    const asked = { ...where, password: SITE_PASSWORD, address: from };
+    expect(await unlockSiteForVisitor(full, asked)).toEqual({ ok: false, code: "busy" });
+    await Promise.all(flood);
+    await nothingCounted();
+
+    const changing = afterCounting(() =>
+      givePassword(where.organizationId, where.siteId, "a new invented passphrase 2026"),
+    );
+    expect(await unlockSiteForVisitor(changing, asked)).toEqual({
+      ok: false,
+      code: "password_changed",
+    });
+    await nothingCounted();
+  }, 120_000);
 
   it("remembers an address's wrong tries for a day, and the site's for an hour", async () => {
     const where = await place();
