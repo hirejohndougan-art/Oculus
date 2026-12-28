@@ -261,6 +261,7 @@ const ALL_TABLES = [
   "relationship_types",
   "removed_files",
   "report_share_events",
+  "report_reply_acceptances",
   "report_share_replies",
   "report_share_reply_file_events",
   "report_share_reply_files",

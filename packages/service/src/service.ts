@@ -574,6 +574,11 @@ export interface CreateOptions {
   readonly identifiers?: unknown;
   /** Why, for the change log (optional). */
   readonly reason?: string;
+  /**
+   * The new record's ID, kept beforehand by the server for a save it may
+   * have to try again (S-1463): never from a person.
+   */
+  readonly newId?: RecordId;
 }
 
 export interface UpdateOptions {
@@ -4495,7 +4500,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     access?: RecordAccess,
     /**
      * The new record's ID, given only by a copy from another install
-     * (T-162c2b2, D-365): the record of that ID there. Never from a person.
+     * (T-162c2b2, D-365): the record of that ID there, or by a save that
+     * may be tried again (S-1463). Never from a person.
      */
     givenId?: RecordId,
   ): Promise<ServiceResult<SavedRecord>> {
@@ -5090,11 +5096,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
 
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
-        const opts = readOptions(createOptions, ["identifiers", "reason"]);
+        const opts = readOptions(createOptions, ["identifiers", "reason", "newId"]);
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
-        return createOne(tx, who, draftInput, own(opts.value, "identifiers"), reason.value);
+        const newId = own(opts.value, "newId");
+        return createOne(
+          tx,
+          who,
+          draftInput,
+          own(opts.value, "identifiers"),
+          reason.value,
+          undefined,
+          isRecordId(newId) ? newId : undefined,
+        );
       });
     },
 

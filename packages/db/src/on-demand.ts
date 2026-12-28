@@ -1302,6 +1302,15 @@ export {
   readReportReply,
 } from "./report-share-replies.js";
 export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";
+export {
+  claimReplyAcceptance,
+  endReplyAcceptance,
+  keepReplyClaim,
+  madePhotoRecord,
+  madeReport,
+  releaseReplyClaim,
+  type ReplyAcceptance,
+} from "./report-reply-acceptances.js";
 // Rights records (S-629, D-710; migration 0818).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";

@@ -465,6 +465,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // go when they are decided, and what happened to each copy is only ever added.
   report_share_replies: ["INSERT", "UPDATE"],
   report_share_reply_files: ["INSERT", "DELETE"],
+  // A reply being accepted (S-1463, 1451): its row goes when it is decided.
+  report_reply_acceptances: ["INSERT", "UPDATE", "DELETE"],
   report_share_reply_file_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],

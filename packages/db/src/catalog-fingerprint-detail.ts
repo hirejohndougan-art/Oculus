@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1450_draft_versions.sql";
+export const CATALOG_DETAIL_MIGRATION = "1451_reply_acceptances.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -252,6 +252,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "6e458494cafa1849",
     relationship_types: "77481e266ec85e66",
     removed_files: "1479ff5518f221a2",
+    report_reply_acceptances: "e46f431c8995531e",
     report_share_events: "f5fbecc8c4fdd2a5",
     report_share_replies: "a4b2eb804cbcb4e8",
     report_share_reply_file_events: "b72a86328977a8eb",
@@ -641,6 +642,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "5a4f3c7fbcb0563f",
     relationship_types: "4d487d6bc4ed66bd",
     removed_files: "0e75612df768a0be",
+    report_reply_acceptances: "e5943fa4da7b1efa",
     report_share_events: "ca0b6f763008d3eb",
     report_share_replies: "488815a69047c818",
     report_share_reply_file_events: "7746d0fe0999a9bd",
@@ -1028,6 +1030,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "444f3d4330aca853",
     relationship_types: "038e1812662bc969",
     removed_files: "62abf6b69e328be3",
+    report_reply_acceptances: "f9387ee13bef9959",
     report_share_events: "840a6e0fb3b23791",
     report_share_replies: "9a539cfaffbdcbf8",
     report_share_reply_file_events: "d6b9aae3926e1391",
@@ -1413,6 +1416,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records: "d130dee6418db7fb",
     relationship_types: "bada1dd23ecbb518",
     removed_files: "db877b42cf88991a",
+    report_reply_acceptances: "4a39134b187d170b",
     report_share_events: "9eb5bc70c6d1e76b",
     report_share_replies: "c16c94ace53a54ba",
     report_share_reply_file_events: "43203e18e3457ec3",

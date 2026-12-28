@@ -602,6 +602,7 @@ describe("a site's menus over HTTP (T-084c)", () => {
     expect((await from("0")).status).toBe(412);
     expect((await from("one")).status).toBe(400);
     expect((await from("1")).res.headers.etag).toBe('"v2"');
+    await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
   });
 
   it("answers 404 for a site out of reach, and needs CSRF to save", async () => {
