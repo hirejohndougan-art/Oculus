@@ -1,0 +1,16 @@
+run	found_on	state	problem	could_have
+F01	2026-12-28	held	One very odd request, which anyone on the internet could send, kept the server busy for ten minutes or more	Stopped every site and the admin for everyone, again and again
+F01	2026-12-28	held	When Claude's answer was lost after you pressed Confirm, the change still waited to be confirmed, though it was made	Made the same record or change twice
+F01	2026-12-28	held	When Claude's reply was cut off for length, the last change in it could still be made, with part of it missing	Saved a record without some of its details
+F01	2026-12-28	held	When Claude changed only how large the public may see a picture, the watermark was taken off (and the other way round)	Shown pictures in public without their watermark
+F01	2026-12-28	held	Claude could throw away a site's or an exhibit's unpublished work without asking first	Lost a whole unpublished exhibit for good
+F01	2026-12-28	held	After the page was reloaded, a new file in a Claude conversation took an earlier file's name	Put the wrong photo on a record
+F01	2026-12-28	held	A long job in the Claude panel, with many changes confirmed one after another, lost the whole conversation	Left Claude not knowing what it was asked to do
+F01	2026-12-28	held	An empty answer from Claude left the conversation unusable	Made people start over
+F01	2026-12-28	held	A conversation with many long results, or one cut in the middle of an emoji, couldn't be saved	Ended in an error after changes had already been made
+F01	2026-12-28	held	When Confirm failed in the Claude panel, nothing was said	Left people thinking a change was made
+F01	2026-12-28	held	Claude's answer could appear in another conversation, chosen while it worked	Led people to answer in the wrong conversation, or lose what they were typing
+F01	2026-12-28	held	A picture was sent again when Confirm asked for the password first	Left two copies of a picture on a site
+F01	2026-12-28	held	Saving the Claude settings never said they were saved	Left people unsure, and saving again
+F01	2026-12-28	held	When many files were added from web addresses at once, every refusal said it wasn't allowed	Hidden the real reason, such as full storage
+F01	2026-12-28	held	A name for an outside project's key with a hidden character in it ended in an error	Shown an error with no reason

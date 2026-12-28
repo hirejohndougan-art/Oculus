@@ -1,23 +1,23 @@
 run	kind	path	lines	read_on	read_version
-F01	code	packages/core/src/assistant.ts	362		
-F01	code	packages/db/src/assistant.ts	773		
-F01	code	packages/db/src/connector.ts	629	2026-12-26	7beed5977d
-F01	code	packages/service/src/api-keys.ts	158		
+F01	code	packages/core/src/assistant.ts	362	2026-12-28	fe299c2f95
+F01	code	packages/db/src/assistant.ts	773	2026-12-28	4ddbfc3fd7
+F01	code	packages/db/src/connector.ts	629	2026-12-28	659e061796
+F01	code	packages/service/src/api-keys.ts	158	2026-12-28	47a2e74b7f
 F01	code	packages/service/src/assistant.ts	525	2026-12-26	58cfe706aa
-F01	code	packages/api/src/abortable.ts	53		
-F01	code	packages/api/src/api-keys-api.ts	79		
-F01	code	packages/api/src/assistant-agent.ts	653	2026-12-26	6a249bd996
+F01	code	packages/api/src/abortable.ts	53	2026-12-28	7582579466
+F01	code	packages/api/src/api-keys-api.ts	79	2026-12-28	aecf36903d
+F01	code	packages/api/src/assistant-agent.ts	653	2026-12-28	2c4f8c1c5a
 F01	code	packages/api/src/assistant-api.ts	314	2026-12-26	f7ac79a605
-F01	code	packages/api/src/assistant-tools.ts	2241	2026-12-26	7cec922316
-F01	code	packages/api/src/connector-api.ts	902	2026-12-26	45b7833350
-F01	code	packages/api/src/connector-uploads.ts	916	2026-12-26	af647ff2d9
-F01	code	packages/admin/src/assistant/ClaudePanel.module.css	80		
-F01	code	packages/admin/src/assistant/ClaudePanel.tsx	469		
-F01	code	packages/admin/src/assistant/Connections.tsx	359		
-F01	code	packages/admin/src/assistant/connectReturn.ts	48		
-F01	code	packages/admin/src/assistant/reportErrors.ts	48		
-F01	code	packages/admin/src/settings/ApiKeys.tsx	182		
-F01	code	packages/admin/src/settings/ClaudeSettings.tsx	571		
+F01	code	packages/api/src/assistant-tools.ts	2241	2026-12-28	d48fb0ec75
+F01	code	packages/api/src/connector-api.ts	902	2026-12-28	f726d30fb4
+F01	code	packages/api/src/connector-uploads.ts	916	2026-12-28	67a5ada068
+F01	code	packages/admin/src/assistant/ClaudePanel.module.css	80	2026-12-28	ed0a56815d
+F01	code	packages/admin/src/assistant/ClaudePanel.tsx	469	2026-12-28	114dc97e10
+F01	code	packages/admin/src/assistant/Connections.tsx	359	2026-12-28	167d59c44c
+F01	code	packages/admin/src/assistant/connectReturn.ts	48	2026-12-28	e82b0c7b8d
+F01	code	packages/admin/src/assistant/reportErrors.ts	48	2026-12-28	47d6173804
+F01	code	packages/admin/src/settings/ApiKeys.tsx	182	2026-12-28	6aa4e1f932
+F01	code	packages/admin/src/settings/ClaudeSettings.tsx	571	2026-12-28	cb3b7cbcbb
 F01	test	packages/admin/src/assistant/Connections.test.tsx	128		
 F01	test	packages/admin/src/settings/ApiKeys.test.tsx	63		
 F01	test	packages/admin/src/settings/ClaudeSettings.test.tsx	230		
