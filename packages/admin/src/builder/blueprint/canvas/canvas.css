@@ -915,6 +915,7 @@ html:not(.bpbc-plain) .bpbc-around,
 .bpbc-visitor .bpbc-layer,
 .bpbc-visitor .bpbc-here,
 .bpbc-visitor .bpbc-add,
-.bpbc-visitor .bpbc-loc-pop {
+.bpbc-visitor .bpbc-loc-pop,
+.bpbc-visitor .bpb-editor-placeholder {
   display: none !important;
 }

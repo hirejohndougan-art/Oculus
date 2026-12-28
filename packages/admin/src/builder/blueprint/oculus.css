@@ -672,3 +672,19 @@
     height: 70vh;
   }
 }
+/* "Set here, click to reset": the dot as it was, in the middle of a target big enough to press (WCAG 2.5.8). */
+#bpb-editor .bpb-field__reset,
+#bpb-editor .bpb-field__reset:hover,
+#bpb-editor .bpb-field__reset:focus-visible {
+  left: -20px;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  background: radial-gradient(circle, var(--bpe-accent) 3.5px, transparent 4px);
+}
+#bpb-editor .bpb-field__reset:is(:hover, :focus-visible) {
+  background: radial-gradient(circle, #b3261e 7px, transparent 7.5px);
+}
+#bpb-editor .bpb-field__reset:is(:hover, :focus-visible)::after {
+  line-height: 24px;
+}

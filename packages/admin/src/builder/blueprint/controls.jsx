@@ -2082,7 +2082,7 @@ function IconControl({ value, onChange }) {
 
 /* ---------------- rich text ---------------- */
 
-function WysiwygControl({ value, onChange }) {
+function WysiwygControl({ value, onChange, control }) {
   const ref = useRef(null);
   const last = useRef(value);
   useEffect(() => {
@@ -2183,6 +2183,7 @@ function WysiwygControl({ value, onChange }) {
         onBlur={emit}
         role="textbox"
         aria-multiline="true"
+        aria-label={(control && control.label) || __("Text", "blueprint-builder")}
       />
     </div>
   );

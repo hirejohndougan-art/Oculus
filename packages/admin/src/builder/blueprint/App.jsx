@@ -1082,10 +1082,17 @@ export default function App() {
       select: (id, add) =>
         !layoutRef.current.visitor && dispatch({ type: add ? "MULTI_TOGGLE" : "SELECT", id }),
       // Where the plain layout has "Add something here" (S-2970): after each part; null: nowhere.
-      addPlaces: () =>
-        layoutRef.current.plain && !config.post.templateType && !stylebookRef.current
-          ? partsOf(stateRef.current.elements).map((part) => part.id)
-          : null,
+      addPlaces: () => {
+        const { elements } = stateRef.current;
+        if (!layoutRef.current.plain || stylebookRef.current) {
+          return null;
+        }
+        // A header or footer has its own choices in the panel, and everything else under More settings.
+        if (config.post.templateType) {
+          return elements.length ? { none: true } : null;
+        }
+        return partsOf(elements).map((part) => part.id);
+      },
       addAfter: (id) => setAdding({ after: id || undefined }),
       edit: (id) => dispatch({ type: "SELECT", id }),
       hover: (id) => dispatch({ type: "HOVER", id }),

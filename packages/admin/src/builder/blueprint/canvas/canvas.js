@@ -707,7 +707,7 @@
     });
     var after = E() && E().addPlaces ? E().addPlaces() : null;
     addArea.hidden = !!after;
-    if (!after) {
+    if (!after || after.none) {
       schedule();
       return;
     }
