@@ -1661,8 +1661,13 @@ describe("news and events (T-088j4)", () => {
     });
     renderAt(`${DESIGN}/news`);
     const row = await screen.findByRole("group", { name: "Post: The reading room reopens" });
-    expect(within(row).getByText(/2026-12-01 · \/news\/reopens · Published/)).toBeTruthy();
-    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(within(row).getByText("December 1, 2026 · /news/reopens")).toBeTruthy();
+    expect(within(row).getByText("Live")).toBeTruthy();
+    // Its first words only.
+    expect(within(row).getByText("Open again.")).toBeTruthy();
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Edit The reading room reopens" }),
+    );
     const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
     expect(text.value).toBe("Open again.\n\nFrom 9 to 5.");
     await userEvent.click(screen.getByRole("button", { name: /Shown/ }));
@@ -1676,7 +1681,8 @@ describe("news and events (T-088j4)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Write a post" }));
     await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Winter hours");
     await userEvent.type(screen.getByRole("textbox", { name: /Address/ }), "winter-hours");
-    const date = screen.getByRole("textbox", { name: /Date/ });
+    const date = screen.getByLabelText<HTMLInputElement>("Date");
+    expect(date.type).toBe("date");
     await userEvent.clear(date);
     await userEvent.type(date, "2026-12-15");
     await userEvent.type(screen.getByRole("textbox", { name: /Text/ }), "Closed <Mondays>.");
@@ -1691,6 +1697,7 @@ describe("news and events (T-088j4)", () => {
     });
     // Deleting asks first.
     const again = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    await userEvent.click(within(again).getByRole("button", { name: /^More for / }));
     await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
     expect(sent.some((x) => x.method === "DELETE")).toBe(false);
     await userEvent.click(
@@ -1699,6 +1706,105 @@ describe("news and events (T-088j4)", () => {
     await waitFor(() => {
       expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
     });
+  });
+
+  it("says which post waits for its day, publishes from the card, and gives one a picture (S-2850)", async () => {
+    const MEDIA = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+    const later = { ...POST.post, title: "Next year's plans", slug: "plans", date: "2999-03-01" };
+    const drafted = { ...POST.post, title: "Half written", slug: "half", mediaId: MEDIA };
+    const posts = [
+      { ...POST, id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: later },
+      { ...POST, id: "2a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: drafted, state: "draft" },
+    ];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        { media: [{ id: MEDIA, description: "The depot", scan: "clean", version: 1 }] },
+      ],
+      [`PUT /api/sites/${SITE_1}/news/${posts[0]?.id ?? ""}`]: [200, { post: posts[0] }],
+      [`PUT /api/sites/${SITE_1}/news/${posts[1]?.id ?? ""}`]: [200, { post: posts[1] }],
+    });
+    renderAt(`${DESIGN}/news`);
+    const plans = await screen.findByRole("group", { name: "Post: Next year's plans" });
+    expect(within(plans).getByText("Waiting")).toBeTruthy();
+    expect(within(plans).getByText(/^Goes live by itself March 1, 2999/)).toBeTruthy();
+    const half = screen.getByRole("group", { name: "Post: Half written" });
+    expect(within(half).getByText("Draft")).toBeTruthy();
+    expect(half.querySelector("img")?.getAttribute("src")).toBe(
+      `/api/sites/${SITE_1}/media/${MEDIA}/content`,
+    );
+    await userEvent.click(within(half).getByRole("button", { name: /^More for / }));
+    await userEvent.click(within(half).getByRole("button", { name: "Publish it" }));
+    await waitFor(() => {
+      expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+        ...drafted,
+        state: "published",
+      });
+    });
+    await userEvent.click(within(plans).getByRole("button", { name: /^Edit / }));
+    expect(await screen.findByRole("radio", { name: "No picture" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: "The depot" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    await screen.findByText("Post saved.");
+    expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({
+      ...later,
+      mediaId: MEDIA,
+      state: "published",
+    });
+  });
+
+  it("shows events on their days, opened from there, with the coming ones listed (S-2850)", async () => {
+    const at = (days: number, hour: number) => {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, hour).toISOString();
+    };
+    const event = (id: string, title: string, days: number, more: object = {}) => ({
+      id: `${id}c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f`,
+      event: { title, startsAt: at(days, 10), endsAt: at(days, 12), paragraphs: [] },
+      state: "published",
+      importedFrom: null,
+      version: 1,
+      ...more,
+    });
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/events`]: [
+        200,
+        {
+          events: [
+            event("1", "Talk long ago", -400),
+            event("2", "Scanning day", 1, { state: "draft" }),
+            event("3", "Next year", 400),
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/events`);
+    expect(await screen.findByRole("heading", { name: "Coming up" })).toBeTruthy();
+    const scan = screen.getByRole("group", { name: "Event: Scanning day" });
+    expect(within(scan).getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Past events (1)")).toBeTruthy();
+    const month = () =>
+      screen.getByRole("table", { name: /^Events in / }).getAttribute("aria-label");
+    const now = month();
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(month()).not.toBe(now);
+    await userEvent.click(screen.getByRole("button", { name: "Month before" }));
+    expect(month()).toBe(now);
+    // Tomorrow may be in the next month.
+    if (screen.queryByRole("button", { name: /^Edit Scanning day, / }) === null)
+      await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(
+      within(screen.getByRole("table")).getByRole("button", { name: /^Edit Scanning day, / }),
+    );
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: /Title/ })).value).toBe(
+      "Scanning day",
+    );
   });
 
   it("shows the server's reasons by the field", async () => {
