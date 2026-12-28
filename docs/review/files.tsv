@@ -1132,28 +1132,28 @@ F21	test	packages/db/src/file-scans.release.test.ts	395
 F21	test	packages/service/src/record-positions.test.ts	507		
 F21	test	packages/service/src/storage-exhibit.test.ts	62		
 F21	test	packages/service/src/storage.test.ts	1337		
-F22	code	packages/db/src/stored-files.ts	691		
-F22	code	packages/db/src/technical-metadata.ts	188		
-F22	code	packages/service/src/adjusted-thumbnails.ts	166		
-F22	code	packages/service/src/cff-keep.ts	259		
-F22	code	packages/service/src/cjk-fonts.ts	376		
-F22	code	packages/service/src/clamd.ts	304		
-F22	code	packages/service/src/deed-pdf-load.ts	57		
-F22	code	packages/service/src/deed-pdf.ts	1650		
-F22	code	packages/service/src/file-name-matches.ts	109		
+F22	code	packages/db/src/stored-files.ts	691	2026-12-28	a348f89a5b
+F22	code	packages/db/src/technical-metadata.ts	188	2026-12-28	966a3e27e6
+F22	code	packages/service/src/adjusted-thumbnails.ts	166	2026-12-28	8ed738c5ff
+F22	code	packages/service/src/cff-keep.ts	259	2026-12-28	d9230149ee
+F22	code	packages/service/src/cjk-fonts.ts	376	2026-12-28	923a1f4a16
+F22	code	packages/service/src/clamd.ts	304	2026-12-28	698c72bacc
+F22	code	packages/service/src/deed-pdf-load.ts	57	2026-12-28	bcc4e10193
+F22	code	packages/service/src/deed-pdf.ts	1650	2026-12-28	eb753d0bb6
+F22	code	packages/service/src/file-name-matches.ts	109	2026-12-28	002fcea4ad
 F22	code	packages/service/src/file-purge.ts	540	2026-12-27	ce95d382e2
-F22	code	packages/service/src/file-scans.ts	280		
+F22	code	packages/service/src/file-scans.ts	280	2026-12-28	0c1922bc83
 F22	code	packages/service/src/file-store.ts	2441	2026-12-27	19d889e901
-F22	code	packages/service/src/file-texts.ts	815		
-F22	code	packages/service/src/files.ts	3902		
-F22	code	packages/service/src/finding-aid-pdf.ts	452		
-F22	code	packages/service/src/image-adjustments.ts	317		
-F22	code	packages/service/src/image-rights.ts	227		
-F22	code	packages/service/src/label-pdf.ts	379		
-F22	code	packages/service/src/outline-pdf.ts	165		
-F22	code	packages/service/src/preservation-images.ts	933		
-F22	code	packages/service/src/record-positions.ts	303		
-F22	code	packages/service/src/record-sheet-pdf.ts	345		
+F22	code	packages/service/src/file-texts.ts	815	2026-12-28	7150e3a1ba
+F22	code	packages/service/src/files.ts	3902	2026-12-28	56e59e7b92
+F22	code	packages/service/src/finding-aid-pdf.ts	452	2026-12-28	37ea48cdc6
+F22	code	packages/service/src/image-adjustments.ts	317	2026-12-28	4a770b389b
+F22	code	packages/service/src/image-rights.ts	227	2026-12-28	48657fa7df
+F22	code	packages/service/src/label-pdf.ts	379	2026-12-28	8f2d16942a
+F22	code	packages/service/src/outline-pdf.ts	165	2026-12-28	89f0394499
+F22	code	packages/service/src/preservation-images.ts	933	2026-12-28	5abf21587b
+F22	code	packages/service/src/record-positions.ts	303	2026-12-28	faf76fe2db
+F22	code	packages/service/src/record-sheet-pdf.ts	345	2026-12-28	b34cc552ce
 F22	test	packages/service/src/adjusted-thumbnails.test.ts	228		
 F22	test	packages/service/src/cff-keep.test.ts	92		
 F22	test	packages/service/src/cjk-fonts.test.ts	495		
@@ -3515,3 +3515,4 @@ F08	test	packages/service/src/hidden-links.test.ts	51
 F11	code	packages/db/migrations/1230_public_reads_by_key.sql	285	2026-12-28	7486f36d4b
 F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	91a35c9257
 F06	test	packages/api/src/static-cache.sweep.test.ts	45		
+F22	test	packages/api/src/asset-pictures-limits.test.ts	145		

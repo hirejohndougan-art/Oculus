@@ -3421,6 +3421,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.files_panel.the_server_is_running_out_of":
     "El servidor se está quedando sin espacio en disco. Consulte a quien administra Oculus.",
   "admin.records.files_panel.the_file_is_empty": "El archivo está vacío.",
+  "admin.records.files_panel.it_has_all_the_files_it_can":
+    "Este objeto digital ya tiene todos los archivos que puede conservar (1000). Ponga los demás en otro.",
   "admin.records.files_panel.its_name_can_t_be_kept":
     "No se puede conservar su nombre: cámbielo e intente de nuevo.",
   "admin.records.files_panel.someone_else_changed_this_record_reload":
@@ -14060,6 +14062,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "No puede cambiar estas imágenes. En un objeto publicado, cambiarlas requiere además el derecho de publicarlo.",
   "adjust.problem.crop_set":
     "Una imagen recortada no se puede girar de esta manera. Quite primero el recorte.",
+  "adjust.problem.crop_outside":
+    "El recorte se sale de al menos una de estas imágenes, así que no se guardó nada. Guarde esta imagen sola, o quite primero el recorte.",
   "text_panel.open": "Texto de {name}",
   "text_panel.title": "Texto de {name}",
   "text_panel.lead":

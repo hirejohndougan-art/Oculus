@@ -7897,6 +7897,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         (await import("./image-adjustments.js")).imageAdjustmentOperations(
           run,
           mayChangePublicOutput,
+          options.files,
         ),
       ["imageAdjustments", "setImageAdjustments"],
     ),

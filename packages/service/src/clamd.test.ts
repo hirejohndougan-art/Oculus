@@ -4,6 +4,7 @@
 // never answers (the time limit), one that goes down mid-stream, garbage,
 // an ERROR, a reply flood, chunk framing and backpressure, and the address
 // rules. No real virus sample: the fake "finds" an invented marker.
+import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -72,6 +73,28 @@ describe("scanning a stream", () => {
       ok: true,
       verdict: "clean",
     });
+  });
+
+  it("calls a stored copy that can't be opened unreadable, though it fails before clamd answers (S-1716)", async () => {
+    const f = await fake({ mode: "ok" });
+    const uncaught: unknown[] = [];
+    const caught = (error: unknown) => uncaught.push(error);
+    process.on("uncaughtException", caught);
+    try {
+      const gone = createReadStream("/nonexistent/invented-copy");
+      // As when the copy goes between its check and the scan.
+      const scanned = scanWithClamd(options(f), gone, 10);
+      expect(await scanned).toEqual({ ok: false, failure: "unreadable" });
+      const early = new Readable({ read: () => undefined });
+      early.destroy(new Error("invented"));
+      expect(await scanWithClamd(options(f), early, 10)).toEqual({
+        ok: false,
+        failure: "unreadable",
+      });
+    } finally {
+      process.off("uncaughtException", caught);
+    }
+    expect(uncaught).toEqual([]);
   });
 
   it("chunks as asked and never sends one longer than chunkBytes", async () => {

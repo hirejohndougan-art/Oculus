@@ -654,7 +654,10 @@ let bidi: Bidi | undefined;
  * Hebrew or Arabic letters is handed over in reading order, because
  * fontkit lays such a run out right to left itself, and any other run
  * read right to left (spaces, punctuation, digits' neighbours) is given in
- * visual order with its brackets mirrored.
+ * visual order with its brackets mirrored. Arabic and Persian digits read
+ * left to right (an even level), but fontkit lays them out right to left as
+ * it does the letters, so they are handed over turned round (S-1710: a deed
+ * dated ۱۴۰۲ printed ۲۰۴۱).
  */
 export function visualRuns(
   face: Face,
@@ -688,9 +691,32 @@ export function visualRuns(
   }
   return runs.map((run) => ({
     font: run.font,
-    // fontkit reverses a Hebrew or Arabic run: give it in reading order.
-    text: run.odd && RTL_SCRIPT.test(run.text) ? Array.from(run.text).reverse().join("") : run.text,
+    // fontkit reverses a run with Hebrew or Arabic characters in it, their
+    // digits too: give it turned round, so it is drawn in visual order.
+    text: RTL_SCRIPT.test(run.text) ? Array.from(run.text).reverse().join("") : run.text,
   }));
+}
+
+/**
+ * One line of `text` from `x` on `page`, a run for each font it needs, in
+ * the order it is read (S-1711): labels, cards and page numbers, which no
+ * `Writer` draws, put the words of a Hebrew or Arabic name back to front
+ * when they drew its runs as they are written.
+ */
+export function drawLine(
+  page: PDFPage,
+  face: Face,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  color: RGB = INK,
+): void {
+  let at = x;
+  for (const run of visualRuns(face, text)) {
+    drawRun(page, run, at, y, size, color);
+    at += widthOf(face, run.text, size);
+  }
 }
 
 /** `text` split where the font changes (a line may mix scripts). */
@@ -1626,11 +1652,7 @@ export async function blankDeedPdf(
     );
     // Page numbers are artifacts (pagination), not content a reader reads aloud on every page.
     w.artifact(() => {
-      let at = x;
-      for (const run of runsOf(faces.regular, text)) {
-        page.drawText(run.text, { x: at, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
-        at += widthOf(faces.regular, run.text, SMALL);
-      }
+      drawLine(page, faces.regular, text, x, MARGIN / 2, SMALL);
     }, page);
   });
   finishTags(w);

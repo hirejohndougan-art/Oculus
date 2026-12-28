@@ -9,7 +9,8 @@
  * - *Reading* a record's adjustments takes being able to see the asset.
  * - *Changing* them takes being able to edit the asset; on a published
  *   asset, also the deployment's `mayChangePublicOutput` (a change the
- *   public sees at once, D-430).
+ *   public sees at once, D-430). `canAdjust` says so by the person's roles
+ *   (S-1714), so nobody is offered tools whose Save is always refused.
  * An asset the person can't see is `unknown_record`; another kind of record
  * is `not_an_asset`; a file that isn't one of the asset's images is
  * `unknown_file`. Each change is logged with who and when, and the recipe
@@ -25,9 +26,14 @@
  *   `flip_vertical`); a file with a crop is refused (`crop_set`): turning a
  *   crop needs the image's size, so the screen sends the whole recipe;
  * - `reset: true`: back to the original.
+ *
+ * A crop is in the picture's own pixels, so one that reaches past the edge
+ * of any picture it is given for is refused (`crop_outside`, S-1715): that
+ * picture could be shown nowhere, not even to the public.
  */
 import { isRecordId, issue, type OrganizationId, type RecordId } from "@oculus/core";
 import {
+  adjustedImageSize,
   applyImageSteps,
   IMAGE_ORIENTATION_STEPS,
   NO_IMAGE_ADJUSTMENT,
@@ -44,9 +50,11 @@ import {
   readWorkflowState,
   writeImageAdjustment,
   type Queryable,
+  type StoredFile,
 } from "@oculus/db";
 import { RecordAccess, editPermissions, noSuchRecord, readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
+import type { FileStore } from "./file-store.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** The image types a recipe applies to: the decoders' (thumbnail-worker.ts's `THUMBNAIL_TYPES`). */
@@ -170,7 +178,43 @@ export function imageAdjustmentOperations(
       readonly change: "publish" | "withdraw";
     },
   ) => Promise<ServiceRefusal | undefined>,
+  /** Where the pictures are kept, to know how large each is. */
+  store?: FileStore,
 ): ImageAdjustmentOperations {
+  /** Whether the recipe's crop lies within every one of these pictures whose size can be read. */
+  async function cropFits(
+    organizationId: OrganizationId,
+    files: readonly StoredFile[],
+    adjust: ImageAdjustment,
+  ): Promise<boolean> {
+    if (store === undefined) return true;
+    // Loaded only for a crop: the thumbnails' own reading of a picture's size.
+    const { imageDimensions, THUMBNAIL_HEADER_BYTES } = await import("./thumbnail-worker.js");
+    for (const file of files) {
+      const head = await store.readContent(
+        organizationId,
+        file.sha256,
+        file.size,
+        THUMBNAIL_HEADER_BYTES,
+      );
+      const size = head === undefined ? undefined : imageDimensions(file.mediaType, head);
+      if (size === undefined || size.width < 1 || size.height < 1) continue;
+      if (adjustedImageSize(adjust, size) === undefined) return false;
+    }
+    return true;
+  }
+
+  /** The asset's files that take a recipe. */
+  async function pictures(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    recordId: RecordId,
+  ): Promise<StoredFile[]> {
+    return (await listStoredFiles(tx, organizationId, recordId)).filter((f) =>
+      IMAGE_TYPES.has(f.mediaType),
+    );
+  }
+
   /** The asset under its row lock, and whether the person may change it. */
   async function assetFor(
     tx: Queryable,
@@ -183,6 +227,8 @@ export function imageAdjustmentOperations(
         recordId: RecordId;
         userId: Parameters<typeof writeImageAdjustment>[4];
         edits: boolean;
+        /** Whether the tools are offered: `edits`, and on a published asset `records.publish`. */
+        offers: boolean;
       }
     | ServiceRefusal
   > {
@@ -216,17 +262,19 @@ export function imageAdjustmentOperations(
     if (seen) return seen;
     if (place.kind !== "digital_asset") return NOT_AN_ASSET();
     const edits = (await checker.onRecord(position, [], editPermissions(place.kind))) === undefined;
-    return { ok: true, recordId, userId: access.userId, edits };
+    const offers =
+      edits &&
+      ((await readWorkflowState(tx, who.organizationId, recordId))?.state !== "published" ||
+        (await checker.onRecord(position, ["records.publish"])) === undefined);
+    return { ok: true, recordId, userId: access.userId, edits, offers };
   }
 
   async function view(
     tx: Queryable,
     organizationId: OrganizationId,
-    found: { recordId: RecordId; edits: boolean },
+    found: { recordId: RecordId; offers: boolean },
   ): Promise<ImageAdjustmentsView> {
-    const files = (await listStoredFiles(tx, organizationId, found.recordId)).filter((f) =>
-      IMAGE_TYPES.has(f.mediaType),
-    );
+    const files = await pictures(tx, organizationId, found.recordId);
     const stored = await readImageAdjustments(tx, organizationId, found.recordId);
     return Object.freeze({
       recordId: found.recordId,
@@ -241,7 +289,7 @@ export function imageAdjustmentOperations(
           });
         }),
       ),
-      canAdjust: found.edits,
+      canAdjust: found.offers,
     });
   }
 
@@ -267,6 +315,23 @@ export function imageAdjustmentOperations(
             ? before.files
             : before.files.filter((f) => f.fileId === read.fileId);
         if (targets.length === 0) return UNKNOWN_FILE();
+        if (read.change.kind === "adjust" && read.change.adjust.crop !== undefined) {
+          const chosen = new Set(targets.map((f) => f.fileId));
+          const files = await pictures(tx, who.organizationId, found.recordId);
+          if (
+            !(await cropFits(
+              who.organizationId,
+              files.filter((f) => chosen.has(f.id)),
+              read.change.adjust,
+            ))
+          ) {
+            return refusal(
+              ["adjust", "crop"],
+              "crop_outside",
+              "The crop reaches past the edge of at least one of these pictures. Save it for one picture at a time, or take the crop off.",
+            );
+          }
+        }
         const next = new Map<string, ImageAdjustment | undefined>();
         for (const file of targets) {
           const now = file.adjust ?? NO_IMAGE_ADJUSTMENT;

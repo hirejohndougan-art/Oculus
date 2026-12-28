@@ -128,7 +128,9 @@ import {
   type StoredScan,
   readFileStoreBinding,
   insertStoredFile,
+  countStoredFiles,
   listStoredFiles,
+  MAX_FILES_PER_LIST,
   lockOrganizationFiles,
   organizationFileBytes,
   organizationHasContent,
@@ -1329,6 +1331,27 @@ export function fileOperations(
     }
   }
 
+  /**
+   * `too_many_files` when `more` files would be more than the asset lists
+   * (S-1713): a file past the list could be neither seen nor removed.
+   * Counted under the organization's file lock before a row is added.
+   */
+  async function fullAsset(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    recordId: RecordId,
+    more = 1,
+  ): Promise<ServiceRefusal | undefined> {
+    if ((await countStoredFiles(tx, organizationId, recordId)) + more <= MAX_FILES_PER_LIST) {
+      return undefined;
+    }
+    return refusal(
+      ["files"],
+      "too_many_files",
+      `One digital item keeps at most ${MAX_FILES_PER_LIST.toLocaleString("en-US")} files. Put the rest on another one.`,
+    );
+  }
+
   /** `attachable`, answering the place and checker when allowed. */
   async function placeFor(
     tx: Queryable,
@@ -1793,6 +1816,8 @@ export function fileOperations(
         if (store === undefined) return NO_STORE;
         const refused = await attachable(tx, who, recordId, check.expectedVersion);
         if (refused) return refused;
+        const full = await fullAsset(tx, who.organizationId, recordId);
+        if (full) return full;
         const declared = check.declaredBytes;
         // A first look without the lock; the upload counts as it streams,
         // and attachFile counts again under the lock.
@@ -1949,6 +1974,8 @@ export function fileOperations(
                 }),
               };
             }
+            const full = await fullAsset(tx, who.organizationId, recordId);
+            if (full) return full;
             if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
               const used = await organizationFileBytes(tx, who.organizationId);
               if (used + received.size > store.maxOrganizationBytes) return overQuota();
@@ -2202,6 +2229,8 @@ export function fileOperations(
           const offered = new Map(
             (await returnable(tx, who, recordId, allowed)).map((f) => [f.fileId, f]),
           );
+          const full = await fullAsset(tx, who.organizationId, recordId, wanted.length);
+          if (full) return full;
           const returned: { fileId: string; file: StoredFile; held: boolean }[] = [];
           const gone: string[] = [];
           for (const fileId of wanted) {
