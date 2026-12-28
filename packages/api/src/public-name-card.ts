@@ -16,9 +16,9 @@
 import type { PublicOutput } from "@oculus/core";
 import { isRecordId } from "@oculus/core";
 import {
-  readPublicRecordsNaming,
   readPublicRelationLabels,
   type Database,
+  type PublicNaming,
   type PublicRelationLabels,
 } from "@oculus/db";
 import {
@@ -252,6 +252,8 @@ export function nameCards(deps: NameCardDeps) {
   const pieces = async (
     site: PublicSite,
     view: PublicItemView,
+    /** What it is, and the records that link to it, staff-only links among them. */
+    live: PublicNaming,
     how: {
       readonly messages: boolean;
       /** The site's own heading for the records that name it (T-205f). */
@@ -265,13 +267,7 @@ export function nameCards(deps: NameCardDeps) {
       pt(language, key, values);
     const id = view.recordId;
     if (!isRecordId(id)) return undefined;
-    const { organizationId, siteId } = site;
-    const live = await readPublicRecordsNaming(deps.db, organizationId, siteId, id, {
-      offset: 0,
-      limit: 200,
-      ...limits,
-    });
-    if (live === undefined) return undefined;
+    const { organizationId } = site;
     const noun: NameNoun =
       live.kind === "place"
         ? "place"

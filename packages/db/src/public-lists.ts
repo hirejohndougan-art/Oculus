@@ -22,7 +22,7 @@ import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import { publicNow } from "./browse-filters.js";
 import type { Database, Queryable } from "./client.js";
 import { MAX_SHOWN_OFFSET, NOT_AN_ITEM } from "./oai.js";
-import { MAX_FACET_VALUE } from "./public-search.js";
+import { MAX_FACET_VALUE, searchTerms, type SearchQuery } from "./public-search.js";
 import { sql, type Sql } from "./sql.js";
 
 /** The four lists of names, in the order of their tabs. */
@@ -90,13 +90,25 @@ const LIST = sql`CASE WHEN r.kind = 'place' THEN 'places'
   ELSE 'people' END`;
 
 /** `b`: the site's records public now, but scans shown on their item's page. */
-function shownNow(organizationId: string, siteId: string): Sql {
+function shownNow(
+  organizationId: string,
+  siteId: string,
+  /** How well each matches a search's words; null for one that doesn't. */
+  words?: Sql,
+): Sql {
   const { from, rule } = publicNow(organizationId);
   return sql`${from},
     b AS MATERIALIZED (
       SELECT d.record_id, r.kind::text AS kind, r.parent_id, ${LIST} AS list, d.heading,
              d.sort_title, d.has_image, d.subjects, d.places, d.names, d.year_from, d.year_to,
              ${NOT_AN_ITEM} AS holds, r.level::text AS level
+             ${
+               words === undefined
+                 ? sql``
+                 : sql`, CASE WHEN d.document @@ ${words}
+                     THEN pg_catalog.ts_rank(d.title_words, ${words}) * 4
+                          + pg_catalog.ts_rank(d.document, ${words}) END AS rank`
+             }
       FROM public.public_search_documents d
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
@@ -178,6 +190,8 @@ export async function publicNames(
     }>(sql`
       WITH RECURSIVE ${shownNow(organizationId, siteId)},
       ${NAMED},
+      -- Counted once for all of them: a large site has thousands of names.
+      tally AS MATERIALIZED (SELECT m.name, count(*) AS n FROM named m GROUP BY m.name),
       n AS MATERIALIZED (
         SELECT b.record_id, b.list, b.has_image, b.fold, ${LETTER} AS letter
         FROM (SELECT x.record_id, x.list,
@@ -218,10 +232,9 @@ export async function publicNames(
       ),
       pictured AS (
         SELECT n.record_id, n.list,
-               row_number() OVER (ORDER BY (SELECT count(*) FROM named m
-                                            WHERE m.name = n.record_id) DESC,
-                                           n.fold, n.record_id) AS place
-        FROM n WHERE n.has_image AND ${pictured > 0}::boolean
+               row_number() OVER (ORDER BY coalesce(t.n, 0) DESC, n.fold, n.record_id) AS place
+        FROM n LEFT JOIN tally t ON t.name = n.record_id
+        WHERE n.has_image AND ${pictured > 0}::boolean
         ORDER BY place LIMIT ${pictured}
       )
       SELECT 'count' AS what, NULL AS id, n.list, count(*)::text AS n, 0::bigint AS place
@@ -230,11 +243,11 @@ export async function publicNames(
       UNION ALL SELECT 'here', here.letter, NULL, '0', 0 FROM here
       UNION ALL SELECT 'total', NULL, NULL, count(*)::text, 0 FROM found
       UNION ALL SELECT 'name', p.record_id::text, p.list,
-                       (SELECT count(*) FROM named m WHERE m.name = p.record_id)::text, p.place
-                FROM page p
+                       coalesce(t.n, 0)::text, p.place
+                FROM page p LEFT JOIN tally t ON t.name = p.record_id
       UNION ALL SELECT 'pictured', p.record_id::text, p.list,
-                       (SELECT count(*) FROM named m WHERE m.name = p.record_id)::text, p.place
-                FROM pictured p
+                       coalesce(t.n, 0)::text, p.place
+                FROM pictured p LEFT JOIN tally t ON t.name = p.record_id
       ORDER BY what, place`);
     const of = (what: string) => rows.filter((row) => row.what === what);
     const names = (what: string): readonly ListedName[] =>
@@ -537,13 +550,17 @@ export async function publicSubjectHeads(
       written AS (
         SELECT ${HEAD(sql`v`)} AS head, v AS heading, count(*) AS n
         FROM b, unnest(b.subjects) AS v GROUP BY v
-      )
+      ),
+      under AS (
+        SELECT w.head, jsonb_agg(jsonb_build_object('heading', w.heading, 'records', w.n)
+                                 ORDER BY w.n DESC, w.heading) AS headings
+        FROM written w GROUP BY w.head
+      ),
+      titles AS (SELECT DISTINCT b.heading FROM b WHERE b.list IS NOT NULL AND b.heading IS NOT NULL)
       SELECT h.head, h.n::text AS n, coalesce(h.pictures[1:6], '{}') AS pictures,
-             EXISTS (SELECT 1 FROM b WHERE b.list IS NOT NULL AND b.heading = h.head) AS name,
-             (SELECT jsonb_agg(jsonb_build_object('heading', w.heading, 'records', w.n)
-                               ORDER BY w.n DESC, w.heading)
-              FROM written w WHERE w.head = h.head) AS headings
-      FROM heads h ORDER BY h.n DESC, h.head`);
+             t.heading IS NOT NULL AS name, u.headings
+      FROM heads h JOIN under u ON u.head = h.head LEFT JOIN titles t ON t.heading = h.head
+      ORDER BY h.n DESC, h.head`);
     return Object.freeze(
       rows.map(({ head, n, pictures, name, headings }) =>
         Object.freeze({ head, records: Number(n), pictures, name, headings }),
@@ -600,5 +617,197 @@ export async function publicOnSubject(
       { subject: (value) => headOf(value) === head },
     );
     return Object.freeze({ ...beside, records: Object.freeze(records) });
+  });
+}
+
+/** What a search over people, places, dates and events finds of one kind (T-218). */
+export interface FoundOfKind {
+  readonly total: number;
+  readonly ids: readonly string[];
+}
+
+/** One found name, event or place, and another it is found with. */
+export interface FoundLink {
+  readonly from: string;
+  readonly to: string;
+  readonly list: NameList;
+  readonly records: number;
+}
+
+export interface FoundByKind {
+  /** People, families and organizations together. */
+  readonly people: FoundOfKind;
+  readonly places: FoundOfKind;
+  readonly events: FoundOfKind;
+  readonly collections: FoundOfKind;
+  /** Names in the records found that the words themselves don't name, most often first. */
+  readonly beside: readonly ListedName[];
+  /** The decades of what was found, earliest first. */
+  readonly decades: readonly { readonly decade: number; readonly records: number }[];
+  /** How many records of any kind are dated within the years asked for, with the words. */
+  readonly dated: number;
+  readonly links: readonly FoundLink[];
+}
+
+/** How many links one of them has at most. */
+const MAX_FOUND_LINKS = 3;
+/** The most records a found kind is told from. */
+const MAX_FOUND = 5_000;
+
+/**
+ * A public search by kind (T-218): the people, places, events and
+ * collections whose public words match, the decades of what matches, and the
+ * people and places each is found with. `years` keeps events and the dated
+ * count to those within them. Everything is of records public now, on both
+ * sides of every link.
+ */
+export async function publicFoundByKind(
+  db: Database,
+  organizationId: string,
+  siteId: string,
+  query: SearchQuery,
+  options: Asked & {
+    readonly years?: { readonly from: number; readonly to: number };
+    /** How many of each kind to give. */
+    readonly limit: number;
+  },
+): Promise<FoundByKind> {
+  const { years, limit, timeLimitMs = 5_000 } = options;
+  check(
+    organizationId,
+    siteId,
+    timeLimitMs,
+    whole(limit, 100, 1) &&
+      (years === undefined ||
+        (whole(years.from, 9999) && whole(years.to, 9999) && years.from <= years.to)),
+  );
+  const words = searchTerms(query);
+  if (words === undefined && years === undefined) throw new TypeError("invalid list arguments");
+  const within =
+    years === undefined
+      ? sql`true`
+      : sql`(h.year_from <= ${years.to}::integer AND h.year_to >= ${years.from}::integer)`;
+  return reading(db, timeLimitMs, async (tx) => {
+    const rows = await tx.rows<{
+      what: string;
+      id: string | null;
+      other: string | null;
+      list: string | null;
+      n: string;
+      place: string;
+    }>(sql`
+      WITH RECURSIVE ${shownNow(organizationId, siteId, words)},
+      ${NAMED},
+      h AS MATERIALIZED (
+        SELECT b.record_id, b.kind, b.list, b.level, b.year_from, b.year_to, b.sort_title,
+               ${words === undefined ? sql`1::real AS rank` : sql`b.rank`}
+        FROM b WHERE ${words === undefined ? sql`true` : sql`b.rank IS NOT NULL`}
+        ORDER BY rank DESC, b.record_id LIMIT ${MAX_FOUND}
+      ),
+      sorted AS (
+        SELECT CASE WHEN h.list = 'places' THEN 'places' WHEN h.list IS NOT NULL THEN 'people'
+                    WHEN h.kind = 'event' THEN 'events' ELSE 'collections' END AS what,
+               h.record_id, h.list, h.rank, h.year_from, h.sort_title
+        FROM h
+        WHERE (h.list IS NOT NULL AND ${words !== undefined}::boolean)
+           OR (h.kind = 'event' AND ${within})
+           OR (h.kind = 'archival_unit' AND h.level IN ('fonds', 'collection')
+               AND ${words !== undefined}::boolean)
+      ),
+      placed AS (
+        SELECT s.*, row_number() OVER (
+                 PARTITION BY s.what
+                 ORDER BY s.rank DESC, s.year_from NULLS LAST, s.sort_title, s.record_id) AS place,
+               count(*) OVER (PARTITION BY s.what) AS total
+        FROM sorted s
+      ),
+      shown AS (SELECT p.* FROM placed p WHERE p.place <= ${limit}),
+      -- Counted first, and only the few most often found looked up.
+      often AS MATERIALIZED (
+        SELECT m.name, count(*) AS n
+        FROM named m JOIN h ON h.record_id = m.record_id AND ${within}
+        GROUP BY m.name
+        ORDER BY count(*) DESC, m.name LIMIT ${limit * 3}
+      ),
+      beside AS (
+        SELECT o.name, n.list, o.n
+        FROM often o JOIN b n ON n.record_id = o.name
+        WHERE NOT EXISTS (SELECT 1 FROM sorted s WHERE s.record_id = o.name)
+        ORDER BY o.n DESC, o.name LIMIT ${limit}
+      ),
+      near AS (
+        -- In the same records, people beside places and places beside people.
+        SELECT s.record_id AS a, n.record_id AS z, n.list, count(*) AS n
+        FROM shown s JOIN named x ON x.name = s.record_id
+        JOIN named y ON y.record_id = x.record_id AND y.name <> x.name
+        JOIN b n ON n.record_id = y.name AND (n.list = 'places') IS DISTINCT FROM (s.list = 'places')
+        WHERE s.list IS NOT NULL
+        GROUP BY s.record_id, n.record_id, n.list
+        UNION ALL
+        -- Linked by their own public pages, either way round; an event's people and places.
+        SELECT s.record_id, n.record_id, n.list, 0
+        FROM shown s JOIN b own ON own.record_id = s.record_id
+        JOIN b n ON n.list IS NOT NULL AND n.record_id <> s.record_id
+         AND (n.record_id = ANY (own.names) OR own.record_id = ANY (n.names))
+         AND (s.list IS NULL OR (n.list = 'places') IS DISTINCT FROM (s.list = 'places'))
+        WHERE s.what <> 'collections'
+      ),
+      links AS (
+        SELECT a, z, list, max(n) AS n,
+               row_number() OVER (PARTITION BY a ORDER BY bool_or(n = 0) DESC, max(n) DESC, z) AS place
+        FROM near GROUP BY a, z, list
+      )
+      SELECT s.what, s.record_id::text AS id, NULL AS other, s.list, s.total::text AS n, s.place
+      FROM shown s
+      UNION ALL SELECT 'beside', x.name::text, NULL, x.list, x.n::text,
+                       row_number() OVER (ORDER BY x.n DESC, x.name) FROM beside x
+      UNION ALL SELECT 'decade', NULL, NULL, NULL, count(*)::text, v.decade
+                FROM h, LATERAL (SELECT (h.year_from / 10) * 10 AS decade) v
+                WHERE h.year_from IS NOT NULL AND h.list IS NULL GROUP BY v.decade
+      UNION ALL SELECT 'dated', NULL, NULL, NULL, count(*)::text, 0
+                FROM h WHERE h.list IS NULL AND ${within}
+      UNION ALL SELECT 'link', l.a::text, l.z::text, l.list, l.n::text, l.place
+                FROM links l WHERE l.place <= ${MAX_FOUND_LINKS}
+      ORDER BY what, place`);
+    const of = (what: string) => rows.filter((row) => row.what === what);
+    const kind = (what: string): FoundOfKind => {
+      const found = of(what);
+      return Object.freeze({
+        total: Number(found[0]?.n ?? "0"),
+        ids: Object.freeze(found.map((row) => row.id ?? "")),
+      });
+    };
+    return Object.freeze({
+      people: kind("people"),
+      places: kind("places"),
+      events: kind("events"),
+      collections: kind("collections"),
+      beside: Object.freeze(
+        of("beside").map((row) =>
+          Object.freeze({ id: row.id ?? "", list: row.list as NameList, records: Number(row.n) }),
+        ),
+      ),
+      decades: Object.freeze(
+        rows
+          .filter((row) => row.what === "decade")
+          .map((row) =>
+            Object.freeze({
+              decade: Number(row.place),
+              records: Number(row.n),
+            }),
+          ),
+      ),
+      dated: years === undefined ? 0 : Number(of("dated")[0]?.n ?? "0"),
+      links: Object.freeze(
+        of("link").map((row) =>
+          Object.freeze({
+            from: row.id ?? "",
+            to: row.other ?? "",
+            list: row.list as NameList,
+            records: Number(row.n),
+          }),
+        ),
+      ),
+    });
   });
 }
