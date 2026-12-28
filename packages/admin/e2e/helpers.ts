@@ -97,7 +97,11 @@ export async function accessible(page: Page, screen: string): Promise<void> {
     .filter((o) => Outcome.isFailed(o))
     // The rule, and the element it is about, so what to change is known.
     .map((o) => {
-      const about = (o.target as { toString: () => string }).toString();
+      // One rule is about several elements at once.
+      const { target } = o as { target: { toString: () => string } | Iterable<object> };
+      const alone = target.toString();
+      const several = Symbol.iterator in target && alone.startsWith("[object");
+      const about = several ? [...target].map(String).join(" | ") : alone;
       return `${o.rule.uri} ${about.replace(/\s+/g, " ").slice(0, 200)}`;
     });
   expect(failed, `Alfa on ${screen}`).toEqual([]);

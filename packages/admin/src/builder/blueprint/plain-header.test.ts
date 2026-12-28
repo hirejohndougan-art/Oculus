@@ -56,9 +56,7 @@ it("is short, medium or tall", () => {
   expect(heightOf(HEADER)).toBe("short");
   for (const name of ["medium", "tall", "short"] as const)
     expect(heightOf(withHeight(HEADER, name))).toBe(name);
-  expect(withHeight(withHeight(HEADER, "tall"), "short")[0]?.settings).toEqual(
-    HEADER[0]?.settings,
-  );
+  expect(withHeight(withHeight(HEADER, "tall"), "short")[0]?.settings).toEqual(HEADER[0]?.settings);
 });
 
 it("a footer's columns are named by what they say, and change places", () => {

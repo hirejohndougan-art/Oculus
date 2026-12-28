@@ -90,16 +90,16 @@ function lineIn(elements: readonly El[]): El | undefined {
 const shown = (elements: readonly El[], what: Shows): El | undefined =>
   what === "line"
     ? lineIn(elements)
-    : all(elements).find(
-        (el) => el.widgetType === (what === "name" ? "site-logo" : "search-form"),
-      );
+    : all(elements).find((el) => el.widgetType === (what === "name" ? "site-logo" : "search-form"));
 export const showsIn = (elements: readonly El[], what: Shows): boolean =>
   shown(elements, what) !== undefined;
 
 const withoutEl = (elements: readonly El[], id: string): readonly El[] =>
   elements
     .filter((el) => el.id !== id)
-    .map((el) => (el.elements === undefined ? el : { ...el, elements: withoutEl(el.elements, id) }));
+    .map((el) =>
+      el.elements === undefined ? el : { ...el, elements: withoutEl(el.elements, id) },
+    );
 
 /** The header with one of the usual things in it, or without it. */
 export function withShown(
@@ -155,7 +155,8 @@ export type HeightName = keyof typeof HEIGHTS;
 export function heightOf(elements: readonly El[]): HeightName {
   const [first] = elements;
   const size = (first?.settings?.min_height as { readonly size?: unknown } | undefined)?.size;
-  const px = first?.elType === "section" && first.settings?.height !== "min" ? 0 : Number(size ?? 0);
+  const px =
+    first?.elType === "section" && first.settings?.height !== "min" ? 0 : Number(size ?? 0);
   return px >= HEIGHTS.tall ? "tall" : px >= HEIGHTS.medium ? "medium" : "short";
 }
 

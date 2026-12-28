@@ -176,3 +176,499 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+/* The plain layout (S-2970), after the mockup John approved: one bar, the
+   other pages, the page, and one panel for what was clicked. */
+#bpb-editor .pl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 64px;
+  padding: 8px 16px;
+  background: #042c53;
+  color: #fff;
+}
+#bpb-editor .pl-bar__side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+#bpb-editor .pl-bar button,
+#bpb-editor .pl-leave {
+  min-height: 44px;
+}
+#bpb-editor .pl-leave {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+#bpb-editor .pl-name {
+  max-width: 16em;
+  overflow: hidden;
+  font: 700 18px Roboto, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#bpb-editor .pl-saved,
+#bpb-editor .pl-saved * {
+  color: #c5d6e8;
+  font-size: 14px;
+}
+#bpb-editor .pl-bar .pl-small {
+  border: 0;
+  background: transparent;
+  color: #fff;
+}
+#bpb-editor .pl-screens {
+  display: flex;
+  padding: 3px;
+  border-radius: 6px;
+  background: #0f3f70;
+}
+#bpb-editor .pl-screens button {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  font: 600 14px var(--bpe-font);
+  cursor: pointer;
+}
+#bpb-editor .pl-screens button[aria-pressed="true"] {
+  background: #fff;
+  color: #1d2023;
+}
+#bpb-editor .pl-white,
+#bpb-editor .pl-quiet {
+  padding: 0 16px;
+  border: 1px solid #8fa9c4;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  font: 700 14px var(--bpe-font);
+  cursor: pointer;
+}
+#bpb-editor .pl-white {
+  border-color: #fff;
+  background: #fff;
+  color: #1d2023;
+}
+#bpb-editor .pl-main-area {
+  background: #dfe4ea;
+}
+#bpb-editor .pl-places {
+  flex: 0 0 208px;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px 8px;
+  border-right: 1px solid var(--bpe-line);
+  background: #fff;
+  font-size: 15px;
+}
+#bpb-editor .pl-places__head {
+  margin: 8px 12px 6px;
+  color: var(--bpe-ink-2);
+  font: 700 13px var(--bpe-font);
+}
+#bpb-editor .pl-places ul,
+#bpb-editor .pl-columns {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+#bpb-editor .pl-places li a {
+  display: block;
+  padding: 10px 12px;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  color: #1d2023;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+#bpb-editor .pl-places li a:hover {
+  background: #f3f5f8;
+}
+#bpb-editor .pl-places li a[aria-current] {
+  border-color: #f0792d;
+  background: #fdeadd;
+}
+#bpb-editor .pl-places li span {
+  display: block;
+  color: var(--bpe-ink-2);
+  font-size: 13px;
+  font-weight: 400;
+}
+#bpb-editor .pl-all {
+  display: block;
+  padding: 10px 14px;
+  color: #1d4f73;
+}
+#bpb-editor .pl-places > .pl-line {
+  width: calc(100% - 8px);
+  margin: 0 4px;
+}
+#bpb-editor .pl-new {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--bpe-line);
+  border-radius: 4px;
+}
+#bpb-editor .pl-line,
+#bpb-editor .pl-main,
+#bpb-editor .pl-text,
+#bpb-editor .pl-small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 4px;
+  background: #fff;
+  color: #1d2023;
+  font: 700 15px var(--bpe-font);
+  text-decoration: none;
+  cursor: pointer;
+}
+#bpb-editor .pl-small {
+  min-width: 44px;
+  padding: 0;
+}
+#bpb-editor .pl-main {
+  border-color: #f0792d;
+  background: #f0792d;
+  color: #1a1a1a;
+}
+#bpb-editor .pl-text {
+  border-color: transparent;
+  background: transparent;
+  color: #1d4f73;
+}
+#bpb-editor .pl-delete {
+  color: #8b1e14;
+}
+#bpb-editor .pl-bar button:disabled,
+#bpb-editor .pl-line:disabled,
+#bpb-editor .pl-main:disabled,
+#bpb-editor .pl-small:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#bpb-editor .pl-panel {
+  flex: 0 0 312px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border-left: 1px solid var(--bpe-line);
+  background: #fff;
+  font-size: 15px;
+}
+#bpb-editor .pl-panel h1 {
+  margin: 0 0 12px;
+  font: 700 20px Roboto, sans-serif;
+}
+#bpb-editor .pl-panel h2 {
+  margin: 16px 0 4px;
+  font: 700 15px var(--bpe-font);
+}
+#bpb-editor .pl-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#bpb-editor .pl-part h1,
+#bpb-editor .pl-part h2,
+#bpb-editor .pl-part p {
+  margin: 0;
+}
+#bpb-editor .pl-part label,
+#bpb-editor .pl-part legend,
+#bpb-editor .pl-choice p {
+  font-weight: 700;
+}
+#bpb-editor .pl-part > input,
+#bpb-editor .pl-card > input,
+#bpb-editor .pl-card > select,
+#bpb-editor .pl-new input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 4px;
+  background: #fff;
+  color: #1d2023;
+  font: 400 15px var(--bpe-font);
+}
+#bpb-editor .pl-help {
+  color: var(--bpe-ink-2);
+  font-size: 14px;
+}
+#bpb-editor .pl-note {
+  padding: 10px 12px;
+  border: 1px solid #f0b27a;
+  border-radius: 4px;
+  background: #fef3e8;
+  color: #4d2a0c;
+}
+#bpb-editor .pl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#bpb-editor .pl-thumb {
+  display: block;
+  width: 92px;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid var(--bpe-line);
+  border-radius: 3px;
+  background: #edf1f4;
+}
+#bpb-editor .pl-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#bpb-editor .pl-choice p {
+  margin: 0 0 6px;
+}
+#bpb-editor .pl-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#bpb-editor .pl-seg button {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 4px;
+  background: #fff;
+  color: #1d2023;
+  font: 700 14px var(--bpe-font);
+  cursor: pointer;
+}
+#bpb-editor .pl-seg button[aria-pressed="true"] {
+  outline: 3px solid #f0792d;
+  outline-offset: -3px;
+}
+#bpb-editor .pl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid var(--bpe-line);
+  border-radius: 6px;
+}
+#bpb-editor .pl-card > .pl-line {
+  align-self: start;
+}
+#bpb-editor .pl-colors,
+#bpb-editor .pl-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#bpb-editor .pl-colors legend,
+#bpb-editor .pl-checks legend {
+  padding: 0;
+}
+#bpb-editor .pl-colors label,
+#bpb-editor .pl-checks label {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 400;
+}
+#bpb-editor .pl-checks input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #042c53;
+}
+#bpb-editor .pl-colors .pl-color {
+  position: relative;
+  flex: 0 0 40px;
+}
+#bpb-editor .pl-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#bpb-editor .pl-color svg {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 4px;
+}
+#bpb-editor .pl-color input:checked + svg {
+  outline: 3px solid #f0792d;
+  outline-offset: 1px;
+}
+#bpb-editor .pl-color input:focus-visible + svg {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+#bpb-editor .pl-colors input[type="color"] {
+  width: 56px;
+  height: 44px;
+}
+#bpb-editor .pl-columns {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+#bpb-editor .pl-columns li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--bpe-line);
+  border-radius: 4px;
+}
+#bpb-editor .pl-columns span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+#bpb-editor .pl-columns .pl-line {
+  padding: 0 12px;
+}
+#bpb-editor .pl-more {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+#bpb-editor .pl-more > div {
+  display: grid;
+  gap: 8px;
+}
+#bpb-editor .pl-more > button {
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--bpe-line);
+  background: transparent;
+  color: #1d4f73;
+  font: 700 15px var(--bpe-font);
+  cursor: pointer;
+}
+#bpb-editor .pl-panel [hidden] {
+  display: none;
+}
+#bpb-editor .pl-add {
+  box-sizing: border-box;
+  width: min(900px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 24px 28px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #1d2023;
+  font: 15px/1.5 var(--bpe-font);
+}
+#bpb-editor .pl-add::backdrop {
+  background: rgb(16 24 32 / 60%);
+}
+#bpb-editor .pl-add__top,
+#bpb-editor .pl-add__rest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#bpb-editor .pl-add h1 {
+  margin: 0;
+  font: 700 20px Roboto, sans-serif;
+}
+#bpb-editor .pl-add__rest {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--bpe-line);
+}
+#bpb-editor .pl-add__rest p {
+  margin: 0;
+}
+#bpb-editor .pl-adds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+#bpb-editor .pl-adds button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--bpe-line-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#bpb-editor .pl-adds button:hover {
+  border-color: #f0792d;
+}
+#bpb-editor .pl-adds svg {
+  width: 100%;
+  margin-bottom: 6px;
+}
+#bpb-editor :is(.pl-bar, .pl-places, .pl-panel, .pl-add) :is(a, button, input, select):focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+#bpb-editor .pl-bar :is(a, button):focus-visible {
+  outline-color: #ffd27f;
+}
+/* On a small screen the page keeps its room: the lists go above and below it. */
+@media (max-width: 62rem) {
+  #bpb-editor .pl-main-area {
+    flex-direction: column;
+    overflow: auto;
+  }
+  #bpb-editor .pl-places,
+  #bpb-editor .pl-panel {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+    border-inline: 0;
+  }
+  #bpb-editor .pl-places ul {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  #bpb-editor .pl-main-area .bpb-stage {
+    flex: none;
+    height: 70vh;
+  }
+}

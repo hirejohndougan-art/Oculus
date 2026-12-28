@@ -45,6 +45,7 @@ import {
 import styles from "./ExhibitWizard.module.css";
 import { dayInWords } from "./exhibitDays";
 import { MAX_EXHIBIT_SUMMARY, without, type CardPhoto, type Exhibit } from "./exhibits";
+import { HEADER_COLORS } from "./headerColors";
 import { OnView } from "./OnView";
 import { readPart, savePages, sitePagesKey } from "./pageLists";
 import { SavedLine } from "./SavedLine";
@@ -605,16 +606,6 @@ function FirstStep(props: StepProps & { readonly written: boolean }) {
     </>
   );
 }
-
-/** Plain colors to begin with, dark and light (the mockup's), each readable with its words. */
-export const HEADER_COLORS = [
-  ["#042c53", "wizard.color.navy"],
-  ["#1f4a3c", "wizard.color.green"],
-  ["#7a2e22", "wizard.color.red"],
-  ["#3c3c3c", "wizard.color.charcoal"],
-  ["#f3ead2", "wizard.color.cream"],
-  ["#ffffff", "wizard.color.white"],
-] as const;
 
 /** The color a header has, in words. */
 function colorName(color: string | undefined): string {

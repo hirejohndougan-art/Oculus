@@ -408,7 +408,7 @@ function PresetBar({ el, type }) {
 /* Element settings                                                   */
 /* ------------------------------------------------------------------ */
 
-export function ElementPanel() {
+export function ElementPanel({ plain = false } = {}) {
   const { state, dispatch } = useStore();
   const [q, setQ] = useState("");
   const [changedOnly, setChangedOnly] = useState(false);
@@ -452,7 +452,7 @@ export function ElementPanel() {
         ["style", __("Style", "blueprint-builder")],
         ["advanced", __("Advanced", "blueprint-builder")],
       ];
-  const tab = restricted ? "content" : state.tab;
+  const tab = restricted || plain ? "content" : state.tab;
   const allowed = (c) => !restricted || CONTENT_TYPES.includes(c.type);
   const sections = type.sections.filter(
     (s) => s.tab === tab && conditionMet(s.condition, settings),
@@ -477,7 +477,7 @@ export function ElementPanel() {
   };
   return (
     <div className="bpb-element-panel">
-      <div className="bpb-panel-tabs" role="tablist">
+      <div className="bpb-panel-tabs" role="tablist" hidden={plain}>
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -527,7 +527,7 @@ export function ElementPanel() {
       {!locked && (
         <KeepAs el={el} state={state} dispatch={dispatch} several={multiEls.length > 1} />
       )}
-      <div className="bpb-settings-search">
+      <div className="bpb-settings-search" hidden={plain}>
         <label className="screen-reader-text" htmlFor="bpb-settings-q">
           {__("Search settings", "blueprint-builder")}
         </label>
@@ -549,7 +549,7 @@ export function ElementPanel() {
           {__("Changed", "blueprint-builder")}
         </button>
       </div>
-      {q.trim() || changedOnly ? (
+      {(q.trim() || changedOnly) && !plain ? (
         <div className="bpb-element-panel__body" key={el.id + "search"}>
           {(() => {
             const query = q.trim().toLowerCase();

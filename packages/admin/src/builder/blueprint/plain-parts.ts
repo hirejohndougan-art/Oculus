@@ -164,10 +164,10 @@ export function addAfter(
   piece: Piece,
   id: () => string,
 ): { readonly elements: readonly El[]; readonly open: string } {
-  const named = (one: Piece): El => ({
+  const named = ({ elements: inside, ...one }: Piece): El => ({
     ...one,
     id: id(),
-    ...(one.elements === undefined ? {} : { elements: one.elements.map(named) }),
+    ...(inside === undefined ? {} : { elements: inside.map(named) }),
   });
   const made = named(piece);
   const top = made.elType === "section" || made.elType === "container" ? made : around([made], id);

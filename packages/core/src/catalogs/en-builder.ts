@@ -141,6 +141,11 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.notes": "What is shown above and below is the header and footer.",
   "builder.plain.open_header": "This is the header, on every page. Click to change it.",
   "builder.plain.open_footer": "This is the footer, on every page. Click to change it.",
+  "builder.plain.back_page": "Back to the page's settings",
+  "builder.plain.back_part": "Back to its settings",
+  "builder.plain.more_library": "Saved sections and pages",
+  "builder.plain.more_history": "Earlier versions",
+  "builder.plain.more_check": "Check that everyone can use it",
   "builder.keep.ask":
     "Is this one of the parts this page should always keep? Mark it, and no one can remove it by mistake.",
   "builder.keep.undo": "Take this mark back",

@@ -22,6 +22,8 @@ interface Preview {
   readonly look?: SiteThemeView["effective"];
   readonly baseSize?: number;
   readonly origin?: string;
+  /** With `around`: the styles of a header and footer made in the page builder. */
+  readonly aroundCss?: string;
 }
 
 const isOwn = (element: PageElement): element is WidgetElement =>
@@ -143,6 +145,10 @@ export class OwnWidgets {
       const drawn = (part: Element | null): string | undefined => {
         if (part === null) return undefined;
         for (const script of Array.from(part.querySelectorAll("script"))) script.remove();
+        // Only shown: its builder is where it is used and changed.
+        for (const link of Array.from(part.querySelectorAll("a"))) link.removeAttribute("href");
+        for (const field of Array.from(part.querySelectorAll("input,button,select,textarea")))
+          field.setAttribute("disabled", "");
         adminPictures(part, this.site.siteId, this.site.exhibitOnly);
         return part.outerHTML;
       };

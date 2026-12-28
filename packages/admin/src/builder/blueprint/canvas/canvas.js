@@ -508,6 +508,9 @@
   root.addEventListener(
     "click",
     function (e) {
+      if (e.target.closest(".bpbc-here")) {
+        return;
+      }
       var link = e.target.closest("a, button, input[type=submit]");
       if (link) {
         e.preventDefault();
@@ -692,6 +695,39 @@
     Array.prototype.forEach.call(picker.querySelectorAll("[data-w]"), function (n) {
       n.style.flexBasis = n.getAttribute("data-w") + "%";
     });
+  }
+
+  /**
+   * "Add something here" (Oculus, S-2970): one after each part of the page,
+   * in the page's own flow, so it never covers anything.
+   */
+  function placeHere() {
+    Array.prototype.forEach.call(document.querySelectorAll(".bpbc-here"), function (n) {
+      n.parentNode.removeChild(n);
+    });
+    var after = E() && E().addPlaces ? E().addPlaces() : null;
+    addArea.hidden = !!after;
+    if (!after) {
+      schedule();
+      return;
+    }
+    (after.length ? after : [""]).forEach(function (id) {
+      var part = id ? byId(id) : null;
+      if (id && !part) {
+        return;
+      }
+      var here = mk("div", "bpbc-here", '<button type="button">' + icon("plus") + "<span></span></button>");
+      here.querySelector("span").textContent = t("addHere");
+      here.firstChild.addEventListener("click", function () {
+        E().addAfter(id);
+      });
+      if (part) {
+        part.parentNode.insertBefore(here, part.nextSibling);
+      } else {
+        root.appendChild(here);
+      }
+    });
+    schedule();
   }
 
   function openPicker(index, anchor) {
@@ -1942,6 +1978,7 @@
   });
 
   var api = {
+    placeHere: placeHere,
     render: function (html, css, fonts, parts) {
       if (editing) {
         endEdit(true);
@@ -1976,7 +2013,7 @@
       addArea.querySelector(".bpbc-add__hint").textContent = root.children.length ? "" : t("empty");
       initWidgets(root);
       restoreItems(root);
-      schedule();
+      placeHere();
     },
     /**
      * Update single elements from /render-elements results: swap their CSS,
@@ -2028,7 +2065,7 @@
       composeCss();
       clearDragWidths();
       annotateBoxes();
-      schedule();
+      placeHere();
       return okAll;
     },
     /** Tables of contents list the headings as the canvas shows them now; false when it can't. */

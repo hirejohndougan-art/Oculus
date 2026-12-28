@@ -161,6 +161,11 @@ export const ES_LATE: MessageCatalog = Object.freeze({
     "Este es el encabezado, en todas las páginas. Haga clic para cambiarlo.",
   "builder.plain.open_footer":
     "Este es el pie de página, en todas las páginas. Haga clic para cambiarlo.",
+  "builder.plain.back_page": "Volver a los ajustes de la página",
+  "builder.plain.back_part": "Volver a sus ajustes",
+  "builder.plain.more_library": "Secciones y páginas guardadas",
+  "builder.plain.more_history": "Versiones anteriores",
+  "builder.plain.more_check": "Comprobar que todos puedan usarla",
   "builder.keep.ask":
     "¿Es esta una de las partes que esta página siempre debe conservar? Márquela y nadie podrá quitarla por error.",
   "builder.keep.undo": "Retirar esta marca",
