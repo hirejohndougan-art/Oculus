@@ -19,6 +19,7 @@ import {
   CITATION_LIMITS,
   checkPictureCitation,
   isCitationUrl,
+  withoutPart,
 } from "@oculus/core/picture-citation";
 import type { PictureCitation } from "@oculus/core/picture-citation";
 import type {
@@ -76,7 +77,8 @@ function plain(text: string): string {
     .replace(/[\p{Cc}\p{Cf}\p{Cs}\s]+/gu, " ")
     .trim();
 }
-const clip = (text: string, most: number): string => [...text].slice(0, most).join("").trim();
+const clip = (text: string, most: number): string =>
+  Array.from(text).slice(0, most).join("").trim();
 
 /** What a page says of its picture: the picture's address, and its citation's parts. */
 export interface PageSays {
@@ -209,8 +211,7 @@ export async function pictureFromWeb(
         page?.close();
       }
       if ((citation.url ?? "").length > CITATION_LIMITS.url || !isCitationUrl(citation.url ?? "")) {
-        const { url: _url, ...rest } = citation;
-        citation = rest;
+        citation = withoutPart(citation, "url");
       }
     }
     const received = await files.receive(context.organizationId, download.chunks, {

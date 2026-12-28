@@ -81,9 +81,9 @@ describe("an item from the archive (S-2750)", () => {
 
   it("says its caption, its source and its entry, from what visitors see of it", async () => {
     const { source: said } = (await source(family)).json<{ source: Record<string, string> }>();
-    expect(said?.caption).toBe("A family harvesting berries, 1909");
-    expect(said?.source).toMatch(/^Source: \S/);
-    expect(said?.entry).toMatch(/^A family harvesting berries, 1909\. \S/);
+    expect(said.caption).toBe("A family harvesting berries, 1909");
+    expect(said.source).toMatch(/^Source: \S/);
+    expect(said.entry).toMatch(/^A family harvesting berries, 1909\. \S/);
   });
 
   it("names another site's own item by that site", async () => {

@@ -53,7 +53,7 @@ export function pageSources(
   site: Pick<DrawSite, "link" | "picture" | "recordTitle">,
 ): readonly PageSource[] {
   const found = new Map<string, PageSource>();
-  let listed = false;
+  const lists: string[] = [];
   const add = (key: string, words: string, href: string | undefined) => {
     if (words.trim() === "" || found.has(key)) return;
     found.set(key, { words: words.trim(), ...(href === undefined ? {} : { href }) });
@@ -80,14 +80,14 @@ export function pageSources(
         );
       }
       if (element.elType !== "widget") visit(element.elements);
-      else if (element.widgetType === PAGE_SOURCES_WIDGET) listed = true;
+      else if (element.widgetType === PAGE_SOURCES_WIDGET) lists.push(element.id);
       else if (RECORD_WIDGETS.has(element.widgetType)) record(recordOf(s.record), text(s.entry));
       else if (element.widgetType === "filmstrip")
         for (const frame of entries(s.frames)) record(recordOf(frame.record), "");
     }
   };
   visit(elements);
-  return listed ? [...found.values()] : [];
+  return lists.length > 0 ? [...found.values()] : [];
 }
 
 /** Whether a page's list has anything in it, typed or brought. */

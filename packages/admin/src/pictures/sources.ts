@@ -4,7 +4,12 @@
  * web address. A picture is uploaded as one nobody is sure may be shown, so
  * if its citation then fails to save it is on no live page.
  */
-import { citedSource, type CitedSource, type PictureCitation } from "@oculus/core/picture-citation";
+import {
+  citedSource,
+  withoutPart,
+  type CitedSource,
+  type PictureCitation,
+} from "@oculus/core/picture-citation";
 import { api, uploadFile } from "../api";
 import "../builder/words";
 import { t } from "../i18n";
@@ -71,8 +76,9 @@ export const citedHere = (citation: PictureCitation): CitedSource | undefined =>
     return citedSource(citation, (from) => t("builder.bp.pick.source_is", { from }));
   } catch {
     // An address still being typed.
-    const { url: _url, ...rest } = citation;
-    return citedSource(rest, (from) => t("builder.bp.pick.source_is", { from }));
+    return citedSource(withoutPart(citation, "url"), (from) =>
+      t("builder.bp.pick.source_is", { from }),
+    );
   }
 };
 

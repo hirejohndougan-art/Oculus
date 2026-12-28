@@ -279,7 +279,7 @@ describe("a photo from elsewhere (S-2760, S-2770)", () => {
     const tiles = await shown().findAllByRole("button", { name: /Crates/ });
     expect(tiles).toHaveLength(2);
     expect(tiles[1]?.textContent).toContain("Not on the live page yet");
-    await userEvent.click(tiles[0] as HTMLElement);
+    await userEvent.click(tiles[0] ?? document.body);
     expect(shown().getByRole("option", { name: "Nobody has said yet" })).toBeTruthy();
     await press("Add to the page");
     await waitFor(() => {
