@@ -7086,3 +7086,6 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1206: A sign-in with a provider has no password, so nothing meant for a typed password takes it (S-1522, S-1525; 2026-12-28, full review run F03; amends D-342, D-414 and D-417)
+"Password only" (S-366) and "Lost your code?" (D-414) both took a sign-in begun with Google or Microsoft as if a password had been typed, so the provider's word, or the mailbox it runs, was enough alone. Now such a sign-in always needs the person's own code or a recovery code, whatever the sign-in rules say, and is offered no reset link (migration 1206 holds both). Someone who lost their code signs in with their password first, or asks a system manager. *Rejected:* refusing provider sign-ins while the rules ask no code (people with an app can still give one).

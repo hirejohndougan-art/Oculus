@@ -952,6 +952,11 @@ async function dropCodeCheck(db: Queryable, counted: Counted): Promise<void> {
  * those come off it (S-045, S-054b): its share, while it is still the
  * counter's round. Codes another session's alert told since are not taken
  * off twice, and a later session's codes are never taken off.
+ *
+ * **Never throws** (S-1524): what the code was for has committed by now, and
+ * a busy counter must not turn it into an error, whose new session token,
+ * new recovery codes or set-up link would be lost. A counter left as it was
+ * is one failure too many, forgotten in a day.
  */
 async function clearCodeAttempts(db: Queryable, counted: Counted): Promise<void> {
   await dropCodeCheck(db, counted);
@@ -960,8 +965,7 @@ async function clearCodeAttempts(db: Queryable, counted: Counted): Promise<void>
   // First, in one statement, so no alert can come between reading the share
   // and taking it off: the session's and the person's unexplained rows,
   // locked in key order (`session:` sorts before `wrong:`).
-  // Best effort: the sign-in may already have gone through, and must not be
-  // lost to a busy counter (review); a share left behind is told later.
+  // Best effort, as the rest (review); a share left behind is told later.
   if (counted.signInSessionKey !== undefined) {
     await db
       .execute(
@@ -987,13 +991,17 @@ async function clearCodeAttempts(db: Queryable, counted: Counted): Promise<void>
   // Each statement locks its rows in key order first (S-054a), as
   // takeCodeAttempt does: a scan in the table's own order could lock
   // `user:` before `session:` and deadlock with an attempt.
-  await db.execute(sql`
+  await db
+    .execute(
+      sql`
     WITH locked AS (
       SELECT key FROM public.second_step_throttles
       WHERE key = ANY(${personal}::text[]) ORDER BY key FOR UPDATE
     )
-    DELETE FROM public.second_step_throttles t USING locked WHERE t.key = locked.key`);
-  await takeOff(db, sources, counted);
+    DELETE FROM public.second_step_throttles t USING locked WHERE t.key = locked.key`,
+    )
+    .catch(() => undefined);
+  await takeOff(db, sources, counted).catch(() => undefined);
 }
 
 /**
@@ -1381,7 +1389,7 @@ export async function completeDesktopSignIn(
  * asked for); the database checks the stored rule and the set-up again in
  * the transaction that makes the session full (0363). Never for a sign-in a
  * provider began (S-1522): no password was typed, and the provider's word
- * alone lets nobody in (D-417; 1206 holds it too). Promotion's own
+ * alone lets nobody in (D-417, D-1206; 1206 holds it too). Promotion's own
  * refusals (`choose_organization` and the rest) as `completeSecondStep`.
  */
 export async function completePasswordOnlySignIn(

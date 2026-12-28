@@ -7878,7 +7878,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "settings.providers.secret_help":
     "Al menos 16 caracteres. Se guarda cifrado y no se vuelve a mostrar.",
   "settings.providers.secret_kept":
-    "Hay un secreto guardado que termina en {hint}. Deje esto vacío para conservarlo.",
+    "Hay un secreto guardado que termina en {hint}. Deje esto vacío para conservarlo. Un emisor o un ID de cliente nuevo necesita el suyo.",
   "settings.providers.domains_label": "Dominios de correo",
   "settings.providers.domains_help":
     "Los dominios cuyas personas pueden iniciar sesión así, separados por espacios o comas, como example.org.",

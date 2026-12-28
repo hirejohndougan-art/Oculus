@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1206_provider_asks_code.sql";
+export const CATALOG_DETAIL_MIGRATION = "1206_provider_word_alone.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1870,6 +1870,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_lost_code_links_check_change: "fb11a3fe31cb6fd5",
     second_step_lost_code_links_check_new: "bf059e010458b624",
     second_step_lost_code_links_keep: "5324854c94c7f633",
+    second_step_lost_code_links_provider: "c14df2776e2bcc71",
     second_step_lost_code_links_supersede: "aa6ea9f4976f7444",
     second_step_move_code_here: "11a98d8e11fb7048",
     second_step_next_order: "8c345d2d48455fea",
@@ -2181,7 +2182,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     second_step_alert_notices: "0f12bcc83c24b2be",
     second_step_email_codes: "9867317f6b6a82a4",
     second_step_enrolment_tokens: "180a9327c1b6f15a",
-    second_step_lost_code_links: "8a58738e4940d98b",
+    second_step_lost_code_links: "5e771e77f7cdaaee",
     second_step_passes: "2cd74e74be31a815",
     second_step_recovery_codes: "57c094b10d1b5d94",
     session_site_unlocks: "1be55e6c25d56deb",

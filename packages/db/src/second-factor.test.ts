@@ -2353,6 +2353,7 @@ describe("the database promotes only with a real second step", () => {
       "second_step_passes.second_step_passes_check_reset_manager",
       "second_step_passes.second_step_passes_no_delete",
       "second_step_passes.second_step_passes_no_truncate",
+      "second_step_passes.second_step_passes_provider",
       "second_step_recovery_codes.second_step_recovery_codes_check_change",
       "second_step_recovery_codes.second_step_recovery_codes_check_new",
       "second_step_recovery_codes.second_step_recovery_codes_supersede",
@@ -2985,6 +2986,45 @@ describe("each sign-in's own unexplained codes, counted once known wrong (S-054b
       expect(await counters(admin)).toBe(before);
     }
     expect(await resolveSession(db, here.token)).toMatchObject({ ok: true });
+  });
+
+  // Full review run F03 (S-1524).
+  it("a busy counter after a right code never loses what the code already did", async () => {
+    await ready();
+    const org = await organization();
+    const person = await member(org);
+    // Each statement that clears the counters stopped, as a full server would.
+    const slow = () =>
+      Promise.reject(Object.assign(new Error("canceled (invented)"), { code: "57014" }));
+    const statements = [
+      (text: string) => text.includes("DELETE FROM public.second_step_throttles t USING locked"),
+      (text: string) => text.includes("SET failures = greatest(t.failures - 1, 0)"),
+    ];
+    for (const match of statements) {
+      // Signing in: the session is full by now, and only its new token opens it.
+      const p = await pending(person.userId, org);
+      const signedIn = await pausedAt(match, slow, (conn) =>
+        completeSecondStep(conn, keys, p.token, {
+          source: source(),
+          recoveryCode: recovery(person.userId),
+        }),
+      );
+      expect(signedIn.fired).toBe(true);
+      expect(signedIn.result).toMatchObject({ ok: true });
+      if (!signedIn.result.ok) return;
+      const token = signedIn.result.token;
+      // New recovery codes: the old ones have stopped, and these are shown once.
+      const made = await pausedAt(match, slow, (conn) =>
+        regenerateRecoveryCodes(conn, keys, token, {
+          source: source(),
+          recoveryCode: recovery(person.userId),
+        }),
+      );
+      expect(made.fired).toBe(true);
+      expect(made.result).toMatchObject({ ok: true });
+      if (!made.result.ok) return;
+      factors.get(person.userId)?.codes.push(...made.result.recoveryCodes);
+    }
   });
 
   it("a wrong code is still counted when its own session ends while it is checked (review)", async () => {
