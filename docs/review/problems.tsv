@@ -60,3 +60,4 @@ R7	2026-12-27	held	Someone who may only edit could take back a refusal of a requ
 R7	2026-12-27	held	Each photo of a shared condition report looked up every photo in the report by itself	Made a conservator's page slow to open
 R7	2026-12-27	held	The lists of loans, exhibitions, deaccessions, entries and exits asked about every record by itself	Made those screens slower with every loan or exhibition added
 R7	2026-12-27	held	The list of memberships due for renewal looked up each member by itself	Made that screen slow with many members
+R7	2026-12-27	held	A visitor who left just as a photo or file began to load could stop the whole server, once it runs a newer Node.js	Taken every site down until it started again

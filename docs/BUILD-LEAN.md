@@ -4,7 +4,7 @@
 
 | Run | Tasks, in order | Mockup folder | Status |
 | --- | --- | --- | --- |
-| B0 | Merge S-1450 and S-1460: `autopilot/review-all`, once its test run 52225443081 has passed (if main's code moved, join and test again). Short, so the same start goes on to B1 | none | Not started |
+| B0 | Merge S-1450 and S-1460: `autopilot/review-all`, once its test run 52235699721 (52225443081 failed on a fault now fixed, S-1460a) has passed (if main's code moved, join and test again). Short, so the same start goes on to B1 | none | Not started |
 | B1 | S-2890, S-2800, S-2840, S-2850, S-2860 | design-area | Not started |
 | B2 | S-2820, S-2830 | design-area, and exhibit-builder's Menu screens | Not started |
 | B3 | S-2940, S-2960 | exhibit-builder | Not started |
