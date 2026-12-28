@@ -47,7 +47,7 @@ async function add(
 }
 
 /** What `read` answers, how often it asked whether a record is public, and the records it read. */
-async function counted<T>(read: Sql): Promise<{ answer: T; asked: number; touched: number }> {
+async function counted(read: Sql): Promise<{ answer: unknown; asked: number; touched: number }> {
   return db.transaction(async (q) => {
     await q.execute(sql`SELECT set_config('track_functions', 'all', true)`);
     // The counts of a connection's last reads may still be in these: the difference is this one's.
@@ -63,7 +63,7 @@ async function counted<T>(read: Sql): Promise<{ answer: T; asked: number; touche
       return row;
     };
     const before = await now();
-    const [row] = await q.rows<{ answer: T }>(read);
+    const [row] = await q.rows<{ answer: unknown }>(read);
     const after = await now();
     if (row === undefined) throw new Error("no answer");
     return {
@@ -85,14 +85,18 @@ interface Contents {
   children: { id: string; hasChildren: boolean }[];
   more: boolean;
 }
-const naming = (record: string, offset: number, limit: number) =>
-  counted<Naming | null>(sql`
+const naming = async (record: string, offset: number, limit: number) => {
+  const { answer, asked } = await counted(sql`
     SELECT public.public_records_naming(${org}::uuid, ${site}::uuid, ${record}::uuid,
       ${offset}::integer, ${limit}::integer) AS answer`);
-const contents = (record: string, offset: number, limit: number) =>
-  counted<Contents | null>(sql`
+  return { answer: answer as Naming | null, asked };
+};
+const contents = async (record: string, offset: number, limit: number) => {
+  const { answer, asked } = await counted(sql`
     SELECT public.public_record_contents(${org}::uuid, ${site}::uuid, ${record}::uuid,
       ${offset}::integer, ${limit}::integer) AS answer`);
+  return { answer: answer as Contents | null, asked };
+};
 
 let made: string[];
 let parts: string[];
@@ -206,13 +210,14 @@ describe("what a public read costs", () => {
   });
 
   it("reads one record without reading the organization's others (S-1602)", async () => {
-    const { answer, touched } = await counted<{ records: { id: string }[]; public: string[] }>(sql`
+    const read = await counted(sql`
       SELECT public.public_record_snapshot(${org}::uuid, ${site}::uuid,
                                            ${made[0] ?? ""}::uuid) AS answer`);
+    const answer = read.answer as { records: { id: string }[]; public: string[] };
     expect(answer.records.map((r) => r.id).sort()).toEqual([made[0], maker].sort());
     expect([...answer.public].sort()).toEqual([made[0], maker].sort());
     // Of more than three thousand.
-    expect(touched).toBeLessThan(50);
+    expect(read.touched).toBeLessThan(50);
   });
 
   it("keeps the plans of the checks asked of every record (S-1602)", async () => {

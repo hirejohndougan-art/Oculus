@@ -512,80 +512,80 @@ F10	test	packages/api/src/public-pages.search.test.ts	229
 F10	test	packages/api/src/public-pages.share.test.ts	108		
 F10	test	packages/api/src/public-pages.test.ts	798		
 F10	test	packages/api/src/public-pages.zoom.test.ts	235		
-F11	code	packages/db/migrations/0001_migrations_table.sql	8		
-F11	code	packages/db/migrations/0002_catalog.sql	209		
-F11	code	packages/db/migrations/0003_identifiers.sql	317		
-F11	code	packages/db/migrations/0004_vocabularies.sql	104		
-F11	code	packages/db/migrations/0005_record_versions.sql	297		
-F11	code	packages/db/migrations/0006_arrangement_guard.sql	121		
-F11	code	packages/db/migrations/0007_staff_search.sql	151		
-F11	code	packages/db/migrations/0008_record_deletion.sql	298		
-F11	code	packages/db/migrations/0009_users.sql	279		
-F11	code	packages/db/migrations/0010_sessions.sql	306		
-F11	code	packages/db/migrations/0012_workflow_states.sql	237		
-F11	code	packages/db/migrations/0013_roles.sql	215		
-F11	code	packages/db/migrations/0014_second_factors.sql	869		
-F11	code	packages/db/migrations/0015_password_resets.sql	227		
-F11	code	packages/db/migrations/0016_sign_in_known_sources.sql	35		
-F11	code	packages/db/migrations/0017_public_reads.sql	156		
-F11	code	packages/db/migrations/0018_role_grant_guard.sql	66		
-F11	code	packages/db/migrations/0019_review_queue_index.sql	6		
-F11	code	packages/db/migrations/0020_people_events.sql	133		
-F11	code	packages/db/migrations/0021_second_step_alert_notices.sql	95		
-F11	code	packages/db/migrations/0022_dublin_core_mappings.sql	71		
-F11	code	packages/db/migrations/0024_record_shares.sql	142		
-F11	code	packages/db/migrations/0029_organization_time_zone.sql	69		
-F11	code	packages/db/migrations/0030_system_events.sql	75		
-F11	code	packages/db/migrations/0036_shared_public_reads.sql	73		
-F11	code	packages/db/migrations/0037_oai_datestamps.sql	33		
-F11	code	packages/db/migrations/0038_stored_files.sql	102		
-F11	code	packages/db/migrations/0039_stored_file_events.sql	142		
-F11	code	packages/db/migrations/0040_unexplained_wrong_codes.sql	15		
-F11	code	packages/db/migrations/0043_share_limits_and_endings.sql	251		
-F11	code	packages/db/migrations/0046_accessions.sql	334		
-F11	code	packages/db/migrations/0047_storage.sql	127		
-F11	code	packages/db/migrations/0048_file_scans.sql	174		
-F11	code	packages/db/migrations/0049_file_purge.sql	156		
-F11	code	packages/db/migrations/0050_session_wrong_codes.sql	16		
-F11	code	packages/db/migrations/0055_second_step_alert_code_time.sql	16		
-F11	code	packages/db/migrations/0058_definition_events.sql	172		
-F11	code	packages/db/migrations/0065_audit_trail_indexes.sql	24		
-F11	code	packages/db/migrations/0072_site_passwords.sql	206		
-F11	code	packages/db/migrations/0074_search_rebuild_guard.sql	108		
-F11	code	packages/db/migrations/0076_public_record_files.sql	43		
-F11	code	packages/db/migrations/0079_themes.sql	110		
-F11	code	packages/db/migrations/0117_second_factor_key_loss.sql	230		
-F11	code	packages/db/migrations/0119_loans.sql	181		
-F11	code	packages/db/migrations/0120_approval_step.sql	87		
-F11	code	packages/db/migrations/0121_pending_record_changes.sql	89		
-F11	code	packages/db/migrations/0122_code_checks.sql	51		
-F11	code	packages/db/migrations/0123_identifier_versions.sql	187		
-F11	code	packages/db/migrations/0126_append_only_guards.sql	64		
-F11	code	packages/db/migrations/0127_ead_imports.sql	114		
-F11	code	packages/db/migrations/0128_theme_events.sql	85		
-F11	code	packages/db/migrations/0133_accession_files.sql	196		
-F11	code	packages/db/migrations/0137_site_logos.sql	191		
-F11	code	packages/db/migrations/0139_ead_staff_only_reviews.sql	178		
-F11	code	packages/db/migrations/0141_identifier_changes_need_version.sql	115		
-F11	code	packages/db/migrations/0142_file_scan_release.sql	193		
-F11	code	packages/db/migrations/0143_custom_roles.sql	189		
-F11	code	packages/db/migrations/0144_stored_file_holds.sql	167		
-F11	code	packages/db/migrations/0145_file_scan_stamp_release_mark.sql	32		
-F11	code	packages/db/migrations/0146_accession_deed_events.sql	118		
-F11	code	packages/db/migrations/0148_pending_changes_closed.sql	82		
-F11	code	packages/db/migrations/0150_public_site_look.sql	52		
-F11	code	packages/db/migrations/0151_public_record_contents.sql	55		
-F11	code	packages/db/migrations/0152_site_public_access.sql	197		
-F11	code	packages/db/migrations/0153_public_records_naming.sql	53		
-F11	code	packages/db/migrations/0154_public_search.sql	28		
-F11	code	packages/db/migrations/0155_public_search_facets.sql	13		
-F11	code	packages/db/migrations/0156_site_design_drafts.sql	130		
-F11	code	packages/db/migrations/0157_site_menus.sql	57		
-F11	code	packages/db/migrations/0158_site_pages.sql	58		
-F11	code	packages/db/migrations/0159_public_site_pages.sql	107		
-F11	code	packages/db/migrations/0195_ead_settings.sql	134		
-F11	code	packages/db/migrations/0200_ead_import_scans.sql	19		
-F11	code	packages/db/migrations/0201_ead_originals_in_store.sql	111		
+F11	code	packages/db/migrations/0001_migrations_table.sql	8	2026-12-28	532e7feea6
+F11	code	packages/db/migrations/0002_catalog.sql	209	2026-12-28	9c2f087b56
+F11	code	packages/db/migrations/0003_identifiers.sql	317	2026-12-28	f841610268
+F11	code	packages/db/migrations/0004_vocabularies.sql	104	2026-12-28	1b8b2ad1c2
+F11	code	packages/db/migrations/0005_record_versions.sql	297	2026-12-28	a5b359fa51
+F11	code	packages/db/migrations/0006_arrangement_guard.sql	121	2026-12-28	f0603e01ca
+F11	code	packages/db/migrations/0007_staff_search.sql	151	2026-12-28	fa63ed30c6
+F11	code	packages/db/migrations/0008_record_deletion.sql	298	2026-12-28	7063ed0d0d
+F11	code	packages/db/migrations/0009_users.sql	279	2026-12-28	e5a79f91cd
+F11	code	packages/db/migrations/0010_sessions.sql	306	2026-12-28	51a1ef8524
+F11	code	packages/db/migrations/0012_workflow_states.sql	237	2026-12-28	473e35f038
+F11	code	packages/db/migrations/0013_roles.sql	215	2026-12-28	ddfd82818d
+F11	code	packages/db/migrations/0014_second_factors.sql	869	2026-12-28	b7165a9fe4
+F11	code	packages/db/migrations/0015_password_resets.sql	227	2026-12-28	41f77c846d
+F11	code	packages/db/migrations/0016_sign_in_known_sources.sql	35	2026-12-28	74c9da143f
+F11	code	packages/db/migrations/0017_public_reads.sql	156	2026-12-28	cb97bfc5b0
+F11	code	packages/db/migrations/0018_role_grant_guard.sql	66	2026-12-28	94c0914b93
+F11	code	packages/db/migrations/0019_review_queue_index.sql	6	2026-12-28	730991f686
+F11	code	packages/db/migrations/0020_people_events.sql	133	2026-12-28	8ce52f5ce8
+F11	code	packages/db/migrations/0021_second_step_alert_notices.sql	95	2026-12-28	3e264d97c5
+F11	code	packages/db/migrations/0022_dublin_core_mappings.sql	71	2026-12-28	1ded21a471
+F11	code	packages/db/migrations/0024_record_shares.sql	142	2026-12-28	c5b9531063
+F11	code	packages/db/migrations/0029_organization_time_zone.sql	69	2026-12-28	b4866ff39c
+F11	code	packages/db/migrations/0030_system_events.sql	75	2026-12-28	d228012a4c
+F11	code	packages/db/migrations/0036_shared_public_reads.sql	73	2026-12-28	c489b3e840
+F11	code	packages/db/migrations/0037_oai_datestamps.sql	33	2026-12-28	1e98f32275
+F11	code	packages/db/migrations/0038_stored_files.sql	102	2026-12-28	0e406f86d8
+F11	code	packages/db/migrations/0039_stored_file_events.sql	142	2026-12-28	c26a6df65d
+F11	code	packages/db/migrations/0040_unexplained_wrong_codes.sql	15	2026-12-28	f5d3fce0c5
+F11	code	packages/db/migrations/0043_share_limits_and_endings.sql	251	2026-12-28	4ffd864c78
+F11	code	packages/db/migrations/0046_accessions.sql	334	2026-12-28	3bf45710fc
+F11	code	packages/db/migrations/0047_storage.sql	127	2026-12-28	7960534019
+F11	code	packages/db/migrations/0048_file_scans.sql	174	2026-12-28	f5b62e272f
+F11	code	packages/db/migrations/0049_file_purge.sql	156	2026-12-28	742a1f2447
+F11	code	packages/db/migrations/0050_session_wrong_codes.sql	16	2026-12-28	2293e25c0e
+F11	code	packages/db/migrations/0055_second_step_alert_code_time.sql	16	2026-12-28	7a3e9e8ffc
+F11	code	packages/db/migrations/0058_definition_events.sql	172	2026-12-28	d306c302ae
+F11	code	packages/db/migrations/0065_audit_trail_indexes.sql	24	2026-12-28	21a8b3ac97
+F11	code	packages/db/migrations/0072_site_passwords.sql	206	2026-12-28	44a60abff9
+F11	code	packages/db/migrations/0074_search_rebuild_guard.sql	108	2026-12-28	0b889bde9c
+F11	code	packages/db/migrations/0076_public_record_files.sql	43	2026-12-28	36b482d234
+F11	code	packages/db/migrations/0079_themes.sql	110	2026-12-28	cad1c8b88f
+F11	code	packages/db/migrations/0117_second_factor_key_loss.sql	230	2026-12-28	dbf521f888
+F11	code	packages/db/migrations/0119_loans.sql	181	2026-12-28	4fbb52f82f
+F11	code	packages/db/migrations/0120_approval_step.sql	87	2026-12-28	f26daedb61
+F11	code	packages/db/migrations/0121_pending_record_changes.sql	89	2026-12-28	e169849f94
+F11	code	packages/db/migrations/0122_code_checks.sql	51	2026-12-28	4cddb055c4
+F11	code	packages/db/migrations/0123_identifier_versions.sql	187	2026-12-28	e675c0c630
+F11	code	packages/db/migrations/0126_append_only_guards.sql	64	2026-12-28	10d7738642
+F11	code	packages/db/migrations/0127_ead_imports.sql	114	2026-12-28	d23af9e038
+F11	code	packages/db/migrations/0128_theme_events.sql	85	2026-12-28	0d854255b9
+F11	code	packages/db/migrations/0133_accession_files.sql	196	2026-12-28	2a7805ed9a
+F11	code	packages/db/migrations/0137_site_logos.sql	191	2026-12-28	7fa5c195a8
+F11	code	packages/db/migrations/0139_ead_staff_only_reviews.sql	178	2026-12-28	f5e353757a
+F11	code	packages/db/migrations/0141_identifier_changes_need_version.sql	115	2026-12-28	4a6f16832f
+F11	code	packages/db/migrations/0142_file_scan_release.sql	193	2026-12-28	5269097f99
+F11	code	packages/db/migrations/0143_custom_roles.sql	189	2026-12-28	b14c7a127e
+F11	code	packages/db/migrations/0144_stored_file_holds.sql	167	2026-12-28	6726a22249
+F11	code	packages/db/migrations/0145_file_scan_stamp_release_mark.sql	32	2026-12-28	970b2cfcd9
+F11	code	packages/db/migrations/0146_accession_deed_events.sql	118	2026-12-28	c0de3afc3c
+F11	code	packages/db/migrations/0148_pending_changes_closed.sql	82	2026-12-28	6307de0dfb
+F11	code	packages/db/migrations/0150_public_site_look.sql	52	2026-12-28	2bacc218dc
+F11	code	packages/db/migrations/0151_public_record_contents.sql	55	2026-12-28	f033bfcf59
+F11	code	packages/db/migrations/0152_site_public_access.sql	197	2026-12-28	dd58a279dc
+F11	code	packages/db/migrations/0153_public_records_naming.sql	53	2026-12-28	856978e2e0
+F11	code	packages/db/migrations/0154_public_search.sql	28	2026-12-28	ca3063cbf7
+F11	code	packages/db/migrations/0155_public_search_facets.sql	13	2026-12-28	dc343b922b
+F11	code	packages/db/migrations/0156_site_design_drafts.sql	130	2026-12-28	345eac409e
+F11	code	packages/db/migrations/0157_site_menus.sql	57	2026-12-28	cfeedd672a
+F11	code	packages/db/migrations/0158_site_pages.sql	58	2026-12-28	30d521b3a6
+F11	code	packages/db/migrations/0159_public_site_pages.sql	107	2026-12-28	42bb135b7a
+F11	code	packages/db/migrations/0195_ead_settings.sql	134	2026-12-28	56093703a9
+F11	code	packages/db/migrations/0200_ead_import_scans.sql	19	2026-12-28	5cd1752bb4
+F11	code	packages/db/migrations/0201_ead_originals_in_store.sql	111	2026-12-28	c894240c85
 F12	code	packages/db/migrations/0202_custom_roles_manage_people.sql	138		
 F12	code	packages/db/migrations/0203_deed_templates.sql	113		
 F12	code	packages/db/migrations/0204_deed_template_translations.sql	40		
@@ -3507,3 +3507,5 @@ F55	test	packages/service/src/make-jpeg-dc-fixtures.py	109
 F55	test	scripts/build-order.test.mjs	35		
 F54	code	docs/review/check.py	89		
 F54	code	docs/review/page.py	138		
+F11	code	packages/db/migrations/1230_public_reads_by_key.sql	285	2026-12-28	7486f36d4b
+F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	a5f0a9322b

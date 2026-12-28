@@ -1,0 +1,6 @@
+run	found_on	state	problem	could_have
+F11	2026-12-28	held	Opening a person's or place's page looked through every record in the collection first, and took 12 seconds with 33,000 records	Shown visitors a page that says to try later, and tied up the shared host
+F11	2026-12-28	held	Opening a collection with thousands of parts checked every part before showing the first page	Made large collections slow to open, and slower with every part added
+F11	2026-12-28	held	Each public record shown read through the whole catalog to find itself, 24 times over for one page of Browse	Made every public page slower as the collection grew
+F11	2026-12-28	held	The check that keeps a sacred or restricted item from the public was worked out afresh for every record, at thirteen times its needed cost	Slowed down maps, places, search and Browse for every visitor
+F11	2026-12-28	held	Two of the database's lists were kept twice	Made every save do work for nothing and took up space on the host
