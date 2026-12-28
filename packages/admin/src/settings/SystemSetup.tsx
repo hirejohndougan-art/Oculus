@@ -29,9 +29,9 @@ import { Button, Note } from "../components/ui";
 import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { ME_KEY, useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { useReauthenticated } from "../people/Reauth";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
-import { errorText } from "../storage/Storage";
 import { Problems as Refusals, SETTINGS_KEY, type StoredSettings } from "./Settings";
 import type { SavedHostCheck } from "./SystemHealth";
 
@@ -260,6 +260,7 @@ export function SystemSetup() {
       await facts.refetch();
     },
   });
+  const reauth = useReauthenticated(t("setup.reauth"));
   const finish = useMutation({
     mutationFn: () => api("/api/system/setup/finish", { method: "POST", body: {} }),
     onSuccess: async () => {
@@ -278,7 +279,8 @@ export function SystemSetup() {
     if (at > 0) heading.current?.focus();
   }, [at]);
 
-  if (facts.error !== null) return <Refusals error={facts.error} />;
+  // Only when they never came: a later reading that fails keeps what is typed.
+  if (facts.error !== null && facts.data === undefined) return <Refusals error={facts.error} />;
   if (facts.data === undefined || me.data === undefined) {
     return <p role="status">{t("common.loading")}</p>;
   }
@@ -309,6 +311,8 @@ export function SystemSetup() {
   const contactNow = contactChecks(f);
   const signIn = rules.data === undefined ? [] : signInChecks(rules.data.settings);
   const all = [zoneCheck, ...contactNow, ...server, ...addresses, ...signIn, managers];
+  /** Whether a check hasn't come back or couldn't be made: then nothing says "all passed" (S-1533). */
+  const unchecked = host.data === undefined || rules.data === undefined || zone.data === undefined;
   const needing = all.filter((c) => c.state !== "passed").length;
 
   const titles: Readonly<Record<Step, string>> = {
@@ -335,10 +339,16 @@ export function SystemSetup() {
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              contact.mutate({
+              const body = {
                 contactAddress: address ?? f.contactAddress ?? "",
                 contactEmail: email ?? f.contactEmail ?? "",
-              });
+              };
+              // The server wants a recent sign-in for these (S-1530).
+              void reauth
+                .run(async () => {
+                  await contact.mutateAsync(body);
+                })
+                .catch(() => undefined);
             }}
           >
             <TextInput
@@ -364,12 +374,9 @@ export function SystemSetup() {
               </Button>
             </p>
           </form>
+          {reauth.form}
           {contact.isSuccess ? <p role="status">{t("setup.org_saved")}</p> : null}
-          {contact.error === null ? null : (
-            <Note tone="amber" alert>
-              {errorText(contact.error)}
-            </Note>
-          )}
+          <Refusals error={contact.error} />
           <p className={records.meta}>{t("setup.org_more")}</p>
         </>
       );
@@ -393,18 +400,10 @@ export function SystemSetup() {
             </p>
           ) : null}
           {test.isSuccess ? <p role="status">{t("setup.email_sent")}</p> : null}
-          {test.error === null ? null : (
-            <Note tone="amber" alert>
-              {errorText(test.error)}
-            </Note>
-          )}
+          <Refusals error={test.error} />
           <h3>{t("setup.host_checks")}</h3>
           {host.isPending ? <p role="status">{t("setup.checking")}</p> : null}
-          {host.error === null ? null : (
-            <Note tone="amber" alert>
-              {errorText(host.error)}
-            </Note>
-          )}
+          <Refusals error={host.error} />
           <CheckList checks={hostChecks(host.data?.checks ?? [])} />
           <p className={records.meta}>{t("setup.backups_reminder")}</p>
           <p className={records.meta}>{t("setup.second_location_reminder")}</p>
@@ -423,11 +422,7 @@ export function SystemSetup() {
       body = (
         <>
           <p>{t("setup.sign_in_lead")}</p>
-          {rules.error === null ? null : (
-            <Note tone="amber" alert>
-              {errorText(rules.error)}
-            </Note>
-          )}
+          <Refusals error={rules.error} />
           <CheckList checks={signIn} />
           <p>
             <Link to="/settings/sign-in">{t("setup.sign_in_link")}</Link>
@@ -458,8 +453,11 @@ export function SystemSetup() {
     case "finish":
       body = (
         <>
+          {unchecked ? <Note tone="amber">{t("setup.finish_unchecked")}</Note> : null}
           {needing === 0 ? (
-            <Note tone="green">{t("setup.finish_ok")}</Note>
+            unchecked ? null : (
+              <Note tone="green">{t("setup.finish_ok")}</Note>
+            )
           ) : (
             <Note tone="amber">{t("setup.finish_problems", { count: needing })}</Note>
           )}
@@ -480,11 +478,7 @@ export function SystemSetup() {
               {t("setup.finished_on", { when: new Date(f.setupFinishedAt).toLocaleString() })}
             </p>
           )}
-          {finish.error === null ? null : (
-            <Note tone="amber" alert>
-              {errorText(finish.error)}
-            </Note>
-          )}
+          <Refusals error={finish.error} />
           <p>
             <Link to="/settings/site-setup">{t("setup.first_site")}</Link>
           </p>

@@ -312,6 +312,7 @@ interface DueRow {
 
 /** Members whose membership ends within 30 days, and reminders to them (T-142g2, T-142h). */
 function DueToRenew() {
+  const queries = useQueryClient();
   const due = useQuery({
     queryKey: ["giving-setup", "due"],
     queryFn: async () => {
@@ -393,6 +394,8 @@ function DueToRenew() {
                             : `, ${t("admin.accessions.giving_setup.skipped_number_not_sent", { skipped: r.skipped.length })}`,
                       }),
                     });
+                    // Each one's "reminded" date, or people are asked to send again (S-1535).
+                    void queries.invalidateQueries({ queryKey: ["giving-setup", "due"] });
                   })
                   .catch((error: unknown) => {
                     setOutcome({

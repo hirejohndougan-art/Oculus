@@ -4,10 +4,10 @@
 // browser to the provider's address; a failed sign-in says one thing; a
 // system manager adds a provider in Sign-in rules, the secret sent once and
 // never shown. Every name and secret is invented.
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, renderAt } from "../testing.fixtures";
+import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
 afterEach(() => {
   cleanup();
@@ -66,5 +66,65 @@ describe("the sign-in screen", () => {
     renderAt("/sign-in?provider=failed");
     expect(await screen.findByText(/That sign-in didn't work/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Sign in with/ })).toBeNull();
+  });
+});
+
+describe("the providers in Sign-in rules", () => {
+  const PROVIDER = {
+    id: PROVIDER_ID,
+    label: "Invented Workspace",
+    issuer: "https://idp.example.org",
+    clientId: "invented",
+    secretHint: "abcd",
+    emailDomains: ["example.org"],
+    trustUnverifiedEmail: false,
+    enabled: true,
+    version: 1,
+  };
+  const manager = {
+    "GET /api/me": [200, { ...me([]), systemAdmin: true }] as Reply,
+    "GET /api/system-settings": [
+      200,
+      { settings: { sessionIdleMinutes: 240, sessionAbsoluteMinutes: 720 }, version: 1 },
+    ] as Reply,
+  };
+
+  it("drops a removal waiting for the password when it is cancelled (S-1533)", async () => {
+    const sent = fakeServer({
+      ...manager,
+      "GET /api/system/sign-in-providers": [200, { providers: [PROVIDER], max: 20 }],
+      [`DELETE /api/system/sign-in-providers/${PROVIDER_ID}`]: [
+        403,
+        { error: "reauthentication_required" },
+      ],
+    });
+    renderAt("/settings/sign-in");
+    const row = (await screen.findByText("Invented Workspace")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await userEvent.click(within(row).getByRole("button", { name: /Remove Invented Workspace/ }));
+    expect(await within(row).findByLabelText("Your password")).toBeTruthy();
+    await userEvent.click(within(row).getAllByRole("button", { name: "Cancel" })[0]!);
+    expect(within(row).queryByLabelText("Your password")).toBeNull();
+    expect(sent.filter((s) => s.method === "DELETE")).toHaveLength(1);
+  });
+
+  it("reads the list again when someone else changed the provider first (S-1533)", async () => {
+    let reads = 0;
+    fakeServer({
+      ...manager,
+      "GET /api/system/sign-in-providers": () => {
+        reads += 1;
+        return [200, { providers: [{ ...PROVIDER, version: reads }], max: 20 }];
+      },
+      [`PUT /api/system/sign-in-providers/${PROVIDER_ID}`]: [412, { error: "version_conflict" }],
+    });
+    renderAt("/settings/sign-in");
+    const row = (await screen.findByText("Invented Workspace")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Change" }));
+    const form = await screen.findByRole("form", { name: "Invented Workspace" });
+    await userEvent.click(within(form).getByRole("button", { name: /^Save/ }));
+    await vi.waitFor(() => {
+      expect(reads).toBe(2);
+    });
   });
 });

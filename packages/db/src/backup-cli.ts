@@ -14,6 +14,7 @@
  * Exit codes: 0 done, 1 refused, failed or stopped, 2 usage. Any scheduler
  * (cron, a host's scheduler) can run them (D-035).
  */
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { backup, restore, BackupError } from "./backup.js";
@@ -203,7 +204,8 @@ export async function runRestoreCli(
 export const SAME_STOP_MS = 1000;
 
 const command = process.argv[1];
-if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(command)).href) {
   const [verb, ...rest] = process.argv.slice(2);
   const run = verb === "restore" ? runRestoreCli : verb === "backup" ? runBackupCli : undefined;
   if (run === undefined) {

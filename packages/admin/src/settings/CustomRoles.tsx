@@ -129,6 +129,24 @@ export function roleConfirmationOf(issues: readonly Issue[]): RoleConfirmation |
   };
 }
 
+/**
+ * What to show and answer next (S-1531): the server asks for the permissions
+ * first and the people after, each only while its own answer is missing, so
+ * what was already confirmed is kept and sent with the next answer.
+ */
+export function withConfirmed(
+  next: RoleConfirmation | undefined,
+  sent: RoleConfirmation | undefined,
+): RoleConfirmation | undefined {
+  if (next === undefined || sent === undefined) return next;
+  return {
+    permissions: next.permissions.length > 0 ? next.permissions : sent.permissions,
+    ...(next.grants > 0
+      ? { people: next.people, grants: next.grants }
+      : { people: sent.people, grants: sent.grants }),
+  };
+}
+
 function permissionsText(permissions: readonly string[]): string {
   return permissions.map((p) => PERMISSION_NAMES[p] ?? p).join(", ");
 }
@@ -365,12 +383,12 @@ function RoleForm(props: {
       await queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
       if (stored === undefined) await navigate(`/settings/roles/${reply.role.key}`);
     },
-    onError: (error) => {
+    onError: (error, sent) => {
       const next =
         error instanceof ApiError && error.code === "confirmation_required"
           ? roleConfirmationOf(issuesOf(error.body))
           : undefined;
-      setAsked(next);
+      setAsked(withConfirmed(next, sent));
     },
   });
 
@@ -404,157 +422,162 @@ function RoleForm(props: {
   const missing = label.trim() === "" || permissions.length === 0 || !ROLE_KEY.test(key);
 
   return (
-    <form
-      className={records.layout}
-      onSubmit={submit}
-      aria-label={t("admin.settings.custom_roles.role")}
-    >
-      <div className={records.panel}>
-        <div>
-          <h2 className={records.sectionTitle}>
-            {stored === undefined
-              ? t("admin.settings.custom_roles.new_role")
-              : label.trim() || stored.key}
-          </h2>
-          {stored === undefined ? null : (
-            <p className={records.meta}>
-              {t("admin.settings.custom_roles.key_key_what", {
-                key: stored.key,
-                what:
-                  stored.grants === 0
-                    ? t("admin.settings.custom_roles.nobody_holds_it")
-                    : t("admin.settings.custom_roles.n_grants", { grants: stored.grants }),
-              })}
-            </p>
-          )}
-        </div>
-        <div className={records.grid}>
-          {stored === undefined ? (
+    <>
+      <form
+        className={records.layout}
+        onSubmit={submit}
+        aria-label={t("admin.settings.custom_roles.role")}
+      >
+        <div className={records.panel}>
+          <div>
+            <h2 className={records.sectionTitle}>
+              {stored === undefined
+                ? t("admin.settings.custom_roles.new_role")
+                : label.trim() || stored.key}
+            </h2>
+            {stored === undefined ? null : (
+              <p className={records.meta}>
+                {t("admin.settings.custom_roles.key_key_what", {
+                  key: stored.key,
+                  what:
+                    stored.grants === 0
+                      ? t("admin.settings.custom_roles.nobody_holds_it")
+                      : t("admin.settings.custom_roles.n_grants", { grants: stored.grants }),
+                })}
+              </p>
+            )}
+          </div>
+          <div className={records.grid}>
+            {stored === undefined ? (
+              <TextInput
+                label={t("admin.settings.custom_roles.key")}
+                value={newKey}
+                isReadOnly={save.isPending}
+                onChange={(v) => {
+                  change(() => {
+                    setNewKey(v);
+                  });
+                }}
+                isRequired
+                maxLength={40}
+                help={t("admin.settings.custom_roles.grants_and_the_change_log")}
+                errors={keyProblem === undefined ? undefined : [keyProblem]}
+              />
+            ) : null}
             <TextInput
-              label={t("admin.settings.custom_roles.key")}
-              value={newKey}
+              label={t("admin.settings.custom_roles.name")}
+              value={label}
               isReadOnly={save.isPending}
               onChange={(v) => {
                 change(() => {
-                  setNewKey(v);
+                  setLabel(v);
                 });
               }}
               isRequired
-              maxLength={40}
-              help={t("admin.settings.custom_roles.grants_and_the_change_log")}
-              errors={keyProblem === undefined ? undefined : [keyProblem]}
+              maxLength={100}
+              help={t("admin.settings.custom_roles.what_staff_see_such_as")}
             />
-          ) : null}
-          <TextInput
-            label={t("admin.settings.custom_roles.name")}
-            value={label}
-            isReadOnly={save.isPending}
-            onChange={(v) => {
-              change(() => {
-                setLabel(v);
-              });
-            }}
-            isRequired
-            maxLength={100}
-            help={t("admin.settings.custom_roles.what_staff_see_such_as")}
-          />
-          <TextInput
-            label={t("admin.settings.custom_roles.description")}
-            value={description}
-            isReadOnly={save.isPending}
-            onChange={(v) => {
-              change(() => {
-                setDescription(v);
-              });
-            }}
-            maxLength={500}
-            help={t("admin.settings.custom_roles.optional_who_the_role_is")}
-          />
-        </div>
-        <fieldset className={records.fieldset}>
-          <legend className={records.legend}>
-            {t("admin.settings.custom_roles.permissions_on_the_site_where")}
-          </legend>
-          <div className={styles.checks}>
-            {ROLE_PERMISSIONS.map((p) => (
-              <Check
-                key={p}
-                label={`${PERMISSION_NAMES[p] ?? p}${SENSITIVE.has(p) ? ` ${t("admin.settings.custom_roles.asks_to_confirm")}` : ""}`}
-                isSelected={permissions.includes(p)}
-                isDisabled={save.isPending}
-                onChange={(on) => {
-                  change(() => {
-                    setPermissions((now) => (on ? [...now, p] : now.filter((x) => x !== p)));
-                  });
-                }}
-              />
-            ))}
+            <TextInput
+              label={t("admin.settings.custom_roles.description")}
+              value={description}
+              isReadOnly={save.isPending}
+              onChange={(v) => {
+                change(() => {
+                  setDescription(v);
+                });
+              }}
+              maxLength={500}
+              help={t("admin.settings.custom_roles.optional_who_the_role_is")}
+            />
           </div>
-          <p className={records.meta}>
-            {t("admin.settings.custom_roles.adding_editing_deleting_publishing_and")}
-          </p>
-        </fieldset>
-        <div aria-live="polite">
-          {props.justSaved === true && !edited ? (
-            <Note tone="green">{t("admin.settings.custom_roles.saved")}</Note>
-          ) : null}
-        </div>
-        {conflict ? (
-          <div role="alert">
-            <Note tone="amber">
-              {t("admin.settings.custom_roles.someone_else_changed_this_role")}{" "}
-              <Button
-                variant="link"
-                onPress={() => {
-                  void queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
-                }}
-              >
-                {t("admin.settings.custom_roles.show_the_latest_version")}
-              </Button>{" "}
-              {t("admin.settings.custom_roles.your_changes_here_are_dropped")}
-            </Note>
+          <fieldset className={records.fieldset}>
+            <legend className={records.legend}>
+              {t("admin.settings.custom_roles.permissions_on_the_site_where")}
+            </legend>
+            <div className={styles.checks}>
+              {ROLE_PERMISSIONS.map((p) => (
+                <Check
+                  key={p}
+                  label={`${PERMISSION_NAMES[p] ?? p}${SENSITIVE.has(p) ? ` ${t("admin.settings.custom_roles.asks_to_confirm")}` : ""}`}
+                  isSelected={permissions.includes(p)}
+                  isDisabled={save.isPending}
+                  onChange={(on) => {
+                    change(() => {
+                      setPermissions((now) => (on ? [...now, p] : now.filter((x) => x !== p)));
+                    });
+                  }}
+                />
+              ))}
+            </div>
+            <p className={records.meta}>
+              {t("admin.settings.custom_roles.adding_editing_deleting_publishing_and")}
+            </p>
+          </fieldset>
+          <div aria-live="polite">
+            {props.justSaved === true && !edited ? (
+              <Note tone="green">{t("admin.settings.custom_roles.saved")}</Note>
+            ) : null}
           </div>
-        ) : confirming ? null : (
-          <Problems error={error} />
-        )}
-        <div className={records.actions}>
-          <Button
-            type="submit"
-            isDisabled={save.isPending || confirming || missing || reauth.form !== null}
-          >
-            {stored === undefined
-              ? t("admin.settings.custom_roles.make_the_role")
-              : t("admin.settings.custom_roles.save")}
-          </Button>
+          {conflict ? (
+            <div role="alert">
+              <Note tone="amber">
+                {t("admin.settings.custom_roles.someone_else_changed_this_role")}{" "}
+                <Button
+                  variant="link"
+                  onPress={() => {
+                    void queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
+                  }}
+                >
+                  {t("admin.settings.custom_roles.show_the_latest_version")}
+                </Button>{" "}
+                {t("admin.settings.custom_roles.your_changes_here_are_dropped")}
+              </Note>
+            </div>
+          ) : confirming ? null : (
+            <Problems error={error} />
+          )}
+          <div className={records.actions}>
+            <Button
+              type="submit"
+              isDisabled={save.isPending || confirming || missing || reauth.form !== null}
+            >
+              {stored === undefined
+                ? t("admin.settings.custom_roles.make_the_role")
+                : t("admin.settings.custom_roles.save")}
+            </Button>
+          </div>
         </div>
-      </div>
-      <ConfirmPanel
-        isOpen={asked !== undefined}
-        title={t("admin.settings.custom_roles.save_this_role")}
-        confirmLabel={t("admin.settings.custom_roles.save_it")}
-        busy={save.isPending}
-        onCancel={() => {
-          setAsked(undefined);
-          save.reset();
-        }}
-        onConfirm={() => {
-          const sent = asked;
-          void reauth
-            .run(async () => {
-              await save.mutateAsync(sent);
-            })
-            .catch(() => undefined);
-        }}
-      >
-        {asked === undefined ? null : (
-          <Asked
-            asked={asked}
-            verb={t("admin.settings.custom_roles.change_what_their_holders_may_do")}
-          />
-        )}
-      </ConfirmPanel>
+        <ConfirmPanel
+          isOpen={asked !== undefined}
+          title={t("admin.settings.custom_roles.save_this_role")}
+          confirmLabel={t("admin.settings.custom_roles.save_it")}
+          busy={save.isPending}
+          onCancel={() => {
+            setAsked(undefined);
+            save.reset();
+            // A save waiting for the password is dropped with it.
+            reauth.cancel();
+          }}
+          onConfirm={() => {
+            const sent = asked;
+            void reauth
+              .run(async () => {
+                await save.mutateAsync(sent);
+              })
+              .catch(() => undefined);
+          }}
+        >
+          {asked === undefined ? null : (
+            <Asked
+              asked={asked}
+              verb={t("admin.settings.custom_roles.change_what_their_holders_may_do")}
+            />
+          )}
+        </ConfirmPanel>
+      </form>
+      {/* Outside the form: the re-entry form is a form of its own, whose sending would save this one too (S-1531). */}
       {reauth.form}
-    </form>
+    </>
   );
 }
 
@@ -597,11 +620,14 @@ function DeleteRole(props: {
       await queries.invalidateQueries({ queryKey: rolesKey(organizationId) });
       await navigate("/settings/roles", { replace: true });
     },
-    onError: (error) => {
+    onError: (error, sent) => {
       setAsked(
-        error instanceof ApiError && error.code === "confirmation_required"
-          ? roleConfirmationOf(issuesOf(error.body))
-          : undefined,
+        withConfirmed(
+          error instanceof ApiError && error.code === "confirmation_required"
+            ? roleConfirmationOf(issuesOf(error.body))
+            : undefined,
+          sent,
+        ),
       );
     },
   });
@@ -658,6 +684,8 @@ function DeleteRole(props: {
           setOpen(false);
           setAsked(undefined);
           remove.reset();
+          // A deletion waiting for the password is dropped with it.
+          reauth.cancel();
         }}
         onConfirm={() => {
           const sent = asked;

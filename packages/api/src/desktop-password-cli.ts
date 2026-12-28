@@ -23,6 +23,7 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
 import {
@@ -174,7 +175,11 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const terminal = terminalAsk();
   try {
     process.exitCode = await runDesktopPassword({

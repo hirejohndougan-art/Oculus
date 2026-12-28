@@ -196,6 +196,12 @@ export function SiteSetup(props: { readonly siteId?: string } = {}) {
       queries.setQueryData(["site", args.siteId, "public-access"], reply);
       await queries.invalidateQueries({ queryKey: ["site", args.siteId, "public-access"] });
     },
+    onError: async (error, args) => {
+      // Changed by someone else first: read again, so saving can work.
+      if (error instanceof ApiError && error.status === 412) {
+        await queries.invalidateQueries({ queryKey: ["site", args.siteId, "public-access"] });
+      }
+    },
   });
 
   useEffect(() => {
@@ -451,7 +457,6 @@ export function SiteSetup(props: { readonly siteId?: string } = {}) {
                     checked={access === a}
                     onChange={() => {
                       setAccess(a);
-                      setAccessSaved(undefined);
                     }}
                   />
                   {t(`site_setup.access.${a}`)}
@@ -464,7 +469,8 @@ export function SiteSetup(props: { readonly siteId?: string } = {}) {
             <Note tone="amber">{t("site_setup.access_no_password")}</Note>
           ) : null}
           <Problems error={saveAccess.error} />
-          {accessSaved === undefined ? null : (
+          {/* Kept while another choice is looked at: the last step says what was saved (S-1534). */}
+          {accessSaved === undefined || accessSaved !== access ? null : (
             <p role="status">
               {t("site_setup.access_saved", { choice: t(`site_setup.access.${accessSaved}`) })}
             </p>
@@ -616,5 +622,6 @@ export function SiteSetupForSite() {
       <Problems error={gate.error} />
     );
   }
-  return <SiteSetup siteId={siteId} />;
+  // One set of answers per site: another site's choices are never shown or sent (S-1534).
+  return <SiteSetup key={siteId} siteId={siteId} />;
 }

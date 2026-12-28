@@ -36,7 +36,7 @@
  *
  * Exit codes: 0 done (or nothing to do), 1 refused or failed, 2 usage.
  */
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -353,7 +353,11 @@ export async function runTwoStepReset(options: TwoStepResetOptions): Promise<num
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const terminal = terminalAsk();
   try {
     process.exitCode = await runTwoStepReset({
