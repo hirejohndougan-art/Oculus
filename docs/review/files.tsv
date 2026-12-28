@@ -88,7 +88,7 @@ F03	code	packages/db/src/second-step.ts	202	2026-12-28	a5b4440c13
 F03	code	packages/db/src/secret-key.ts	253	2026-12-28	10443e61fc
 F03	code	packages/db/src/sessions.ts	1483	2026-12-28	8088b1d686
 F03	code	packages/db/src/setup-cli.ts	413	2026-12-28	0e7c58fefe
-F03	code	packages/db/src/sign-in-providers.ts	813	2026-12-28	f91db2a13f
+F03	code	packages/db/src/sign-in-providers.ts	813	2026-12-28	46b66bbb2d
 F03	code	packages/db/src/sign-in-screens.ts	245	2026-12-28	83216bdf05
 F03	code	packages/db/src/site-passwords.ts	596	2026-12-28	378496502a
 F03	code	packages/db/src/terminal-ask.ts	146	2026-12-28	9d20344d63
