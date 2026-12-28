@@ -1,0 +1,8 @@
+run	found_on	state	problem	could_have
+F15	2026-12-28	held	Changing a word across many records could leave a stray space at the end of a value, or an empty value or the same value twice in a list	Made those records refuse to save until each was mended by hand
+F15	2026-12-28	held	Changing a word across many records passed over a record with very long text even when the change would have made it shorter	Left some records unchanged, with a notice that the text would be too long
+F15	2026-12-28	held	Asking for whole words only didn't count some accents as part of a word	Changed Cafe inside Café, leaving a loose accent behind
+F15	2026-12-28	held	A date such as summer 1920 or winter 1920 was sorted under 1919, and a report by year left seasons out	Put photos in the wrong order and left them out of a year's report
+F15	2026-12-28	held	A date written inside a photo or recording with a very long run of spaces took twenty seconds or more to read	Held up an upload, or let one odd file slow down the site
+F15	2026-12-28	held	A translation could pass down to the items below a collection when that collection's form keeps the original text to staff or doesn't pass it on	Shown visitors, in another language, text that staff had chosen not to show
+F15	2026-12-28	held	A badly formed value sent to the site could stop the message that explains what is wrong with it	Answered with a general error in place of the reason

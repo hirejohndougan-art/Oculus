@@ -31,7 +31,8 @@
  *
  * Seasons whose hemisphere isn't stated (21–24) and winters (which straddle
  * two years, and "winter 1920" is used for both) get wide bounds for the
- * same reason. A date whose year starts with X (`XXXX`, `XXX1`) has no sort
+ * same reason. They still sort, and count, in the year they name: "summer
+ * 1920" is never filed under 1919 (S-1641). A date whose year starts with X (`XXXX`, `XXX1`) has no sort
  * year: it sorts after every dated record.
  */
 import { issue, shown, type Validated } from "./issues.js";
@@ -60,7 +61,7 @@ export interface EdtfDate {
   /**
    * A number to sort dates by: the earliest day as `year*10000 + month*100 +
    * day` (so `1920-03-05` is 19200305), or the latest day when the start is
-   * open. It orders correctly for negative years too. Null when no year is
+   * open; a season's is never before 1 January of the year it names. It orders correctly for negative years too. Null when no year is
    * known at all (`XXXX-12-25`): such dates sort last, not as year 0.
    */
   readonly sortKey: number | null;
@@ -339,10 +340,11 @@ function parseDate(text: string): Span {
   // A year whose first digit is X (XXXX, XXX1) says nothing useful about
   // when, so don't sort it as year 0 or year 1.
   const noYear = /^[?~%]?-?X/.test(text);
-  return { ...span, anchor: noYear ? null : span.earliest };
+  return { ...span, anchor: noYear ? null : (span.anchor ?? span.earliest) };
 }
 
-function parseDateBounds(text: string): Omit<Span, "anchor"> {
+/** A date's bounds, with the day to sort by only where it isn't the earliest. */
+function parseDateBounds(text: string): Omit<Span, "anchor"> & { readonly anchor?: CalendarDay } {
   const m = DATE.exec(text);
   if (m === null) {
     fail(
@@ -443,6 +445,9 @@ function parseDateBounds(text: string): Omit<Span, "anchor"> {
     const [sy, sm, sd, ey, em, ed] = grouping;
     const endYear = yearMax + ey;
     return {
+      // Its bounds can start in December of the year before; it is still a
+      // date of the year it names, for sorting and for a list of years.
+      ...(sy < 0 ? { anchor: { year: yearMin, month: 1, day: 1 } } : {}),
       earliest: { year: yearMin + sy, month: sm, day: sd },
       latest: { year: endYear, month: em, day: ed === 0 ? daysInMonth(endYear, em) : ed },
       level: maxLevel(level, code <= 24 ? 1 : 2),
@@ -654,7 +659,8 @@ function parseSet(text: string): Span {
     const a = from === "" ? null : parseDate(from);
     const b = to === "" ? null : parseDate(to);
     if (a !== null) take(a);
-    if (b !== null) take(b);
+    // Open at the start, a range sorts by its last day, as an interval does.
+    if (b !== null) take(a === null && b.anchor !== null ? { ...b, anchor: b.latest } : b);
     if (a?.earliest && b?.latest && dayKey(a.earliest) > dayKey(b.latest)) {
       fail("range_backwards", `The range ${shown(member)} ends before it starts.`);
     }

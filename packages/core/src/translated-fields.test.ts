@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   RECORD_TITLE,
   checkRecordAgainstTemplate,
+  effectiveRecord,
+  indexTemplates,
   publicOutput,
   publicOutputIn,
+  publicView,
   validateTemplate,
   type CatalogRecord,
   type FieldDefinition,
@@ -240,5 +243,49 @@ describe("a record's public output in several languages", () => {
     const own = child({ creator: "The town" });
     expect(effectiveOf([parent, own], own.id, TRANSLATED).fields).not.toHaveProperty("creator_es");
     expect(outOf([parent, own], own).translations).toBeUndefined();
+  });
+
+  it("passes no translation down through a unit that stops or hides its original (S-1643)", () => {
+    // The unit between has the text on its form, but no Spanish field for it.
+    const between = (creator: Partial<FieldDefinition>) =>
+      template(
+        FIELDS.map((f) => (f.key === "creator" ? { ...f, ...creator } : f)),
+        "between",
+      );
+    const shownBelow = (creator: Partial<FieldDefinition>, top: Record<string, string>) => {
+      const fonds = record(
+        "archival_unit",
+        "Fonds",
+        { rights: { uri: CNE }, creator_es: "Ferrocarril", ...top },
+        { level: "fonds" },
+      );
+      const series = record(
+        "archival_unit",
+        "Series",
+        { rights: { uri: CNE } },
+        { level: "series", parentId: fonds.id, templateKey: "between" },
+      );
+      const item = record(
+        "archival_unit",
+        "Item",
+        { rights: { uri: CNE } },
+        { parentId: series.id },
+      );
+      const registry = indexTemplates([TRANSLATED, between(creator)]);
+      if (!registry.ok) throw new Error(JSON.stringify(registry.issues));
+      const made = effectiveRecord(item.id, [fonds, series, item], registry.value, {
+        checkers: CHECKERS,
+      });
+      if (!made.ok) throw new Error(JSON.stringify(made.issues));
+      const view = publicView(made.value);
+      return [view?.fields.creator, view?.fields.creator_es];
+    };
+    expect(shownBelow({}, { creator: "Railroad" })).toEqual(["Railroad", "Ferrocarril"]);
+    expect(shownBelow({}, {})).toEqual([undefined, "Ferrocarril"]);
+    const nothing = [undefined, undefined];
+    expect(shownBelow({ inherited: false }, { creator: "Railroad" })).toEqual(nothing);
+    expect(shownBelow({ inherited: false }, {})).toEqual(nothing);
+    expect(shownBelow({ visibility: "staff" }, { creator: "Railroad" })).toEqual(nothing);
+    expect(shownBelow({ visibility: "staff" }, {})).toEqual(nothing);
   });
 });
