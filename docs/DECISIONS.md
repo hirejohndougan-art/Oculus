@@ -7086,3 +7086,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1410: A past exhibit and one in the Trash are taken down like any other and only marked where they are (S-2940; 2026-12-28, John's list; replaces T-207g's past section on the public page)
+- Moving one off the site is Unpublish, so every public read refuses it by the rules it always had; `site_exhibits_put_away` holds only its place, its old addresses and, in the Trash, the day it is erased. An old address of a past one says "This exhibit has closed", in the same words for all; one in the Trash is a page that isn't there.
+- The background job closes an exhibit the day after its last day and erases what has been in the Trash 30 days, unless the site still links to it. Out of the Trash nothing goes straight on the site.
+- While in the Trash an exhibit keeps its pages' addresses, so it can always come back as it was; a new one of the same name gets a number after its address.
+- *Rejected:* a hidden mark on live exhibits (every public read would have to know it); keeping a copy aside (links, pictures and versions would have to be put back together).

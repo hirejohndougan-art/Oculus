@@ -2027,7 +2027,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "unpublish_site_exhibit",
     description:
-      "Takes a published exhibit and its pages off the public site, keeping all of it as a draft. Its addresses then answer as page not found, and links to it are left out.",
+      "Takes a published exhibit and its pages off the public site, keeping all of it as a draft (staff can also move one to Past exhibits in Oculus). Its addresses then answer as page not found, and links to it are left out.",
     input_schema: schema(
       { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
       ["siteId", "exhibitId"],
@@ -2047,7 +2047,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "discard_site_exhibit_draft",
     description:
-      "Throws away one exhibit's unpublished changes, its pages' with them. One never published is gone, with the pages made for it. Pass draftTag, the exhibit's tag from read_site_exhibit.",
+      "Throws away one exhibit's unpublished changes, its pages' with them. One that isn't on the site goes to the Trash whole, where staff can put it back for 30 days. Pass draftTag, the exhibit's tag from read_site_exhibit.",
     input_schema: schema(
       { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
       ["siteId", "exhibitId"],
