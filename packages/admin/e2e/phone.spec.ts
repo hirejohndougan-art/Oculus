@@ -74,6 +74,7 @@ const SITE_ROUTES = [
   "submissions",
   "item-messages",
   "transcriptions",
+  "transcriptions/handwriting",
   "care",
   "emergency",
   "incidents",
