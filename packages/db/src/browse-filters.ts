@@ -25,6 +25,7 @@ import {
   type NotPublicNow,
   type PublicSearchFilters,
 } from "./public-search.js";
+import { oneBelow } from "./records-below.js";
 import { sql, type Sql } from "./sql.js";
 
 /** What Browse can be narrowed by: one value of each at most. */
@@ -118,8 +119,7 @@ function hiding(organizationId: string): Sql {
                       OR (a.access_restriction ->> 'until') COLLATE "C"
                          > coalesce(public.organization_local_day(${organizationId}::uuid), '') COLLATE "C")))
       UNION
-      SELECT r.id FROM public.records r JOIN held ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = held.id OR r.represents_id = held.id)
+      SELECT r.id FROM held CROSS JOIN ${oneBelow(organizationId, sql`held.id`)} r
     ),
     -- What a protocol or the NAGPRA mark may hide, and all below it.
     guarded(id) AS (
@@ -133,8 +133,7 @@ function hiding(organizationId: string): Sql {
       SELECT m.record_id FROM public.record_nagpra_marks m
       WHERE m.organization_id = ${organizationId}::uuid
       UNION
-      SELECT r.id FROM public.records r JOIN guarded ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = guarded.id OR r.represents_id = guarded.id)
+      SELECT r.id FROM guarded CROSS JOIN ${oneBelow(organizationId, sql`guarded.id`)} r
     )`;
 }
 

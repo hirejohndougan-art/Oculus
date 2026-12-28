@@ -24,6 +24,7 @@ import {
 } from "@oculus/core";
 import { readRecordsForChecks } from "./catalog.js";
 import type { Queryable } from "./client.js";
+import { oneBelow } from "./records-below.js";
 import { sql, type Sql } from "./sql.js";
 
 const BAD_ORGANIZATION = "The organization ID must be a lowercase version 4 UUID.";
@@ -143,9 +144,7 @@ export async function publishedAmong(
             SELECT unnest(${seeds}::uuid[])
             UNION
             SELECT r.id FROM down
-            JOIN public.records r
-              ON r.organization_id = ${organizationId}::uuid
-             AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
+            CROSS JOIN ${oneBelow(organizationId, sql`down.id`, { items: false })} r
           )
           SELECT r.id::text AS id FROM public.records r
           WHERE r.organization_id = ${organizationId}::uuid
@@ -183,9 +182,7 @@ function holdersOfType(organizationId: OrganizationId, typeKey: string): Sql {
       SELECT id FROM holders
       UNION
       SELECT r.id FROM down
-      JOIN public.records r
-        ON r.organization_id = ${organizationId}::uuid
-       AND ((r.parent_id = down.id AND r.kind <> 'object') OR r.represents_id = down.id)
+      CROSS JOIN ${oneBelow(organizationId, sql`down.id`, { items: false })} r
     )`;
 }
 

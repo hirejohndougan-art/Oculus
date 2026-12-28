@@ -33,6 +33,7 @@ import {
 } from "@oculus/core";
 import { readRecordClosure } from "./catalog.js";
 import type { Queryable } from "./client.js";
+import { oneBelow } from "./records-below.js";
 import { sql } from "./sql.js";
 
 /**
@@ -583,8 +584,7 @@ export async function publishedBelow(
     WITH RECURSIVE down(id) AS (
       SELECT unnest(${wanted}::uuid[])
       UNION
-      SELECT r.id FROM public.records r JOIN down ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = down.id OR r.represents_id = down.id)
+      SELECT r.id FROM down CROSS JOIN ${oneBelow(organizationId, sql`down.id`)} r
     )
     SELECT r.id::text AS id FROM public.records r JOIN down ON r.id = down.id
     WHERE r.organization_id = ${organizationId}::uuid AND r.workflow_state = 'published'
@@ -624,8 +624,7 @@ export async function sitesBelow(
     WITH RECURSIVE down(id) AS (
       SELECT unnest(${wanted}::uuid[])
       UNION
-      SELECT r.id FROM public.records r JOIN down ON r.organization_id = ${organizationId}::uuid
-        AND (r.parent_id = down.id OR r.represents_id = down.id)
+      SELECT r.id FROM down CROSS JOIN ${oneBelow(organizationId, sql`down.id`)} r
     )
     SELECT DISTINCT r.site_id::text AS site_id FROM public.records r JOIN down ON r.id = down.id
     WHERE r.organization_id = ${organizationId}::uuid
