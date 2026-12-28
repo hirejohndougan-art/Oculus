@@ -30,7 +30,7 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import board from "./MenuBoard.module.css";
 import { MenuBoard, type MenuColors } from "./MenuBoard";
-import { SaveProblems } from "./SaveProblems";
+import { isConflict, SaveProblems } from "./SaveProblems";
 import {
   MAX_MENU_NAME,
   MAX_SECONDARY_MENUS,
@@ -186,9 +186,10 @@ export function MenusTab(props: {
 
 const HEX = /^#[0-9a-f]{6}$/i;
 /** The colors a menu is seen on, of a look's; none when they can't be read. */
-export function menuColorsOf(
-  colors: Readonly<Record<string, string | undefined>> | undefined,
-): { readonly main?: MenuColors; readonly footer?: MenuColors } {
+export function menuColorsOf(colors: Readonly<Record<string, string | undefined>> | undefined): {
+  readonly main?: MenuColors;
+  readonly footer?: MenuColors;
+} {
   const pair = (back: string | undefined, text: string | undefined) =>
     back !== undefined && text !== undefined && HEX.test(back) && HEX.test(text)
       ? { back, text }
@@ -316,13 +317,21 @@ export function MenusForm(props: {
   );
   const menu = menus[at];
   const titleOf = ({ key, name }: EditedMenu) =>
-    isUsual(key) ? MENU_TITLES[key] : (name ?? "").trim() === "" ? t("menus.unnamed") : (name ?? "");
+    isUsual(key)
+      ? MENU_TITLES[key]
+      : (name ?? "").trim() === ""
+        ? t("menus.unnamed")
+        : (name ?? "");
   const change = (key: string, update: (one: EditedMenu) => EditedMenu) => {
     setRemoved(undefined);
     setMenus((old) => old.map((m) => (m.key === key ? update(m) : m)));
   };
   return (
     <section className={board.form} aria-label={owner.title}>
+      {/* The site's is the page's own heading. */}
+      {owner.exhibitId === undefined ? null : (
+        <h2 className={records.sectionTitle}>{owner.title}</h2>
+      )}
       <div className={board.top}>
         <p className={records.meta}>{owner.help}</p>
         <p
@@ -340,6 +349,18 @@ export function MenusForm(props: {
         </p>
       </div>
       {props.problems === undefined ? <Problems error={save.error} /> : props.problems(save.error)}
+      {save.error === null || menus !== settled || isConflict(save.error) ? null : (
+        <div>
+          <Button
+            variant="secondary"
+            onPress={() => {
+              mutate(menusOf(menus));
+            }}
+          >
+            {t("menus.save_again")}
+          </Button>
+        </div>
+      )}
       <div className={board.cards} role="group" aria-label={t("menus.which")}>
         {menus.map((one) => (
           <button

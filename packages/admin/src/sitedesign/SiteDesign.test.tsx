@@ -1204,6 +1204,9 @@ describe("media (T-088e3)", () => {
   });
 });
 
+/** Menus save by themselves a moment after a change (S-2820). */
+const SOON = { timeout: 4000 };
+
 describe("menus (T-084c)", () => {
   const LIVE = {
     menus: {
@@ -1235,24 +1238,25 @@ describe("menus (T-084c)", () => {
       },
     });
     renderAt(`${DESIGN}/menus`);
-    const maps = await screen.findByRole("group", { name: "Main menu: <b>Maps</b>" });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit <b>Maps</b>" }));
     // A label is text, never markup.
-    expect(document.querySelector("form b")).toBeNull();
-    await userEvent.click(within(maps).getByRole("button", { name: "Move up" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the footer menu" }));
-    const added = screen.getByRole("group", { name: "Footer menu: link 1" });
-    await userEvent.type(within(added).getByRole("textbox", { name: /Label/ }), "Visit us");
-    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A web address" }));
+    expect(document.querySelector("main b")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Move up" }));
+    // Said, and where the buttons lead nowhere further they are off.
+    expect(screen.getByText("<b>Maps</b> is now item 1 of 2.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move up" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: /^Footer menu/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Another website" }));
     await userEvent.type(
-      within(screen.getByRole("group", { name: "Footer menu: Visit us" })).getByRole("textbox", {
-        name: /Web address/,
-      }),
+      screen.getByRole("textbox", { name: /Web address/ }),
       "https://example.org/visit",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
-    const put = sent.find((x) => x.method === "PUT");
+    await userEvent.type(screen.getByRole("textbox", { name: "Name in the menu" }), "Visit us");
+    await userEvent.click(screen.getByRole("button", { name: "Add to the menu" }));
+    // Nothing goes under another in the footer.
+    expect(screen.queryByRole("button", { name: "A heading with a list under it" })).toBeNull();
+    expect(await screen.findByText("Saved. Publish to show it.", {}, SOON)).toBeTruthy();
+    const put = sent.findLast((x) => x.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     // With the live version they were made from (S-1459a).
     expect(put?.headers["x-oculus-live-version"]).toBe("3");
@@ -1294,14 +1298,23 @@ describe("menus (T-084c)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    const lantern = await screen.findByRole("group", { name: "Main menu: Lantern" });
-    expect(screen.queryByRole("group", { name: "Main menu: Home" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await within(lantern).findByText("Link to a record by its ID.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Lantern" }));
+    expect(screen.queryByRole("button", { name: "Edit Home" })).toBeNull();
+    // Nothing is saved for having been looked at.
+    expect(sent.some((x) => x.method === "PUT")).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "s");
+    await screen.findByRole("button", { name: "Try saving again" }, SOON);
+    const lanterns = screen.getByRole("button", { name: "Move Lanterns" }).closest("li");
+    expect(lanterns?.textContent).toContain("Link to a record by its ID.");
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
     expect(sent.find((x) => x.method === "PUT")?.headers["if-match"]).toBe('"v2"');
-    await userEvent.click(within(lantern).getByRole("button", { name: "Remove" }));
-    expect(screen.queryByRole("group", { name: "Main menu: Lantern" })).toBeNull();
-    expect(screen.getAllByText("No links yet.")).toHaveLength(2);
+    // A refusal isn't sent again until something changes.
+    await new Promise((done) => setTimeout(done, 900));
+    expect(sent.filter((x) => x.method === "PUT")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Remove from the menu" }));
+    expect(screen.queryByRole("button", { name: "Edit Lanterns" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(screen.getByRole("button", { name: "Edit Lanterns" })).toBeTruthy();
   });
 });
 
@@ -1324,19 +1337,19 @@ describe("changes thrown away (S-1455)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    await screen.findByRole("group", { name: "Main menu: Invented typo" });
+    await screen.findByRole("button", { name: "Edit Invented typo" });
     await userEvent.click(screen.getByRole("link", { name: "See them" }));
     await userEvent.click(await screen.findByRole("button", { name: "Undo it: Menus" }));
     await userEvent.click(screen.getByRole("button", { name: "Undo it" }));
     expect(await screen.findByText(/^Undone\./)).toBeTruthy();
     expect(sent.filter((x) => x.method === "DELETE")).toHaveLength(1);
     await userEvent.click(screen.getByRole("link", { name: "Menus" }));
-    expect(await screen.findByRole("group", { name: "Main menu: Home" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Main menu: Invented typo" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Home" }));
+    expect(screen.queryByRole("button", { name: "Edit Invented typo" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "!");
     await waitFor(() => {
-      expect(sent.find((x) => x.method === "PUT")?.body).toEqual(menu("Home"));
-    });
+      expect(sent.find((x) => x.method === "PUT")?.body).toEqual(menu("Home!"));
+    }, SOON);
   });
 });
 
@@ -1361,18 +1374,18 @@ describe("what a tab holds is one site's (S-1455)", () => {
       ...routes(SITE_2, "Second"),
     });
     const { router } = renderAt(`/sites/${SITE_2}/design/menus`);
-    await screen.findByRole("group", { name: "Main menu: Second" });
+    await screen.findByRole("button", { name: "Edit Second" });
     await act(() => router.navigate(`${DESIGN}/menus`));
-    await screen.findByRole("group", { name: "Main menu: First" });
+    await screen.findByRole("button", { name: "Edit First" });
     // Both are read by now, so nothing is loading in between.
     await act(() => router.navigate(`/sites/${SITE_2}/design/menus`));
-    expect(await screen.findByRole("group", { name: "Main menu: Second" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Second" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "!");
     await waitFor(() => {
       const put = sent.find((x) => x.method === "PUT");
       expect(put?.path).toContain(SITE_2);
-      expect(put?.body).toEqual(menu("Second"));
-    });
+      expect(put?.body).toEqual(menu("Second!"));
+    }, SOON);
   });
 
   it("menus changed while they are being saved aren't said to be saved (S-1456)", async () => {
@@ -1397,23 +1410,48 @@ describe("what a tab holds is one site's (S-1455)", () => {
       return plain(...args);
     });
     renderAt(`${DESIGN}/menus`);
-    await userEvent.click(await screen.findByRole("button", { name: "Save menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
     await waitFor(() => {
       expect(waiting).toHaveLength(1);
-    });
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
+    }, SOON);
+    await userEvent.click(screen.getByRole("button", { name: "Add Browse" }));
     waiting[0]?.();
-    const save = screen.getByRole("button", { name: "Save menus" });
-    await waitFor(() => {
-      expect(save.hasAttribute("disabled")).toBe(false);
-    });
-    expect(screen.queryByText(/Menus saved/)).toBeNull();
-    await userEvent.click(save);
+    // The second change waits its turn, and is sent by itself.
     await waitFor(() => {
       expect(waiting).toHaveLength(2);
-    });
+    }, SOON);
+    expect(screen.queryByText("Saved. Publish to show it.")).toBeNull();
+    expect(screen.getByText("Saving…")).toBeTruthy();
     waiting[1]?.();
-    expect(await screen.findByText(/Menus saved/)).toBeTruthy();
+    expect(await screen.findByText("Saved. Publish to show it.")).toBeTruthy();
+  });
+
+  it("the last change is saved when the tab is left at once, and nothing with a blank in it", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: { main: [], footer: [] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: { menus: put.body, version: 1, basedOn: 1 } },
+      ],
+    });
+    const { router } = renderAt(`${DESIGN}/menus`);
+    await userEvent.click(await screen.findByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Home" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: /Name in the menu/ }));
+    expect(screen.getByText("Not saved yet: an item has no name.")).toBeTruthy();
+    await new Promise((done) => setTimeout(done, 900));
+    expect(sent.some((x) => x.method === "PUT")).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "Start");
+    await act(() => router.navigate(`${DESIGN}/news`));
+    await waitFor(() => {
+      expect(sent.filter((x) => x.method === "PUT").map((x) => x.body)).toEqual([
+        { main: [{ label: "Start", link: { type: "home" } }], footer: [] },
+      ]);
+    });
   });
 });
 
@@ -1447,42 +1485,30 @@ describe("standard pages in the menus (T-205c)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    const books = await screen.findByRole("group", { name: "Explore › Our books" });
-    expect(
-      await within(books).findByText("This page is hidden, so the menu doesn't show it."),
-    ).toBeTruthy();
-    // Each link is an item of its list, its fields a group inside it (S-1031).
-    const under = screen.getByRole("list", { name: "The drop-down of Explore" });
-    expect(within(under).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(under).getByRole("listitem").contains(books)).toBe(true);
-    // The footer menu has no links, so no empty list is shown for it.
-    const footer = screen.getByRole("group", { name: "Footer menu" });
-    expect(within(footer).queryByRole("list")).toBeNull();
-    // A new link, to a page the site hasn't published.
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
-    const added = screen.getByRole("group", { name: "Main menu: link 2" });
-    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A standard page" }));
-    await userEvent.click(within(added).getByRole("button", { name: /The standard page/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Privacy" }));
-    const privacy = screen.getByRole("group", { name: "Main menu: Privacy" });
-    expect(
-      within(privacy).getByText("This page isn't public yet, so the menu doesn't show it."),
-    ).toBeTruthy();
-    // One that is public has no note.
-    await userEvent.click(within(privacy).getByRole("button", { name: /The standard page/ }));
+    const books = (await screen.findByRole("button", { name: "Edit Our books" })).closest("li");
+    expect(books?.textContent).toContain("This page is hidden, so the menu doesn't show it.");
+    // The parts of the archive say the same before they are added.
+    await userEvent.click(screen.getByRole("button", { name: "Parts of the archive" }));
+    const privacy = screen.getByRole("button", { name: "Add Privacy" }).closest("li");
+    expect(privacy?.textContent).toContain("This page isn't public yet");
+    const contact = screen.getByRole("button", { name: "Add Contact" }).closest("li");
+    expect(contact?.textContent).not.toContain("doesn't show it");
+    // One that is there already can't be added again.
+    expect(screen.queryByRole("button", { name: "Add Books" })).toBeNull();
+    // Any item can be led elsewhere, and is named after the page while it was named after the last.
+    await userEvent.click(screen.getByRole("button", { name: "Add Privacy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Privacy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change where it goes" }));
+    await userEvent.click(screen.getByRole("button", { name: /The standard page/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Contact" }));
-    const contact = screen.getByRole("group", { name: "Main menu: Contact" });
-    expect(within(contact).queryByText(/doesn't show it/)).toBeNull();
-    // Out of the drop-down to the top, as any link.
-    await userEvent.click(
-      within(books).getByRole("button", { name: "Out of the drop-down: Our books" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    await screen.findByText("Menus saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+    expect(screen.getByRole("button", { name: "Close Contact" })).toBeTruthy();
+    // Out of the list to the top, as any item; the heading left empty isn't sent.
+    await userEvent.click(screen.getByRole("button", { name: "Edit Our books" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make it a main item" }));
+    expect(screen.getByText("Visitors see this once something is under it.")).toBeTruthy();
+    await screen.findByText("Saved. Publish to show it.", {}, SOON);
+    expect(sent.findLast((x) => x.method === "PUT")?.body).toEqual({
       main: [
-        { label: "Explore", link: { type: "home" } },
         { label: "Our books", link: { type: "standard", page: "books" } },
         { label: "Contact", link: { type: "standard", page: "contact" } },
       ],
@@ -1532,21 +1558,21 @@ describe("secondary menus (T-206c)", () => {
   it("are added, named, given drop-downs and removed", async () => {
     const sent = menusServer();
     renderAt(`${DESIGN}/menus`);
-    const guides = await screen.findByRole("group", { name: "Research links: Guides" });
-    expect(guides).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^Into the drop-down above: Maps/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Research links/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Maps" }));
+    await userEvent.click(screen.getByRole("button", { name: "Put it under Guides" }));
+    expect(screen.getByText("Maps is now under Guides, 1 of 1.")).toBeTruthy();
     const name = screen.getByRole("textbox", { name: /Menu name/ });
     await userEvent.clear(name);
     await userEvent.type(name, "Research");
     // Two more: each its own name, and one taken out again.
-    const add = screen.getByRole("button", { name: "Add a secondary menu" });
+    const add = screen.getByRole("button", { name: "Add another menu" });
     await userEvent.click(add);
     await userEvent.click(add);
     await userEvent.click(screen.getByRole("button", { name: "Remove this menu: Second menu 2" }));
     expect(await screen.findByText(/Second menu 2 was removed/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    await screen.findByText("Menus saved in the draft. Publish to show them.");
-    const body = sent.find((x) => x.method === "PUT")?.body as { more: { id: string }[] };
+    await screen.findByText("Saved. Publish to show it.", {}, SOON);
+    const body = sent.findLast((x) => x.method === "PUT")?.body as { more: { id: string }[] };
     expect(body).toEqual({
       main: [],
       footer: [],
@@ -1612,11 +1638,27 @@ describe("drop-down menus (T-131v)", () => {
       },
     });
     renderAt(`${DESIGN}/menus`);
-    expect(await screen.findByRole("list", { name: "The drop-down of About" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Into the drop-down above: Maps" }));
-    expect(screen.getByRole("list", { name: "The drop-down of Home" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
+    const order = await screen.findByRole("region", { name: "Order of Main menu" });
+    const names = () =>
+      within(order)
+        .getAllByRole("listitem")
+        .map((li) =>
+          within(li)
+            .getByRole("button", { name: /^Edit / })
+            .getAttribute("aria-label"),
+        );
+    expect(names()).toEqual(["Edit Home", "Edit Maps", "Edit About", "Edit Hours"]);
+    // By the keyboard, on its dots.
+    within(order).getByRole("button", { name: "Move Maps" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByText("Maps is now under Home, 1 of 1.")).toBeTruthy();
+    // What is under one can be folded away, and seen as visitors would.
+    await userEvent.click(within(order).getByRole("button", { name: "Hide 1 under Home" }));
+    expect(names()).toEqual(["Edit Home", "Edit About", "Edit Hours"]);
+    const seen = screen.getByRole("region", { name: "What visitors see" });
+    await userEvent.click(within(seen).getByRole("button", { name: "Home" }));
+    expect(within(seen).getByText("Maps")).toBeTruthy();
+    expect(await screen.findByText("Saved. Publish to show it.", {}, SOON)).toBeTruthy();
     expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
       main: [
         {
@@ -2260,13 +2302,14 @@ describe("pages (T-084d2)", () => {
       (await screen.findAllByText(/Addresses starting \/records are the public site's own/)).length,
     ).toBeGreaterThan(0);
     await router.navigate(`${DESIGN}/menus`);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Add a link to the main menu" }),
-    );
-    const link = screen.getByRole("group", { name: "Main menu: link 1" });
-    await userEvent.click(within(link).getByRole("button", { name: /Goes to/ }));
+    // The site's pages are there to add; one added says so.
+    await userEvent.click(await screen.findByRole("button", { name: "Add About <i>us</i>" }));
+    expect(await screen.findByText("In the menu")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Edit About <i>us</i>" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change where it goes" }));
+    await userEvent.click(screen.getByRole("button", { name: /Goes to/ }));
     await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
-    await userEvent.click(within(link).getByRole("combobox", { name: /The page/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: /The page/ }));
     expect(await screen.findByRole("option", { name: "About <i>us</i> (/about)" })).toBeTruthy();
   });
 });

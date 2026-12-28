@@ -8745,10 +8745,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.away_hidden": "Esta página está oculta, así que el menú no la muestra.",
   "standard_pages.away_draft": "Esta página todavía no es pública, así que el menú no la muestra.",
   // Design's Menus, one list in order (S-2820).
-  "menus.help": "Los cambios se guardan solos. Publique para mostrarlos a los visitantes. Un elemento del archivo aparece en un menú solo mientras es público.",
+  "menus.help":
+    "Los cambios se guardan solos. Publique para mostrarlos a los visitantes. Un elemento del archivo aparece en un menú solo mientras es público.",
   "menus.saved": "Guardado. Publique para mostrarlo.",
   "menus.saving": "Guardando…",
   "menus.not_saved": "Todavía no se guardó",
+  "menus.save_again": "Intentar guardar de nuevo",
   "menus.wait.menu_name": "Todavía no se guardó: póngale un nombre al menú.",
   "menus.wait.name": "Todavía no se guardó: un elemento no tiene nombre.",
   "menus.wait.where": "Todavía no se guardó: un elemento no lleva a ninguna parte.",
@@ -8762,9 +8764,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "menus.add_title": "1. Agregar a este menú",
   "menus.order_title": "2. Ponerlos en orden",
   "menus.order_of": "Orden de {name}",
-  "menus.order_drag": "Arrastre los puntos hacia arriba o abajo para mover un elemento. Arrástrelo a la derecha para ponerlo debajo del elemento de arriba.",
+  "menus.order_drag":
+    "Arrastre los puntos hacia arriba o abajo para mover un elemento. Arrástrelo a la derecha para ponerlo debajo del elemento de arriba.",
   "menus.order_drag_flat": "Arrastre los puntos hacia arriba o abajo para mover un elemento.",
-  "menus.order_keys": "Presione la flecha arriba o abajo para mover este elemento, la flecha derecha para ponerlo debajo del elemento de arriba, o la flecha izquierda para hacerlo un elemento principal.",
+  "menus.order_keys":
+    "Presione la flecha arriba o abajo para mover este elemento, la flecha derecha para ponerlo debajo del elemento de arriba, o la flecha izquierda para hacerlo un elemento principal.",
   "menus.order_keys_flat": "Presione la flecha arriba o abajo para mover este elemento.",
   "menus.empty": "Todavía no hay nada en este menú.",
   "menus.add_an_item": "Agregar un elemento",
@@ -8811,7 +8815,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "menus.add.other_pages": "Páginas del sitio",
   "menus.add.find": "Buscar una página",
   "menus.add.exhibits": "Exposiciones",
-  "menus.add.exhibits_help": "Los visitantes ya encuentran cada exposición en la página Exposiciones. Agregue una aquí solo si la quiere también en el menú.",
+  "menus.add.exhibits_help":
+    "Los visitantes ya encuentran cada exposición en la página Exposiciones. Agregue una aquí solo si la quiere también en el menú.",
   "menus.add.find_exhibit": "Buscar una exposición",
   "menus.add.parts": "Partes del archivo",
   "menus.add.web": "Otro sitio web",
@@ -8823,7 +8828,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "menus.add.item_to_menu": "Agregar este elemento",
   "menus.add.new_item": "Un elemento",
   "menus.add.heading": "Un título con una lista debajo",
-  "menus.add.heading_help": "Como Explorar o Acerca de: al hacer clic solo se abre la lista que tiene debajo.",
+  "menus.add.heading_help":
+    "Como Explorar o Acerca de: al hacer clic solo se abre la lista que tiene debajo.",
   "menus.add.a_heading": "Agregar un título",
   "menus.add.new_heading": "Título nuevo",
   "menus.add.none": "No hay nada con ese nombre.",

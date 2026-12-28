@@ -176,13 +176,13 @@ describe("a site with many pages (T-208c)", () => {
   it("offers a menu link's page by typing, from a few at a time", async () => {
     const { sent } = serve({ pages: PAGES });
     renderAt(`${DESIGN}/menus`);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Add a link to the main menu" }),
-    );
-    const link = screen.getByRole("group", { name: "Main menu: link 1" });
-    await userEvent.click(within(link).getByRole("button", { name: /Goes to/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change where it goes" }));
+    await userEvent.click(screen.getByRole("button", { name: /Goes to/ }));
     await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
-    const field = within(link).getByRole<HTMLInputElement>("combobox", { name: /The page/ });
+    const field = screen.getByRole<HTMLInputElement>("combobox", { name: /The page/ });
     await userEvent.click(field);
     expect(await screen.findByText("100 more. Type to find it.")).toBeTruthy();
     expect(screen.getAllByRole("option")).toHaveLength(20);

@@ -8580,10 +8580,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.away_hidden": "This page is hidden, so the menu doesn't show it.",
   "standard_pages.away_draft": "This page isn't public yet, so the menu doesn't show it.",
   // Design's Menus, one list in order (S-2820).
-  "menus.help": "Changes save by themselves. Publish to show them to visitors. An item of the archive shows in a menu only while it is public.",
+  "menus.help":
+    "Changes save by themselves. Publish to show them to visitors. An item of the archive shows in a menu only while it is public.",
   "menus.saved": "Saved. Publish to show it.",
   "menus.saving": "Saving…",
   "menus.not_saved": "Not saved yet",
+  "menus.save_again": "Try saving again",
   "menus.wait.menu_name": "Not saved yet: give the menu a name.",
   "menus.wait.name": "Not saved yet: an item has no name.",
   "menus.wait.where": "Not saved yet: an item doesn't go anywhere.",
@@ -8597,9 +8599,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "menus.add_title": "1. Add to this menu",
   "menus.order_title": "2. Put them in order",
   "menus.order_of": "Order of {name}",
-  "menus.order_drag": "Drag the dots up or down to move an item. Drag it to the right to put it under the item above.",
+  "menus.order_drag":
+    "Drag the dots up or down to move an item. Drag it to the right to put it under the item above.",
   "menus.order_drag_flat": "Drag the dots up or down to move an item.",
-  "menus.order_keys": "Press the up or down arrow key to move this item, the right arrow key to put it under the item above, or the left arrow key to make it a main item.",
+  "menus.order_keys":
+    "Press the up or down arrow key to move this item, the right arrow key to put it under the item above, or the left arrow key to make it a main item.",
   "menus.order_keys_flat": "Press the up or down arrow key to move this item.",
   "menus.empty": "Nothing is in this menu yet.",
   "menus.add_an_item": "Add an item",
@@ -8646,7 +8650,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "menus.add.other_pages": "Pages of the site",
   "menus.add.find": "Find a page",
   "menus.add.exhibits": "Exhibits",
-  "menus.add.exhibits_help": "Visitors already find every exhibit on the Exhibits page. Add one here only if you want it in the menu too.",
+  "menus.add.exhibits_help":
+    "Visitors already find every exhibit on the Exhibits page. Add one here only if you want it in the menu too.",
   "menus.add.find_exhibit": "Find an exhibit",
   "menus.add.parts": "Parts of the archive",
   "menus.add.web": "Another website",

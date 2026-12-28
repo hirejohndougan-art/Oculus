@@ -18,6 +18,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
@@ -87,7 +88,11 @@ export function MenuBoard(props: MenuBoardProps) {
     const name = nameOf(lines[at]?.label ?? "");
     setSaid(
       parent === undefined
-        ? t("menus.now_at", { name, n: next.findIndex((r) => r.key === key) + 1, count: next.length })
+        ? t("menus.now_at", {
+            name,
+            n: next.findIndex((r) => r.key === key) + 1,
+            count: next.length,
+          })
         : t("menus.now_under", {
             name,
             parent: nameOf(parent.label),
@@ -129,7 +134,9 @@ export function MenuBoard(props: MenuBoardProps) {
     );
   };
 
-  const drag = useDragging({
+  const list = useRef<HTMLOListElement>(null);
+  const { held, start: startDrag } = useDragging({
+    list,
     rows,
     nests: props.nests,
     folded,
@@ -183,7 +190,7 @@ export function MenuBoard(props: MenuBoardProps) {
       <li
         key={row.key}
         data-line={row.key}
-        className={`${styles.line} ${child === undefined ? "" : styles.under} ${open ? styles.open : ""} ${drag.held === row.key ? styles.held : ""}`}
+        className={`${styles.line} ${child === undefined ? "" : styles.under} ${open ? styles.open : ""} ${held === row.key ? styles.held : ""}`}
       >
         <div className={styles.head}>
           <button
@@ -193,7 +200,7 @@ export function MenuBoard(props: MenuBoardProps) {
             aria-describedby={dragHelp}
             onKeyDown={keys}
             onPointerDown={(event) => {
-              drag.start(event, row.key);
+              startDrag(event, row.key);
             }}
           >
             <Dots />
@@ -231,9 +238,7 @@ export function MenuBoard(props: MenuBoardProps) {
             </Button>
           </span>
         </div>
-        {heading && kids === 0 ? (
-          <p className={styles.note}>{t("menus.heading_empty")}</p>
-        ) : null}
+        {heading && kids === 0 ? <p className={styles.note}>{t("menus.heading_empty")}</p> : null}
         {reasons.length === 0 ? null : <Note tone="amber">{reasons.join(" ")}</Note>}
         {!open ? null : (
           <EditItem
@@ -311,12 +316,14 @@ export function MenuBoard(props: MenuBoardProps) {
         />
         <section className={styles.order} aria-label={t("menus.order_of", { name: props.name })}>
           <h3 className={records.sectionTitle}>{t("menus.order_title")}</h3>
-          <p className={styles.help}>{t(props.nests ? "menus.order_drag" : "menus.order_drag_flat")}</p>
+          <p className={styles.help}>
+            {t(props.nests ? "menus.order_drag" : "menus.order_drag_flat")}
+          </p>
           <p id={dragHelp} hidden>
             {t(props.nests ? "menus.order_keys" : "menus.order_keys_flat")}
           </p>
           {rows.length === 0 ? <p>{t("menus.empty")}</p> : null}
-          <ol className={styles.lines} ref={drag.list}>
+          <ol className={styles.lines} ref={list}>
             {rows.flatMap((row, top) => [
               line(row, top),
               ...(folded.has(row.key) ? [] : row.children.map((c, j) => line(c, top, j))),
@@ -394,7 +401,9 @@ function Seen(props: {
       <h3>{t("menus.seen")}</h3>
       <div
         className={props.bar ? styles.bar : styles.foot}
-        {...(colors === undefined ? {} : { style: { background: colors.back, color: colors.text } })}
+        {...(colors === undefined
+          ? {}
+          : { style: { background: colors.back, color: colors.text } })}
       >
         {shown.length === 0 ? <span>{t("menus.empty")}</span> : null}
         {shown.map((r) =>
@@ -416,7 +425,9 @@ function Seen(props: {
       </div>
       {!props.bar ? null : (
         <div className={styles.dropped}>
-          {open?.children.map((c) => <span key={c.key}>{nameOf(c.label)}</span>)}
+          {open?.children.map((c) => (
+            <span key={c.key}>{nameOf(c.label)}</span>
+          ))}
         </div>
       )}
     </section>
@@ -516,7 +527,7 @@ function AddToMenu(props: {
   readonly names: ReadonlyMap<string, ListedPart>;
   readonly onAdd: (row: MenuRow, open?: boolean) => void;
 }) {
-  const { siteId, rows, onAdd, exhibitId } = props;
+  const { siteId, rows, onAdd, exhibitId, title, standard, nests, names, ownOnly } = props;
   const [open, setOpen] = useState<Adding | undefined>("pages");
   const [web, setWeb] = useState({ url: "", label: "" });
   const [item, setItem] = useState({ record: "", search: "" });
@@ -553,7 +564,11 @@ function AddToMenu(props: {
       kind="page"
       find={t("menus.add.find")}
       {...(of === undefined ? {} : { exhibit: of })}
-      there={(p) => has("page", p.id)}
+      there={(p) =>
+        has("page", p.id) ||
+        // The site's own About or Contact, linked to as a part of the archive.
+        STANDARD_PAGES.some((s) => s.address === p.address && has("standard", s.key))
+      }
       onAdd={(p) => {
         onAdd(link(p.name, { type: "page", pageId: p.id }));
       }}
@@ -562,32 +577,36 @@ function AddToMenu(props: {
   /** The exhibits whose main page the menu leads to. */
   const shown = new Set(
     all.flatMap((r) => {
-      const page = r.type === "page" ? props.names.get(r.value) : undefined;
+      const page = r.type === "page" ? names.get(r.value) : undefined;
       return page?.exhibit?.at === 0 ? [page.exhibit.id] : [];
     }),
   );
   return (
     <section className={styles.add} aria-labelledby="menu-add">
-      <h3 id="menu-add" ref={props.title} tabIndex={-1} className={records.sectionTitle}>
+      <h3 id="menu-add" ref={title} tabIndex={-1} className={records.sectionTitle}>
         {t("menus.add_title")}
       </h3>
       {exhibitId === undefined
         ? section("pages", t("menus.add.pages"), () => pages("none"))
         : section("pages", t("menus.add.exhibit_pages"), () => pages(exhibitId))}
-      {exhibitId === undefined || props.ownOnly ? null : section("others", t("menus.add.other_pages"), () => pages("none"))}
-      {props.ownOnly ? null : section("exhibits", t("menus.add.exhibits"), () => (
-        <PartsToAdd
-          siteId={siteId}
-          kind="exhibit"
-          help={t("menus.add.exhibits_help")}
-          find={t("menus.add.find_exhibit")}
-          there={(p) => shown.has(p.id)}
-          onAdd={async (p) => {
-            const { document } = await readPart<{ readonly coverPageId: string }>(siteId, p.id);
-            onAdd(link(p.name, { type: "page", pageId: document.coverPageId }));
-          }}
-        />
-      ))}
+      {exhibitId === undefined || ownOnly
+        ? null
+        : section("others", t("menus.add.other_pages"), () => pages("none"))}
+      {ownOnly
+        ? null
+        : section("exhibits", t("menus.add.exhibits"), () => (
+            <PartsToAdd
+              siteId={siteId}
+              kind="exhibit"
+              help={t("menus.add.exhibits_help")}
+              find={t("menus.add.find_exhibit")}
+              there={(p) => shown.has(p.id)}
+              onAdd={async (p) => {
+                const { document } = await readPart<{ readonly coverPageId: string }>(siteId, p.id);
+                onAdd(link(p.name, { type: "page", pageId: document.coverPageId }));
+              }}
+            />
+          ))}
       {section("parts", t("menus.add.parts"), () => (
         <ul className={styles.choices}>
           <Choice
@@ -597,7 +616,7 @@ function AddToMenu(props: {
               onAdd(link(t("menus.home"), { type: "home" }));
             }}
           />
-          {props.standard.map((s) => (
+          {standard.map((s) => (
             <Choice
               key={s.id}
               name={s.label}
@@ -680,14 +699,17 @@ function AddToMenu(props: {
           </Button>
         </>
       ))}
-      {props.nests
+      {nests
         ? section("heading", t("menus.add.heading"), () => (
             <>
               <p className={styles.help}>{t("menus.add.heading_help")}</p>
               <Button
                 variant="secondary"
                 onPress={() => {
-                  onAdd({ ...newMenuRow(), label: t("menus.add.new_heading"), heading: true }, true);
+                  onAdd(
+                    { ...newMenuRow(), label: t("menus.add.new_heading"), heading: true },
+                    true,
+                  );
                 }}
               >
                 {t("menus.add.a_heading")}
@@ -719,8 +741,6 @@ function PartsToAdd(props: {
       sort: "name",
       ...(props.exhibit === undefined ? {} : { exhibit: props.exhibit }),
       ...(settled === "" ? {} : { find: settled }),
-      // Standard pages are under Parts of the archive.
-      ...(props.kind === "page" && props.exhibit === "none" ? { added: true } : {}),
     },
     { limit: 10 },
   );
@@ -732,19 +752,21 @@ function PartsToAdd(props: {
         <p className={styles.help}>{t("menus.add.none")}</p>
       ) : null}
       <ul className={styles.choices}>
-        {list.parts.map((p) => (
-          <Choice
-            key={p.id}
-            name={p.name}
-            there={props.there(p)}
-            onAdd={() => {
-              setFailed(false);
-              Promise.resolve(props.onAdd(p)).catch(() => {
-                setFailed(true);
-              });
-            }}
-          />
-        ))}
+        {list.parts
+          .filter((p) => !p.removed)
+          .map((p) => (
+            <Choice
+              key={p.id}
+              name={p.name}
+              there={props.there(p)}
+              onAdd={() => {
+                setFailed(false);
+                Promise.resolve(props.onAdd(p)).catch(() => {
+                  setFailed(true);
+                });
+              }}
+            />
+          ))}
       </ul>
       {failed || list.error !== null ? (
         <Note tone="amber" alert>
@@ -807,6 +829,7 @@ const STEP = 26;
  * the page as it goes, and would lose the pointer.
  */
 function useDragging(props: {
+  readonly list: RefObject<HTMLOListElement | null>;
   readonly rows: readonly MenuRow[];
   readonly nests: boolean;
   readonly folded: ReadonlySet<number>;
@@ -815,7 +838,7 @@ function useDragging(props: {
   readonly unfold: (key: number) => void;
   readonly end: (key: number) => void;
 }) {
-  const list = useRef<HTMLOListElement>(null);
+  const { list } = props;
   const [held, setHeld] = useState<number>();
   const now = useRef(props);
   useEffect(() => {
@@ -881,6 +904,5 @@ function useDragging(props: {
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   }
-  return { list, held, start };
+  return { held, start };
 }
-

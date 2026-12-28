@@ -520,9 +520,8 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
 
   it("edits its own menus by the site's rules, with no footer menu", async () => {
     const { kept, store } = serve(`/${RAILS.id}/menus`);
-    const main = await screen.findByRole("group", { name: "Main menu" });
-    expect(screen.queryByRole("group", { name: "Footer menu" })).toBeNull();
-    const start = within(main).getByRole("group", { name: "Main menu: Start" });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Start" }));
+    expect(screen.queryByRole("button", { name: /^Footer menu/ })).toBeNull();
     store.refusals.push([
       422,
       {
@@ -536,11 +535,16 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
         ],
       },
     ]);
-    const label = () => within(start).getByRole("textbox", { name: /Label/ });
-    await userEvent.type(label(), " here");
-    await press("Save menus");
-    expect(await within(main).findByText("That label is too long.")).toBeTruthy();
-    await press("Save menus");
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), " here");
+    // Saved by itself; refused, it says why by the item.
+    const again = await screen.findByRole(
+      "button",
+      { name: "Try saving again" },
+      { timeout: 4000 },
+    );
+    const start = screen.getByRole("button", { name: "Move Start here" }).closest("li");
+    expect(start?.textContent).toContain("That label is too long.");
+    await userEvent.click(again);
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     expect(kept()).toEqual({
       ...RAILS,
@@ -566,7 +570,7 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
     const { put } = serve(`/${RAILS.id}/menus`, { pages: PAGES, exhibits: [old] });
     await screen.findByText(/shown with the main site's header and menus/);
     await press("Give it its own header and menu");
-    await screen.findByRole("group", { name: "Main menu" });
+    await screen.findByRole("region", { name: "Order of Main menu" });
     expect(put()[0]?.body).toEqual({
       exhibits: [{ ...old, header: "site" }],
       versions: { [RAILS.id]: 1 },
