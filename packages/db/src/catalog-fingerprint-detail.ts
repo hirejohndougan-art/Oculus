@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1475_handwriting.sql";
+export const CATALOG_DETAIL_MIGRATION = "1482_restored_place_names.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -1662,7 +1662,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     custom_roles_version_step: "a3d5a5f264e4e04e",
     deaccessions_after: "986a66d98704a1a2",
     deaccessions_guard: "7a1520861610fa20",
-    deaccessions_parts_withdrawn: "b9cdf9209c9b9e98",
+    deaccessions_parts_withdrawn: "83bd042b2d0239d5",
     deed_form_files_check: "37f9bf76b691256b",
     deed_form_links_check: "d08d6ea8e1835ca6",
     deed_submissions_keep_signed: "7d7ac6d0ec357e05",
@@ -1679,7 +1679,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     desktop_install_marked: "7c504bf0b27e3951",
     documentation_guard: "368e97347771acdc",
     donor_contacts_guard: "7d193d739a5d6e49",
-    drop_protocol_hidden_from_public: "51c26e4eed0fa91c",
+    drop_protocol_hidden_from_public: "eb2f985095d93236",
     dublin_core_mappings_next_version: "f1ab61da237f0632",
     ead_imports_check_new: "5365b588d86aa5bd",
     ead_imports_fixed: "341d1adba964cb88",
@@ -1805,12 +1805,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_partners: "cef701b661827f6a",
     public_photo_tags: "ced44b798ab66a10",
     public_photos_of_person: "8918e4f99ae28df4",
-    public_picture_word_hits: "71bd66feb4cf3fd1",
+    public_picture_word_hits: "519edefa92251229",
     public_place_points: "f95c18dd97f5f683",
     public_record_contents: "845fdfd341334c1c",
     public_record_files: "a5ee83c75752ec6a",
     public_record_labels: "b999cce3ae565fff",
-    public_record_points: "16ac19c820b2d17e",
+    public_record_points: "466515dd099797ca",
     public_record_snapshot: "e8ea286acf649ebb",
     public_records_naming: "a93bf45d9916d9b9",
     public_relationship_labels: "92ea87b560e6a328",
@@ -1875,7 +1875,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     record_type_versions_lock: "608bf07fc61af588",
     record_under_unconfirmed_staff_only: "c0bd9d3db2035eb8",
     record_versions_append_only: "dd1de5ffc7e0f80a",
-    record_versions_check: "18745cbe5ff9cb8e",
+    record_versions_check: "430db55bf09ca783",
     record_versions_delete_done: "fca9d6b7680a630c",
     record_versions_restore_not_final: "de07a5bc1e9bc2e2",
     recording_track_events_frozen: "67903542443b14c6",
@@ -1896,7 +1896,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     records_no_truncate: "370d40641747f0ea",
     records_not_deaccessioned: "872b81dfcb47492c",
     records_not_deleted: "a7d5c05f25dd482d",
-    records_not_under_deaccessioned: "2c3a5b5575f1a787",
+    records_not_under_deaccessioned: "6a0f417062adae50",
     records_require_version: "fd11353fa8cde6c6",
     records_version_step: "3a47f637e0e0fbce",
     relationship_types_guard: "f922287527656139",
@@ -2071,7 +2071,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     visitor_group_events_append_only: "cf88cede7e03799c",
     visitor_group_events_check_new: "1c9bcde96d0d9954",
     visitor_lists_fixed: "7c72a7a480c91a6b",
-    visitor_sees_protocol: "069785f397e4be40",
+    visitor_sees_protocol: "9a3ab8a023dfd3d0",
     volunteer_hours_after: "c1564e87f7623ce7",
     volunteer_hours_guard: "538680d58320cc78",
     volunteers_guard: "6c1ec00f2d0b18c0",

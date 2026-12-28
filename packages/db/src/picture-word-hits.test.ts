@@ -1,5 +1,5 @@
 // A visitor's words on scanned pictures (S-1630; full review, run F14;
-// migration 1239): the answers 0815's function gave, without folding every
+// migration 1481): the answers 0815's function gave, without folding every
 // word of every page. Counted, not timed. Every word is invented.
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";

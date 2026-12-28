@@ -19,7 +19,7 @@
  * come back as they were; links to records deleted since are dropped, and
  * which fields lost them is reported (`droppedLinks`); a place named in a
  * place field keeps its name and address, and loses only the link (S-1652,
- * 1245). Its term usages are
+ * 1482). Its term usages are
  * rebuilt by the service (`refreshRecordTerms`), as after any save, and its
  * TK and BC Labels and Notices are put back from their log (T-173a), and
  * so is its NAGPRA mark (T-171b1, S-942): the mark goes with the row, and
