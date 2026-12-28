@@ -45,7 +45,7 @@ export interface NamesFound {
   readonly letter?: string;
   readonly total: number;
   readonly names: readonly ListedName[];
-  /** Names the site has a picture of, those in the most records first. */
+  /** Names the site may have a picture of, those in the most records first. */
   readonly pictured: readonly ListedName[];
 }
 
@@ -180,7 +180,17 @@ export async function publicNames(
       ${NAMED},
       n AS MATERIALIZED (
         SELECT b.record_id, b.list, b.has_image, b.fold, ${LETTER} AS letter
-        FROM (SELECT x.record_id, x.list, x.has_image, public.search_fold(x.sort_title) AS fold
+        FROM (SELECT x.record_id, x.list,
+                     -- It may have a picture (S-2880): its own, one it is tagged in, or one
+                     -- chosen. The caller asks the public reader which, if any.
+                     x.has_image
+                       OR EXISTS (SELECT 1 FROM public.photo_tags t
+                                  WHERE t.organization_id = ${organizationId}::uuid
+                                    AND t.person_id = x.record_id AND NOT t.staff_only)
+                       OR EXISTS (SELECT 1 FROM public.main_pictures m
+                                  WHERE m.organization_id = ${organizationId}::uuid
+                                    AND m.record_id = x.record_id) AS has_image,
+                     public.search_fold(x.sort_title) AS fold
               FROM b x WHERE x.list IS NOT NULL) b
       ),
       letters AS (SELECT DISTINCT n.letter FROM n WHERE n.list = ${list}),

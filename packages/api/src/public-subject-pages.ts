@@ -20,7 +20,7 @@ import {
   type SubjectRecord,
 } from "@oculus/db/public-lists";
 import { html, redirectReply, type PageReply, type SafeHtml } from "./pages.js";
-import { nameLines, nameListHtml, type NameLine, type NamesDeps } from "./public-name-lists.js";
+import { nameLines, nameListHtml, type NameLine, type RecordReads } from "./public-name-lists.js";
 import {
   BROWSE_PAGE_SIZE,
   listPage,
@@ -305,7 +305,7 @@ function popularHtml(popular: readonly PopularSubject[], language?: string): Saf
   </section>`;
 }
 
-export interface SubjectDeps extends NamesDeps {
+export interface SubjectDeps extends RecordReads {
   readonly listDb: Database;
   readonly drawCards: (cards: readonly HomeCard[], language?: string) => SafeHtml;
 }
@@ -556,7 +556,7 @@ async function answerSubject(
     wheres: choicesOf(narrowedTo(found.records, "", when), "where"),
     whens: choicesOf(narrowedTo(found.records, where, ""), "when"),
     cards: deps.drawCards(cards, language),
-    names: await nameLines(deps, site, found.names.slice(0, FOUND_WITH), language, false),
+    names: await nameLines(deps, site, found.names.slice(0, FOUND_WITH), language),
     beside: [...beside]
       .sort((a, b) => b[1] - a[1])
       .slice(0, FOUND_WITH)

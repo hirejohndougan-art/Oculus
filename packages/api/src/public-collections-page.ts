@@ -10,7 +10,7 @@ import { MAX_FACET_VALUE, MAX_SHOWN_OFFSET, type Database } from "@oculus/db";
 import { publicCollections } from "@oculus/db/public-lists";
 import { Refusal } from "./errors.js";
 import { html, pageReply, type PageReply } from "./pages.js";
-import type { NamesDeps } from "./public-name-lists.js";
+import type { RecordReads } from "./public-name-lists.js";
 import {
   COLLECTION_CARD_DESCRIPTION_LENGTH,
   collectionCardsHtml,
@@ -137,7 +137,7 @@ export function collectionsPage(
 
 /** Answers `/collections`, with a read slot already taken. */
 export async function answerCollections(
-  deps: NamesDeps & { readonly listDb: Database },
+  deps: RecordReads & { readonly listDb: Database },
   site: PublicSite,
   look: Look,
   asked: CollectionsAsked,

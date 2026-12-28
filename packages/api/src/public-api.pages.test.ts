@@ -1452,12 +1452,14 @@ describe("a person's, group's or place's page", () => {
     expect(maker.statusCode).toBe(200);
     expect(maker.body).toMatch(
       new RegExp(
-        `<span class="relation">Maker of:</span>\\s*<a href="/records/${ids.bench ?? ""}">An invented bench</a>`,
+        `<a href="/records/${ids.bench ?? ""}">(?:(?!</a>)[\\s\\S])*An invented bench</span>\\s*<span class="muted">Maker of</span>`,
       ),
     );
-    // A link with no relation is listed as before; nothing of the draft or the staff-only field.
-    expect(maker.body).toContain(
-      `<li><a href="/records/${ids.chair ?? ""}">An invented chair</a></li>`,
+    // A link with no relation says none; nothing of the draft or the staff-only field.
+    expect(maker.body).toMatch(
+      new RegExp(
+        `<a href="/records/${ids.chair ?? ""}">(?:(?!</a>)[\\s\\S])*An invented chair</span>\\s*</a>`,
+      ),
     );
     expect(maker.body).not.toContain("SECRET");
     expect(maker.body).not.toContain("draft bench");
@@ -1488,8 +1490,10 @@ describe("a person's, group's or place's page", () => {
   it("lists the published records whose public output names it", async () => {
     const r = await get(`/records/${ids.maker ?? ""}`, BROWSER);
     expect(r.statusCode).toBe(200);
-    expect(r.body).toContain('<h2 id="item-naming">Records that name this person</h2>');
-    expect(r.body).toContain(`<a href="/records/${ids.chair ?? ""}">An invented chair</a>`);
+    // As the cards of the person's own page (S-2910), counted.
+    expect(r.body).toMatch(/<h2 id="item-naming">\s*In our collection \(\d+\)\s*<\/h2>/);
+    expect(r.body).toContain(`href="/records/${ids.chair ?? ""}"`);
+    expect(r.body).toContain("An invented chair");
     expect(r.body).toContain("An invented table");
     // A link in a staff-only field, and an unpublished record: never.
     expect(r.body).not.toContain("secretly");

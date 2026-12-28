@@ -238,6 +238,7 @@ import {
   readPublicExhibit,
   readPublicPageAddresses,
   readBorrowedRecords,
+  readPublicMainPicture,
   readPublicSitePage,
   sitePartPassed,
   type FacetCount,
@@ -318,6 +319,8 @@ import { SIGN_SCRIPT, signScript } from "./deed-sign-script.js";
 import type { WidgetElement } from "@oculus/core/blueprint";
 import type { CardReads, ExhibitCards, exhibitCardsHtml } from "./public-exhibit-cards.js";
 import type { ShownExhibit } from "@oculus/db/on-demand";
+import type { NamePieces } from "./public-name-card.js";
+import type { NamePicture } from "./public-name-lists.js";
 import type { PlaceParts } from "./public-places.js";
 import {
   LISTS_SCRIPT,
@@ -5334,6 +5337,8 @@ export function itemPage(
     readonly seenIn?: readonly SeenIn[];
     /** A place's dates, map, photos, people, stories and what is near (T-212). */
     readonly place?: PlaceParts;
+    /** A person's, group's or place's page as a card (S-2910). */
+    readonly name?: NamePieces;
   },
   now = Date.now(),
 ): PageReply {
@@ -5383,7 +5388,11 @@ export function itemPage(
   };
   const share = Object.keys(shareParts).length === 0 ? undefined : shareParts;
   // Who, when, where and what beside the picture (S-204, D-269); the rest folded (T-204j).
-  const noun = itemNoun(dc, look.language);
+  const name = extras?.name;
+  const noun =
+    name === undefined
+      ? itemNoun(dc, look.language)
+      : pt(look.language, `public.noun.${name.noun}`);
   const kind = itemKind(dc, look.language);
   const contact = contactOf(look);
   // Its public links' relationship labels (T-155b3b, D-524).
@@ -5452,24 +5461,36 @@ export function itemPage(
     contents !== undefined ? "collection" : naming !== undefined ? "entity" : "item",
   );
   const { language } = look;
+  // A name's own pictures, to look at closely: the frame shows one of them (S-2910).
+  const ownPictures =
+    name === undefined || pictures === ""
+      ? ""
+      : html`<section class="name-pictures" aria-labelledby="name-pictures">
+          <h2 id="name-pictures">${pt(look.language, "public.names.pictures")}</h2>
+          ${pictures}
+        </section>`;
   // The page's parts, each drawn once and put in its usual place or, when the
   // site arranged this kind of page (T-205f), where the site put it.
   const parts = {
-    picture: pictures,
-    title: html`${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
-      <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>
-      ${
-        view.sharedFrom === undefined
-          ? ""
-          : html`<p class="muted">
-              ${pt(language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
-            </p>`
-      }
-      ${
-        view.membersOnly === true
-          ? html`<p class="muted">${pt(language, "public.account.members_only")}</p>`
-          : ""
-      }`,
+    picture: name === undefined ? pictures : html`${name.frame}${ownPictures}`,
+    title: html`${
+      name !== undefined
+        ? name.title
+        : html`${kind === undefined ? "" : html`<p class="item-kind">${kind}</p>`}
+            <h1>${titles.length > 1 ? titles.join(" / ") : title}</h1>`
+    }
+    ${
+      view.sharedFrom === undefined
+        ? ""
+        : html`<p class="muted">
+            ${pt(language, "public.item.shared_from", { site: view.sharedFrom.site, organization: view.sharedFrom.organization })}
+          </p>`
+    }
+    ${
+      view.membersOnly === true
+        ? html`<p class="muted">${pt(language, "public.account.members_only")}</p>`
+        : ""
+    }`,
     part_of:
       view.partOf === undefined
         ? ""
@@ -5485,7 +5506,7 @@ export function itemPage(
       language,
       arranged?.off("citations") !== true,
     ),
-    facts: html`${itemFacts(dc, language)}${extras?.place?.facts ?? ""}`,
+    facts: html`${name?.facts ?? ""}${itemFacts(dc, language)}${extras?.place?.facts ?? ""}`,
     rights_beside: itemRights(dc, language),
     book_place: bookPlaceHtml(language, view),
     photo_tags: tagged === undefined ? "" : photoTagsHtml(language, view, tagged.tags),
@@ -5502,7 +5523,9 @@ export function itemPage(
     related:
       naming === undefined
         ? ""
-        : html`${arranged === undefined ? "" : (extras?.place?.sections ?? "")}${namingHtml(
+        : html`${arranged === undefined ? "" : (extras?.place?.sections ?? "")}${
+            name === undefined ? "" : html`${name.records}${name.beside}`
+          }${namingHtml(
             view.recordId,
             extras?.place === undefined
               ? naming
@@ -5516,7 +5539,8 @@ export function itemPage(
           )}`,
     photos_of: tagged?.photosOf === undefined ? "" : photosOfHtml(language, tagged.photosOf),
     transcribe: extras?.transcribe === true ? transcribeLinkHtml(language, view.recordId) : "",
-    messages: extras?.messages === true ? messageLinkHtml(language, view.recordId) : "",
+    messages:
+      extras?.messages !== true ? "" : (name?.tell ?? messageLinkHtml(language, view.recordId)),
     reading: readingLinkHtml(look, "item-reading-link"),
     more_from:
       extras?.more === undefined
@@ -5548,27 +5572,41 @@ export function itemPage(
   return pageReply(
     200,
     layout(look, {
-      title,
+      title: name?.said ?? title,
       ...(share === undefined ? {} : { share }),
       main: html`<article
-        class="item layout-${layoutName}${contents === undefined ? "" : " is-unit"}"
+        class="item layout-${layoutName}${contents === undefined ? "" : " is-unit"}${name === undefined ? "" : " is-name"}"
       >
+        ${name?.back ?? ""}
         ${
           arranged !== undefined
             ? arrangedParts(arranged)
-            : html`<div class="item-top${pictures === "" ? "" : " has-picture"}">
-                  ${pictures}
-                  <div class="item-head">
-                    ${parts.title} ${parts.part_of} ${parts.download} ${parts.actions}
-                    ${parts.facts} ${parts.rights_beside} ${parts.book_place} ${parts.photo_tags}
-                    ${parts.save}
+            : name !== undefined
+              ? html`<div class="name-card">
+                    ${name.frame}
+                    <div class="name-card-words">
+                      ${parts.title} ${parts.part_of} ${parts.description} ${parts.facts}
+                      ${parts.rights_beside} ${parts.photo_tags} ${parts.save}
+                    </div>
                   </div>
-                </div>
-                ${parts.description} ${extras?.place?.sections ?? ""} ${parts.labels}
-                ${parts.community} ${parts.recordings} ${itemFolds(view.tab, panels, labels)}
-                ${parts.texts} ${parts.newspaper} ${parts.contents} ${parts.related}
-                ${parts.photos_of} ${parts.transcribe} ${parts.messages} ${parts.reading}
-                ${parts.more_from}`
+                  ${parts.labels} ${parts.community} ${parts.recordings}
+                  ${extras?.place?.sections ?? ""} ${name.records} ${name.beside} ${parts.photos_of}
+                  ${ownPictures} ${parts.transcribe} ${parts.messages}
+                  ${itemFolds(view.tab, panels, labels)} ${parts.texts} ${parts.download}
+                  ${parts.reading}`
+              : html`<div class="item-top${pictures === "" ? "" : " has-picture"}">
+                    ${pictures}
+                    <div class="item-head">
+                      ${parts.title} ${parts.part_of} ${parts.download} ${parts.actions}
+                      ${parts.facts} ${parts.rights_beside} ${parts.book_place} ${parts.photo_tags}
+                      ${parts.save}
+                    </div>
+                  </div>
+                  ${parts.description} ${extras?.place?.sections ?? ""} ${parts.labels}
+                  ${parts.community} ${parts.recordings} ${itemFolds(view.tab, panels, labels)}
+                  ${parts.texts} ${parts.newspaper} ${parts.contents} ${parts.related}
+                  ${parts.photos_of} ${parts.transcribe} ${parts.messages} ${parts.reading}
+                  ${parts.more_from}`
         }
         ${
           (tagged !== undefined && tagged.tags.length > 0) ||
@@ -8675,7 +8713,7 @@ export function publicPages(options: PublicPageOptions): {
           id: view.recordId,
           title: view.dublinCore.title?.[0] ?? pt(language, "public.embed.untitled"),
           ...(view.placeHistory === undefined ? {} : { history: view.placeHistory }),
-          first: (view.contentsPage ?? 1) === 1,
+          first: (view.contentsPage ?? 1) === 1 && view.contentsView !== "list",
         },
         language,
       );
@@ -9301,6 +9339,103 @@ export function publicPages(options: PublicPageOptions): {
     return cards;
   };
 
+  /**
+   * The main picture of a name (S-2880) for its card and the list, when the
+   * site serves that file now: the part staff chose, or where the person is
+   * in it, as long as the picture is as it was uploaded.
+   */
+  const mainPictureOf = async (site: PublicSite, id: string): Promise<NamePicture | undefined> => {
+    const { files } = options;
+    if (files === undefined || !isRecordId(id)) return undefined;
+    const { organizationId, siteId } = site;
+    const found = await readPublicMainPicture(options.db, organizationId, siteId, id, timeLimit);
+    if (found === undefined) return undefined;
+    const { assetId, fileId, itemId, title, part, tag } = found;
+    const file = (await publicImages(site, assetId, files.scanLimitBytes)).find(
+      (f) => f.id === fileId,
+    );
+    if (file === undefined) return undefined;
+    return {
+      src: `/site/images/${assetId}/${fileId}?size=card`,
+      href: `/records/${itemId ?? assetId}`,
+      alt: title,
+      ...(part === undefined ? {} : { part }),
+      ...(tag === undefined || file.adjust !== undefined ? {} : { spot: tag }),
+    };
+  };
+  /** How the lists of names, collections and subjects read what they draw (S-2900). */
+  const listReads = {
+    ...timeLimit,
+    read: readShownList,
+    entry: entryFrom,
+    cards: (site: PublicSite, entries: readonly BrowseEntry[]) => cardsOf(site, entries),
+    picture: mainPictureOf,
+  };
+
+  /** What a name's page shows as a card (S-2910); a failure leaves it as an item's. */
+  const namePieces = async (
+    site: PublicSite,
+    view: PublicItemView,
+    look: Look,
+    shown: ReadonlySet<string> | undefined,
+  ): Promise<NamePieces | undefined> => {
+    if (!slots.take()) return undefined;
+    try {
+      const { nameCards } = await import("./public-name-card.js");
+      return await nameCards({
+        db: options.db,
+        listDb: options.listDb,
+        ...listReads,
+        drawCards: (cards, language) => homeCards(cards, look.search, language),
+      }).pieces(
+        site,
+        view,
+        {
+          messages: options.itemMessages !== undefined && view.membersOnly !== true,
+          related: arrangedPage(look, "entity")?.words("related"),
+          ...(shown === undefined ? {} : { shown }),
+        },
+        look.language,
+      );
+    } catch (error) {
+      failed("publicName", error);
+      return undefined;
+    } finally {
+      slots.give();
+    }
+  };
+
+  /**
+   * A person's, group's or place's page (S-2910): what it is, a place's own
+   * parts, and its card; without the card, the records that name it as
+   * before (T-080e). Undefined for anything else.
+   */
+  const nameOf = async (site: PublicSite, view: PublicItemView, look: Look) => {
+    if (!isRecordId(view.recordId)) return undefined;
+    const kind = await readPublicRecordsNaming(
+      options.db,
+      site.organizationId,
+      site.siteId,
+      view.recordId,
+      { offset: 0, limit: 1, ...timeLimit },
+    ).catch((error: unknown) => {
+      failed("publicNaming", error);
+      return undefined;
+    });
+    if (kind === undefined) return undefined;
+    const place = kind.kind === "place" ? await placeParts(site, view, look.language) : undefined;
+    const name = await namePieces(site, view, look, place?.shown);
+    const naming: EntityNaming | undefined =
+      name === undefined
+        ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
+        : { noun: name.noun, records: [], page: 1, previous: false, next: false };
+    return {
+      ...(naming === undefined ? {} : { naming }),
+      ...(place === undefined ? {} : { place }),
+      ...(name === undefined ? {} : { name }),
+    };
+  };
+
   /** `/people` and `/places` (S-2900): the "People and places" list. */
   const namesListed = async (
     site: PublicSite,
@@ -9317,7 +9452,7 @@ export function publicPages(options: PublicPageOptions): {
     try {
       const look = siteLook(stored, logoServed(stored), now());
       return await answerNames(
-        { listDb, ...timeLimit, read: readShownList, entry: entryFrom, cards: cardsOf },
+        { listDb, ...listReads },
         site,
         look,
         asked,
@@ -12440,7 +12575,7 @@ export function publicPages(options: PublicPageOptions): {
               return redirectReply(own, 302);
             }
             return await answerCollections(
-              { listDb, ...timeLimit, read: readShownList, entry: entryFrom, cards: cardsOf },
+              { listDb, ...listReads },
               site,
               siteLook(stored, logoServed(stored), now()),
               asked,
@@ -14032,12 +14167,11 @@ export function publicPages(options: PublicPageOptions): {
               )
             : undefined;
         // A person, group or place: the records that name it (T-080e).
-        const naming =
+        const named =
           view.sharedFrom === undefined && contents === undefined
-            ? await entityNaming(site, view.recordId, view.contentsPage ?? 1)
+            ? await nameOf(site, view, look)
             : undefined;
-        const place =
-          naming?.noun === "place" ? await placeParts(site, view, look.language) : undefined;
+        const { naming, place } = named ?? {};
         // The exhibitions a published object was in (S-274), when the site chose to show them.
         const exhibitions =
           view.sharedFrom === undefined && look.search?.exhibitionHistory === true
@@ -14108,6 +14242,7 @@ export function publicPages(options: PublicPageOptions): {
             ...(newspaper === undefined ? {} : { newspaper }),
             ...(more === undefined ? {} : { more }),
             ...(place === undefined ? {} : { place }),
+            ...(named?.name === undefined ? {} : { name: named.name }),
             // Another organization's item is never in this one's exhibits.
             ...(view.sharedFrom === undefined ? { seenIn: await seenIn(site, view.recordId) } : {}),
           },
@@ -14195,11 +14330,11 @@ export function publicPages(options: PublicPageOptions): {
         return await answerSubjects(
           {
             listDb,
-            ...timeLimit,
-            read: readShownList,
-            entry: entryFrom,
-            cards: async (at, entries) => withPlaceholders(at, await cardsOf(at, entries)),
-            drawCards: (cards, language) => homeCards(cards, look.search, language),
+            ...listReads,
+            cards: async (at: PublicSite, entries: readonly BrowseEntry[]) =>
+              withPlaceholders(at, await cardsOf(at, entries)),
+            drawCards: (cards: readonly HomeCard[], language?: string) =>
+              homeCards(cards, look.search, language),
           },
           site,
           look,

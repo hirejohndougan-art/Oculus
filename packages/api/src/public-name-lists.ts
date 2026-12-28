@@ -96,13 +96,39 @@ export function namesHref(asked: {
   return parts.length === 0 ? path : `${path}?${parts.join("&")}`;
 }
 
+interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** The main picture of a name (S-2880): a public one, and the page it is on. */
+export interface NamePicture {
+  readonly src: string;
+  readonly href: string;
+  readonly alt: string;
+  /** The part staff chose, in fractions of the picture. */
+  readonly part?: Box;
+  /** Where the person is in it, when nobody chose a part. */
+  readonly spot?: Box;
+}
+
+/** Which part of a picture stays in sight where it is cut, by classes, as pages have no inline style. */
+export function spotClass({ part, spot }: NamePicture): string {
+  const box = part ?? spot;
+  if (box === undefined) return "";
+  const step = (at: number) => String(Math.min(4, Math.max(0, Math.round(at * 4))));
+  return `spot-x${step(box.x + box.w / 2)} spot-y${step(box.y + box.h / 2)}`;
+}
+
 /** A name as a line of the list, or a card with its picture. */
 export interface NameLine extends ListedName {
   /** Its public title. */
   readonly title: string;
   /** Its public date, or when a place was opened, when its title has no years. */
   readonly when?: string;
-  readonly card?: HomeCard;
+  readonly picture?: NamePicture;
 }
 
 const linesOf = (line: NameLine, language: string | undefined, kind: boolean): string => {
@@ -139,7 +165,7 @@ export function nameListHtml(
 
 /** A few with photographs: the picture, the name as it is said, and its years. */
 function picturedHtml(lines: readonly NameLine[], language?: string): SafeHtml | "" {
-  const shown = lines.filter((line) => line.card?.fileId !== undefined);
+  const shown = lines.filter((line) => line.picture !== undefined);
   if (shown.length === 0) return "";
   return html`<section aria-labelledby="names-pictured">
     <h2 id="names-pictured">${pt(language, "public.names.pictured")}</h2>
@@ -151,7 +177,8 @@ function picturedHtml(lines: readonly NameLine[], language?: string): SafeHtml |
         return html`<li>
           <a href="/records/${line.id}"
             ><img
-              src="/site/images/${line.card?.pictureOf ?? line.id}/${line.card?.fileId ?? ""}?size=card"
+              class="${line.picture === undefined ? "" : spotClass(line.picture)}"
+              src="${line.picture?.src ?? ""}"
               alt=""
               loading="lazy"
             /><span
@@ -272,7 +299,8 @@ export function namesPage(
   });
 }
 
-export interface NamesDeps {
+/** How a list reads what it draws. */
+export interface RecordReads {
   readonly timeLimitMs?: number;
   /** Records as their own pages read them; one not public is left out. */
   readonly read: (site: PublicSite, ids: readonly string[]) => Promise<Map<string, PublicOutput>>;
@@ -280,13 +308,17 @@ export interface NamesDeps {
   readonly cards: (site: PublicSite, entries: readonly BrowseEntry[]) => Promise<HomeCard[]>;
 }
 
-/** The records of `listed` that can be read now, as lines; with pictures when they are cards. */
+export interface NamesDeps extends RecordReads {
+  /** The main picture of a name (S-2880) that the site serves now. */
+  readonly picture: (site: PublicSite, id: string) => Promise<NamePicture | undefined>;
+}
+
+/** The records of `listed` that can be read now, as lines. */
 export async function nameLines(
-  deps: NamesDeps,
+  deps: Pick<RecordReads, "read" | "entry">,
   site: PublicSite,
   listed: readonly ListedName[],
   language: string | undefined,
-  pictures: boolean,
 ): Promise<NameLine[]> {
   if (listed.length === 0) return [];
   const read = await deps.read(
@@ -297,16 +329,6 @@ export async function nameLines(
     const output = read.get(name.id);
     return output === undefined ? [] : [{ name, output, e: deps.entry(site, name.id, output) }];
   });
-  const cards = pictures
-    ? new Map(
-        (
-          await deps.cards(
-            site,
-            entries.map((one) => one.e),
-          )
-        ).map((c) => [c.id, c]),
-      )
-    : undefined;
   return entries.map(({ name, output, e }) => {
     const opened = name.list === "places" ? output.placeHistory?.opened : undefined;
     const when =
@@ -315,12 +337,10 @@ export async function nameLines(
         : name.list === "places" || e.date === undefined
           ? undefined
           : dateWords(e.date, language);
-    const card = cards?.get(e.id);
     return {
       ...name,
       title: e.title,
       ...(when === undefined ? {} : { when }),
-      ...(card === undefined ? {} : { card }),
     };
   });
 }
@@ -361,10 +381,13 @@ export async function answerNames(
     throw new Refusal(404, "not_found");
   }
   const { language } = look;
-  const lines = await nameLines(deps, site, found.names, language, false);
-  const pictured = (await nameLines(deps, site, found.pictured, language, true))
-    .filter((line) => line.card?.fileId !== undefined)
-    .slice(0, NAMES_PICTURED);
+  const lines = await nameLines(deps, site, found.names, language);
+  const pictured: NameLine[] = [];
+  for (const line of await nameLines(deps, site, found.pictured, language)) {
+    if (pictured.length === NAMES_PICTURED) break;
+    const picture = await deps.picture(site, line.id);
+    if (picture !== undefined) pictured.push({ ...line, picture });
+  }
   return namesPage(
     look,
     asked,

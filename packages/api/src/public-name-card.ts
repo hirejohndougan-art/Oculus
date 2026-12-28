@@ -29,7 +29,13 @@ import {
 } from "@oculus/db/public-lists";
 import { html, type SafeHtml } from "./pages.js";
 import type { PublicItemView } from "./public-api.js";
-import { nameLines, type NameLine, type NamesDeps } from "./public-name-lists.js";
+import {
+  nameLines,
+  spotClass,
+  type NameLine,
+  type NamePicture,
+  type NamesDeps,
+} from "./public-name-lists.js";
 import { nameWords, saidName, yearsWords } from "./public-name-words.js";
 import { pageNumbers, type HomeCard } from "./public-pages.js";
 import type { PublicSite } from "./public-sites.js";
@@ -62,13 +68,6 @@ export interface NamePieces {
   readonly beside: SafeHtml | "";
   /** "Do you know more about James?", on a site that takes messages. */
   readonly tell: SafeHtml;
-}
-
-/** The picture in the frame: a public one, and the page it is on. */
-export interface NamePicture {
-  readonly src: string;
-  readonly href: string;
-  readonly alt: string;
 }
 
 export interface NameCardDeps extends NamesDeps {
@@ -112,11 +111,23 @@ const saidOf = (name: string, noun: NameNoun): string =>
 
 /** The frame, with its picture or empty: no words, icon or outline of a person in it. */
 export function frameHtml(picture: NamePicture | undefined): SafeHtml {
-  return picture === undefined
-    ? html`<div class="name-frame"></div>`
-    : html`<div class="name-frame">
-        <a href="${picture.href}"><img src="${picture.src}" alt="${picture.alt}" /></a>
-      </div>`;
+  if (picture === undefined) return html`<div class="name-frame"></div>`;
+  const { part, src, alt, href } = picture;
+  // The part staff chose has the frame's shape (S-2880), so the picture as a
+  // square of one, stretched to the frame, is as it was; no inline style is needed.
+  const k = (n: number) => String(Math.round(n * 10_000));
+  const image =
+    part === undefined
+      ? html`<img class="${spotClass(picture)}" src="${src}" alt="${alt}" />`
+      : html`<svg
+          viewBox="${k(part.x)} ${k(part.y)} ${k(part.w)} ${k(part.h)}"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label="${alt}"
+        >
+          <image href="${src}" width="10000" height="10000" preserveAspectRatio="none" />
+        </svg>`;
+  return html`<div class="name-frame"><a href="${href}">${image}</a></div>`;
 }
 
 /** What is known of it, a few words each; nothing that isn't known. */
@@ -242,7 +253,6 @@ export function nameCards(deps: NameCardDeps) {
     site: PublicSite,
     view: PublicItemView,
     how: {
-      readonly picture: NamePicture | undefined;
       readonly messages: boolean;
       /** The site's own heading for the records that name it (T-205f). */
       readonly related?: string | undefined;
@@ -290,7 +300,10 @@ export function nameCards(deps: NameCardDeps) {
     const page = view.contentsPage ?? 1;
     const all = view.contentsView === "list" || page > 1;
     const size = all ? NAME_RECORDS_ON_A_PAGE : NAME_RECORDS_FIRST;
-    const shown = records.slice((page - 1) * size, page * size);
+    // A place's photos are above, in the order of their years: only the rest here.
+    const rest = all ? records : records.filter((other) => how.shown?.has(other) !== true);
+    const above = rest.length < records.length;
+    const shown = rest.slice((page - 1) * size, page * size);
     const read = await deps.read(site, shown);
     const now = shown.filter((other) => {
       const output = read.get(other);
@@ -348,12 +361,12 @@ export function nameCards(deps: NameCardDeps) {
         : html`<section class="home-section name-records" aria-labelledby="item-naming">
             <div class="home-section-head">
               <h2 id="item-naming">
-                ${how.related ?? say("public.names.collection", { count: total })}
+                ${how.related ?? say(above ? "public.names.collection_more" : "public.names.collection", { count: rest.length })}
               </h2>
               ${
                 all
                   ? html`<a href="/records/${id}">${say("public.names.fewer")}</a>`
-                  : total > NAME_RECORDS_FIRST
+                  : rest.length > NAME_RECORDS_FIRST
                     ? html`<a href="${listHref(1)}"
                         >${say("public.names.see_all", { count: total })}</a
                       >`
@@ -398,7 +411,6 @@ export function nameCards(deps: NameCardDeps) {
             ),
           ),
         language,
-        false,
       );
       for (const line of direct) {
         const output = newer.get(line.id) ?? theirs.get(line.id);
@@ -416,7 +428,6 @@ export function nameCards(deps: NameCardDeps) {
         site,
         co.filter((n) => n.list !== "places" && !related.has(n.id)).slice(0, BESIDE),
         language,
-        false,
       );
       for (const line of coPeople) {
         if (related.size >= BESIDE) break;
@@ -431,7 +442,6 @@ export function nameCards(deps: NameCardDeps) {
         site,
         co.filter((n) => n.list === "places").slice(0, BESIDE),
         language,
-        false,
       );
       const heads = new Map<string, { records: number; pictures: string[] }>();
       for (const { value, records: n, pictures } of found?.subjects ?? []) {
@@ -503,7 +513,7 @@ export function nameCards(deps: NameCardDeps) {
           >${say("public.names.back")}</a
         >
       </p>`,
-      frame: frameHtml(how.picture),
+      frame: frameHtml(await deps.picture(site, id).catch(() => undefined)),
       title: html`<h1>${said}</h1>
         ${years === undefined ? "" : html`<p class="name-years">${yearsWords(years, language)}</p>`}`,
       facts: factsHtml(view, noun, language),

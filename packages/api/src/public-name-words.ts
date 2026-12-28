@@ -3,6 +3,7 @@
  * S-2910): "Parke, James Morton, 1866-1934" is a heading in a catalog's
  * order, with the years of a life in it. Words only: no title is changed.
  */
+import { nameDisplay } from "@oculus/core/name-display";
 import { pt } from "./public-words.js";
 
 export interface NameWords {
@@ -43,19 +44,5 @@ export function yearsWords(years: NameWords["years"], language?: string): string
     : pt(language, "public.names.died", { year: to ?? "" });
 }
 
-/** What follows a name ("Jr.") and what goes before it ("Mrs."), as a heading writes them after a comma. */
-const AFTER = /^(?:jr\.?|sr\.?|ii|iii|iv|v|esq\.?|m\.? ?d\.?|ph\.? ?d\.?|d\.? ?d\.? ?s\.?)$/i;
-const BEFORE =
-  /^(?:mrs?|miss|ms|dr|rev|fr|father|sister|sr|brother|judge|capt|captain|col|colonel|gen|general|maj|major|sgt|lt|hon|prof|professor)\.?$/i;
-
-/** A person's name the way it is said: "Parke, James Morton" is "James Morton Parke". */
-export function saidName(name: string): string {
-  const [last = "", first = "", ...rest] = name.split(",").map((part) => part.trim());
-  if (last === "" || first === "" || rest.length > 1) return name;
-  const [title = ""] = rest;
-  if (AFTER.test(first) && title === "") return `${last} ${first}`;
-  if (title === "") return `${first} ${last}`;
-  if (AFTER.test(title)) return `${first} ${last} ${title}`;
-  if (BEFORE.test(title)) return `${title} ${first} ${last}`;
-  return name;
-}
+/** A person's name the way it is said, as its card in the admin says it: "James Morton Parke". */
+export const saidName = (name: string): string => nameDisplay(name, "person").name;
