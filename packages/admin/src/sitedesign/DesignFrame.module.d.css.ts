@@ -7,6 +7,7 @@ declare const styles: {
   readonly group: string;
   readonly head: string;
   readonly line: string;
+  readonly now: string;
   readonly or: string;
   readonly quiet: string;
   readonly said: string;

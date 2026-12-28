@@ -69,7 +69,7 @@ test("a page is made a lesson, published, found by its grade and printed", async
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("button", { name: "Save pages" }).click();
   await expect(page.getByText("Pages saved in the draft. Publish to show them.")).toBeVisible();
-  await page.getByRole("button", { name: "Publish changes" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Publish anyway" });
   const done = page.getByText("Published. The public site shows", { exact: false });
   await expect(anyway.or(done)).toBeVisible();

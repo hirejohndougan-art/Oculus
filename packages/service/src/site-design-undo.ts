@@ -95,7 +95,7 @@ export async function undoChange(
   // The draft moves on, so a publish of what was seen before is refused; with nothing left, it goes.
   await touchPagesDraft(tx, org, site, by, hides);
   const draft = (await readDesignDrafts(tx, org, site)).find((d) => d.part === "pages");
-  const left = await planPublish(tx, org, site, (draft?.document ?? {}) as object);
+  const left = await planPublish(tx, org, site, draft?.document ?? {});
   if (left.drafted.length === 0 && !left.listed) {
     await deleteDesignDrafts(tx, org, site, ["pages"]);
   }

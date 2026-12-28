@@ -188,7 +188,7 @@ async function outsideTheSite(
   // Site media (T-088e2, D-171): only this site's own images.
   const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(pages)));
   if (notHere.size === 0) return [];
-  const none = "This site has no such image. Add it under Media first.";
+  const none = "This site has no such image. Add it under Pictures first.";
   return pages.pages.flatMap((page, p): Issue[] => {
     if (page.blocks.length > 0) {
       return page.blocks.flatMap((block, b) =>
@@ -222,7 +222,7 @@ async function exhibitsOutside(
         issue(
           ["exhibits", e, "card", "photos"],
           "unknown_media",
-          "This site has no such image. Add it under Media first.",
+          "This site has no such image. Add it under Pictures first.",
         ),
       );
     if (exhibit.header === undefined) continue;
@@ -244,7 +244,7 @@ async function exhibitsOutside(
         issue(
           ["exhibits", e, "header"],
           "unknown_media",
-          "This site has no such image. Add it under Media first.",
+          "This site has no such image. Add it under Pictures first.",
         ),
       );
     }

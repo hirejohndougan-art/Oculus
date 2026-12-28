@@ -530,11 +530,11 @@ export async function publish(page: Page): Promise<void> {
       page.waitForResponse(
         (r) => r.request().method() === "POST" && r.url().endsWith("/design/publish"),
       ),
-      page.getByRole("button", { name }).click(),
+      page.getByRole("button", { name, exact: true }).click(),
     ]);
     return answer.status();
   };
-  let status = await press("Publish changes");
+  let status = await press("Publish");
   if (status === 409) status = await press("Publish anyway");
   expect(status).toBe(200);
   await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();

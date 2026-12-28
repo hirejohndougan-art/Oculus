@@ -195,23 +195,24 @@ describe("who sees Design", () => {
         .getAllByRole("link")
         .map((l) => l.textContent),
     ).toEqual([
-      "Menus",
+      "Start here",
+      "Theme",
+      "Colors",
+      "Header and footer",
+      "Item pages",
       "Pages",
-      "Themes",
-      "Theme settings",
-      "Page templates",
-      "Headers and Footers",
-      "Redirects",
-      "Search and sharing",
-      "Media",
+      "Menus",
+      "Pictures",
       "News",
       "Events",
+      "Google",
       "Broken links",
+      "Old links",
     ]);
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
+      expect(router.state.location.pathname).toBe(`${DESIGN}/start`);
     });
-    await userEvent.click(within(tabs).getByRole("link", { name: "Headers and Footers" }));
+    await userEvent.click(within(tabs).getByRole("link", { name: "Header and footer" }));
     expect(await screen.findByRole("heading", { name: "Headers and Footers" })).toBeTruthy();
   });
 });
@@ -257,7 +258,7 @@ describe("themes", () => {
     expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
-    expect(screen.queryByText(/Not published yet/)).toBeNull();
+    expect(screen.queryByText(/not live yet/)).toBeNull();
   });
 
   it("shows the accessibility check's warnings before applying, and applies with them confirmed", async () => {
@@ -364,11 +365,11 @@ describe("publishing", () => {
       },
     });
     renderAt(`${DESIGN}/themes`);
-    await userEvent.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
     expect(
       await screen.findByText(/Published. The public site shows your changes now./),
     ).toBeTruthy();
-    expect(screen.queryByText(/Not published yet/)).toBeNull();
+    expect(screen.queryByText(/not live yet/)).toBeNull();
     const post = sent.find((s) => s.method === "POST");
     expect(post?.body).toEqual({});
     expect(post?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
@@ -400,12 +401,15 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText(/were changed since this draft was started/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(screen.getByRole("link", { name: "See them" }));
+    await user.click(await screen.findByRole("button", { name: "Undo all of them" }));
     expect(sent.some((s) => s.method === "DELETE")).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Throw them away" }));
-    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
+    // The way back has the focus, and the question is asked before anything goes.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep it" }));
+    await user.click(screen.getByRole("button", { name: "Undo all of them" }));
+    expect(await screen.findByText(/All of them are undone/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     // Both took the drafts' tag as this editor saw them (S-413, D-423).
     const tags = sent
@@ -435,7 +439,7 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("the label doesn't say where the link goes");
     expect(alert.textContent).toContain("Check them before you publish");
@@ -443,7 +447,7 @@ describe("publishing", () => {
     await user.click(screen.getByRole("button", { name: "Go back and fix them" }));
     expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Publish changes" }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
     await user.click(await screen.findByRole("button", { name: "Publish anyway" }));
     expect(
       await screen.findByText(/Published. The public site shows your changes now./),
@@ -477,7 +481,7 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText(/text description is a file name/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
@@ -488,7 +492,7 @@ describe("theme settings", () => {
   it("asks for a theme first", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
     renderAt(`${DESIGN}/theme-settings`);
-    expect(await screen.findByText(/Choose a theme on the Themes tab first/)).toBeTruthy();
+    expect(await screen.findByText(/Choose a theme on the Theme tab first/)).toBeTruthy();
   });
 
   it("sends only the changed colours and fonts, and catches a malformed colour first", async () => {
@@ -983,7 +987,7 @@ describe("fields shown (T-082c)", () => {
     const put = sent.find((x) => x.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.body).toEqual({ hidden: { "t-object": ["note"] } });
-    expect(await screen.findByText(/Not published yet: the fields shown/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
   it("edits the draft with If-Match, and shows the server's refusal", async () => {
@@ -1245,7 +1249,7 @@ describe("menus (T-084c)", () => {
       ],
       footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
     });
-    expect(await screen.findByText(/Not published yet: the menus/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
   it("edits the draft over the live menus with If-Match, and shows a refusal by its link", async () => {
@@ -1296,7 +1300,7 @@ describe("changes thrown away (S-1455)", () => {
       ...NO_PAGES,
       [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: menu("Home"), version: 3 }],
       [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, menus: draft } }],
-      [`DELETE /api/sites/${SITE_1}/design/draft`]: () => {
+      [`DELETE /api/sites/${SITE_1}/design/draft?undo=menus`]: () => {
         draft = null;
         return [200, { discarded: ["menus"] }];
       },
@@ -1307,9 +1311,12 @@ describe("changes thrown away (S-1455)", () => {
     });
     renderAt(`${DESIGN}/menus`);
     await screen.findByRole("group", { name: "Main menu: Invented typo" });
-    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-    await userEvent.click(screen.getByRole("button", { name: "Throw them away" }));
-    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "See them" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo it: Menus" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo it" }));
+    expect(await screen.findByText(/^Undone\./)).toBeTruthy();
+    expect(sent.filter((x) => x.method === "DELETE")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("link", { name: "Menus" }));
     expect(await screen.findByRole("group", { name: "Main menu: Home" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Main menu: Invented typo" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
@@ -1846,7 +1853,7 @@ describe("pages (T-084d2)", () => {
     expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
       `${DESIGN}/pages/1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d/builder`,
     );
-    expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
   it("moves the whole site to the page builder on the server, and reads the pages again (T-199g)", async () => {
@@ -2270,7 +2277,7 @@ describe("headers and footers (T-084f1)", () => {
       header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
       footer: { blocks: [{ type: "heading", level: 2, text: "Visit us" }] },
     });
-    expect(await screen.findByText(/Not published yet: the header and footer/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 });
 
@@ -2719,7 +2726,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: PASS }],
     });
     const { tab, open } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2739,7 +2746,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [409, { error: "no_public_host" }],
     });
     const { tab } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2756,7 +2763,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: "javascript:alert(1)" }],
     });
     const { tab } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2767,7 +2774,7 @@ describe("the edit bar (T-087a)", () => {
 
   it("isn't offered to someone who can't change the design", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "View the site with the edit bar" })).toBeNull();
   });
@@ -3087,15 +3094,13 @@ describe("every page in the Pages tab (T-205d)", () => {
     pagesServer(view([ABOUT, PICNIC, PRIVACY]));
     renderAt(`${DESIGN}/pages`);
     expect(
-      await screen.findByText(
-        "1 page is still a draft, so visitors don't see it. Everything else is published.",
-      ),
+      await screen.findByText("1 page is still a draft. Everything else is live."),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Publish changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     cleanup();
     pagesServer(view([{ ...ABOUT, title: "Our new story" }, PICNIC, PRIVACY]));
     renderAt(`${DESIGN}/pages`);
-    expect(await screen.findByRole("button", { name: "Publish changes" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
   });
 });
 

@@ -6646,8 +6646,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.header_picture.kind_none": "Nada",
   "admin.sitedesign.header_picture.image": "La imagen",
   "admin.sitedesign.header_picture.no_images":
-    "Este sitio aún no tiene imágenes. Agregue una en Medios y luego elíjala aquí.",
-  "admin.sitedesign.header_picture.open_media": "Abrir Medios",
+    "Este sitio aún no tiene imágenes. Agregue una en Imágenes y luego elíjala aquí.",
+  "admin.sitedesign.header_picture.open_media": "Abrir Imágenes",
   "admin.sitedesign.header_picture.decorative": "Es solo decoración",
   "admin.sitedesign.header_picture.description": "Lo que muestra la imagen",
   "admin.sitedesign.header_picture.description_help":
@@ -7077,8 +7077,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Permitir que los motores de búsqueda incluyan este sitio",
   "admin.sitedesign.search_tab.ask_search_engines_not_to_list":
     "Pedir a los motores de búsqueda que no incluyan este sitio",
-  "admin.sitedesign.site_design.how_this_site_s_public":
-    "Cómo se ven las páginas públicas de este sitio: sus menús, páginas propias, encabezado y pie de página, tema, colores, tipos de letra y logotipo. Sus cambios se guardan como borrador: el sitio público los muestra cuando los publica.",
   "admin.sitedesign.site_design.only_this_site_s_managers":
     "Solo los administradores de este sitio y los administradores del sistema pueden cambiar su diseño.",
   "admin.sitedesign.site_design.design": "Diseño",
@@ -7114,7 +7112,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.these_colours_pass_but_only":
     "Estos colores pasan, pero apenas. El texto puede ser difícil de leer para algunas personas:",
   "admin.sitedesign.site_design.choose_a_theme_on_the":
-    "Elija primero un tema en la pestaña Temas. Después podrá cambiar aquí sus colores y tipos de letra.",
+    "Elija primero un tema en la pestaña Tema. Después podrá cambiar aquí sus colores y tipos de letra.",
   "admin.sitedesign.site_design.colours_and_fonts_saved": "Colores y tipos de letra guardados.",
   "admin.sitedesign.site_design.colours_and_fonts": "Colores y tipos de letra",
   "admin.sitedesign.site_design.leave_a_colour_empty_to":
@@ -7127,7 +7125,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Algunos colores tienen tan poco contraste que no se pueden leer, así que no se guardó nada. Están marcados arriba.",
   "admin.sitedesign.site_design.save_colours_and_fonts": "Guardar colores y tipos de letra",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
-    "Elija primero un tema en la pestaña Temas. Después podrá elegir aquí cómo se distribuye cada tipo de página.",
+    "Elija primero un tema en la pestaña Tema. Después podrá elegir aquí cómo se distribuye cada tipo de página.",
   "admin.sitedesign.site_design.page_templates": "Plantillas de página",
   "admin.sitedesign.site_design.how_each_kind_of_public":
     "Cómo se distribuye cada tipo de página pública. «La del tema» sigue lo que elija el tema, ahora y después de que se actualice.",
@@ -7156,28 +7154,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.a_new_logo_image": "Una imagen de logotipo nueva",
   "admin.sitedesign.site_design.what_the_logo_shows_in": "Qué muestra el logotipo, en palabras",
   "admin.sitedesign.site_design.save_logo": "Guardar logotipo",
-  "admin.sitedesign.site_design.menus": "Menús",
-  "admin.sitedesign.site_design.pages": "Páginas",
-  "admin.sitedesign.site_design.theme_settings": "Configuración del tema",
-  "admin.sitedesign.site_design.headers_and_footers": "Encabezados y pies de página",
-  "admin.sitedesign.site_design.redirects": "Redirecciones",
-  "admin.sitedesign.site_design.search_and_sharing": "Búsqueda y uso compartido",
-  "admin.sitedesign.site_design.media": "Medios",
-  "admin.sitedesign.site_design.news": "Noticias",
-  "admin.sitedesign.site_design.events": "Eventos",
   "admin.sitedesign.site_design.design_what": "Diseño{what}",
-  "admin.sitedesign.site_design.the_theme_colours_and_fonts":
-    "el tema, los colores y los tipos de letra",
-  "admin.sitedesign.site_design.the_menus": "los menús",
-  "admin.sitedesign.site_design.the_pages": "las páginas",
-  "admin.sitedesign.site_design.the_header_and_footer": "el encabezado y el pie de página",
-  "admin.sitedesign.site_design.the_fields_shown": "los campos visibles",
   "admin.sitedesign.site_design.published_the_public_site_shows_your":
     "Publicado. El sitio público ya muestra sus cambios.",
   "admin.sitedesign.site_design.your_changes_were_thrown_away_the":
     "Se descartaron sus cambios. El sitio se ve como antes.",
-  "admin.sitedesign.site_design.not_published_yet_parts_visitors_still":
-    "Sin publicar todavía: {parts}. Los visitantes aún ven el sitio como estaba.",
   "admin.sitedesign.site_design.their_version_is_loaded_make_your":
     "Se cargó su versión. Vuelva a hacer el cambio.",
   "admin.sitedesign.site_design.the_theme_this_site_uses_unreadable":
@@ -8358,6 +8339,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "design.start.pages": "Textos y páginas",
   "design.start.page_count": "{count, plural, one {# página} other {# páginas}}",
   "design.start.colors": "Colores y fuentes",
+  "design.start.letters": "Aa",
   "design.start.footer": "Pie de página",
   "design.start.other": "Otras cosas que puede cambiar",
   "design.start.item_pages": "Páginas de objetos y de búsqueda",
@@ -8627,10 +8609,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_parts.add.media": "Imagen",
   "page_parts.picture.image": "La imagen",
   "page_parts.picture.loading": "Cargando las imágenes del sitio…",
-  "page_parts.picture.none": "Este sitio aún no tiene imágenes. Añada una primero en Medios.",
-  "page_parts.picture.open_media": "Abrir Medios",
+  "page_parts.picture.none": "Este sitio aún no tiene imágenes. Añada una primero en Imágenes.",
+  "page_parts.picture.open_media": "Abrir Imágenes",
   "page_parts.picture.gone":
-    "Esta imagen se quitó de Medios o no se puede mostrar, así que los visitantes no la ven. Elija otra o quite este elemento.",
+    "Esta imagen se quitó de Imágenes o no se puede mostrar, así que los visitantes no la ven. Elija otra o quite este elemento.",
   "page_parts.picture.description": "Qué muestra la imagen",
   "page_parts.picture.description_help": "Se lee en voz alta a quienes no pueden verla.",
   "page_parts.picture.caption": "Leyenda (opcional)",
@@ -9493,7 +9475,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "site_people.name_help":
     "Se muestra con el grupo siempre que la persona esté en el sitio público. Todo lo de abajo se muestra solo si lo marca.",
   "site_people.photo_help":
-    "Una de las imágenes propias del sitio, con su descripción. Agregue nuevas en Diseño, en la pestaña Medios.",
+    "Una de las imágenes propias del sitio, con su descripción. Agregue nuevas en Diseño, en la pestaña Imágenes.",
   "site_people.no_photo": "Sin foto",
   "site_people.photo_by_manager": "Un administrador del sitio puede agregar su foto.",
   "site_people.photo_there": "Un administrador del sitio agregó su foto.",
@@ -11483,7 +11465,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "La comprobación de accesibilidad encontró cosas que pueden dificultar el uso del sitio con {name}:",
   "site_setup.look_anyway": "Usarlo de todos modos",
   "site_setup.look_later":
-    "Cambie el tema, sus colores, fuentes y logotipo más adelante en Diseño del sitio › Temas y Configuración del tema.",
+    "Cambie el tema, sus colores, fuentes y logotipo más adelante en Diseño del sitio › Tema y Colores.",
   "site_setup.finish_look_unchanged": "Su tema quedó como estaba.",
   "site_setup.title_site": "Configurar «{name}» paso a paso",
   "site_setup.site_link": "Configurar este sitio paso a paso",
@@ -13539,7 +13521,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Abre la página pública del propio objeto (la dirección nunca cambia y la página responde «no encontrado» mientras el objeto no está publicado). Los objetos de un sitio sin dirección pública se imprimen sin él.",
   "favicon.label": "El icono del sitio",
   "favicon.help":
-    "La imagen pequeña en la pestaña del navegador para las páginas públicas de este sitio. Primero agregue en Medios una imagen cuadrada (de 32 a 512 píxeles, 256 KB como máximo); hasta que elija una, las páginas muestran el icono de Oculus.",
+    "La imagen pequeña en la pestaña del navegador para las páginas públicas de este sitio. Primero agregue en Imágenes una imagen cuadrada (de 32 a 512 píxeles, 256 KB como máximo); hasta que elija una, las páginas muestran el icono de Oculus.",
   "favicon.none": "Ningún icono elegido: el icono de Oculus",
   "favicon.unavailable": "El icono elegido antes (ya no está disponible: elija otro o ninguno)",
   "labels.layout": "Qué muestra cada etiqueta de objeto",

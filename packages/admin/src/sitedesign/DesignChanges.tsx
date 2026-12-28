@@ -225,7 +225,9 @@ export function DesignChanges(props: {
           </div>
         ) : null}
         <Problems error={undo.error ?? pages.error ?? blocks.error} />
-        <div aria-live="polite">{said === undefined ? null : <Note tone="green">{said}</Note>}</div>
+        <div aria-live="polite" className={styles.said}>
+          {said === undefined ? null : <Note tone="green">{said}</Note>}
+        </div>
       </section>
       {publishes ? (
         <section className={records.panel} aria-labelledby="when-title">
@@ -233,14 +235,16 @@ export function DesignChanges(props: {
             {t("design.when")}
           </h2>
           <div className={styles.when}>
-            <Button
-              variant="primary"
-              isDisabled={publishing.pending || publishing.warnings !== undefined}
-              onPress={publishing.press}
-            >
-              {t("design.publish_now")}
-            </Button>
-            <span className={styles.or}>{t("design.or_on_a_date")}</span>
+            <div className={styles.now}>
+              <Button
+                variant="primary"
+                isDisabled={publishing.pending || publishing.warnings !== undefined}
+                onPress={publishing.press}
+              >
+                {t("design.publish_now")}
+              </Button>
+              <span className={styles.or}>{t("design.or_on_a_date")}</span>
+            </div>
             <PublishDate siteId={siteId} tag={draftTagOf(draft)} waits={publishes} inline />
           </div>
         </section>

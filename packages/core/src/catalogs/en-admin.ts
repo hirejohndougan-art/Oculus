@@ -6471,8 +6471,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.header_picture.kind_none": "Nothing",
   "admin.sitedesign.header_picture.image": "The picture",
   "admin.sitedesign.header_picture.no_images":
-    "This site has no pictures yet. Add one under Media, then choose it here.",
-  "admin.sitedesign.header_picture.open_media": "Open Media",
+    "This site has no pictures yet. Add one under Pictures, then choose it here.",
+  "admin.sitedesign.header_picture.open_media": "Open Pictures",
   "admin.sitedesign.header_picture.decorative": "It is only decoration",
   "admin.sitedesign.header_picture.description": "What the picture shows",
   "admin.sitedesign.header_picture.description_help": "Read aloud to people who can't see it.",
@@ -6891,8 +6891,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Let search engines list this site",
   "admin.sitedesign.search_tab.ask_search_engines_not_to_list":
     "Ask search engines not to list this site",
-  "admin.sitedesign.site_design.how_this_site_s_public":
-    "How this site's public pages look: its menus, own pages, header and footer, theme, colours, fonts and logo. Your changes are kept as a draft: the public site shows them once you publish them.",
   "admin.sitedesign.site_design.only_this_site_s_managers":
     "Only this site's managers and system managers can change its design.",
   "admin.sitedesign.site_design.design": "Design",
@@ -6928,7 +6926,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.these_colours_pass_but_only":
     "These colours pass, but only just. Text may be hard to read for some people:",
   "admin.sitedesign.site_design.choose_a_theme_on_the":
-    "Choose a theme on the Themes tab first. Then you can change its colours and fonts here.",
+    "Choose a theme on the Theme tab first. Then you can change its colours and fonts here.",
   "admin.sitedesign.site_design.colours_and_fonts_saved": "Colours and fonts saved.",
   "admin.sitedesign.site_design.colours_and_fonts": "Colours and fonts",
   "admin.sitedesign.site_design.leave_a_colour_empty_to":
@@ -6941,7 +6939,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Some colours are too low in contrast to read, so nothing was saved. They are marked above.",
   "admin.sitedesign.site_design.save_colours_and_fonts": "Save colours and fonts",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
-    "Choose a theme on the Themes tab first. Then you can choose how each kind of page is laid out here.",
+    "Choose a theme on the Theme tab first. Then you can choose how each kind of page is laid out here.",
   "admin.sitedesign.site_design.page_templates": "Page templates",
   "admin.sitedesign.site_design.how_each_kind_of_public":
     'How each kind of public page is laid out. "The theme\'s" follows whatever the theme chooses, now and after it is updated.',
@@ -6970,27 +6968,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.a_new_logo_image": "A new logo image",
   "admin.sitedesign.site_design.what_the_logo_shows_in": "What the logo shows, in words",
   "admin.sitedesign.site_design.save_logo": "Save logo",
-  "admin.sitedesign.site_design.menus": "Menus",
-  "admin.sitedesign.site_design.pages": "Pages",
-  "admin.sitedesign.site_design.theme_settings": "Theme settings",
-  "admin.sitedesign.site_design.headers_and_footers": "Headers and Footers",
-  "admin.sitedesign.site_design.redirects": "Redirects",
-  "admin.sitedesign.site_design.search_and_sharing": "Search and sharing",
-  "admin.sitedesign.site_design.media": "Media",
-  "admin.sitedesign.site_design.news": "News",
-  "admin.sitedesign.site_design.events": "Events",
   "admin.sitedesign.site_design.design_what": "Design{what}",
-  "admin.sitedesign.site_design.the_theme_colours_and_fonts": "the theme, colours and fonts",
-  "admin.sitedesign.site_design.the_menus": "the menus",
-  "admin.sitedesign.site_design.the_pages": "the pages",
-  "admin.sitedesign.site_design.the_header_and_footer": "the header and footer",
-  "admin.sitedesign.site_design.the_fields_shown": "the fields shown",
   "admin.sitedesign.site_design.published_the_public_site_shows_your":
     "Published. The public site shows your changes now.",
   "admin.sitedesign.site_design.your_changes_were_thrown_away_the":
     "Your changes were thrown away. The site looks as it did.",
-  "admin.sitedesign.site_design.not_published_yet_parts_visitors_still":
-    "Not published yet: {parts}. Visitors still see the site as it was.",
   "admin.sitedesign.site_design.their_version_is_loaded_make_your":
     "Their version is loaded. Make your change again.",
   "admin.sitedesign.site_design.the_theme_this_site_uses_unreadable":
@@ -8203,6 +8185,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "design.start.pages": "Words and pages",
   "design.start.page_count": "{count, plural, one {# page} other {# pages}}",
   "design.start.colors": "Colors and fonts",
+  "design.start.letters": "Aa",
   "design.start.footer": "Footer",
   "design.start.other": "Other things you can change",
   "design.start.item_pages": "Item and search pages",
@@ -8464,10 +8447,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_parts.add.media": "Picture",
   "page_parts.picture.image": "The picture",
   "page_parts.picture.loading": "Loading the site's pictures…",
-  "page_parts.picture.none": "This site has no pictures yet. Add one under Media first.",
-  "page_parts.picture.open_media": "Open Media",
+  "page_parts.picture.none": "This site has no pictures yet. Add one under Pictures first.",
+  "page_parts.picture.open_media": "Open Pictures",
   "page_parts.picture.gone":
-    "This picture was removed from Media or can't be shown, so visitors don't see it. Choose another one, or remove this element.",
+    "This picture was removed from Pictures or can't be shown, so visitors don't see it. Choose another one, or remove this element.",
   "page_parts.picture.description": "What the picture shows",
   "page_parts.picture.description_help": "Read aloud to people who can't see it.",
   "page_parts.picture.caption": "Caption (optional)",
@@ -9317,7 +9300,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_people.name_help":
     "Shown with the group whenever the person is on the public site. Everything below shows only when you tick it.",
   "site_people.photo_help":
-    "One of the site’s own images, with its description. Add new ones under Design, on the Media tab.",
+    "One of the site’s own images, with its description. Add new ones under Design, on the Pictures tab.",
   "site_people.no_photo": "No photo",
   "site_people.photo_by_manager": "A site manager can add your photo.",
   "site_people.photo_there": "A site manager added your photo.",
@@ -11446,7 +11429,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The accessibility check found things that may make the site harder to use with {name}:",
   "site_setup.look_anyway": "Use it anyway",
   "site_setup.look_later":
-    "Change the theme, its colours, fonts and logo later in Site Design › Themes and Theme settings.",
+    "Change the theme, its colours, fonts and logo later in Site Design › Theme and Colors.",
   "site_setup.finish_look_unchanged": "Its theme was left as it was.",
   "site_setup.title_site": "Set up “{name}” step by step",
   "site_setup.site_link": "Set up this site step by step",

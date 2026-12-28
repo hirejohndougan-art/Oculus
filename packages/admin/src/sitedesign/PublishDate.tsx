@@ -122,6 +122,26 @@ export function PublishDate(
     setTyped(to);
   };
   const error = warnings === undefined ? change.error : null;
+  const go =
+    warnings === undefined ? (
+      <Button
+        type="submit"
+        variant={inline ? "secondary" : "primary"}
+        isDisabled={change.isPending || day === "" || time === ""}
+      >
+        {t("publish_date.set")}
+      </Button>
+    ) : (
+      <Button
+        variant="primary"
+        isDisabled={change.isPending}
+        onPress={() => {
+          change.mutate({ at: value, confirm: warnings.confirm });
+        }}
+      >
+        {t("publish_date.set_anyway")}
+      </Button>
+    );
   return (
     <div>
       <div role="status">
@@ -167,6 +187,7 @@ export function PublishDate(
                   type(`${day}T${to}`);
                 }}
               />
+              {warnings === undefined ? go : null}
             </div>
           ) : (
             <Field
@@ -191,25 +212,7 @@ export function PublishDate(
             </div>
           )}
           <div className={settings.row}>
-            {warnings === undefined ? (
-              <Button
-                type="submit"
-                variant="primary"
-                isDisabled={change.isPending || day === "" || time === ""}
-              >
-                {t("publish_date.set")}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                isDisabled={change.isPending}
-                onPress={() => {
-                  change.mutate({ at: value, confirm: warnings.confirm });
-                }}
-              >
-                {t("publish_date.set_anyway")}
-              </Button>
-            )}
+            {inline && warnings === undefined ? null : go}
             {inline && date === null && warnings === undefined ? null : (
               <Button
                 variant="secondary"

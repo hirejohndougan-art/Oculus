@@ -1201,7 +1201,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         issue(
           ["headerFooter", "header"],
           "unknown_media",
-          "This site has no such image. Add it under Media first.",
+          "This site has no such image. Add it under Pictures first.",
         ),
       );
     }
@@ -1276,7 +1276,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         issue(
           ["headerFooter", ...p.path],
           "unknown_media",
-          "This site has no such picture. Add it under Media first.",
+          "This site has no such picture. Add it under Pictures first.",
         ),
       );
   }

@@ -57,11 +57,7 @@ export function StartHere(props: {
     queryFn: async () => (await api<{ media: SiteMedia[] }>(`${site}/media`)).media,
   });
   const summary = usePagesSummary(siteId);
-  const pages = usePartList(
-    siteId,
-    { kind: "page", exhibit: "none", added: true },
-    { limit: PAGES },
-  );
+  const pages = usePartList(siteId, { kind: "page", exhibit: "none" }, { limit: PAGES });
   const broken = useBrokenLinks(siteId).data?.links.length ?? 0;
 
   const color = (role: keyof SiteThemeView["effective"]["colors"]) => {
@@ -129,10 +125,12 @@ export function StartHere(props: {
               name={t("design.start.colors")}
               className={styles.row}
             >
-              {(["headerBackground", "accent", "highlight"] as const).map((role) => (
-                <span key={role} className={styles.dot} style={{ background: color(role) }} />
-              ))}
-              <span className={styles.letters}>Aa</span>
+              {(["headerBackground", "accent", "highlight"] as const).map((role) =>
+                color(role) === undefined ? null : (
+                  <span key={role} className={styles.dot} style={{ background: color(role) }} />
+                ),
+              )}
+              <span className={styles.letters}>{t("design.start.letters")}</span>
             </Part>
           </div>
         </div>
