@@ -4584,6 +4584,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.loading": "Loading…",
   "admin.settings.backups.a_backup_is_a_copy":
     "A backup is a copy of the whole database in one file (or, for a full backup, the database and every stored file), made on this server by the background job and kept in a private folder outside the public website. Keep copies somewhere other than this server too.",
+  "admin.settings.backups.one_that_fails_is_tried_again":
+    "A scheduled backup that fails is tried again after an hour, up to three times.",
   "admin.settings.backups.schedule": "Schedule",
   "admin.settings.backups.how_often": "How often",
   "admin.settings.backups.every_day": "Every day",

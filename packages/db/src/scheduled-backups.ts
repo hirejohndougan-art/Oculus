@@ -465,7 +465,7 @@ export type BackupClaim =
       readonly claimed: true;
       readonly run: BackupRun;
       readonly settings: SavedBackupSettings;
-      /** How late a scheduled run starts, in milliseconds (0 for "Back up now"). */
+      /** How late a scheduled run starts, in milliseconds (0 for "Back up now" or another try). */
       readonly lateMs: number;
       /** Runs found dead (no heartbeat) and closed as interrupted by this claim. */
       readonly closedStale: number;
@@ -476,10 +476,45 @@ export type BackupClaim =
       readonly closedStale?: number;
     };
 
+/** How long after a scheduled backup failed it is tried again (S-1448). */
+export const BACKUP_RETRY_AFTER_MINUTES = 60;
+/** How many times more a scheduled backup that failed is tried, before the next scheduled time. */
+export const BACKUP_RETRIES = 3;
+
+/**
+ * Whether the scheduled time `due` still needs a run: `first` when none was
+ * started, `again` when every one failed or was cut off, the last over an
+ * hour ago, and tries are left (S-1448). A good backup of the same kind (or
+ * a full one, which holds the database too) made since the first try, "Back
+ * up now" included, ends it.
+ */
+async function scheduledTry(
+  tx: Queryable,
+  due: Date,
+  kind: BackupKind,
+): Promise<"first" | "again" | "no"> {
+  const rows = await tx.rows<{ tries: number; open: boolean; waited: boolean; good: boolean }>(sql`
+    WITH tried AS (
+      SELECT started_at, finished_at FROM public.backup_runs
+      WHERE scheduled_for >= ${due.toISOString()}::timestamptz
+    )
+    SELECT count(*)::integer AS tries,
+      coalesce(bool_or(finished_at IS NULL), false) AS open,
+      coalesce(max(finished_at) <= clock_timestamp()
+        - make_interval(mins => ${BACKUP_RETRY_AFTER_MINUTES}::integer), false) AS waited,
+      EXISTS (SELECT 1 FROM public.backup_runs AS made
+        WHERE made.outcome = 'ok' AND made.kind IN (${kind}, 'full')
+          AND made.started_at >= (SELECT min(started_at) FROM tried)) AS good
+    FROM tried`);
+  const r = rows[0];
+  if (r === undefined || r.tries === 0) return "first";
+  return !r.open && !r.good && r.waited && r.tries <= BACKUP_RETRIES ? "again" : "no";
+}
+
 /**
  * Claims the one run allowed at a time, when one is due at `now`: a "Back
  * up now" waiting, or the latest scheduled time after the schedule was last
- * saved that has no run yet. A run whose heartbeat is
+ * saved that has no run yet, or only failed ones (`scheduledTry`). A run whose heartbeat is
  * `STALE_RUN_MINUTES` old is closed as interrupted first. Everything happens in one transaction under
  * the settings row's lock, so two background jobs can't both claim.
  */
@@ -499,6 +534,7 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
     const busy = await tx.rows(sql`SELECT 1 FROM public.backup_runs WHERE finished_at IS NULL`);
     let kind: BackupKind;
     let scheduledFor: Date | undefined;
+    let again = false;
     if (settings.requestedAt !== undefined) {
       if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
       kind = settings.requestedKind ?? settings.kind;
@@ -510,12 +546,12 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
       if (due === undefined || due.getTime() <= settings.changedAt.getTime()) {
         return { claimed: false, reason: "not_due", ...stale } as const;
       }
-      const done = await tx.rows(sql`
-        SELECT 1 FROM public.backup_runs WHERE scheduled_for >= ${due.toISOString()}::timestamptz`);
-      if (done.length > 0) return { claimed: false, reason: "not_due", ...stale } as const;
+      const needed = await scheduledTry(tx, due, settings.kind);
+      if (needed === "no") return { claimed: false, reason: "not_due", ...stale } as const;
       if (busy.length > 0) return { claimed: false, reason: "busy", ...stale } as const;
       kind = settings.kind;
       scheduledFor = due;
+      again = needed === "again";
     }
     const inserted = await tx.rows<RunRow>(sql`
       INSERT INTO public.backup_runs (id, kind, scheduled_for, started_at, heartbeat_at)
@@ -528,7 +564,10 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
       claimed: true,
       run: runOf(run),
       settings,
-      lateMs: scheduledFor === undefined ? 0 : Math.max(0, now.getTime() - scheduledFor.getTime()),
+      lateMs:
+        scheduledFor === undefined || again
+          ? 0
+          : Math.max(0, now.getTime() - scheduledFor.getTime()),
       closedStale,
     } as const;
   });

@@ -4687,6 +4687,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.backups.loading": "Cargando…",
   "admin.settings.backups.a_backup_is_a_copy":
     "Una copia de seguridad es una copia de toda la base de datos en un solo archivo (o, en una copia completa, la base de datos y todos los archivos guardados), creada en este servidor por la tarea en segundo plano y guardada en una carpeta privada fuera del sitio web público. Guarde también copias en otro lugar que no sea este servidor.",
+  "admin.settings.backups.one_that_fails_is_tried_again":
+    "Una copia programada que falla se vuelve a intentar después de una hora, hasta tres veces.",
   "admin.settings.backups.schedule": "Programación",
   "admin.settings.backups.how_often": "Con qué frecuencia",
   "admin.settings.backups.every_day": "Todos los días",
