@@ -92,18 +92,22 @@ export function renamed(exhibit: Exhibit, pageId: string, label: string): Exhibi
 }
 
 /**
- * The exhibit with another opening page. The one it had stays in it as a
- * story page: in the new one's place, or first.
+ * The exhibit with a page of the site as its opening page. The one it had
+ * stays in it as the first story page, called `was` in the menu; what led to
+ * it as the start leads to the new one.
  */
-export function swapped(exhibit: Exhibit, pageId: string): Exhibit {
-  const { coverPageId, pageIds } = exhibit;
-  if (pageId === coverPageId) return exhibit;
-  const at = pageIds.indexOf(pageId);
-  return {
-    ...exhibit,
-    coverPageId: pageId,
-    pageIds: at < 0 ? [coverPageId, ...pageIds] : pageIds.with(at, coverPageId),
-  };
+export function swapped(exhibit: Exhibit, pageId: string, was: string): Exhibit {
+  const { coverPageId, pageIds, menu } = exhibit;
+  if (pageId === coverPageId || pageIds.includes(pageId)) return exhibit;
+  const link = { type: "page", pageId } as const;
+  const start = (menu ?? []).map((item) =>
+    item.link?.type === "page" && item.link.pageId === coverPageId ? { ...item, link } : item,
+  );
+  const next = withExhibitPage(
+    { ...exhibit, ...(menu === undefined ? {} : { menu: start }), coverPageId: pageId },
+    { id: coverPageId, title: was },
+  );
+  return { ...next, pageIds: [coverPageId, ...pageIds] };
 }
 
 export async function plainOf(options: {
@@ -260,7 +264,7 @@ export async function plainOf(options: {
               await someParts(site.siteId, { kind: "page", exhibit: "none", find: words }, LISTED)
             ).parts.map((p) => ({ id: p.id, name: p.name })),
           swap: async (pageId: string) => {
-            await change((now) => swapped(now, pageId));
+            await change((now) => swapped(now, pageId, names.get(now.coverPageId) ?? ""));
             return builder(pageId);
           },
         }),

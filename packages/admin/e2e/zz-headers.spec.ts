@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
+import { allTools, accessible, collectErrors, openSeedSite, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000, mode: "serial" });
 
@@ -22,6 +22,7 @@ test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   page = await context.newPage();
+  await allTools(page);
   await signInRoot(page);
   await openSeedSite(page);
   // The public site answers one address 300 times a minute. The file before

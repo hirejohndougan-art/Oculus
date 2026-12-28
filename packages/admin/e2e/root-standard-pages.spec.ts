@@ -8,13 +8,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { accessible, collectErrors, publish, signInRoot } from "./helpers";
+import { allTools, accessible, collectErrors, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("standard pages are listed, hidden, started and kept", async ({ page }) => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);

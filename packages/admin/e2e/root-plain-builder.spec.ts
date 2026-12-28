@@ -175,6 +175,7 @@ test("a page is built part by part, with a plain header and footer", async ({ pa
     "page",
   );
   await expect(places.getByRole("link", { name: "Invented strawberry season" })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Name in the menu" })).toHaveValue("Welcome");
   await bar.getByRole("link", { name: "Leave" }).click();
   await expect(page).toHaveURL(new RegExp(`${exhibit}/overview$`));
 

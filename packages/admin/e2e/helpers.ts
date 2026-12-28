@@ -567,6 +567,13 @@ export async function makeExhibit(page: Page, siteId: string, name: string): Pro
   return exhibit;
 }
 
+/** The page builder with all its tools from the start (S-2970), as someone who chose them has it. */
+export async function allTools(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("oculus-builder-all-tools", "1");
+  });
+}
+
 /** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */
 export async function savedByItself(page: Page, part = "Name and description"): Promise<void> {
   const region = page.getByRole("region", { name: part });
