@@ -1037,8 +1037,13 @@ describe("the S-052 second review's store changes", () => {
       const mine = await current(dir);
       const old = new Date(Date.now() - 10 * 60_000);
       utimesSync(mine, old, old);
-      await new Promise((r) => setTimeout(r, 200));
-      expect(Date.now() - statSync(mine).mtimeMs).toBeLessThan(60_000);
+      // It beats every 30 ms; a machine that stops for a while beats once it goes on.
+      await vi.waitFor(
+        () => {
+          expect(Date.now() - statSync(mine).mtimeMs).toBeLessThan(60_000);
+        },
+        { timeout: 10_000 },
+      );
       // Someone took a later generation meanwhile: no longer held.
       writeFileSync(await next(dir), "another-host\n12\ntheirs\n");
       expect(await held()).toBe(false);
