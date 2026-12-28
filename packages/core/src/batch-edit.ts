@@ -15,9 +15,11 @@
  *   values of its list) becomes `value`, exactly as typed; by default case
  *   and all, with `matchCase: false` in any case, and with `wholeWords:
  *   true` only where it stands as a whole word (no letter, digit or `_`
- *   just before or after it; S-559, D-587). `find` is always plain text,
- *   never a pattern: no regular expression comes from the browser. Refused
- *   for a record (`too_long`) when the field's text would pass
+ *   or accent just before or after it; S-559, D-587). `find` is always plain
+ *   text, never a pattern: no regular expression comes from the browser. A
+ *   text it changed keeps no space left hanging at an end, and a list no
+ *   value it emptied or made the same as another (S-1640). Refused for a
+ *   record (`too_long`) when it would lengthen the field's text past
  *   `MAX_REPLACED_CHARS`;
  * - `remove` (T-147c2a): every value in the field's list that is `value`
  *   is taken out, and a field holding `value` alone is emptied. A value
@@ -303,8 +305,10 @@ export function applyBatchEdits(
               : [];
         const matcher = replaceMatcher(edit);
         // The length the field's text would have, worked out before any of it is built.
+        let was = 0;
         let total = 0;
         for (const t of texts) {
+          was += t.length;
           total += t.length;
           for (const found of matcher === undefined ? [] : t.matchAll(matcher)) {
             total += edit.value.length - found[0].length;
@@ -313,7 +317,7 @@ export function applyBatchEdits(
             total += (t.split(edit.find).length - 1) * (edit.value.length - edit.find.length);
           }
         }
-        if (total > MAX_REPLACED_CHARS) {
+        if (total > MAX_REPLACED_CHARS && total > was) {
           notices.push({
             path: [edit.field],
             code: "too_long",
@@ -322,14 +326,15 @@ export function applyBatchEdits(
           break;
         }
         // A function, so `$&` and the like in the new text stay as typed.
-        const swap = (v: JsonValue): JsonValue =>
-          typeof v !== "string"
-            ? v
-            : matcher === undefined
+        const swap = (v: string): string =>
+          tidied(
+            v,
+            matcher === undefined
               ? v.split(edit.find).join(edit.value)
-              : v.replace(matcher, () => edit.value);
+              : v.replace(matcher, () => edit.value),
+          );
         if (typeof before === "string") after = swap(before);
-        else if (Array.isArray(before)) after = (before as readonly JsonValue[]).map(swap);
+        else if (Array.isArray(before)) after = replacedList(before as readonly JsonValue[], swap);
         break;
       }
     }
@@ -343,6 +348,41 @@ export function applyBatchEdits(
   }
   if (changes.length === 0) return { fields, changes: [], notices };
   return { fields: Object.fromEntries(next), changes, notices };
+}
+
+/**
+ * A replaced text without the spaces the replacement left at its ends
+ * ("Smith (dec.)" without "(dec.)"), which a one-line field refuses (S-1640).
+ * An end that had spaces before keeps what it has.
+ */
+function tidied(before: string, after: string): string {
+  if (after === before) return before;
+  const start = before === before.trimStart() ? after.trimStart() : after;
+  return before === before.trimEnd() ? start.trimEnd() : start;
+}
+
+/**
+ * A list with `swap` done to each of its texts: one it empties goes, as a
+ * field left empty does, and so does one it makes the same as another in the
+ * list ("Dickenson" corrected beside "Dickinson"). Values it doesn't change
+ * all stay (S-1640).
+ */
+function replacedList(
+  list: readonly JsonValue[],
+  swap: (text: string) => string,
+): readonly JsonValue[] {
+  const texts = new Set<JsonValue>();
+  const swapped = list.map((v) => {
+    const now = typeof v === "string" ? swap(v) : v;
+    if (now === v) texts.add(v);
+    return now;
+  });
+  return swapped.filter((now, i) => {
+    if (typeof now !== "string" || now === list[i]) return true;
+    if (now === "" || texts.has(now)) return false;
+    texts.add(now);
+    return true;
+  });
 }
 
 /** Characters that mean something in a regular expression, escaped in `find`. */
@@ -360,6 +400,6 @@ function replaceMatcher(edit: {
 }): RegExp | undefined {
   if (edit.matchCase !== false && edit.wholeWords !== true) return undefined;
   const text = edit.find.replace(PATTERN_CHARS, "\\$&");
-  const body = edit.wholeWords === true ? `(?<![\\p{L}\\p{N}_])${text}(?![\\p{L}\\p{N}_])` : text;
+  const body = edit.wholeWords === true ? `(?<![\\p{L}\\p{M}\\p{N}_])${text}(?![\\p{L}\\p{M}\\p{N}_])` : text;
   return new RegExp(body, edit.matchCase === false ? "giu" : "gu");
 }
