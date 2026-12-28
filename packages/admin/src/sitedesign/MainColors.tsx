@@ -15,14 +15,15 @@ import { labelOf, type TypedColors } from "./LookFields";
 import { SitePicture, type Colors, type Fonts } from "./SitePicture";
 import { FONTS, isColor, type ColorRole } from "./types";
 
+/** Each with the last part of its words' names. */
 const MAIN = [
-  "headerBackground",
-  "page",
-  "heading",
-  "link",
-  "accent",
-  "footerBackground",
-] as const satisfies readonly ColorRole[];
+  ["headerBackground", "bar"],
+  ["page", "page"],
+  ["heading", "heading"],
+  ["link", "link"],
+  ["accent", "buttons"],
+  ["footerBackground", "foot"],
+] as const satisfies readonly (readonly [ColorRole, string])[];
 
 /** What the words of a pair may become, to be read again. */
 const INKS = ["#1a1a1a", "#ffffff"] as const;
@@ -83,7 +84,7 @@ export function MainColors(props: {
           <h3 id="main-colors">{t("look.colors")}</h3>
           <p>{t("look.colors_help")}</p>
           <ul className={styles.colors}>
-            {MAIN.map((role) => (
+            {MAIN.map(([role, said]) => (
               <li key={role}>
                 <label>
                   <input
@@ -95,14 +96,14 @@ export function MainColors(props: {
                     }}
                   />
                   <span>
-                    <strong>{t(`look.color.${role}`)}</strong>
-                    <small>{t(`look.color_help.${role}`)}</small>
+                    <strong>{t(`look.color.${said}`)}</strong>
+                    <small>{t(`look.color_help.${said}`)}</small>
                   </span>
                 </label>
                 {isColor(own[role]) ? (
                   <Button
                     variant="link"
-                    aria-label={t("look.as_theme_label", { name: t(`look.color.${role}`) })}
+                    aria-label={t("look.as_theme_label", { name: t(`look.color.${said}`) })}
                     onPress={() => {
                       onColor(role, "");
                     }}

@@ -6861,9 +6861,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.no_themes_are_installed_yet":
     "No themes are installed yet. A system manager installs them in System settings.",
   "admin.sitedesign.site_design.themes": "Themes",
-  "admin.sitedesign.site_design.a_theme_sets_the_colours":
-    "A theme sets the colours, fonts and shapes of the public pages. Your site's own colors and fonts stay as they are when you change theme.",
-  "admin.sitedesign.site_design.this_site_s_theme": "This site's theme",
   "admin.sitedesign.site_design.apply": "Apply",
   "admin.sitedesign.site_design.not_now": "Not now",
   "admin.sitedesign.site_design.apply_anyway": "Apply anyway",
@@ -6923,7 +6920,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Their version is loaded. Make your change again.",
   "admin.sitedesign.site_design.the_theme_this_site_uses_unreadable":
     "The theme this site uses (“{unreadableTheme}”) is missing or can't be read now, so the public site can't be drawn with it. Apply another theme below; your other changes are kept.",
-  "admin.sitedesign.site_design.version_version_what": "Version {version}{what}",
   "admin.sitedesign.site_design.apply_theme": "Apply {theme}",
   "admin.sitedesign.site_design.this_theme": "this theme",
   "admin.sitedesign.site_design.the_accessibility_check_found_things_that":
@@ -6939,8 +6935,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Write it as # and six digits or letters a to f.",
   "admin.sitedesign.site_design.the_theme_s": "The theme's",
   "admin.sitedesign.site_design.the_theme_s_use": "The theme's ({use})",
-  "admin.sitedesign.site_design.its_own": "its own",
-  "admin.sitedesign.site_design.the_theme_s_themes": "The theme's ({themes})",
   "admin.sitedesign.site_design.the_image_is_larger_than_2":
     "The image is larger than 2 MB, the most a logo may be. Save a smaller copy and try again.",
   "admin.sitedesign.site_design.your_organization_has_used_all_its":
@@ -8598,18 +8592,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "There {count, plural, one {is # look} other {are # looks}} in all. “See it on my site” shows your real pages in that look, and only you can see it. “Apply” puts it on your site for everyone.",
   "look.colors": "Colors",
   "look.colors_help": "Click a color to change it.",
-  "look.color.headerBackground": "Menu bar",
+  "look.color.bar": "Menu bar",
   "look.color.page": "Page",
   "look.color.heading": "Headings",
   "look.color.link": "Links",
-  "look.color.accent": "Buttons",
-  "look.color.footerBackground": "Footer",
-  "look.color_help.headerBackground": "Behind the menu",
+  "look.color.buttons": "Buttons",
+  "look.color.foot": "Footer",
+  "look.color_help.bar": "Behind the menu",
   "look.color_help.page": "Behind everything",
   "look.color_help.heading": "Titles on every page",
   "look.color_help.link": "Words people can click",
-  "look.color_help.accent": "Search, Next and so on",
-  "look.color_help.footerBackground": "Bottom of every page",
+  "look.color_help.buttons": "Search, Next and so on",
+  "look.color_help.foot": "Bottom of every page",
   "look.as_theme": "Use the theme's",
   "look.as_theme_label": "Use the theme's color for {name}",
   "look.every_color": "Show every color and font",

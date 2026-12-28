@@ -7047,9 +7047,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.site_design.no_themes_are_installed_yet":
     "Todavía no hay temas instalados. Un administrador del sistema los instala en Configuración del sistema.",
   "admin.sitedesign.site_design.themes": "Temas",
-  "admin.sitedesign.site_design.a_theme_sets_the_colours":
-    "Un tema define los colores, tipos de letra y formas de las páginas públicas. Los colores y tipos de letra propios de su sitio se conservan cuando cambia de tema.",
-  "admin.sitedesign.site_design.this_site_s_theme": "El tema de este sitio",
   "admin.sitedesign.site_design.apply": "Aplicar",
   "admin.sitedesign.site_design.not_now": "Ahora no",
   "admin.sitedesign.site_design.apply_anyway": "Aplicar de todos modos",
@@ -7109,7 +7106,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Se cargó su versión. Vuelva a hacer el cambio.",
   "admin.sitedesign.site_design.the_theme_this_site_uses_unreadable":
     "El tema que usa este sitio (“{unreadableTheme}”) falta o no se puede leer ahora, así que el sitio público no se puede mostrar con él. Aplique otro tema abajo; sus demás cambios se conservan.",
-  "admin.sitedesign.site_design.version_version_what": "Versión {version}{what}",
   "admin.sitedesign.site_design.apply_theme": "Aplicar {theme}",
   "admin.sitedesign.site_design.this_theme": "este tema",
   "admin.sitedesign.site_design.the_accessibility_check_found_things_that":
@@ -7125,8 +7121,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Escríbalo como # y seis dígitos o letras de la a a la f.",
   "admin.sitedesign.site_design.the_theme_s": "El del tema",
   "admin.sitedesign.site_design.the_theme_s_use": "El del tema ({use})",
-  "admin.sitedesign.site_design.its_own": "propio",
-  "admin.sitedesign.site_design.the_theme_s_themes": "El del tema ({themes})",
   "admin.sitedesign.site_design.the_image_is_larger_than_2":
     "La imagen supera los 2 MB, el máximo para un logotipo. Guarde una copia más pequeña e intente de nuevo.",
   "admin.sitedesign.site_design.your_organization_has_used_all_its":
@@ -8763,18 +8757,18 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Hay {count, plural, one {# aspecto} other {# aspectos}} en total. «Verlo en mi sitio» muestra sus páginas reales con ese aspecto, y solo usted lo ve. «Aplicar» lo pone en su sitio para todos.",
   "look.colors": "Colores",
   "look.colors_help": "Haga clic en un color para cambiarlo.",
-  "look.color.headerBackground": "Barra del menú",
+  "look.color.bar": "Barra del menú",
   "look.color.page": "Página",
   "look.color.heading": "Títulos",
   "look.color.link": "Enlaces",
-  "look.color.accent": "Botones",
-  "look.color.footerBackground": "Pie de página",
-  "look.color_help.headerBackground": "Detrás del menú",
+  "look.color.buttons": "Botones",
+  "look.color.foot": "Pie de página",
+  "look.color_help.bar": "Detrás del menú",
   "look.color_help.page": "Detrás de todo",
   "look.color_help.heading": "Títulos de cada página",
   "look.color_help.link": "Palabras en las que se puede hacer clic",
-  "look.color_help.accent": "Buscar, Siguiente y otros",
-  "look.color_help.footerBackground": "Abajo en cada página",
+  "look.color_help.buttons": "Buscar, Siguiente y otros",
+  "look.color_help.foot": "Abajo en cada página",
   "look.as_theme": "Usar el del tema",
   "look.as_theme_label": "Usar el color del tema para {name}",
   "look.every_color": "Mostrar todos los colores y letras",
