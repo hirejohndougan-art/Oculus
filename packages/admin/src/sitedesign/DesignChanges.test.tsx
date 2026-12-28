@@ -15,7 +15,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
-import { headerFooterChange, menusChange, themeChange, waitingOf } from "./designChanges";
+import { headerFooterChange, menusChange, themeChange, waitingOf } from "./waitingChanges";
 import { pagesStore } from "./pages.fixtures";
 import type { SiteThemeView } from "./types";
 

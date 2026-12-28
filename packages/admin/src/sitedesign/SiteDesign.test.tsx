@@ -2027,7 +2027,6 @@ describe("pages (T-084d2)", () => {
     const PICNIC = { ...ABOUT, id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", title: "Picnic" };
     serverWith({ pages: [ABOUT, { ...PICNIC, address: "/picnic" }] });
     renderAt(`${DESIGN}/pages`);
-    const user = userEvent.setup();
     const about = await screen.findByRole("group", { name: /^Page: About/ });
     expect(within(about).getByText("/about")).toBeTruthy();
     expect((await moreOf(about)).queryByRole("button", { name: "Remove" })).toBeNull();

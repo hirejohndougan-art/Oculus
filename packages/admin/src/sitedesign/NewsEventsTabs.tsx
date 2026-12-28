@@ -400,6 +400,8 @@ export function EventsTab(props: { readonly siteId: string }) {
     queryFn: () => api<{ events: SiteEventView[] }>(siteUrl(siteId, "events")),
   });
   const [browsing, setBrowsing] = useState(false);
+  /** When the screen was opened: what is over by then is under Past events. */
+  const [opened] = useState(() => Date.now());
   const importable = useQuery({
     queryKey: importableKey,
     queryFn: () => api<{ events: ImportableEvent[] }>(siteUrl(siteId, "events/importable")),
@@ -497,7 +499,7 @@ export function EventsTab(props: { readonly siteId: string }) {
     });
   };
   const { events } = list.data;
-  const over = (e: SiteEventView) => new Date(e.event.endsAt).getTime() <= Date.now();
+  const over = (e: SiteEventView) => new Date(e.event.endsAt).getTime() <= opened;
   const card = (e: SiteEventView) => (
     <NewsCard
       key={e.id}

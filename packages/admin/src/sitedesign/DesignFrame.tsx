@@ -11,7 +11,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
-import { waitingOf } from "./designChanges";
+import { waitingOf } from "./waitingChanges";
 import { designDraftKey, draftTagOf, siteThemeKey } from "./designDraft";
 import styles from "./DesignFrame.module.css";
 import { siteFieldDisplayKey } from "./FieldDisplay";
