@@ -17,6 +17,7 @@ import {
   type SiteId,
   type SitePartKind,
 } from "@oculus/core";
+import type { PictureCitation } from "@oculus/core/picture-citation";
 import type { Database, Queryable } from "./client.js";
 import { SCAN_FAILURES, SCAN_STATES, type StoredScan } from "./file-scans.js";
 import { sql } from "./sql.js";
@@ -607,7 +608,17 @@ export async function listPublicPages(
 }
 
 /** One image of a site's own media, as its public host sends and draws it (T-088e2, 0235). */
-export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]>;
+export type PublicSiteMedia = NonNullable<PublicSiteLook["logo"]> & {
+  /** Where it came from (1425), without the answer to whether it may be shown: it may. A logo has none. */
+  readonly citation?: PictureCitation;
+};
+
+function mediaOf(value: unknown): PublicSiteMedia | undefined {
+  const image = logoOf(value);
+  if (image === null) return undefined;
+  const { citation } = value as { readonly citation?: PictureCitation };
+  return Object.freeze({ ...image, citation: Object.freeze(citation ?? {}) });
+}
 
 /**
  * One image of the site's media (D-171), or `undefined` when the site has no
@@ -639,7 +650,7 @@ export async function readPublicSiteMedia(
     const rows = await tx.rows<{ found: unknown }>(sql`
       SELECT public.public_site_media(${organizationId}::uuid, ${siteId}::uuid,
                                       ${mediaId}::uuid) AS found`);
-    return logoOf(rows[0]?.found ?? null) ?? undefined;
+    return mediaOf(rows[0]?.found ?? null);
   });
 }
 
@@ -675,8 +686,8 @@ export async function readPublicSiteMediaList(
              public.public_site_media(${organizationId}::uuid, ${siteId}::uuid, a.id) AS found
       FROM unnest(${ids}::uuid[]) AS a(id)`);
     for (const row of rows) {
-      const image = logoOf(row.found ?? null);
-      if (image !== null) out.set(row.id, image);
+      const image = mediaOf(row.found ?? null);
+      if (image !== undefined) out.set(row.id, image);
     }
     return out;
   });

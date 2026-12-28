@@ -97,10 +97,11 @@ const dimensions = (units: readonly string[], min: number) => (v: unknown) =>
 const colorOrEmpty = (v: unknown) => v === "" || isBlueprintColor(v);
 
 function picture(v: unknown): boolean {
-  if (!isPlainObject(v) || !onlyKnown(v, ["recordId", "mediaId", "alt"])) return false;
+  if (!isPlainObject(v) || !onlyKnown(v, ["recordId", "mediaId", "alt", "source", "entry"]))
+    return false;
   if ((v.recordId === undefined) === (v.mediaId === undefined)) return false;
   if (!isRecordId(v.recordId ?? v.mediaId)) return false;
-  return v.alt === undefined || isText(v.alt, MAX_TEXT);
+  return [v.alt, v.source, v.entry].every((said) => said === undefined || isText(said, MAX_TEXT));
 }
 
 function isText(v: unknown, max: number): v is string {

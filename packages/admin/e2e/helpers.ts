@@ -90,14 +90,29 @@ const IN_SCOPE = [...rules].filter((rule) => {
 
 /** Runs Alfa's rules on the page as it is now; fails with the failed rules' addresses. */
 export async function accessible(page: Page, screen: string): Promise<void> {
+  expect(await failures(page), `Alfa on ${screen}`).toEqual([]);
+}
+
+/**
+ * The same while a dialog is open over the page, but for the two best
+ * practices about how a whole page starts (its first heading, r61, and a way
+ * past its menus, r87): the page itself is out of reach behind the dialog.
+ */
+export async function accessibleDialog(page: Page, screen: string): Promise<void> {
+  const failed = (await failures(page)).filter((uri) => !/sia-r(?:61|87)(?: |$)/.test(uri));
+  expect(failed, `Alfa on ${screen}`).toEqual([]);
+}
+
+async function failures(page: Page): Promise<readonly string[]> {
   const handle = await page.evaluateHandle(() => window.document);
   const alfaPage = await Playwright.toPage(handle);
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
-  const failed = [...outcomes]
-    .filter((o) => Outcome.isFailed(o))
-    // The rule, and the element it is about, so what to change is known.
-    .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`);
-  expect(failed, `Alfa on ${screen}`).toEqual([]);
+  return (
+    [...outcomes]
+      .filter((o) => Outcome.isFailed(o))
+      // The rule, and the element it is about, so what to change is known.
+      .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`)
+  );
 }
 
 /** Script errors and CSP refusals on the page (a 401 before signing in is expected). */
@@ -590,4 +605,21 @@ export async function throwAway(page: Page, siteId: string): Promise<void> {
     await expect(erase).toHaveCount(left - 1);
   }
   await expect(page.getByText("The Trash is empty.")).toBeVisible();
+}
+
+/** Uploads a picture in "Add a photo", with its description and that it may be shown (S-2760). */
+export async function uploadIn(
+  picker: Locator,
+  file: { readonly name: string; readonly buffer: Buffer },
+  shows: string,
+  add = "Add to the page",
+): Promise<void> {
+  await picker.getByRole("tab", { name: "Upload a file" }).click();
+  await picker
+    .getByLabel(/Picture file/)
+    .setInputFiles({ name: file.name, mimeType: "image/png", buffer: file.buffer });
+  await picker.getByLabel(/What the picture shows/).fill(shows);
+  await picker.getByLabel("May we show it?").selectOption("permission");
+  await picker.getByRole("button", { name: add }).click();
+  await expect(picker).toHaveCount(0);
 }

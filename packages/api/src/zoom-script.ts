@@ -227,7 +227,9 @@ export const ZOOM_SCRIPT = `"use strict";
     while (words.firstChild) words.removeChild(words.firstChild);
     words.appendChild(element("h2", "", story.title));
     if (story.text) words.appendChild(element("p", "", story.text));
-    if (story.link) {
+    if (story.by) words.appendChild(element("p", "", story.by));
+    if (story.link && !story.link.href) words.appendChild(element("p", "", story.link.text));
+    else if (story.link) {
       var line = element("p"), a = element("a", "", story.link.text);
       a.href = story.link.href;
       a.target = "_blank";
@@ -954,7 +956,7 @@ export const EXHIBIT_SCRIPT = `"use strict";
   }
   function storyOf(one, n) {
     var img = one.img, alt = (img.alt || "").trim();
-    var story = { title: one.caption || alt, text: "", link: one.link, thumbs: thumbs(), at: function () { return n; }, go: go };
+    var story = { title: one.caption || alt, text: "", by: one.by, link: one.link, thumbs: thumbs(), at: function () { return n; }, go: go };
     var from = here(img.currentSrc || img.src);
     var photo = from && PHOTO.exec(from.pathname);
     function plain() {
@@ -1023,12 +1025,28 @@ export const EXHIBIT_SCRIPT = `"use strict";
     turn++;
     if (back) setTimeout(function () { back.focus(); }, 0);
   }, true);
-  // The line under a photo that leads to its record: its source.
+  // The line under a photo that leads to its record, or says where else it is from: its source.
   function sourceOf(img) {
+    var figure = img.closest("figure"), said = figure && figure.querySelector("figcaption .bpb-source");
+    if (said) {
+      var from = said.querySelector("a");
+      return { href: from ? from.href : "", text: (from ? from.firstChild : said).textContent.trim() };
+    }
     var widget = img.closest(".bpb-widget"), next = widget && widget.nextElementSibling;
     var link = next && next.querySelector(".bpb-text > p:only-child > a:only-child");
     var to = link && here(link.href);
     return to && RECORD.test(to.pathname) ? { href: link.href, text: link.textContent.trim() } : null;
+  }
+  function captionOf(caption) {
+    if (!caption) return "";
+    var own = caption.querySelector(".bpb-caption");
+    if (own || caption.querySelector(".bpb-source")) return own ? own.textContent.trim() : "";
+    return (caption.firstElementChild || caption).textContent.trim();
+  }
+  // Who made it and when, for a picture from outside the catalog (S-2760).
+  function byOf(caption) {
+    var said = caption && caption.querySelector(".bpb-source[data-by]");
+    return said ? said.getAttribute("data-by") : "";
   }
   if (MODAL) [].forEach.call(main.querySelectorAll(".page-image img, .page-feature img, .bpb-image img"), function (img) {
     var link = img.closest("a");
@@ -1046,7 +1064,8 @@ export const EXHIBIT_SCRIPT = `"use strict";
     var n = photos.push({
       img: img,
       button: button,
-      caption: caption ? (caption.firstElementChild || caption).textContent.trim() : "",
+      caption: captionOf(caption),
+      by: byOf(caption),
       link: sourceOf(img)
     }) - 1;
     button.addEventListener("click", function () { if (!asked) open(n); });

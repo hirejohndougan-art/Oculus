@@ -1169,6 +1169,7 @@ export {
   listSiteMedia,
   mediaNotOnSite,
   readSiteMedia,
+  updateSiteMediaCitation,
   updateSiteMediaDescription,
   type SiteMedia,
 } from "./site-media.js";

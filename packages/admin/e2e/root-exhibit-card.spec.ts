@@ -12,6 +12,7 @@ import {
   gradientPng,
   makeExhibit,
   signInRoot,
+  uploadIn,
 } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
@@ -54,14 +55,12 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const photo = async (description: string, width: number, height: number) => {
     await page.getByRole("button", { name: "Add a photo" }).click();
     const picker = page.getByRole("dialog");
-    await picker.getByLabel(/Picture file/).setInputFiles({
-      name: "invented.png",
-      mimeType: "image/png",
-      buffer: gradientPng(width, height),
-    });
-    await picker.getByLabel(/What the picture shows/).fill(description);
-    await picker.getByRole("button", { name: "Add and use it" }).click();
-    await expect(picker).toHaveCount(0);
+    await uploadIn(
+      picker,
+      { name: "invented.png", buffer: gradientPng(width, height) },
+      description,
+      "Add to the card",
+    );
   };
 
   const orchards = await make("Invented orchards");

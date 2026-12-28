@@ -337,6 +337,13 @@ export function elementBlocks(elements: readonly PageElement[]): readonly Elemen
           link(e.link, words(e.name) || said, ["credits", i, "link"]);
         });
         return;
+      case "page-sources":
+        if (words(s.heading))
+          add({ type: "heading", level: 2, text: words(s.heading) }, ["heading"]);
+        entries(s.entries).forEach((e, i) => {
+          link(e.link, words(e.text), ["entries", i, "link"]);
+        });
+        return;
       case "slides":
         // A slide's picture is behind its words, which say what matters.
         entries(s.slides).forEach((e, i) => {

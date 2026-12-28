@@ -31,6 +31,7 @@
       "@oculus/core/builder-revisions": ["../core/src/builder-revisions.ts"],
       "@oculus/core/image-adjustments": ["../core/src/image-adjustments.ts"],
       "@oculus/core/image-rights": ["../core/src/image-rights.ts"],
+      "@oculus/core/picture-citation": ["../core/src/picture-citation.ts"],
       "@oculus/core/watermark": ["../core/src/watermark.ts"],
       "@oculus/core/library-books": ["../core/src/library-books.ts"],
       "@oculus/core/newspaper-batch": ["../core/src/newspaper-batch.ts"],

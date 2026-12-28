@@ -5,7 +5,7 @@
 // refusal or script error may happen on the way (D-634: the canvas has the
 // admin's own strict policy).
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, openItems, seed, signInRoot } from "./helpers";
+import { accessible, collectErrors, openItems, seed, signInRoot, uploadIn } from "./helpers";
 
 /** A small plain picture. */
 const PNG =
@@ -69,15 +69,12 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await editor.getByRole("button", { name: "Image", exact: true }).first().click();
   await editor.getByRole("button", { name: "Choose file" }).first().click();
   const picker = page.getByRole("dialog");
-  await picker.getByLabel(/Picture file/).setInputFiles({
-    name: "bridge.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(PNG, "base64"),
-  });
-  await picker.getByLabel(/What the picture shows/).fill("An invented bridge");
   await shot(page, "7-picker");
-  await picker.getByRole("button", { name: "Add and use it" }).click();
-  await expect(picker).toHaveCount(0);
+  await uploadIn(
+    picker,
+    { name: "bridge.png", buffer: Buffer.from(PNG, "base64") },
+    "An invented bridge",
+  );
   const picture = canvas.locator(".bpb-widget img").first();
   await expect(picture).toBeVisible();
   await expect

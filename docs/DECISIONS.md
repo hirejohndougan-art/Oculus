@@ -7092,3 +7092,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The background job closes an exhibit the day after its last day and erases what has been in the Trash 30 days, unless the site still links to it. Out of the Trash nothing goes straight on the site.
 - While in the Trash an exhibit keeps its pages' addresses, so it can always come back as it was; a new one of the same name gets a number after its address.
 - *Rejected:* a hidden mark on live exhibits (every public read would have to know it); keeping a copy aside (links, pictures and versions would have to be put back together).
+
+## D-1425: A picture says where it is from, and a page's sources are worked out from what is on it (S-2750 to S-2770; 2026-12-28, John: "it needs to automatically add the sources")
+- **A site's own picture keeps its citation in its row** (migration 1425), so a correction shows everywhere at once. A page may reword its line and its entry (`source` and `entry` on a picture's value); an item from the archive has both written there when it is added, from its public output only.
+- **The list of sources is an element (`page-sources`) drawn from the page's pictures and records**, never a stored copy, so an entry comes and goes with its picture and never names one visitors can't see. Rejected: writing entries into a text, which nothing could take out again.
+- **A picture nobody is sure may be shown is kept from the public reader by the database function itself** (`public_site_media` answers NULL), so no page, header or address can show it. Pictures from before were never asked about and show as before.

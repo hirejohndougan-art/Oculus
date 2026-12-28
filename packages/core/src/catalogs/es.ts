@@ -690,6 +690,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.item.seen_in": "Aparece en",
   "public.item.seen_on": "En {site}",
   "public.elsewhere.heading": "De nuestros otros sitios",
+  "public.picture.source": "Fuente: {from}",
   "public.elsewhere.from": "De {site}",
   "public.exhibit.contents": "En esta exposición",
   "public.exhibit.more_pages": "Más páginas",

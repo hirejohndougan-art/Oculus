@@ -78,6 +78,10 @@ export default defineConfig({
         new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
       ),
       // Image rights (T-158b): loaded only where a file or record has some.
+      // A site picture's citation (S-2760): loaded only with pictures.
+      "@oculus/core/picture-citation": fileURLToPath(
+        new URL("./packages/core/src/picture-citation.ts", import.meta.url),
+      ),
       "@oculus/core/image-rights": fileURLToPath(
         new URL("./packages/core/src/image-rights.ts", import.meta.url),
       ),

@@ -360,6 +360,9 @@ const COVERED = [
   "1170_deletion_keeps_beside.sql",
   // 1171 (S-1430a) adds one kind more: the same test.
   "1171_deletion_keeps_stage.sql",
+  // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
+  // stored one: its own test below.
+  "1425_site_media_citation.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2711,6 +2714,56 @@ describe("upgrading a database that holds data", () => {
     await expect(keep("unknown")).rejects.toMatchObject({
       constraint: "deletion_record_parts_kind_check",
     });
+  });
+
+  it("leaves a site's pictures as they were through 1425, still public, and checks a citation", async () => {
+    const { db, url } = await migratedTo("1172");
+    const [org, site, media] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`INSERT INTO public.sites (organization_id, id, name)
+      VALUES (${org}::uuid, ${site}::uuid, 'Kept site')`);
+    await db.execute(sql`
+      INSERT INTO public.site_media (organization_id, site_id, id, sha256, byte_size, media_type,
+        width, height, description, set_by)
+      VALUES (${org}::uuid, ${site}::uuid, ${media}::uuid, ${"a".repeat(64)}, 10, 'image/png',
+        4, 3, 'A lamp', ${`user:${randomUUID()}`})`);
+    const row = async () =>
+      (
+        await db.rows<{ row: Record<string, unknown> }>(
+          sql`SELECT to_jsonb(m) AS row FROM public.site_media m`,
+        )
+      )[0]?.row;
+    const seen = async () =>
+      (
+        await db.rows<{ seen: { version: number } | null }>(sql`
+          SELECT public.public_site_media(${org}::uuid, ${site}::uuid, ${media}::uuid) AS seen`)
+      )[0]?.seen;
+    const before = await row();
+    expect(await seen()).toMatchObject({ version: 1 });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1425_site_media_citation.sql");
+    expect(await row()).toEqual({
+      ...before,
+      ...{ title: null, creator: null, made: null, holder: null },
+      ...{ source_url: null, credit_line: null, permission: null },
+    });
+    // Nobody was asked about it, so visitors still see it; one nobody is sure of, they don't.
+    expect(await seen()).toMatchObject({ version: 1, citation: {} });
+    const set = (column: string, value: string) =>
+      db.execute(sql`
+        UPDATE public.site_media SET version = version + 1,
+          source_url = CASE WHEN ${column} = 'source_url' THEN ${value} ELSE source_url END,
+          permission = CASE WHEN ${column} = 'permission' THEN ${value} ELSE permission END`);
+    await expect(set("source_url", "javascript:alert(1)")).rejects.toMatchObject({
+      constraint: "site_media_source_url",
+    });
+    await expect(set("permission", "perhaps")).rejects.toMatchObject({
+      constraint: "site_media_permission",
+    });
+    await set("permission", "unsure");
+    expect(await seen()).toBeNull();
   });
 
   it("names every later migration that changes an existing table", () => {

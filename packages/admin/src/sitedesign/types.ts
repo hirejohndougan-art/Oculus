@@ -7,6 +7,7 @@
 import type { HideablePageKey } from "@oculus/core/standard-page-list";
 import type { PageLayout } from "@oculus/core/builder";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import type { PictureCitation } from "@oculus/core/picture-citation";
 import { t } from "../i18n";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
@@ -283,6 +284,8 @@ export interface SiteMedia {
   readonly width: number;
   readonly height: number;
   readonly description: string;
+  /** Where it came from (S-2760); one whose permission is `unsure` is on no live page. */
+  readonly citation: PictureCitation;
   /** Pass it as If-Match when changing the description. */
   readonly version: number;
   readonly setAt: string;
