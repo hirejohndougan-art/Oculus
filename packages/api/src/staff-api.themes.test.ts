@@ -452,8 +452,9 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     expect(saved.status).toBe(200);
     const seen = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
     const tag = String(seen.res.headers.etag);
-    expect(tag).toBe('"d-theme.1"');
-    expect((seen.json.draft as { tag: string }).tag).toBe("d-theme.1");
+    // The third theme draft of this site: a version is never used again (S-1459a).
+    expect(tag).toBe('"d-theme.3"');
+    expect((seen.json.draft as { tag: string }).tag).toBe("d-theme.3");
     // Without the tag: 428; malformed: 400.
     for (const [method, url] of [
       ["POST", `/api/sites/${site}/design/publish`],
@@ -483,7 +484,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     // discard are refused, and nothing goes live or is thrown away.
     const changed = await call("PUT", `/api/sites/${site}/design/theme`, {
       as: "manager",
-      headers: { "if-match": '"v1"' },
+      headers: { "if-match": '"v3"' },
       body: { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
     });
     expect(changed.status).toBe(200);
@@ -503,11 +504,11 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     });
     expect(staleDiscard.status).toBe(412);
     const still = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
-    expect(still.res.headers.etag).toBe('"d-theme.2"');
+    expect(still.res.headers.etag).toBe('"d-theme.4"');
     // With the tag as it is now, the discard goes through.
     const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, {
       as: "manager",
-      headers: { "if-match": '"d-theme.2"' },
+      headers: { "if-match": '"d-theme.4"' },
     });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
   });
@@ -591,6 +592,16 @@ describe("a site's menus over HTTP (T-084c)", () => {
       menus,
       version: 1,
     });
+    // Made from what was live before that (S-1459a).
+    const from = (version: string) =>
+      call("PUT", `/api/sites/${site}/design/menus`, {
+        as: "manager",
+        headers: { "if-none-match": "*", "x-oculus-live-version": version },
+        body: menus,
+      });
+    expect((await from("0")).status).toBe(412);
+    expect((await from("one")).status).toBe(400);
+    expect((await from("1")).res.headers.etag).toBe('"v2"');
   });
 
   it("answers 404 for a site out of reach, and needs CSRF to save", async () => {

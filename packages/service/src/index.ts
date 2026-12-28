@@ -245,6 +245,7 @@ export {
 } from "./site-submissions.js";
 export type { SubmissionList, SubmissionOperations, SubmissionView } from "./site-submissions.js";
 export type {
+  DraftSaveOptions,
   FieldDisplayDraftView,
   FieldDisplayField,
   FieldDisplayTemplate,

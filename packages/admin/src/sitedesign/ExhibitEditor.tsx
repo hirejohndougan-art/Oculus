@@ -21,6 +21,7 @@ import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
+import { draftStartOf } from "./draftStart";
 import { ExhibitBar, useExhibit } from "./ExhibitBar";
 import { ExhibitCardTab } from "./ExhibitCard";
 import { ExhibitCodes } from "./ExhibitCodes";
@@ -342,7 +343,8 @@ function InSiteMenu(props: { readonly work: ExhibitWork }) {
   const menus = draft?.menus ?? live.data?.menus;
   const [full, setFull] = useState(false);
   const sending = useMutation({
-    mutationFn: (next: SiteMenus) => saveSiteMenus(siteId, next, draft),
+    mutationFn: (next: SiteMenus) =>
+      saveSiteMenus(siteId, next, draftStartOf(draft, live.data?.version)),
     onSettled: () => queries.invalidateQueries({ queryKey: designDraftKey(siteId) }),
   });
   const error = drafts.error ?? live.error;

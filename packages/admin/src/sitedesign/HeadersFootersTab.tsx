@@ -16,6 +16,7 @@
 import { lazy, Suspense, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -165,16 +166,18 @@ export function HeadersFootersTab(props: {
   }
   const start = props.draft?.headerFooter ??
     live.data?.headerFooter ?? { header: { blocks: [] }, footer: { blocks: [] } };
-  return <Form siteId={props.siteId} draft={props.draft} start={start} />;
+  return <Form siteId={props.siteId} draft={props.draft} live={live.data?.version} start={start} />;
 }
 
 function Form(props: {
   readonly siteId: string;
   readonly draft: HeaderFooterDraftView | null;
+  readonly live: number | undefined;
   readonly start: SiteHeaderFooter;
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   const [rows, setRows] = useState<Record<Part, readonly BlockRow[]>>(() => ({
     header: props.start.header.blocks.map(blockRowOf),
     footer: props.start.footer.blocks.map(blockRowOf),
@@ -199,14 +202,13 @@ function Form(props: {
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
-      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/header-footer`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ headerFooter: HeaderFooterDraftView }>(
+        siteId,
+        "header-footer",
+        body,
+        from.start,
       );
+      from.saved(reply.headerFooter);
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { theme: null, ...old?.draft, headerFooter: reply.headerFooter },
       }));

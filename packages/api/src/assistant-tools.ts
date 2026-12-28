@@ -28,7 +28,12 @@ import type { PathSiteSettings } from "./path-sites.js";
 import { createHash, randomUUID } from "node:crypto";
 import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
 import { addPlaceFields, addStarterLinks, moveOmekaDetails } from "@oculus/service";
-import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import type {
+  DraftSaveOptions,
+  RecordService,
+  ServiceContext,
+  ServiceResult,
+} from "@oculus/service";
 import { bugReportLink } from "./problems.js";
 
 export type ToolKind = "read" | "change" | "risky" | "upload";
@@ -1752,6 +1757,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           type: "integer",
           description: "The draft's version as read (0 when there is no draft yet).",
         },
+        startedFrom: {
+          type: "integer",
+          description:
+            "With no draft yet, the live version you read and changed: refused if another was published since.",
+        },
       },
       ["siteId", key, "expectedVersion"],
     ),
@@ -1764,10 +1774,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             c: unknown,
             s: unknown,
             d: unknown,
-            o: { expectedVersion: unknown },
+            o: DraftSaveOptions,
           ) => Promise<ServiceResult<unknown>>
         ).call(service, context, str(input, "siteId"), input[key], {
           expectedVersion: input.expectedVersion,
+          ...(input.startedFrom === undefined ? {} : { startedFrom: input.startedFrom }),
         }),
       ),
   })),

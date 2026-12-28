@@ -22,6 +22,7 @@ import {
   type PagePart,
 } from "@oculus/core/page-part-list";
 import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
+import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -150,6 +151,7 @@ export function ArrangePage() {
         siteId={siteId}
         page={pageKey}
         draft={draft}
+        live={live.data.version}
         start={draft?.headerFooter ?? live.data.headerFooter}
       />
     </>
@@ -160,10 +162,12 @@ function Editor(props: {
   readonly siteId: string;
   readonly page: ArrangedPageKey;
   readonly draft: HeaderFooterDraftView | null;
+  readonly live: number;
   readonly start: SiteHeaderFooter;
 }) {
   const { siteId, page, draft, start } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   const [{ rows, off }, setParts] = useState(() => startOf(page, start.pageParts?.[page]));
   const [open, setOpen] = useState<number>();
   const [said, setSaid] = useState("");
@@ -182,14 +186,13 @@ function Editor(props: {
         ...others,
         ...(entries === undefined ? [] : [[page, entries] as const]),
       ]);
-      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/header-footer`,
-        {
-          method: "PUT",
-          body: { ...start, pageParts: Object.keys(parts).length === 0 ? null : parts },
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ headerFooter: HeaderFooterDraftView }>(
+        siteId,
+        "header-footer",
+        { ...start, pageParts: Object.keys(parts).length === 0 ? null : parts },
+        from.start,
       );
+      from.saved(reply.headerFooter);
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { theme: null, ...old?.draft, headerFooter: reply.headerFooter },
       }));

@@ -40,6 +40,7 @@ import {
 import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { saveDraftPart, useDraftStart, type DraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import records from "../records/Records.module.css";
@@ -183,34 +184,37 @@ export function MenusTab(props: {
     );
   }
   const start = draft?.menus ?? live.data?.menus ?? { main: [], footer: [] };
-  return <SiteMenusForm siteId={siteId} draft={draft} start={start} pages={props.pages} />;
+  return (
+    <SiteMenusForm
+      siteId={siteId}
+      draft={draft}
+      live={live.data?.version}
+      start={start}
+      pages={props.pages}
+    />
+  );
 }
 
 /** Puts the site's menus in its design's draft, over the draft read here, or as the first. */
 export async function saveSiteMenus(
   siteId: string,
   menus: SiteMenus,
-  draft: MenusDraftView | null,
+  start: DraftStart,
 ): Promise<MenusDraftView> {
-  const reply = await api<{ menus: MenusDraftView }>(
-    `/api/sites/${encodeURIComponent(siteId)}/design/menus`,
-    {
-      method: "PUT",
-      body: menus,
-      ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-    },
-  );
+  const reply = await saveDraftPart<{ menus: MenusDraftView }>(siteId, "menus", menus, start);
   return reply.menus;
 }
 
 function SiteMenusForm(props: {
   readonly siteId: string;
   readonly draft: MenusDraftView | null;
+  readonly live: number | undefined;
   readonly start: SiteMenus;
   readonly pages: Pick<PagesSummary, "standard" | "hidden">;
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   return (
     <MenusForm
       siteId={siteId}
@@ -218,7 +222,8 @@ function SiteMenusForm(props: {
       start={props.start}
       pages={props.pages}
       save={async (menus) => {
-        const saved = await saveSiteMenus(siteId, menus, draft);
+        const saved = await saveSiteMenus(siteId, menus, from.start);
+        from.saved(saved);
         queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
           draft: { theme: null, ...old?.draft, menus: saved },
         }));
