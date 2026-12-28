@@ -1,0 +1,7 @@
+run	found_on	state	problem	could_have
+F17	2026-12-28	held	Taking a field off a template, or keeping it for staff only, took every published record that used the template off the public sites, with no warning	Emptied a public site of thousands of items after one small change to a form
+F17	2026-12-28	held	A template could be changed to leave out a kind of record that items or a record type still used	Left those items impossible to save, and off the public sites
+F17	2026-12-28	held	Once more than 10,000 published records used a template, it could not be changed in any way that shows on them, not even to add a field	Stopped a large collection's forms, and an Omeka import that adds fields, for good
+F17	2026-12-28	held	A staff finding aid named a creator as public though the creator's record was kept from the public by a NAGPRA mark or a cultural protocol	Passed on a name that was meant to stay private, if the file was sent out or loaded elsewhere
+F17	2026-12-28	held	Copies made of photos stored on their side, as phones store them, came out sideways, and the preservation copy lost the note that says how to turn it	Sideways pictures for anyone sent a copy, and master copies with no sign of which way is up
+F17	2026-12-28	held	The approval queue of someone who covers one large collection searched the whole collection again for every record waiting: 3.5 seconds for 33,000 items	A queue that times out on the shared host, so nothing in it could be approved
