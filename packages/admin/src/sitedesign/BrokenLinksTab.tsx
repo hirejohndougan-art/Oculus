@@ -4,31 +4,21 @@
  * is, with a way there, and what is wrong. A web address is listed once it
  * failed two checks. "Check again" asks for one at the next background run.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { whenText } from "../records/model";
 import records from "../records/Records.module.css";
+import {
+  brokenLinksKey,
+  brokenLinksPath,
+  useBrokenLinks,
+  type BrokenLink,
+  type BrokenLinks,
+} from "./brokenLinks";
 import { standardName } from "./links";
 import styles from "./SiteDesign.module.css";
-
-interface BrokenLink {
-  readonly problem: string;
-  readonly kind: "url" | "record" | "page";
-  readonly target: string;
-  readonly label: string;
-  readonly place: string;
-  readonly name?: string;
-  readonly address?: string;
-  readonly since: string | null;
-}
-interface BrokenLinks {
-  readonly links: readonly BrokenLink[];
-  readonly more: boolean;
-  readonly readAt: string | null;
-  readonly checking: boolean;
-}
 
 /** Where a link is, in words, and the screen that changes it. */
 function placeOf(siteId: string, link: BrokenLink): { readonly name: string; readonly to: string } {
@@ -61,13 +51,12 @@ function placeOf(siteId: string, link: BrokenLink): { readonly name: string; rea
 
 export function BrokenLinksTab({ siteId }: { readonly siteId: string }) {
   const queries = useQueryClient();
-  const key = ["site", siteId, "broken-links"];
-  const path = `/api/sites/${encodeURIComponent(siteId)}/broken-links`;
-  const found = useQuery({ queryKey: key, queryFn: () => api<BrokenLinks>(path) });
+  const found = useBrokenLinks(siteId);
   const again = useMutation({
-    mutationFn: () => api<BrokenLinks>(`${path}/check`, { method: "POST", body: {} }),
+    mutationFn: () =>
+      api<BrokenLinks>(`${brokenLinksPath(siteId)}/check`, { method: "POST", body: {} }),
     onSuccess: (data) => {
-      queries.setQueryData(key, data);
+      queries.setQueryData(brokenLinksKey(siteId), data);
     },
   });
   if (found.data === undefined) {

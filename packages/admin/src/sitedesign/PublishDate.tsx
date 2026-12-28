@@ -40,7 +40,7 @@ const said = (local: string) =>
 const tomorrow = (now: string) =>
   `${new Date(Date.parse(`${now}:00Z`) + 86_400_000).toISOString().slice(0, 10)}T09:00`;
 
-export function PublishDate(props: {
+interface DateOf {
   readonly siteId: string;
   /** Left out for the site's own design. */
   readonly exhibitId?: string;
@@ -48,13 +48,14 @@ export function PublishDate(props: {
   readonly tag: string;
   /** Whether there is anything to publish. */
   readonly waits: boolean;
-}) {
-  const { siteId, exhibitId, tag, waits } = props;
+}
+
+/** The date set for this draft, if there is one. */
+function useSetDate({ siteId, exhibitId, tag, waits }: DateOf) {
   const at =
     `/api/sites/${encodeURIComponent(siteId)}` +
     (exhibitId === undefined ? "" : `/exhibits/${encodeURIComponent(exhibitId)}`) +
     "/publish-date";
-  const queries = useQueryClient();
   // Under the site's pages, so whatever changes one of them reads this again.
   const key = [...sitePagesKey(siteId), "publish-date", exhibitId ?? "site", tag];
   const read = useQuery({
@@ -62,6 +63,28 @@ export function PublishDate(props: {
     queryFn: () => api<PublishDateView>(at),
     enabled: waits,
   });
+  return { at, key, now: waits ? read.data : undefined };
+}
+
+/** Says that the draft goes live by itself, and when; nothing without a date (S-2800). */
+export function PublishDateNote(props: DateOf) {
+  const { now } = useSetDate(props);
+  if (now === undefined || now.date === null) return null;
+  const { local, by, state, changedSince } = now.date;
+  const words = { when: said(local), zone: now.timeZone, name: by };
+  const which = state === "failed" ? "failed" : changedSince ? "changed" : "waits";
+  return <span>{t(`publish_date.${which}`, words)}</span>;
+}
+
+export function PublishDate(
+  props: DateOf & {
+    /** The day and the time stand ready to be filled in, with no button that opens them (S-2800). */
+    readonly inline?: boolean;
+  },
+) {
+  const { exhibitId, tag, inline = false } = props;
+  const { at, key, now } = useSetDate(props);
+  const queries = useQueryClient();
   const [typed, setTyped] = useState<string>();
   const [warnings, setWarnings] = useState<Confirmation>();
   const [dropped, setDropped] = useState(false);
@@ -88,12 +111,37 @@ export function PublishDate(props: {
       setWarnings(asked !== undefined && asked.confirm.length > 0 ? asked : undefined);
     },
   });
-  const now = read.data;
-  if (!waits || now === undefined) return null;
+  if (now === undefined) return null;
   const { date, timeZone: zone } = now;
   const words = date === null ? undefined : { when: said(date.local), zone, name: date.by };
-  const asking = typed !== undefined;
+  const asking = typed !== undefined || (inline && date === null);
+  const value = typed ?? tomorrow(now.now);
+  const [day = "", time = ""] = value.split("T");
+  const type = (to: string) => {
+    setWarnings(undefined);
+    setTyped(to);
+  };
   const error = warnings === undefined ? change.error : null;
+  const go =
+    warnings === undefined ? (
+      <Button
+        type="submit"
+        variant={inline ? "secondary" : "primary"}
+        isDisabled={change.isPending || day === "" || time === ""}
+      >
+        {t("publish_date.set")}
+      </Button>
+    ) : (
+      <Button
+        variant="primary"
+        isDisabled={change.isPending}
+        onPress={() => {
+          change.mutate({ at: value, confirm: warnings.confirm });
+        }}
+      >
+        {t("publish_date.set_anyway")}
+      </Button>
+    );
   return (
     <div>
       <div role="status">
@@ -116,19 +164,40 @@ export function PublishDate(props: {
         <form
           onSubmit={(event: SubmitEvent) => {
             event.preventDefault();
-            change.mutate({ at: typed });
+            change.mutate({ at: value });
           }}
         >
-          <Field
-            label={t("publish_date.when")}
-            name={`publish-date-${exhibitId ?? "site"}`}
-            type="datetime-local"
-            value={typed}
-            onChange={(value) => {
-              setWarnings(undefined);
-              setTyped(value);
-            }}
-          />
+          {inline ? (
+            <div className={settings.row}>
+              <Field
+                label={t("publish_date.day")}
+                name="publish-day"
+                type="date"
+                value={day}
+                onChange={(to) => {
+                  type(`${to}T${time}`);
+                }}
+              />
+              <Field
+                label={t("publish_date.time")}
+                name="publish-time"
+                type="time"
+                value={time}
+                onChange={(to) => {
+                  type(`${day}T${to}`);
+                }}
+              />
+              {warnings === undefined ? go : null}
+            </div>
+          ) : (
+            <Field
+              label={t("publish_date.when")}
+              name={`publish-date-${exhibitId ?? "site"}`}
+              type="datetime-local"
+              value={value}
+              onChange={type}
+            />
+          )}
           <p className={records.meta}>{t("publish_date.zone", { zone })}</p>
           {warnings === undefined ? null : (
             <div role="alert">
@@ -143,31 +212,19 @@ export function PublishDate(props: {
             </div>
           )}
           <div className={settings.row}>
-            {warnings === undefined ? (
-              <Button type="submit" variant="primary" isDisabled={change.isPending || typed === ""}>
-                {t("publish_date.set")}
-              </Button>
-            ) : (
+            {inline && warnings === undefined ? null : go}
+            {inline && date === null && warnings === undefined ? null : (
               <Button
-                variant="primary"
-                isDisabled={change.isPending}
+                variant="secondary"
                 onPress={() => {
-                  change.mutate({ at: typed, confirm: warnings.confirm });
+                  change.reset();
+                  setWarnings(undefined);
+                  setTyped(undefined);
                 }}
               >
-                {t("publish_date.set_anyway")}
+                {t("publish_date.cancel")}
               </Button>
             )}
-            <Button
-              variant="secondary"
-              onPress={() => {
-                change.reset();
-                setWarnings(undefined);
-                setTyped(undefined);
-              }}
-            >
-              {t("publish_date.cancel")}
-            </Button>
           </div>
         </form>
       ) : (

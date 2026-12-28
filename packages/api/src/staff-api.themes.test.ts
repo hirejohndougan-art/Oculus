@@ -56,7 +56,7 @@ interface Call {
 }
 
 /** A publish or discard of a site's drafts: they take the drafts' tag (S-413, D-423). */
-const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)$/;
+const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)(?:\?|$)/;
 
 async function call(method: string, url: string, c: Call = {}): Promise<Answered> {
   const token = c.as === undefined ? undefined : tokens[c.as];
@@ -437,8 +437,17 @@ describe("a site's design draft over HTTP (T-084b)", () => {
         })
       ).status,
     ).toBe(200);
-    const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
+    // Only a change that is there is undone (S-2800); the others are left.
+    const none = await call("DELETE", `/api/sites/${site}/design/draft?undo=menus`, {
+      as: "manager",
+    });
+    expect([none.status, issueCodes(none)]).toEqual([422, ["nothing_to_undo"]]);
+    const discarded = await call("DELETE", `/api/sites/${site}/design/draft?undo=theme`, {
+      as: "manager",
+    });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
+    const left = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect((left.json.draft as { theme: unknown }).theme).toBeNull();
   });
 
   it("publishes and discards only the drafts the editor saw (S-413, D-423)", async () => {

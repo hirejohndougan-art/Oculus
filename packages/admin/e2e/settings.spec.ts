@@ -35,13 +35,13 @@ test("a system manager adds a site and reads the templates and the sign-in rules
   const tabs = page.getByRole("navigation", { name: "Design" });
   await expect(tabs).toBeVisible();
   await expect(page.getByText("Loading…")).toHaveCount(0);
-  await accessible(page, "Design: Themes");
-  await press(page, "Theme settings", "link");
-  await expect(page.getByRole("link", { name: "Theme settings", exact: true })).toHaveAttribute(
+  await accessible(page, "Design: Start here");
+  await press(page, "Colors", "link");
+  await expect(page.getByRole("link", { name: "Colors", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await accessible(page, "Design: Theme settings");
+  await accessible(page, "Design: Colors");
 
   // Sites.
   // Settings in the sidebar goes straight to System settings for a system

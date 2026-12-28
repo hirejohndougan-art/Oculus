@@ -87,9 +87,9 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   // Design says so; the exhibits' own screen doesn't (S-2240).
   await page.goto(`${design}/exhibits`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Exhibits of");
-  await expect(page.getByText(/^Not published yet: the pages/)).toHaveCount(0);
+  await expect(page.getByText(/not live yet$/)).toHaveCount(0);
   await page.goto(`${design}/pages`);
-  await expect(page.getByText(/^Not published yet: the pages/)).toBeVisible();
+  await expect(page.getByText(/not live yet$/)).toBeVisible();
 
   // Its cover moves, its pages with it, and the old addresses go on.
   const cover = (

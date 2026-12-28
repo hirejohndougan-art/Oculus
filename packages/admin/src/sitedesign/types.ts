@@ -587,6 +587,8 @@ export interface PagesDraftView {
   readonly waiting: number;
   /** Everything else new, changed or taken off. */
   readonly changed: number;
+  /** Which built-in pages show, or their order, is changed too (S-2800). */
+  readonly listed?: boolean;
   /** Publishing would change nothing: only pages still marked as drafts are left. */
   readonly nothing: boolean;
 }

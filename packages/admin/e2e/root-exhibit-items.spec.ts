@@ -176,6 +176,7 @@ test("an exhibit's items and copies (T-207i, T-207k, T-207n)", async ({ page, br
 
   // A page of the site's own, copied from the list of pages.
   await page.goto(`${design}/pages`);
+  await page.getByRole("button", { name: "More for Lantern notes" }).click();
   await page.getByRole("button", { name: "Copy Lantern notes" }).click();
   await expect(page.getByText(/at \/lantern-notes-copy\./)).toBeVisible();
   await expect(page.getByRole("group", { name: "Page: Copy of Lantern notes" })).toBeVisible();

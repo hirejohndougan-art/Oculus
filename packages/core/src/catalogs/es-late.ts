@@ -9,7 +9,6 @@ import type { MessageCatalog } from "../messages.js";
 export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.pages.builder_page": "Esta página está hecha en el constructor de páginas.",
   "builder.pages.open": "Abrirla en el constructor",
-  "builder.pages.open_in_builder": "Abrir en el constructor de páginas",
   "builder.pages.move_lead":
     "{count, plural, one {# página todavía se conserva} other {# páginas todavía se conservan}} a la manera antigua. Al pasar todo el sitio al constructor de páginas, todas las páginas mantienen su aspecto, y lo que era cada una se conserva en sus revisiones.",
   "builder.pages.move": "Pasar todo el sitio al constructor de páginas",

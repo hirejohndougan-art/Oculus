@@ -35,7 +35,7 @@ test("a broken link is listed, a check asked for, and it goes when mended", asyn
     const draft = (await ask(page, siteId, "PUT", menus, { main, footer: [] }, fresh)) as object;
     expect(draft).toBeTruthy();
     await page.goto(`/sites/${siteId}/design/menus`);
-    await page.getByRole("button", { name: "Publish changes" }).click();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
     const anyway = page.getByRole("button", { name: "Publish anyway" });
     const done = page.getByText("Published. The public site shows", { exact: false });
     await expect(anyway.or(done)).toBeVisible();

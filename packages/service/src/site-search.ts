@@ -149,7 +149,7 @@ export function siteSearchOperations(run: Runner): SiteSearchOperations {
               return refusal(
                 ["settings", "favicon"],
                 "unknown_favicon",
-                "The icon must be one of this site's images. Add it under Media first.",
+                "The icon must be one of this site's images. Add it under Pictures first.",
               );
             }
             const problem = faviconProblem(image);

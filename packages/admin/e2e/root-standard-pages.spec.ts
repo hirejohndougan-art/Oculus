@@ -51,11 +51,18 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
 
   await page.goto(pages);
-  await expect(row("Browse")).toBeVisible();
-  await expect(row("Browse").getByRole("button")).toHaveCount(0);
-  await expect(row("Page not found")).toBeVisible();
+  await expect(row("Contact")).toBeVisible();
   await accessible(page, "Design, Pages");
   await page.screenshot({ path: join(shots, "pages.png"), fullPage: true });
+  const builtIn = page.getByRole("button", { name: "Built-in pages", exact: true });
+  await builtIn.click();
+  await expect(row("Browse")).toBeVisible();
+  await row("Browse").getByRole("button", { name: "More for Browse" }).click();
+  await expect(row("Browse").getByRole("button")).toHaveCount(1);
+  await expect(row("Page not found")).toBeVisible();
+  await row("News").getByRole("button", { name: "More for News" }).click();
+  await accessible(page, "Design, the built-in pages");
+  await page.screenshot({ path: join(shots, "pages-built-in.png"), fullPage: true });
 
   // News hidden: gone once published, from the menu too, and back again.
   expect(await status("/news")).toBe(200);
@@ -99,7 +106,7 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   await expect(page.getByText("Pages saved in the draft. Publish to show them.")).toBeVisible();
   await expect(page.getByText(/1 page is still a draft/)).toBeVisible();
   expect(await status("/contact")).toBe(404);
-  await row("Contact").getByRole("link", { name: "Open in the page builder" }).click();
+  await row("Contact").getByRole("link", { name: "Edit Contact" }).click();
   const canvas = page.frameLocator("iframe.bpb-frame");
   const editor = page.locator("#bpb-editor");
   const details = canvas.getByText("[Opening days and hours]");
@@ -129,7 +136,7 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   // The site's own About page, from before the standard pages: no locks yet.
   await page.goto(pages);
   await row("About the invented archive")
-    .getByRole("link", { name: "Open in the page builder" })
+    .getByRole("link", { name: "Edit About the invented archive" })
     .click();
   const texts = canvas.locator(".bpb-widget");
   await texts.first().click();
