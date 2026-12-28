@@ -204,7 +204,7 @@ export default defineConfig({
       ),
       "@oculus/core/name-display": fileURLToPath(
         new URL("./packages/core/src/name-display.ts", import.meta.url),
-        ),
+      ),
       "@oculus/core/old-maps": fileURLToPath(
         new URL("./packages/core/src/old-maps.ts", import.meta.url),
       ),
