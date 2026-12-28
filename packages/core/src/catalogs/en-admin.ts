@@ -8477,6 +8477,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.name.newspapers": "Newspapers",
   "standard_pages.name.dictionary": "Dictionary",
   "standard_pages.name.lessons": "Lessons",
+  "standard_pages.name.partners": "Partner collections",
   "standard_pages.name.deed": "Deed of gift",
   "standard_pages.name.item": "Item",
   "standard_pages.name.collection": "Collection or finding aid",

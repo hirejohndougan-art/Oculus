@@ -8642,6 +8642,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.name.newspapers": "Periódicos",
   "standard_pages.name.dictionary": "Diccionario",
   "standard_pages.name.lessons": "Lecciones",
+  "standard_pages.name.partners": "Colecciones asociadas",
   "standard_pages.name.deed": "Escritura de donación",
   "standard_pages.name.item": "Objeto",
   "standard_pages.name.collection": "Colección o instrumento de descripción",

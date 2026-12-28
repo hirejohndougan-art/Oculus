@@ -282,6 +282,8 @@ export const STANDARD_PAGES = Object.freeze([
   page("newspapers", "built_in", "Newspapers", "/newspapers"),
   page("dictionary", "built_in", "Dictionary", "/dictionary"),
   page("lessons", "built_in", "Lessons", "/lessons"),
+  // Other organizations' records, once a partner is turned on (T-216).
+  page("partners", "built_in", "Partner collections", "/partners"),
   page("deed", "built_in", "Deed of gift", "/deed-of-gift"),
   page("item", "record", "Item"),
   page("collection", "record", "Collection or finding aid"),
@@ -302,6 +304,7 @@ export const HIDEABLE_PAGE_KEYS = Object.freeze([
   "newspapers",
   "dictionary",
   "lessons",
+  "partners",
   "deed",
 ] as const);
 export type HideablePageKey = (typeof HIDEABLE_PAGE_KEYS)[number];

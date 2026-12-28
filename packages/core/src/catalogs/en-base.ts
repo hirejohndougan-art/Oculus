@@ -1807,6 +1807,24 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.subjects.not_ready":
     "The list of subjects is being put together. Please look again in a few minutes.",
   "public.subjects.records": "{count, plural, one {# record} other {# records}}",
+  "public.partners.title": "Partner collections",
+  "public.partners.title_one": "Partner collections: {partner}",
+  "public.partners.lead":
+    "Records from other organizations, shown with their permission. They aren't part of {site}'s collections. Each one opens on its owner's website.",
+  "public.partners.lead_one":
+    "These records belong to {partner}. They aren't part of {site}'s collections. Each one opens on its owner's website.",
+  "public.partners.search": "Search all the partner collections",
+  "public.partners.search_one": "Search {partner}",
+  "public.partners.search_button": "Search",
+  "public.partners.browse":
+    "{count, plural, one {See # record from {partner}} other {See # records from {partner}}}",
+  "public.partners.not_yet": "Its records are being collected. Please look again later.",
+  "public.partners.visit": "Visit the website of {partner}",
+  "public.partners.see_record": "See “{title}” at {partner}",
+  "public.partners.see_site": "Look for “{title}” at {partner}",
+  "public.partners.found":
+    "{count, plural, =0 {No records match} one {# record} other {# records}}",
+  "public.partners.all": "See all the partner collections",
   "public.lessons.title": "Lessons",
   "public.lessons.lead": "Lessons for teachers, with records from the collection.",
   "public.lessons.any": "Any",

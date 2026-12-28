@@ -14335,11 +14335,11 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
-    // Four standard lists (T-205c, T-207e, T-209d), after the site's own pages and redirects for the same reason.
-    const list = /^\/(newspapers|deed-of-gift|exhibits|lessons)\/?(?:[?#]|$)/.exec(
+    // Five standard lists (T-205c, T-207e, T-209d, T-216), after the site's own pages and redirects for the same reason.
+    const list = /^\/(newspapers|deed-of-gift|exhibits|lessons|partners)\/?(?:[?#]|$)/.exec(
       request.url ?? "",
     )?.[1];
-    const key = list === "exhibits" || list === "newspapers" || list === "lessons" ? list : "deed";
+    const key = list === "deed-of-gift" ? "deed" : (list as Exclude<HideablePageKey, "deed">);
     if (list !== undefined && !hides(stored, key)) {
       const drawn = await standardList(site, stored, look, list, request.url ?? "");
       if (drawn === "unavailable") return undefined;
@@ -14597,6 +14597,7 @@ export function publicPages(options: PublicPageOptions): {
     url: string,
   ): Promise<PageReply | undefined | "unavailable"> {
     if (list === "exhibits") return exhibitList(site, look, url);
+    if (list === "partners") return partnerList(site, look, url);
     const { deedFormsPage, newspapersPage } = await import("./public-standard-lists.js");
     if (list === "deed-of-gift") {
       const found = await options.deedForms?.deedFormsForSite(
@@ -14675,6 +14676,53 @@ export function publicPages(options: PublicPageOptions): {
       log({
         event: "service_error",
         operation: "publicLessons",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  }
+
+  /** The site's partner collections (T-216); `undefined`: no partner is on, or no such page of them. */
+  async function partnerList(
+    site: PublicSite,
+    look: Look,
+    url: string,
+  ): Promise<PageReply | undefined | "unavailable"> {
+    const { PARTNER_RECORDS_ON_A_PAGE, askedPartners, partnersPage } =
+      await import("./public-partners.js");
+    const asked = askedPartners(url);
+    if (asked === undefined) return undefined;
+    if (!slots.take()) return "unavailable";
+    try {
+      const { readPublicPartners, readPublicPartnerRecords } =
+        await import("@oculus/db/partner-collections");
+      const { organizationId: org, siteId } = site;
+      const partners = await readPublicPartners(options.db, org, siteId, timeLimit);
+      if (partners.length === 0) return undefined;
+      const { wordsQuery } = await import("@oculus/core/partner-collections");
+      const query = wordsQuery(asked.text);
+      const found =
+        query === undefined && asked.partner === undefined
+          ? undefined
+          : await readPublicPartnerRecords(
+              options.db,
+              org,
+              siteId,
+              {
+                ...(asked.partner === undefined ? {} : { partner: asked.partner }),
+                ...(query === undefined ? {} : { query }),
+                limit: PARTNER_RECORDS_ON_A_PAGE,
+                offset: (asked.page - 1) * PARTNER_RECORDS_ON_A_PAGE,
+              },
+              timeLimit,
+            );
+      return partnersPage(look, partners, asked, found);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicPartners",
         name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
       });
       return "unavailable";

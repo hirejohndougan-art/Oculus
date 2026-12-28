@@ -621,6 +621,15 @@ export const REPORT_SHARE_ROUTES = Object.freeze([
   { method: "GET", path: "/shared-report/:token/reply" },
 ] as const);
 
+/** Partner collections (T-216), loaded on first use. */
+export const PARTNER_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/sites/:siteId/partners" },
+  { method: "POST", path: "/api/sites/:siteId/partners" },
+  { method: "PUT", path: "/api/sites/:siteId/partners/:partnerId" },
+  { method: "POST", path: "/api/sites/:siteId/partners/:partnerId/turn" },
+  { method: "POST", path: "/api/sites/:siteId/partners/:partnerId/collect" },
+  { method: "DELETE", path: "/api/sites/:siteId/partners/:partnerId" },
+] as const);
 /** Uses of the collection's routes (S-616, D-649), their module loaded on first use. */
 export const COLLECTION_USE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/collection-uses" },
@@ -4441,6 +4450,10 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           request,
         ),
     },
+    // Partner collections (T-216, D-1470).
+    ...lazyRoutes(PARTNER_ROUTES, async () =>
+      (await import("./partners-api.js")).partnerApiRoutes({ service, log, signedIn }),
+    ),
     // Uses of the collection (S-616, D-649).
     ...lazyRoutes(COLLECTION_USE_ROUTES, async () =>
       (await import("./collection-uses-api.js")).collectionUseApiRoutes({

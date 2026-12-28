@@ -380,6 +380,8 @@ export const PORTAL_SITE_ENV = "OCULUS_PORTAL_SITE";
 export const SYNC_EVERY_MS = 60_000;
 /** How often a server on a port asks some of the links that are due (T-209c). */
 export const LINKS_EVERY_MS = 5 * 60_000;
+/** How often partners' records are looked at (T-216). */
+export const PARTNERS_EVERY_MS = 5 * 60_000;
 /** How often a server that stays up looks for a date to publish on (T-207m); cron does at each run. */
 const DATES_EVERY_MS = 60_000;
 /** How often a server that stays up identifies stored files' formats (T-144b1). */
@@ -1436,6 +1438,44 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           };
           // A server on a port leaves its start alone; a cron run has no later.
           const timer = cronRun ? undefined : setInterval(pass, LINKS_EVERY_MS);
+          timer?.unref();
+          if (cronRun) pass();
+          return {
+            async stop(): Promise<void> {
+              if (timer !== undefined) clearInterval(timer);
+              stop.abort();
+              await running;
+            },
+          };
+        })()
+      : undefined;
+  // Partners' records (T-216, D-1470): a few pages from one partner that staff
+  // turned on, in the background job only. Loaded only when it runs (S-188);
+  // with no partner due it is one short query.
+  const partnerPass =
+    options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun)
+      ? (() => {
+          const stop = new AbortController();
+          let running: Promise<void> | undefined;
+          const pass = (): void => {
+            if (running !== undefined || stop.signal.aborted) return;
+            running = (async () => {
+              const { collectFromPartners } = await import("./partner-collector.js");
+              await collectFromPartners({ db: options.db, signal: stop.signal });
+            })()
+              .catch((error: unknown) => {
+                jobLog({
+                  event: "service_error",
+                  operation: "partnerPass",
+                  ...redactedError(error),
+                });
+              })
+              .finally(() => {
+                running = undefined;
+              });
+          };
+          // A server on a port leaves its start alone; a cron run has no later.
+          const timer = cronRun ? undefined : setInterval(pass, PARTNERS_EVERY_MS);
           timer?.unref();
           if (cronRun) pass();
           return {
@@ -2626,6 +2666,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         await ocrPass?.stop();
         await syncPass?.stop();
         await linkPass?.stop();
+        await partnerPass?.stop();
         await datePass?.stop();
         await formatPass?.stop();
         await siteCheckPass;

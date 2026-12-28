@@ -540,6 +540,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   site_link_sweeps: ["INSERT", "UPDATE"],
   site_links: ["INSERT", "DELETE"],
   site_link_checks: ["INSERT", "UPDATE", "DELETE"],
+  // Partner collections (T-216, D-1470): what is gone at the source is deleted; the log only grows.
+  partners: ["INSERT", "UPDATE", "DELETE"],
+  partner_records: ["INSERT", "UPDATE", "DELETE"],
+  partner_events: ["INSERT"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],
@@ -1346,6 +1350,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_snapshot(uuid, uuid, uuid)",
   // T-050b (D-096): a public record's stored Dublin Core mapping.
   "public.public_dublin_core_mapping(uuid, uuid, uuid)",
+  // T-216 (D-1470): the partners a site has turned on, and what was collected from them.
+  "public.public_partners(uuid, uuid)",
+  "public.public_partner_records(uuid, uuid, uuid, text, integer, integer)",
   // T-034e (D-103): an organization's local day, for the accession register.
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
