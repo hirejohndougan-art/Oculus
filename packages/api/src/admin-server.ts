@@ -1466,6 +1466,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             running ??= (async () => {
               const { publishWhatIsDue } = await import("./publish-dates.js");
               await publishWhatIsDue({ db: options.db, service, env, log: jobLog });
+              // After it: one published today can have its last day changed by that (S-2940).
+              const { moveEndedExhibits } = await import("./exhibit-dates.js");
+              await moveEndedExhibits({ db: options.db, env, log: jobLog });
             })()
               .catch((error: unknown) => {
                 jobLog({ event: "service_error", operation: "datePass", ...redactedError(error) });

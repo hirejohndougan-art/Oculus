@@ -123,6 +123,7 @@ const siteExhibits = () => import("./site-exhibits.js");
 /** Loaded only for its reviews (T-207f). */
 const exhibitReviews = () => import("./exhibit-reviews.js");
 const exhibitPreviews = () => import("./exhibit-previews.js");
+const exhibitsAway = () => import("./exhibits-away.js");
 const publishDates = () => import("./publish-dates.js");
 /** How a publish is made when nobody makes it by hand (T-207m): only this module can say so. */
 const HOW: unique symbol = Symbol("how a publish is made");
@@ -449,6 +450,36 @@ export interface ThemeOperations {
     options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<SiteExhibitView | null>>;
   /**
+   * Moves an exhibit off the site to Past exhibits, or to the Trash, where it
+   * is erased after thirty days (S-2940, D-1410): visitors find none of it,
+   * and all of it is kept. Site managers only, as the two below.
+   */
+  putSiteExhibitAway(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    place: "past" | "trash",
+    options?: { readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /**
+   * Puts one back: a past one on the site, published with every check and
+   * without a last day that is over (`confirm` as `publishSiteExhibit` has
+   * it); one in the Trash where it was, though never straight on the site.
+   */
+  putSiteExhibitBack(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: { readonly confirm?: unknown; readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<SiteExhibitView | null>>;
+  /** Erases one in the Trash for good, with its pages; records and pictures stay. */
+  eraseSiteExhibit(
+    context: unknown,
+    siteId: unknown,
+    exhibitId: unknown,
+    options?: { readonly expectedDraft?: unknown },
+  ): Promise<ServiceResult<null>>;
+  /**
    * When an exhibit (`exhibitId`), or the site's own design (undefined), is
    * to be published by itself (T-207m, D-1081), with the organization's
    * clocks: site managers only, as the two below.
@@ -503,7 +534,7 @@ export interface ThemeOperations {
     siteId: unknown,
     exhibitId: unknown,
   ): Promise<ServiceResult<null>>;
-  /** Throws one exhibit's draft away; one never published is gone (`null`), with its pages. */
+  /** Throws one exhibit's draft away; one not on the site goes to the Trash (`null`), S-2940. */
   discardSiteExhibitDraft(
     context: unknown,
     siteId: unknown,
@@ -1451,7 +1482,16 @@ export function themeOperations(run: Runner): ThemeOperations {
     siteId: unknown,
     exhibitId: unknown,
     options: unknown,
-    { changes, editors = false }: { readonly changes: boolean; readonly editors?: boolean },
+    {
+      changes,
+      editors = false,
+      trash = false,
+    }: {
+      readonly changes: boolean;
+      readonly editors?: boolean;
+      /** One in the Trash too: for anything else it is as one there isn't (S-2940). */
+      readonly trash?: boolean;
+    },
     work: (exhibit: SiteExhibitView, where: ExhibitWork) => Promise<ServiceResult<T>>,
   ): Promise<ServiceResult<T>> {
     return run(operation, context, async (tx, who): Promise<ServiceResult<T>> => {
@@ -1466,10 +1506,10 @@ export function themeOperations(run: Runner): ThemeOperations {
         isRecordId(exhibitId) && theirs
           ? await readExhibit(tx, org, site.siteId, exhibitId)
           : undefined;
-      if (exhibit === undefined) {
+      const editor = site.only !== undefined;
+      if (exhibit === undefined || (exhibit.away?.place === "trash" && (editor || !trash))) {
         return refusal(["exhibitId"], "unknown_exhibit", "This site has no such exhibit.");
       }
-      const editor = site.only !== undefined;
       if (editor && !editors) {
         return refusal(
           ["exhibitId"],
@@ -1513,6 +1553,13 @@ export function themeOperations(run: Runner): ThemeOperations {
       ) {
         return refusal(["title"], "invalid_option", "A copy's title is text, or left out.");
       }
+      const trashed = await inTrash(
+        tx,
+        who.organizationId,
+        site.siteId,
+        isRecordId(id) ? [id] : [],
+      );
+      if (trashed !== undefined) return trashed;
       const copies = await import("./site-copies.js");
       const what = [
         tx,
@@ -1539,6 +1586,24 @@ export function themeOperations(run: Runner): ThemeOperations {
         }),
       };
     });
+  }
+
+  /** Why these can't be changed: one is in the Trash, or a page of an exhibit there (S-2940). */
+  async function inTrash(
+    tx: Queryable,
+    org: OrganizationId,
+    site: SiteId,
+    ids: readonly string[],
+  ): Promise<Refusal | undefined> {
+    const { partInTrash } = await import("@oculus/db/on-demand");
+    const found = await partInTrash(tx, org, site, ids);
+    return found === undefined
+      ? undefined
+      : refusal(
+          ["changes"],
+          "in_trash",
+          `"${found.exhibit}" is in the Trash. Put it back first, then change it.`,
+        );
   }
 
   /** A site a change is being made to, in its transaction. */
@@ -1699,6 +1764,75 @@ export function themeOperations(run: Runner): ThemeOperations {
     }
     const now = await (await siteExhibits()).readExhibit(tx, org, site, exhibitId);
     return { ok: true, value: now ?? null };
+  }
+
+  /** Makes one exhibit live as drafted, every check made: by hand, on its date, or put back. */
+  async function publishNow(
+    exhibit: SiteExhibitView,
+    { tx, org, site, by }: Omit<ExhibitWork, "editor">,
+    options: { readonly confirm?: unknown } | undefined,
+  ): Promise<ServiceResult<SiteExhibitView | null>> {
+    const confirmed = readConfirm(options);
+    if (!confirmed.ok) return confirmed;
+    const { readAdvancedDesign } = await import("@oculus/db/on-demand");
+    const advanced = await readAdvancedDesign(tx, org, site);
+    const closed = await (await exhibitsAway()).closedAlready(tx, org, exhibit);
+    if (closed !== undefined) return closed;
+    const done = await (
+      await pageChanges()
+    ).publishExhibit(
+      tx,
+      org,
+      site,
+      exhibit.id,
+      by,
+      advanced?.enabled === true ? undefined : outsideTheme,
+    );
+    if (!done.ok) return done;
+    if (done.nothing) {
+      return refusal(
+        ["exhibitId"],
+        "nothing_to_publish",
+        "This exhibit has no changes to publish.",
+      );
+    }
+    // One of its pages taken off, but still in the site's menus, header or footer.
+    const { missing } = await liveLinks(tx, org, site);
+    if (missing.length > 0) {
+      return refusal(
+        ["exhibitId"],
+        "still_used",
+        "The site's menus, header or footer still link to a page this takes off. Take the link out and publish the site, then publish this.",
+      );
+    }
+    // Its own header and menus with its pages, as the site's are with the site's (T-207c).
+    const { header, menu = [], more } = exhibit.exhibit;
+    const own =
+      header === undefined
+        ? {}
+        : {
+            menus: {
+              ok: true as const,
+              value: { main: menu, footer: [], ...(more === undefined ? {} : { more }) },
+            },
+            hf: { ok: true as const, value: { header, footer: { blocks: [] } } },
+          };
+    const checked = await checkLiveAccessibility(
+      tx,
+      org,
+      site,
+      own.menus,
+      own.hf,
+      { published: done.published, every: false },
+      confirmed.value,
+      exhibit.exhibit.look,
+    );
+    if (!checked.ok) return checked;
+    // Published again, it is on the site and no longer a past one (S-2940).
+    const { keepHeaderVersion, takeExhibitBack } = await import("@oculus/db/on-demand");
+    await takeExhibitBack(tx, org, site, exhibit.id);
+    await keepHeaderVersion(tx, org, site, exhibit.id, by);
+    return logged("published", exhibit.id, { tx, org, site, by }, howOf(options));
   }
 
   /** The stored theme, checked again by core; undefined when core refuses it. */
@@ -2476,6 +2610,11 @@ export function themeOperations(run: Runner): ThemeOperations {
             `Changes are { pages, globals, exhibits, remove, hide, show, versions }, at most ${String(MAX_CHANGES)} of each, with the version each was read at (0 for a new one).`,
           );
         }
+        if (site.only === undefined) {
+          const ids = [...asked.versions.keys()].filter((id) => isRecordId(id));
+          const trashed = await inTrash(tx, who.organizationId, site.siteId, ids);
+          if (trashed !== undefined) return trashed;
+        }
         const saved = await savePageChanges(
           tx,
           who.organizationId,
@@ -2511,7 +2650,7 @@ export function themeOperations(run: Runner): ThemeOperations {
         siteId,
         exhibitId,
         {},
-        { changes: false, editors: true },
+        { changes: false, editors: true, trash: true },
         async (exhibit, { editor, tx, org, site }) => {
           const { liveTheme, lookProblems } = await exhibitLooks();
           const theme = await liveTheme(tx, org, site);
@@ -2580,64 +2719,63 @@ export function themeOperations(run: Runner): ThemeOperations {
         exhibitId,
         options,
         { changes: true },
-        async (exhibit, { tx, org, site, by }): Promise<ServiceResult<SiteExhibitView | null>> => {
-          const confirmed = readConfirm(options);
-          if (!confirmed.ok) return confirmed;
-          const { readAdvancedDesign } = await import("@oculus/db/on-demand");
-          const advanced = await readAdvancedDesign(tx, org, site);
-          const done = await (
-            await pageChanges()
-          ).publishExhibit(
-            tx,
-            org,
-            site,
-            exhibit.id,
-            by,
-            advanced?.enabled === true ? undefined : outsideTheme,
-          );
+        (exhibit, where) => publishNow(exhibit, where, options),
+      );
+    },
+
+    putSiteExhibitAway(context, siteId, exhibitId, place, options) {
+      return withExhibit(
+        "putSiteExhibitAway",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        { changes: true, trash: true },
+        async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
+          const done = await (await exhibitsAway()).putAway(where, exhibit, place);
           if (!done.ok) return done;
-          if (done.nothing) {
-            return refusal(
-              ["exhibitId"],
-              "nothing_to_publish",
-              "This exhibit has no changes to publish.",
-            );
-          }
-          // One of its pages taken off, but still in the site's menus, header or footer.
-          const { missing } = await liveLinks(tx, org, site);
-          if (missing.length > 0) {
-            return refusal(
-              ["exhibitId"],
-              "still_used",
-              "The site's menus, header or footer still link to a page this takes off. Take the link out and publish the site, then publish this.",
-            );
-          }
-          // Its own header and menus with its pages, as the site's are with the site's (T-207c).
-          const { header, menu = [], more } = exhibit.exhibit;
-          const own =
-            header === undefined
-              ? {}
-              : {
-                  menus: {
-                    ok: true as const,
-                    value: { main: menu, footer: [], ...(more === undefined ? {} : { more }) },
-                  },
-                  hf: { ok: true as const, value: { header, footer: { blocks: [] } } },
-                };
-          const checked = await checkLiveAccessibility(
-            tx,
-            org,
-            site,
-            own.menus,
-            own.hf,
-            { published: done.published, every: false },
-            confirmed.value,
-            exhibit.exhibit.look,
-          );
-          if (!checked.ok) return checked;
-          const { keepHeaderVersion } = await import("@oculus/db/on-demand");
-          await keepHeaderVersion(tx, org, site, exhibit.id, by);
-          return logged("published", exhibit.id, { tx, org, site, by }, howOf(options));
+          if (exhibit.live) return logged("unpublished", exhibit.id, where);
+          const { tx, org, site } = where;
+          const now = await (await siteExhibits()).readExhibit(tx, org, site, exhibit.id);
+          return { ok: true, value: now ?? null };
+        },
+      );
+    },
+
+    putSiteExhibitBack(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "putSiteExhibitBack",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        { changes: true, trash: true },
+        async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
+          const { tx, org, site } = where;
+          const { reopen, takeOutOfTrash } = await exhibitsAway();
+          const past = exhibit.away?.place !== "trash";
+          const done = await (past ? reopen(where, exhibit) : takeOutOfTrash(where, exhibit));
+          if (!done.ok) return done;
+          const now = await (await siteExhibits()).readExhibit(tx, org, site, exhibit.id);
+          if (now === undefined) throw new Error("An exhibit put back is gone.");
+          return past ? publishNow(now, where, options) : { ok: true, value: now };
+        },
+      );
+    },
+
+    eraseSiteExhibit(context, siteId, exhibitId, options) {
+      return withExhibit(
+        "eraseSiteExhibit",
+        context,
+        siteId,
+        exhibitId,
+        options,
+        { changes: true, trash: true },
+        async (exhibit, where): Promise<ServiceResult<null>> => {
+          const done = await (await exhibitsAway()).erase(where, exhibit);
+          if (!done.ok) return done;
+          const gone = await logged("discarded", exhibit.id, where);
+          return gone.ok ? { ok: true, value: null } : gone;
         },
       );
     },
@@ -2758,6 +2896,11 @@ export function themeOperations(run: Runner): ThemeOperations {
         { changes: true },
         async (exhibit, where): Promise<ServiceResult<SiteExhibitView | null>> => {
           const { tx, org, site } = where;
+          // One that isn't on the site has nothing to go back to: it waits in the Trash (S-2940).
+          if (!exhibit.live) {
+            const put = await (await exhibitsAway()).putAway(where, exhibit, "trash");
+            return put.ok ? { ok: true, value: null } : put;
+          }
           const done = await (await siteExhibits()).discardExhibit(tx, org, site, exhibit.id);
           return done.ok ? logged("discarded", exhibit.id, where) : done;
         },

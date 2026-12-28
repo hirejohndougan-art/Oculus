@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, makeExhibit, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -44,17 +44,12 @@ test("an exhibit and the site are set to be published on a date", async ({ page 
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented windmills");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented windmills" })).toBeVisible();
+  await makeExhibit(page, siteId, "Invented windmills");
   await page.getByRole("link", { name: "Publish", exact: true }).click();
   await setOne(page, "exhibit");
   await page.getByRole("button", { name: "Take the date away" }).click();
   await expect(page.getByText(/^The date was taken away/)).toBeVisible();
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page).toHaveURL(/\/design\/exhibits$/);
+  await throwAway(page, siteId);
 
   await ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, {
     pages: [{ id: PAGE, title: "Invented hours", address: "/invented-hours", blocks: [] }],

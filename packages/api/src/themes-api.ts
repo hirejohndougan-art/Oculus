@@ -79,6 +79,11 @@
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
+ * - `POST /api/sites/:id/exhibits/:exhibitId/past`, `…/trash` and
+ *   `…/put-back` `{ confirm? }`, and `DELETE /api/sites/:id/exhibits/:exhibitId`
+ *   (S-2940, D-1410): moved off the site to Past exhibits or the Trash, put
+ *   back (a past one is published), or erased from the Trash for good; each
+ *   with `If-Match`, the exhibit's `tag`.
  * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:
  *   some of the site's pages, global blocks and exhibits (T-208c, D-1032),
  *   as they would be with everything published, by name and address, never
@@ -1415,6 +1420,51 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.unpublishSiteExhibit(context, id, exhibitId, {
           expectedDraft,
         });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    // Off the site and kept: Past exhibits, and the Trash (S-2940, D-1410).
+    ...(["past", "trash"] as const).map((place): OculusRoute => ({
+      method: "POST",
+      path: `/api/sites/:id/exhibits/:exhibitId/${place}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.putSiteExhibitAway(context, id, exhibitId, place, {
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    })),
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/put-back",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["confirm"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.putSiteExhibitBack(context, id, exhibitId, {
+          ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/exhibits/:exhibitId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const expectedDraft = draftMatch(request);
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.eraseSiteExhibit(context, id, exhibitId, { expectedDraft });
         if (!result.ok) return refused(result, reply, log);
         return { exhibit: result.value };
       }),

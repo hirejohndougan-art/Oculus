@@ -1,6 +1,6 @@
 /**
  * "Touch screen in the museum" on an exhibit's Overview (T-207q; John,
- * 2026-12-25): the address to lock a tablet to, and how long the screen
+ * 2026-12-25): the address to lock a tablet to, to copy (S-2960), and how long the screen
  * waits before it goes back to the start. The screen itself is the same
  * published pages, drawn by the server at `/touch` under the main page.
  */
@@ -11,6 +11,7 @@ import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { t } from "../i18n";
 import { Choice } from "../records/controls";
 import records from "../records/Records.module.css";
+import { CopyField } from "./CopyField";
 import { useExhibit } from "./ExhibitBar";
 import { without } from "./exhibits";
 import { Saving, type ExhibitWork } from "./exhibitWork";
@@ -19,20 +20,19 @@ import { Saving, type ExhibitWork } from "./exhibitWork";
 const MINUTES = [1, 2, 3, 5, 10];
 const USUAL = 2;
 
-/** Where a live exhibit's main page is for visitors, whole; undefined while nobody can open it. */
-export function useExhibitAddress(siteId: string, exhibitId: string): string | undefined {
+/** Where its main page is, or will be once it is published; undefined while the site has no address. */
+function useExhibitAddress(siteId: string, exhibitId: string) {
   const me = useMe();
   const site = me.data?.sites.find((s) => s.siteId === siteId);
   const home = publicHomeAddress(site?.publicOrigin);
   const read = useExhibit(siteId, exhibitId);
-  if (home === undefined || read.data?.live !== true || read.data.address === "") return undefined;
-  return `${home.slice(0, -1)}${read.data.address}`;
+  if (home === undefined || read.data === undefined || read.data.address === "") return undefined;
+  return { address: `${home.slice(0, -1)}${read.data.address}`, live: read.data.live };
 }
 
 export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
   const { siteId, exhibit, save, reload } = props.work;
   const main = useExhibitAddress(siteId, exhibit.id);
-  const address = main === undefined ? undefined : `${main}/touch`;
   const [minutes, setMinutes] = useState(exhibit.touchMinutes ?? USUAL);
   const [saved, setSaved] = useState(false);
   const sending = useMutation({
@@ -59,15 +59,22 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
         {t("exhibit.touch.title")}
       </h2>
       <p>{t("exhibit.touch.what")}</p>
-      {address === undefined ? (
-        <p className={records.meta}>{t("exhibit.touch.after_publishing")}</p>
+      <CopyField label={t("exhibit.touch.end")} value="/touch" />
+      {main === undefined ? (
+        <p className={records.meta}>{t("exhibit.touch.no_address")}</p>
       ) : (
-        <p>
-          {t("exhibit.touch.address")}{" "}
-          <a href={address} target="_blank" rel="noopener noreferrer">
-            {address}
-          </a>
-        </p>
+        <>
+          <CopyField label={t("exhibit.touch.address")} value={`${main.address}/touch`} long />
+          <p className={records.meta}>
+            {main.live ? (
+              <a href={`${main.address}/touch`} target="_blank" rel="noopener noreferrer">
+                {t("exhibit.touch.see")}
+              </a>
+            ) : (
+              t("exhibit.touch.after_publishing")
+            )}
+          </p>
+        </>
       )}
       <p className={records.meta}>{t("exhibit.touch.lock")}</p>
       <Choice

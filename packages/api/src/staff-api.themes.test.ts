@@ -687,6 +687,7 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
         older: 1,
         globals: 0,
         exhibits: 0,
+        places: { site: 0, drafts: 0, past: 0, trash: 0 },
         hidden: [],
         standard: [
           { id: page.id, name: "About us", address: "/about", live: true, waiting: false },
@@ -801,8 +802,18 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
       headers: { "if-match": `"${tag}"` },
     });
     expect([thrown.status, thrown.json]).toEqual([200, { exhibit: null }]);
-    expect((await call("GET", one, { as: "root" })).status).toBe(404);
+    // It waits in the Trash, in no list, until it is erased for good (S-2940).
     expect(await names("")).toEqual([0]);
+    const waiting = await call("GET", one, { as: "root" });
+    expect(waiting.json).toMatchObject({ exhibit: { away: { place: "trash" } } });
+    expect((await call("DELETE", one, { as: "root", headers: {} })).status).toBe(428);
+    const { tag: now } = waiting.json.exhibit as { tag: string };
+    const erased = await call("DELETE", one, {
+      as: "root",
+      headers: { "if-match": `"${now}"` },
+    });
+    expect([erased.status, erased.json]).toEqual([200, { exhibit: null }]);
+    expect((await call("GET", one, { as: "root" })).status).toBe(404);
   });
 
   it("answers 404 for a site out of reach", async () => {

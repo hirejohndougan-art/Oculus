@@ -997,6 +997,8 @@ export interface ApiLogRecord {
     | "cleanup"
     // A cleanup table stopped at its batch cap with rows left (S-220): `code` is the batch count.
     | "cleanup_backlog"
+    // An exhibit the job couldn't close or erase (S-2940): why, as `code`.
+    | "exhibit_kept"
     // Software updates (T-060): the step in `operation`, a version in `code`.
     | "update_event"
     // OAI-PMH left a record out of a list as too slow to read (S-043b): its ID as `code`.

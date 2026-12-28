@@ -93,7 +93,10 @@ export async function accessible(page: Page, screen: string): Promise<void> {
   const handle = await page.evaluateHandle(() => window.document);
   const alfaPage = await Playwright.toPage(handle);
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
-  const failed = [...outcomes].filter((o) => Outcome.isFailed(o)).map((o) => o.rule.uri);
+  const failed = [...outcomes]
+    .filter((o) => Outcome.isFailed(o))
+    // The rule, and the element it is about, so what to change is known.
+    .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`);
   expect(failed, `Alfa on ${screen}`).toEqual([]);
 }
 
@@ -541,4 +544,50 @@ export async function publish(page: Page): Promise<void> {
   // The public pages keep a site's look for up to two seconds (PUBLIC_LOOK_CACHE_MS,
   // S-113): a visitor sooner than that may still get the one before.
   await page.waitForTimeout(2_100);
+}
+
+/** Makes an exhibit from the list, as someone would; where its workspace is. */
+export async function makeExhibit(page: Page, siteId: string, name: string): Promise<string> {
+  await page.goto(`/sites/${siteId}/design/exhibits`);
+  await page.getByRole("link", { name: "Create exhibit" }).click();
+  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
+  await page.getByRole("button", { name: "Make the exhibit" }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  return new URL(page.url()).pathname.replace(/\/overview$/, "");
+}
+
+/** Moves an exhibit to the Trash, from the site, or with `place` from there, and erases it for good. */
+export async function eraseExhibit(
+  page: Page,
+  siteId: string,
+  name: string,
+  place: "site" | "drafts" | "past" | "trash" = "site",
+): Promise<void> {
+  const list = `/sites/${siteId}/design/exhibits`;
+  if (place !== "trash") {
+    await page.goto(place === "site" ? list : `${list}?show=${place}`);
+    await page.getByRole("button", { name: `Delete: ${name}`, exact: true }).click();
+    await page.getByRole("button", { name: "Delete it" }).click();
+    await expect(page.getByText(`${name} was deleted.`)).toBeVisible();
+  }
+  await page.goto(`${list}?show=trash`);
+  await page.getByRole("button", { name: `Delete forever now: ${name}` }).click();
+  await page.getByRole("button", { name: "Erase it for good" }).click();
+  await expect(page.getByText(`${name} was erased for good.`)).toBeVisible();
+}
+
+/** Moves the exhibit open on its Publish tab, which isn't on the site, to the Trash, and empties that. */
+export async function throwAway(page: Page, siteId: string): Promise<void> {
+  await page.getByRole("button", { name: "Move to the Trash" }).click();
+  await page.getByRole("button", { name: "Move it to the Trash" }).click();
+  await expect(page).toHaveURL(/\/design\/exhibits$/);
+  await page.goto(`/sites/${siteId}/design/exhibits?show=trash`);
+  const erase = page.getByRole("button", { name: /^Delete forever now: / });
+  await expect(erase.first()).toBeVisible();
+  for (let left = await erase.count(); left > 0; left -= 1) {
+    await erase.first().click();
+    await page.getByRole("button", { name: "Erase it for good" }).click();
+    await expect(erase).toHaveCount(left - 1);
+  }
+  await expect(page.getByText("The Trash is empty.")).toBeVisible();
 }

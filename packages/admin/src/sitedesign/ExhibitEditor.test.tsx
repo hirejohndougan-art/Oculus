@@ -158,7 +158,9 @@ describe("signs and display cases (T-207r)", () => {
 describe("the touch screen in the museum (T-207q)", () => {
   it("says it waits for publishing, and keeps how long it waits before going back", async () => {
     const { kept, put } = serve();
-    expect(await screen.findByText(/shows here once this exhibit is published/)).toBeTruthy();
+    expect(
+      await screen.findByText("The full link shows here once the site has a public address."),
+    ).toBeTruthy();
     const list = screen.getByRole("button", { name: /Go back to the start after/ });
     expect(list.textContent).toContain("2 minutes");
     await userEvent.click(list);
@@ -171,14 +173,47 @@ describe("the touch screen in the museum (T-207q)", () => {
     expect(without(kept(), "touchMinutes")).toEqual(RAILS);
     expect(put()).toHaveLength(1);
   });
+
+  it("gives the end of the address and the whole link to copy, and says when it works (S-2960)", async () => {
+    const user = userEvent.setup();
+    serve(undefined, undefined, {}, "https://archives.example.org");
+    const link = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: "Full link to open on the tablet",
+    });
+    expect(link.value).toBe("https://archives.example.org/depot/touch");
+    const end = screen.getByRole<HTMLInputElement>("textbox", { name: /What to add to the end/ });
+    expect([end.value, end.readOnly, link.readOnly]).toEqual(["/touch", true, true]);
+    const [first, second] = screen.getAllByRole("button", { name: /^Copy: / });
+    if (first === undefined || second === undefined) throw new Error("No Copy buttons.");
+    await user.click(first);
+    expect(await navigator.clipboard.readText()).toBe("/touch");
+    await user.click(second);
+    expect(await navigator.clipboard.readText()).toBe(link.value);
+    await waitFor(() => {
+      expect(second.textContent).toBe("Copied");
+    });
+    expect(screen.getByRole("link", { name: "See the touch screen" }).getAttribute("href")).toBe(
+      link.value,
+    );
+    cleanup();
+    vi.unstubAllGlobals();
+    // Not published: the link is there to set up with, and says it doesn't work yet.
+    const later = serve("", undefined, {}, "https://archives.example.org");
+    await screen.findByText("3 pages, always on view");
+    await press("Move to past: Saving the depot");
+    await press("Move it to past exhibits");
+    await screen.findByText(/is in Past exhibits/);
+    await later.router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`);
+    expect(await screen.findByText("The link works once the exhibit is published.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "See the touch screen" })).toBeNull();
+  });
 });
 
 describe("the Exhibits list (T-088i2, T-207d)", () => {
   it("opens each in its own workspace, with tabs of its own", async () => {
     const { router } = serve("");
-    const table = await screen.findByRole("table", { name: "The site's exhibits" });
-    expect(within(table).getByText("No days set")).toBeTruthy();
-    await userEvent.click(within(table).getByRole("link", { name: "Saving the depot" }));
+    expect(await screen.findByText("3 pages, always on view")).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Saving the depot" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Saving the depot" })).toBeTruthy();
     expect(router.state.location.pathname).toMatch(/\/overview$/);
     const tabs = screen.getByRole("navigation", { name: "This exhibit" });
@@ -186,13 +221,24 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       within(tabs)
         .getAllByRole("link")
         .map((a) => a.textContent),
-    ).toEqual(["Overview", "Pages", "Header", "Menus", "Colours and fonts", "Card", "Publish"]);
+    ).toEqual([
+      "Overview",
+      "Pages",
+      "Header",
+      "Menus",
+      "Colours and fonts",
+      "Card",
+      "Who can edit",
+      "Publish",
+    ]);
   });
 
   it("makes one: a main page at its own address, a first page, and a menu to both", async () => {
     const taken = page(5, "Older lamps", "/exhibits/town-lamps");
     const { put, store, router } = serve("", { pages: [...PAGES, taken] });
-    await screen.findByText("This site has no exhibits yet.");
+    await screen.findByText("No exhibits are on the site right now.");
+    await userEvent.click(screen.getByRole("link", { name: "Create exhibit" }));
+    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
     await type(/Name of the exhibit/, "Town lamps");
     await press("Make the exhibit");
     await screen.findByRole("heading", { level: 1, name: "Town lamps" });
@@ -225,8 +271,8 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
   });
 
   it("starts its first page as a layout chosen, named and linked for it (T-207p)", async () => {
-    const { put } = serve("");
-    await screen.findByRole("table", { name: "The site's exhibits" });
+    const { put } = serve("/new");
+    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
     await type(/Name of the exhibit/, "Town lamps");
     await userEvent.click(screen.getByRole("button", { name: /How its first page starts/ }));
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
@@ -253,8 +299,8 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
   });
 
   it("makes one around a page the site has, and says why when the server refuses it", async () => {
-    const { put, store } = serve("");
-    await screen.findByRole("table", { name: "The site's exhibits" });
+    const { put, store } = serve("/new");
+    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
     store.refusals.push([
       422,
       {
@@ -269,7 +315,7 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       },
     ]);
     await type(/Name of the exhibit/, "Visiting");
-    await userEvent.click(screen.getByRole("combobox", { name: /Main page/ }));
+    await userEvent.click(await screen.findByRole("combobox", { name: /Main page/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Visit (/visit)" }));
     await press("Make the exhibit");
     expect(await screen.findByText(/Another exhibit has this title\./)).toBeTruthy();
@@ -285,42 +331,173 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
     });
   });
 
-  it("takes one off after asking, with its pages or without them", async () => {
-    for (const [withPages, left] of [
-      [true, [VISIT.id]],
-      [false, PAGES.map((p) => p.id)],
-    ] as const) {
-      const { put, store } = serve("");
-      const table = await screen.findByRole("table", { name: "The site's exhibits" });
-      await userEvent.click(within(table).getByRole("button", { name: "Remove Saving the depot" }));
-      const asks = await screen.findByRole("group", { name: "Take Saving the depot off?" });
-      expect(within(asks).getByText(/Visitors still see it until/)).toBeTruthy();
-      const box = within(asks).getByRole("checkbox", { name: "Its 3 pages go too" });
-      if (!withPages) await userEvent.click(box);
-      expect(put()).toHaveLength(0);
-      await press("Take it off");
-      await waitFor(() => {
-        expect(store.whole().exhibits).toEqual([]);
-      });
-      expect(store.whole().pages.map((p) => (p as typeof DEPOT).id)).toEqual(left);
-      cleanup();
-      vi.unstubAllGlobals();
-    }
+  it("takes one off and leaves its pages to the site, when that is asked for", async () => {
+    const { put, store } = serve("");
+    await screen.findByText("3 pages, always on view");
+    await press("Delete: Saving the depot");
+    const asks = await screen.findByRole("group", { name: "Move Saving the depot to the Trash?" });
+    await userEvent.click(within(asks).getByRole("checkbox", { name: "Its 3 pages go too" }));
+    expect(within(asks).getByText(/The exhibit itself comes off once you publish/)).toBeTruthy();
+    expect(put()).toHaveLength(0);
+    await press("Delete it");
+    await waitFor(() => {
+      expect(store.whole().exhibits).toEqual([]);
+    });
+    expect(store.whole().pages.map((p) => (p as typeof DEPOT).id)).toEqual(PAGES.map((p) => p.id));
+    expect(await screen.findByRole("region", { name: "Coming off the site" })).toBeTruthy();
+  });
+});
+
+describe("Drafts, Past exhibits and the Trash (S-2940)", () => {
+  const tab = (name: string) => userEvent.click(screen.getByRole("link", { name }));
+  const names = () =>
+    screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  const sentTo = (sent: ReturnType<typeof serve>["sent"], end: string) =>
+    sent.filter((s) => s.method !== "GET" && s.path.endsWith(end));
+
+  it("moves one to Past exhibits after asking, and back on the site", async () => {
+    const { sent, store } = serve("");
+    await screen.findByText("3 pages, always on view");
+    await press("Move to past: Saving the depot");
+    const asks = await screen.findByRole("group", {
+      name: "Move Saving the depot to Past exhibits?",
+    });
+    expect(within(asks).getByText(/says the exhibit has closed/)).toBeTruthy();
+    // Nothing until it is said again; and it can be left.
+    expect(sentTo(sent, "/past")).toHaveLength(0);
+    await press("Leave it as it is");
+    expect(screen.queryByRole("group", { name: /Past exhibits\?/ })).toBeNull();
+    await press("Move to past: Saving the depot");
+    await press("Move it to past exhibits");
+    await screen.findByText("Saving the depot is in Past exhibits. Visitors no longer see it.");
+    expect(sentTo(sent, "/past")[0]).toMatchObject({ body: {} });
+    expect(await screen.findByText("No exhibits are on the site right now.")).toBeTruthy();
+    expect(store.live().map((p) => p.id)).not.toContain(RAILS.id);
+
+    await tab("Past exhibits (1)");
+    expect(await screen.findByText(/^Moved here .*, 3 pages$/)).toBeTruthy();
+    await press("Put back on the site: Saving the depot");
+    await screen.findByText("Visitors see it again now, as it is here.");
+    await press("Put it back");
+    await screen.findByText("Saving the depot is on the site again.");
+    expect(store.live().map((p) => p.id)).toContain(RAILS.id);
+    await screen.findByRole("link", { name: "On the site (1)" });
+  });
+
+  it("shows the accessibility check's warnings before one goes back on the site", async () => {
+    const { sent, store } = serve("");
+    await screen.findByText("3 pages, always on view");
+    await press("Move to past: Saving the depot");
+    await press("Move it to past exhibits");
+    await tab("Past exhibits (1)");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Put back on the site: Saving the depot" }),
+    );
+    store.refusals.push([
+      409,
+      {
+        error: "confirmation_required",
+        issues: [
+          {
+            path: ["confirm", "vague_link", "a"],
+            code: "needs_confirmation",
+            message: "A link says only Click here.",
+          },
+        ],
+      },
+    ]);
+    await press("Put it back");
+    await screen.findByText("A link says only Click here.");
+    await press("Put it back anyway");
+    await screen.findByText("Saving the depot is on the site again.");
+    expect(sentTo(sent, "/put-back").at(-1)?.body).toEqual({
+      confirm: [{ code: "vague_link", key: "a" }],
+    });
+  });
+
+  it("deletes one to the Trash with the day it is erased, puts it back, and erases it only once asked", async () => {
+    const { sent, store } = serve("");
+    await screen.findByText("3 pages, always on view");
+    await press("Delete: Saving the depot");
+    await press("Delete it");
+    await screen.findByText("Saving the depot was deleted.");
+    await tab("Trash (1)");
+    expect(
+      await screen.findByText(/^Deleted .* Erased for good on January 1\d, 2199, in/),
+    ).toBeTruthy();
+    // It can't be opened from here.
+    expect(screen.queryByRole("link", { name: "Saving the depot" })).toBeNull();
+    await press("Put back: Saving the depot");
+    await screen.findByText(/Saving the depot is out of the Trash/);
+    expect(await screen.findByText("The Trash is empty.")).toBeTruthy();
+
+    await tab("Drafts (1)");
+    await screen.findByText(/^Last saved .*, 3 pages so far$/);
+    expect(names()).toEqual(["Saving the depot"]);
+    await press("Delete: Saving the depot");
+    await press("Delete it");
+    await screen.findByText("There are no drafts.");
+    await tab("Trash (1)");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete forever now: Saving the depot" }),
+    );
+    await screen.findByText(/can't be brought back after this/);
+    expect(store.whole().exhibits).toHaveLength(1);
+    await press("Erase it for good");
+    await screen.findByText("Saving the depot was erased for good.");
+    expect(store.whole().exhibits).toEqual([]);
+    expect(sent.filter((s) => s.method === "DELETE").map((s) => s.path)).toEqual([
+      `/api/sites/${SITE_1}/exhibits/${RAILS.id}`,
+    ]);
+  });
+
+  it("opens a past one as visitors saw it, by a link made for a day", async () => {
+    const replace = vi.fn();
+    const close = vi.fn();
+    vi.stubGlobal("open", () => ({ opener: {}, location: { replace }, close }));
+    const at = `POST /api/sites/${SITE_1}/exhibits/${RAILS.id}/preview`;
+    const asked = vi.fn();
+    serve(
+      "",
+      undefined,
+      {
+        [at]: (request): Reply => {
+          asked(request.body);
+          return [201, { preview: {}, path: "/preview/secret-words" }];
+        },
+      },
+      "https://archives.example.org",
+    );
+    await screen.findByText("3 pages, always on view");
+    await press("Move to past: Saving the depot");
+    await press("Move it to past exhibits");
+    await tab("Past exhibits (1)");
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Look through it: Saving the depot/ }),
+    );
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith("https://archives.example.org/preview/secret-words");
+    });
+    expect(asked).toHaveBeenCalledWith({ days: 1 });
+    expect(close).not.toHaveBeenCalled();
   });
 });
 
 describe("an exhibit's Overview (T-207d)", () => {
   it("saves its words and days, and nothing else of it changes", async () => {
     const { put, kept } = serve();
-    await screen.findByRole("heading", { level: 2, name: "Overview" });
-    await type(/Summary/, "How it was saved.");
-    await type(/On view from/, "2026-03-01");
+    await screen.findByRole("heading", { level: 2, name: "Name and description" });
+    await type(/Description/, "How it was saved.");
+    await press("On view from: No day set. Choose a day");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Year" }), "2026");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Month" }), "March");
+    await userEvent.click(screen.getByRole("button", { name: /^Sunday, March 1, 2026/ }));
     await press("Save overview");
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     const next = { ...RAILS, summary: "How it was saved.", opensOn: "2026-03-01" };
     expect(put()[0]?.body).toEqual({ exhibits: [next], versions: { [RAILS.id]: 1 } });
     // Saved again from here: at the version it has now, a summary emptied left out.
-    await userEvent.clear(screen.getByRole("textbox", { name: /Summary/ }));
+    await userEvent.clear(screen.getByRole("textbox", { name: /Description/ }));
     await press("Save overview");
     await waitFor(() => {
       expect(kept()).toEqual({ ...RAILS, opensOn: "2026-03-01" });
@@ -330,7 +507,7 @@ describe("an exhibit's Overview (T-207d)", () => {
 
   it("shows the server's reasons by the field, and never writes over someone else's change", async () => {
     const { store } = serve();
-    await screen.findByRole("heading", { level: 2, name: "Overview" });
+    await screen.findByRole("heading", { level: 2, name: "Name and description" });
     store.refusals.push(
       [
         422,
@@ -347,7 +524,7 @@ describe("an exhibit's Overview (T-207d)", () => {
       ],
       [412, { error: "version_conflict" }],
     );
-    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ });
+    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
     await userEvent.type(title(), "!");
     await press("Save overview");
     expect((await screen.findAllByText("Another exhibit has this title.")).length).toBeGreaterThan(
@@ -360,25 +537,39 @@ describe("an exhibit's Overview (T-207d)", () => {
     });
   });
 
-  it("puts it in the site's menu draft under Explore, moves it to the top level, and takes it out", async () => {
-    const { put } = serve();
-    await screen.findByText("This exhibit isn't in the main site's menu.");
-    const link = to(1, "Saving the depot");
-    await press("Add to main menu, under Explore");
-    await screen.findByText("It is in the main site's menu, under Explore.");
-    expect(put("menus")[0]?.body).toEqual({
-      main: [HOME, { label: "Explore", children: [link] }],
-      footer: [],
+  it("says where a link in the site's menu is made, and makes none itself (S-2960)", async () => {
+    const { sent, router } = serve();
+    const note = await screen.findByRole("region", { name: "Want it in the main menu?" });
+    expect(within(note).getAllByRole("button")).toHaveLength(1);
+    await press("Go to the main menu editor");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/design/menus`);
     });
-    expect(put("menus")[0]?.headers["if-none-match"]).toBe("*");
-    await press("Move it to the top level");
-    await screen.findByText("It is in the main site's menu, at the top level.");
-    expect((put("menus")[1]?.body as SiteMenus).main).toEqual([HOME, link]);
-    await press("Take it out of the menu");
-    await screen.findByText("This exhibit isn't in the main site's menu.");
-    expect((put("menus")[2]?.body as SiteMenus).main).toEqual([HOME]);
-    // The exhibit itself was never touched.
-    expect(put()).toHaveLength(0);
+    expect(sent.filter((s) => s.method !== "GET")).toEqual([]);
+  });
+
+  it("takes its days off again, and never lets it close before it opens (S-2960)", async () => {
+    const dated = { ...RAILS, opensOn: "2027-03-10", closesOn: "2027-03-20" };
+    const { kept } = serve(undefined, { pages: PAGES, exhibits: [dated] });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "On view until: March 20, 2027. Choose a day" }),
+    );
+    const day = (n: number) =>
+      screen.getByRole("button", { name: new RegExp(`, March ${String(n)}, 2027`) });
+    expect(day(9).getAttribute("aria-disabled")).toBe("true");
+    expect(day(20).closest("td")?.getAttribute("aria-selected")).toBe("true");
+    // By the keyboard, from the day chosen.
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    const until = screen.getByRole("button", {
+      name: "On view until: March 21, 2027. Choose a day",
+    });
+    expect(document.activeElement).toBe(until);
+    await press(/^On view from: March 10, 2027/);
+    await press("Take this day off");
+    await press("Save overview");
+    await waitFor(() => {
+      expect(kept()).toEqual({ ...RAILS, closesOn: "2027-03-21" });
+    });
   });
 
   it("says so when there is no such exhibit, or tab", async () => {
@@ -614,7 +805,7 @@ describe("items visitors no longer see (T-207i)", () => {
 describe("copying (T-207n)", () => {
   it("copies an exhibit from the list, and opens the copy", async () => {
     const { sent, router } = serve("");
-    await screen.findByRole("table", { name: "The site's exhibits" });
+    await screen.findByText("3 pages, always on view");
     await press("Copy Saving the depot");
     expect(
       await screen.findByRole("heading", { level: 1, name: "Copy of Saving the depot" }),

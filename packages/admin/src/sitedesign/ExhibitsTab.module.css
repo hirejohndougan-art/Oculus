@@ -1,0 +1,91 @@
+/* The Exhibits list (S-2940), after the mockup John approved: the title with
+   "Create exhibit" across from it, tabs, and a line for each exhibit. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.create {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 var(--size-body) var(--font-heading);
+  text-decoration: none;
+}
+.create:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 11px 18px;
+}
+.rows > li + li {
+  border-top: 1px solid var(--border);
+}
+.photo {
+  flex: none;
+  width: 92px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--placeholder-fill);
+}
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.words {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.name {
+  margin: 0;
+  font: 700 var(--size-card-title) var(--font-heading);
+  color: var(--ink);
+}
+.name a {
+  font: inherit;
+}
+.about {
+  margin: 0;
+  color: var(--text-soft, var(--text));
+  font-size: var(--size-small);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.asking {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-soft);
+}
+.asking p {
+  margin: 0;
+}

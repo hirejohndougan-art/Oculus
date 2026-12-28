@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { accessible, collectErrors, makeExhibit, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -29,10 +29,7 @@ test("a preview link shows an unpublished exhibit until it is turned off", async
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented lighthouses");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented lighthouses" })).toBeVisible();
+  await makeExhibit(page, siteId, "Invented lighthouses");
   await page.getByRole("link", { name: "Publish", exact: true }).click();
   const card = page.getByRole("region", { name: "Private preview link" });
   await expect(card.getByText("There is no link now.")).toBeVisible();
@@ -89,8 +86,6 @@ test("a preview link shows an unpublished exhibit until it is turned off", async
   await visitor.screenshot({ path: join(SHOTS, "closed.png") });
   await visitor.close();
 
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page).toHaveURL(/\/design\/exhibits$/);
+  await throwAway(page, siteId);
   expect(errors).toEqual([]);
 });

@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -64,12 +64,12 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
     versions: { [uuid(1)]: 0, [uuid(2)]: 0, [uuid(9)]: 0 },
   });
   await page.goto(`${exhibit}/overview`);
-  await expect(page.getByText(/^Its address shows here once/)).toBeVisible();
+  await expect(page.getByText("The link works once the exhibit is published.")).toBeVisible();
   await page.goto(`${exhibit}/publish`);
   await page.getByRole("button", { name: "Publish the exhibit" }).click();
   await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
   await page.goto(`${exhibit}/overview`);
-  const link = page.getByRole("link", { name: /\/exhibits\/invented-ferries\/touch$/ });
+  const link = page.getByRole("link", { name: "See the touch screen" });
   await expect(link).toBeVisible();
   const start = (await link.getAttribute("href")) ?? "";
   expect(start).toBe(`${publicSite}/exhibits/invented-ferries/touch`);
@@ -208,8 +208,6 @@ test("an exhibit's touch screen keeps a visitor in the exhibit", async ({ page, 
   await expect(page.getByText("This exhibit isn't published yet.", { exact: true })).toBeVisible();
   const gone = await page.request.get(start, { headers: { accept: "text/html" } });
   expect(gone.status()).toBe(404);
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await throwAway(page, siteId);
   expect(errors).toEqual([]);
 });

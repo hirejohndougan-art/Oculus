@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { accessible, collectErrors, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -38,7 +38,7 @@ test("a new exhibit starts as a photo essay, a timeline, a map tour or one objec
   const list = `/sites/${siteId}/design/exhibits`;
 
   for (const [layout, end, title, words] of LAYOUTS) {
-    await page.goto(list);
+    await page.goto(`${list}/new`);
     const name = `Invented ${layout.toLowerCase()}`;
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
     await page.getByRole("button", { name: /How its first page starts/ }).click();
@@ -76,9 +76,7 @@ test("a new exhibit starts as a photo essay, a timeline, a map tour or one objec
       await visitor.screenshot({ path: join(SHOTS, `${end}-${size}.png`), fullPage: true });
       await visitor.close();
     }
-    await page.getByRole("button", { name: "Discard changes" }).click();
-    await page.getByRole("button", { name: "Throw them away" }).click();
-    await expect(page).toHaveURL(new RegExp(`${list}$`));
+    await throwAway(page, siteId);
   }
   expect(errors).toEqual([]);
 });

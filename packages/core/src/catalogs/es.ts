@@ -665,15 +665,13 @@ export const ES: MessageCatalog = Object.freeze({
   "public.exhibit.back": "Volver a {site}",
   "public.exhibits.title": "Exhibiciones",
   "public.exhibits.lead": "Historias contadas con la colección. Elija una para empezar.",
-  "public.exhibits.none_now":
-    "No hay exhibiciones abiertas ahora. Las pasadas se pueden leer más abajo.",
-  "public.exhibits.past": "Exhibiciones pasadas",
-  "public.exhibits.past_pages": "Páginas de exhibiciones pasadas",
-  "public.exhibits.none": "Todavía no se ha publicado aquí ninguna exhibición.",
+  "public.exhibits.none": "No hay exhibiciones abiertas en este momento.",
   "public.exhibits.search": "Buscar en las exhibiciones",
   "public.exhibits.none_found": "Ninguna exhibición tiene todas esas palabras. Pruebe con menos.",
-  "public.exhibits.none_found_now":
-    "Ninguna exhibición abierta tiene todas esas palabras. Las pasadas que sí las tienen están abajo.",
+  "public.exhibits.closed": "Esta exhibición ha cerrado",
+  "public.exhibits.closed_text":
+    "Ya no se puede ver aquí. Las demás exhibiciones y los artículos de la colección sí se pueden ver.",
+  "public.exhibits.closed_link": "Ver las exhibiciones abiertas",
   "public.image.open_larger": "Ver más grande: {title}",
   "public.image.see_record": "Ver su registro",
   "public.link_card.open": "Abrir la página",

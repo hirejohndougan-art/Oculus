@@ -213,7 +213,7 @@ describe("copying an exhibit (T-207n)", () => {
       pageIds: [depot.id, line.id],
       summary: "How an invented railroad came to town.",
       opensOn: "2026-01-02",
-      closesOn: "2026-03-04",
+      closesOn: "2199-03-04",
       menu: [{ ...to("Start", main.id), children: [to("Depot", depot.id)] }, to("Visit", visit.id)],
       more: [{ id: "mabcdefgh123", name: "Rail links", items: [to("The line", line.id)] }],
     };
@@ -240,7 +240,7 @@ describe("copying an exhibit (T-207n)", () => {
       title: "Copy of Rails",
       summary: exhibit.summary,
       opensOn: "2026-01-02",
-      closesOn: "2026-03-04",
+      closesOn: "2199-03-04",
       menu: [{ ...to("Start", newMain), children: [to("Depot", newDepot)] }, to("Visit", visit.id)],
       more: [{ id: "mabcdefgh123", name: "Rail links", items: [to("The line", newLine)] }],
     });

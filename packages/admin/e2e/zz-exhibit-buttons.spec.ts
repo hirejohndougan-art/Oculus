@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, openSeedSite, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -193,8 +193,6 @@ test("an exhibit's pages lead on and back with buttons", async ({ page, browser 
   await page.getByRole("button", { name: "Take it down" }).click();
   await page.getByRole("button", { name: "Take it down now" }).click();
   await expect(page.getByText("This exhibit isn't published yet.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await throwAway(page, siteId);
   expect(errors).toEqual([]);
 });

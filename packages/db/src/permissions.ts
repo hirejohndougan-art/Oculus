@@ -107,7 +107,12 @@ export async function loadAccess(
            (SELECT jsonb_agg(jsonb_build_object('site', e.site_id, 'id', e.exhibit_id)
                              ORDER BY e.site_id, e.exhibit_id)
             FROM public.site_exhibit_editors e
-            WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = u.id) AS exhibits
+            WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = u.id
+              -- Nobody edits one in the Trash (S-2940).
+              AND NOT EXISTS (
+                SELECT 1 FROM public.site_exhibits_put_away t
+                WHERE t.organization_id = e.organization_id AND t.site_id = e.site_id
+                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash')) AS exhibits
     FROM public.users u
     WHERE u.id = ${userId}::uuid
     ${lock ? sql`FOR SHARE OF u` : sql``}`);
@@ -656,7 +661,12 @@ export async function sitesForPerson(
        OR (EXISTS (SELECT 1 FROM person) AND EXISTS (
             SELECT 1 FROM public.site_exhibit_editors e
             WHERE e.organization_id = s.organization_id AND e.site_id = s.id
-              AND e.user_id = ${userId}::uuid))
+              AND e.user_id = ${userId}::uuid
+              -- Nobody edits one in the Trash (S-2940).
+              AND NOT EXISTS (
+                SELECT 1 FROM public.site_exhibits_put_away t
+                WHERE t.organization_id = e.organization_id AND t.site_id = e.site_id
+                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash')))
     ORDER BY o.name, s.name, s.id`);
   return Object.freeze(
     rows.map((r) =>

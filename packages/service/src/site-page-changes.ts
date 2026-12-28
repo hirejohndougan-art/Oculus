@@ -937,7 +937,7 @@ const stillUsedElsewhere = ({ path }: Issue): Issue =>
 const MAX_USES_SAID = 20;
 
 /** Why these can't be taken off: what still links to a page, places a global block or leads through one. */
-async function stillUsed(
+export async function stillUsed(
   tx: Queryable,
   org: OrganizationId,
   site: SiteId,

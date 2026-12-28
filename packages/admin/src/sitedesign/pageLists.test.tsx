@@ -211,15 +211,16 @@ describe("a site with many exhibits (T-208c)", () => {
     ];
     const { store, sent } = serve({ pages: PAGES, exhibits });
     renderAt(`${DESIGN}/exhibits`);
-    const table = await screen.findByRole("table", { name: "The site's exhibits" });
-    expect(within(table).getAllByRole("row")).toHaveLength(51);
+    const rows = () => screen.getAllByRole("heading", { level: 2 });
+    await screen.findByRole("heading", { level: 2, name: "Exhibit 001" });
+    expect(rows()).toHaveLength(50);
     expect(screen.getByText("Showing 50 of 71")).toBeTruthy();
     await userEvent.type(screen.getByRole("textbox", { name: /Find an exhibit/ }), "t 001");
     await waitFor(() => {
-      expect(within(table).getAllByRole("row")).toHaveLength(2);
+      expect(rows()).toHaveLength(1);
     });
-    expect(within(table).getByText("80")).toBeTruthy();
-    await userEvent.click(within(table).getByRole("link", { name: "Exhibit 001" }));
+    expect(screen.getByText("80 pages, always on view")).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Exhibit 001" }));
     await userEvent.click(
       within(await screen.findByRole("navigation", { name: "This exhibit" })).getByRole("link", {
         name: "Pages",
