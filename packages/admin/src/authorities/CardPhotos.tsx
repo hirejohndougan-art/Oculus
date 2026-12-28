@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { useOneAtATime } from "../photoviewer/oneAtATime";
 import { thumbUrl } from "../photoviewer/thumbs";
 import { PhotoViewer, type ViewerPhoto } from "../photoviewer/PhotoViewer";
 import type { TagRegion } from "../phototags/model";
@@ -26,6 +27,8 @@ import styles from "./Card.module.css";
 
 /** How many show before "See all". */
 const FIRST = 6;
+
+const urlOf = (p: AuthorityPhoto) => thumbUrl(p.recordId, p.fileId, p.adjust);
 
 const PICTURES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
@@ -149,6 +152,7 @@ export function CardPhotos(props: {
   const photos = reply?.photos ?? [];
   const main = reply?.main;
   const shown = all ? photos : photos.slice(0, FIRST);
+  const previews = useOneAtATime(shown.map(urlOf));
   const current = open === undefined ? undefined : photos[open.at];
 
   async function choose(photo: AuthorityPhoto, part: TagRegion) {
@@ -235,7 +239,18 @@ export function CardPhotos(props: {
                 }}
               >
                 <span className={styles.photoPicture}>
-                  <Thumbnail url={thumbUrl(p.recordId, p.fileId, p.adjust)} label="" />
+                  {previews.asked(urlOf(p)) ? (
+                    <Thumbnail
+                      key={urlOf(p)}
+                      url={urlOf(p)}
+                      label=""
+                      onSettled={() => {
+                        previews.settle(urlOf(p));
+                      }}
+                    />
+                  ) : (
+                    <span />
+                  )}
                 </span>
                 <span className={styles.photoWords}>
                   {p.title}

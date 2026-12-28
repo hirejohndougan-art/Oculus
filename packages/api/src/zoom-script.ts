@@ -437,7 +437,7 @@ export const ZOOM_SCRIPT = `"use strict";
 
     var view = null, turner = null, under = null, layer = null, tools = null, status = null;
     var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null, percent = null;
-    var ready = false, failed = false, showing = false;
+    var ready = false, failed = false, showing = false, entire = true;
     var scale = 0, x = 0, y = 0, tiles = {};
     // The plain picture stays and zoom is given up, with the reason (S-429).
     function abort(reason) {
@@ -497,10 +497,9 @@ export const ZOOM_SCRIPT = `"use strict";
       failed: function () { return failed; },
       // Seen whole it stays whole; zoomed in, it turns about what is in the middle.
       turn: function (change) {
-        var whole = scale <= fit() * 1.001;
         change();
         if (!ready || !showing) return;
-        if (whole) scale = fit();
+        if (entire) scale = fit();
         draw();
       }
     });
@@ -606,6 +605,7 @@ export const ZOOM_SCRIPT = `"use strict";
       if (scale < fit()) scale = fit();
       if (scale > most()) scale = most();
       clamp();
+      entire = scale <= fit() * 1.001;
       var b = box();
       place(under, -x * scale, -y * scale, W * scale, H * scale);
       var v = lookOf(figure), vw = b.w / scale, vh = b.h / scale;
@@ -773,7 +773,12 @@ export const ZOOM_SCRIPT = `"use strict";
       var b = box();
       zoomAt(event.deltaY < 0 ? 1.25 : 0.8, event.clientX - b.left, event.clientY - b.top);
     }, { passive: false });
-    window.addEventListener("resize", function () { if (ready && showing && view.parentNode) draw(); });
+    window.addEventListener("resize", function () { 
+      if (!ready || !showing || !view.parentNode) return;
+      // Seen whole, it stays whole in a window of another size (a phone turned on its side).
+      if (entire) scale = fit();
+      draw();
+    });
     }
   }
   var figures = document.querySelectorAll("figure.zoom[data-zoom], figure.zoom[data-drawn]");

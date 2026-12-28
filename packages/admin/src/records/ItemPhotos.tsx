@@ -12,6 +12,7 @@ import { api } from "../api";
 import { Button, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { PhotoViewer, type ViewerPhoto } from "../photoviewer/PhotoViewer";
+import { useOneAtATime } from "../photoviewer/oneAtATime";
 import { imageAdjustmentsKey } from "../photoviewer/recipes";
 import { thumbUrl } from "../photoviewer/thumbs";
 import { Thumbnail, VIEWABLE, servable, type FileListReply } from "./FilesPanel";
@@ -81,6 +82,10 @@ export function useItemPhotos(
     }));
 }
 
+/** A small picture's width with the space after it, and how many the row shows at once. */
+const SMALL_STEP = 80;
+const IN_SIGHT = 6;
+
 const ARROW = { previous: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7" } as const;
 
 export function ItemPhotos(props: {
@@ -94,8 +99,17 @@ export function ItemPhotos(props: {
   const [asked, setAsked] = useState(0);
   const at = Math.min(asked, count - 1);
   const [large, setLarge] = useState(false);
+  /** Where the row of small pictures is scrolled to: the first one seen. */
+  const [from, setFrom] = useState(0);
+  const urlOf = (p: ItemPhoto | undefined) =>
+    p?.fileId === undefined ? undefined : thumbUrl(p.recordId, p.fileId, p.adjust);
+  // The open one first, then the small ones in sight.
+  const previews = useOneAtATime(
+    [photos[at], ...photos.slice(from, from + IN_SIGHT)].flatMap((p) => urlOf(p) ?? []),
+  );
   const open = photos[at];
   if (open === undefined) return null;
+  const openUrl = urlOf(open);
   const go = (to: number) => {
     setAsked(((to % count) + count) % count);
   };
@@ -115,11 +129,18 @@ export function ItemPhotos(props: {
             setLarge(true);
           }}
         >
-          <Thumbnail
-            key={thumbUrl(open.recordId, open.fileId, open.adjust)}
-            url={thumbUrl(open.recordId, open.fileId, open.adjust)}
-            label={open.title}
-          />
+          {openUrl === undefined || !previews.asked(openUrl) ? (
+            <span />
+          ) : (
+            <Thumbnail
+              key={openUrl}
+              url={openUrl}
+              label={open.title}
+              onSettled={() => {
+                previews.settle(openUrl);
+              }}
+            />
+          )}
           <span className={styles.openWord} aria-hidden="true">
             {t("records.photos.open_large")}
           </span>
@@ -153,29 +174,41 @@ export function ItemPhotos(props: {
             ))}
             <span aria-live="polite">{t("records.flow.of", { at: at + 1, count })}</span>
           </div>
-          <ul className={styles.small} aria-label={t("records.photos.all")}>
-            {photos.map((p, n) => (
-              <li key={p.key}>
-                <button
-                  type="button"
-                  aria-label={t("records.flow.show", { title: p.title })}
-                  aria-current={n === at}
-                  onClick={() => {
-                    setAsked(n);
-                  }}
-                >
-                  {p.fileId === undefined ? (
-                    <span className={styles.smallNone}>{p.title}</span>
-                  ) : (
-                    <Thumbnail
-                      key={thumbUrl(p.recordId, p.fileId, p.adjust)}
-                      url={thumbUrl(p.recordId, p.fileId, p.adjust)}
-                      label=""
-                    />
-                  )}
-                </button>
-              </li>
-            ))}
+          <ul
+            className={styles.small}
+            aria-label={t("records.photos.all")}
+            onScroll={(e) => {
+              setFrom(Math.floor(e.currentTarget.scrollLeft / SMALL_STEP));
+            }}
+          >
+            {photos.map((p, n) => {
+              const url = urlOf(p);
+              return (
+                <li key={p.key}>
+                  <button
+                    type="button"
+                    aria-label={t("records.flow.show", { title: p.title })}
+                    aria-current={n === at}
+                    onClick={() => {
+                      setAsked(n);
+                    }}
+                  >
+                    {url === undefined ? (
+                      <span className={styles.smallNone}>{p.title}</span>
+                    ) : previews.asked(url) ? (
+                      <Thumbnail
+                        key={url}
+                        url={url}
+                        label=""
+                        onSettled={() => {
+                          previews.settle(url);
+                        }}
+                      />
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

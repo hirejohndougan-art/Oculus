@@ -91,6 +91,21 @@ describe("the photos beside the fields (S-2780)", () => {
     expect(sent.filter((r) => /-0000-.*\/files$/.test(r.path))).toEqual([]);
   });
 
+  it("ask for one preview at a time, the open picture first", async () => {
+    server(3);
+    renderAt(PATH, { lines: true });
+    const region = await flow();
+    const previews = () =>
+      [...region.querySelectorAll("img")].map((i) => /records\/(\d)/.exec(i.src)?.[1]);
+    expect(previews()).toEqual(["1", "1"]);
+    const first = region.querySelector("img");
+    if (first === null) throw new Error("no picture");
+    fireEvent.load(first);
+    await waitFor(() => {
+      expect(previews()).toEqual(["1", "1", "2"]);
+    });
+  });
+
   it("show no arrows for one scan, and nothing at all for none", async () => {
     server(1);
     const first = renderAt(PATH, { lines: true });

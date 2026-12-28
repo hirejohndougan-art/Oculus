@@ -23,6 +23,7 @@ import { t } from "../i18n";
 import { fileUrl, viewErrorText } from "../records/FileViewer";
 import { Thumbnail } from "../records/FilesPanel";
 import { DrawnPhoto, useNaturalSize } from "./DrawnPhoto";
+import { useOneAtATime } from "./oneAtATime";
 import { imageAdjustmentsKey } from "./recipes";
 import { TurnTools } from "./TurnTools";
 import { thumbUrl } from "./thumbs";
@@ -39,6 +40,11 @@ export interface ViewerPhoto {
   /** Where its own record is, and what the link says. */
   readonly link?: { readonly href: string; readonly text: string } | undefined;
 }
+
+/** A small picture's width with the space after it, and how many the row shows at once. */
+const SMALL_STEP = 92;
+const IN_SIGHT = 6;
+const urlOf = (p: ViewerPhoto) => thumbUrl(p.recordId, p.fileId, p.adjust);
 
 const MOST = 8;
 const STEP = 1.5;
@@ -74,6 +80,7 @@ function Stage(props: {
     el.scrollLeft = middle.current.x * el.scrollWidth - el.clientWidth / 2;
     el.scrollTop = middle.current.y * el.scrollHeight - el.clientHeight / 2;
   }, [zoom]);
+  // Off by name only at each end, so the button keeps the keyboard.
   return (
     <div className={styles.stage}>
       <div
@@ -144,7 +151,7 @@ function Stage(props: {
           <button
             type="button"
             aria-label={t("photoviewer.zoom_out")}
-            disabled={zoom <= 1}
+            aria-disabled={zoom <= 1}
             onClick={() => {
               to(zoom / STEP);
             }}
@@ -157,7 +164,7 @@ function Stage(props: {
           <button
             type="button"
             aria-label={t("photoviewer.zoom_in")}
-            disabled={zoom >= MOST}
+            aria-disabled={zoom >= MOST}
             onClick={() => {
               to(zoom * STEP);
             }}
@@ -254,6 +261,13 @@ export function PhotoViewer(props: {
   const { photos, index } = props;
   const photo = index === undefined ? undefined : photos[index];
   const count = photos.length;
+  // The one shown, then the rest of the row from the first of them in sight.
+  const [from, setFrom] = useState(0);
+  const previews = useOneAtATime(
+    index === undefined
+      ? []
+      : [...photos.slice(index, index + 1), ...photos.slice(from, from + IN_SIGHT)].map(urlOf),
+  );
   // Round at the ends, so neither button is ever off and loses the focus.
   const move = (by: number) => {
     if (index !== undefined && count > 1) props.onIndex((index + by + count) % count);
@@ -284,7 +298,12 @@ export function PhotoViewer(props: {
                   <p className={styles.count} aria-live="polite">
                     {t("photoviewer.at", { at: index + 1, count })}
                   </p>
-                  <ul className={styles.thumbs}>
+                  <ul
+                    className={styles.thumbs}
+                    onScroll={(e) => {
+                      setFrom(Math.floor(e.currentTarget.scrollLeft / SMALL_STEP));
+                    }}
+                  >
                     {photos.map((p, n) => (
                       <li key={`${p.recordId}-${p.fileId}`}>
                         <button
@@ -295,7 +314,16 @@ export function PhotoViewer(props: {
                             props.onIndex(n);
                           }}
                         >
-                          <Thumbnail url={thumbUrl(p.recordId, p.fileId, p.adjust)} label="" />
+                          {previews.asked(urlOf(p)) ? (
+                            <Thumbnail
+                              key={urlOf(p)}
+                              url={urlOf(p)}
+                              label=""
+                              onSettled={() => {
+                                previews.settle(urlOf(p));
+                              }}
+                            />
+                          ) : null}
                         </button>
                       </li>
                     ))}

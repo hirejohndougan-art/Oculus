@@ -81,14 +81,14 @@
   color: #ffffff;
   cursor: pointer;
 }
-.tools button:hover:not(:disabled) {
+.tools button:hover:not([aria-disabled="true"]) {
   background: #474d4a;
 }
 .tools button:focus-visible {
   outline: 3px solid #ffffff;
   outline-offset: -3px;
 }
-.tools button:disabled {
+.tools button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
@@ -190,6 +190,9 @@
 .turnKeep > * {
   flex: 1;
 }
+.turn > div:last-child {
+  outline: none;
+}
 .turnNote {
   color: var(--text-muted);
   font-size: var(--size-caption);
@@ -249,6 +252,10 @@
   }
   .words {
     margin: 0;
+  }
+  /* Previous and Next in reach; the row of small photos after them. */
+  .thumbs {
+    order: 1;
   }
   .title {
     margin-bottom: 6px;

@@ -5,7 +5,7 @@
  * lets change the photo, keeps it: as the photo's recipe (D-430), shown
  * everywhere, the file itself never changed.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   NO_IMAGE_ADJUSTMENT,
@@ -46,6 +46,12 @@ export function TurnTools(props: {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
+  // "Save" goes off once it is done: the keyboard goes to what it says, still
+  // inside the viewer, so Escape closes it.
+  const said = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (status !== undefined) said.current?.focus();
+  }, [status]);
   const changed = imageAdjustmentKey(draft) !== imageAdjustmentKey(saved);
   const angle = draft.angle ?? 0;
   const show = (next: ImageAdjustment) => {
@@ -143,7 +149,7 @@ export function TurnTools(props: {
           ? ` ${t("photoviewer.turn.crop_off")}`
           : null}
       </p>
-      <div aria-live="polite">
+      <div ref={said} tabIndex={-1} aria-live="polite">
         {status === undefined ? null : (
           <Note tone={status.tone} alert={status.tone === "amber"}>
             {status.text}
