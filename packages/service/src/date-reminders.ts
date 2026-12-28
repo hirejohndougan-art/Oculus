@@ -20,7 +20,7 @@ import {
   lastCareReminders,
   recordTitles,
 } from "@oculus/db/on-demand";
-import { readRecordPlace } from "@oculus/db";
+import { readRecordPlaces } from "@oculus/db";
 import { RecordAccess } from "./access.js";
 import {
   REMIND_CARE_AGAIN_DAYS,
@@ -147,9 +147,10 @@ export async function visibleTitles(
 ): Promise<ReadonlyMap<string, string>> {
   const checker = new RecordAccess(tx, org, access, "read");
   const seen: RecordId[] = [];
-  for (const id of new Set(ids)) {
-    if (!isRecordId(id)) continue;
-    const place = await readRecordPlace(tx, org, id);
+  const wanted = [...new Set(ids)].filter((id) => isRecordId(id));
+  const places = await readRecordPlaces(tx, org, wanted);
+  for (const id of wanted) {
+    const place = places.get(id);
     if (place === undefined || kinds?.includes(place.kind) === false) continue;
     const refused = await checker.onRecord(
       {

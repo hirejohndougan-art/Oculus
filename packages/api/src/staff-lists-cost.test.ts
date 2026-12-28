@@ -1,0 +1,230 @@
+// What a staff list asks of the database (review run 7, S-1465, S-1464): a
+// list of loans, exhibitions, deaccessions, object entries or exits asks the
+// same questions however many records it names, and a shared report the same
+// however many photographs it has. Counted as someone who isn't a system
+// manager, whose rights are checked record by record. Everything is invented.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database, Queryable } from "@oculus/db";
+import { createService, type RecordService } from "@oculus/service";
+import { makeCareWorld, type CareWorld } from "./care.fixtures.js";
+
+let c: CareWorld;
+let counted: RecordService;
+let questions = 0;
+let agent = "";
+
+function counting<T extends Queryable>(db: T): T {
+  return new Proxy(db, {
+    get(target, key, self) {
+      const own = Reflect.get(target, key, self) as unknown;
+      if (typeof own !== "function") return own;
+      const call = own as (...args: unknown[]) => unknown;
+      if (key === "rows" || key === "execute") {
+        return (...args: unknown[]) => {
+          questions += 1;
+          return call.apply(target, args);
+        };
+      }
+      if (key === "transaction") {
+        return (work: (tx: Queryable) => unknown, ...rest: unknown[]) =>
+          call.apply(target, [(tx: Queryable) => work(counting(tx)), ...rest]);
+      }
+      return call.bind(target);
+    },
+  });
+}
+
+const root = () => ({ organizationId: c.w.a, actor: `user:${c.w.root}`, siteId: c.w.a1 });
+const manager = () => ({ ...root(), actor: `user:${c.w.manager}` });
+const done = <T>(r: { ok: true; value: T } | { ok: false; issues: readonly unknown[] }): T => {
+  if (!r.ok) throw new Error(JSON.stringify(r.issues));
+  return r.value;
+};
+const asked = async <T>(work: () => Promise<T>) => {
+  questions = 0;
+  const value = await work();
+  return { questions, value };
+};
+
+beforeAll(async () => {
+  c = await makeCareWorld();
+  counted = createService(counting<Database>(c.w.db));
+  agent = await c.record(c.w.a1, "Invented Lender", { kind: "agent", agentType: "person" });
+}, 120_000);
+afterAll(() => c.close());
+
+const NEW = { expectedVersion: 0 };
+const a1 = () => c.w.a1;
+const LISTS: readonly [
+  string,
+  (n: number, record: string) => Promise<unknown>,
+  () => Promise<{ ok: true; value: unknown } | { ok: false; issues: readonly unknown[] }>,
+][] = [
+  [
+    "loans",
+    async (n, record) =>
+      done(
+        await c.w.service.saveLoan(
+          root(),
+          null,
+          {
+            direction: "out",
+            number: `LO-${String(n)}`,
+            agentId: agent,
+            beginOn: "2026-06-01",
+            endOn: "2026-10-31",
+            status: "agreed",
+            statusOn: "2026-05-20",
+            items: [{ recordId: record }],
+          },
+          NEW,
+        ),
+      ),
+    () => counted.listLoans(manager()),
+  ],
+  [
+    "exhibitions",
+    async (n, record) =>
+      done(
+        await c.w.service.saveExhibition(
+          root(),
+          null,
+          {
+            number: `EX-${String(n)}`,
+            title: "Invented railroad days",
+            type: "temporary",
+            status: "planned",
+            opensOn: "2026-03-01",
+            closesOn: "2026-06-30",
+            curatorIds: [],
+            objects: [{ recordId: record }],
+          },
+          NEW,
+        ),
+      ),
+    () => counted.listExhibitions(manager()),
+  ],
+  [
+    "deaccessions",
+    async (n, record) =>
+      done(
+        await c.w.service.saveDeaccession(
+          root(),
+          null,
+          {
+            number: `D-${String(n)}`,
+            status: "proposed",
+            recordIds: [record],
+            reason: "duplicate",
+            reasonNote: "Invented: a second one of the same make.",
+            proposedOn: "2026-12-01",
+            donorNotice: "not_needed",
+          },
+          NEW,
+        ),
+      ),
+    () => counted.listDeaccessions(manager()),
+  ],
+  [
+    "object entries",
+    async (n, record) =>
+      done(
+        await c.w.service.saveIntake(
+          root(),
+          null,
+          {
+            siteId: a1(),
+            number: `E-${String(n)}`,
+            status: "open",
+            enteredOn: "2026-11-01",
+            reason: "offered_as_gift",
+            method: "in_person",
+            owner: { recordId: agent },
+            objects: [{ description: "Invented ledger", recordId: record }],
+          },
+          NEW,
+        ),
+      ),
+    () => counted.listIntakes(manager()),
+  ],
+  [
+    "exits",
+    async (n, record) =>
+      done(
+        await c.w.service.saveExit(
+          root(),
+          null,
+          {
+            siteId: a1(),
+            number: `X-${String(n)}`,
+            status: "done",
+            exitedOn: "2026-11-02",
+            reason: "conservation",
+            authorisedBy: { name: "Invented Curator" },
+            method: "courier",
+            recipient: { recordId: agent },
+            objects: [{ description: "Invented ledger", recordId: record }],
+          },
+          NEW,
+        ),
+      ),
+    () => counted.listExits(manager()),
+  ],
+];
+
+describe("a staff list's questions to the database", () => {
+  it.each(LISTS)("are as few for many %s as for one", async (name, make, list) => {
+    const add = async (n: number) =>
+      make(n, await c.record(c.w.a1, `Invented ${name} ${String(n)}`));
+    await add(1);
+    const one = await asked(async () => done(await list()));
+    expect(one.value).toHaveLength(1);
+    for (let n = 2; n <= 9; n += 1) await add(n);
+    const many = await asked(async () => done(await list()));
+    expect(many.value).toHaveLength(9);
+    expect(many.questions).toBeLessThanOrEqual(one.questions + 1);
+  });
+});
+
+describe("a shared report's questions to the database", () => {
+  it("are as few for one photograph of many as for the only one", async () => {
+    const quilt = await c.record(c.w.a1, "Invented quilt");
+    const reportOf = async (photos: number) => {
+      const beforePhotos = [];
+      for (let n = 0; n < photos; n += 1) {
+        beforePhotos.push(
+          await c.record(c.w.a1, `Invented corner ${String(n)}`, {
+            kind: "digital_asset",
+            represents: quilt,
+            mediaType: "image/jpeg",
+          }),
+        );
+      }
+      const made = done(
+        await c.w.service.saveTreatment(
+          root(),
+          null,
+          {
+            recordId: quilt,
+            status: "proposed",
+            proposedOn: "2026-11-01",
+            proposal: "Stitch it",
+            beforePhotos,
+          },
+          NEW,
+        ),
+      );
+      const link = done(
+        await c.w.service.shareReport(manager(), {
+          kind: "treatment",
+          reportId: made.treatment.id,
+        }),
+      );
+      const opened = await asked(() => counted.openSharedReport(link.token));
+      expect(opened.value?.report.photos).toHaveLength(photos);
+      return opened.questions;
+    };
+    const one = await reportOf(1);
+    expect(await reportOf(12)).toBeLessThanOrEqual(one + 1);
+  });
+});

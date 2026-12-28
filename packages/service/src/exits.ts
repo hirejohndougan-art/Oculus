@@ -86,7 +86,7 @@ import {
   updateIntake,
   type StoredExit,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import type { Runner } from "./admin.js";
 import { keepHiddenLinks } from "./hidden-links.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -243,7 +243,17 @@ export function readStoredExit(stored: StoredExit): ObjectExit | undefined {
   return valid.ok ? valid.value : undefined;
 }
 
+/** The records an exit names. */
+const recordsOf = (exit: ObjectExit): readonly RecordId[] =>
+  [
+    exit.recipient?.recordId,
+    exit.authorisedBy?.recordId,
+    ...exit.objects.map((o) => o.recordId),
+    ...(exit.moves ?? []).map((m) => m.recordId),
+  ].filter((id) => id !== undefined);
+
 export function exitOperations(run: Runner): ExitOperations {
+  const places = recordPlaces();
   async function accessOf(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
@@ -273,7 +283,7 @@ export function exitOperations(run: Runner): ExitOperations {
   ): (id: RecordId | undefined) => Promise<boolean> {
     return async (id) => {
       if (id === undefined || access.systemManager) return true;
-      const place = await readRecordPlace(tx, org, id);
+      const place = await places.of(tx, org, id);
       return (
         place?.siteId != null &&
         (holdsForWholeCatalog(access, "records.view", place.siteId) ||
@@ -427,11 +437,21 @@ export function exitOperations(run: Runner): ExitOperations {
         if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
         const day = await today(tx, who.organizationId);
         const out: ExitView[] = [];
-        for (const stored of await readExits(tx, who.organizationId, sites)) {
+        const all = (await readExits(tx, who.organizationId, sites)).flatMap((stored) => {
           const exit = readStoredExit(stored);
-          if (exit !== undefined && mayExit(got.access, "donors.view", exit)) {
-            out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
-          }
+          return exit !== undefined && mayExit(got.access, "donors.view", exit)
+            ? [{ exit, stored }]
+            : [];
+        });
+        if (!got.access.systemManager) {
+          await places.load(
+            tx,
+            who.organizationId,
+            all.flatMap((x) => recordsOf(x.exit)),
+          );
+        }
+        for (const { exit, stored } of all) {
+          out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
         }
         return { ok: true, value: Object.freeze(out.reverse()) };
       });

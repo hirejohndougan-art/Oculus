@@ -51,7 +51,7 @@ import {
   updateIntake,
   type StoredIntake,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import type { Runner } from "./admin.js";
 import { keepHiddenLinks } from "./hidden-links.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -151,7 +151,16 @@ export function readStoredIntake(stored: StoredIntake): Intake | undefined {
   return valid.ok ? valid.value : undefined;
 }
 
+/** The records an intake names. */
+const recordsOf = (intake: Intake): readonly RecordId[] =>
+  [
+    intake.owner?.recordId,
+    intake.depositor?.recordId,
+    ...intake.objects.map((o) => o.recordId),
+  ].filter((id) => id !== undefined);
+
 export function intakeOperations(run: Runner): IntakeOperations {
+  const places = recordPlaces();
   async function accessOf(
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
@@ -181,7 +190,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
   ): (id: RecordId | undefined) => Promise<boolean> {
     return async (id) => {
       if (id === undefined || access.systemManager) return true;
-      const place = await readRecordPlace(tx, org, id);
+      const place = await places.of(tx, org, id);
       return (
         place?.siteId != null &&
         (holdsForWholeCatalog(access, "records.view", place.siteId) ||
@@ -200,8 +209,10 @@ export function intakeOperations(run: Runner): IntakeOperations {
     const loan = await readLoanLinks(tx, org, loanId);
     if (loan === undefined) return false;
     if (access.systemManager) return true;
-    for (const id of [loan.agentId, ...loan.recordIds]) {
-      const place = await readRecordPlace(tx, org, id as RecordId);
+    const named = [loan.agentId, ...loan.recordIds];
+    await places.load(tx, org, named);
+    for (const id of named) {
+      const place = await places.of(tx, org, id);
       if (place?.siteId == null || !holdsForWholeCatalog(access, "records.view", place.siteId)) {
         return false;
       }
@@ -345,11 +356,19 @@ export function intakeOperations(run: Runner): IntakeOperations {
         if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
         const day = await today(tx, who.organizationId);
         const out: IntakeView[] = [];
-        for (const stored of await readIntakes(tx, who.organizationId, sites)) {
+        const all = (await readIntakes(tx, who.organizationId, sites)).flatMap((stored) => {
           const intake = readStoredIntake(stored);
-          if (intake !== undefined) {
-            out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day));
-          }
+          return intake === undefined ? [] : [{ intake, stored }];
+        });
+        if (!got.access.systemManager) {
+          await places.load(
+            tx,
+            who.organizationId,
+            all.flatMap((x) => recordsOf(x.intake)),
+          );
+        }
+        for (const { intake, stored } of all) {
+          out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day));
         }
         return { ok: true, value: Object.freeze(out.reverse()) };
       });

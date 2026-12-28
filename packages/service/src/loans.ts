@@ -111,7 +111,7 @@ import {
   type StoredLoan,
   type StoredStorage,
 } from "@oculus/db";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -518,25 +518,8 @@ export function loanOperations(run: Runner): LoanOperations {
 
   /** Whether the person may `permission` every record of `ids` on its home site. */
   /** Each transaction's record places, read once (third review: lists read them per loan). */
-  const placeCache = new WeakMap<
-    Queryable,
-    Map<string, Awaited<ReturnType<typeof readRecordPlace>>>
-  >();
-  async function placeOf(
-    tx: Queryable,
-    org: OrganizationId,
-    id: RecordId,
-  ): Promise<Awaited<ReturnType<typeof readRecordPlace>>> {
-    let cache = placeCache.get(tx);
-    if (cache === undefined) {
-      cache = new Map();
-      placeCache.set(tx, cache);
-    }
-    if (cache.has(id)) return cache.get(id);
-    const place = await readRecordPlace(tx, org, id);
-    cache.set(id, place);
-    return place;
-  }
+  const places = recordPlaces();
+  const placeOf = (tx: Queryable, org: OrganizationId, id: RecordId) => places.of(tx, org, id);
 
   /**
    * Whether the person may `permission` every record of `ids` on its home
@@ -552,6 +535,7 @@ export function loanOperations(run: Runner): LoanOperations {
     skipMissing = false,
   ): Promise<boolean> {
     if (access.systemManager) return true;
+    await places.load(tx, org, ids);
     for (const id of new Set(ids)) {
       const place = await placeOf(tx, org, id);
       if (place === undefined && skipMissing) continue;
@@ -560,6 +544,16 @@ export function loanOperations(run: Runner): LoanOperations {
       }
     }
     return true;
+  }
+
+  /** A list's records' places, in one read; none is needed for a system manager. */
+  async function loadPlaces(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    ids: readonly RecordId[],
+  ): Promise<void> {
+    if (!access.systemManager) await places.load(tx, org, ids);
   }
 
   /** The home sites of the records a loan names. */
@@ -842,6 +836,7 @@ export function loanOperations(run: Runner): LoanOperations {
         if (b === undefined) return UNREADABLE();
         const loans = loanList(b.book);
         if (!loans.ok) return UNREADABLE();
+        await loadPlaces(tx, who.organizationId, may.access, loans.value.flatMap(recordsOf));
         const out: LoanView[] = [];
         for (const loan of loans.value) {
           if (
@@ -1592,6 +1587,12 @@ export function loanOperations(run: Runner): LoanOperations {
           return refusal(["today"], "unreadable_loans", "Today's date can't be worked out now.");
         }
         const out: (LoanState | RestrictedLoanState)[] = [];
+        await loadPlaces(
+          tx,
+          who.organizationId,
+          may.access,
+          late.value.flatMap((s) => recordsOf(s.loan)),
+        );
         for (const state of late.value) {
           if (
             await mayAll(tx, who.organizationId, may.access, recordsOf(state.loan), "records.view")
@@ -1636,6 +1637,12 @@ export function loanOperations(run: Runner): LoanOperations {
         );
         const visible = async (moves: readonly StorageMove[]): Promise<StorageMove[]> => {
           const kept: StorageMove[] = [];
+          await loadPlaces(
+            tx,
+            who.organizationId,
+            may.access,
+            moves.map((m) => m.recordId),
+          );
           for (const m of moves) {
             if (byExit.has(m.id)) continue;
             if (await mayAll(tx, who.organizationId, may.access, [m.recordId], "records.view")) {
