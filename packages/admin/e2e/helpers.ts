@@ -120,7 +120,10 @@ async function failures(page: Page): Promise<readonly string[]> {
     [...outcomes]
       .filter((o) => Outcome.isFailed(o))
       // The rule, and the element it is about, so what to change is known.
-      .map((o) => `${o.rule.uri} ${String(o.target).replace(/\s+/g, " ").slice(0, 200)}`)
+      .map(
+        (o) =>
+          `${o.rule.uri} ${(o.target as { toString(): string }).toString().replace(/\s+/g, " ").slice(0, 200)}`,
+      )
   );
 }
 
