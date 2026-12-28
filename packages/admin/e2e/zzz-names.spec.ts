@@ -181,6 +181,20 @@ test("visitors find people, places, subjects and collections, without a script",
   }
   const visitor = await still.newPage();
   const seen = await context.newPage();
+  // Everything here is one visitor's, and the tests before this one were too: a
+  // page or stylesheet refused for too many requests in a minute is asked for again.
+  const refusals: string[] = [];
+  context.on("response", (response) => {
+    if (response.status() === 429) refusals.push(response.url());
+  });
+  const visit = async (path: string) => {
+    for (let tries = 0; tries < 6; tries += 1) {
+      const before = refusals.length;
+      await seen.goto(`${site}${path}`);
+      if (refusals.length === before) return;
+      await seen.waitForTimeout(15_000);
+    }
+  };
   for (const [name, width, height] of [
     ["desktop", 1280, 900],
     ["phone", 375, 800],
@@ -255,12 +269,14 @@ test("visitors find people, places, subjects and collections, without a script",
           `/records/${wren}?view=list`,
           "/collections?view=list",
         ]) {
-      await seen.goto(`${site}${path}`);
+      await visit(path);
       expect(await fits(seen), `${name}, ${path}`).toBe(true);
       await withoutFooterHeading(seen);
       await accessible(seen, `${name}, ${path}`);
     }
   }
+  // The next test's visitor starts with a whole minute's requests (phone.spec.ts does the same).
+  await seen.waitForTimeout(61_000);
   await still.close();
   await context.close();
 });
