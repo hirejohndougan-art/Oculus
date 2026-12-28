@@ -21,7 +21,7 @@ export function CopyField(props: {
       <label htmlFor={id}>{label}</label>
       <div className={styles.copy}>
         {long ? (
-          <textarea id={id} rows={2} readOnly value={value} onFocus={all} />
+          <textarea id={id} rows={3} readOnly value={value} onFocus={all} />
         ) : (
           <input id={id} type="text" readOnly value={value} onFocus={all} />
         )}

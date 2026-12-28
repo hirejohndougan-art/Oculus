@@ -175,6 +175,7 @@ describe("the touch screen in the museum (T-207q)", () => {
   });
 
   it("gives the end of the address and the whole link to copy, and says when it works (S-2960)", async () => {
+    const user = userEvent.setup();
     serve(undefined, undefined, {}, "https://archives.example.org");
     const link = await screen.findByRole<HTMLTextAreaElement>("textbox", {
       name: "Full link to open on the tablet",
@@ -184,9 +185,9 @@ describe("the touch screen in the museum (T-207q)", () => {
     expect([end.value, end.readOnly, link.readOnly]).toEqual(["/touch", true, true]);
     const [first, second] = screen.getAllByRole("button", { name: /^Copy: / });
     if (first === undefined || second === undefined) throw new Error("No Copy buttons.");
-    await userEvent.click(first);
+    await user.click(first);
     expect(await navigator.clipboard.readText()).toBe("/touch");
-    await userEvent.click(second);
+    await user.click(second);
     expect(await navigator.clipboard.readText()).toBe(link.value);
     await waitFor(() => {
       expect(second.textContent).toBe("Copied");
