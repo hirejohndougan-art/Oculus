@@ -89,11 +89,15 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
 
   // A menu's link, by keyboard: typed, chosen with the arrow keys and Enter.
   await page.goto(`${design}/menus`);
-  await page.getByRole("button", { name: "Add a link to the main menu" }).click();
-  const link = page.getByRole("group", { name: /^Main menu: link \d+$/ });
-  await link.getByRole("button", { name: /Goes to/ }).click();
+  await page.getByRole("button", { name: "Another website" }).click();
+  await page.getByRole("textbox", { name: /Web address/ }).fill("https://example.org/");
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Invented link");
+  await page.getByRole("button", { name: "Add to the menu" }).click();
+  await page.getByRole("button", { name: "Edit Invented link" }).click();
+  await page.getByRole("button", { name: "Change where it goes" }).click();
+  await page.getByRole("button", { name: /Goes to/ }).click();
   await page.getByRole("option", { name: "One of the site's pages" }).click();
-  const target = link.getByRole("combobox", { name: /The page/ });
+  const target = page.getByRole("combobox", { name: /The page/ });
   await target.click();
   await target.pressSequentially("renamed");
   await expect(page.getByRole("option", { name: /^Invented page 110, renamed/ })).toBeVisible();

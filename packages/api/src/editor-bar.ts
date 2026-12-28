@@ -43,6 +43,8 @@ import { pt } from "./public-words.js";
 export const EDITOR_PASS_TTL_MS = 2 * 60 * 1000;
 /** How long the bar shows after the editor opened the site from the admin. */
 export const EDITOR_BAR_TTL_MS = 8 * 60 * 60 * 1000;
+/** How long a theme is tried on (S-2830). */
+export const LOOK_TTL_MS = 60 * 60 * 1000;
 /** The most passes remembered as used at once (each only until it would have run out). */
 export const MAX_USED_PASSES = 10_000;
 /** A pass's or a bar cookie's characters: base64url, at most 200. */
@@ -52,11 +54,15 @@ export const MAX_LANDING_PATH = 512;
 
 const PASS = 0x70; // "p"
 const BAR = 0x62; // "b"
+const LOOK = 0x6c; // "l"
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAC_BYTES = 32;
 const NONCE_BYTES = 16;
 // What it is, what its holder may do, the site, when it runs out.
 const HEAD_BYTES = 1 + 1 + 16 + 6;
+// What it is, the site, when it runs out; then the theme's key.
+const LOOK_HEAD_BYTES = 1 + 16 + 6;
+const LOOK_TOKEN = /^[A-Za-z0-9_-]{1,400}$/;
 const PASS_BYTES = HEAD_BYTES + NONCE_BYTES + MAC_BYTES;
 const BAR_BYTES = HEAD_BYTES + MAC_BYTES;
 
@@ -180,6 +186,37 @@ export class EditorPasses {
   }
 
   /**
+   * The theme tried on at the site (S-2830), as its cookie's value: made by
+   * the admin for someone who may change the site's design, so whoever has
+   * it sees that theme there and nothing else.
+   */
+  lookCookie(siteId: string, themeKey: string): string {
+    const site = siteBytes(siteId);
+    if (site === undefined) throw new Error("not a site ID");
+    const body = Buffer.concat([
+      Buffer.from([LOOK]),
+      site,
+      timeBytes(this.#clock() + LOOK_TTL_MS),
+      Buffer.from(themeKey, "utf8"),
+    ]);
+    return Buffer.concat([body, this.#mac(body)]).toString("base64url");
+  }
+
+  /** The key of the theme tried on at the site, while its cookie's value is good. */
+  lookTried(value: unknown, siteId: string): string | undefined {
+    const site = siteBytes(siteId);
+    if (site === undefined || typeof value !== "string" || !LOOK_TOKEN.test(value))
+      return undefined;
+    const bytes = Buffer.from(value, "base64url");
+    const end = bytes.length - MAC_BYTES;
+    if (end <= LOOK_HEAD_BYTES || bytes[0] !== LOOK) return undefined;
+    if (bytes.toString("base64url") !== value || !this.#signed(bytes, end)) return undefined;
+    if (!bytes.subarray(1, 17).equals(site)) return undefined;
+    if (bytes.readUIntBE(17, 6) <= this.#clock()) return undefined;
+    return bytes.subarray(LOOK_HEAD_BYTES, end).toString("utf8");
+  }
+
+  /**
    * What the bar is for, when a bar cookie's value is one made for the site
    * and still running; otherwise `undefined`, and no bar.
    */
@@ -224,6 +261,8 @@ export interface EditorBarLinks {
   readonly record?: EditRecord;
   /** What the person may do (S-907b): only those links are drawn. */
   readonly may: EditorMay;
+  /** The name of the theme being tried on (S-2830): said, with the way out of it. */
+  readonly trying?: string;
   /** Shown because of the staff session itself (S-998): there is nothing to hide it with. */
   readonly signedIn?: boolean;
 }
@@ -270,8 +309,23 @@ export function editorBar(links: EditorBarLinks, language?: string): SafeHtml {
     aria-label="${pt(language, "public.editor_bar.label")}"
   >
     <p>
-      ${pt(language, links.may.design ? "public.editor_bar.lead" : "public.editor_bar.lead_records")}
+      ${
+        links.trying === undefined
+          ? pt(
+              language,
+              links.may.design ? "public.editor_bar.lead" : "public.editor_bar.lead_records",
+            )
+          : pt(language, "public.editor_bar.trying", { theme: links.trying })
+      }
     </p>
+    ${
+      links.trying === undefined
+        ? ""
+        : html`<a href="${design}/themes">${pt(language, "public.editor_bar.choose_look")}</a>
+            <form method="post" action="/site/editor/look/leave">
+              <button type="submit">${pt(language, "public.editor_bar.stop_trying")}</button>
+            </form>`
+    }
     ${edit}${record === undefined ? "" : recordLink(record.id, EDIT_RECORD_WORDS[record.as])}
     ${record?.itemId === undefined ? "" : recordLink(record.itemId, "public.editor_bar.edit_its_item")}
     ${

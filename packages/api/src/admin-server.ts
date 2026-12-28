@@ -91,6 +91,7 @@ import {
   sealKeyFor,
   readHostChecks,
   readPublicRecord,
+  readTheme,
   restoreUnfinished,
   visitorReads,
   saveHostChecks,
@@ -1855,6 +1856,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             : {
                 editor: {
                   ...editorPasses,
+                  theme: async (key: string) => (await readTheme(options.db, key))?.theme,
                   // S-998: the staff session itself, for sites at a path here.
                   signedIn: (cookies: string, site: PublicSite) => {
                     if (!site.origin.endsWith(PATH_SITE_HOST_SUFFIX)) return "pass";

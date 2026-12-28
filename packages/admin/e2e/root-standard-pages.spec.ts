@@ -29,26 +29,22 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
 
   // A menu that links to News and to Contact, by what they are.
   await page.goto(`/sites/${siteId}/design/menus`);
+  await page.getByRole("button", { name: "Parts of the archive" }).click();
   for (const name of ["News", "Contact"]) {
-    await page.getByRole("button", { name: "Add a link to the main menu" }).click();
-    const link = page.getByRole("group", { name: /^Main menu: link \d+$/ });
-    await link.getByRole("button", { name: /Goes to/ }).click();
-    await page.getByRole("option", { name: "A standard page" }).click();
-    await link.getByRole("button", { name: /The standard page/ }).click();
-    await page.getByRole("option", { name, exact: true }).click();
-    await expect(page.getByRole("group", { name: `Main menu: ${name}` })).toBeVisible();
+    await page.getByRole("button", { name: `Add ${name}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: `Edit ${name}`, exact: true })).toBeVisible();
   }
   await accessible(page, "Design, Menus");
   // With a drop-down too: Contact under News, and out again.
-  await page.getByRole("button", { name: "Into the drop-down above: Contact" }).click();
-  const under = page.getByRole("list", { name: "The drop-down of News" });
-  await expect(under.getByRole("listitem")).toHaveCount(1);
+  const dots = page.getByRole("button", { name: "Move Contact", exact: true });
+  await dots.press("ArrowRight");
+  await expect(page.getByText("Contact is now under News, 1 of 1.")).toBeVisible();
+  await expect(dots).toBeFocused();
   await accessible(page, "Design, Menus with a drop-down");
   await page.screenshot({ path: join(shots, "menus.png"), fullPage: true });
-  await page.getByRole("button", { name: "Out of the drop-down: Contact" }).click();
-  await expect(page.getByRole("group", { name: "Main menu: Contact" })).toBeVisible();
-  await page.getByRole("button", { name: "Save menus" }).click();
-  await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
+  await dots.press("ArrowLeft");
+  await expect(page.getByText(/^Contact is now item/)).toBeVisible();
+  await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
 
   await page.goto(pages);
   await expect(row("Contact")).toBeVisible();

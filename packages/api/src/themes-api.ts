@@ -113,7 +113,7 @@
  *   (`staff_field`), `rights` (`rights_always_shown`), and a template or
  *   field it doesn't have (`unknown_template`, `unknown_field`) are `422`.
  *
- * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
+ * - `POST /api/sites/:id/editor-pass` `{ path?, theme? }` (T-087a, D-166): for
  *   those who may change the site's design or edit its records (S-907b;
  *   anyone else gets `404`), a single-use link `{ url }` that opens the site's public
  *   host with the edit bar, at `path` (a plain path on the site, `/` when
@@ -782,7 +782,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/editor-pass",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["path"], reply);
+        const extra = onlyKeys(body, ["path", "theme"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design or edit its records (S-907b).
@@ -801,9 +801,19 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (landing === undefined) throw new Refusal(400, "invalid_path");
         const host = editor?.sites.find((s) => s.siteId === siteId);
         if (editor === undefined || host === undefined) throw new Refusal(409, "no_public_host");
+        // A theme to see the site in, for this browser alone (S-2830): nothing is saved.
+        let look = "";
+        if (body.theme !== undefined) {
+          if (!may.design) throw new Refusal(404, "not_found");
+          const themes = await service.listThemes(context);
+          if (!themes.ok) return refused(themes, reply, log);
+          const theme = themes.value.find((t) => t.theme.key === body.theme)?.theme;
+          if (theme === undefined) throw new Refusal(404, "not_found");
+          look = `&look=${editor.passes.lookCookie(siteId, theme.key)}`;
+        }
         const pass = editor.passes.issuePass(siteId, may);
         return {
-          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
+          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}${look}`,
         };
       }),
     },

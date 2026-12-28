@@ -178,9 +178,8 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await expect(saved).toBeVisible();
 
   await tab("Menus");
-  const start = page.getByRole("group", { name: "Main menu: Start", exact: true });
-  await start.getByRole("textbox", { name: /Label/ }).fill("Shoreline");
-  await page.getByRole("button", { name: "Save menus" }).click();
+  await page.getByRole("button", { name: "Edit Start" }).click();
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Shoreline");
   await expect(saved).toBeVisible();
 
   // Its own colours and fonts (T-207h): ones that can't be read are refused where they are.

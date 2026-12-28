@@ -328,12 +328,8 @@ export function MenusForm(props: {
   };
   return (
     <section className={board.form} aria-label={owner.title}>
-      {/* The site's is the page's own heading. */}
-      {owner.exhibitId === undefined ? null : (
-        <h2 className={records.sectionTitle}>{owner.title}</h2>
-      )}
       <div className={board.top}>
-        <p className={records.meta}>{owner.help}</p>
+        <h2 className={records.sectionTitle}>{owner.title}</h2>
         <p
           role="status"
           className={waits === undefined ? board.state : `${board.state} ${board.waits}`}
@@ -348,6 +344,7 @@ export function MenusForm(props: {
                   : "")}
         </p>
       </div>
+      <p className={board.help}>{owner.help}</p>
       {props.problems === undefined ? <Problems error={save.error} /> : props.problems(save.error)}
       {save.error === null || menus !== settled || isConflict(save.error) ? null : (
         <div>
