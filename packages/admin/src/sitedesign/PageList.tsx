@@ -396,7 +396,9 @@ export function PageList(props: {
         </Note>
       )}
       <section aria-label={t(`page_list.list.${list}`, { count: drafts.total })}>
-        {list === "built" ? <p className={records.meta}>{t("page_list.note.built")}</p> : null}
+        {list === "built" ? (
+          <p className={`${records.meta} ${styles.note}`}>{t("page_list.note.built")}</p>
+        ) : null}
         {shown.length === 0 ? (
           <p role="status">
             {t(

@@ -6985,27 +6985,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.pages_tab.frame": "Fotograma",
   "admin.sitedesign.pages_tab.item_value_record_id": "{item} {value}: ID de registro",
   "admin.sitedesign.pages_tab.remove_item_value": "Quitar {item} {value}",
-  "admin.sitedesign.redirects_tab.redirects_from_old_links": "Redirecciones desde enlaces antiguos",
-  "admin.sitedesign.redirects_tab.when_someone_follows_an_old":
-    "Cuando alguien sigue un enlace antiguo a este sitio, como uno de su antiguo archivo en Omeka S, y allí ya no hay ninguna página, envíelo a la dirección nueva. Una redirección funciona en cuanto la guarda: no forma parte del borrador del diseño.",
-  "admin.sitedesign.redirects_tab.add_a_redirect": "Agregar una redirección",
-  "admin.sitedesign.redirects_tab.old_link": "Enlace antiguo",
-  "admin.sitedesign.redirects_tab.a_path_on_this_site":
-    "Una ruta en la dirección de este sitio, como /s/archive/item/123. Puede pegar la dirección antigua completa.",
-  "admin.sitedesign.redirects_tab.new_address": "Dirección nueva",
-  "admin.sitedesign.redirects_tab.a_path_on_this_site_2":
-    "Una ruta en este sitio, como /pages/about o /search?q=mill. Nunca otro sitio web.",
-  "admin.sitedesign.redirects_tab.add_redirect": "Agregar redirección",
   "admin.sitedesign.redirects_tab.save_change": "Guardar cambio",
   "admin.sitedesign.redirects_tab.cancel": "Cancelar",
   "admin.sitedesign.redirects_tab.old_links_to_it_will":
     "Los enlaces antiguos a esa dirección volverán a mostrar «Página no encontrada».",
   "admin.sitedesign.redirects_tab.loading": "Cargando…",
-  "admin.sitedesign.redirects_tab.no_redirects_yet": "Todavía no hay redirecciones.",
-  "admin.sitedesign.redirects_tab.goes_to": "Lleva a",
-  "admin.sitedesign.redirects_tab.changed": "Cambiada",
-  "admin.sitedesign.redirects_tab.actions": "Acciones",
-  "admin.sitedesign.redirects_tab.show_more_redirects": "Mostrar más redirecciones",
   "admin.sitedesign.redirects_tab.saved_from_now_goes_to_to":
     "Guardado: {from} ahora lleva a {to}.",
   "admin.sitedesign.redirects_tab.changed_from_now_goes_to_to":
@@ -7013,30 +6997,15 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.sitedesign.redirects_tab.removed_the_redirect_from_old":
     "Se quitó la redirección desde {old}.",
   "admin.sitedesign.redirects_tab.change_where_changing_goes": "Cambiar adónde lleva {changing}",
-  "admin.sitedesign.redirects_tab.remove_the_redirect_from_removing":
-    "¿Quitar la redirección desde {removing}?",
-  "admin.sitedesign.redirects_tab.remove_redirect": "Quitar redirección",
-  "admin.sitedesign.redirects_tab.total2_redirects_by_old_link":
-    "{total, plural, one {# redirección} other {{total2} redirecciones}}, por enlace antiguo",
   "admin.sitedesign.redirects_tab.change_from": "Cambiar {from}",
   "admin.sitedesign.redirects_tab.remove_from": "Quitar {from}",
   "admin.sitedesign.search_tab.loading": "Cargando…",
-  "admin.sitedesign.search_tab.search_and_sharing": "Búsqueda y uso compartido",
   "admin.sitedesign.search_tab.these_take_effect_as_soon":
     "Estos cambios se aplican en cuanto los guarda: no forman parte del borrador del diseño.",
-  "admin.sitedesign.search_tab.search_engines": "Motores de búsqueda",
   "admin.sitedesign.search_tab.this_asks_search_engines_not":
     "Esto pide a los motores de búsqueda que no incluyan el sitio en sus resultados. No lo oculta: cualquiera que tenga su dirección puede abrirlo. Para que el público no lo vea, cambie su acceso público.",
-  "admin.sitedesign.search_tab.description": "Descripción",
-  "admin.sitedesign.search_tab.one_line_about_the_site":
-    "Una línea sobre el sitio, que se muestra cuando un motor de búsqueda lista sus páginas o cuando se comparten. Texto sin formato; déjela vacía si no quiere ninguna.",
   "admin.sitedesign.search_tab.saved_the_public_site_uses":
     "Guardado. El sitio público ya los usa.",
-  "admin.sitedesign.search_tab.save_search_and_sharing": "Guardar búsqueda y uso compartido",
-  "admin.sitedesign.search_tab.let_search_engines_list_this_site":
-    "Permitir que los motores de búsqueda incluyan este sitio",
-  "admin.sitedesign.search_tab.ask_search_engines_not_to_list":
-    "Pedir a los motores de búsqueda que no incluyan este sitio",
   "admin.sitedesign.site_design.only_this_site_s_managers":
     "Solo los administradores de este sitio y los administradores del sistema pueden cambiar su diseño.",
   "admin.sitedesign.site_design.design": "Diseño",
@@ -7890,7 +7859,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Mostrar en la página pública de un objeto las exposiciones en las que estuvo",
   "search.exhibition_history_help":
     "El título de cada exposición y sus fechas de apertura y cierre, una vez instalada. Nunca sus curadores, notas, vitrinas ni posiciones.",
-  "embed.title": "Mostrar en otros sitios web",
   "embed.lead":
     "Permita que otro sitio web, como el sitio WordPress de su organización, muestre en un marco la búsqueda, los registros más recientes, una colección o un objeto de este sitio. Solo aparece lo que este sitio ya muestra al público, y cada registro se abre aquí en una pestaña nueva.",
   "embed.origins": "Sitios web que pueden mostrar este sitio",
@@ -8507,9 +8475,73 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_list.draft_check": "Esta página todavía es un borrador. Al publicar, se queda fuera.",
   "page_list.only_drafts":
     "{count, plural, one {# página todavía es un borrador} other {# páginas todavía son borradores}}, así que los visitantes no {count, plural, one {la} other {las}} ven. Todo lo demás está publicado.",
+  // Google, Broken links and Old links in plain words (S-2860).
+  "google.words": "Su sitio en una o dos frases",
+  "google.words_help": "Google y Facebook muestran esto debajo del nombre de su sitio.",
+  "google.on_google": "Cómo se ve en Google",
+  "google.no_address": "Todavía no tiene dirección pública",
+  "google.not_listed": "Se pide a Google que no incluya este sitio.",
+  "google.picture": "Imagen que se ve al compartir un enlace",
+  "google.picture_help": "Las páginas con su propia foto usan esa en su lugar.",
+  "google.no_picture": "No hay imagen elegida. Un enlace compartido muestra solo texto.",
+  "google.choose": "Elegir una imagen",
+  "google.choose_another": "Elegir otra imagen",
+  "google.on_facebook": "Cómo se ve en Facebook",
+  "google.list": "Permitir que Google incluya este sitio",
+  "google.list_help": "Desactívelo solo mientras el sitio está en construcción.",
+  "google.on": "Sí",
+  "google.off": "No",
+  "google.elsewhere": "Mostrar su archivo en otro sitio web",
+  "google.elsewhere_help":
+    "Ponga su buscador o una colección en su sitio de WordPress. Oculus le da el código para pegar.",
+  "google.set_up": "Configurarlo",
+  "google.small": "Imágenes pequeñas e historial de exhibiciones",
+  "google.small_help":
+    "El ícono del sitio en la pestaña del navegador, las imágenes junto a cada tipo de artículo en Explorar y si la página de un objeto muestra sus exhibiciones.",
+  "google.small_open": "Cambiar esto",
+  "google.save": "Guardar",
+  "where_to.pages": "Páginas con ese nombre",
+  "where_to.none": "No hay ninguna página con ese nombre.",
+  "broken_links.where": "En:",
+  "broken_links.others_work": "Todos los demás enlaces funcionan.",
+  "broken_links.see_it": "Verlo en la página",
+  "broken_links.take_off": "Quitar el enlace",
+  "broken_links.point": "Dirigirlo a otro lugar",
+  "broken_links.point_help": "Pegue la dirección nueva o escriba el nombre de una página.",
+  "broken_links.fix": "Arreglarlo",
+  "broken_links.drafted": "Arreglado en sus cambios. Los visitantes lo verán cuando publique.",
+  "old_links.lead":
+    "Cuando una página se mueve o cambia de nombre, algunas personas todavía tienen la dirección antigua. Envíelas al lugar correcto para que nunca lleguen a «Página no encontrada». Funciona en cuanto lo guarda.",
+  "old_links.add_one": "Agregar una",
+  "old_links.from": "Cuando alguien abre esta dirección antigua",
+  "old_links.from_help": "Como /s/archive/item/123. Puede pegar la dirección antigua completa.",
+  "old_links.to": "Enviarlo a",
+  "old_links.to_help":
+    "Escriba el nombre de una página o una dirección de este sitio, como /search?q=mill.",
+  "old_links.add": "Agregar",
+  "old_links.missed": "Probaron estas y no encontraron nada",
+  "old_links.missed_lead": "Oculus lleva la cuenta para que sepa cuáles vale la pena arreglar.",
+  "old_links.missed_none": "Ninguna en los últimos 30 días.",
+  "old_links.times": "{count, plural, one {# vez} other {# veces}} en los últimos 30 días",
+  "old_links.send": "Enviar a otro lugar",
+  "old_links.send_address": "Enviar a otro lugar: {address}",
+  "old_links.ignore": "Ignorar",
+  "old_links.ignore_address": "Ignorar: {address}",
+  "old_links.ignored": "{address} ya no está en esta lista.",
+  "old_links.undo": "Deshacer",
+  "old_links.working": "Funcionan ahora",
+  "old_links.total":
+    "{total, plural, one {# dirección antigua} other {{shown} direcciones antiguas}}",
+  "old_links.none": "Todavía no hay enlaces antiguos.",
+  "old_links.changed": "Cambiada {when}",
+  "old_links.change": "Cambiar",
+  "old_links.remove": "Quitar",
+  "old_links.remove_ask": "¿Dejar de enviar a la gente desde {address}?",
+  "old_links.remove_it": "Quitarla",
+  "old_links.show_more": "Mostrar más enlaces antiguos",
   "broken_links.title": "Enlaces rotos",
   "broken_links.lead":
-    "Una vez por semana Oculus prueba todos los enlaces de sus páginas publicadas, menús, encabezado y pie de página. Una dirección web aparece aquí después de fallar dos veces.",
+    "Oculus prueba todos los enlaces de su sitio una vez por semana. Estos no funcionaron dos veces seguidas.",
   "broken_links.loading": "Cargando los enlaces rotos…",
   "broken_links.checking": "Hay una revisión en curso. Esta lista se va completando.",
   "broken_links.checked": "Páginas leídas por última vez {when}.",
@@ -8517,7 +8549,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Sus páginas todavía no se han revisado. La primera revisión empieza sola.",
   "broken_links.none": "No se encontraron enlaces rotos.",
   "broken_links.more": "Hay más. Arregle algunos de estos y revise otra vez para ver los demás.",
-  "broken_links.again": "Revisar otra vez",
+  "broken_links.again": "Revisar otra vez ahora",
   "broken_links.asked":
     "Solicitada. La revisión se hace en segundo plano; vuelva a mirar dentro de un rato.",
   "broken_links.no_words": "Un enlace sin texto",
@@ -8529,7 +8561,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "broken_links.in_footer_menu": "el menú del pie de página",
   "broken_links.in_header": "el encabezado",
   "broken_links.in_footer": "el pie de página",
-  "broken_links.fix_in": "Arreglar en {name}",
   "broken_links.problem.not_found": "El sitio respondió «página no encontrada» dos veces.",
   "broken_links.problem.server_error": "El sitio respondió con un error dos veces.",
   "broken_links.problem.no_answer": "El sitio no respondió dos veces.",

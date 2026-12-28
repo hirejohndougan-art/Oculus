@@ -3325,7 +3325,7 @@ describe("edit mode for one page (T-087b; the page builder since T-131u2)", () =
   });
 });
 
-describe("search and sharing (T-088c3)", () => {
+describe("Google (T-088c3, S-2860)", () => {
   const SEARCH = `${DESIGN}/search`;
 
   it("saves the defaults the first time with If-None-Match, then from the version read", async () => {
@@ -3345,23 +3345,24 @@ describe("search and sharing (T-088c3)", () => {
     expect(await screen.findByText(/aren't part of the design draft/)).toBeTruthy();
     // No note about hiding while search engines may list it.
     expect(screen.queryByText(/doesn't hide it/)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Search engines/ }));
-    await userEvent.click(
-      await screen.findByRole("option", { name: "Ask search engines not to list this site" }),
-    );
+    const listed = screen.getByRole("switch", { name: "Let Google list this site On" });
+    expect(listed.getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(listed);
+    expect(listed.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Google is asked to leave this site out.")).toBeTruthy();
     expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
     await userEvent.type(
-      screen.getByRole("textbox", { name: /Description/ }),
+      screen.getByRole("textbox", { name: /Your site in one or two sentences/ }),
       "An invented <town> archive & museum.",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved. The public site uses these now.")).toBeTruthy();
     expect(puts[0]?.headers["if-none-match"]).toBe("*");
     expect(puts[0]?.body).toEqual({
       indexing: "ask_not",
       description: "An invented <town> archive & museum.",
     });
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(2);
     });
@@ -3390,6 +3391,7 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Change these" }));
     await userEvent.click(await screen.findByRole("button", { name: "Change the icon for Image" }));
     const picker = await screen.findByRole("group", { name: "Icon for Image" });
     await userEvent.type(
@@ -3399,7 +3401,7 @@ describe("search and sharing (T-088c3)", () => {
     const [first] = within(picker).getAllByRole("button", { pressed: false });
     if (first === undefined) throw new Error("no icon matched");
     await userEvent.click(first);
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3445,12 +3447,13 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Change these" }));
     await userEvent.click(await screen.findByRole("button", { name: /The site's icon/ }));
     // Only the square one that fits, its description as text, and the way back to none.
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["No icon chosen: the Oculus icon", "Emblem <b> (64 × 64)"]);
     await userEvent.click(screen.getByRole("option", { name: /Emblem/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3479,13 +3482,13 @@ describe("search and sharing (T-088c3)", () => {
       ],
     });
     renderAt(SEARCH);
-    const description = await screen.findByRole<HTMLInputElement>("textbox", {
-      name: /Description/,
+    const description = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: /Your site in one or two sentences/,
     });
     expect(description.value).toBe("<b>Old</b> words");
     expect(document.querySelector("form b")).toBeNull();
     expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       (await screen.findAllByText("A description is one line of plain text.")).length,
     ).toBeGreaterThan(0);
@@ -3502,7 +3505,7 @@ describe("search and sharing (T-088c3)", () => {
         "Too many tries from here in a short time. Wait a minute and try again.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save search and sharing" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("keeps and changes the websites that may show the site (T-167)", async () => {
@@ -3526,11 +3529,12 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Set it up" }));
     const box = await screen.findByRole("textbox", { name: /Websites that may show this site/ });
     expect((box as HTMLTextAreaElement).value).toBe("https://wp.example.org");
     // No public address in this fixture: the screen says why there's no code.
     expect(screen.getByText(/no public address yet, so there's no embed code/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3540,7 +3544,7 @@ describe("search and sharing (T-088c3)", () => {
       embedOrigins: ["https://wp.example.org"],
     });
     await userEvent.type(box, "{enter}  https://www.example.org  {enter}");
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(2);
     });
@@ -3548,12 +3552,79 @@ describe("search and sharing (T-088c3)", () => {
       embedOrigins: ["https://wp.example.org", "https://www.example.org"],
     });
     await userEvent.clear(box);
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(3);
     });
     expect(puts[2]?.body).toEqual({ indexing: "allow", description: "" });
     expect(screen.getByText(/No website is listed/)).toBeTruthy();
+  });
+
+  it("chooses the picture links are shared with, and shows how that looks (S-2860)", async () => {
+    const puts: Sent[] = [];
+    const DEPOT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            {
+              id: DEPOT,
+              size: 900,
+              mediaType: "image/png",
+              width: 640,
+              height: 320,
+              description: "The depot",
+              version: 1,
+              setAt: "2026-12-14T09:00:00.000Z",
+              scan: "clean",
+            },
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "Old words." }, version: 2 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 2 + puts.length }];
+      },
+    });
+    renderAt(SEARCH);
+    const facebook = await screen.findByRole("region", { name: "How it looks on Facebook" });
+    const google = screen.getByRole("region", { name: "How it looks on Google" });
+    for (const place of [facebook, google])
+      expect(within(place).getByText("Old words.")).toBeTruthy();
+    expect(facebook.querySelector("img")).toBeNull();
+    // Two lines are one, as they are shown.
+    const words = screen.getByRole("textbox", { name: /Your site in one or two sentences/ });
+    await userEvent.clear(words);
+    await userEvent.type(words, "One.{enter}Two.");
+    expect(within(google).getByText("One. Two.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "The depot" }));
+    expect(facebook.querySelector("img")?.getAttribute("src")).toBe(
+      `/api/sites/${SITE_1}/media/${DEPOT}/content`,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.body).toEqual({
+      indexing: "allow",
+      description: "One. Two.",
+      shareImage: DEPOT,
+    });
+    // And back to none.
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another picture" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "No picture" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(2);
+    });
+    expect(puts[1]?.body).toEqual({ indexing: "allow", description: "One. Two." });
   });
 });
 

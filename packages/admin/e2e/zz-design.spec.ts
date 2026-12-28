@@ -5,6 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { openDatabase, sql } from "@oculus/db";
 import { accessible, ask, collectErrors, gradientPng, publish, seed, signInRoot } from "./helpers";
 
 const SHOTS = join("test-results", "design");
@@ -161,5 +162,71 @@ test("News is cards and Events a calendar with a list under it", async ({ page }
     .press("Enter");
   await expect(page.getByRole("textbox", { name: /Title/ })).toHaveValue("Board meeting");
   await look(page, "events-edit");
+  expect(errors).toEqual([]);
+});
+
+test("Google shows how the site looks when listed and shared, and Old links what people tried", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  mkdirSync(SHOTS, { recursive: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInRoot(page);
+  const siteId = await siteOf(page);
+  await ask(
+    page,
+    siteId,
+    "POST",
+    `/api/sites/${siteId}/media?description=An%20invented%20square`,
+    gradientPng(1200, 630).toString("base64"),
+  );
+  await page.goto(`/sites/${siteId}/design/search`);
+  await page
+    .getByRole("textbox", { name: /Your site in one or two sentences/ })
+    .fill("Invented photographs, maps and papers of a town that never was.");
+  await page.getByRole("button", { name: "Choose a picture" }).click();
+  await page.getByRole("radio", { name: "An invented square" }).check();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved. The public site uses these now.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "How it looks on Facebook" }).locator("img"),
+  ).toBeVisible();
+  await look(page, "google");
+  await page.getByRole("button", { name: "Set it up" }).click();
+  await page.getByRole("button", { name: "Change these" }).click();
+  const listed = page.getByRole("switch", { name: /Let Google list this site/ });
+  await listed.click();
+  await expect(listed).toHaveAttribute("aria-checked", "false");
+  await look(page, "google-open");
+
+  // What visitors tried lately, written straight to the database.
+  const db = openDatabase(seed().databaseUrl, { max: 1 });
+  try {
+    for (const [address, count] of [
+      ["/s/archive/item-set/12", 14],
+      ["/exhibit/depot", 3],
+    ] as const)
+      await db.execute(sql`
+        INSERT INTO public.usage_counts (organization_id, site_id, day, kind, subject, count)
+        SELECT organization_id, id, current_date, 'missed', ${address}, ${count}
+        FROM public.sites WHERE id = ${siteId}::uuid`);
+  } finally {
+    await db.close();
+  }
+  await page.goto(`/sites/${siteId}/design/redirects`);
+  const add = page.getByRole("form", { name: "Add one" });
+  await add.getByRole("textbox", { name: /old address/ }).fill("/s/archive/page/find");
+  await add.getByRole("textbox", { name: /Send them to/ }).fill("brow");
+  await add.getByRole("button", { name: "Browse" }).click();
+  await add.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Saved: /s/archive/page/find now goes to /browse.")).toBeVisible();
+  await expect(page.getByText("14 times in the last 30 days")).toBeVisible();
+  await page.getByRole("button", { name: "Ignore: /exhibit/depot" }).click();
+  await expect(page.getByText("/exhibit/depot is left out of this list.")).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await look(page, "old-links");
+  await page.getByRole("button", { name: "Send them somewhere: /s/archive/item-set/12" }).click();
+  await look(page, "old-links-send");
   expect(errors).toEqual([]);
 });

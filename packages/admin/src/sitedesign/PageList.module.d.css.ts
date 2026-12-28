@@ -7,6 +7,7 @@ declare const styles: {
   readonly list: string;
   readonly more: string;
   readonly name: string;
+  readonly note: string;
   readonly row: string;
   readonly sorting: string;
   readonly top: string;
