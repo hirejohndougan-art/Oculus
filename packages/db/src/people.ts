@@ -2698,6 +2698,15 @@ export async function insertRemovalRequest(
 ): Promise<Validated<{ readonly id: string }>> {
   const id = randomUUID();
   try {
+    // A request left past its seven days is closed first, so it never
+    // blocks asking again (S-1612, as for making one below): it is no
+    // longer listed, so nobody could cancel it.
+    await tx.execute(sql`
+      UPDATE public.system_manager_removals
+      SET cancelled_by = ${requestedBy}::uuid, cancelled_at = now()
+      WHERE user_id = ${userId}::uuid AND action = ${action}
+        AND confirmed_at IS NULL AND cancelled_at IS NULL
+        AND requested_at <= now() - make_interval(days => ${REMOVAL_OPEN_DAYS})`);
     await tx.execute(sql`
       INSERT INTO public.system_manager_removals (id, user_id, action, requested_by)
       VALUES (${id}::uuid, ${userId}::uuid, ${action}, ${requestedBy}::uuid)`);
