@@ -1670,6 +1670,8 @@ export function siteCss(look: Look): string {
     // way on, so it is the filled one. Each colour pair is one a theme is checked for.
     `.exhibit-pager{display:flex;justify-content:space-between;gap:${unit(1)}}.exhibit-pager a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;max-width:calc(50% - ${unit(0.5)});padding:${unit(0.5)} ${unit(1.25)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};color:${color(c.link)};font-weight:700;text-align:center;text-decoration:none;overflow-wrap:anywhere}`,
     `.exhibit-pager a:last-child{margin-inline-start:auto;background:${color(c.accent)};color:${color(c.onAccent)};border-color:${color(c.accent)}}.exhibit-pager a:hover{text-decoration:underline}`,
+    // Drawn among the page's own boxes (S-2730), where links have the text's colour.
+    `.bpb nav.exhibit-pager a:not(.bpb-button){color:${color(c.link)}}.bpb nav.exhibit-pager a:not(.bpb-button):last-child{color:${color(c.onAccent)}}.bpb-boxed+.bpb-boxed>:is(.bpb-container,.bpb-con__inner){margin-top:${unit(0.75)}}`,
     "@media (max-width:47.99rem){.exhibit-pager{flex-direction:column}.exhibit-pager a:nth-child(n){max-width:none;margin:0}}",
     // The item page (T-080b): side by side on wide screens, stacked otherwise.
     `.item-body{display:grid;gap:${unit(1.5)}}`,

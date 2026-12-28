@@ -280,6 +280,13 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
         ),
       );
     expect(order).toEqual(["s1", "s2", "pager", "s3"]);
+    const colors = await visitor
+      .locator(".exhibit-pager a")
+      .last()
+      .evaluate((a) => [getComputedStyle(a).color, getComputedStyle(a).backgroundColor]);
+    expect(colors[0]).not.toBe(
+      await visitor.locator(".exhibit-of a").evaluate((a) => getComputedStyle(a).color),
+    );
     await expect(box).toContainText("The invented depot burned");
     await expect(box.getByRole("img", { name: "An invented boxcar" })).toBeVisible();
     expect([size, (await fits(visitor)) <= 0]).toEqual([size, true]);
