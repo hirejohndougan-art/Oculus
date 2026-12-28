@@ -239,6 +239,8 @@ if [ "${1:-}" = "--migrate" ]; then
     echo "Usage: update.sh --migrate <owner's settings file, e.g. ~/oculus-owner.env> [--host-backup-confirmed]" >&2
     exit 2
   fi
+  # Named from the folder this was run in: the script moves to others below.
+  [[ "$MIGRATE_ENV" == /* ]] || MIGRATE_ENV="$PWD/$MIGRATE_ENV"
   if [ "${3:-}" = "--host-backup-confirmed" ]; then
     HOST_BACKUP_CONFIRMED=yes
   elif [ -n "${3:-}" ]; then
@@ -770,7 +772,7 @@ elif [ -n "$ALWAYS_URL" ]; then
 fi
 
 # The public sites' copies (S-186a, D-254), kept by index.php in
-# oculus-cache: fonts and icons are asked for by a name that doesn't change,
+# oculus-cache: fonts, icons and the page builder's shapes are asked for by a name that doesn't change,
 # so the old version's go now and the new version makes its own when first
 # asked. The stylesheet's and scripts' copies are named by their content and
 # stay; any not written for 30 days are cleared (made again if still asked for).
@@ -781,7 +783,7 @@ if [ -n "$WEB" ] && [ -d "$WEB/oculus-cache" ]; then
   for site in "$WEB"/oculus-cache/*/; do
     [ -d "$site" ] || continue
     # Public cards (S-258) too: a new version may show other files.
-    rm -rf "${site}site/fonts" "${site}site/artifact-icons" "${site}card" \
+    rm -rf "${site}site/fonts" "${site}site/artifact-icons" "${site}site/blueprint" "${site}card" \
       "${site}favicon.ico" "${site}oculus-icon.svg" "${site}apple-touch-icon.png"
     [ -d "${site}v" ] && find "${site}v" -type f -mtime +30 -delete 2>/dev/null
     [ -d "${site}v" ] && find "${site}v" -mindepth 1 -type d -empty -delete 2>/dev/null

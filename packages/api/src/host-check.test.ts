@@ -17,6 +17,7 @@ import {
   runHostCheck,
   type HostCheckDeps,
   type HostProbe,
+  defaultHostCheckDeps,
 } from "./host-check.js";
 import { runHostCheckCli } from "./host-check-cli.js";
 
@@ -640,6 +641,25 @@ describe("images, scanning, email, outgoing connections", () => {
       expect(p?.status, code).toBe("warning");
       expect(p?.detail, code).toContain(words);
     }
+    // As the mail library really gives them (S-1552): one code for every
+    // fault of the connection, the reason in `originalCode`.
+    const socket = (originalCode: string) => () =>
+      Promise.reject(Object.assign(new Error("x"), { code: "ESOCKET", originalCode }));
+    for (const [code, words] of [
+      ["ECONNREFUSED", "refused the connection"],
+      ["ETIMEDOUT", "block outgoing mail"],
+      ["ERR_SSL_WRONG_VERSION_NUMBER", "TLS failed"],
+      ["DEPTH_ZERO_SELF_SIGNED_CERT", "certificate"],
+      ["ERR_TLS_CERT_ALTNAME_INVALID", "certificate"],
+    ] as const) {
+      const p = of(await check(smtp, { verifySmtp: socket(code) }), "email");
+      expect(p?.detail, code).toContain(words);
+    }
+    const closed = await check(
+      { ...smtp, OCULUS_SMTP_HOST: "127.0.0.1", OCULUS_SMTP_PORT: "1" },
+      { verifySmtp: defaultHostCheckDeps.verifySmtp },
+    );
+    expect(of(closed, "email")?.detail).toContain("refused the connection");
     expect(of(await check({}), "email")).toMatchObject({ status: "warning", using: "none" });
     expect(of(await check({ ...smtp, OCULUS_SMTP_PORT: "nope" }), "email")).toMatchObject({
       status: "stop",

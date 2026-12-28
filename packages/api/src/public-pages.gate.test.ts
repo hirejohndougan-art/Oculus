@@ -243,6 +243,18 @@ describe("the gate", () => {
         true,
       ]);
     }
+    // Addresses refused before the lock is asked (S-1550): an empty part, and
+    // `/api` on a public host. A browser got the site's own page for these.
+    const inside = await get("/no-such-page", { accept: HTML });
+    for (const path of ["/records/", "/iiif/", "/api", "/api/records"]) {
+      const page = await get(path, { accept: HTML });
+      expect([path, page.statusCode, page.body.includes("This site needs a password")]).toEqual([
+        path,
+        403,
+        true,
+      ]);
+      expect(page.body.length).toBeLessThan(inside.body.length + 200);
+    }
     // And what is posted to it: a form's answers, leaving the edit bar.
     for (const url of [`/site/forms/${id}`, "/site/editor/leave"]) {
       const posted = await app.inject({

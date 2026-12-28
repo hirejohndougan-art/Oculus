@@ -205,7 +205,10 @@ $request = json_encode([
     'unchangedMarks' => true,
     // This front keeps a counted page's messages for the background job (S-1428).
     'keepsHits' => $oculusHit,
-]);
+    // A header or address holding bytes that aren't UTF-8 (another program's
+    // cookie on this domain, an old link): without this json_encode gives
+    // nothing at all, and Oculus answered every such request 400 (S-1556).
+], JSON_INVALID_UTF8_SUBSTITUTE);
 
 // The always-running app (S-186b, D-254), when one is set up: the request
 // goes to it, and only if it can't take it (not running, not ready, another

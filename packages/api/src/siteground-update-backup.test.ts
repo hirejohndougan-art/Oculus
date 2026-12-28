@@ -71,8 +71,9 @@ function commit(origin: string, files: Record<string, string>, message: string):
   git(origin, "commit", "-q", "-m", message);
 }
 
-function runUpdate(args: string[], env: Record<string, string> = {}) {
+function runUpdate(args: string[], env: Record<string, string> = {}, cwd?: string) {
   return spawnSync("bash", [UPDATE, ...args], {
+    ...(cwd === undefined ? {} : { cwd }),
     env: {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
       HOME: home,
@@ -142,6 +143,13 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh --migrate backs up first
     // No always-running app here: nothing about its missing process file (S-329).
     expect(existsSync(join(home, ".oculus-always-on.pid"))).toBe(false);
     expect(r.stderr).not.toMatch(/No such file|oculus-always-on\.pid|Usage:/);
+  });
+
+  it("finds the owner's settings named from the folder it is run in (S-1551)", () => {
+    const r = runUpdate(["--migrate", "owner.env"], { FAKE_BACKUP: "ok" }, home);
+    expect(r.stdout).toContain("the database is backed up in");
+    expect(r.status).toBe(0);
+    expect(existsSync(join(home, "migrated"))).toBe(true);
   });
 
   it("keeps the newest five it made, and nothing else is removed (S-1446)", () => {

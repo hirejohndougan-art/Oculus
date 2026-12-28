@@ -121,7 +121,12 @@ export function createProblemRecorder(options: {
   }
 
   function flush(): Promise<void> {
-    flushing ??= write().finally(() => {
+    // What came in while a write was under way is written after it (S-1554):
+    // a server that stopped then lost it.
+    if (flushing !== undefined) {
+      return flushing.then(() => (pending.size > 0 ? flush() : undefined));
+    }
+    flushing = write().finally(() => {
       flushing = undefined;
     });
     return flushing;
