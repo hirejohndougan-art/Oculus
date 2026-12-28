@@ -166,21 +166,25 @@ export function LinkFields(props: {
   readonly maxLabel: number;
   /** The standard pages it may go to (T-205c): a menu's links; left out, there is no such choice. */
   readonly standard?: readonly StandardChoice[];
+  /** Its words are edited elsewhere: only where it goes. */
+  readonly withoutLabel?: boolean;
   readonly onChange: (row: LinkRow) => void;
 }) {
   const { row, standard } = props;
   const chosen = row.type === "standard" ? standard?.find((s) => s.id === row.value) : undefined;
   return (
     <>
-      <TextInput
-        label={t("admin.sitedesign.links.label")}
-        value={row.label}
-        maxLength={props.maxLabel}
-        isRequired
-        onChange={(label) => {
-          props.onChange({ ...row, label });
-        }}
-      />
+      {props.withoutLabel === true ? null : (
+        <TextInput
+          label={t("admin.sitedesign.links.label")}
+          value={row.label}
+          maxLength={props.maxLabel}
+          isRequired
+          onChange={(label) => {
+            props.onChange({ ...row, label });
+          }}
+        />
+      )}
       <Choice
         label={t("admin.sitedesign.links.goes_to")}
         value={row.type}

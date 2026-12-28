@@ -248,6 +248,7 @@ export function SiteDesign() {
                 siteId={siteId}
                 draft={drafts.data.draft.menus ?? null}
                 pages={pages.data}
+                look={drafts.data.draft.theme?.settings ?? live}
               />
               <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
             </>
