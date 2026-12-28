@@ -5,7 +5,7 @@
  * the page with the first picture or item that needs one, in the same undo
  * step. Someone who takes it off isn't given it back until they add another.
  */
-import { newWidget, uid } from "./tree";
+import { newSection, newWidget } from "./tree";
 
 const LIST = "page-sources";
 /** The elements that show one record, or several, chosen by name. */
@@ -123,6 +123,15 @@ export function withSources(before, after, rule) {
   if (typed) {
     return after.map((el) => (el === typed ? withLast(el, list) : el));
   }
-  const box = { id: uid(), elType: "container", settings: {}, elements: [list] };
-  return [...after, box];
+  // As wide and as far from the edges as the sections an exhibit's page starts with.
+  const section = newSection([100]);
+  const padding = { top: "", right: 20, bottom: 32, left: 20, unit: "px", linked: false };
+  return [
+    ...after,
+    {
+      ...section,
+      settings: { gap: "no", padding },
+      elements: section.elements.map((column) => ({ ...column, elements: [list] })),
+    },
+  ];
 }

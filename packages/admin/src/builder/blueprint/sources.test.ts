@@ -26,7 +26,7 @@ describe("the list of sources in the editor (S-2750)", () => {
   it("comes at the end of an exhibit's page with its first picture from the archive", () => {
     const after = withSources(empty, withImage(archive), EXHIBIT) as Loose[];
     expect(after).toHaveLength(2);
-    expect(after[1]?.elements?.[0]).toMatchObject({
+    expect(after[1]?.elements?.[0]?.elements?.[0]).toMatchObject({
       widgetType: "page-sources",
       settings: { heading: "Sources for this page" },
     });

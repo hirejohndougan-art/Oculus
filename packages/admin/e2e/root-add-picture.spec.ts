@@ -123,14 +123,19 @@ test("a photo brings or asks for its source", async ({ page, browser }) => {
           v: 1,
           elements: [
             {
-              ...{ id: "s1", elType: "container", settings: {} },
+              ...{ id: "s1", elType: "section", settings: { gap: "no" } },
               elements: [
                 {
-                  ...{ id: "w1", elType: "widget", widgetType: "text-editor" },
-                  settings: { editor: words },
+                  ...{ id: "c1", elType: "column", settings: { _column_size: 100 } },
+                  elements: [
+                    {
+                      ...{ id: "w1", elType: "widget", widgetType: "text-editor" },
+                      settings: { editor: words },
+                    },
+                    { id: "i1", elType: "widget", widgetType: "image", settings: {} },
+                    { id: "i2", elType: "widget", widgetType: "image", settings: {} },
+                  ],
                 },
-                { id: "i1", elType: "widget", widgetType: "image", settings: {} },
-                { id: "i2", elType: "widget", widgetType: "image", settings: {} },
               ],
             },
           ],
