@@ -1112,8 +1112,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   // again after the body is read (Fastify's body parsing leaves the scope).
   const visitorScopes = new WeakMap<FastifyRequest, ReturnType<typeof enterVisitorRequest>>();
   const visitorAsked = new WeakMap<FastifyRequest, VisitorLanguageRequest>();
-  app.addHook("onRequest", (request, _reply, done) => {
-    if (onAdminOrigin(request)) {
+  const enterVisitorScope = (request: FastifyRequest, done: () => void): void => {
+    if (onAdminOrigin(request) || visitorScopes.has(request)) {
       done();
       return;
     }
@@ -1139,6 +1139,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     };
     visitorAsked.set(request, asked);
     visitorScopes.set(request, enterVisitorRequest(asked, done));
+  };
+  app.addHook("onRequest", (request, _reply, done) => {
+    enterVisitorScope(request, done);
   });
   // A page of a site with more than one language says which it is in
   // (S-448): set when the reply's look was made in the visitor's language.
@@ -1172,32 +1175,46 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
   // page-not-found page (Fastify runs preHandler hooks for both). A locked
   // or restricted site answers here, the same for every path.
   const publicGate = options.publicGate;
+  /** Requests the gate has let through, so it is asked once for each. */
+  const letThrough = new WeakSet<FastifyRequest>();
+  /** Sends the gate's answer; false when it lets the request through. */
+  const answeredByGate = async (request: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
+    if (publicGate === undefined || letThrough.has(request)) return false;
+    let answer: PublicGateAnswer | undefined;
+    try {
+      answer = await publicGate({
+        method: request.method,
+        path: pathOf(request.raw.url ?? ""),
+        protocol: request.protocol,
+        host: request.host,
+        accept: request.headers.accept,
+        ip: request.ip,
+        cookie: typeof request.headers.cookie === "string" ? request.headers.cookie : undefined,
+      });
+    } catch {
+      answer = { status: 503, json: { error: "unavailable" } };
+    }
+    if (answer === undefined) {
+      letThrough.add(request);
+      return false;
+    }
+    if ("page" in answer) {
+      if (!isPageReply(answer.page)) {
+        void reply.code(503).send({ error: "unavailable" });
+        return true;
+      }
+      pageReplies.set(request, answer.page);
+      // Never the edit bar (S-399): the marker taken out, not sent as it is.
+      void reply.code(answer.page.status).send(pageBodyWith(answer.page));
+      return true;
+    }
+    void reply.code(answer.status).send({ error: answer.json.error });
+    return true;
+  };
   if (publicGate !== undefined) {
     app.addHook("preHandler", async (request, reply) => {
-      let answer: PublicGateAnswer | undefined;
-      try {
-        answer = await publicGate({
-          method: request.method,
-          path: pathOf(request.raw.url ?? ""),
-          protocol: request.protocol,
-          host: request.host,
-          accept: request.headers.accept,
-          ip: request.ip,
-          cookie: typeof request.headers.cookie === "string" ? request.headers.cookie : undefined,
-        });
-      } catch {
-        answer = { status: 503, json: { error: "unavailable" } };
-      }
-      if (answer === undefined) return;
-      if ("page" in answer) {
-        if (!isPageReply(answer.page)) {
-          return reply.code(503).send({ error: "unavailable" });
-        }
-        pageReplies.set(request, answer.page);
-        // Never the edit bar (S-399): the marker taken out, not sent as it is.
-        return reply.code(answer.page.status).send(pageBodyWith(answer.page));
-      }
-      return reply.code(answer.status).send({ error: answer.json.error });
+      if (await answeredByGate(request, reply)) return reply;
+      return undefined;
     });
   }
 
@@ -1376,28 +1393,73 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
     );
   };
 
+  /** Logs a failure and tells the problem recorder; never throws. */
+  const reportFailure = (
+    request: FastifyRequest,
+    status: number,
+    code: string,
+    thrown: ThrownSummary,
+  ): void => {
+    // A fixed-shape record of plain strings; never the error object itself.
+    request.log.error({ failure: { status, code, ...thrown } }, "request failed");
+    try {
+      const pattern = request.routeOptions.url;
+      options.onFailure?.({
+        route: `${request.method} ${typeof pattern === "string" && pattern !== "" ? pattern : "unrouted"}`,
+        code,
+        ...(thrown.name === "" ? {} : { name: thrown.name }),
+        stack: thrown.stack,
+      });
+    } catch {
+      // Recording a problem never changes the reply.
+    }
+  };
+
+  /**
+   * The page-not-found page for a request a route or a rule refused (S-1426).
+   * A rule refuses before the hooks that follow it: the site's lock is asked
+   * here then, or a closed site's own page, with its menus, would answer
+   * `/records/` and `/api` (S-1550), and the visitor's language is found.
+   * Never rejects: what the error handler throws would reach Fastify's own,
+   * whose answer holds the error's message.
+   */
+  const refusedAsPage = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    notFoundPage: NonNullable<ServerOptions["notFoundPage"]>,
+  ): Promise<void> => {
+    try {
+      await new Promise<void>((resolve) => {
+        enterVisitorScope(request, resolve);
+      });
+      const scope = visitorScopes.get(request);
+      const draw = async (): Promise<void> => {
+        if (!(await answeredByGate(request, reply))) {
+          await loadArtifactIconDrawings();
+          await sendNotFoundPage(request, reply, notFoundPage);
+        }
+        // Until the answer is sent: Fastify takes an earlier end for no answer.
+        await reply;
+      };
+      await (scope === undefined ? draw() : scope.runInAsyncScope(draw));
+    } catch (thrown) {
+      if (reply.sent) return;
+      try {
+        reportFailure(request, 500, "internal_error", summarizeThrown(thrown));
+      } catch {
+        // A logger that fails: the plain answer below all the same.
+      }
+      sendFallback(reply);
+    }
+  };
+
   app.setErrorHandler((error, request, reply) => {
     try {
       const { statusCode, body } = errorReply(error);
       if (statusCode >= 500) {
         const thrown = failures.get(request) ?? summarizeThrown(error);
         failures.delete(request);
-        // A fixed-shape record of plain strings; never the error object itself.
-        request.log.error(
-          { failure: { status: statusCode, code: body.error, ...thrown } },
-          "request failed",
-        );
-        try {
-          const pattern = request.routeOptions.url;
-          options.onFailure?.({
-            route: `${request.method} ${typeof pattern === "string" && pattern !== "" ? pattern : "unrouted"}`,
-            code: body.error,
-            ...(thrown.name === "" ? {} : { name: thrown.name }),
-            stack: thrown.stack,
-          });
-        } catch {
-          // Recording a problem never changes the reply.
-        }
+        reportFailure(request, statusCode, body.error, thrown);
       }
       // Nothing the handler set (headers, cookies, Location) goes out with an error.
       for (const name of Object.keys(reply.getHeaders())) reply.removeHeader(name);
@@ -1417,7 +1479,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<FastifyI
         wantsPage(request.headers.accept) &&
         !onAdminOrigin(request)
       ) {
-        return sendNotFoundPage(request, reply, options.notFoundPage);
+        return refusedAsPage(request, reply, options.notFoundPage);
       }
       return reply.code(statusCode).type("application/json; charset=utf-8").send(body);
     } catch {
