@@ -14,6 +14,11 @@ declare const styles: {
   readonly thumbs: string;
   readonly title: string;
   readonly tools: string;
+  readonly turn: string;
+  readonly turnHand: string;
+  readonly turnKeep: string;
+  readonly turnNote: string;
+  readonly turnSteps: string;
   readonly view: string;
   readonly words: string;
 };

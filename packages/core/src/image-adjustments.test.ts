@@ -408,11 +408,14 @@ describe("adjustedDrawing", () => {
 });
 
 describe("straightening (S-437d)", () => {
-  it("reads an angle of up to 10 degrees either way, and keys it", () => {
+  it("reads an angle of up to 45 degrees either way, and keys it", () => {
     expect(ok({ angle: 2.345 }).angle).toBe(2.35);
     expect(ok({ angle: 0 })).not.toHaveProperty("angle");
     expect(imageAdjustmentKey(ok({ turns: 1, angle: -3 }))).toBe("a1-o1-s-3");
-    for (const angle of [10.5, -11, "2", Number.NaN]) {
+    // Any angle, with the quarter turns (S-2790); ten was the most before.
+    expect(ok({ angle: 45 }).angle).toBe(45);
+    expect(ok({ turns: 1, angle: -44.5 }).angle).toBe(-44.5);
+    for (const angle of [45.5, -46, "2", Number.NaN]) {
       const parsed = parseImageAdjustment({ angle });
       expect(parsed.ok).toBe(false);
     }

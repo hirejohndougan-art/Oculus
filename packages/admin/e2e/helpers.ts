@@ -7,7 +7,7 @@ import { deflateSync } from "node:zlib";
 import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import {
   decodeBase32,
   hashPassword,
@@ -634,4 +634,24 @@ export async function uploadIn(
   await picker.getByLabel("May we show it?").selectOption("permission");
   await picker.getByRole("button", { name: add }).click();
   await expect(picker).toHaveCount(0);
+}
+
+/** An invented picture: a field, a barn and a sun, with the barn at `x`. */
+export async function scene(
+  browser: Browser,
+  width: number,
+  height: number,
+  x: number,
+  sky: string,
+) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.setContent(`<body style="margin:0"><svg width="${String(width)}" height="${String(height)}"
+    viewBox="0 0 100 75" preserveAspectRatio="xMidYMid slice"><rect width="100" height="75" fill="${sky}"/>
+    <circle cx="82" cy="14" r="7" fill="#f3dfa2"/><path d="M0 48 Q30 40 60 47 T100 44 V75 H0Z" fill="#8a9a5b"/>
+    <path d="M0 58 Q40 52 100 60 V75 H0Z" fill="#6d7d45"/><g transform="translate(${String(x)} 30)">
+    <path d="M0 10 L10 0 L20 10 V26 H0Z" fill="#8c3b2a"/><rect x="7" y="14" width="6" height="12" fill="#f4eee0"/>
+    </g></svg></body>`);
+  const png = await page.screenshot({ type: "png" });
+  await page.close();
+  return png;
 }

@@ -434,3 +434,30 @@ describe("the picture on the public card (S-2880)", () => {
     expect(await read(w, w.depot)).toMatchObject({ fileId: w.group.fileId, chosen: true });
   });
 });
+
+describe("an item's list of scans (S-2780)", () => {
+  it("names each one's first picture and its recipe, and none for a scan without one", async () => {
+    const w = await world();
+    const ctx = at(w.org, w.cataloger, w.s1);
+    await w.picture(w.picnic, "Invented picnic letter", w.s1, "application/pdf");
+    const scans = async () =>
+      ok(await service.listScansOf(ctx, w.picnic)).scans.map((x) => [x.title, x.picture]);
+    expect(await scans()).toEqual([
+      ["Invented picnic letter", undefined],
+      ["Invented picnic scan", { fileId: w.group.fileId }],
+    ]);
+    ok(
+      await service.setImageAdjustments(ctx, w.group.scan, {
+        fileId: w.group.fileId,
+        adjust: { turns: 1, angle: 30 },
+      }),
+    );
+    expect((await scans())[1]).toEqual([
+      "Invented picnic scan",
+      expect.objectContaining({
+        fileId: w.group.fileId,
+        adjust: expect.objectContaining({ turns: 1, angle: 30 }) as unknown,
+      }),
+    ]);
+  });
+});

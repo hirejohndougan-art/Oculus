@@ -4,6 +4,7 @@
  * staff chose, or else the person where they are tagged, or its middle.
  */
 import { useState } from "react";
+import { thumbUrl } from "../photoviewer/thumbs";
 import { DrawnPhoto, useNaturalSize } from "../photoviewer/DrawnPhoto";
 import type { TagRegion } from "../phototags/model";
 import { fileUrl } from "../records/FileViewer";
@@ -32,7 +33,7 @@ export function PictureFrame(props: {
   const whole = failed || turnedTag || ((props.part ?? photo.tag)?.w ?? 1) < SMALL_PART;
   const src = whole
     ? fileUrl(photo.recordId, photo.fileId, "view")
-    : `${fileUrl(photo.recordId, photo.fileId, "thumbnail")}?size=medium`;
+    : thumbUrl(photo.recordId, photo.fileId, photo.adjust);
   const size = useNaturalSize(src, true, () => {
     setFailed(true);
   });

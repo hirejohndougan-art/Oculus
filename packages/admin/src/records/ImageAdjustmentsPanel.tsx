@@ -22,6 +22,7 @@ import {
 } from "@oculus/core/image-adjustments";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
+import { imageAdjustmentsKey, recipeJson, turnedTo } from "../photoviewer/recipes";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
 import { issuesIn } from "./model";
@@ -41,29 +42,11 @@ interface AdjustmentsView {
   readonly canAdjust: boolean;
 }
 
-export const imageAdjustmentsKey = (recordId: string) =>
-  ["record", recordId, "image-adjustments"] as const;
-
 /** The refusals the panel says in its own words; the rest as `problemText` says them. */
 const PROBLEMS: Readonly<Record<string, string>> = {
   not_permitted: "adjust.problem.not_permitted",
   crop_set: "adjust.problem.crop_set",
 };
-
-/** The recipe as the server stores it: only what differs from no change. */
-export function recipeJson(a: ImageAdjustment): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (a.turns !== 0) out.turns = a.turns;
-  if (a.flip) out.flip = true;
-  if (a.angle !== undefined && a.angle !== 0) out.angle = a.angle;
-  if (a.crop !== undefined) out.crop = { ...a.crop };
-  if (a.greyscale) out.greyscale = true;
-  if (a.levels !== undefined) out.levels = { ...a.levels };
-  if (a.brightness !== 0) out.brightness = a.brightness;
-  if (a.contrast !== 0) out.contrast = a.contrast;
-  if (a.invert) out.invert = true;
-  return out;
-}
 
 /** The address of the server's preview of a recipe for one picture. */
 export function previewUrl(recordId: string, fileId: string, a: ImageAdjustment): string {
@@ -283,23 +266,12 @@ export function ImageAdjustmentsPanel(props: {
             <NumberField
               label={t("adjust.straighten")}
               value={draft.angle ?? 0}
-              min={-10}
-              max={10}
+              min={-45}
+              max={45}
               step={0.1}
               disabled={busy}
               onChange={(angle) => {
-                // A straightened picture is cut again: its crop is taken off (S-437d).
-                const rounded = Math.round(angle * 100) / 100;
-                const rest: ImageAdjustment = {
-                  turns: draft.turns,
-                  flip: draft.flip,
-                  brightness: draft.brightness,
-                  contrast: draft.contrast,
-                  invert: draft.invert,
-                  greyscale: draft.greyscale,
-                  ...(draft.levels === undefined ? {} : { levels: draft.levels }),
-                };
-                setDraft(rounded === 0 ? rest : { ...rest, angle: rounded });
+                setDraft(turnedTo(draft, angle));
               }}
             />
           </div>

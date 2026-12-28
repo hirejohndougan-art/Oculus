@@ -218,6 +218,7 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ScanOrderOperations } from "./scan-order.js";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import type { MainPictureOperations } from "./main-pictures.js";
 import type { RecordPageUseOperations } from "./record-page-uses.js";
 import type { ImageRightsOperations } from "./image-rights.js";
@@ -928,6 +929,8 @@ export interface ScanSummary {
   readonly title: string;
   readonly mediaType?: string;
   readonly state: WorkflowState;
+  /** Its first picture, and the recipe it is shown with (S-2780); absent for a scan with none. */
+  readonly picture?: { readonly fileId: string; readonly adjust?: ImageAdjustment };
 }
 
 /** The most scans `listScansOf` answers for one record. */
@@ -6528,9 +6531,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           title: string;
           media_type: string;
           state: WorkflowState;
+          file_id: string | null;
+          recipe: unknown;
         }>(sql`
-          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state
+          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state,
+                 f.id::text AS file_id, a.recipe
           FROM public.records r
+          -- Its first picture (S-2780), so a page of many scans asks once.
+          LEFT JOIN LATERAL (
+            SELECT p.id FROM public.stored_files p
+            WHERE p.organization_id = r.organization_id AND p.record_id = r.id
+              AND p.media_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+              AND NOT EXISTS (SELECT 1 FROM public.stored_file_holds h
+                              WHERE h.organization_id = p.organization_id AND h.file_id = p.id
+                                AND h.change = 'attach' AND h.state <> 'approved')
+            ORDER BY p.created_at, p.id
+            LIMIT 1) f ON true
+          LEFT JOIN public.image_adjustments a
+            ON a.organization_id = r.organization_id AND a.file_id = f.id
           LEFT JOIN public.scan_order o
             ON o.organization_id = r.organization_id AND o.scan_id = r.id
                AND o.item_id = r.represents_id
@@ -6545,10 +6563,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           rows.map((r) => r.id),
           [],
         );
+        // Core's recipe reader, loaded only when a picture has one.
+        const parse = rows.some((r) => r.recipe !== null)
+          ? (await import("@oculus/core/image-adjustments")).parseImageAdjustment
+          : undefined;
+        const pictureOf = (fileId: string, recipe: unknown) => {
+          const read = recipe === null ? undefined : parse?.(recipe);
+          return Object.freeze({ fileId, ...(read?.ok === true ? { adjust: read.value } : {}) });
+        };
         const scans = rows
           .filter((r) => seen.has(r.id))
           .map((r): ScanSummary =>
-            Object.freeze({ id: r.id, title: r.title, mediaType: r.media_type, state: r.state }),
+            Object.freeze({
+              id: r.id,
+              title: r.title,
+              mediaType: r.media_type,
+              state: r.state,
+              ...(r.file_id === null ? {} : { picture: pictureOf(r.file_id, r.recipe) }),
+            }),
           );
         return { ok: true, value: Object.freeze({ scans: Object.freeze(scans) }) };
       });

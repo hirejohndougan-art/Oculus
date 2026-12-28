@@ -934,114 +934,6 @@
   background: linear-gradient(#0a1a2b, #12304d);
   color: #ffffff;
 }
-.flowKeys {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.flowStage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: clamp(230px, 36vw, 356px);
-  overflow: hidden;
-  perspective: 900px;
-  touch-action: pan-y;
-  user-select: none;
-}
-.flowPicture {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(400px, 58%);
-  aspect-ratio: 5 / 4;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 4px;
-  background: #0d2136;
-  color: #ffffff;
-  box-shadow: 0 14px 34px rgb(0 0 0 / 50%);
-  cursor: pointer;
-  transform: translate(-50%, -50%);
-  transition:
-    transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
-    filter 0.45s;
-}
-.flowPicture[data-offset="0"] {
-  z-index: 3;
-}
-.flowPicture[data-offset="1"],
-.flowPicture[data-offset="-1"] {
-  z-index: 2;
-  filter: brightness(0.62);
-}
-.flowPicture[data-offset="2"],
-.flowPicture[data-offset="-2"] {
-  z-index: 1;
-  filter: brightness(0.4);
-}
-.flowPicture[data-offset="1"] {
-  transform: translate(-50%, -50%) translateX(74%) translateZ(-140px) rotateY(-58deg);
-}
-.flowPicture[data-offset="-1"] {
-  transform: translate(-50%, -50%) translateX(-74%) translateZ(-140px) rotateY(58deg);
-}
-.flowPicture[data-offset="2"] {
-  transform: translate(-50%, -50%) translateX(112%) translateZ(-260px) rotateY(-58deg);
-}
-.flowPicture[data-offset="-2"] {
-  transform: translate(-50%, -50%) translateX(-112%) translateZ(-260px) rotateY(58deg);
-}
-.flowPicture img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  object-fit: contain;
-  pointer-events: none;
-  transition: transform 0.25s;
-}
-.flowPicture[data-turns="1"] img {
-  transform: rotate(90deg);
-}
-.flowPicture[data-turns="2"] img {
-  transform: rotate(180deg);
-}
-.flowPicture[data-turns="3"] img {
-  transform: rotate(270deg);
-}
-.flowZoomed {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  overflow: auto;
-  background: #0d2136;
-  cursor: grab;
-}
-.flowZoomed:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: -3px;
-}
-.flowZoomed img {
-  display: block;
-  width: 200%;
-  max-width: none;
-  height: auto;
-  user-select: none;
-}
-.flowNoPicture {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  padding: 12px;
-  overflow-wrap: anywhere;
-}
 /* A recording's page: its player where a scan's page has its picture (T-204i). */
 .recordingStage {
   flex: 1 1 auto;
@@ -1071,15 +963,6 @@
 }
 .flowBar button[class*="primary"] {
   color: var(--on-accent);
-}
-.flowArrow {
-  width: var(--control-height);
-  height: var(--control-height);
-  border: 0;
-  background: none;
-  font-size: 1.75rem;
-  line-height: 1;
-  cursor: pointer;
 }
 .flowBar a:focus-visible,
 .flowBar button:focus-visible {
@@ -1131,13 +1014,6 @@
   color: var(--text-muted);
   font-size: var(--size-caption);
 }
-@media (prefers-reduced-motion: reduce) {
-  .flowPicture,
-  .flowPicture img {
-    transition: none;
-  }
-}
-
 /* A panel on a record's tabs as one line, until it is opened (T-204d). */
 .panelLine {
   gap: 0;

@@ -2,7 +2,7 @@
 // "Turn and fix the pictures" on an asset's screen (S-437c, D-430): a turn
 // changes the preview (the server's rendering of the recipe, before
 // saving), Save sends the whole recipe for the picture shown, "Save for
-// every picture" sends it for all, "Back as uploaded" resets, and someone
+// every picture" sends it for all, "Restore" resets, and someone
 // who may not adjust sees no panel. Every record is invented.
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +10,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeQueryClient } from "../App";
 import { SITE_1, fakeServer } from "../testing.fixtures";
-import { ImageAdjustmentsPanel, previewUrl, recipeJson } from "./ImageAdjustmentsPanel";
+import { recipeJson } from "../photoviewer/recipes";
+import { ImageAdjustmentsPanel, previewUrl } from "./ImageAdjustmentsPanel";
 
 const ASSET = "00000000-0000-4000-8000-0000000000a6";
 const F1 = "00000000-0000-4000-8000-0000000000f1";
@@ -88,7 +89,7 @@ describe("ImageAdjustmentsPanel", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Black and white" }));
     await userEvent.click(screen.getByRole("button", { name: "Save for every picture" }));
     await screen.findByText(/Saved for every picture/);
-    await userEvent.click(screen.getByRole("button", { name: "Back as uploaded" }));
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
     await screen.findByText(/shown as uploaded again/);
     const puts = sent.filter((s) => s.method === "PUT").map((s) => s.body);
     expect(puts).toEqual([

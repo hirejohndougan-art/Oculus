@@ -144,6 +144,10 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)> = {}) {
     [`GET /api/records/${ADA}`]: [200, RECORD],
     [`GET /api/authorities/${ADA}/uses?limit=50`]: [200, USES],
     [`GET /api/authorities/${ADA}/photos`]: [200, PHOTOS],
+    [`GET /api/records/${SCAN}/image-adjustments`]: [
+      200,
+      { recordId: SCAN, files: [], canAdjust: false },
+    ],
     ...routes,
   });
 }

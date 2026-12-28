@@ -7112,3 +7112,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - What staff paste is read, and only sizes, points and outlines are kept, never an address, so no annotation can send a visitor's browser anywhere. It is off until staff show it, and shows only while the item's own page shows that picture.
 - One whole picture is asked for and bent; its parts only when a visitor looks closer, two at a time. On the simulated shared host (one processor, a 27-megapixel scan) the whole took 2.0 seconds the first time and 0.5 after; 24 parts, four at once, took 59 and then 13, and some were refused.
 - *Rejected:* Allmaps' own viewer in a frame (another service); asking for parts from the start; bending on the server.
+
+## D-1435: Anyone may turn a photo to look, any angle may be saved, and only staff save (S-2790; 2026-12-28, John: "you can only save the orientation in the backend when editing"; amends D-430)
+- A recipe's angle reaches 45 degrees each way (it was 10), which with the quarter turns is any angle. A saved angle is still cut to the largest upright rectangle inside, so no page shows empty corners; a visitor's turn cuts nothing and is forgotten with the next photo.
+- "Restore" takes the place of "Put it back" and "Back as uploaded": in the admin the photo as uploaded, on the public side as it is kept.
+- Found on the way: the angle was never stored (S-437d), so straightening a photo did nothing once saved. It is now.
