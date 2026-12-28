@@ -2718,15 +2718,39 @@ describe("upgrading a database that holds data", () => {
 
   it("keeps requests to remove a system manager through 1235, open, lapsed and closed", async () => {
     const { db, url } = await migratedTo("1173");
-    const [first, second] = [randomUUID(), randomUUID()];
+    const [org, invitation, first, second] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
     // Rows as they were left, written by the owner with the guards off.
     await db.transaction(async (q) => {
       await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER USER`);
       await q.execute(sql`ALTER TABLE public.system_manager_removals DISABLE TRIGGER USER`);
       await q.execute(sql`
         INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
-        VALUES (${first}::uuid, 'first@example.org', 'Invented First', ${PLACEHOLDER_HASH}, true, true),
-               (${second}::uuid, 'second@example.org', 'Invented Second', ${PLACEHOLDER_HASH}, true, false)`);
+        VALUES (${first}::uuid, 'first@example.org', 'Invented First', ${PLACEHOLDER_HASH},
+                true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Invented Archive')`);
+      await q.execute(sql`
+        INSERT INTO public.invitations
+          (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${invitation}::uuid, 'second@example.org',
+                sha256(${invitation}::bytea), ${first}::uuid, now() + interval '1 day')`);
+      await q.execute(sql`
+        UPDATE public.invitations
+        SET accepted_at = clock_timestamp(), accepted_by = ${second}::uuid
+        WHERE id = ${invitation}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.users
+          (id, email, display_name, password_hash, system_admin, created_by_invitation)
+        VALUES (${second}::uuid, 'second@example.org', 'Invented Second', ${PLACEHOLDER_HASH},
+                true, ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+        VALUES (${org}::uuid, ${second}::uuid, ${invitation}::uuid)`);
       await q.execute(sql`
         INSERT INTO public.system_manager_removals
           (id, user_id, action, requested_by, requested_at, cancelled_by, cancelled_at)
