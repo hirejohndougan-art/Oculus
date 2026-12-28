@@ -875,8 +875,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authority_screen.pages": "Pages",
   "admin.authorities.authority_screen.previous_page": "Previous page",
   "admin.authorities.authority_screen.next_page": "Next page",
-  "admin.authorities.authority_screen.used_by_n_records_on_this":
-    "Used by {linked, plural, one {# record} other {# records}} on this site",
   "admin.authorities.authority_screen.n_links":
     "({staleLabels, plural, one {# link} other {# links}})",
   "admin.authorities.authority_screen.recorded_on_their_record": "(recorded on their record)",

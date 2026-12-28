@@ -87,14 +87,16 @@ button.frame:focus-visible {
 }
 .name {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
+  max-width: 100%;
   padding-bottom: 4px;
 }
 .name h1 {
   margin: 0;
   font: 700 2rem/1.2 var(--font-heading);
   color: var(--ink);
-  overflow-wrap: anywhere;
+  /* A long word breaks only when it can't fit a line alone (S-544). */
+  overflow-wrap: break-word;
 }
 .name p {
   margin: 0;
@@ -145,7 +147,7 @@ button.frame:focus-visible {
   max-width: 700px;
   margin: 0;
   font-size: 1rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   white-space: pre-line;
 }
 .facts {
@@ -164,7 +166,7 @@ button.frame:focus-visible {
   margin: 0;
   font-weight: 600;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .panel {
   display: flex;
@@ -238,7 +240,7 @@ button.frame:focus-visible {
 }
 .photoWords {
   padding: 7px 10px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .photoMain {
   display: block;
@@ -274,7 +276,7 @@ button.frame:focus-visible {
 .uses li > div {
   flex: 1 1 260px;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .uses a {
   display: inline-flex;
@@ -305,7 +307,7 @@ button.frame:focus-visible {
 }
 .person > span:last-child {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .person strong {
   display: block;
