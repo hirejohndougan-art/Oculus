@@ -1,6 +1,6 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
- * tabs, for the site's managers and system managers (the server decides:
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with
+ * its tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
  * - **Themes:** the installed themes (`GET /api/themes`); choosing one saves
@@ -36,10 +36,13 @@
  * - **News** and **Events** (T-088j4, D-176): posts and events, each saved
  *   on its own as a draft or published, and other sites' events imported
  *   (D-028); NewsEventsTabs.tsx.
+ * - **Start here** (S-2800): a picture of the site whose parts lead to the
+ *   tabs; StartHere.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
- *   the live settings; a bar above the tabs says what isn't published yet
- *   and publishes or discards it. The logo is a file and changes at once
+ *   the live settings; a line above the tabs says how much isn't live yet
+ *   and publishes it (DesignFrame.tsx), and a page of its own lists each
+ *   change, to look at or undo (DesignChanges.tsx, S-2800). The logo is a file and changes at once
  *   (D-149).
  *
  * Every value from the server is shown as text; nothing from a theme is
@@ -57,7 +60,7 @@ import {
   type ReactNode,
   type SubmitEvent,
 } from "react";
-import { NavLink, Navigate, useOutletContext, useParams } from "react-router";
+import { Navigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
@@ -72,7 +75,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
 import { LookFields, badColors, contrastRefusals, labelOf, pickedLook } from "./LookFields";
 import { MyExhibits } from "./MyExhibits";
-import { MenusTab, siteMenusKey } from "./MenusTab";
+import { MenusTab } from "./MenusTab";
 import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
 
@@ -80,17 +83,25 @@ import { StarterThemes } from "./StarterThemes";
 // Which of them the site's page builder offers (S-520): its managers.
 const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
-import { PublishBar } from "./PublishBar";
-import { PublishDate } from "./PublishDate";
+import { DesignChanges } from "./DesignChanges";
+import {
+  designDraftKey,
+  draftTagOf,
+  siteThemeKey,
+  themeDraftTag,
+  useSiteDesignDraft,
+  useSiteTheme,
+} from "./designDraft";
+import { CHANGES, DesignFrame, TABS, useSitePublishing } from "./DesignFrame";
+import { StartHere } from "./StartHere";
 import { Swatch } from "./Swatch";
 import { ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
-import { sitePagesKey, usePagesSummary } from "./pageLists";
-import { EarlierVersionsLink, headerVersionsKey, HeaderVersions } from "./HeaderVersions";
-import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
-import { OpenSiteButton } from "./OpenSite";
-import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
+import { usePagesSummary } from "./pageLists";
+import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
+import { HeadersFootersTab } from "./HeadersFootersTab";
+import { FieldDisplay } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
@@ -111,102 +122,10 @@ import {
   type SiteDesignDraft,
   type SiteLogo,
   type SiteThemeView,
-  type SiteThemeUnreadable,
   type ThemeDraftView,
   type ThemeAdjustments,
 } from "./types";
 import { t } from "../i18n";
-
-export const TABS = [
-  {
-    path: "menus",
-    get label() {
-      return t("admin.sitedesign.site_design.menus");
-    },
-  },
-  {
-    path: "pages",
-    get label() {
-      return t("admin.sitedesign.site_design.pages");
-    },
-  },
-  {
-    path: "themes",
-    get label() {
-      return t("admin.sitedesign.site_design.themes");
-    },
-  },
-  {
-    path: "theme-settings",
-    get label() {
-      return t("admin.sitedesign.site_design.theme_settings");
-    },
-  },
-  {
-    path: "page-templates",
-    get label() {
-      return t("admin.sitedesign.site_design.page_templates");
-    },
-  },
-  {
-    path: "headers-footers",
-    get label() {
-      return t("admin.sitedesign.site_design.headers_and_footers");
-    },
-  },
-  {
-    path: "redirects",
-    get label() {
-      return t("admin.sitedesign.site_design.redirects");
-    },
-  },
-  {
-    path: "search",
-    get label() {
-      return t("admin.sitedesign.site_design.search_and_sharing");
-    },
-  },
-  {
-    path: "media",
-    get label() {
-      return t("admin.sitedesign.site_design.media");
-    },
-  },
-  {
-    path: "news",
-    get label() {
-      return t("admin.sitedesign.site_design.news");
-    },
-  },
-  {
-    path: "events",
-    get label() {
-      return t("admin.sitedesign.site_design.events");
-    },
-  },
-  {
-    path: "broken-links",
-    get label() {
-      return t("broken_links.title");
-    },
-  },
-] as const;
-
-export function siteThemeKey(siteId: string) {
-  return ["site", siteId, "theme"] as const;
-}
-
-/** The site's theme settings, or 404 for someone who can't manage the site. */
-export function useSiteTheme(siteId: string | undefined) {
-  return useQuery({
-    queryKey: siteThemeKey(siteId ?? ""),
-    queryFn: () =>
-      api<{ settings: SiteThemeView | SiteThemeUnreadable | null }>(
-        `/api/sites/${encodeURIComponent(siteId ?? "")}/theme`,
-      ),
-    enabled: siteId !== undefined,
-  });
-}
 
 /** Sites › Design: the page and its tabs. */
 export function SiteDesign() {
@@ -220,69 +139,54 @@ export function SiteDesign() {
   const live: SiteThemeView | null =
     stored !== null && !("unreadableTheme" in stored) ? stored : null;
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
-  /** Counts the times the changes were thrown away here. */
-  const [thrown, setThrown] = useState(0);
+  const publishing = useSitePublishing(siteId, drafts.data?.draft);
   const pages = usePagesSummary(siteId, { enabled: theme.data !== undefined && tab === "menus" });
-  if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
+  if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/start`} replace />;
   // The exhibits are at this address but aren't one of Design's tabs: the left menu has them (S-2240).
   const exhibits = tab === "exhibits";
   const known = TABS.find((t) => t.path === tab);
-  const heading = exhibits ? (
-    <h1 className={records.pageTitle}>{t("exhibits.of_site", { site: site?.siteName ?? "" })}</h1>
-  ) : (
-    <div>
-      <h1 className={records.pageTitle}>
-        {t("admin.sitedesign.site_design.design_what", {
-          what: site === undefined ? "" : `: ${site.siteName}`,
-        })}
-      </h1>
-      <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
-    </div>
-  );
+  const siteName = site?.siteName ?? "";
+  const heading = exhibits
+    ? t("exhibits.of_site", { site: siteName })
+    : tab === CHANGES
+      ? t("design.changes_title")
+      : t("admin.sitedesign.site_design.design_what", {
+          what: site === undefined ? "" : `: ${siteName}`,
+        });
   // Someone who may edit only some of its exhibits has those here (T-207f).
-  if (abilities.data?.exhibits === true)
-    return <MyExhibits siteId={siteId} siteName={site?.siteName ?? ""} />;
+  if (abilities.data?.exhibits === true) return <MyExhibits siteId={siteId} siteName={siteName} />;
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>
-        {heading}
+        <h1 className={records.pageTitle}>{heading}</h1>
         <Note tone="blue">{t("admin.sitedesign.site_design.only_this_site_s_managers")}</Note>
       </>
     );
   }
+  const noAddress =
+    site === undefined ? null : (
+      <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
+    );
   return (
     <>
-      {heading}
-      {site === undefined ? null : (
-        <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
-      )}
       {/* An exhibit is published by itself: the site's own changes wait in Design. */}
-      {theme.data === undefined || exhibits ? null : <OpenSiteButton siteId={siteId} />}
-      {drafts.data === undefined || exhibits ? null : (
-        <DraftBar
+      {exhibits ? (
+        <>
+          <h1 className={records.pageTitle}>{heading}</h1>
+          {noAddress}
+        </>
+      ) : (
+        <DesignFrame
           siteId={siteId}
-          draft={drafts.data.draft}
-          onThrown={() => {
-            setThrown((n) => n + 1);
-          }}
+          title={heading}
+          draft={theme.data === undefined ? undefined : drafts.data?.draft}
+          publishing={publishing}
+          note={noAddress}
         />
       )}
-      {exhibits ? null : (
-        <nav aria-label={t("admin.sitedesign.site_design.design")}>
-          <ul className={styles.designTabs}>
-            {TABS.map((t) => (
-              <li key={t.path}>
-                <NavLink className={styles.designTab} to={`/sites/${siteId}/design/${t.path}`}>
-                  {t.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {/* What a tab holds is one site's, and goes with changes thrown away (S-1455): it starts again from what is left. */}
-      <Fragment key={`${siteId} ${String(thrown)}`}>
-        {known === undefined && !exhibits ? (
+      {/* What a tab holds is one site's. Changes are undone on a page of their own, so a tab starts again from what is left (S-1455). */}
+      <Fragment key={siteId}>
+        {known === undefined && !exhibits && tab !== CHANGES ? (
           <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
         ) : theme.data === undefined || drafts.data === undefined ? (
           theme.error === null && drafts.error === null ? (
@@ -292,8 +196,22 @@ export function SiteDesign() {
               {problemText(theme.error ?? drafts.error)}
             </Note>
           )
-        ) : known === undefined ? (
+        ) : exhibits ? (
           <ExhibitsTab key={siteId} siteId={siteId} />
+        ) : known === undefined ? (
+          <DesignChanges
+            siteId={siteId}
+            draft={drafts.data.draft}
+            live={live}
+            publishing={publishing}
+          />
+        ) : known.path === "start" ? (
+          <StartHere
+            siteId={siteId}
+            siteName={siteName}
+            draft={drafts.data.draft}
+            look={drafts.data.draft.theme?.settings ?? live}
+          />
         ) : known.path === "themes" ? (
           // Keyed by the site: nothing typed or chosen for one site is ever
           // carried to another (the route's element stays mounted).
@@ -333,11 +251,7 @@ export function SiteDesign() {
             </>
           )
         ) : known.path === "search" ? (
-          <SearchTab
-            siteId={siteId}
-            siteName={site?.siteName ?? ""}
-            publicOrigin={site?.publicOrigin}
-          />
+          <SearchTab siteId={siteId} siteName={siteName} publicOrigin={site?.publicOrigin} />
         ) : known.path === "pages" ? (
           <PagesTab key={siteId} siteId={siteId} />
         ) : known.path === "page-templates" ? (
@@ -368,10 +282,6 @@ export function SiteDesign() {
       </Fragment>
     </>
   );
-}
-
-export function designDraftKey(siteId: string) {
-  return ["site", siteId, "design"] as const;
 }
 
 /** The site's header and footer, and the versions of its header and menus that were published (T-209b). */
@@ -405,16 +315,6 @@ function HeaderAndVersions(props: { readonly siteId: string; readonly draft: Sit
   );
 }
 
-/** The site's design drafts (T-084b): `theme` null without one. */
-export function useSiteDesignDraft(siteId: string | undefined) {
-  return useQuery({
-    queryKey: designDraftKey(siteId ?? ""),
-    queryFn: () =>
-      api<{ draft: SiteDesignDraft }>(`/api/sites/${encodeURIComponent(siteId ?? "")}/design`),
-    enabled: siteId !== undefined,
-  });
-}
-
 /**
  * Saves the site's theme settings as a draft (T-084b): a new draft with
  * `If-None-Match: *`, the draft's next version with `If-Match`.
@@ -437,115 +337,6 @@ function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
       return { settings: reply.theme.settings };
     },
   });
-}
-
-/**
- * The drafts' tag (S-413, D-423), made from the versions of the parts this
- * screen holds as the server makes it (`designDraftTag`, by part name): a
- * save here updates a part's version in place, so the server's `tag` from
- * the last read could be behind what the editor sees.
- */
-export function draftTagOf(draft: SiteDesignDraft): string {
-  const parts: [string, number | undefined][] = [
-    ["header_footer", draft.headerFooter?.version],
-    ["menus", draft.menus?.version],
-    ["page_templates", draft.fieldDisplay?.version],
-    ["pages", draft.pages?.version],
-    ["theme", draft.theme?.settings.version],
-  ];
-  return [
-    "d",
-    ...parts.filter(([, v]) => v !== undefined).map(([p, v]) => `${p}.${String(v)}`),
-  ].join("-");
-}
-
-/** The tag of the theme's draft alone (the Apply button publishes only it). */
-export function themeDraftTag(draft: SiteDesignDraft | undefined): string {
-  const version = draft?.theme?.settings.version;
-  return version === undefined ? "d" : `d-theme.${String(version)}`;
-}
-
-const PART_NAMES: Readonly<Record<string, string>> = {
-  get theme() {
-    return t("admin.sitedesign.site_design.the_theme_colours_and_fonts");
-  },
-  get menus() {
-    return t("admin.sitedesign.site_design.the_menus");
-  },
-  get pages() {
-    return t("admin.sitedesign.site_design.the_pages");
-  },
-  get header_footer() {
-    return t("admin.sitedesign.site_design.the_header_and_footer");
-  },
-  get page_templates() {
-    return t("admin.sitedesign.site_design.the_fields_shown");
-  },
-};
-
-/** Says what is waiting to be published, and publishes or discards it. */
-function DraftBar(props: {
-  readonly siteId: string;
-  readonly draft: SiteDesignDraft;
-  /** Called once they are thrown away and what is left has been read. */
-  readonly onThrown: () => void;
-}) {
-  const queries = useQueryClient();
-  const at = `/api/sites/${encodeURIComponent(props.siteId)}/design`;
-  const refresh = async () => {
-    await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: headerVersionsKey(props.siteId) });
-  };
-  const parts = [
-    ...(props.draft.theme === null ? [] : ["theme"]),
-    ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
-    ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
-    ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
-    ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
-  ];
-  // Only pages still marked as drafts are left (T-205b): nothing a publish would do.
-  const { pages } = props.draft;
-  const drafts = parts.length === 1 && pages?.nothing === true ? pages.waiting : undefined;
-  return (
-    <>
-      <PublishBar
-        text={
-          parts.length === 0 || drafts !== undefined
-            ? undefined
-            : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
-                parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
-              })
-        }
-        note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
-        publish={(confirm) =>
-          api<{ published: string[] }>(`${at}/publish`, {
-            body: confirm === undefined ? {} : { confirm },
-            // What this editor sees (S-413): a draft changed since isn't published.
-            ifMatchDraft: draftTagOf(props.draft),
-          })
-        }
-        published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
-        discard={() =>
-          api<{ discarded: string[] }>(`${at}/draft`, {
-            method: "DELETE",
-            ifMatchDraft: draftTagOf(props.draft),
-          })
-        }
-        refresh={refresh}
-        onDiscarded={props.onThrown}
-      />
-      <PublishDate
-        siteId={props.siteId}
-        tag={draftTagOf(props.draft)}
-        waits={parts.length > 0 && drafts === undefined}
-      />
-    </>
-  );
 }
 
 /** What "Load their version" says once it has (focus comes to it: its button is gone). */

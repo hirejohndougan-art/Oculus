@@ -733,3 +733,128 @@ describe("editing one exhibit and nothing else (T-207f), as the writer role the 
     expect((await service.listSitePages(them, site, {})).ok).toBe(false);
   });
 });
+
+describe("undoing one of the site's changes (S-2800)", () => {
+  const menus = { main: [{ label: "Home", link: { type: "home" } }], footer: [] };
+  const undo = async (what: string, more: object = {}) =>
+    service.discardSiteDesignDraft(as, site, { undo: what, ...more });
+  const publish = () => service.publishSiteDesign(as, site);
+  const live = async () => ok(await service.readSitePages(as, site)).pages;
+  const drafts = async () => ok(await service.readSiteDesign(as, site));
+
+  it("puts one page back as it is live, and leaves the other changes drafts", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    ok(await save({ pages: [a, b], versions: news(a, b) }));
+    ok(await publish());
+    ok(
+      await save({
+        pages: [
+          { ...a, title: "New A" },
+          { ...b, title: "New B" },
+        ],
+        versions: { [a.id]: 1, [b.id]: 1 },
+      }),
+    );
+    ok(await service.saveSiteMenusDraft(as, site, menus, { expectedVersion: 0 }));
+    const { tag } = await drafts();
+    expect(ok(await undo(a.id, { expectedDraft: tag })).discarded).toEqual(["pages"]);
+    expect((await read(a.id)).name).toBe("At /a");
+    expect((await read(b.id)).name).toBe("New B");
+    const now = await drafts();
+    expect(now.pages).toMatchObject({ changed: 1, waiting: 0, listed: false });
+    expect(now.menus).not.toBeNull();
+    // What was seen before is no longer what would be published, or undone.
+    expect(now.tag).not.toBe(tag);
+    expect(codes(await undo(b.id, { expectedDraft: tag }))).toEqual(["version_conflict"]);
+    expect(ok(await undo("menus")).discarded).toEqual(["menus"]);
+    expect(codes(await undo("menus"))).toEqual(["nothing_to_undo"]);
+    // With the last of them undone there is no draft left.
+    ok(await undo(b.id));
+    expect(await drafts()).toMatchObject({ tag: "d", pages: null, menus: null });
+    expect((await live()).pages.map((p) => p.title).sort()).toEqual(["At /a", "At /b"]);
+  });
+
+  it("takes off a page never published, unless something still leads to it", async () => {
+    const fresh = page("/fresh");
+    ok(await save({ pages: [fresh], versions: news(fresh) }));
+    ok(
+      await service.saveSiteMenusDraft(
+        as,
+        site,
+        { main: [{ label: "Fresh", link: { type: "page", pageId: fresh.id } }], footer: [] },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await undo("menus"));
+    const from = page("/from", {
+      blocks: [
+        {
+          type: "links",
+          items: [{ label: "Fresh page", link: { type: "page", pageId: fresh.id } }],
+        },
+      ],
+    });
+    ok(await save({ pages: [from], versions: news(from) }));
+    expect(codes(await undo(fresh.id))).toEqual(["still_used"]);
+    ok(await undo(from.id));
+    ok(await undo(fresh.id));
+    expect(codes(await service.readSitePage(as, site, fresh.id))).toEqual(["unknown_page"]);
+    expect((await drafts()).pages).toBeNull();
+  });
+
+  it("never puts back a link to a page another change takes off", async () => {
+    const to = page("/to");
+    const link = {
+      type: "links",
+      items: [{ label: "Go there", link: { type: "page", pageId: to.id } }],
+    };
+    const from = page("/from", { blocks: [link] });
+    ok(await save({ pages: [to, from], versions: news(to, from) }));
+    ok(await publish());
+    ok(await save({ pages: [{ ...from, blocks: to.blocks }], versions: { [from.id]: 1 } }));
+    ok(await save({ remove: [to.id], versions: { [to.id]: 1 } }));
+    expect(codes(await undo(from.id))).toEqual(["still_used"]);
+    // The refusal changed nothing.
+    expect((await drafts()).pages).toMatchObject({ changed: 2 });
+    ok(await undo(to.id));
+    ok(await undo(from.id));
+    expect((await read(to.id)).removed).toBe(false);
+    expect((await drafts()).pages).toBeNull();
+  });
+
+  it("shows a hidden built-in page again by itself", async () => {
+    const a = page("/a");
+    ok(await save({ pages: [a], hide: ["events"], versions: news(a) }));
+    expect((await drafts()).pages).toMatchObject({ changed: 1, listed: true });
+    ok(await undo("page_list"));
+    expect((await drafts()).pages).toMatchObject({ changed: 1, listed: false });
+    expect((await read(a.id)).drafted).toBe(true);
+  });
+
+  it("is nobody's but the site's managers', and never an exhibit's", async () => {
+    const [main, one, own] = [page("/show"), page("/show/one"), page("/own")];
+    const show = exhibit("Show", main.id, one.id);
+    ok(
+      await save({
+        pages: [main, one, own],
+        exhibits: [show],
+        versions: news(main, one, own, show),
+      }),
+    );
+    expect(codes(await undo(main.id))).toEqual(["nothing_to_undo"]);
+    expect(codes(await undo(show.id))).toEqual(["nothing_to_undo"]);
+    expect(codes(await undo("pages"))).toEqual(["nothing_to_undo"]);
+    const cataloger = await folks.member(org, `undo-${String(count)}`);
+    await grant(service, folks.root, org, { userId: cataloger, role: "cataloger", siteId: site });
+    expect(
+      codes(
+        await service.discardSiteDesignDraft(
+          { organizationId: org, actor: actorOf(cataloger) },
+          site,
+          { undo: own.id },
+        ),
+      ),
+    ).toEqual(["unknown_site"]);
+    expect((await read(own.id)).drafted).toBe(true);
+  });
+});

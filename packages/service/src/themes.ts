@@ -556,12 +556,13 @@ export interface ThemeOperations {
   /**
    * Throws the site's design drafts away (logged); `discarded` lists the
    * parts, maybe none. With `expectedDraft` (the drafts' `tag`, S-413), only
-   * if no draft changed since: else `version_conflict`.
+   * if no draft changed since: else `version_conflict`. With `undo` only that
+   * change (S-2800, site-design-undo.ts): the others stay drafts.
    */
   discardSiteDesignDraft(
     context: unknown,
     siteId: unknown,
-    options?: { readonly expectedDraft?: unknown },
+    options?: { readonly expectedDraft?: unknown; readonly undo?: unknown },
   ): Promise<ServiceResult<{ readonly discarded: readonly string[] }>>;
 }
 
@@ -617,6 +618,8 @@ export interface PagesDraftCounts {
   readonly waiting: number;
   /** Everything else new, changed or taken off. */
   readonly changed: number;
+  /** Which built-in pages the site shows, or its order, is changed too (S-2800). */
+  readonly listed: boolean;
   /** Publishing would change nothing: only pages still marked as drafts are left. */
   readonly nothing: boolean;
 }
@@ -3023,14 +3026,26 @@ export function themeOperations(run: Runner): ThemeOperations {
           });
           if (!draftTagMatches(expected, drafts)) return DRAFT_CHANGED();
         }
-        const { discardSitePages } = await siteExhibits();
-        const thrown = await discardSitePages(tx, who.organizationId, site.siteId);
-        if (!thrown.ok) return thrown;
-        const parts = await deleteDesignDrafts(tx, who.organizationId, site.siteId);
         const org = who.organizationId;
-        await (
-          await publishDates()
-        ).datedPublish({ tx, org, site: site.siteId }, site.siteId, undefined);
+        const undo = own(options, "undo");
+        let parts: readonly DesignPart[];
+        if (undo === undefined) {
+          const { discardSitePages } = await siteExhibits();
+          const thrown = await discardSitePages(tx, org, site.siteId);
+          if (!thrown.ok) return thrown;
+          parts = await deleteDesignDrafts(tx, org, site.siteId);
+        } else {
+          const { undoChange } = await import("./site-design-undo.js");
+          const undone = await undoChange({ tx, org, site: site.siteId, by: may.userId }, undo);
+          if (!undone.ok) return undone;
+          parts = [undone.part];
+        }
+        // A date set for what waited goes with the last of it; else it says the draft changed since.
+        if (undo === undefined || (await readDesignDrafts(tx, org, site.siteId)).length === 0) {
+          await (
+            await publishDates()
+          ).datedPublish({ tx, org, site: site.siteId }, site.siteId, undefined);
+        }
         if (parts.length > 0) {
           await insertDesignPublication(tx, {
             organizationId: who.organizationId,
