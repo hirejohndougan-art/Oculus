@@ -405,12 +405,11 @@ function shownAgain(
     }
   | undefined {
   const rules = (t: FieldTemplate): string =>
-    JSON.stringify(
-      t.fields
-        .filter((f) => f.showWhen !== undefined || f.translationOf !== undefined)
-        .map((f) => [f.key, f.showWhen ?? null, f.translationOf ?? null])
-        .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
-    );
+    t.fields
+      .filter((f) => f.showWhen !== undefined || f.translationOf !== undefined)
+      .map((f) => JSON.stringify([f.key, f.showWhen ?? null, f.translationOf ?? null]))
+      .sort()
+      .join();
   if (rules(was) === rules(now)) return undefined;
   const ruled = new Set(was.fields.filter((f) => f.showWhen !== undefined).map((f) => f.key));
   // A translation is hidden with its original (S-468).

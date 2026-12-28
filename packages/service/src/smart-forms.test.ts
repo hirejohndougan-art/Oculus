@@ -324,12 +324,10 @@ describe("smart forms through the service (T-194)", () => {
     );
     const refused = await service.restoreVersion(ctx, id, 2, { expectedVersion: 3 });
     // Only what the public would see is asked about, never the hidden values.
-    expect(refused.ok ? [] : (refused.issues ?? []).map((i) => [i.code, i.path.join(".")])).toEqual(
-      [
-        ["public_field_restored", "fields.boxes_a"],
-        ["public_field_restored", "fields.boxes_total"],
-      ],
-    );
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["public_field_restored", "fields.boxes_a"],
+      ["public_field_restored", "fields.boxes_total"],
+    ]);
     ok(
       await service.restoreVersion(ctx, id, 2, {
         expectedVersion: 3,
@@ -353,22 +351,20 @@ describe("smart forms through the service (T-194)", () => {
       expectedVersion: 2,
       confirmMadePublic: ["acquisition"],
     });
-    expect(refused.ok ? [] : (refused.issues ?? []).map((i) => [i.code, i.path.join(".")])).toEqual(
-      [
-        ["public_field_restored", "fields.acquisition"],
-        ["public_field_restored", "fields.loan_return"],
-      ],
-    );
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["public_field_restored", "fields.acquisition"],
+      ["public_field_restored", "fields.loan_return"],
+    ]);
   });
 
   it("asks before a template edit publishes what its rule hid (S-1650)", async () => {
     const { ctx } = await kept(await fixture());
-    const open = ({ showWhen: _gone, ...f }: Record<string, unknown>) => ({
-      ...f,
-      ...(f.key === "loan_return" ? { required: false } : {}),
-    });
+    const open = (f: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries({ ...f, required: false }).filter(([name]) => name !== "showWhen"),
+      );
     const refused = await editTemplate(ctx, open);
-    const issues = refused.ok ? [] : (refused.issues ?? []);
+    const issues = refused.ok ? [] : refused.issues;
     expect(issues.map((i) => i.code)).toEqual(["needs_confirmation"]);
     expect(issues[0]?.message).toContain("staff only while it is hidden");
     ok(await editTemplate(ctx, open, { confirm: [{ code: "made_public", key: "loan_return" }] }));

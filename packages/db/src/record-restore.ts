@@ -74,7 +74,6 @@ import {
   isRecordId,
   issue,
   isFieldKey,
-  type CatalogRecord,
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
@@ -304,7 +303,7 @@ export async function restoreVersion(
         ? { siteId: stored.siteId }
         : {}),
       updatedAt: later(stored.updatedAt, now.toISOString()),
-    } as CatalogRecord);
+    });
     const compared = compareRecords(stored, candidate);
     if (!compared.ok) return { ok: false, issues: fixedMessages(compared.issues, []) };
     if (compared.value.differences.length === 0) {
