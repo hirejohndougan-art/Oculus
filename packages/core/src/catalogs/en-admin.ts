@@ -4794,6 +4794,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.chosen_sites": "Chosen sites",
   "admin.settings.claude_settings.whole_system": "Whole system",
   "admin.settings.claude_settings.save_level_for_display_name": "Save level for {displayName}",
+  "admin.settings.claude_settings.done": "done",
   "admin.settings.claude_settings.cancelled_by_the_person": "cancelled by the person",
   "admin.settings.claude_settings.refused_not_allowed": "refused: not allowed",
   "admin.settings.claude_settings.refused_no_such_tool": "refused: no such tool",

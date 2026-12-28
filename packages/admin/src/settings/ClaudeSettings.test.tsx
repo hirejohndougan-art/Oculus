@@ -72,6 +72,8 @@ describe("System settings › Claude", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save Claude settings" }));
     expect(await screen.findByText(/A key ending in AbCd is stored/)).toBeTruthy();
+    // Said though the form is made anew at the new version (S-1500).
+    expect(screen.getByText("Saved.")).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.body).toEqual({
