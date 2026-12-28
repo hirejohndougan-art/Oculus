@@ -1195,6 +1195,8 @@ export interface StaffApiOptions {
   readonly visitorAddress?: (organizationId: string, siteId: string) => string | undefined;
   /** What Claude's connector tools may need to know about the install (S-198). */
   readonly toolSetting?: ToolSetting;
+  /** The process ends once it has answered (one-request mode): imports that go on after are refused (S-1462). */
+  readonly endsWithAnswer?: boolean;
   /**
    * Whether email really goes out (`Mailer.realSender`, D-280). The two-step rule "emailed
    * code only" is refused without it (T-104b, D-215: the rule never leaves
@@ -2327,6 +2329,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       upload: { maxBytes: MAX_EAD_IMPORT_BYTES },
       handler: signedIn("import", true, (request, reply, { session, context }) =>
         oneEadTransfer(session, async () => {
+          const { needsRunningServer } = await import("./running-server.js");
+          const no = needsRunningServer(options.endsWithAnswer, reply);
+          if (no !== undefined) return no;
           const read = await eadInput(request, reply, session, context);
           if ("refusal" in read) return read.refusal;
           const result = await service.startEadImportJob(context, read.input);
@@ -4293,6 +4298,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         omekaDir: options.omekaImport?.dir,
         folderProblem: options.omekaImport?.problem,
+        endsWithAnswer: options.endsWithAnswer,
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         watchSession,
         ...(options.files === undefined ? {} : { files: options.files }),
@@ -4307,6 +4313,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         signedIn,
         newspaperDir: options.newspaperImport?.dir,
         folderProblem: options.newspaperImport?.problem,
+        endsWithAnswer: options.endsWithAnswer,
         ...(options.holdImport === undefined ? {} : { hold: options.holdImport }),
         ...(options.files === undefined ? {} : { files: options.files }),
       }),

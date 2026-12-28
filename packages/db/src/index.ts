@@ -58,6 +58,7 @@ export {
   readStoredRecords,
   MAX_STORED_RECORDS_READ,
   readRecordPlace,
+  readRecordPlaces,
   lockArrangement,
   lockRecord,
   lockDefinition,

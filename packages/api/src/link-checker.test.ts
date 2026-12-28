@@ -309,6 +309,42 @@ describe("a site's links over the weeks", () => {
     expect(rows.map((r) => r.url)).toContain(FINE);
   });
 
+  it("reads an exhibit's own header and menus too, once it is published (S-1458)", async () => {
+    const lost = "https://lost.invented-society.net/";
+    answers[lost] = 404;
+    const { id, exhibit, version } = ok(
+      await w.service.startSiteExhibit(as(), w.a1, "Invented rails"),
+    );
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...exhibit, menu: [link("The old line", url(lost))] }],
+        versions: { [id]: version },
+      }),
+    );
+    const weeks = async () => {
+      for (let i = 0; i < 2; i += 1) {
+        await later(8);
+        await run();
+      }
+      return (await broken()).links;
+    };
+    expect(await weeks()).toEqual([]);
+    const asks = await w.service.publishSiteExhibit(as(), w.a1, id);
+    const confirm = asks.ok ? [] : asks.issues.map((i) => ({ code: i.path[1], key: i.path[2] }));
+    if (!asks.ok) ok(await w.service.publishSiteExhibit(as(), w.a1, id, { confirm }));
+    expect(await weeks()).toEqual([
+      expect.objectContaining({
+        problem: "not_found",
+        target: lost,
+        label: "The old line",
+        place: `exhibit/${id}`,
+        name: "Invented rails",
+      }),
+    ]);
+    ok(await w.service.unpublishSiteExhibit(as(), w.a1, id));
+    expect((await broken()).links).toEqual([]);
+  });
+
   it("counts nothing when no site at all answers: this server is cut off", async () => {
     const away = ["one", "two", "three"].map((n) => `https://${n}.invented-society.net/`);
     const read = ok(await w.service.readSitePage(as(), w.a1, ABOUT));
@@ -356,6 +392,12 @@ describe("a site's links over the weeks", () => {
     const counts: number[] = [];
     while (await sweepSiteLinks(w.db)) counts.push(await found());
     expect(counts).toContain(LINK_SWEEP_PARTS);
+    expect(await found()).toBe(many);
+    // Heavy pages, fewer at once, however many are left (S-1457): here each is over the limit alone.
+    await later(8);
+    let batches = 0;
+    while (await sweepSiteLinks(w.db, { bytes: 1 })) batches += 1;
+    expect(batches).toBeGreaterThanOrEqual(many);
     expect(await found()).toBe(many);
     // Few at a time, whatever is waiting.
     const one = await run();

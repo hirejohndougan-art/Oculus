@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 2:32 AM CT · Merged: the fixes of review runs 6 and 7 (S-1450, S-1460) (John: "Yes, but schedule it for 230am", 2026-12-28)
+
+- 19 fixes, merged as 1c6a348c1 from autopilot/review-all. Only docs had reached main since their full test (run 52235699721: 14,640 tests, 56 in the browser, on PostgreSQL 15 and 19). Baseline 14,609 to 14,640. No migration, so the live site takes them by itself.
+- B0 of John's list is done. All 62 problems the seven review runs found are now fixed on main.
+
 ## 2026-12-27 10:39 PM CT · Review run 7 done: harvesting, imports, shared reports, loans and the other registers; all held review fixes joined
 
 - Every earlier run was done. Runs 1 to 5 are on main; only run 6's fixes (S-1450) were still held.

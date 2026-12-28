@@ -167,13 +167,44 @@ class Without {
 
   #elements(elements: readonly unknown[]): readonly unknown[] {
     return elements.flatMap((element) => {
-      const one = element as { readonly elType: string; readonly elements?: readonly unknown[] };
+      const one = element as {
+        readonly elType: string;
+        readonly settings?: object;
+        readonly elements?: readonly unknown[];
+      };
       if (one.elType === "widget" || one.elements === undefined) {
         if (!this.#names(one)) return [one];
         this.left += 1;
         return [];
       }
-      return [{ ...one, elements: this.#elements(one.elements) }];
+      return [
+        {
+          ...one,
+          // A box that is itself a link stays, leading nowhere (S-1452).
+          ...(one.settings === undefined ? {} : { settings: this.#settings(one.settings) }),
+          elements: this.#elements(one.elements),
+        },
+      ];
+    });
+  }
+
+  /** A box's own settings but those that name what is gone. */
+  #settings(settings: object): object {
+    const gone = Object.entries(settings).flatMap(([key, value]) =>
+      this.#names(value) ? [key] : [],
+    );
+    this.left += gone.length;
+    return gone.length === 0 ? settings : omit(settings, ...gone);
+  }
+
+  /** The same for a header of the builder before this one: its sections, columns and boxes stay. */
+  #nodes(nodes: readonly unknown[]): readonly unknown[] {
+    return nodes.flatMap((node) => {
+      const one = node as { readonly kind: string; readonly children?: readonly unknown[] };
+      if (one.children !== undefined) return [{ ...one, children: this.#nodes(one.children) }];
+      if (!this.#names(one)) return [one];
+      this.left += 1;
+      return [];
     });
   }
 
@@ -190,7 +221,7 @@ class Without {
       if (gone) this.left += 1;
       return gone;
     };
-    const { blueprint } = header;
+    const { blueprint, layout } = header;
     const rest = omit(header, "picture", "homePicture", "sticky");
     return {
       ...rest,
@@ -198,6 +229,9 @@ class Without {
       ...(blueprint === undefined
         ? {}
         : { blueprint: { ...blueprint, elements: this.#elements(blueprint.elements) } }),
+      ...(layout === undefined
+        ? {}
+        : { layout: { ...layout, sections: this.#nodes(layout.sections) } }),
       // Without its image there is no picture, never the falling icons nobody chose.
       ...(picture === undefined
         ? {}

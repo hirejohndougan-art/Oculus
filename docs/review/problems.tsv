@@ -42,22 +42,22 @@ R5	2026-12-27	merged	The background job went on with downloads past the host's p
 R5	2026-12-27	merged	Back up first, chosen for an update with no database changes, always failed	Kept that update from being installed unless the backup was skipped
 R5	2026-12-27	merged	Every backup made before an update was kept for good	Filled the hosting account's disk
 R5	2026-12-27	merged	A site's pictures and visitors' messages were listed with a question to the database for each	Made those screens slow with many of them
-R6	2026-12-27	held	An item's Zoom button never appeared on an exhibit's touch screen	Left visitors at a museum tablet unable to look closely at a photo or document
-R6	2026-12-27	held	Each name in an exhibit's text was looked up by itself	Made exhibit pages that name many people slow
-R6	2026-12-27	held	An earlier header with a linked box couldn't be brought back once the page it led to was deleted	Left a manager without the header they wanted back
-R6	2026-12-27	held	A box made into one big link stopped the page from being published	Kept a finished page from going live, for no real reason
-R6	2026-12-27	held	Page numbers under Books and Newspapers stayed in English	Confused visitors reading the site in Spanish
-R6	2026-12-27	held	Changes thrown away stayed on the screen	Brought unwanted changes back with the next save
-R6	2026-12-27	held	Words typed while a save was on its way were marked as saved	Lost those words without a warning
-R6	2026-12-27	held	The broken links check read up to 100 heavy pages at once	Used up the host's memory and stopped the background job
-R6	2026-12-27	held	Links in an exhibit's own menus and header were never checked	Left visitors with dead links nobody was told of
-R6	2026-12-27	held	An exhibit with long page addresses couldn't be copied	Stopped a copy with an error that named no fix
-R7	2026-12-27	held	A catalog harvester, such as a state portal, could never get past the first 25 records on a shared host	Kept the collection out of other catalogs' searches, with no sign of why
-R7	2026-12-27	held	A spreadsheet the host stopped partway through was forgotten, so saving it again made the same records twice	Filled the catalog with doubles nobody was warned of
-R7	2026-12-27	held	A file of books could be brought in twice without a word	Made two copies of every book
-R7	2026-12-27	held	On a shared host, a very large finding aid, a newspaper batch or an Omeka import was said to have started, then never ran	Left staff waiting for records that would never come
-R7	2026-12-27	held	Someone who may only edit could take back a refusal of a request for copies	Undone a decision that belongs to those who publish
-R7	2026-12-27	held	Each photo of a shared condition report looked up every photo in the report by itself	Made a conservator's page slow to open
-R7	2026-12-27	held	The lists of loans, exhibitions, deaccessions, entries and exits asked about every record by itself	Made those screens slower with every loan or exhibition added
-R7	2026-12-27	held	The list of memberships due for renewal looked up each member by itself	Made that screen slow with many members
-R7	2026-12-27	held	A visitor who left just as a photo or file began to load could stop the whole server, once it runs a newer Node.js	Taken every site down until it started again
+R6	2026-12-27	merged	An item's Zoom button never appeared on an exhibit's touch screen	Left visitors at a museum tablet unable to look closely at a photo or document
+R6	2026-12-27	merged	Each name in an exhibit's text was looked up by itself	Made exhibit pages that name many people slow
+R6	2026-12-27	merged	An earlier header with a linked box couldn't be brought back once the page it led to was deleted	Left a manager without the header they wanted back
+R6	2026-12-27	merged	A box made into one big link stopped the page from being published	Kept a finished page from going live, for no real reason
+R6	2026-12-27	merged	Page numbers under Books and Newspapers stayed in English	Confused visitors reading the site in Spanish
+R6	2026-12-27	merged	Changes thrown away stayed on the screen	Brought unwanted changes back with the next save
+R6	2026-12-27	merged	Words typed while a save was on its way were marked as saved	Lost those words without a warning
+R6	2026-12-27	merged	The broken links check read up to 100 heavy pages at once	Used up the host's memory and stopped the background job
+R6	2026-12-27	merged	Links in an exhibit's own menus and header were never checked	Left visitors with dead links nobody was told of
+R6	2026-12-27	merged	An exhibit with long page addresses couldn't be copied	Stopped a copy with an error that named no fix
+R7	2026-12-27	merged	A catalog harvester, such as a state portal, could never get past the first 25 records on a shared host	Kept the collection out of other catalogs' searches, with no sign of why
+R7	2026-12-27	merged	A spreadsheet the host stopped partway through was forgotten, so saving it again made the same records twice	Filled the catalog with doubles nobody was warned of
+R7	2026-12-27	merged	A file of books could be brought in twice without a word	Made two copies of every book
+R7	2026-12-27	merged	On a shared host, a very large finding aid, a newspaper batch or an Omeka import was said to have started, then never ran	Left staff waiting for records that would never come
+R7	2026-12-27	merged	Someone who may only edit could take back a refusal of a request for copies	Undone a decision that belongs to those who publish
+R7	2026-12-27	merged	Each photo of a shared condition report looked up every photo in the report by itself	Made a conservator's page slow to open
+R7	2026-12-27	merged	The lists of loans, exhibitions, deaccessions, entries and exits asked about every record by itself	Made those screens slower with every loan or exhibition added
+R7	2026-12-27	merged	The list of memberships due for renewal looked up each member by itself	Made that screen slow with many members
+R7	2026-12-27	merged	A visitor who left just as a photo or file began to load could stop the whole server, once it runs a newer Node.js	Taken every site down until it started again

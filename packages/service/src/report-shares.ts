@@ -58,6 +58,7 @@ import {
   type StoredReportShare,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { visibleTitles } from "./date-reminders.js";
 import type { SiteRunner } from "./authorities.js";
 import {
   reportReplyOperations,
@@ -65,7 +66,7 @@ import {
   type ReportReplyParts,
   type ReportReplySaves,
 } from "./report-replies.js";
-import type { ReadRecord, ServiceRefusal, ServiceResult } from "./service.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** A report a record or container has, that a link can be made to. */
 export interface ShareableReport {
@@ -92,7 +93,6 @@ export interface OpenedReport {
 
 /** The screens' reads a link uses: the composed service's own. */
 export interface ReportShareReads {
-  readRecord(context: never, recordId: RecordId): Promise<ServiceResult<ReadRecord>>;
   conditionHistory(
     context: unknown,
     recordId: unknown,
@@ -280,13 +280,16 @@ export function reportShareOperations(
     const found = all.ok ? all.value.find((x) => x.treatment.id === reportId) : undefined;
     if (found === undefined) return undefined;
     const { treatment } = found;
-    // Only the photographs this person may see now.
-    const titles = new Map<RecordId, string>();
-    for (const id of [...(treatment.beforePhotos ?? []), ...(treatment.afterPhotos ?? [])]) {
-      const photo = await from.readRecord(context as never, id);
-      if (photo.ok) titles.set(id, photo.value.record.title);
-    }
-    return sharedTreatmentReport(treatment, about.value, titles);
+    // Only the photographs this person may see now, read together (S-1464):
+    // the page, its PDF and every photograph on it build the report again.
+    const titles = await run("sharedReport", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const ids = [...(treatment.beforePhotos ?? []), ...(treatment.afterPhotos ?? [])];
+      const seen = await visibleTitles(tx, who.organizationId, access.value, ids);
+      return { ok: true, value: seen as ReadonlyMap<RecordId, string> };
+    });
+    return titles.ok ? sharedTreatmentReport(treatment, about.value, titles.value) : undefined;
   }
 
   interface Opened {

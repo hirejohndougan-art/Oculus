@@ -11670,10 +11670,10 @@ export function publicPages(options: PublicPageOptions): {
       const global = passedPart("global", one);
       if (global !== undefined) globals[global.id] = one;
     }
-    const publicRecords: string[] = [];
-    for (const id of [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS)) {
-      if ((await entryOf(site, id)) !== undefined) publicRecords.push(id);
-    }
+    // Read together (S-1451): this is asked for again as each of Oculus's own elements changes.
+    const publicRecords: string[] = (
+      await entriesOf(site, [...recordsNamed([page, globals])].slice(0, MAX_PREVIEW_RECORDS))
+    ).map((entry) => entry.id);
     const pageAddresses = await pagesNamed(site, idsNamed([page, globals]));
     if (pageAddresses === "unavailable") return undefined;
     let exhibit: PageInExhibit | undefined;
@@ -14410,13 +14410,25 @@ export function publicPages(options: PublicPageOptions): {
     try {
       const { linkNames, nameIndex, namedOn } = await import("./public-name-links.js");
       const { organizationId, siteId } = site;
-      const index = nameIndex(await listNamedCandidates(listDb, organizationId, siteId));
-      const known = new Set(found.publicRecords);
-      const shown: string[] = [];
-      for (const id of namedOn(blueprint, index)) {
-        if (known.has(id)) shown.push(id);
-        else if (isRecordId(id) && (await readShown(site, id)).ok) shown.push(id);
-      }
+      const listed = await listDb.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT pg_catalog.set_config('statement_timeout', ${String(options.timeLimitMs ?? 5_000)}, true)`,
+        );
+        return listNamedCandidates(tx, organizationId, siteId);
+      });
+      const index = nameIndex(listed);
+      const known = new Set<string>(found.publicRecords);
+      const named = namedOn(blueprint, index);
+      // Read together (S-1451): one by one, a page of forty names was hundreds of questions a visit.
+      const read = await readPublicRecords(
+        options.db,
+        organizationId,
+        siteId,
+        named.filter((id) => isRecordId(id)).filter((id) => !known.has(id)),
+        { baseUrl: `${site.origin}/records/`, ...timeLimit },
+      );
+      const readNow = new Set<string>(read.keys());
+      const shown = named.filter((id) => known.has(id) || readNow.has(id));
       if (shown.length === 0) return [page, found];
       const linked: PublicSitePage = {
         ...found,

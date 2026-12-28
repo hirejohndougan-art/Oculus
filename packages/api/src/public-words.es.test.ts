@@ -25,7 +25,9 @@ import {
   type SearchResults,
   type SearchState,
 } from "./public-search-page.js";
+import { booksPage } from "./public-books.js";
 import { itemNoun } from "./public-item-parts.js";
+import { newspapersPage } from "./public-standard-lists.js";
 import { dateWords, typeWords } from "./public-words.js";
 import { formHtml } from "./site-form-page.js";
 
@@ -208,5 +210,20 @@ describe("dates, types and lists in the visitor's language (S-466)", () => {
     expect(bar).toContain("Ocultar esta barra");
     expect(bar).toContain("Editar la digitalización");
     expect(bar).not.toMatch(/Edit |You can/);
+  });
+});
+
+describe("page numbers", () => {
+  it("are in the visitor's language under books and newspapers too (S-1454)", () => {
+    const look: Look = { ...DEFAULT_LOOK, siteName: "Archivo", logo: undefined, language: "es" };
+    const where = { page: 2, pages: 3 };
+    for (const body of [
+      booksPage(look, [], { ...where, q: "" }).body,
+      newspapersPage(look, [{ id: "n1", title: "El Diario" }], where).body,
+    ]) {
+      expect(body).toContain('aria-label="Páginas"');
+      expect(body).toContain('rel="prev">Anterior</a>');
+      expect(body).not.toMatch(/>(?:Previous|Next)</);
+    }
   });
 });

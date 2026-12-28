@@ -841,6 +841,13 @@ export function sendFileStream(
       failBeforeStart();
       return;
     }
+    // The client left as the first bytes came (S-1460a): its `close` is told a
+    // moment later, and `pipeline` throws at a closed response, which would
+    // stop the whole server.
+    if (response.destroyed) {
+      finish(cause ?? "client");
+      return;
+    }
     started = true;
     response.writeHead(file.status, headers);
     const exact = new ExactLength(size);

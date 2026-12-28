@@ -1326,7 +1326,17 @@ export async function readRecordPlace(
            represents_id::text AS represents_id, site_id::text AS site_id
     FROM public.records
     WHERE organization_id = ${organizationId}::uuid AND id = ${recordId}::uuid`);
-  if (row === undefined) return undefined;
+  return row === undefined ? undefined : placeOf(row);
+}
+
+function placeOf(row: {
+  readonly version: number;
+  readonly kind: string;
+  readonly parent_id: string | null;
+  readonly level: string | null;
+  readonly represents_id: string | null;
+  readonly site_id: string | null;
+}): RecordPlace {
   return Object.freeze({
     version: row.version,
     kind: row.kind,
@@ -1335,6 +1345,43 @@ export async function readRecordPlace(
     represents: row.represents_id as RecordId | null,
     siteId: row.site_id as SiteId | null,
   });
+}
+
+/** Many records' places in one read (S-1465), by ID; one there isn't is left out. */
+export async function readRecordPlaces(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: Iterable<string>,
+): Promise<Map<RecordId, RecordPlace>> {
+  const out = new Map<RecordId, RecordPlace>();
+  if (!isOrganizationId(organizationId)) return out;
+  const made = manyRecords(db, organizationId)?.made;
+  const ids: RecordId[] = [];
+  for (const id of new Set(recordIds)) {
+    if (!isRecordId(id)) continue;
+    // A unit an import is making, not in the table yet.
+    if (made?.has(id) !== true) ids.push(id);
+    else {
+      const place = await readRecordPlace(db, organizationId, id);
+      if (place !== undefined) out.set(id, place);
+    }
+  }
+  if (ids.length === 0) return out;
+  const rows = await db.rows<{
+    id: RecordId;
+    version: number;
+    kind: string;
+    parent_id: string | null;
+    level: string | null;
+    represents_id: string | null;
+    site_id: string | null;
+  }>(sql`
+    SELECT id::text AS id, version, kind, parent_id::text AS parent_id, level,
+           represents_id::text AS represents_id, site_id::text AS site_id
+    FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY (${ids}::uuid[])`);
+  for (const row of rows) out.set(row.id, placeOf(row));
+  return out;
 }
 
 /**

@@ -578,21 +578,31 @@ export function membershipOperations(run: Runner): MembershipOperations {
           who.organizationId,
           rows.map((r) => (r.definition as Membership).id),
         );
+        // Read together (S-1467); reach is asked only of someone who doesn't reach everyone.
+        const everyone = donorSites(may.access, "donors.view") === "all";
+        const emails = new Set(
+          (
+            await tx.rows<{ agent_id: string }>(sql`
+              SELECT agent_id::text AS agent_id FROM public.donor_contacts
+              WHERE organization_id = ${who.organizationId}::uuid
+                AND agent_id = ANY (${rows.map((r) => (r.definition as Membership).agentId)}::uuid[])
+                AND coalesce(definition ->> 'email', '') <> ''`)
+          ).map((r) => r.agent_id),
+        );
         for (const m of rows) {
           const membership = m.definition as Membership;
           if (
+            !everyone &&
             !(await reaches(tx, who.organizationId, may.access, "donors.view", membership.agentId))
           ) {
             continue;
           }
-          const contact = await readDonorContact(tx, who.organizationId, membership.agentId);
-          const email = (contact?.definition as { email?: unknown } | undefined)?.email;
           due.push(
             Object.freeze({
               membership,
               agentTitle: m.agentTitle,
               levelName: levels.get(membership.levelKey) ?? membership.levelKey,
-              hasEmail: typeof email === "string" && email !== "",
+              hasEmail: emails.has(membership.agentId),
               ...((at) => (at === undefined ? {} : { lastRemindedAt: at }))(
                 reminded.get(membership.id),
               ),

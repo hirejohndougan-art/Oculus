@@ -170,6 +170,8 @@ export interface OaiPmhOptions {
   readonly sites: readonly PublicSite[];
   /** Identify's `adminEmail` (`OCULUS_OAI_ADMIN_EMAIL`). */
   readonly adminEmail: string;
+  /** What seals resumption tokens, 32 bytes, the same in every process (S-1460). */
+  readonly tokenKey?: Uint8Array;
   readonly log?: (record: ApiLogRecord) => void;
   readonly rateLimits?: Partial<Record<RateBucket, number>>;
   readonly clock?: () => number;
@@ -413,13 +415,20 @@ function collectionOf(spec: string): string | undefined {
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /**
- * Tokens are sealed (AES-256-GCM under a key made when the routes are),
- * since the last record a page scanned may be one public output holds back:
- * its ID and datestamp must not leave (D-105). A token from before a restart
- * is `badResumptionToken`, and the harvest starts again.
+ * Tokens are sealed (AES-256-GCM), since the last record a page scanned may
+ * be one public output holds back: its ID and datestamp must not leave
+ * (D-105). The key is the server's own (`tokenKey`, S-1460), so a token opens
+ * in the next process too: in one-request mode every page of a harvest is
+ * answered by another. Without one, a key made with the routes, and a token
+ * from before a restart is `badResumptionToken`.
  */
 class TokenSeal {
-  private readonly key = randomBytes(32);
+  private readonly key: Uint8Array;
+
+  constructor(key: Uint8Array = randomBytes(32)) {
+    if (key.length !== 32) throw new RangeError("a token key is 32 bytes");
+    this.key = key;
+  }
 
   seal(cursor: Cursor, site: string): string {
     return this.sealParts(
@@ -577,7 +586,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     );
   }
   const oaiSlots = new ReadSlots(Math.max(1, Math.min(OAI_MAX_SLOTS, slots.size - 1)));
-  const tokens = new TokenSeal();
+  const tokens = new TokenSeal(options.tokenKey);
   const adminEmail = oaiAdminEmail(options.adminEmail);
   if (adminEmail === undefined) throw new Error("oaiPmhRoutes needs an admin email");
   const email: string = adminEmail;

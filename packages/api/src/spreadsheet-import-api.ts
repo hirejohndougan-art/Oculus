@@ -632,104 +632,110 @@ export function spreadsheetImportApiRoutes(shared: Shared): OculusRoute[] {
               ],
             };
           }
-          // The same file saved here before: only when the person says it is meant.
-          const before = await service.spreadsheetFileSaved(context, planned.sha256);
-          if (!before.ok) return refused(before, reply, log);
-          if (before.value !== null && again !== "1") {
-            reply.status(409);
-            return { error: "same_file", ...before.value };
-          }
-          const saved: {
-            row: number;
-            recordId?: string;
-            problems?: readonly string[];
-            files?: readonly string[];
-          }[] = [];
-          const boxed: { at: number; recordId: string; text: string }[] = [];
-          for (const row of p.rows) {
-            if (row.record === undefined) continue;
-            const r = row.record;
-            // The service makes the ID and the times; everything else is the plan's, checked again.
-            const result = await service.createRecord(
-              context,
-              {
-                kind: r.kind,
-                title: r.title,
-                templateKey: r.templateKey,
-                ...(r.recordTypeKey === undefined ? {} : { recordTypeKey: r.recordTypeKey }),
-                ...(r.kind === "archival_unit" ? { level: r.level } : {}),
-                fields: r.fields,
-              },
-              row.numbers === undefined
-                ? {}
-                : {
-                    identifiers: {
-                      current: row.numbers.map((n, i) => ({ ...n, primary: i === 0 })),
-                      former: [],
+          // The same file saved here before, or partway: only when the person says it is meant.
+          const { startSaving } = await import("./import-once.js");
+          const once = await startSaving(
+            service,
+            context,
+            planned.sha256,
+            again === "1",
+            reply,
+            (result) => refused(result, reply, log),
+          );
+          if ("reply" in once) return once.reply;
+          const { saving } = once;
+          try {
+            const saved: {
+              row: number;
+              recordId?: string;
+              problems?: readonly string[];
+              files?: readonly string[];
+            }[] = [];
+            const boxed: { at: number; recordId: string; text: string }[] = [];
+            for (const row of p.rows) {
+              if (row.record === undefined) continue;
+              const r = row.record;
+              // The service makes the ID and the times; everything else is the plan's, checked again.
+              const result = await service.createRecord(
+                context,
+                {
+                  kind: r.kind,
+                  title: r.title,
+                  templateKey: r.templateKey,
+                  ...(r.recordTypeKey === undefined ? {} : { recordTypeKey: r.recordTypeKey }),
+                  ...(r.kind === "archival_unit" ? { level: r.level } : {}),
+                  fields: r.fields,
+                },
+                row.numbers === undefined
+                  ? {}
+                  : {
+                      identifiers: {
+                        current: row.numbers.map((n, i) => ({ ...n, primary: i === 0 })),
+                        former: [],
+                      },
                     },
-                  },
-            );
-            if (result.ok) {
-              const recordId = result.value.record.id;
-              const problems: string[] = [];
-              // Its own position on a map (S-493b), set on the new draft.
-              if (row.position !== undefined) {
-                const placed = await service.setRecordPosition(context, recordId, {
-                  position: row.position,
+              );
+              if (result.ok) {
+                await saving.made();
+                const recordId = result.value.record.id;
+                const problems: string[] = [];
+                // Its own position on a map (S-493b), set on the new draft.
+                if (row.position !== undefined) {
+                  const placed = await service.setRecordPosition(context, recordId, {
+                    position: row.position,
+                  });
+                  if (!placed.ok) problems.push(...placed.issues.map((i) => i.message));
+                }
+                if (row.container !== undefined) {
+                  boxed.push({ at: saved.length, recordId, text: row.container });
+                }
+                saved.push({
+                  row: row.row,
+                  recordId,
+                  ...(problems.length === 0 ? {} : { problems }),
+                  ...(row.files === undefined ? {} : { files: row.files }),
                 });
-                if (!placed.ok) problems.push(...placed.issues.map((i) => i.message));
+                continue;
               }
-              if (row.container !== undefined) {
-                boxed.push({ at: saved.length, recordId, text: row.container });
+              // Nobody may make records here: the plain refusal, nothing saved.
+              if (saved.length === 0 && result.issues.some((i) => i.code === "not_permitted")) {
+                return refused(result, reply, log);
               }
-              saved.push({
-                row: row.row,
-                recordId,
-                ...(problems.length === 0 ? {} : { problems }),
-                ...(row.files === undefined ? {} : { files: row.files }),
+              const problems = result.issues.map((i) => i.message);
+              saved.push({ row: row.row, problems });
+              // Nobody may make records here: the rest would say the same.
+              if (result.issues.some((i) => i.code === "not_permitted")) break;
+            }
+            if (boxed.length > 0) {
+              // All of them in one save of the storage; the drafts stand whatever it answers.
+              const placed = await service.placeFromSheet(context, {
+                ...planned.placing,
+                apply: true,
+                items: boxed.map(({ recordId, text }) => ({ recordId, text })),
               });
-              continue;
+              boxed.forEach(({ at, text }, i) => {
+                const item = placed.ok ? placed.value.items[i] : undefined;
+                const why = placed.ok
+                  ? item?.outcome === "unplaced"
+                    ? item.message
+                    : undefined
+                  : (placed.issues[0]?.message ?? "");
+                const row = saved[at];
+                if (why === undefined || row === undefined) return;
+                const said = `It was saved, but not put in ${text}: ${why}`;
+                saved[at] = { ...row, problems: [...(row.problems ?? []), said] };
+              });
             }
-            // Nobody may make records here: the plain refusal, nothing saved.
-            if (saved.length === 0 && result.issues.some((i) => i.code === "not_permitted")) {
-              return refused(result, reply, log);
-            }
-            const problems = result.issues.map((i) => i.message);
-            saved.push({ row: row.row, problems });
-            // Nobody may make records here: the rest would say the same.
-            if (result.issues.some((i) => i.code === "not_permitted")) break;
+            const created = saved.filter((s) => s.recordId !== undefined).length;
+            reply.status(201);
+            return {
+              created,
+              skippedRefused: p.refused,
+              rows: saved,
+            };
+          } finally {
+            await saving.end();
           }
-          if (boxed.length > 0) {
-            // All of them in one save of the storage; the drafts stand whatever it answers.
-            const placed = await service.placeFromSheet(context, {
-              ...planned.placing,
-              apply: true,
-              items: boxed.map(({ recordId, text }) => ({ recordId, text })),
-            });
-            boxed.forEach(({ at, text }, i) => {
-              const item = placed.ok ? placed.value.items[i] : undefined;
-              const why = placed.ok
-                ? item?.outcome === "unplaced"
-                  ? item.message
-                  : undefined
-                : (placed.issues[0]?.message ?? "");
-              const row = saved[at];
-              if (why === undefined || row === undefined) return;
-              const said = `It was saved, but not put in ${text}: ${why}`;
-              saved[at] = { ...row, problems: [...(row.problems ?? []), said] };
-            });
-          }
-          const created = saved.filter((s) => s.recordId !== undefined).length;
-          if (created > 0) {
-            // Noted for the same-file guard; the drafts stand whatever this answers.
-            await service.noteSpreadsheetFile(context, planned.sha256, created);
-          }
-          reply.status(201);
-          return {
-            created,
-            skippedRefused: p.refused,
-            rows: saved,
-          };
         }),
       ),
     },

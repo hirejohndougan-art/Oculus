@@ -5,7 +5,7 @@
 // fonts saved as only the changed ones, a malformed colour caught before
 // sending, the server's contrast refusal and warnings shown as text; the
 // logo's description changed and the logo taken off. Every name is invented.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +14,7 @@ import {
   ORG_A,
   renderAt,
   SITE_1,
+  SITE_2,
   type Reply,
   type Sent,
 } from "../testing.fixtures";
@@ -1286,6 +1287,115 @@ describe("menus (T-084c)", () => {
   });
 });
 
+describe("changes thrown away (S-1455)", () => {
+  it("leave the tab they were typed in, so the next save can't bring them back", async () => {
+    const menu = (label: string) => ({ main: [{ label, link: { type: "home" } }], footer: [] });
+    let draft: unknown = { menus: menu("Invented typo"), version: 2, basedOn: 3 };
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: menu("Home"), version: 3 }],
+      [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, menus: draft } }],
+      [`DELETE /api/sites/${SITE_1}/design/draft`]: () => {
+        draft = null;
+        return [200, { discarded: ["menus"] }];
+      },
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: { menus: put.body, version: 1, basedOn: 3 } },
+      ],
+    });
+    renderAt(`${DESIGN}/menus`);
+    await screen.findByRole("group", { name: "Main menu: Invented typo" });
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    await userEvent.click(screen.getByRole("button", { name: "Throw them away" }));
+    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Main menu: Home" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Main menu: Invented typo" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await waitFor(() => {
+      expect(sent.find((x) => x.method === "PUT")?.body).toEqual(menu("Home"));
+    });
+  });
+});
+
+describe("what a tab holds is one site's (S-1455)", () => {
+  it("another site's menus open in their own form, never with this one's in it", async () => {
+    const menu = (label: string) => ({ main: [{ label, link: { type: "home" } }], footer: [] });
+    const site2 = { ...A1, siteId: SITE_2, siteName: "Invented second site" };
+    const routes = (id: string, label: string) => ({
+      [`GET /api/sites/${id}/theme`]: [200, { settings: VIEW }] as Reply,
+      [`GET /api/sites/${id}/logo`]: [404, { error: "not_found" }] as Reply,
+      [`GET /api/sites/${id}/design`]: [200, { draft: { theme: null } }] as Reply,
+      [`GET /api/sites/${id}/menus`]: [200, { menus: menu(label), version: 1 }] as Reply,
+      ...pagesStore(id, {}).routes,
+      [`PUT /api/sites/${id}/design/menus`]: (put: Sent): Reply => [
+        200,
+        { menus: { menus: put.body, version: 1, basedOn: 1 } },
+      ],
+    });
+    const sent = server({
+      "GET /api/me": [200, me([A1, site2])],
+      ...routes(SITE_1, "First"),
+      ...routes(SITE_2, "Second"),
+    });
+    const { router } = renderAt(`/sites/${SITE_2}/design/menus`);
+    await screen.findByRole("group", { name: "Main menu: Second" });
+    await act(() => router.navigate(`${DESIGN}/menus`));
+    await screen.findByRole("group", { name: "Main menu: First" });
+    // Both are read by now, so nothing is loading in between.
+    await act(() => router.navigate(`/sites/${SITE_2}/design/menus`));
+    expect(await screen.findByRole("group", { name: "Main menu: Second" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await waitFor(() => {
+      const put = sent.find((x) => x.method === "PUT");
+      expect(put?.path).toContain(SITE_2);
+      expect(put?.body).toEqual(menu("Second"));
+    });
+  });
+
+  it("menus changed while they are being saved aren't said to be saved (S-1456)", async () => {
+    /** The saves waiting for their answer. */
+    const waiting: (() => void)[] = [];
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: { main: [], footer: [] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: { menus: put.body, version: 1, basedOn: 1 } },
+      ],
+    });
+    const plain = globalThis.fetch;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (args[1]?.method === "PUT") {
+        await new Promise<void>((done) => {
+          waiting.push(done);
+        });
+      }
+      return plain(...args);
+    });
+    renderAt(`${DESIGN}/menus`);
+    await userEvent.click(await screen.findByRole("button", { name: "Save menus" }));
+    await waitFor(() => {
+      expect(waiting).toHaveLength(1);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
+    waiting[0]?.();
+    const save = screen.getByRole("button", { name: "Save menus" });
+    await waitFor(() => {
+      expect(save.hasAttribute("disabled")).toBe(false);
+    });
+    expect(screen.queryByText(/Menus saved/)).toBeNull();
+    await userEvent.click(save);
+    await waitFor(() => {
+      expect(waiting).toHaveLength(2);
+    });
+    waiting[1]?.();
+    expect(await screen.findByText(/Menus saved/)).toBeTruthy();
+  });
+});
+
 describe("standard pages in the menus (T-205c)", () => {
   it("are chosen by name, name the link, and say when the menu doesn't show them", async () => {
     const pages = {
@@ -1962,6 +2072,37 @@ describe("pages (T-084d2)", () => {
     await waitFor(() => {
       expect(put()).toEqual({ pages: [ABOUT], versions: { [ABOUT.id]: 2 } });
     });
+  });
+
+  it("keeps what is typed while a save is on its way, and says it still waits (S-1456)", async () => {
+    const { store, put } = serverWith({ pages: [ABOUT] });
+    const answer = globalThis.fetch;
+    let arrive: () => void = () => undefined;
+    const slow = new Promise<void>((done) => {
+      arrive = done;
+    });
+    vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+      const reply = await answer(...asked);
+      if (asked[1]?.method === "PUT") await slow;
+      return reply;
+    });
+    renderAt(`${DESIGN}/pages`);
+    const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
+    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    const title = await screen.findByRole("textbox", { name: /Title/ });
+    await userEvent.type(title, "!");
+    await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
+    await userEvent.type(title, "?");
+    arrive();
+    const again = screen.getByRole<HTMLButtonElement>("button", { name: "Save pages" });
+    await waitFor(() => {
+      expect(again.disabled).toBe(false);
+    });
+    expect(store.whole().pages[0]).toMatchObject({ title: "About <i>us</i>!" });
+    expect(screen.queryByText("Pages saved in the draft. Publish to show them.")).toBeNull();
+    await userEvent.click(again);
+    expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
+    expect(put()).toMatchObject({ pages: [{ title: "About <i>us</i>!?" }] });
   });
 
   it("shows the server's refusal by the field, and the menus can link to a page", async () => {

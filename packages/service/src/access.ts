@@ -37,6 +37,7 @@ import {
   lockRecord,
   placesHolding,
   readRecordPlace,
+  readRecordPlaces,
   readSite,
   sitesSharedInto,
   sql,
@@ -55,6 +56,42 @@ export const NOT_PERMITTED_MESSAGE = "You don't have permission to do this.";
 
 export function notPermitted(): Refusal {
   return { ok: false, issues: [issue([], "not_permitted", NOT_PERMITTED_MESSAGE)] };
+}
+
+/**
+ * Where records are, each read once in a transaction (S-1465). A list names
+ * hundreds of them: `load` reads all it is given in one question, and `of`
+ * asks only for one that wasn't.
+ */
+export interface RecordPlaces {
+  load(tx: Queryable, org: OrganizationId, ids: Iterable<string>): Promise<void>;
+  of(tx: Queryable, org: OrganizationId, id: string): Promise<RecordPlace | undefined>;
+}
+
+export function recordPlaces(): RecordPlaces {
+  const caches = new WeakMap<Queryable, Map<string, RecordPlace | undefined>>();
+  const cacheOf = (tx: Queryable) => {
+    let cache = caches.get(tx);
+    if (cache === undefined) {
+      cache = new Map();
+      caches.set(tx, cache);
+    }
+    return cache;
+  };
+  const load = async (tx: Queryable, org: OrganizationId, ids: Iterable<string>) => {
+    const cache = cacheOf(tx);
+    const wanted = [...new Set(ids)].filter((id) => !cache.has(id));
+    if (wanted.length === 0) return;
+    const found: ReadonlyMap<string, RecordPlace> = await readRecordPlaces(tx, org, wanted);
+    for (const id of wanted) cache.set(id, found.get(id));
+  };
+  return {
+    load,
+    async of(tx, org, id) {
+      await load(tx, org, [id]);
+      return cacheOf(tx).get(id);
+    },
+  };
 }
 
 /**

@@ -1027,6 +1027,9 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
       remove,
     };
     setSent(order);
+    // What is sent now: anything typed while it is being saved still waits (S-1456).
+    const sentPages = new Map(changedPages.map((p) => [p.row.id, p.row]));
+    const sentGlobals = new Map(changedGlobals.map((g) => [g.row.id, g.row]));
     save.mutate(
       {
         ...(changedPages.length === 0 ? {} : { pages: changedPages.map((p) => pageOf(p.row)) }),
@@ -1043,27 +1046,38 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
       },
       {
         onSuccess: ({ versions, moved = {} }) => {
-          const now = <T extends { readonly id: string }>(old: OpenedList<T>): OpenedList<T> =>
+          const now = <T,>(old: OpenedList<T>, sent: ReadonlyMap<string, T>): OpenedList<T> =>
             new Map(
               [...old].map(([id, p]) => {
                 const version = versions[id];
-                return [id, version === undefined ? p : { row: p.row, was: p.row, version }];
+                return [id, version === undefined ? p : { ...p, was: sent.get(id), version }];
               }),
             );
-          setPages((old) =>
-            now(
+          // An exhibit's page is under its main page, whatever was typed (T-207a).
+          const placed = (row: PageRow): PageRow => {
+            const address = moved[row.id];
+            return address === undefined ? row : { ...row, address };
+          };
+          setPages(
+            (old) =>
               new Map(
-                // An exhibit's page is under its main page, whatever was typed (T-207a).
-                [...old].map(([id, p]) => {
-                  const address = moved[id];
-                  return [id, address === undefined ? p : { ...p, row: { ...p.row, address } }];
-                }),
+                [...now(old, sentPages)].map(([id, p]) => [
+                  id,
+                  {
+                    ...p,
+                    row: placed(p.row),
+                    was: p.was === undefined ? undefined : placed(p.was),
+                  },
+                ]),
               ),
+          );
+          setGlobals((old) => now(old, sentGlobals));
+          setGone((old) => new Map([...old].filter(([id]) => !remove.includes(id))));
+          setHides((old) =>
+            Object.fromEntries(
+              Object.entries(old).filter(([key, value]) => hides[key as HideablePageKey] !== value),
             ),
           );
-          setGlobals(now);
-          setGone(new Map());
-          setHides({});
           setSaved(true);
         },
       },
@@ -1598,7 +1612,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
           save.reset();
         }}
       />
-      {saved ? (
+      {saved && !unsaved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.pages_tab.pages_saved_in_the_draft")}</Note>
         </div>

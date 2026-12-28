@@ -295,6 +295,38 @@ describe("copying an exhibit (T-207n)", () => {
     );
   }
 
+  it("shortens the addresses its longer main page leaves no room for, none twice (S-1459)", async () => {
+    const main = page("/exhibits/rails", "Rails");
+    const full = (end: string) => `/exhibits/rails/${"y".repeat(84 - end.length)}${end}`;
+    const pages = ["-aa", "-ab"].map((end) => page(full(end), `Page ${end}`));
+    expect(pages.map((p) => p.address.length)).toEqual([100, 100]);
+    const exhibit = {
+      id: randomUUID() as string,
+      title: "Rails",
+      coverPageId: main.id,
+      pageIds: pages.map((p) => p.id),
+    };
+    await save({ pages: [main, ...pages], exhibits: [exhibit] });
+    const copy = ok(await service.copySiteExhibit(as, site, exhibit.id));
+    expect(copy).toMatchObject({ address: "/exhibits/rails-copy", pages: 3 });
+    const made = (await read(copy.id)).document;
+    const at = await Promise.all(made.pageIds.map(async (id) => (await read(id)).address ?? ""));
+    expect(new Set(at).size).toBe(2);
+    for (const address of at) {
+      expect(address).toMatch(/^\/exhibits\/rails-copy\/y{40,}/);
+      expect(address.length).toBeLessThanOrEqual(100);
+    }
+    // One whose main page's own address is about as long as can be.
+    const long = page(`/exhibits/${"z".repeat(87)}`, "Long");
+    const under = page(`${long.address}/a`, "A");
+    const other = {
+      ...{ id: randomUUID() as string, title: "Long" },
+      ...{ coverPageId: long.id, pageIds: [under.id] },
+    };
+    await save({ pages: [long, under], exhibits: [other] });
+    expect(ok(await service.copySiteExhibit(as, site, other.id)).address).toHaveLength(80);
+  });
+
   it("is for those who may change the site's design, and for what is there", async () => {
     const main = page("/exhibits/quiet", "Quiet");
     const room = page("/exhibits/quiet/room", "Room");

@@ -33,6 +33,8 @@ interface Plan {
   readonly refused: number;
   readonly recordCount: number;
   readonly rows: readonly PlanRow[];
+  /** When the same file was imported here before, or partway (S-1461). */
+  readonly alreadySaved?: { readonly lastSavedAt: string; readonly created: number } | null;
 }
 
 interface Saved {
@@ -69,6 +71,7 @@ export function BookImport(props: { readonly siteId: string }) {
   const [file, setFile] = useState<File>();
   const [plan, setPlan] = useState<Plan>();
   const [saved, setSaved] = useState<Saved>();
+  const [again, setAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
 
@@ -87,6 +90,7 @@ export function BookImport(props: { readonly siteId: string }) {
     setBusy(true);
     setProblem(undefined);
     setPlan(undefined);
+    setAgain(false);
     setSaved(undefined);
     try {
       setPlan(
@@ -110,7 +114,7 @@ export function BookImport(props: { readonly siteId: string }) {
     try {
       setSaved(
         await api<Saved>(
-          `/api/book-imports?${query()}${plan.refused > 0 ? "&skipRefused=1" : ""}`,
+          `/api/book-imports?${query()}${plan.refused > 0 ? "&skipRefused=1" : ""}${again ? "&again=1" : ""}`,
           { method: "POST", file: { content: file, name: file.name }, site: props.siteId },
         ),
       );
@@ -207,9 +211,33 @@ export function BookImport(props: { readonly siteId: string }) {
               {t("books.import_more", { count: plan.recordCount - plan.rows.length })}
             </p>
           ) : null}
+          {plan.alreadySaved == null || plan.wouldCreate === 0 ? null : (
+            <>
+              <Note tone="amber">
+                {t("sheet.already_saved", {
+                  day: plan.alreadySaved.lastSavedAt.slice(0, 10),
+                  count: plan.alreadySaved.created,
+                })}
+              </Note>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={again}
+                  onChange={(event) => {
+                    setAgain(event.currentTarget.checked);
+                  }}
+                />{" "}
+                {t("sheet.save_again")}
+              </label>
+            </>
+          )}
           {plan.wouldCreate === 0 ? null : (
             <div className={styles.actions}>
-              <Button variant="primary" isDisabled={busy} onPress={() => void importAll()}>
+              <Button
+                variant="primary"
+                isDisabled={busy || (plan.alreadySaved != null && !again)}
+                onPress={() => void importAll()}
+              >
                 {t("books.import_run", { count: plan.wouldCreate })}
               </Button>
             </div>

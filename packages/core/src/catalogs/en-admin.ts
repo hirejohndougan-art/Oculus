@@ -8318,6 +8318,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "broken_links.no_words": "A link with no words",
   "broken_links.to_record": "Goes to a record on this site",
   "broken_links.to_page": "Goes to a page on this site",
+  "broken_links.in_exhibit": "the menus and header of {name}",
   "broken_links.in_block": "the block {name}",
   "broken_links.in_menu": "the main menu",
   "broken_links.in_footer_menu": "the footer's menu",

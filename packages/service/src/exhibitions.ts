@@ -69,7 +69,7 @@ import {
   recordTitles,
   updateExhibition,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
@@ -235,25 +235,8 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
   }
 
   /** Each transaction's record places, read once (as loans' third review). */
-  const placeCache = new WeakMap<
-    Queryable,
-    Map<string, Awaited<ReturnType<typeof readRecordPlace>>>
-  >();
-  async function placeOf(
-    tx: Queryable,
-    org: OrganizationId,
-    id: RecordId,
-  ): Promise<Awaited<ReturnType<typeof readRecordPlace>>> {
-    let cache = placeCache.get(tx);
-    if (cache === undefined) {
-      cache = new Map();
-      placeCache.set(tx, cache);
-    }
-    if (cache.has(id)) return cache.get(id);
-    const place = await readRecordPlace(tx, org, id);
-    cache.set(id, place);
-    return place;
-  }
+  const places = recordPlaces();
+  const placeOf = (tx: Queryable, org: OrganizationId, id: RecordId) => places.of(tx, org, id);
 
   /** Whether the person may `permission` every record of `ids` on its home site. */
   async function mayAll(
@@ -264,6 +247,7 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     permission: "records.view" | "records.edit",
   ): Promise<boolean> {
     if (access.systemManager) return true;
+    await places.load(tx, org, ids);
     for (const id of new Set(ids)) {
       const place = await placeOf(tx, org, id);
       if (place?.siteId == null || !holdsForWholeCatalog(access, permission, place.siteId)) {
@@ -285,9 +269,18 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     access: Access,
   ): Promise<{ exhibition: Exhibition; stored: StoredExhibition }[]> {
     const out: { exhibition: Exhibition; stored: StoredExhibition }[] = [];
-    for (const stored of await readExhibitions(tx, org)) {
+    const all = (await readExhibitions(tx, org)).flatMap((stored) => {
       const exhibition = readStored(stored);
-      if (exhibition === undefined) continue;
+      return exhibition === undefined ? [] : [{ exhibition, stored }];
+    });
+    if (!access.systemManager) {
+      await places.load(
+        tx,
+        org,
+        all.flatMap((x) => recordsOf(x.exhibition)),
+      );
+    }
+    for (const { exhibition, stored } of all) {
       if (await mayAll(tx, org, access, recordsOf(exhibition), "records.view")) {
         out.push({ exhibition, stored });
       }

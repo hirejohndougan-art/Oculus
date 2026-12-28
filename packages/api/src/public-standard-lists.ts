@@ -29,8 +29,11 @@ export function newspapersPage(
           : html`<ul>
               ${titles.map((t) => html`<li><a href="/newspapers/${t.id}">${t.title}</a></li>`)}
             </ul>`,
-      page_numbers: pageNumbers(page, pages, (n) =>
-        n === 1 ? "/newspapers" : `/newspapers?page=${String(n)}`,
+      page_numbers: pageNumbers(
+        page,
+        pages,
+        (n) => (n === 1 ? "/newspapers" : `/newspapers?page=${String(n)}`),
+        language,
       ),
     },
   });
