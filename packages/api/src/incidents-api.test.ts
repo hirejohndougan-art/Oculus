@@ -199,6 +199,13 @@ describe("a condition report", () => {
         photos: [{ id: photo, title: "Invented photo of the cup" }],
       },
     ]);
+    // Its picture is evidence: kept as the report is (S-1631).
+    const gone = await c.w.service.deleteRecord(
+      { organizationId: c.w.a, actor: `user:${c.w.root}`, siteId: c.w.a1 },
+      photo as never,
+      { expectedVersion: 1 },
+    );
+    expect(gone.ok ? [] : gone.issues.map((i) => i.code)).toEqual(["incident_picture"]);
     const checks = await c.call("GET", `/api/records/${cup}/condition-checks`, "reader");
     expect(checks.json).toMatchObject({
       checks: [{ reason: "damage" }],
