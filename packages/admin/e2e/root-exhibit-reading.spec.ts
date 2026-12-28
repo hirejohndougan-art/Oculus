@@ -157,7 +157,20 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
       },
       {
         ...{ id: "s2", elType: "section", settings: { gap: "no" } },
-        elements: [column("c3", words("w3", "Words by themselves have no box."))],
+        elements: [column("c3", words("w3", "Words by themselves have a box too."))],
+      },
+      {
+        ...{ id: "s3", elType: "section", settings: { gap: "no" } },
+        elements: [
+          column(
+            "c4",
+            {
+              ...{ id: "h4", elType: "widget", widgetType: "heading" },
+              settings: { title: "Sources for this page" },
+            },
+            words("w4", "[1] An invented newspaper, 1900."),
+          ),
+        ],
       },
     ],
   };
@@ -251,9 +264,22 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
     await expect(visitor.locator(".exhibit-menu")).toHaveCSS("border-top-width", "1px");
 
     await visitor.goto(`${publicSite}${at}/boxcar`);
-    // One box, round the photo and its words, and none round words alone.
-    await expect(visitor.locator(".bpb-boxed")).toHaveCount(1);
-    const box = visitor.locator(".bpb-boxed > .bpb-container");
+    // Each section in a box, the sources last with Previous and Next above them.
+    await expect(visitor.locator(".bpb-boxed")).toHaveCount(3);
+    const box = visitor.locator(".bpb-boxed > .bpb-container").first();
+    const sources = visitor.locator(".bpb-boxed", { hasText: "Sources for this page" });
+    await expect(sources.locator("> .bpb-container")).toHaveCSS("border-top-width", "1px");
+    await expect(visitor.locator(".exhibit-pager")).toHaveCount(1);
+    const order = await visitor
+      .locator(".bpb-boxed, .exhibit-pager")
+      .evaluateAll((all) =>
+        all.map((e) =>
+          e.matches("nav")
+            ? "pager"
+            : (/bpb-el-(\w+)/.exec(e.getAttribute("class") ?? "")?.[1] ?? ""),
+        ),
+      );
+    expect(order).toEqual(["s1", "s2", "pager", "s3"]);
     await expect(box).toContainText("The invented depot burned");
     await expect(box.getByRole("img", { name: "An invented boxcar" })).toBeVisible();
     expect([size, (await fits(visitor)) <= 0]).toEqual([size, true]);
