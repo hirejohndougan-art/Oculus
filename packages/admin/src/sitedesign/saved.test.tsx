@@ -132,9 +132,13 @@ function held(path: string) {
     puts: () => sent.filter((s) => s.method === "PUT"),
     /** Waits for the `n`th save to be on its way. */
     going: (n: number) =>
-      waitFor(() => {
-        expect(waiting).toHaveLength(n);
-      }),
+      waitFor(
+        () => {
+          expect(waiting).toHaveLength(n);
+        },
+        // What saves by itself rests a moment first.
+        { timeout: 4_000 },
+      ),
     arrive: (n: number) => {
       waiting[n - 1]?.();
     },
@@ -211,24 +215,19 @@ const FORMS: readonly Form[] = [
     change: typed(/Title/),
   },
   {
-    name: "an exhibit's Overview",
-    path: `/exhibits/${EXHIBIT.id}/overview`,
-    save: "Save overview",
-    said: /Saved/,
-    change: typed(/Title/),
-  },
-  {
     name: "an exhibit's card",
     path: `/exhibits/${EXHIBIT.id}/card`,
     save: "Save card",
     said: /Saved/,
     change: typed(/Name/),
   },
+];
+/** The parts of an exhibit's Overview, which have no button: they save by themselves (S-2950). */
+const BY_THEMSELVES = [
+  { name: "an exhibit's name and days", part: "Name and description", change: typed(/Name/) },
   {
     name: "an exhibit's touch screen",
-    path: `/exhibits/${EXHIBIT.id}/overview`,
-    save: "Save touch screen",
-    said: /Saved/,
+    part: "Touch screen in the museum",
     change: async () => {
       await press(/Go back to the start after/);
       const other = (await screen.findAllByRole("option")).find(
@@ -264,6 +263,25 @@ describe("what is typed during a save", () => {
     if (second?.headers["if-match"] !== undefined) {
       expect(second.headers["if-match"]).toBe('"v7"');
     }
+  });
+
+  it.each(BY_THEMSELVES)("isn't said to be saved by itself: $name", async ({ part, change }) => {
+    const { going, arrive, puts } = held(`/exhibits/${EXHIBIT.id}/overview`);
+    await change();
+    await going(1);
+    await change();
+    arrive(1);
+    const region = within(screen.getByRole("region", { name: part }));
+    await waitFor(() => {
+      expect(region.queryByText("Saving…")).toBeNull();
+    });
+    expect(region.queryByText(/^Saved by itself, /)).toBeNull();
+    // It goes with the next save, which nobody asks for.
+    await going(2);
+    arrive(2);
+    expect(await region.findByText(/^Saved by itself, /)).toBeTruthy();
+    const [first, second] = puts();
+    expect(second?.body).not.toEqual(first?.body);
   });
 
   it("stays out of the way when nothing was typed", async () => {
