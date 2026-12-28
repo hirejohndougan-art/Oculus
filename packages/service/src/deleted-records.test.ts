@@ -321,6 +321,58 @@ describe("the Deleted list and restoring (S-556a)", () => {
     ).toEqual([gone.record.id]);
   });
 
+  it("keeps a place's name when the place's own record was deleted since (S-1652)", async () => {
+    await ready();
+    const w = await world();
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-place",
+        organizationId: w.org,
+        label: "t-place",
+        appliesTo: ["place"],
+        fields: [field("note", "text")],
+      }),
+    );
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-photo",
+        organizationId: w.org,
+        label: "t-photo",
+        appliesTo: ["object"],
+        fields: [field("made_in", "place"), field("shows", "place", { repeatable: true })],
+      }),
+    );
+    const make = async (body: object) => ok(await service.createRecord(at(w, w.root), body));
+    const place = (await make({ kind: "place", title: "Invented bend", templateKey: "t-place" }))
+      .record.id;
+    const uri = "https://edits.nationalmap.gov/apps/gaz-domestic/public/summary/1234567";
+    const photo = await make({
+      kind: "object",
+      title: "Invented view",
+      templateKey: "t-photo",
+      fields: {
+        made_in: { label: "Invented bend", uri, recordId: place },
+        shows: [
+          { label: "The bend", recordId: place },
+          { label: "The mill" },
+          { label: "The mill", recordId: place },
+        ],
+      },
+    });
+    await remove(w, photo.record.id, 1);
+    await remove(w, place, 1);
+    const restored = ok(await service.restoreDeletedRecord(at(w, w.manager), photo.record.id));
+    expect(restored.droppedLinks).toEqual([
+      { field: "made_in", count: 1 },
+      { field: "shows", count: 2 },
+    ]);
+    const read = ok(await service.readRecord(at(w, w.manager), photo.record.id));
+    expect(read.record.fields).toEqual({
+      made_in: { label: "Invented bend", uri },
+      shows: [{ label: "The bend" }, { label: "The mill" }],
+    });
+  });
+
   it("with check, says what a restore would do and saves nothing (S-556b)", async () => {
     await ready();
     const w = await world();

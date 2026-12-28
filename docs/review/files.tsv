@@ -1205,28 +1205,28 @@ F15	test	packages/core/src/standard-locks.test.ts	117
 F15	test	packages/core/src/stored-terms.attacks.test.ts	467		
 F15	test	packages/core/src/stored-terms.fixtures.ts	68		
 F15	test	packages/db/src/identifiers.test.ts	1540		
-F16	code	packages/core/src/template-changes.ts	1040		
-F16	code	packages/core/src/templates.ts	2938		
-F16	code	packages/core/src/term-duplicates.ts	1385		
-F16	code	packages/core/src/vocabularies.ts	853		
-F16	code	packages/core/src/wizard-drafts.ts	138		
-F16	code	packages/core/src/workflow.ts	307		
-F16	code	packages/db/src/approval-step.ts	92		
-F16	code	packages/db/src/collections.ts	370		
-F16	code	packages/db/src/data-cleaning.ts	478		
-F16	code	packages/db/src/definition-events.ts	15		
-F16	code	packages/db/src/definitions.ts	308		
-F16	code	packages/db/src/deleted-records.ts	807		
-F16	code	packages/db/src/identifiers.ts	904		
-F16	code	packages/db/src/pending-changes.ts	394		
-F16	code	packages/db/src/record-checks.ts	674		
-F16	code	packages/db/src/record-delete.ts	740		
-F16	code	packages/db/src/record-list.ts	320		
+F16	code	packages/core/src/template-changes.ts	1040	2026-12-28	2a2509fbc1
+F16	code	packages/core/src/templates.ts	2938	2026-12-28	5234a5d929
+F16	code	packages/core/src/term-duplicates.ts	1385	2026-12-28	7409ee0728
+F16	code	packages/core/src/vocabularies.ts	853	2026-12-28	4c3c5552a1
+F16	code	packages/core/src/wizard-drafts.ts	138	2026-12-28	ace3285336
+F16	code	packages/core/src/workflow.ts	307	2026-12-28	2155ad21f0
+F16	code	packages/db/src/approval-step.ts	92	2026-12-28	73d79dea2f
+F16	code	packages/db/src/collections.ts	370	2026-12-28	93a6a4c6c3
+F16	code	packages/db/src/data-cleaning.ts	478	2026-12-28	ec9c052d39
+F16	code	packages/db/src/definition-events.ts	15	2026-12-28	c694e1e8f5
+F16	code	packages/db/src/definitions.ts	308	2026-12-28	8902abd93f
+F16	code	packages/db/src/deleted-records.ts	807	2026-12-28	14a7480251
+F16	code	packages/db/src/identifiers.ts	904	2026-12-28	2605147f0b
+F16	code	packages/db/src/pending-changes.ts	394	2026-12-28	9ed2edbf71
+F16	code	packages/db/src/record-checks.ts	674	2026-12-28	14e3e788ba
+F16	code	packages/db/src/record-delete.ts	740	2026-12-28	60f44cc00c
+F16	code	packages/db/src/record-list.ts	320	2026-12-28	12014c2500
 F16	code	packages/db/src/record-page-uses.ts	149	2026-12-27	ee3cea63d2
-F16	code	packages/db/src/record-site-showings.ts	824		
-F16	code	packages/db/src/record-versions.ts	498		
-F16	code	packages/db/src/search.ts	454		
-F16	code	packages/db/src/vocabularies.ts	909		
+F16	code	packages/db/src/record-site-showings.ts	824	2026-12-28	1806104d88
+F16	code	packages/db/src/record-versions.ts	498	2026-12-28	95deb6755e
+F16	code	packages/db/src/search.ts	454	2026-12-28	988511a660
+F16	code	packages/db/src/vocabularies.ts	909	2026-12-28	c655fccb7a
 F16	test	packages/admin/e2e/collections.spec.ts	84		
 F16	test	packages/admin/src/collections/Collections.test.tsx	486		
 F16	test	packages/api/src/approval-step-api.test.ts	134		

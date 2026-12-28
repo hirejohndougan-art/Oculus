@@ -400,3 +400,75 @@ describe("templateMoveChanges (T-012a)", () => {
     expect(codesOf(templateMoveChanges(before, after, from, { key: "postcards" }))).not.toEqual([]);
   });
 });
+
+describe("values hidden by a show-when rule (S-1650)", () => {
+  const kind = field({ key: "kind", label: "Kind", visibility: "public" });
+  const note = (showWhen?: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    field({ visibility: "public", ...(showWhen === undefined ? {} : { showWhen }), ...extra });
+  const loan = { field: "kind", test: "equals", value: "loan" };
+  // Kept from when it was a loan: staff only while the rule hides it.
+  const hidden = record(A, { kind: "gift", note: "the lender's name" });
+  const shown = record(B, { kind: "loan", note: "x" });
+
+  it("asks before a rule taken away or changed publishes what it hid", () => {
+    for (const after of [note(), note({ field: "kind", test: "filled" })]) {
+      const r = run(template(kind, note(loan)), template(kind, after), [hidden, shown]);
+      expect(summary(r.changes)).toEqual([["made_public", "note", true]]);
+      expect(r.changes[0]?.recordIds).toEqual([A]);
+      expect(r.changes[0]?.recordCount).toBe(1);
+      expect(r.changes[0]?.message).not.toContain("lender");
+    }
+  });
+
+  it("says nothing when no hidden value would show", () => {
+    const [was, open] = [template(kind, note(loan)), template(kind, note())];
+    expect(run(was, open, [shown, record(C, { kind: "gift" })]).changes).toEqual([]);
+    // Still hidden by the new rule, or the rules are as they were.
+    const other = template(kind, note({ field: "kind", test: "equals", value: "sale" }));
+    expect(run(was, other, [hidden]).changes).toEqual([]);
+    expect(run(was, was, [hidden]).changes).toEqual([]);
+    // Made staff in the same edit.
+    expect(
+      summary(run(was, template(kind, note(undefined, { visibility: "staff" })), [hidden]).changes),
+    ).toEqual([["made_staff", "note", false]]);
+  });
+
+  it("asks for every field that could be hidden when no records are given", () => {
+    const r = run(template(kind, note(loan)), template(kind, note()));
+    expect(summary(r.changes)).toEqual([["made_public", "note", true]]);
+    expect(r.changes[0]?.message).toContain("weren't checked");
+  });
+
+  it("asks for a translation shown again with its original", () => {
+    const es = field({
+      key: "note_es",
+      label: "Nota",
+      visibility: "public",
+      translationOf: { field: "note", language: "es" },
+    });
+    const held = record(A, { kind: "gift", note: "x", note_es: "y" });
+    const r = run(template(kind, note(loan), es), template(kind, note(), es), [held]);
+    expect(summary(r.changes)).toEqual([
+      ["made_public", "note", true],
+      ["made_public", "note_es", true],
+    ]);
+  });
+
+  it("asks when a record moves to a template that shows the value", () => {
+    const from = { ...template(kind, note(loan)), key: "loans" };
+    const to = { ...template(kind, note()), key: "gifts" };
+    const move = (r: Record<string, unknown>, target: unknown) => {
+      const result = templateMoveChanges(
+        { ...r, templateKey: "loans" },
+        { ...r, templateKey: "gifts" },
+        from,
+        target,
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      return result.value.changes.map((c) => [c.code, c.key, c.needsConfirmation]);
+    };
+    expect(move(hidden, to)).toEqual([["made_public", "note", true]]);
+    expect(move(shown, to)).toEqual([]);
+    expect(move(hidden, { ...template(kind, note(loan)), key: "gifts" })).toEqual([]);
+  });
+});

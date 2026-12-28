@@ -39,6 +39,7 @@ import {
   indexTemplates,
   sameJson,
   fillCalculatedFields,
+  hiddenFields,
   validateRecord,
   type ArchivalLevel,
   type CatalogRecord,
@@ -292,8 +293,13 @@ export async function recordCheckIssues(
       problems.push(
         ...report(
           checkRecordAgainstTemplate(candidate, many?.templates ?? template.value.template, {
-            // A field its show-when rule hides keeps only what it held (T-194).
-            ...(stored === undefined ? {} : { previousFields: stored.fields }),
+            // A field its show-when rule hides keeps only what it held (T-194);
+            // a restore puts back what the version held there, staff only (S-1651).
+            ...(options.messages === "fixed"
+              ? { previousFields: candidate.fields }
+              : stored === undefined
+                ? {}
+                : { previousFields: stored.fields }),
             checkers: {
               identifier: identifier.value,
               record_link: links.value,
@@ -433,19 +439,27 @@ function publicValueIssues(
 ): Issue[] {
   const problems: Issue[] = [];
   const moved = candidate.templateKey !== stored.templateKey;
+  // A value its show-when rule hides is staff only (T-194): one that stays
+  // hidden needs no confirmation, and one the restore shows again does (S-1650).
+  const hiddenThen = hiddenFields(template, candidate.fields);
+  const hiddenNow = hiddenFields(template, stored.fields);
   for (const field of template.fields) {
     if (field.visibility !== "public" || !Object.hasOwn(candidate.fields, field.key)) continue;
+    if (hiddenThen.has(field.key)) continue;
     const value = candidate.fields[field.key];
     const now = Object.hasOwn(stored.fields, field.key) ? stored.fields[field.key] : undefined;
     // Restoring a version under another template is a move (T-012a): a value
     // unchanged from today's was stored under that template, where it may
     // have been staff, so it is listed too.
-    if (value === undefined || (!moved && now !== undefined && sameJson(value, now))) continue;
+    const shown = !moved && now !== undefined && !hiddenNow.has(field.key);
+    if (value === undefined || (shown && sameJson(value, now))) continue;
     problems.push(
       issue(
         ["fields", field.key],
         "public_field_restored",
-        `${field.label} is public now and restoring would change its value. Confirm that this value may be published (it may have been staff-only when it was stored).`,
+        hiddenNow.has(field.key)
+          ? `${field.label} is hidden from the public now and restoring would show its value. Confirm that this value may be published.`
+          : `${field.label} is public now and restoring would change its value. Confirm that this value may be published (it may have been staff-only when it was stored).`,
       ),
     );
   }

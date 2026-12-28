@@ -243,4 +243,130 @@ describe("smart forms through the service (T-194)", () => {
     );
     expect(codes(missing)).toEqual(["required"]);
   });
+
+  const quilt = (fields: Record<string, unknown>) => ({
+    kind: "object",
+    title: "Invented quilt",
+    templateKey: "t-smart",
+    fields,
+  });
+
+  /** An item first on loan, then a gift: its return date is kept, hidden. */
+  async function kept(w: { org: OrganizationId; root: UserId; site: SiteId }) {
+    const ctx = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const { record } = ok(
+      await service.createRecord(ctx, quilt({ acquisition: "loan", loan_return: "2027-01-01" })),
+    );
+    ok(
+      await service.updateRecord(
+        ctx,
+        record.id,
+        quilt({ acquisition: "gift", loan_return: "2027-01-01", boxes_a: 2, boxes_b: 3 }),
+        { expectedVersion: 1 },
+      ),
+    );
+    return { ctx, id: record.id };
+  }
+
+  /** The template saved again with its fields changed by `change`. */
+  async function editTemplate(
+    ctx: Awaited<ReturnType<typeof kept>>["ctx"],
+    change: (field: Record<string, unknown>) => Record<string, unknown>,
+    options: object = {},
+  ) {
+    const now = ok(await service.readTemplate(ctx, "t-smart"));
+    const fields = now.template.fields.map((f) => change({ ...f }));
+    return service.saveTemplate(
+      ctx,
+      { ...now.template, fields },
+      { expectedVersion: now.version, ...options },
+    );
+  }
+
+  it("puts a deleted record back with the value its rule hides, and its sums as they were (S-1651)", async () => {
+    const { ctx, id } = await kept(await fixture());
+    ok(await service.deleteRecord(ctx, id, { expectedVersion: 2 }));
+    // The template's sum changes while the record is in the Deleted list.
+    ok(
+      await editTemplate(ctx, (f) =>
+        f.key === "boxes_total"
+          ? { ...f, calculate: { kind: "sum", fields: ["boxes_b", "boxes_a"] } }
+          : f.key === "boxes_a"
+            ? { ...f, showWhen: { field: "acquisition", test: "equals", value: "loan" } }
+            : f,
+      ),
+    );
+    ok(await service.restoreDeletedRecord(ctx, id));
+    const back = ok(await service.readRecord(ctx, id));
+    expect(back.record.fields).toEqual({
+      acquisition: "gift",
+      loan_return: "2027-01-01",
+      boxes_a: 2,
+      boxes_b: 3,
+      boxes_total: 5,
+    });
+  });
+
+  it("restores an older version whose rule hides a value, or whose sums changed (S-1651)", async () => {
+    const { ctx, id } = await kept(await fixture());
+    // The hidden date is taken off, so today's record no longer holds it.
+    ok(
+      await service.updateRecord(ctx, id, quilt({ acquisition: "gift", boxes_a: 1 }), {
+        expectedVersion: 2,
+      }),
+    );
+    ok(
+      await editTemplate(ctx, (f) =>
+        f.key === "boxes_b"
+          ? { ...f, showWhen: { field: "acquisition", test: "equals", value: "loan" } }
+          : f,
+      ),
+    );
+    const refused = await service.restoreVersion(ctx, id, 2, { expectedVersion: 3 });
+    // Only what the public would see is asked about, never the hidden values.
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["public_field_restored", "fields.boxes_a"],
+      ["public_field_restored", "fields.boxes_total"],
+    ]);
+    ok(
+      await service.restoreVersion(ctx, id, 2, {
+        expectedVersion: 3,
+        confirmMadePublic: ["boxes_a", "boxes_total"],
+      }),
+    );
+    const back = ok(await service.readRecord(ctx, id));
+    // The hidden boxes no longer count, so the total is worked out again.
+    expect(back.record.fields).toEqual({
+      acquisition: "gift",
+      loan_return: "2027-01-01",
+      boxes_a: 2,
+      boxes_b: 3,
+      boxes_total: 2,
+    });
+  });
+
+  it("asks before a restore shows the public a value that is hidden now (S-1650)", async () => {
+    const { ctx, id } = await kept(await fixture());
+    const refused = await service.restoreVersion(ctx, id, 1, {
+      expectedVersion: 2,
+      confirmMadePublic: ["acquisition"],
+    });
+    expect(refused.ok ? [] : refused.issues.map((i) => [i.code, i.path.join(".")])).toEqual([
+      ["public_field_restored", "fields.acquisition"],
+      ["public_field_restored", "fields.loan_return"],
+    ]);
+  });
+
+  it("asks before a template edit publishes what its rule hid (S-1650)", async () => {
+    const { ctx } = await kept(await fixture());
+    const open = (f: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries({ ...f, required: false }).filter(([name]) => name !== "showWhen"),
+      );
+    const refused = await editTemplate(ctx, open);
+    const issues = refused.ok ? [] : refused.issues;
+    expect(issues.map((i) => i.code)).toEqual(["needs_confirmation"]);
+    expect(issues[0]?.message).toContain("staff only while it is hidden");
+    ok(await editTemplate(ctx, open, { confirm: [{ code: "made_public", key: "loan_return" }] }));
+  });
 });
