@@ -744,6 +744,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.assistant.claude_panel.file_attachment": "file {attachment}",
   "admin.assistant.claude_panel.record_record_id": "record {recordId}…",
   "admin.assistant.claude_panel.as_state": "as {state}",
+  // Under each change in the Confirm card (S-1501).
+  "claude_card.records": "{count, plural, one {# record} other {# records}}: {names}",
+  "claude_card.more": "and {count} more",
+  "claude_card.into": "Into {name}",
+  "claude_card.site": "On the site {site}",
+  "claude_card.action": "action: {action}",
   "admin.assistant.claude_panel.claude_is_off_for_you_right":
     "Claude is off for you right now. A system manager can turn it on in System settings › Claude.",
   "admin.assistant.claude_panel.claude_couldn_t_be_reached_check":

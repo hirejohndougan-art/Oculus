@@ -16,6 +16,7 @@ import { Button, Note } from "../components/ui";
 import { Choice } from "../records/controls";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
+import { ProposedAbout } from "./ProposedCall";
 import styles from "./ClaudePanel.module.css";
 
 type Block =
@@ -74,8 +75,17 @@ export function describeCall(call: Call): string {
     typeof input.draft === "object" && input.draft !== null
       ? (input.draft as Record<string, unknown>)
       : undefined;
+  // The page, news post or event it saves (S-1501).
+  const saved = [draft, input.document, input.post, input.event].flatMap((part) => {
+    const title = (part as { title?: unknown } | null | undefined)?.title;
+    return typeof title === "string" ? [`“${title}”`] : [];
+  });
   const bits = [
-    typeof draft?.title === "string" ? `“${draft.title}”` : undefined,
+    ...saved,
+    // Such as "withdraw", which the tool's own name doesn't say.
+    typeof input.action === "string"
+      ? t("claude_card.action", { action: input.action })
+      : undefined,
     typeof input.attachment === "string"
       ? t("admin.assistant.claude_panel.file_attachment", { attachment: input.attachment })
       : undefined,
@@ -425,6 +435,7 @@ function ClaudePanel(props: { readonly start: string | null; readonly onClose: (
                   {c.kind === "risky"
                     ? t("admin.assistant.claude_panel.changes_what_the_public_sees")
                     : ""}
+                  <ProposedAbout input={c.input} />
                 </li>
               ))}
             </ul>
