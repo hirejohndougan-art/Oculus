@@ -240,12 +240,31 @@ export function eachOperator(
 
 // --------------------------------------------------------------- fonts
 
+/** The two encodings a simple font names whose codes past 127 differ from Latin-1. */
+type SimpleEncoding = "windows-1252" | "macintosh";
+
 /** How a font's codes become text. */
 interface FontMap {
   /** Bytes per code: 1, or 2 for a composite font. */
   readonly width: 1 | 2;
   /** Codes to text from its ToUnicode map, if any. */
   readonly unicode: Map<number, string> | undefined;
+  /** A simple font's own encoding, for the codes its map doesn't hold (default Windows's). */
+  readonly encoding?: SimpleEncoding;
+}
+
+const ENCODED = new Map<SimpleEncoding, readonly string[]>();
+
+/** What each code of a simple font reads as (S-1722); "" for one that is no character. */
+function encoded(name: SimpleEncoding): readonly string[] {
+  let table = ENCODED.get(name);
+  if (table === undefined) {
+    const all = new TextDecoder(name).decode(Uint8Array.from({ length: 256 }, (_, k) => k));
+    // One character a code; a control character stands for nothing.
+    table = Array.from(all, (c) => (/[\p{Cc}\p{Co}]/u.test(c) ? "" : c));
+    ENCODED.set(name, table);
+  }
+  return table;
 }
 
 function hexText(hex: string): string {
@@ -295,6 +314,13 @@ export function readToUnicode(cmap: string): Map<number, string> {
   return map;
 }
 
+/** Whether a simple font says its codes are the Mac's (its encoding, or the one it starts from). */
+function macEncoded(font: PDFDict): boolean {
+  const encoding = font.lookup(PDFName.of("Encoding"));
+  const name = encoding instanceof PDFDict ? encoding.lookup(PDFName.of("BaseEncoding")) : encoding;
+  return name instanceof PDFName && name.asString() === "/MacRomanEncoding";
+}
+
 function fontMap(font: PDFDict | undefined): FontMap {
   if (font === undefined) return { width: 1, unicode: undefined };
   const subtype = font.lookup(PDFName.of("Subtype"));
@@ -306,7 +332,7 @@ function fontMap(font: PDFDict | undefined): FontMap {
   } catch {
     unicode = undefined;
   }
-  return { width, unicode };
+  return { width, unicode, ...(macEncoded(font) ? { encoding: "macintosh" as const } : {}) };
 }
 
 /** A shown string's text in its font. */
@@ -320,11 +346,10 @@ export function decodeShown(bytes: Uint8Array, font: FontMap): string {
     }
     return out;
   }
-  for (const b of bytes) {
-    const mapped = font.unicode?.get(b);
-    // No map: read as Latin-1, as most simple fonts' standard encodings agree for letters.
-    out += mapped ?? (b >= 32 ? String.fromCharCode(b) : "");
-  }
+  // No map: read as Windows's encoding (or the Mac's, when the font says so),
+  // which has the curly quotes and dashes Latin-1 lacks (S-1722).
+  const table = encoded(font.encoding ?? "windows-1252");
+  for (const b of bytes) out += font.unicode?.get(b) ?? table[b] ?? "";
   return out;
 }
 
@@ -335,7 +360,28 @@ function dictOf(value: PDFObject | undefined, doc: PDFDocument): PDFDict | undef
   return v instanceof PDFDict ? v : undefined;
 }
 
-/** A page's or form's text, put together line by line. */
+/** A PDF's transformation matrix: a, b, c, d, e, f. */
+type Matrix = readonly [number, number, number, number, number, number];
+const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+/** `m` applied first, then `n`. */
+const times = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[1] * n[2],
+  m[0] * n[1] + m[1] * n[3],
+  m[2] * n[0] + m[3] * n[2],
+  m[2] * n[1] + m[3] * n[3],
+  m[4] * n[0] + m[5] * n[2] + n[4],
+  m[4] * n[1] + m[5] * n[3] + n[5],
+];
+/** How deep saved graphics states are kept. */
+const MAX_SAVED_STATES = 256;
+/** Words this much of the font's size off the line before start a new one; less is a wobble. */
+const NEW_LINE = 0.2;
+
+/**
+ * A page's or form's text, put together line by line: where each piece of
+ * text stands on the page is worked out (S-1722), since a program may write
+ * every line as a text block of its own, placed by the block or around it.
+ */
 function contentText(
   doc: PDFDocument,
   content: Uint8Array,
@@ -344,18 +390,37 @@ function contentText(
   budget: { left: number },
   lines: string[],
   images: { name: string; area: number; stream: PDFRawStream }[],
+  start: Matrix = IDENTITY,
 ): void {
   const fonts = dictOf(resources?.lookup(PDFName.of("Font")), doc);
   const xobjects = dictOf(resources?.lookup(PDFName.of("XObject")), doc);
   const fontCache = new Map<string, FontMap>();
   let font: FontMap = { width: 1, unicode: undefined };
+  let fontSize = 1;
   let line = "";
-  let lastY: number | undefined;
+  let ctm = start;
+  const saved: { ctm: Matrix; font: FontMap; fontSize: number }[] = [];
+  let textLine = IDENTITY;
+  /** Placed since the last words shown, and whether a gap goes before the next. */
+  let placed = false;
+  let gap = false;
+  /** Where the last words' line stands, across the way they run. */
+  let lastAcross: number | undefined;
   const newLine = () => {
     if (line.trim() !== "") lines.push(line.replace(/\s+/g, " ").trim());
     line = "";
   };
   const show = (s: Uint8Array) => {
+    if (placed) {
+      const [a, b, c, d, e, f] = times(textLine, ctm);
+      const across = (a * f - b * e) / (Math.hypot(a, b) || 1);
+      const size = Math.abs(fontSize) * Math.hypot(c, d);
+      if (lastAcross !== undefined && Math.abs(across - lastAcross) > NEW_LINE * size) newLine();
+      else if (gap && line !== "" && !line.endsWith(" ")) line += " ";
+      lastAcross = across;
+      placed = false;
+      gap = false;
+    }
     line += decodeShown(s, font);
   };
   eachOperator(
@@ -366,10 +431,21 @@ function contentText(
         return a?.t === "num" ? a.v : 0;
       };
       switch (op) {
-        case "BT":
-          lastY = undefined;
+        case "q":
+          if (saved.length < MAX_SAVED_STATES) saved.push({ ctm, font, fontSize });
           break;
-        case "ET":
+        case "Q": {
+          const before = saved.pop();
+          if (before !== undefined) ({ ctm, font, fontSize } = before);
+          break;
+        }
+        case "cm":
+          ctm = times([num(0), num(1), num(2), num(3), num(4), num(5)], ctm);
+          break;
+        case "BT":
+          textLine = IDENTITY;
+          placed = true;
+          gap = true;
           break;
         case "Tf": {
           const name = args[0]?.t === "name" ? args[0].v : "";
@@ -379,20 +455,20 @@ function contentText(
             fontCache.set(name, f);
           }
           font = f;
+          fontSize = num(1) || 1;
           break;
         }
         case "Td":
         case "TD":
-          if (Math.abs(num(1)) > 0.01) newLine();
-          else if (num(0) > 0 && line !== "" && !line.endsWith(" ")) line += " ";
+          textLine = times([1, 0, 0, 1, num(0), num(1)], textLine);
+          placed = true;
+          if (num(0) > 0) gap = true;
           break;
-        case "Tm": {
-          const y = num(5);
-          if (lastY !== undefined && Math.abs(y - lastY) > 0.01) newLine();
-          else if (line !== "" && !line.endsWith(" ")) line += " ";
-          lastY = y;
+        case "Tm":
+          textLine = [num(0), num(1), num(2), num(3), num(4), num(5)];
+          placed = true;
+          gap = true;
           break;
-        }
         case "T*":
           newLine();
           break;
@@ -434,7 +510,16 @@ function contentText(
             const bytes = streamBytes(target);
             if (bytes !== undefined) {
               const own = dictOf(target.dict.lookup(PDFName.of("Resources")), doc) ?? resources;
-              contentText(doc, bytes, own, depth + 1, budget, lines, images);
+              const placing = target.dict.lookup(PDFName.of("Matrix"));
+              const m =
+                placing instanceof PDFArray
+                  ? placing.asArray().map((v) => (v instanceof PDFNumber ? v.asNumber() : 0))
+                  : [];
+              const own6: Matrix =
+                m.length === 6
+                  ? [m[0] ?? 1, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1, m[4] ?? 0, m[5] ?? 0]
+                  : IDENTITY;
+              contentText(doc, bytes, own, depth + 1, budget, lines, images, times(own6, ctm));
             }
           }
           break;
@@ -648,6 +733,7 @@ export async function readPdf(bytes: Uint8Array, job: Omit<PdfJob, "path">): Pro
   if (leaves.length === 0) return { ok: false, code: "unreadable" };
   if (leaves.length > job.limits.maxPages) return { ok: false, code: "too_large" };
   const pages: PdfPage[] = [];
+  let tooLarge = false;
   for (const [index, leaf] of leaves.entries()) {
     const number = index + 1;
     const lines: string[] = [];
@@ -685,14 +771,19 @@ export async function readPdf(bytes: Uint8Array, job: Omit<PdfJob, "path">): Pro
     } catch {
       picture = undefined;
     }
-    if (picture === "too_large") return { ok: false, code: "too_large" };
-    if (picture === undefined) {
+    // A picture past the limits (a map folded into a report) leaves its own page
+    // without text, never the others (S-1723).
+    if (picture === "too_large") tooLarge = true;
+    if (picture === undefined || picture === "too_large") {
       pages.push({ page: number, text: "" });
       continue;
     }
     const file = join(job.outDir, `page-${String(number)}.${picture.ext}`);
     writeFileSync(file, picture.bytes, { mode: 0o600, flag: "wx" });
     pages.push({ page: number, text: "", image: file });
+  }
+  if (tooLarge && pages.every((p) => p.text === "" && p.image === undefined)) {
+    return { ok: false, code: "too_large" };
   }
   return { ok: true, pages };
 }

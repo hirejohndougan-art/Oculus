@@ -133,6 +133,8 @@ const jpeg = load("jpeg-js") as {
       tolerantDecoding: boolean;
       maxResolutionInMP: number;
       maxMemoryUsageInMB: number;
+      /** `false`: three components are red, green and blue as they are (S-1720). */
+      colorTransform?: boolean;
     },
   ): Rgba;
   encode(image: Rgba, quality: number): { data: Uint8Array };
@@ -195,10 +197,18 @@ interface JpegLayout {
    */
   readonly scanBlocks?: number;
   /**
+   * Three components that are red, green and blue, not YCbCr (S-1720), told
+   * as libjpeg and browsers tell it: no JFIF marker, and an Adobe marker
+   * whose transform is 0 or, without one, components named "R", "G", "B".
+   * Only with `whole`.
+   */
+  readonly rgb?: boolean;
+  /**
    * The file as jpeg-js is given it (T-072): SOI, every DQT, DHT, DRI, SOF
    * and SOS segment exactly as walked (each scan's entropy-coded data
    * copied), an Adobe APP14 marker normalised to the 12 bytes jpeg-js
-   * reads, then EOI. Comments and other APPn segments are dropped. Only
+   * reads (for three components, its transform saying what `rgb` does, so
+   * the file alone tells its colours, S-1720), then EOI. Comments and other APPn segments are dropped. Only
    * with `whole` and `rebuild`.
    */
   readonly canonical?: Uint8Array;
@@ -214,6 +224,12 @@ const JPEG_SEGMENTS = new Set([
 ]);
 /** The frame types jpeg-js decodes: baseline, extended, progressive. */
 const JPEG_FRAMES = new Set([0xc0, 0xc1, 0xc2]);
+/** The component names an RGB file without an Adobe marker has: "R", "G", "B" (S-1720). */
+const RGB_COMPONENTS = [0x52, 0x47, 0x42];
+/** An Adobe APP14 marker whose transform is 0: the components' colours as they are. */
+const ADOBE_RGB = [
+  0xff, 0xee, 0x00, 0x0e, 0x41, 0x64, 0x6f, 0x62, 0x65, 0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
 /** The largest sampling factor JPEG allows (ITU T.81 B.2.2); jpeg-js takes up to 15. */
 const JPEG_MAX_SAMPLING = 4;
 /**
@@ -346,6 +362,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
   };
   keep(0, 2);
   let adobe: Uint8Array | undefined;
+  let jfif = false;
   let tables = 0;
   let scans = 0;
   let scanBlocks = 0;
@@ -357,7 +374,19 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
     const marker = b[i + 1] ?? 0;
     if (marker === 0xd9) {
       if (!scanned || frame === undefined) throw new ImageRefused("jpeg_truncated");
-      if (!rebuild) return { ...frame, scanBlocks };
+      const { components } = frame;
+      const rgb =
+        components.length === 3 &&
+        !jfif &&
+        (adobe === undefined
+          ? components.every((c, k) => c.id === RGB_COMPONENTS[k])
+          : adobe[15] === 0);
+      if (!rebuild) return { ...frame, scanBlocks, rgb };
+      if (rgb) {
+        adobe = Uint8Array.from(ADOBE_RGB);
+      } else if (components.length === 3 && adobe !== undefined) {
+        adobe[15] = 1;
+      }
       keep(i, i + 2);
       let total = adobe?.length ?? 0;
       for (let k = 0; k < keptCount; k++) total += (kept[2 * k + 1] ?? 0) - (kept[2 * k] ?? 0);
@@ -373,7 +402,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
           at += adobe.length;
         }
       }
-      return { ...frame, scanBlocks, canonical };
+      return { ...frame, scanBlocks, rgb, canonical };
     }
     if (!JPEG_FRAMES.has(marker) && marker !== 0xda && !JPEG_SEGMENTS.has(marker)) {
       // FF 00, fill bytes, RST, TEM, DNL and every other marker.
@@ -393,6 +422,7 @@ function walkJpeg(b: Uint8Array, whole: boolean, rebuild = false): JpegLayout {
     }
     if (marker === 0xda && frame === undefined) throw new ImageRefused("jpeg_marker");
     frame = checkJpegSegment(b, marker, i, length, frame);
+    if (marker === 0xe0 && length >= 2 + 5 && ascii(b, i + 4, "JFIF\0")) jfif = true;
     if (marker === 0xee && length >= 2 + 12 && ascii(b, i + 4, "Adobe\0")) {
       // jpeg-js reads the first 12 bytes of an Adobe APP14 (the last one wins).
       adobe = new Uint8Array([0xff, 0xee, 0x00, 0x0e, ...b.subarray(i + 4, i + 16)]);
@@ -2038,7 +2068,8 @@ function reducedIdct(
  * The image at 1/8, RGBA: each output pixel is one luma block (the DC
  * term dequantized: DC × Q0 / 8 + 128); a subsampled component's block
  * covers several. Colours as jpeg-js converts them: one component grey;
- * three YCbCr; four CMYK (inverted, as Adobe writes it) only with an Adobe
+ * three YCbCr, or RGB when the Adobe marker's transform is 0 (as `walkJpeg`
+ * writes it, S-1720); four CMYK (inverted, as Adobe writes it) only with an Adobe
  * marker, YCCK when its transform flag is set.
  */
 function dcPixels(
@@ -2079,6 +2110,10 @@ function dcPixels(
         out[o] = s0;
         out[o + 1] = s0;
         out[o + 2] = s0;
+      } else if (components.length === 3 && adobe === 0) {
+        out[o] = s0;
+        out[o + 1] = s1;
+        out[o + 2] = s2;
       } else if (components.length === 3) {
         out[o] = clamp8(s0 + 1.402 * (s2 - 128));
         out[o + 1] = clamp8(s0 - 0.3441363 * (s1 - 128) - 0.71413636 * (s2 - 128));
@@ -2664,6 +2699,7 @@ export function decodeImage(
         tolerantDecoding: false,
         maxResolutionInMP: limits.maxPixels / 1_000_000,
         maxMemoryUsageInMB: Math.ceil(budgetOf(limits) / (1024 * 1024)),
+        ...(walked?.rgb === true ? { colorTransform: false } : {}),
       });
       // The size decoded must be the size planned (review B2a).
       if (!same(image.width, image.height)) throw new ImageRefused("jpeg_header");

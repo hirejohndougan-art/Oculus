@@ -351,6 +351,11 @@ export async function readPageImage(
     ) {
       return { ok: false, code: "too_large" };
     }
+    // `prlimit` (as a shell would) says 126 or 127 when the command can't be
+    // run at all: nothing said about the image (S-1727).
+    if (limiter !== undefined && (e?.code === 126 || e?.code === 127)) {
+      return { ok: false, code: "failed" };
+    }
     // An exit with an error code: Tesseract says so for an image it can't read.
     if (typeof e?.code === "number") return { ok: false, code: "unreadable" };
     return { ok: false, code: "failed" };
