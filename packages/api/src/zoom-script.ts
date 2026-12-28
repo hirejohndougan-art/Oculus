@@ -14,7 +14,8 @@
  * back to the Zoom button of the picture last shown. It fills the window,
  * dark behind the picture, with the picture's title, words and source beside
  * it (under it on a phone), the other pictures with it, and Previous and Next,
- * which flip the page's pictures too (S-2740, John, 2026-12-27). A picture drawn with a recipe has
+ * which flip the page's pictures too (S-2740, John, 2026-12-27). A visitor may
+ * turn, flip and tilt it to look (S-2790): only here, never kept or sent. A picture drawn with a recipe has
  * no tiles: the overlay shows it larger, without zooming. In a browser
  * without `<dialog>` the area takes the plain image's place on the page. If anything fails (the picture can't be made, the area
  * has no size) the plain image stays, the Zoom button is taken away, and
@@ -175,9 +176,93 @@ export const ZOOM_SCRIPT = `"use strict";
     if (text) e.textContent = text;
     return e;
   }
+  // Turning it to look (S-2790): quarter turns and a mirroring as seen, and an
+  // angle by hand. Kept only while the photo is up: nothing is sent or saved.
+  function asIs() { return { m: [1, 0, 0, 1], angle: 0 }; }
+  function lookOf(figure) {
+    var t = figure.turned || asIs(), r = (t.angle * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), m = t.m;
+    return [c * m[0] - s * m[1], s * m[0] + c * m[1], c * m[2] - s * m[3], s * m[2] + c * m[3]];
+  }
+  function reach(v, w, h) {
+    return { w: Math.abs(v[0]) * w + Math.abs(v[2]) * h, h: Math.abs(v[1]) * w + Math.abs(v[3]) * h };
+  }
+  function matrixOf(v, k) {
+    var n = v.map(function (one) { return Math.round(one * k * 1e6) / 1e6; });
+    return n[0] === 1 && n[1] === 0 && n[2] === 0 && n[3] === 1 ? "" : "matrix(" + n.join(",") + ",0,0)";
+  }
+  function turnPlain(figure) {
+    var shown = overlay && overlay.place.querySelector(".overlay-plain");
+    if (!shown) return;
+    var b = overlay.place.getBoundingClientRect(), seen = (shown.getAttribute("viewBox") || "").split(" ").map(Number);
+    var w = seen[2] || shown.naturalWidth || Number(shown.getAttribute("width")) || 1;
+    var h = seen[3] || shown.naturalHeight || Number(shown.getAttribute("height")) || 1;
+    var v = lookOf(figure), r = reach(v, w, h);
+    // As large as fits, turned as it is.
+    shown.style.transform = matrixOf(v, Math.min(b.width / r.w, b.height / r.h) / Math.min(b.width / w, b.height / h) || 1);
+  }
+  function turnTo(change) {
+    var figure = overlay.figure;
+    if (!figure.turned) figure.turned = asIs();
+    var one = entryOf(viewers, figure);
+    if (one && !one.failed()) one.turn(function () { change(figure.turned); });
+    else {
+      change(figure.turned);
+      turnPlain(figure);
+    }
+    tellTurn(figure);
+  }
+  function tellTurn(figure) {
+    var hand = overlay.panel.hand, angle = (figure.turned || asIs()).angle;
+    var said = word(figure, "turn-degrees", "{n} degrees").replace("{n}", String(angle));
+    hand.value = String(angle);
+    hand.setAttribute("aria-valuetext", said);
+    overlay.panel.degrees.textContent = said;
+  }
+  function makeTurn(figure, panel) {
+    var box = element("div", "story-turn"), row = element("div", "turn-steps");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", word(figure, "turn-photo", "Turn the photo"));
+    [
+      ["turn-left", "Turn left", "M4 5v5h5M4.6 10A8 8 0 1 1 4 14", function (t) { var m = t.m; t.m = [m[1], -m[0], m[3], -m[2]]; }],
+      ["turn-right", "Turn right", "M20 5v5h-5M19.4 10A8 8 0 1 0 20 14", function (t) { var m = t.m; t.m = [-m[1], m[0], -m[3], m[2]]; }],
+      ["turn-flip", "Flip", "M12 3v18M9 7L3 17h6zM15 7l6 10h-6z", function (t) { var m = t.m; t.m = [-m[0], m[1], -m[2], m[3]]; t.angle = -t.angle || 0; }]
+    ].forEach(function (one) {
+      var b = element("button");
+      b.type = "button";
+      b.appendChild(icon(one[2]));
+      b.appendChild(element("span", "", word(figure, one[0], one[1])));
+      b.addEventListener("click", function () { turnTo(one[3]); });
+      row.appendChild(b);
+    });
+    var label = element("label", "turn-hand", word(figure, "turn-hand", "Turn by hand"));
+    panel.degrees = element("span");
+    panel.degrees.setAttribute("aria-hidden", "true");
+    panel.hand = element("input");
+    panel.hand.type = "range";
+    panel.hand.min = "-45";
+    panel.hand.max = "45";
+    panel.hand.addEventListener("input", function () {
+      var angle = Number(panel.hand.value) || 0;
+      turnTo(function (t) { t.angle = angle; });
+    });
+    label.appendChild(panel.degrees);
+    label.appendChild(panel.hand);
+    var restore = element("button", "turn-restore", word(figure, "turn-restore", "Restore"));
+    restore.type = "button";
+    restore.addEventListener("click", function () { turnTo(function (t) { t.m = [1, 0, 0, 1]; t.angle = 0; }); });
+    box.appendChild(row);
+    box.appendChild(label);
+    box.appendChild(restore);
+    box.appendChild(element("p", "", word(figure, "turn-note", "This only changes what you see. Nothing is saved.")));
+    panel.box.appendChild(box);
+  }
+  window.addEventListener("resize", function () {
+    if (overlay && overlay.dialog.open) turnPlain(overlay.figure);
+  });
   function makePanel(figure, story) {
     var panel = { box: element("div", "overlay-story"), words: element("div", "story-words"), picks: [] };
     panel.box.appendChild(panel.words);
+    makeTurn(figure, panel);
     if (story.thumbs.length > 1) {
       panel.count = element("p", "overlay-count");
       panel.count.setAttribute("aria-live", "polite");
@@ -237,6 +322,7 @@ export const ZOOM_SCRIPT = `"use strict";
       words.appendChild(line);
     }
     panel.box.scrollTop = 0;
+    tellTurn(figure);
     if (!panel.count) return;
     panel.count.textContent = word(figure, "status", "Image {n} of {total}").replace("{n}", String(story.at() + 1)).replace("{total}", String(panel.picks.length));
     panel.picks.forEach(function (b, n) {
@@ -256,6 +342,8 @@ export const ZOOM_SCRIPT = `"use strict";
   function present(figure, element) {
     if (!overlay) overlay = makeOverlay(figure);
     overlay.figure = figure;
+    // Each photo comes up as it is kept, however it was turned before.
+    figure.turned = null;
     while (overlay.place.firstChild) overlay.place.removeChild(overlay.place.firstChild);
     overlay.place.appendChild(element);
     overlay.place.removeAttribute("aria-busy");
@@ -347,7 +435,7 @@ export const ZOOM_SCRIPT = `"use strict";
     if (!picture || !stage || !opener) return;
     opener.hidden = false;
 
-    var view = null, under = null, layer = null, tools = null, status = null;
+    var view = null, turner = null, under = null, layer = null, tools = null, status = null;
     var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null, percent = null;
     var ready = false, failed = false, showing = false;
     var scale = 0, x = 0, y = 0, tiles = {};
@@ -403,7 +491,19 @@ export const ZOOM_SCRIPT = `"use strict";
       // Flipped away on the page before its larger picture came: it isn't wanted now.
       else if (wanted === figure && !(overlay && overlay.dialog.open)) wanted = null;
     });
-    viewers.push({ figures: [figure], open: open, failed: function () { return failed; } });
+    viewers.push({
+      figures: [figure],
+      open: open,
+      failed: function () { return failed; },
+      // Seen whole it stays whole; zoomed in, it turns about what is in the middle.
+      turn: function (change) {
+        var whole = scale <= fit() * 1.001;
+        change();
+        if (!ready || !showing) return;
+        if (whole) scale = fit();
+        draw();
+      }
+    });
 
     function build() {
       view = document.createElement("div");
@@ -427,8 +527,11 @@ export const ZOOM_SCRIPT = `"use strict";
       });
       layer = document.createElement("div");
       layer.className = "zoom-layer";
-      view.appendChild(under);
-      view.appendChild(layer);
+      turner = document.createElement("div");
+      turner.className = "zoom-turn";
+      turner.appendChild(under);
+      turner.appendChild(layer);
+      view.appendChild(turner);
 
       tools = document.createElement("div");
       tools.className = "zoom-tools";
@@ -470,16 +573,22 @@ export const ZOOM_SCRIPT = `"use strict";
     // Seen whole in the overlay, a picture stands clear of the zoom buttons under it.
     var UNDER = MODAL ? 72 : 0;
     function fit() {
-      var b = box();
-      return Math.min(b.w / W, Math.max(b.h / 2, b.h - UNDER) / H);
+      var b = box(), r = reach(lookOf(figure), W, H);
+      return Math.min(b.w / r.w, Math.max(b.h / 2, b.h - UNDER) / r.h);
     }
     function most() {
       return Math.max(fit(), MAX_SCALE);
     }
+    // The photo turned (S-2790) is still drawn upright, in a layer turned about
+    // the middle of the view: what is seen is worked out from that middle.
     function clamp() {
-      var b = box(), vw = b.w / scale, vh = b.h / scale;
-      x = vw >= W ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, x));
-      y = vh >= H ? (H - vh + Math.min(vh - H, UNDER / scale)) / 2 : Math.max(0, Math.min(H - vh, y));
+      var b = box(), vw = b.w / scale, vh = b.h / scale, v = lookOf(figure), r = reach(v, W, H);
+      var cx = x + vw / 2 - W / 2, cy = y + vh / 2 - H / 2;
+      var px = v[0] * cx + v[2] * cy, py = v[1] * cx + v[3] * cy, mx = Math.max(0, (r.w - vw) / 2), my = (r.h - vh) / 2;
+      px = Math.max(-mx, Math.min(mx, px));
+      py = my <= 0 ? Math.min(-2 * my, UNDER / scale) / 2 : Math.max(-my, Math.min(my, py));
+      x = v[0] * px + v[1] * py + W / 2 - vw / 2;
+      y = v[2] * px + v[3] * py + H / 2 - vh / 2;
     }
     function place(element, left, top, width, height) {
       element.style.left = left + "px";
@@ -499,6 +608,11 @@ export const ZOOM_SCRIPT = `"use strict";
       clamp();
       var b = box();
       place(under, -x * scale, -y * scale, W * scale, H * scale);
+      var v = lookOf(figure), vw = b.w / scale, vh = b.h / scale;
+      turner.style.transform = matrixOf(v, 1);
+      // The upright part of the photo that holds all that is seen.
+      var hx = (Math.abs(v[0]) * vw + Math.abs(v[1]) * vh) / 2, hy = (Math.abs(v[2]) * vw + Math.abs(v[3]) * vh) / 2;
+      var midX = x + vw / 2, midY = y + vh / 2;
       // Tiles only once the picture underneath is no longer sharp enough:
       // never at the whole-image view, never once it is the original file.
       var onScreen = W * scale * (window.devicePixelRatio || 1);
@@ -509,8 +623,8 @@ export const ZOOM_SCRIPT = `"use strict";
           : whole(picture.getAttribute("width"));
       var noTiles = alone || tilesOff || onScreen <= sharp * 1.05;
       var f = alone ? 1 : factorFor(), R = (T || W) * f, wanted = {}, count = 0;
-      var i0 = Math.max(0, Math.floor(x / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((x + b.w / scale) / R));
-      var j0 = Math.max(0, Math.floor(y / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((y + b.h / scale) / R));
+      var i0 = Math.max(0, Math.floor((midX - hx) / R)), i1 = Math.min(Math.ceil(W / R) - 1, Math.floor((midX + hx) / R));
+      var j0 = Math.max(0, Math.floor((midY - hy) / R)), j1 = Math.min(Math.ceil(H / R) - 1, Math.floor((midY + hy) / R));
       // None asked for (the cleanup below removes any shown): see noTiles.
       if (noTiles) j1 = j0 - 1;
       for (var j = j0; j <= j1; j++) {
@@ -554,6 +668,10 @@ export const ZOOM_SCRIPT = `"use strict";
     function zoomAt(k, cx, cy) {
       var b = box();
       if (cx === undefined) { cx = b.w / 2; cy = b.h / 2; }
+      var v = lookOf(figure), dx = cx - b.w / 2, dy = cy - b.h / 2;
+      // Where on the upright photo that is, from the middle of the view.
+      cx = b.w / 2 + v[0] * dx + v[1] * dy;
+      cy = b.h / 2 + v[2] * dx + v[3] * dy;
       var ix = x + cx / scale, iy = y + cy / scale;
       scale = Math.max(fit(), Math.min(most(), scale * k));
       x = ix - cx / scale;
@@ -561,8 +679,9 @@ export const ZOOM_SCRIPT = `"use strict";
       draw();
     }
     function pan(dx, dy) {
-      x -= dx / scale;
-      y -= dy / scale;
+      var v = lookOf(figure);
+      x -= (v[0] * dx + v[1] * dy) / scale;
+      y -= (v[2] * dx + v[3] * dy) / scale;
       draw();
     }
     // Seen whole in the overlay: left and right, or a swipe, go to the next one.

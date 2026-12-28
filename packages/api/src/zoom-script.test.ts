@@ -633,6 +633,104 @@ describe("the larger picture over the page (S-625)", () => {
     expect(go).toHaveBeenCalledTimes(3);
   });
 
+  const under = () => document.querySelector<HTMLElement>(".zoom-overlay .zoom-under");
+  const turned = () =>
+    document
+      .querySelector<HTMLElement>(".zoom-overlay .zoom-turn")
+      ?.style.transform.replaceAll(" ", "");
+  const press2 = (name: string) => {
+    [...(dialog()?.querySelectorAll<HTMLButtonElement>(".story-turn button") ?? [])]
+      .find((b) => b.textContent === name)
+      ?.click();
+  };
+  const tilt = (degrees: number) => {
+    const hand = dialog()?.querySelector<HTMLInputElement>(".turn-hand input");
+    if (!hand) throw new Error("no slider");
+    hand.value = String(degrees);
+    hand.dispatchEvent(new Event("input"));
+  };
+
+  it("turns, flips and tilts a photo to look, whole each way, and restores it (S-2790)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    larger();
+    expect(turned()).toBe("");
+    const wide = parseFloat(under()?.style.width ?? "");
+    press2("Turn right");
+    expect(turned()).toBe("matrix(0,1,-1,0,0,0)");
+    // Standing on its side it is drawn smaller, so all of it is still seen.
+    expect(parseFloat(under()?.style.width ?? "")).toBeLessThan(wide);
+    expect(dialog()?.querySelector(".zoom-percent")?.textContent).toBe("100%");
+    press2("Turn left");
+    expect(turned()).toBe("");
+    press2("Flip");
+    expect(turned()).toBe("matrix(-1,0,0,1,0,0)");
+    tilt(30);
+    expect(turned()).toMatch(/^matrix\(-0\.86602\d,-0\.5,-0\.5,0\.86602\d,0,0\)$/);
+    expect(dialog()?.querySelector(".turn-hand span")?.textContent).toBe("30 degrees");
+    // Flipped as it is seen: the tilt goes the other way with it.
+    press2("Flip");
+    expect(dialog()?.querySelector<HTMLInputElement>(".turn-hand input")?.value).toBe("-30");
+    press2("Restore");
+    expect(turned()).toBe("");
+    expect(dialog()?.querySelector<HTMLInputElement>(".turn-hand input")?.value).toBe("0");
+    expect(parseFloat(under()?.style.width ?? "")).toBeCloseTo(wide, 3);
+  });
+
+  it("asks for the tiles under what is seen, and follows the finger, when it is turned (S-2790)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    larger();
+    press2("Turn right");
+    inside("Zoom in")?.click();
+    inside("Zoom in")?.click();
+    expect(tiles().length).toBeGreaterThan(0);
+    for (const src of tiles()) {
+      expect(src).toMatch(/\/iiif\/\d+,\d+,\d+,\d+\/\d+,\/0\/default\.jpg$/);
+    }
+    const view = dialog()?.querySelector(".zoom-view");
+    const left = parseFloat(under()?.style.left ?? "");
+    const top = parseFloat(under()?.style.top ?? "");
+    // Dragged down the screen: along the photo's own width, a quarter turn round.
+    const at = (type: string, y: number) =>
+      view?.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientX: 200, clientY: y, bubbles: true }), {
+          pointerId: 1,
+        }),
+      );
+    at("pointerdown", 100);
+    at("pointermove", 110);
+    at("pointerup", 110);
+    expect(parseFloat(under()?.style.left ?? "") - left).toBeCloseTo(10, 3);
+    expect(parseFloat(under()?.style.top ?? "")).toBeCloseTo(top, 3);
+  });
+
+  it("brings each photo up as it is kept, however the last was turned (S-2790)", () => {
+    load(gallery(2));
+    larger();
+    press2("Turn right");
+    const [second] = asked(() => inside("Next image")?.click());
+    second?.dispatchEvent(new Event("load"));
+    expect(turned()).toBe("");
+    inside("Previous image")?.click();
+    expect(turned()).toBe("");
+  });
+
+  it("turns a picture drawn with a recipe too, and sends nothing (S-2790)", () => {
+    const sent = vi.fn();
+    vi.stubGlobal("fetch", sent);
+    load(`<figure class="zoom" data-drawn="1"><div class="zoom-stage">
+      <svg class="zoom-picture drawn-picture" role="img" aria-label="An invented view" viewBox="0 0 4 3">
+        <image href="/x"></image></svg></div>
+      <button type="button" data-zoom-open hidden aria-label="Zoom"></button></figure>`);
+    press();
+    press2("Turn right");
+    const plain = document.querySelector<HTMLElement>(".zoom-overlay .overlay-plain");
+    expect(plain?.style.transform).toMatch(/^matrix\(0,/);
+    press2("Restore");
+    expect(plain?.style.transform).toBe("");
+    expect(sent).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("shows a picture drawn with a recipe larger, its filter its own", () => {
     load(`<figure class="zoom" data-drawn="1"><div class="zoom-stage">
       <svg class="zoom-picture drawn-picture" role="img" aria-label="An invented view" viewBox="0 0 4 3">

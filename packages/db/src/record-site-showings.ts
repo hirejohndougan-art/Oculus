@@ -639,6 +639,7 @@ function stored(adjust: ImageAdjustment): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (adjust.turns !== 0) out.turns = adjust.turns;
   if (adjust.flip) out.flip = true;
+  if (adjust.angle !== undefined && adjust.angle !== 0) out.angle = adjust.angle;
   if (adjust.crop !== undefined) out.crop = { ...adjust.crop };
   if (adjust.brightness !== 0) out.brightness = adjust.brightness;
   if (adjust.contrast !== 0) out.contrast = adjust.contrast;
