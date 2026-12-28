@@ -524,7 +524,8 @@ describe("the larger picture over the page (S-625)", () => {
     expect(status()).toBe("Zoomed to 200%");
     expect(tiles().length).toBeGreaterThan(0);
     // One picture: nothing to step to, and one Close.
-    expect(document.querySelector<HTMLElement>(".zoom-overlay .pic-steps")?.hidden).toBe(true);
+    expect(inside("Next image")).toBeUndefined();
+    expect(count()).toBeUndefined();
     expect(inside("Close the zoom view")).toBeUndefined();
   });
 
@@ -558,6 +559,7 @@ describe("the larger picture over the page (S-625)", () => {
     load(gallery(3));
     larger();
     expect(count()).toBe("Image 1 of 3");
+    expect(dialog()?.querySelectorAll(".story-thumbs button").length).toBe(3);
     const [second] = asked(() => inside("Next image")?.click());
     // Still the first until the second has loaded.
     expect(count()).toBe("Image 1 of 3");
@@ -603,6 +605,32 @@ describe("the larger picture over the page (S-625)", () => {
       "An invented <harbour> photograph",
     );
     expect(document.activeElement).toBe(inside("Close the larger picture"));
+  });
+
+  it("shows an exhibit's photo with its story, and asks for the next by button, picture, key or swipe (S-2740)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    const go = vi.fn();
+    Object.assign(document.querySelector("figure.zoom") ?? {}, {
+      story: {
+        ...{ title: "The depot", text: "In 1909.", link: { href: "/records/x", text: "Source" } },
+        ...{ thumbs: ["/a.png", "/b.png"], at: () => 0, go },
+      },
+    });
+    larger();
+    expect(dialog()?.querySelector(".story-words")?.textContent).toContain(
+      "The depotIn 1909.Source",
+    );
+    expect(dialog()?.querySelector(".overlay-count")?.textContent).toBe("Image 1 of 2");
+    expect(dialog()?.querySelector(".zoom-percent")?.textContent).toBe("100%");
+    dialog()?.querySelector<HTMLButtonElement>(".story-next")?.click();
+    inside("Show image 2 of 2")?.click();
+    const view = dialog()?.querySelector(".zoom-view");
+    view?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(go.mock.calls).toEqual([[1], [1], [1]]);
+    // Zoomed in, the arrows move the photo instead.
+    inside("Zoom in")?.click();
+    view?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(go).toHaveBeenCalledTimes(3);
   });
 
   it("shows a picture drawn with a recipe larger, its filter its own", () => {

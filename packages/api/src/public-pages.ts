@@ -1720,10 +1720,13 @@ export function siteCss(look: Look): string {
     ".zoom-layer{position:absolute;inset:0}",
     ".zoom-tools{position:absolute;right:8px;bottom:8px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}",
     "@media (prefers-reduced-motion:no-preference){.zoom-tile{transition:opacity .15s}}",
-    // The larger picture over the dimmed page (S-625): /site/zoom.js's dialog.
-    `.zoom-overlay{box-sizing:border-box;width:min(96vw,110rem);height:94vh;height:94dvh;max-width:none;max-height:none;padding:0;overflow:hidden;color:${color(c.text)};background:${color(c.surface)};border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)}}.zoom-overlay[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}.zoom-overlay::backdrop{background:rgba(0,0,0,.75)}html:has(.zoom-overlay[open]){overflow:hidden}`,
-    `.overlay-bar{display:flex;align-items:center;justify-content:space-between;gap:${unit(0.5)};padding:4px 6px;border-bottom:1px solid ${color(c.border)}}.overlay-close{margin-left:auto}.overlay-bar .pic-steps[hidden]{display:none}.overlay-count{min-width:44px;text-align:center;font-size:0.9rem}`,
-    ".overlay-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden}.overlay-stage>.zoom-view{display:block;height:100%;border:0;border-radius:0}.overlay-stage>.zoom-view:focus-visible{outline-offset:-3px}.overlay-stage>.overlay-plain{width:100%;height:100%;object-fit:contain}",
+    // The larger picture (S-625), /site/zoom.js's dialog, the same everywhere: the whole window, dark behind
+    // the picture, with its story beside it (S-2740, John's choice C).
+    `.zoom-overlay{box-sizing:border-box;position:fixed;inset:0;margin:0;padding:0;overflow:hidden;max-width:none;max-height:none;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;background:#111312}.zoom-overlay[open]{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr) 23rem}.overlay-bar{position:absolute;z-index:4;top:${unit(1)};right:${unit(1)};padding:0;border:0}html:has(.zoom-overlay[open]){overflow:hidden}.overlay-stage{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;min-height:0;overflow:hidden;background:#111312}.overlay-stage>.overlay-plain{width:100%;height:100%;object-fit:contain}.overlay-stage[aria-busy]{opacity:.5}.overlay-stage>.zoom-view{display:block;height:100%;border:0;border-radius:0;background:#111312}`,
+    `.overlay-bar .overlay-close,.story-steps button{display:inline-flex;align-items:center;justify-content:center;gap:0.4rem;box-sizing:border-box;width:auto;min-height:2.75rem;margin:0;padding:0 ${unit(1)};border:2px solid ${color(c.link)};border-radius:${px(look.shape.corner, 0, 12)};background:${color(c.surface)};color:${color(c.link)};font:inherit;font-weight:700;line-height:1.2;cursor:pointer}.story-steps svg{width:20px;height:20px}.story-steps .story-next{border-color:${color(c.accent)};background:${color(c.accent)};color:${color(c.onAccent)}}`,
+    `.overlay-story{box-sizing:border-box;display:flex;flex-direction:column;gap:${unit(0.75)};min-width:0;overflow:auto;padding:5rem ${unit(1.5)} ${unit(1.5)};background:${color(c.surface)};color:${color(c.text)}}.story-words{margin-bottom:auto;overflow-wrap:anywhere}.story-words h2{margin:0 0 ${unit(0.75)};font-size:1.5rem;line-height:1.25;color:${color(c.heading)}}.story-words p{margin:0 0 ${unit(0.75)}}.overlay-count{margin:0;font-weight:700}.story-thumbs{position:relative;flex:none;display:flex;gap:${unit(0.5)};list-style:none;margin:0;padding:3px;overflow-x:auto}.story-thumbs li{flex:none;margin:0}.story-thumbs button{display:block;width:5.25rem;height:3.9rem;margin:0;padding:0;border:3px solid transparent;border-radius:4px;overflow:hidden;background:none;cursor:pointer}.story-thumbs button[aria-current=true]{border-color:${color(c.link)}}.story-thumbs :is(img,svg){display:block;width:100%;height:100%;object-fit:cover}.story-steps{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:${unit(0.5)}}.overlay-story :is(button,a):focus-visible{outline:3px solid ${color(c.link)};outline-offset:2px}.story-thumbs button:focus-visible{outline-offset:0}`,
+    `.overlay-stage .zoom-tools{right:auto;left:50%;transform:translateX(-50%);bottom:${unit(1)};flex-wrap:nowrap;align-items:center;gap:0;padding:4px;border-radius:2rem;background:#2a2e2c;color:#fff}.overlay-stage .zoom-tools .pic-btn{margin:0;border:0;background:none;color:#fff;box-shadow:none}.overlay-stage .zoom-tools .pic-btn:hover{background:#474d4a}.overlay-stage .zoom-tools .pic-btn:focus-visible,.overlay-stage .zoom-view:focus-visible{outline:3px solid #fff;outline-offset:-3px}.zoom-percent{min-width:3.75rem;text-align:center;font-weight:700}`,
+    `@media (max-width:48rem) and (min-height:32rem){.zoom-overlay[open]{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}.overlay-story{max-height:52dvh;padding:${unit(1)};border-radius:1rem 1rem 0 0}.story-words{margin:0}.story-words h2{font-size:1.25rem;margin-bottom:${unit(0.35)}}}@media (max-height:32rem){.zoom-overlay[open]{grid-template-columns:minmax(0,1fr) 17rem}}`,
     // Several pictures in one viewer (John, 2026-12-07): small pictures in one scrolling row.
     `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.5)}}.gallery-pager[hidden]{display:none}`,
     `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
@@ -3695,9 +3698,14 @@ function exhibitScript(language?: string): SafeHtml {
     "data-w-zoom-script": `/site/zoom.js?v=${ZOOM_VERSION}`,
     "data-w-open-larger": pt(language, "public.image.open_larger", { title: "{title}" }),
     "data-w-open": pt(language, "public.link_card.open"),
-    "data-w-close": pt(language, "public.close"),
     "data-w-loading": pt(language, "public.link_card.loading"),
     "data-w-new-tab": pt(language, "public.blueprint.new_tab"),
+    // The story beside a photo (S-2740).
+    "data-w-status": pt(language, "public.image.status", { n: "{n}", total: "{total}" }),
+    "data-w-show": pt(language, "public.image.show", { n: "{n}", total: "{total}" }),
+    "data-w-previous": pt(language, "public.image.previous"),
+    "data-w-next": pt(language, "public.image.next"),
+    "data-w-see-record": pt(language, "public.image.see_record"),
   };
   return html`<script src="/site/exhibit.js?v=${EXHIBIT_VERSION}" ${attributes(words)}></script>`;
 }
@@ -3712,6 +3720,9 @@ const viewerWords = (language?: string) => ({
   "data-w-help": pt(language, "public.image.zoom_help", { title: "{title}" }),
   "data-w-larger": pt(language, "public.image.larger"),
   "data-w-close-larger": pt(language, "public.image.close"),
+  "data-w-close": pt(language, "public.close"),
+  "data-w-story-previous": pt(language, "public.pager.previous"),
+  "data-w-story-next": pt(language, "public.pager.next"),
 });
 
 /** "1 March 2026" for `2026-03-01`. */
@@ -6007,6 +6018,7 @@ function picturesOf(
         }
       : {}),
     "data-w-status": pt(language, "public.image.status", { n: "{n}", total: "{total}" }),
+    "data-w-show": pt(language, "public.image.show", { n: "{n}", total: "{total}" }),
   };
   const wordAttributes = html`${Object.entries(words).map(
     ([name, value]) => html`${name}="${value}" `,

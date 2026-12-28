@@ -10,9 +10,11 @@
  * pressed it builds a viewing area with its own copy of the picture, and
  * once that copy has loaded shows it in a large overlay over the dimmed page
  * (S-625): a modal `<dialog>`, so the browser keeps the keyboard inside it;
- * its Close button, Escape and a click outside close it, the keyboard goes
- * back to the Zoom button of the picture last shown, and Previous and Next
- * inside it flip the page's pictures too. A picture drawn with a recipe has
+ * its Close button and Escape close it, the keyboard goes
+ * back to the Zoom button of the picture last shown. It fills the window,
+ * dark behind the picture, with the picture's title, words and source beside
+ * it (under it on a phone), the other pictures with it, and Previous and Next,
+ * which flip the page's pictures too (S-2740, John, 2026-12-27). A picture drawn with a recipe has
  * no tiles: the overlay shows it larger, without zooming. In a browser
  * without `<dialog>` the area takes the plain image's place on the page. If anything fails (the picture can't be made, the area
  * has no size) the plain image stays, the Zoom button is taken away, and
@@ -109,32 +111,20 @@ export const ZOOM_SCRIPT = `"use strict";
     dialog.setAttribute("aria-label", word(figure, "larger", "Larger picture"));
     var bar = document.createElement("div");
     bar.className = "overlay-bar";
-    var steps = document.createElement("span");
-    steps.className = "pic-steps";
-    var before = overlayButton(ICONS.previous, word(figure, "previous", "Previous image"));
-    var after = overlayButton(ICONS.next, word(figure, "next", "Next image"));
-    var count = document.createElement("span");
-    count.className = "overlay-count";
-    count.setAttribute("aria-live", "polite");
-    steps.appendChild(before);
-    steps.appendChild(count);
-    steps.appendChild(after);
     var close = overlayButton(ICONS.close, word(figure, "close-larger", "Close the larger picture"));
     close.classList.add("overlay-close");
     var place = document.createElement("div");
     place.className = "overlay-stage";
-    bar.appendChild(steps);
     bar.appendChild(close);
     dialog.appendChild(bar);
     dialog.appendChild(place);
     document.body.appendChild(dialog);
-    var made = { dialog: dialog, steps: steps, count: count, close: close, place: place, figure: figure };
-    function step(direction) {
-      var flip = entryOf(flips, wanted || made.figure);
-      if (flip) showLarger(flip.step(direction));
-    }
-    before.addEventListener("click", function () { step(-1); });
-    after.addEventListener("click", function () { step(1); });
+    var shut = document.createElement("span");
+    shut.className = "overlay-close-word";
+    shut.setAttribute("aria-hidden", "true");
+    shut.textContent = word(figure, "close", "Close");
+    close.insertBefore(shut, close.firstChild);
+    var made = { dialog: dialog, close: close, place: place, figure: figure, panel: null };
     close.addEventListener("click", function () { dialog.close(); });
     // A click outside: on the dialog element itself (its backdrop), pressed
     // there too, so a drag of the picture that ends outside doesn't close it.
@@ -148,6 +138,7 @@ export const ZOOM_SCRIPT = `"use strict";
     dialog.addEventListener("close", function () {
       wanted = null;
       while (place.firstChild) place.removeChild(place.firstChild);
+      place.removeAttribute("aria-busy");
       // The Zoom button of the picture the page now shows.
       var flip = entryOf(flips, made.figure);
       var shown = flip ? flip.shown() : made.figure;
@@ -156,27 +147,125 @@ export const ZOOM_SCRIPT = `"use strict";
     });
     return made;
   }
+  // Beside it stands its story (S-2740): its title, words and source, and
+  // the other pictures with it. An exhibit's photo has one of its own
+  // (figure.story, from /site/exhibit.js); on an item's page it is the page's.
+  function storyOf(figure) {
+    if (figure.story) return figure.story;
+    var name = document.querySelector("main h1");
+    var said = document.querySelector(".item-description, .item-story p");
+    var picture = figure.querySelector(".zoom-picture");
+    var flip = entryOf(flips, figure);
+    figure.story = {
+      title: ((name && name.textContent) || (picture && picture.getAttribute("alt")) || "").trim(),
+      text: clip(said && said.textContent),
+      thumbs: flip ? flip.thumbs() : [],
+      at: function () { return flip ? flip.figures.indexOf(figure) : 0; },
+      go: function (n) { if (flip) showLarger(flip.pick(n)); }
+    };
+    return figure.story;
+  }
+  function clip(text) {
+    text = (text || "").replace(/\\s+/g, " ").trim();
+    return text.length > 600 ? text.slice(0, 597).replace(/\\s+\\S*$/, "") + "\\u2026" : text;
+  }
+  function element(tag, name, text) {
+    var e = document.createElement(tag);
+    if (name) e.className = name;
+    if (text) e.textContent = text;
+    return e;
+  }
+  function makePanel(figure, story) {
+    var panel = { box: element("div", "overlay-story"), words: element("div", "story-words"), picks: [] };
+    panel.box.appendChild(panel.words);
+    if (story.thumbs.length > 1) {
+      panel.count = element("p", "overlay-count");
+      panel.count.setAttribute("aria-live", "polite");
+      panel.box.appendChild(panel.count);
+      var list = element("ul", "story-thumbs");
+      story.thumbs.forEach(function (source, n) {
+        var item = element("li"), b = element("button"), img = typeof source === "string" ? element("img") : source;
+        b.type = "button";
+        b.setAttribute("aria-label", word(figure, "show", "Show image {n} of {total}").replace("{n}", String(n + 1)).replace("{total}", String(story.thumbs.length)));
+        if (img !== source) {
+          img.alt = "";
+          img.src = source;
+        }
+        b.appendChild(img);
+        b.addEventListener("click", function () { move(n); });
+        item.appendChild(b);
+        list.appendChild(item);
+        panel.picks.push(b);
+      });
+      panel.box.appendChild(list);
+      var steps = element("div", "story-steps");
+      [[-1, "previous", "Previous"], [1, "next", "Next"]].forEach(function (one) {
+        var b = element("button", "story-" + one[1]);
+        b.type = "button";
+        b.setAttribute("aria-label", word(figure, one[1], one[2] + " image"));
+        b.appendChild(element("span", "", word(figure, "story-" + one[1], one[2])));
+        b.insertBefore(icon(ICONS[one[1]]), one[0] < 0 ? b.firstChild : null);
+        b.addEventListener("click", function () { move(storyOf(wanted || overlay.figure).at() + one[0]); });
+        steps.appendChild(b);
+      });
+      panel.box.appendChild(steps);
+    }
+    return panel;
+  }
+  // To another of the pictures it stands with.
+  function move(n) {
+    var story = storyOf(overlay.figure), many = story.thumbs.length;
+    if (many > 1) story.go((n + many) % many);
+  }
+  function tell(figure) {
+    var story = storyOf(figure);
+    if (!overlay.panel) {
+      overlay.panel = makePanel(figure, story);
+      overlay.dialog.appendChild(overlay.panel.box);
+    }
+    var panel = overlay.panel, words = panel.words;
+    while (words.firstChild) words.removeChild(words.firstChild);
+    words.appendChild(element("h2", "", story.title));
+    if (story.text) words.appendChild(element("p", "", story.text));
+    if (story.link) {
+      var line = element("p"), a = element("a", "", story.link.text);
+      a.href = story.link.href;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.appendChild(element("span", "visually-hidden", " " + word(figure, "new-tab", "")));
+      line.appendChild(a);
+      words.appendChild(line);
+    }
+    panel.box.scrollTop = 0;
+    if (!panel.count) return;
+    panel.count.textContent = word(figure, "status", "Image {n} of {total}").replace("{n}", String(story.at() + 1)).replace("{total}", String(panel.picks.length));
+    panel.picks.forEach(function (b, n) {
+      b.setAttribute("aria-current", n === story.at() ? "true" : "false");
+      // Only the row of small pictures moves, never the page.
+      if (n === story.at()) {
+        var row = b.parentNode.parentNode;
+        row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
+      }
+    });
+  }
+  // Pressed in the story: the keyboard stays there while the picture changes.
+  function telling() {
+    return !!(overlay && overlay.panel && overlay.panel.box.contains(document.activeElement));
+  }
   // Puts what shows a figure's picture in the overlay, opening it if it isn't.
   function present(figure, element) {
     if (!overlay) overlay = makeOverlay(figure);
     overlay.figure = figure;
     while (overlay.place.firstChild) overlay.place.removeChild(overlay.place.firstChild);
     overlay.place.appendChild(element);
-    var flip = entryOf(flips, figure);
-    overlay.steps.hidden = !flip;
-    overlay.count.textContent = flip
-      ? word(figure, "status", "Image {n} of {total}").replace("{n}", String(flip.figures.indexOf(figure) + 1)).replace("{total}", String(flip.figures.length))
-      : "";
+    overlay.place.removeAttribute("aria-busy");
     if (!overlay.dialog.open) overlay.dialog.showModal();
+    tell(figure);
   }
-  // The page's own picture, larger but without zoom: one drawn with a recipe, or one zoom failed for.
-  function presentPlain(figure) {
-    var picture = figure.querySelector(".zoom-picture");
-    if (!picture) return;
+  // A copy of a picture; a drawing's filters and clips are named by ID, so it gets its own.
+  function copyOf(picture, end) {
     var copy = picture.cloneNode(true);
     copy.removeAttribute("loading");
-    copy.setAttribute("class", "overlay-plain");
-    // A drawing's filters and clips are named by ID: the copy gets its own.
     var named = copy.querySelectorAll("[id]");
     for (var i = 0; i < named.length; i++) {
       var old = named[i].id;
@@ -184,13 +273,21 @@ export const ZOOM_SCRIPT = `"use strict";
       for (var j = 0; j < all.length; j++) {
         for (var k = 0; k < all[j].attributes.length; k++) {
           var a = all[j].attributes[k];
-          if (a.value === "url(#" + old + ")") a.value = "url(#" + old + "-larger)";
+          if (a.value === "url(#" + old + ")") a.value = "url(#" + old + end + ")";
         }
       }
-      named[i].id = old + "-larger";
+      named[i].id = old + end;
     }
+    return copy;
+  }
+  // The page's own picture, larger but without zoom: one drawn with a recipe, or one zoom failed for.
+  function presentPlain(figure) {
+    var picture = figure.querySelector(".zoom-picture");
+    if (!picture) return;
+    var copy = copyOf(picture, "-larger");
+    copy.setAttribute("class", "overlay-plain");
     present(figure, copy);
-    overlay.close.focus();
+    if (!telling()) overlay.close.focus();
   }
   function showLarger(figure) {
     wanted = figure;
@@ -251,7 +348,7 @@ export const ZOOM_SCRIPT = `"use strict";
     opener.hidden = false;
 
     var view = null, under = null, layer = null, tools = null, status = null;
-    var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null;
+    var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null, percent = null;
     var ready = false, failed = false, showing = false;
     var scale = 0, x = 0, y = 0, tiles = {};
     // The plain picture stays and zoom is given up, with the reason (S-429).
@@ -289,14 +386,18 @@ export const ZOOM_SCRIPT = `"use strict";
       if (r.width < 2 || r.height < 2) { abort("view-has-no-size"); return; }
       scale = fit();
       draw();
-      view.focus();
+      if (!telling()) view.focus();
     }
     function open() {
       if (failed) return;
       if (view) { if (ready) enter(); return; }
       build();
     }
-    opener.addEventListener("click", function () { wanted = figure; open(); });
+    opener.addEventListener("click", function () {
+      wanted = figure;
+      if (failed && MODAL) presentPlain(figure);
+      else open();
+    });
     figure.addEventListener("zoomhide", function () {
       if (!MODAL) leave(false);
       // Flipped away on the page before its larger picture came: it isn't wanted now.
@@ -340,9 +441,17 @@ export const ZOOM_SCRIPT = `"use strict";
         tools.appendChild(b);
         return b;
       }
+      if (MODAL) {
+        zoomOut = button(ICONS.minus, "zoom-out", "Zoom out");
+        percent = element("span", "zoom-percent");
+        percent.setAttribute("aria-hidden", "true");
+        tools.appendChild(percent);
+      }
       zoomIn = button(ICONS.plus, "zoom-in", "Zoom in");
-      zoomOut = button(ICONS.minus, "zoom-out", "Zoom out");
+      if (!zoomOut) zoomOut = button(ICONS.minus, "zoom-out", "Zoom out");
       fitButton = button(ICONS.fit, "zoom-fit", "Fit the whole image");
+      // The overlay's own look has no room for it: 0 fits the picture, and so does zooming out.
+      fitButton.hidden = MODAL;
       // The overlay has a Close button of its own.
       if (!MODAL) closeButton = button(ICONS.close, "zoom-close", "Close the zoom view");
       status = document.createElement("span");
@@ -358,9 +467,11 @@ export const ZOOM_SCRIPT = `"use strict";
       var r = view.getBoundingClientRect();
       return { w: Math.max(1, r.width), h: Math.max(1, r.height), left: r.left, top: r.top };
     }
+    // Seen whole in the overlay, a picture stands clear of the zoom buttons under it.
+    var UNDER = MODAL ? 72 : 0;
     function fit() {
       var b = box();
-      return Math.min(b.w / W, b.h / H);
+      return Math.min(b.w / W, Math.max(b.h / 2, b.h - UNDER) / H);
     }
     function most() {
       return Math.max(fit(), MAX_SCALE);
@@ -368,7 +479,7 @@ export const ZOOM_SCRIPT = `"use strict";
     function clamp() {
       var b = box(), vw = b.w / scale, vh = b.h / scale;
       x = vw >= W ? (W - vw) / 2 : Math.max(0, Math.min(W - vw, x));
-      y = vh >= H ? (H - vh) / 2 : Math.max(0, Math.min(H - vh, y));
+      y = vh >= H ? (H - vh + Math.min(vh - H, UNDER / scale)) / 2 : Math.max(0, Math.min(H - vh, y));
     }
     function place(element, left, top, width, height) {
       element.style.left = left + "px";
@@ -433,6 +544,7 @@ export const ZOOM_SCRIPT = `"use strict";
       }
       var shown = Math.round((scale / fit()) * 100);
       status.textContent = word(figure, "zoomed", "Zoomed to {percent}%").replace("{percent}", String(shown));
+      if (percent) percent.textContent = shown + "%";
       zoomOut.disabled = scale <= fit();
       fitButton.disabled = scale <= fit();
       zoomIn.disabled = scale >= most();
@@ -453,6 +565,8 @@ export const ZOOM_SCRIPT = `"use strict";
       y -= dy / scale;
       draw();
     }
+    // Seen whole in the overlay: left and right, or a swipe, go to the next one.
+    function turns() { return MODAL && storyOf(figure).thumbs.length > 1 && scale <= fit(); }
     function wire() {
     zoomIn.addEventListener("click", function () { zoomAt(2); });
     zoomOut.addEventListener("click", function () { zoomAt(0.5); });
@@ -460,6 +574,11 @@ export const ZOOM_SCRIPT = `"use strict";
     if (closeButton) closeButton.addEventListener("click", function () { leave(true); });
     view.addEventListener("keydown", function (event) {
       var b = box(), step = 0.2;
+      if (turns() && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+        event.preventDefault();
+        move(storyOf(figure).at() + (event.key === "ArrowLeft" ? -1 : 1));
+        return;
+      }
       switch (event.key) {
         case "+": case "=": zoomAt(2); break;
         case "-": case "_": zoomAt(0.5); break;
@@ -473,7 +592,7 @@ export const ZOOM_SCRIPT = `"use strict";
       }
       event.preventDefault();
     });
-    var pointers = {}, held = 0, spread = 0;
+    var pointers = {}, held = 0, spread = 0, from = null;
     function points() {
       var list = [];
       for (var id in pointers) list.push(pointers[id]);
@@ -492,6 +611,7 @@ export const ZOOM_SCRIPT = `"use strict";
       if (view.setPointerCapture) view.setPointerCapture(event.pointerId);
       pointers[event.pointerId] = { x: event.clientX, y: event.clientY };
       held++;
+      from = held === 1 && turns() ? { x: event.clientX, y: event.clientY } : null;
       if (held === 2) spread = apart(points());
     });
     view.addEventListener("pointermove", function (event) {
@@ -514,7 +634,14 @@ export const ZOOM_SCRIPT = `"use strict";
       held = Math.max(0, held - 1);
       spread = held === 2 ? apart(points()) : 0;
     }
-    view.addEventListener("pointerup", release);
+    view.addEventListener("pointerup", function (event) {
+      var start = from;
+      from = null;
+      release(event);
+      if (!start || !turns()) return;
+      var dx = event.clientX - start.x;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(event.clientY - start.y)) move(storyOf(figure).at() + (dx < 0 ? 1 : -1));
+    });
     view.addEventListener("pointercancel", release);
     view.addEventListener("dblclick", function (event) {
       if (onTools(event)) return;
@@ -573,16 +700,24 @@ export const ZOOM_SCRIPT = `"use strict";
     });
     // A small picture the image service can't make: the original instead.
     var smalls = pager.querySelectorAll("img[data-original]");
-    for (var t = 0; t < smalls.length; t++) smalls[t].addEventListener("error", function () {
+    function original() {
       var o = this.getAttribute("data-original") || "";
       try {
         var u = new URL(o, location.href);
         if (u.origin === location.origin && FILE.test(u.pathname) && this.getAttribute("src") !== u.pathname) this.src = u.pathname;
       } catch (e) {}
-    });
+    }
+    for (var t = 0; t < smalls.length; t++) smalls[t].addEventListener("error", original);
     flips.push({
       figures: Array.prototype.slice.call(figs),
-      step: function (direction) { show(current + direction); return figs[current]; },
+      pick: function (n) { show(n); return figs[current]; },
+      thumbs: function () {
+        return Array.prototype.map.call(picks, function (b, n) {
+          var copy = copyOf(b.firstElementChild, "-story-" + n);
+          if (copy.tagName === "IMG") copy.addEventListener("error", original);
+          return copy;
+        });
+      },
       shown: function () { return figs[current]; }
     });
     pager.hidden = false;
@@ -809,30 +944,98 @@ export const EXHIBIT_SCRIPT = `"use strict";
       return alone(img);
     }, function () { return alone(img); });
   }
-  function larger(img, button) {
-    if (asked) return;
-    asked = button;
-    button.setAttribute("aria-busy", "true");
-    var ready = img.zoomFigure || Promise.all([figureOf(img), zoomScript()]).then(function (both) { return added(both[0]); });
-    img.zoomFigure = ready;
-    ready.then(function (figure) {
+  // What stands beside a photo when it is open (S-2740): its caption or its
+  // record's title, its record's words, its source, and the page's other photos.
+  var photos = [], at = 0, turn = 0;
+  function thumbs() { return photos.map(function (p) { return p.img.currentSrc || p.img.src; }); }
+  function clip(text, most) {
+    text = (text || "").replace(/\\s+/g, " ").trim();
+    return text.length > most ? text.slice(0, most - 3).replace(/\\s+\\S*$/, "") + "\\u2026" : text;
+  }
+  function storyOf(one, n) {
+    var img = one.img, alt = (img.alt || "").trim();
+    var story = { title: one.caption || alt, text: "", link: one.link, thumbs: thumbs(), at: function () { return n; }, go: go };
+    var from = here(img.currentSrc || img.src);
+    var photo = from && PHOTO.exec(from.pathname);
+    function plain() {
+      if (!story.text && alt !== story.title) story.text = alt;
+      return story;
+    }
+    if (!photo) return Promise.resolve(plain());
+    var path = photo[1] + "/records/" + photo[2];
+    return pageOf(path).then(function (page) {
+      var name = page.querySelector("main h1");
+      var said = page.querySelector(".item-description, .item-story p");
+      if (!one.caption && name) story.title = name.textContent.trim();
+      if (said) story.text = clip(said.textContent, 600);
+      if (!story.link) story.link = { href: path, text: word("see-record") };
+      return plain();
+    }, plain);
+  }
+  // A photo further down the page may not have loaded yet.
+  function loaded(img) {
+    if (img.complete && img.naturalWidth) return Promise.resolve();
+    return new Promise(function (done) {
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+      img.loading = "eager";
+      if (img.complete) done();
+    });
+  }
+  function busy(on) {
+    var stage = document.querySelector("dialog.zoom-overlay[open] .overlay-stage");
+    if (stage && on) stage.setAttribute("aria-busy", "true");
+    else if (stage) stage.removeAttribute("aria-busy");
+  }
+  function open(n) {
+    var one = photos[n], mine = ++turn;
+    asked = one.button;
+    one.button.setAttribute("aria-busy", "true");
+    busy(true);
+    if (!one.ready) one.ready = loaded(one.img).then(function () {
+      return Promise.all([figureOf(one.img), storyOf(one, n), zoomScript()]);
+    }).then(function (all) {
+      all[0].story = all[1];
+      return added(all[0]);
+    });
+    one.ready.then(function (figure) {
+      // Another was asked for while this one loaded.
+      if (mine !== turn) return;
+      at = n;
       var opener = figure.querySelector("[data-zoom-open]");
       if (opener) opener.click();
-    }, function () { img.zoomFigure = null; asked = null; }).then(function () { button.removeAttribute("aria-busy"); });
+    }, function () {
+      one.ready = null;
+      if (mine === turn) busy(false);
+    }).then(function () { one.button.removeAttribute("aria-busy"); });
     // Asked again if nothing opened.
-    setTimeout(function () { if (!document.querySelector("dialog.zoom-overlay[open]")) asked = null; }, 4000);
+    setTimeout(function () {
+      if (mine !== turn) return;
+      if (!document.querySelector("dialog.zoom-overlay[open]")) asked = null;
+      else busy(false);
+    }, 4000);
   }
-  // Closed: the keyboard goes back to the photo it was opened from.
+  function go(n) { if (n !== at) open(n); }
+  // Closed: the keyboard goes back to the photo last shown.
   document.addEventListener("close", function () {
     var back = asked;
     asked = null;
+    turn++;
     if (back) setTimeout(function () { back.focus(); }, 0);
   }, true);
+  // The line under a photo that leads to its record: its source.
+  function sourceOf(img) {
+    var widget = img.closest(".bpb-widget"), next = widget && widget.nextElementSibling;
+    var link = next && next.querySelector(".bpb-text > p:only-child > a:only-child");
+    var to = link && here(link.href);
+    return to && RECORD.test(to.pathname) ? { href: link.href, text: link.textContent.trim() } : null;
+  }
   if (MODAL) [].forEach.call(main.querySelectorAll(".page-image img, .page-feature img, .bpb-image img"), function (img) {
     var link = img.closest("a");
     var to = link && here(link.href);
     // A picture that leads somewhere of its own keeps that.
     if (link && !(to && RECORD.test(to.pathname))) return;
+    var said = img.closest("figure"), caption = said && said.querySelector("figcaption");
     var holder = make("span", "photo-larger");
     (link || img).parentNode.insertBefore(holder, link || img);
     holder.appendChild(link || img);
@@ -840,12 +1043,18 @@ export const EXHIBIT_SCRIPT = `"use strict";
     button.type = "button";
     button.setAttribute("aria-label", (word("open-larger") || "{title}").replace("{title}", img.alt || ""));
     holder.appendChild(button);
-    button.addEventListener("click", function () { larger(img, button); });
+    var n = photos.push({
+      img: img,
+      button: button,
+      caption: caption ? (caption.firstElementChild || caption).textContent.trim() : "",
+      link: sourceOf(img)
+    }) - 1;
+    button.addEventListener("click", function () { if (!asked) open(n); });
     img.addEventListener("click", function (event) {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault();
       event.stopPropagation();
-      larger(img, button);
+      if (!asked) open(n);
     });
   });
 
