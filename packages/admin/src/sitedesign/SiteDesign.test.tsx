@@ -2334,6 +2334,8 @@ describe("a header's elements (T-206a)", () => {
   });
 });
 
+const RECORD = "7c1f4c1e-3b5d-4e7f-8a9b-000000000077";
+
 describe("the header's picture (T-206b)", () => {
   it("offers what core allows", () => {
     expect([...BAND_COLORS]).toEqual([...HEADER_PICTURE_COLORS]);
@@ -2438,6 +2440,25 @@ describe("the home page's own header, and a menu that stays in view (T-209a)", (
     };
     return { saved };
   };
+
+  it("keeps a record's picture (S-2950), with what it shows, until it is taken off", async () => {
+    const record = { kind: "image", recordId: RECORD, description: "The depot", height: 240 };
+    const { saved } = open({ blocks: [], picture: record });
+    const own = await screen.findByRole("group", { name: "A picture from the archive" });
+    const shows = within(own).getByRole("textbox", { name: "What the picture shows" });
+    await userEvent.type(shows, ", 1910");
+    expect(await saved()).toEqual({
+      blocks: [],
+      picture: { ...record, description: "The depot, 1910" },
+    });
+    await userEvent.clear(shows);
+    expect(await saved()).toEqual({
+      blocks: [],
+      picture: { kind: "image", recordId: RECORD, decorative: true, height: 240 },
+    });
+    await userEvent.click(within(own).getByRole("button", { name: "Take the picture off" }));
+    expect(within(own).queryByRole("textbox")).toBeNull();
+  });
 
   it("starts as the picture there is, is changed by itself, and goes again", async () => {
     const { saved } = open({ blocks: [], picture: LOOK });

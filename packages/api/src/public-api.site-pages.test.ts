@@ -637,6 +637,31 @@ describe("image blocks on the public host (T-084d4)", () => {
     expect(page.body).not.toContain(unpublished);
     expect(page.body).not.toContain(draftPng);
     expect(page.body).not.toContain("Not yet public");
+    // As the header's picture too (S-2950): drawn while its record is public, else no band.
+    const headed = async (recordId: string) => {
+      const as = { organizationId: w.a, actor: actorOf(w.root) };
+      const picture = { kind: "image", recordId, description: "The harbour band" };
+      const expectedVersion =
+        ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+      ok(
+        await w.service.saveSiteHeaderFooterDraft(
+          as,
+          w.a1,
+          { header: { blocks: [], picture }, footer: { blocks: [] } },
+          { expectedVersion },
+        ),
+      );
+      ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+      const { body } = await get("/about", BROWSER);
+      return body.slice(0, body.indexOf("<main"));
+    };
+    const banded = await headed(photo);
+    expect(banded).toContain('<div class="home-banner home-banner-image">');
+    expect(banded).toContain(`src="/site/images/${photo}/${png}"`);
+    expect(banded).toContain('alt="The harbour band"');
+    const without = await headed(unpublished);
+    expect(without).not.toContain("home-banner");
+    expect(without).not.toContain("The harbour band");
     // The image is sent inline from the public host, under the files' own rules.
     const image = await get(`/site/images/${photo}/${png}`);
     expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);

@@ -12,6 +12,7 @@ import {
   collectErrors,
   eraseExhibit,
   makeExhibit,
+  savedByItself,
   signInRoot,
   throwAway,
 } from "./helpers";
@@ -156,8 +157,7 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   const saved = page.getByText("Saved in the exhibit's draft. Publish it to show it.");
 
   await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about tides.");
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(saved).toBeVisible();
+  await savedByItself(page);
   // Its days, by the calendar and the keyboard alone (S-2960).
   await page.getByRole("button", { name: /^On view until: No day set/ }).press("Enter");
   await expect(page.getByRole("combobox", { name: "Month" })).toBeVisible();
@@ -174,8 +174,8 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   }
   await page.getByRole("button", { name: /, June 15, / }).click();
   await expect(page.getByRole("button", { name: /^On view until: / })).toBeFocused();
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(saved).toBeVisible();
+  await expect(page.getByText("Saving in a moment…")).toBeVisible();
+  await savedByItself(page);
 
   await tab("Pages");
   await page.getByRole("textbox", { name: "Title of a new page" }).fill("High water");

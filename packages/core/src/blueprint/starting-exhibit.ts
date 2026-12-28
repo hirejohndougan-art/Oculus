@@ -125,6 +125,16 @@ export const STARTING_WORDS: StartingWords = Object.freeze<StartingWords>({
   },
 });
 
+/**
+ * The header it starts with (S-2950; John, 2026-12-27: "don't suggest any,
+ * start with a plain color and the user needs to choose the header"): the
+ * link back, its name and its menu on the header's own color, no picture.
+ */
+export const STARTING_HEADER = Object.freeze({
+  blocks: Object.freeze([]),
+  picture: Object.freeze({ kind: "none" as const }),
+});
+
 /** The widget that lists an exhibit's pages, on its main page. */
 export const EXHIBIT_PAGES_WIDGET = "exhibit-pages";
 

@@ -351,12 +351,11 @@ test("every main admin screen fits a phone", async ({ page }) => {
       await patiently(`/sites/${siteId}/design/exhibits/new`),
     );
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Phone check ferries");
-    await page.getByRole("button", { name: "Make the exhibit" }).click();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Phone check ferries" }),
-    ).toBeVisible();
-    const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page).toHaveURL(/\/setup\/2$/);
+    const exhibit = new URL(page.url()).pathname.replace(/\/setup\/2$/, "");
     for (const tab of [
+      ...["setup/2", "setup/3", "setup/4", "setup/5"],
       "overview",
       "pages",
       "header",

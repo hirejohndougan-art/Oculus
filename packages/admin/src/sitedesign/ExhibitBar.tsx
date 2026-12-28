@@ -36,7 +36,10 @@ export interface ExhibitView {
   readonly review?: ExhibitReview;
   readonly tag: string;
   /** The site's colours and fonts as visitors see them, which its own look changes (T-207h). */
-  readonly siteLook?: Pick<SiteThemeView["effective"], "colors" | "fonts">;
+  readonly siteLook?: Pick<SiteThemeView["effective"], "colors" | "fonts"> & {
+    /** How the site's theme draws a header (S-2950). */
+    readonly headerStyle?: string;
+  };
   /** Its colours can't be read over the site's now, so its pages have the site's look. */
   readonly lookUnreadable?: boolean;
 }

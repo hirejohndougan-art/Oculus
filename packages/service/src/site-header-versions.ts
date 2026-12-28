@@ -12,6 +12,7 @@ import {
   menuItemLinks,
   validateSiteMenus,
   type ExhibitParts,
+  type HeaderPicture,
   type Issue,
   type SiteHeaderFooter,
   type SiteMenuItem,
@@ -216,8 +217,10 @@ class Without {
       return items.length === 0 ? [] : [{ ...block, items }];
     });
     const { picture, homePicture, sticky } = headerSettings(header);
-    const lost = (id: string | undefined): boolean => {
-      const gone = id !== undefined && this.#missing.media.has(id);
+    const lost = ({ mediaId, recordId }: HeaderPicture): boolean => {
+      const gone =
+        (mediaId !== undefined && this.#missing.media.has(mediaId)) ||
+        (recordId !== undefined && this.#missing.records.has(recordId));
       if (gone) this.left += 1;
       return gone;
     };
@@ -235,9 +238,9 @@ class Without {
       // Without its image there is no picture, never the falling icons nobody chose.
       ...(picture === undefined
         ? {}
-        : { picture: lost(picture.mediaId) ? { kind: "none" as const } : picture }),
+        : { picture: lost(picture) ? { kind: "none" as const } : picture }),
       // And the home page has the header every page has.
-      ...(homePicture === undefined || lost(homePicture.mediaId) ? {} : { homePicture }),
+      ...(homePicture === undefined || lost(homePicture) ? {} : { homePicture }),
       ...(sticky === undefined ? {} : { sticky }),
     } as unknown as T;
   }

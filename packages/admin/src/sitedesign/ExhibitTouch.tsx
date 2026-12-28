@@ -4,8 +4,7 @@
  * waits before it goes back to the start. The screen itself is the same
  * published pages, drawn by the server at `/touch` under the main page.
  */
-import { useState, type SubmitEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { useMe } from "../frame/useMe";
 import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { t } from "../i18n";
@@ -14,7 +13,10 @@ import records from "../records/Records.module.css";
 import { CopyField } from "./CopyField";
 import { useExhibit } from "./ExhibitBar";
 import { without } from "./exhibits";
-import { Saving, type ExhibitWork } from "./exhibitWork";
+import type { ExhibitWork } from "./exhibitWork";
+import { SavedLine } from "./SavedLine";
+import { SaveProblems } from "./SaveProblems";
+import { useSavesItself } from "./useSavesItself";
 
 /** Core's `TOUCH_MINUTES` (site-pages.ts), and what a touch screen waits when nobody chose. */
 const MINUTES = [1, 2, 3, 5, 10];
@@ -31,30 +33,17 @@ function useExhibitAddress(siteId: string, exhibitId: string) {
 }
 
 export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
-  const { siteId, exhibit, save, reload } = props.work;
+  const { siteId, exhibit, change, reload } = props.work;
   const main = useExhibitAddress(siteId, exhibit.id);
   const [minutes, setMinutes] = useState(exhibit.touchMinutes ?? USUAL);
-  const [saved, setSaved] = useState(false);
-  const sending = useMutation({
-    mutationFn: () =>
-      save({
-        ...without(exhibit, "touchMinutes"),
-        ...(minutes === USUAL ? {} : { touchMinutes: minutes }),
-      }),
-    onSuccess: () => {
-      setSaved(true);
-    },
-  });
+  const saves = useSavesItself(minutes, (wait) =>
+    change((now) => ({
+      ...without(now, "touchMinutes"),
+      ...(wait === USUAL ? {} : { touchMinutes: wait }),
+    })),
+  );
   return (
-    <form
-      className={records.panel}
-      aria-labelledby="exhibit-touch"
-      onSubmit={(event: SubmitEvent) => {
-        event.preventDefault();
-        setSaved(false);
-        sending.mutate();
-      }}
-    >
+    <section className={records.panel} aria-labelledby="exhibit-touch">
       <h2 id="exhibit-touch" className={records.sectionTitle}>
         {t("exhibit.touch.title")}
       </h2>
@@ -86,17 +75,11 @@ export function ExhibitTouch(props: { readonly work: ExhibitWork }) {
         }))}
         help={t("exhibit.touch.wait_help")}
         onChange={(value) => {
-          setSaved(false);
           setMinutes(Number(value));
         }}
       />
-      <Saving
-        error={sending.error}
-        saved={saved}
-        busy={sending.isPending}
-        reload={reload}
-        words={t("exhibit.touch.save")}
-      />
-    </form>
+      <SaveProblems error={saves.error} onReload={reload} />
+      <SavedLine saves={saves} />
+    </section>
   );
 }

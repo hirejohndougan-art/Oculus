@@ -2658,7 +2658,11 @@ export function themeOperations(run: Runner): ThemeOperations {
             ok: true,
             value: Object.freeze({
               ...(editor ? forEditor(exhibit) : exhibit),
-              siteLook: Object.freeze({ colors: theme.colors, fonts: theme.fonts }),
+              siteLook: Object.freeze({
+                colors: theme.colors,
+                fonts: theme.fonts,
+                headerStyle: theme.headerStyle,
+              }),
               ...(lookProblems(theme, exhibit.exhibit.look).length === 0
                 ? {}
                 : { lookUnreadable: true as const }),

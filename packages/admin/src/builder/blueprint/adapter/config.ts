@@ -431,6 +431,8 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
     dashboard: post.listUrl,
     notes: [],
     saving: savingOf(site, id),
+    // An exhibit's page or header saves its draft by itself (S-2950).
+    savesItself: site.exhibitId !== undefined || site.inExhibit(id),
     // The ADA lock (T-199f): on unless a system manager turned on Advanced design.
     locked: !open.advanced,
     lockUrl: `/sites/${encodeURIComponent(site.siteId)}/settings`,

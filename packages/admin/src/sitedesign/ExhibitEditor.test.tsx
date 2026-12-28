@@ -113,6 +113,8 @@ function serve(
   return { store, sent, put, kept, router };
 }
 
+/** Long enough for what saves by itself. */
+const LATER = { timeout: 4000 };
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
 const type = (name: RegExp, words: string) =>
   userEvent.type(screen.getByRole("textbox", { name }), words);
@@ -165,10 +167,9 @@ describe("the touch screen in the museum (T-207q)", () => {
     expect(list.textContent).toContain("2 minutes");
     await userEvent.click(list);
     await userEvent.click(await screen.findByRole("option", { name: "5 minutes" }));
-    await press("Save touch screen");
     await waitFor(() => {
       expect(kept().touchMinutes).toBe(5);
-    });
+    }, LATER);
     // Everything else of the exhibit stays as it was.
     expect(without(kept(), "touchMinutes")).toEqual(RAILS);
     expect(put()).toHaveLength(1);
@@ -231,104 +232,6 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
       "Who can edit",
       "Publish",
     ]);
-  });
-
-  it("makes one: a main page at its own address, a first page, and a menu to both", async () => {
-    const taken = page(5, "Older lamps", "/exhibits/town-lamps");
-    const { put, store, router } = serve("", { pages: [...PAGES, taken] });
-    await screen.findByText("No exhibits are on the site right now.");
-    await userEvent.click(screen.getByRole("link", { name: "Create exhibit" }));
-    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
-    await type(/Name of the exhibit/, "Town lamps");
-    await press("Make the exhibit");
-    await screen.findByRole("heading", { level: 1, name: "Town lamps" });
-    expect(put()).toHaveLength(1);
-    const body = put()[0]?.body as WholePages & { versions: Record<string, number> };
-    const [cover, first] = body.pages as (typeof DEPOT)[];
-    expect([cover?.title, cover?.address]).toEqual(["Town lamps", "/exhibits/town-lamps-2"]);
-    expect([first?.title, first?.address]).toEqual([
-      "First page",
-      "/exhibits/town-lamps-2/first-page",
-    ]);
-    expect(body.exhibits).toEqual([
-      {
-        id: expect.any(String) as string,
-        title: "Town lamps",
-        coverPageId: cover?.id,
-        pageIds: [first?.id],
-        header: "site",
-        menu: [
-          { label: "Start", link: { type: "page", pageId: cover?.id } },
-          { label: "First page", link: { type: "page", pageId: first?.id } },
-        ],
-      },
-    ]);
-    expect(Object.values(body.versions)).toEqual([0, 0, 0]);
-    const made = store.whole().exhibits[0] as unknown as Exhibit;
-    expect(router.state.location.pathname).toBe(
-      `/sites/${SITE_1}/design/exhibits/${made.id}/overview`,
-    );
-  });
-
-  it("starts its first page as a layout chosen, named and linked for it (T-207p)", async () => {
-    const { put } = serve("/new");
-    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
-    await type(/Name of the exhibit/, "Town lamps");
-    await userEvent.click(screen.getByRole("button", { name: /How its first page starts/ }));
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
-      "Plain",
-      "Photo essay",
-      "Timeline",
-      "Map tour",
-      "One object in depth",
-    ]);
-    await userEvent.click(screen.getByRole("option", { name: "One object in depth" }));
-    await screen.findByText("A large picture, the facts, a detail, and what it tells us.");
-    await press("Make the exhibit");
-    await screen.findByRole("heading", { level: 1, name: "Town lamps" });
-    const body = put()[0]?.body as WholePages;
-    const [cover, first] = body.pages as (typeof DEPOT & { locks?: object[] })[];
-    expect([first?.title, first?.address]).toEqual([
-      "A closer look",
-      "/exhibits/town-lamps/a-closer-look",
-    ]);
-    expect(cover?.locks).toHaveLength(2);
-    expect(first?.locks).toBeUndefined();
-    expect(JSON.stringify(first)).toContain("Made of | [Materials]");
-    expect(JSON.stringify(body.exhibits)).toContain('"label":"A closer look"');
-  });
-
-  it("makes one around a page the site has, and says why when the server refuses it", async () => {
-    const { put, store } = serve("/new");
-    await screen.findByRole("heading", { level: 1, name: "New exhibit" });
-    store.refusals.push([
-      422,
-      {
-        error: "invalid",
-        issues: [
-          {
-            path: ["pages", "exhibits", 0, "title"],
-            code: "duplicate_title",
-            message: "Another exhibit has this title.",
-          },
-        ],
-      },
-    ]);
-    await type(/Name of the exhibit/, "Visiting");
-    await userEvent.click(await screen.findByRole("combobox", { name: /Main page/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Visit (/visit)" }));
-    await press("Make the exhibit");
-    expect(await screen.findByText(/Another exhibit has this title\./)).toBeTruthy();
-    await press("Make the exhibit");
-    await screen.findByRole("heading", { level: 1, name: "Visiting" });
-    // The page itself is as it was; one more is made under it.
-    const [first, ...more] = (put().at(-1)?.body as WholePages).pages as (typeof DEPOT)[];
-    expect([first?.title, first?.address, more]).toEqual(["First page", "/visit/first-page", []]);
-    expect(put().at(-1)?.body).toMatchObject({
-      exhibits: [
-        { title: "Visiting", coverPageId: VISIT.id, pageIds: [first?.id], header: "site" },
-      ],
-    });
   });
 
   it("takes one off and leaves its pages to the site, when that is asked for", async () => {
@@ -492,21 +395,26 @@ describe("an exhibit's Overview (T-207d)", () => {
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Year" }), "2026");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Month" }), "March");
     await userEvent.click(screen.getByRole("button", { name: /^Sunday, March 1, 2026/ }));
-    await press("Save overview");
-    await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
+    // Nothing to press: it saves by itself, and says when (S-2950).
+    expect(await screen.findByText(/^Saved by itself, /, {}, LATER)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
     const next = { ...RAILS, summary: "How it was saved.", opensOn: "2026-03-01" };
-    expect(put()[0]?.body).toEqual({ exhibits: [next], versions: { [RAILS.id]: 1 } });
+    const first = put().at(-1)?.body as { exhibits: object[]; versions: object };
+    expect(first.exhibits).toEqual([next]);
+    const saves = put().length;
+    expect(first.versions).toEqual({ [RAILS.id]: saves });
     // Saved again from here: at the version it has now, a summary emptied left out.
     await userEvent.clear(screen.getByRole("textbox", { name: /Description/ }));
-    await press("Save overview");
     await waitFor(() => {
       expect(kept()).toEqual({ ...RAILS, opensOn: "2026-03-01" });
+    }, LATER);
+    expect((put().at(-1)?.body as { versions: object }).versions).toEqual({
+      [RAILS.id]: saves + 1,
     });
-    expect((put()[1]?.body as { versions: object }).versions).toEqual({ [RAILS.id]: 2 });
   });
 
   it("shows the server's reasons by the field, and never writes over someone else's change", async () => {
-    const { store } = serve();
+    const { store, put, kept } = serve();
     await screen.findByRole("heading", { level: 2, name: "Name and description" });
     store.refusals.push(
       [
@@ -526,14 +434,31 @@ describe("an exhibit's Overview (T-207d)", () => {
     );
     const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
     await userEvent.type(title(), "!");
-    await press("Save overview");
-    expect((await screen.findAllByText("Another exhibit has this title.")).length).toBeGreaterThan(
-      0,
-    );
-    await press("Save overview");
-    await press((await screen.findByRole("button", { name: /Load their version/ })).textContent);
+    const why = await screen.findAllByText("Another exhibit has this title.", {}, LATER);
+    expect(why.length).toBeGreaterThan(0);
+    expect(screen.getByText("Not saved yet: see why below.")).toBeTruthy();
+    await userEvent.type(title(), "!");
+    const load = await screen.findByRole("button", { name: /Load their version/ }, LATER);
+    const tries = put().length;
+    await press(load.textContent);
     await waitFor(() => {
       expect(title().value).toBe("Saving the depot");
+    });
+    // What was refused isn't sent again over theirs.
+    expect(put()).toHaveLength(tries);
+    expect(kept().title).toBe("Saving the depot");
+  });
+
+  it("waits for a name before it saves, and saves what is left waiting on the way out (S-2950)", async () => {
+    const { put, kept, router } = serve();
+    const title = await screen.findByRole("textbox", { name: "Name" });
+    await userEvent.clear(title);
+    expect(screen.getByText("Not saved yet: a box here needs filling in.")).toBeTruthy();
+    expect(put()).toHaveLength(0);
+    await userEvent.type(title, "Rails");
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/menus`);
+    await waitFor(() => {
+      expect(kept().title).toBe("Rails");
     });
   });
 
@@ -566,10 +491,9 @@ describe("an exhibit's Overview (T-207d)", () => {
     expect(document.activeElement).toBe(until);
     await press(/^On view from: March 10, 2027/);
     await press("Take this day off");
-    await press("Save overview");
     await waitFor(() => {
       expect(kept()).toEqual({ ...RAILS, closesOn: "2027-03-21" });
-    });
+    }, LATER);
   });
 
   it("says so when there is no such exhibit, or tab", async () => {

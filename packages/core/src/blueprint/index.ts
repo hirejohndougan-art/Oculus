@@ -40,6 +40,7 @@ export {
   EXHIBIT_LAYOUTS,
   EXHIBIT_PAGES_WIDGET,
   STARTING_WORDS,
+  STARTING_HEADER,
   firstPageTitle,
   isExhibitLayout,
   slugOf,

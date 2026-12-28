@@ -47,6 +47,8 @@ export interface ListedPart {
     readonly at: string;
     readonly eraseAt?: string;
   };
+  /** The step of the wizard an exhibit was left at (S-2950). */
+  readonly setup?: number;
   /** An exhibit's picture for its line in a list. */
   readonly picture?: { readonly recordId?: string; readonly mediaId?: string };
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };

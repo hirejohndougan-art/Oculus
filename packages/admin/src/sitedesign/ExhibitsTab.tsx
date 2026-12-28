@@ -187,9 +187,14 @@ function Rows(props: {
         name: part.name,
       })}
       onPress={() => {
-        void go(
-          `/sites/${siteId}/design/exhibits/${part.id}/${place === "drafts" ? "pages" : "overview"}`,
-        );
+        // One still being made opens at the step it was left at (S-2950).
+        const where =
+          place !== "drafts"
+            ? "overview"
+            : part.setup === undefined
+              ? "pages"
+              : `setup/${String(part.setup)}`;
+        void go(`/sites/${siteId}/design/exhibits/${part.id}/${where}`);
       }}
     >
       {t(place === "drafts" ? "exhibits.keep_building" : "exhibits.edit")}

@@ -116,6 +116,11 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   const [autoAt, setAutoAt] = useState(0);
   const [autoBusy, setAutoBusy] = useState(false);
   const [autoFailed, setAutoFailed] = useState(false);
+  // The last save was made by itself (Oculus, S-2950).
+  const [byItself, setByItself] = useState(false);
+  // The last save was refused.
+  const [trouble, setTrouble] = useState(false);
+  const refused = () => setTrouble(true);
   const [offer, setOffer] = useState(null);
   const [clash, setClash] = useState(null);
   const [, setTick] = useState(0);
@@ -275,7 +280,9 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
 
   // changedSince: the user kept editing while the save was in flight, so keep
   // the browser backup and let autosave pick up the newer edits.
-  const saved = (res, changedSince = false) => {
+  const saved = (res, changedSince = false, itself = false) => {
+    setByItself(itself);
+    setTrouble(false);
     if (res && res.versions) {
       versions.current[postId()] = { ...res.versions };
     }
@@ -447,10 +454,16 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
       "blueprint-builder",
     );
   } else if (state.dirty) {
-    saveText = __("Changes not saved", "blueprint-builder");
+    saveText = config.savesItself && !trouble
+      ? __("Saving in a moment…", "blueprint-builder")
+      : __("Changes not saved", "blueprint-builder");
     saveTip = autoFailed
       ? __("Autosave failed. Check your connection, then save.", "blueprint-builder")
       : __("Your changes are backed up in this browser until you save.", "blueprint-builder");
+  } else if (savedAt && byItself) {
+    /* translators: %s: the time, e.g. "8:02 PM" */
+    saveText = sprintf(__("Saved by itself, %s", "blueprint-builder"), clock(savedAt));
+    saveTip = __("Visitors see nothing of it until you publish.", "blueprint-builder");
   } else if (savedAt) {
     /* translators: %s: how long ago, e.g. "2 min ago" */
     saveText = sprintf(__("Saved %s", "blueprint-builder"), relTime(savedAt));
@@ -637,6 +650,7 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   return {
     saveData,
     saved,
+    refused,
     savedMessage,
     isConflict,
     conflict,

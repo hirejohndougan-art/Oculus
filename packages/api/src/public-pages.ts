@@ -10370,7 +10370,17 @@ export function publicPages(options: PublicPageOptions): {
       ),
       ...blocks,
     ]);
-    const images = await imagesOf(site, blocks, new Set(look.publicRecords ?? []));
+    // A record's picture (S-2950) only while the record is public here, as a page's is.
+    const ofRecords = [picture, homePicture].flatMap((p) =>
+      p?.recordId === undefined
+        ? []
+        : [{ type: "image" as const, recordId: p.recordId, description: "" }],
+    );
+    const images = await imagesOf(
+      site,
+      [...ofRecords, ...blocks],
+      new Set(look.publicRecords ?? []),
+    );
     if (media === "unavailable" || images === "unavailable") return;
     if (media.size + images.size > 0) headerPicturesRead.set(checked, { images, media });
   };
@@ -15291,6 +15301,15 @@ function headerBandHtml(look: Look): SafeHtml | "" {
     case "color":
       return html`<div class="home-banner" aria-hidden="true"></div>`;
     case "image": {
+      const image = look.headerFooter?.pictures?.images.get(picture?.recordId ?? "");
+      if (image !== undefined) {
+        return html`<div class="home-banner home-banner-image">
+          <img
+            src="${pictureSrc(new Set(), image.recordId, image.fileId)}"
+            alt="${picture?.description ?? ""}"
+          />
+        </div>`;
+      }
       const shown = look.headerFooter?.pictures?.media.get(picture?.mediaId ?? "");
       // One taken away, or not scanned yet: no band, never a broken picture.
       if (shown === undefined) return "";

@@ -970,6 +970,8 @@ export interface ListedPart {
     readonly at: string;
     readonly eraseAt?: string;
   };
+  /** The step of the wizard it was left at (S-2950). */
+  readonly setup?: number;
   /** A picture for its line in a list: its card's first, else the first on its main page. */
   readonly picture?: { readonly recordId?: string; readonly mediaId?: string };
   /** Where a global block is placed: how many pages, and the first few by name. */
@@ -1083,6 +1085,7 @@ export async function listParts(
     closesOn: string | null;
     past: boolean | null;
     away: NonNullable<ListedPart["away"]> | null;
+    setup: number | null;
     picture: NonNullable<ListedPart["picture"]> | null;
     placed: number | null;
     placedOn: string[] | null;
@@ -1105,7 +1108,7 @@ export async function listParts(
            l.words ->> 'closesOn' < to_char(now() AT TIME ZONE coalesce(
              (SELECT o.time_zone FROM public.organizations o
               WHERE o.id = ${organizationId}::uuid), 'UTC'), 'YYYY-MM-DD') AS past,
-           l.away,
+           l.away, (l.words ->> 'setup')::int AS setup,
            CASE WHEN l.kind = 'exhibit' THEN (
              SELECT jsonb_strip_nulls(jsonb_build_object('recordId', f.one -> 'recordId',
                                                          'mediaId', f.one -> 'mediaId'))
@@ -1170,6 +1173,7 @@ export async function listParts(
         ...(r.closesOn === null ? {} : { closesOn: r.closesOn }),
         ...(r.past === true ? { past: true as const } : {}),
         ...(r.away === null ? {} : { away: Object.freeze(r.away) }),
+        ...(r.setup === null ? {} : { setup: r.setup }),
         ...(r.picture === null ? {} : { picture: Object.freeze(r.picture) }),
         ...(r.placed === null
           ? {}

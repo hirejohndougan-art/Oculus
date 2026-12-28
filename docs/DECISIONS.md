@@ -7130,3 +7130,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Text only (`oai_dc`), no pictures: a picture would be fetched from the partner by every visitor. Outgoing requests go through the guarded `publicFetch` (https, no redirect, public addresses).
 - One that doesn't keep word of what it removed is asked for everything each week, and what isn't there any more goes. Past 20,000 records nothing is kept, so a part is never shown as the whole.
 - *Rejected:* making them records marked as a partner's (every list would need to leave them out); live search at the partner (slow, and it would learn what visitors look for).
+
+## D-1415: An exhibit's drafts save by themselves, and a new one starts with a plain header (S-2950; 2026-12-28, John's list)
+- What saves by itself is always the draft, by the same save and the same check for someone else's change as the Save button. One refused isn't sent again until something changes, so nobody's work is written over.
+- Only an exhibit's pages and header do so in the page builder: the site's own pages keep their Save button, since many people share them.
+- `setup` on the exhibit holds the step reached; the wizard changes only what is still as Oculus started it. A header's picture may be a record's, drawn only while that record is public.
+- *Rejected:* keeping an unfinished exhibit in the browser until the last step (lost with the tab, and nobody else could carry it on).
