@@ -4,6 +4,23 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 8:44 PM CT · Merged: the footer's last line, photo sources, boxes and buttons in exhibits (S-2700 to S-2730)
+
+- The footer ends with the site's name and Powered by Oculus side by side, and leaves out the "How to read our records" line where the site's own footer links to it. A photo's source sits under its caption. Every section of an exhibit's page has a box unless it has a look of its own. Previous and Next come before a page's sources.
+- The full test passed on PostgreSQL 15 and 19: 14,608 tests and 56 in the browser. No migration.
+
+## 2026-12-27 7:30 PM CT · Review run 6 done: the page builder, headers and menus, standard pages, copies and versions, touch screens, lessons, Home and Settings
+
+- Read for bugs, security and shared-host cost: saving, publishing, copying and taking down pages and exhibits; the header's versions; arranged pages; lessons; touch screens; the broken links check; the links made of names; how the page builder opens, saves and publishes; and in the admin, an exhibit's workspace, Pages, Menus, Headers and Footers, Arrange, Statistics, Home and the list of settings (T-203's screens and those of T-207f, l and m among them).
+- No way was found to see or change a page, exhibit or draft that isn't the person's, or to reach from a touch screen what isn't the exhibit's.
+- Ten problems found and fixed, held as S-1450 on autopilot/review-6 (no migration). The two that mattered most: throwing changes away left them on the screen, where the next save brought them back (and one site's menus could stay in the form of another opened straight after it); and an item's Zoom never worked on a touch screen.
+- An exhibit's page that names 24 people asks the public reader's connection the same few questions as one that names two (at most 29 in the test, not 179).
+- The admin's phone check now opens an exhibit's tabs, the statistics, the arranged pages and the broken links too.
+- The full test passed on PostgreSQL 15 and 19 (run 52192606881: 14,571 tests and 55 in the browser; 30 skipped, as before). T-210 to T-214 went to main during it, so the branch hasn't been tested with them; only the publishing checks' version clashes. Two runs before it failed on this run's own slips, both fixed: a type in a new test, and the publishing checks' version not written again after S-1453.
+- Filed: S-1459a (a draft's version starts again at 1) and S-1459b ("saved" shown for what was typed during a save, in the other forms).
+- Left in this area: the page builder's own editing canvas and controls (App.jsx, canvas.js, controls.jsx and the rest), core's rules for elements, themes and standard pages, the drawing of most elements, news and events, redirects, media, packs and theme screens, QR codes, the choice of other sites' items, and each setting's own page.
+- 880 tasks still say "MERGED, NOT REVIEWED".
+
 ## 2026-12-27 6:57 PM CT · T-211 to T-214 merged (John: "You can go ahead and merge those as well")
 
 - The map by year, place pages, what is nearby, and walking and driving tours. Database update 1173, so the live site needs its SSH update.

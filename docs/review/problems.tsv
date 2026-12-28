@@ -42,3 +42,13 @@ R5	2026-12-27	held	The background job went on with downloads past the host's pro
 R5	2026-12-27	held	Back up first, chosen for an update with no database changes, always failed	Kept that update from being installed unless the backup was skipped
 R5	2026-12-27	held	Every backup made before an update was kept for good	Filled the hosting account's disk
 R5	2026-12-27	held	A site's pictures and visitors' messages were listed with a question to the database for each	Made those screens slow with many of them
+R6	2026-12-27	held	An item's Zoom button never appeared on an exhibit's touch screen	Left visitors at a museum tablet unable to look closely at a photo or document
+R6	2026-12-27	held	Each name in an exhibit's text was looked up by itself	Made exhibit pages that name many people slow
+R6	2026-12-27	held	An earlier header with a linked box couldn't be brought back once the page it led to was deleted	Left a manager without the header they wanted back
+R6	2026-12-27	held	A box made into one big link stopped the page from being published	Kept a finished page from going live, for no real reason
+R6	2026-12-27	held	Page numbers under Books and Newspapers stayed in English	Confused visitors reading the site in Spanish
+R6	2026-12-27	held	Changes thrown away stayed on the screen	Brought unwanted changes back with the next save
+R6	2026-12-27	held	Words typed while a save was on its way were marked as saved	Lost those words without a warning
+R6	2026-12-27	held	The broken links check read up to 100 heavy pages at once	Used up the host's memory and stopped the background job
+R6	2026-12-27	held	Links in an exhibit's own menus and header were never checked	Left visitors with dead links nobody was told of
+R6	2026-12-27	held	An exhibit with long page addresses couldn't be copied	Stopped a copy with an error that named no fix
