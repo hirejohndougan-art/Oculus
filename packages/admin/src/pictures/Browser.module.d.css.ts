@@ -17,6 +17,7 @@ declare const styles: {
   readonly drop: string;
   readonly fileButton: string;
   readonly fileName: string;
+  readonly filing: string;
   readonly folderForm: string;
   readonly folderTools: string;
   readonly foldersTitle: string;
@@ -32,6 +33,7 @@ declare const styles: {
   readonly panelWords: string;
   readonly picking: string;
   readonly pictures: string;
+  readonly plus: string;
   readonly rename: string;
   readonly row: string;
   readonly rowName: string;

@@ -174,7 +174,7 @@ export function LessonFields(props: {
               change({ goals });
             }}
           />
-          <h4 className={records.sectionTitle}>{t("lesson.activities")}</h4>
+          <h3 className={records.sectionTitle}>{t("lesson.activities")}</h3>
           <ol className={styles.menuList}>
             {row.activities.map((activity, i) => {
               const n = i + 1;
@@ -282,7 +282,7 @@ function LessonRecords(props: {
   });
   return (
     <>
-      <h4 className={records.sectionTitle}>{t("lesson.records")}</h4>
+      <h3 className={records.sectionTitle}>{t("lesson.records")}</h3>
       <p className={records.meta}>{t("lesson.records_help")}</p>
       {ids.length === 0 ? null : (
         <ul className={styles.menuList}>

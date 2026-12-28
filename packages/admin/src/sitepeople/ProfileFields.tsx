@@ -13,6 +13,7 @@ import settings from "../settings/Settings.module.css";
 import { siteMediaKey } from "../sitedesign/MediaTab";
 import type { SiteMedia } from "../sitedesign/types";
 import type { ProfileField, ProfileForm } from "./model";
+import { pictureWords } from "../sitedesign/pictureWords";
 
 export function Tick(props: {
   readonly label: string;
@@ -85,7 +86,7 @@ export function ProfileFields(props: {
           value={form.photoMediaId}
           options={[
             { id: "", label: t("site_people.no_photo") },
-            ...(media.data ?? []).map((m) => ({ id: m.id, label: m.description })),
+            ...(media.data ?? []).map((m) => ({ id: m.id, label: pictureWords(m) })),
           ]}
           onChange={(photoMediaId) => {
             onChange({

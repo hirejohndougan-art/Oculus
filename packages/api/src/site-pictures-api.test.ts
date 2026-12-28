@@ -3,6 +3,7 @@
 // used, and one put in another's place wherever it is used; only for those
 // who manage the site, and never naming a record someone may not view. Every
 // name is invented; what must never be seen says "Hush".
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "@oculus/db";
 import type { UserId } from "@oculus/core";
@@ -194,6 +195,22 @@ describe("where a picture is used (S-2810)", () => {
     await h.w.db.execute(
       sql`DELETE FROM public.site_search_settings WHERE site_id = ${h.w.a1}::uuid`,
     );
+    // A news post's picture (S-2850): live from its day, and not while it waits.
+    const post = (title: string, dated: string, state: string) =>
+      h.w.db.execute(sql`
+        INSERT INTO public.site_news_posts
+          (organization_id, site_id, id, slug, dated, state, document, version, changed_by)
+        VALUES (${h.w.a}::uuid, ${h.w.a1}::uuid, ${randomUUID()}::uuid, ${title}, ${dated}::date,
+          ${state}, ${JSON.stringify({ title, mediaId: face.id })}::jsonb, 1, ${h.w.root}::uuid)`);
+    await post("a-shown", "2020-01-02", "published");
+    await post("b-waits", "2199-01-02", "published");
+    await post("c-draft", "2020-01-02", "draft");
+    expect((await all()).uses[face.id]).toEqual([
+      { kind: "news", name: "a-shown", live: true },
+      { kind: "news", name: "b-waits", live: false },
+      { kind: "news", name: "c-draft", live: false },
+    ]);
+    await h.w.db.execute(sql`DELETE FROM public.site_news_posts WHERE site_id = ${h.w.a1}::uuid`);
   });
 });
 

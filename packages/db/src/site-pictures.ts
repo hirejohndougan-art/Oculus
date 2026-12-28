@@ -177,13 +177,13 @@ export async function listArchivePictures(
 /** Somewhere else on the site one of its own pictures is used, beside its pages and exhibits. */
 export interface OtherUse {
   readonly id: string;
-  readonly kind: "header_footer" | "draft" | "search" | "person";
+  readonly kind: "header_footer" | "draft" | "search" | "person" | "news";
   readonly live: boolean;
-  /** Whose photo it is, for a person's. */
+  /** Whose photo it is, for a person's; a news post's title. */
   readonly name: string | null;
 }
 
-/** Where the site's settings, its drafts and its people use these pictures. */
+/** Where the site's settings, its drafts, its people and its news use these pictures. */
 export async function otherUsesOfMedia(
   db: Queryable,
   org: OrganizationId,
@@ -207,7 +207,12 @@ export async function otherUsesOfMedia(
       UNION ALL
       SELECT 'person', p.listed, p.details ->> 'name', p.details::text
       FROM public.personnel_profiles p
-      WHERE p.organization_id = ${org}::uuid AND p.site_id = ${site}::uuid) d
+      WHERE p.organization_id = ${org}::uuid AND p.site_id = ${site}::uuid
+      UNION ALL
+      SELECT 'news', n.state = 'published' AND n.dated <= current_date,
+        n.document ->> 'title', n.document ->> 'mediaId'
+      FROM public.site_news_posts n
+      WHERE n.organization_id = ${org}::uuid AND n.site_id = ${site}::uuid) d
     CROSS JOIN unnest(${wanted}::text[]) AS w(id)
     WHERE position(w.id IN d.doc) > 0
     ORDER BY w.id, d.kind, d.name`);

@@ -187,6 +187,7 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.pictures.use.draft": "Un cambio aún sin publicar",
   "builder.pictures.use.search": "El icono del sitio o la imagen al compartir",
   "builder.pictures.use.person": "La foto de {name}",
+  "builder.pictures.use.news": "La noticia {name}",
   "builder.pictures.use.exhibit": "La tarjeta o el encabezado de la exposición {name}",
   "builder.pictures.use.global": "El bloque compartido {name}",
   "builder.pictures.use.page": "Página {name}",

@@ -14,6 +14,15 @@ const SIZES = [
   ["phone", 390, 844],
 ] as const;
 
+/** The seed's own site: another test may have made a second. */
+const siteOf = (page: Page) =>
+  page.evaluate(async (name) => {
+    const me = (await (await fetch("/api/me")).json()) as {
+      sites: { siteId: string; siteName: string }[];
+    };
+    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
+  }, seed().siteName);
+
 async function look(page: Page, name: string) {
   for (const [size, width, height] of SIZES) {
     await page.setViewportSize({ width, height });
@@ -35,12 +44,7 @@ test("Design starts with a picture of the site, and each change is undone by its
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
   await signInRoot(page);
-  const siteId = await page.evaluate(async (name) => {
-    const me = (await (await fetch("/api/me")).json()) as {
-      sites: { siteId: string; siteName: string }[];
-    };
-    return me.sites.find((s) => s.siteName === name)?.siteId ?? "";
-  }, seed().siteName);
+  const siteId = await siteOf(page);
   const design = `/sites/${siteId}/design`;
   const pagesOf = `/api/sites/${siteId}/design/pages`;
   const text = (words: string) => [{ type: "text", paragraphs: [words] }];
@@ -100,5 +104,62 @@ test("Design starts with a picture of the site, and each change is undone by its
     page: { name: string };
   };
   expect(kept.page.name).toBe("Invented hours");
+  expect(errors).toEqual([]);
+});
+
+test("News is cards and Events a calendar with a list under it", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  mkdirSync(SHOTS, { recursive: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signInRoot(page);
+  const siteId = await siteOf(page);
+  const at = (rest: string) => `/api/sites/${siteId}/${rest}`;
+  const { media } = (await ask(
+    page,
+    siteId,
+    "POST",
+    at("media?description=An%20invented%20depot"),
+    gradientPng(600, 400).toString("base64"),
+  )) as { media: { id: string } };
+  const post = (title: string, slug: string, date: string, state: string, more: object = {}) =>
+    ask(page, siteId, "POST", at("news"), {
+      title,
+      slug,
+      date,
+      paragraphs: ["Invented words about it."],
+      state,
+      ...more,
+    });
+  await post("The invented depot is online", "depot", "2026-01-27", "published", {
+    mediaId: media.id,
+  });
+  await post("Help us name these faces", "faces", "2026-01-20", "draft");
+  await post("Strawberry season", "strawberries", "2999-03-01", "published");
+  await page.goto(`/sites/${siteId}/design/news`);
+  await expect(page.getByRole("group", { name: /^Post: / })).toHaveCount(3);
+  await expect(page.getByText(/^Goes live by itself March 1, 2999/)).toBeVisible();
+  await look(page, "news");
+  await page.getByRole("button", { name: "Edit Strawberry season" }).click();
+  await expect(page.getByRole("radio", { name: "An invented depot" })).toBeVisible();
+  await look(page, "news-edit");
+
+  const now = new Date();
+  const time = (day: number, hour: number, month = 0) =>
+    new Date(now.getFullYear(), now.getMonth() + month, day, hour).toISOString();
+  const event = (title: string, startsAt: string, endsAt: string, state = "published") =>
+    ask(page, siteId, "POST", at("events"), { title, startsAt, endsAt, paragraphs: [], state });
+  await event("Board meeting", time(2, 17), time(2, 18));
+  await event("Photo scanning days", time(14, 10), time(16, 15));
+  await event("Research day", time(5, 10, 2), time(5, 12, 2), "draft");
+  await page.goto(`/sites/${siteId}/design/events`);
+  await expect(page.getByRole("button", { name: /^Edit Photo scanning days, / })).toHaveCount(3);
+  await look(page, "events");
+  await page
+    .getByRole("button", { name: /^Edit Board meeting, / })
+    .first()
+    .press("Enter");
+  await expect(page.getByRole("textbox", { name: /Title/ })).toHaveValue("Board meeting");
+  await look(page, "events-edit");
   expect(errors).toEqual([]);
 });

@@ -34,8 +34,9 @@ import { UNKNOWN_MEDIA, managedSite } from "./site-media.js";
 
 /** One place on the site a picture is used, named for the people who edit it. */
 export interface PictureUse {
-  readonly kind: "page" | "global" | "exhibit" | "header_footer" | "draft" | "search" | "person";
-  /** The page's, block's or exhibit's ID and name, or the person's name. */
+  readonly kind:
+    "page" | "global" | "exhibit" | "header_footer" | "draft" | "search" | "person" | "news";
+  /** The page's, block's or exhibit's ID and name, the person's name, or the post's title. */
   readonly id?: string;
   readonly name?: string;
   /** Visitors see it there now. */
@@ -107,7 +108,7 @@ export const MAX_FOLDER_NAME = 60;
 const folderName = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined;
   const name = value.normalize("NFC").replace(/\s+/g, " ").trim();
-  return name === "" || [...name].length > MAX_FOLDER_NAME || /\p{Cc}/u.test(name)
+  return name === "" || Array.from(name).length > MAX_FOLDER_NAME || /\p{Cc}/u.test(name)
     ? undefined
     : name;
 };

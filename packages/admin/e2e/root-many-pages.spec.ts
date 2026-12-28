@@ -58,6 +58,10 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${design}/pages`);
+    // With the exhibits' own pages, which are left out unless asked for (S-2840).
+    await page.getByText("Order, and exhibits' pages").click();
+    await page.getByRole("button", { name: /Belongs to/ }).click();
+    await page.getByRole("option", { name: "The site or an exhibit" }).click();
     await expect(added.getByText(/^Showing 50 of \d+$/)).toBeVisible();
     await added.getByRole("button", { name: "Show more" }).click();
     await expect(added.getByText(/^Showing 100 of \d+$/)).toBeVisible();

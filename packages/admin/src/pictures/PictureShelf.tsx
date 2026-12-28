@@ -16,7 +16,7 @@ import {
   removeFolder,
   saveFolder,
   sizeText,
-  useText,
+  placeText,
   type Library,
   type Picture,
 } from "./sources";
@@ -60,7 +60,7 @@ function wordsOf(picture: Picture): string {
     picture.name,
     picture.media?.description,
     ...[c?.creator, c?.date, c?.holder, c?.credit],
-    ...picture.uses.map(useText),
+    ...picture.uses.map(placeText),
   ]
     .filter((w) => w !== undefined)
     .join(" ")
@@ -251,7 +251,7 @@ export function PictureShelf(props: {
   );
   const held = (p: Picture) => p.media !== undefined && !mayShow(p.media.citation);
   return (
-    <div className={`${styles.browser ?? ""} ${manage ? "" : (styles.picking ?? "")}`}>
+    <div className={`${styles.browser} ${manage ? "" : styles.picking}`}>
       <div className={styles.top}>
         <TextInput
           className={styles.search}

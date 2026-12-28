@@ -22,6 +22,7 @@ import {
   type SiteThemeUnreadable,
   type SiteThemeView,
 } from "./types";
+import { pictureWords } from "./pictureWords";
 
 /** Core's HEADER_PICTURE_HEIGHTS and HEADER_PICTURE_COLORS (a test compares them). */
 export const HEIGHTS = { min: 40, max: 480, usual: 160, phone: 96 } as const;
@@ -157,7 +158,7 @@ export default function HeaderPictureCard(props: {
                 alt=""
                 loading="lazy"
               />
-              <span>{m.description === "" ? m.id : m.description}</span>
+              <span>{pictureWords(m)}</span>
             </label>
           ))}
         </fieldset>

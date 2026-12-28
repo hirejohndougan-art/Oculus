@@ -1161,6 +1161,14 @@ describe("a site's search and sharing settings over HTTP (T-088c1)", () => {
       body: settings,
     });
     expect(again.status).toBeGreaterThanOrEqual(400);
+    // Every setting the screen has can be sent: the websites that may show the site too (S-2860).
+    const embeds = { indexing: "allow", description: "", embedOrigins: ["https://example.org"] };
+    const shown = await call("PUT", `/api/sites/${w.a2}/search`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: embeds,
+    });
+    expect([shown.status, shown.json.settings]).toEqual([200, embeds]);
     const next = await call("PUT", `/api/sites/${site}/search`, {
       as: "manager",
       headers: { "if-match": '"v1"' },

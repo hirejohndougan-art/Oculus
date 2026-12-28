@@ -177,6 +177,7 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.pictures.use.draft": "A change that isn't live yet",
   "builder.pictures.use.search": "The site's icon or sharing picture",
   "builder.pictures.use.person": "The photo of {name}",
+  "builder.pictures.use.news": "The news post {name}",
   "builder.pictures.use.exhibit": "{name} exhibit's card or header",
   "builder.pictures.use.global": "The shared block {name}",
   "builder.pictures.use.page": "{name} page",

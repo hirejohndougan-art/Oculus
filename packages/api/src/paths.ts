@@ -124,6 +124,20 @@ export function pathProblem(rawUrl: string | undefined): string | undefined {
   return undefined;
 }
 
+/** Files no page is, and what only a program looking for a way in asks for. */
+const NO_PAGE =
+  /\.(?!html?$)[a-z0-9]{1,5}$|(?:^|\/)(?:\.|wp-|cgi-bin|phpmyadmin|vendor\/|apple-touch-icon)/i;
+
+/**
+ * The address a visitor tried, as it is counted when nothing answers it
+ * (S-2860): its path alone, never its query, and only one that could be a
+ * page's and names no one (no `@`, nothing encoded, at most 120 characters).
+ */
+export function missedAddress(rawUrl: string | undefined): string | undefined {
+  const path = pathOf(rawUrl ?? "").replace(/\/+$/, "");
+  return /^\/[A-Za-z0-9._~/-]{1,119}$/.test(path) && !NO_PAGE.test(path) ? path : undefined;
+}
+
 type Segment =
   | { readonly kind: "static"; readonly text: string }
   | { readonly kind: "param" }

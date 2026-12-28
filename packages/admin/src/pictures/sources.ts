@@ -90,7 +90,8 @@ export const usable = (media: SiteMedia): boolean =>
 /* ---------------- the media browser (S-2810) ---------------- */
 
 export interface PictureUse {
-  readonly kind: "page" | "global" | "exhibit" | "header_footer" | "draft" | "search" | "person";
+  readonly kind:
+    "page" | "global" | "exhibit" | "header_footer" | "draft" | "search" | "person" | "news";
   readonly name?: string;
   readonly live: boolean;
   readonly exhibit?: { readonly id: string; readonly name: string };
@@ -198,7 +199,7 @@ export function sizeText(bytes: number): string {
 }
 
 /** Where a picture is used, as a person would say it. */
-export function useText(use: PictureUse): string {
+export function placeText(use: PictureUse): string {
   const name = use.name ?? "";
   const where =
     use.kind === "header_footer"
@@ -209,12 +210,14 @@ export function useText(use: PictureUse): string {
           ? t("builder.pictures.use.search")
           : use.kind === "person"
             ? t("builder.pictures.use.person", { name })
-            : use.kind === "exhibit"
-              ? t("builder.pictures.use.exhibit", { name })
-              : use.kind === "global"
-                ? t("builder.pictures.use.global", { name })
-                : use.exhibit === undefined
-                  ? t("builder.pictures.use.page", { name })
-                  : t("builder.pictures.use.exhibit_page", { exhibit: use.exhibit.name, name });
+            : use.kind === "news"
+              ? t("builder.pictures.use.news", { name })
+              : use.kind === "exhibit"
+                ? t("builder.pictures.use.exhibit", { name })
+                : use.kind === "global"
+                  ? t("builder.pictures.use.global", { name })
+                  : use.exhibit === undefined
+                    ? t("builder.pictures.use.page", { name })
+                    : t("builder.pictures.use.exhibit_page", { exhibit: use.exhibit.name, name });
   return use.live || use.kind === "draft" ? where : t("builder.pictures.use.not_live", { where });
 }

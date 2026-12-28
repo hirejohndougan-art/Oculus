@@ -25,7 +25,7 @@ import {
   replaceMedia,
   sizeText,
   usable,
-  useText,
+  placeText,
   type Library,
   type Picture,
 } from "./sources";
@@ -140,7 +140,7 @@ export function PicturePanel(props: {
         ) : (
           <ul className={styles.uses}>
             {picture.uses.map((use, i) => (
-              <li key={i}>{useText(use)}</li>
+              <li key={i}>{placeText(use)}</li>
             ))}
           </ul>
         )}
@@ -235,7 +235,7 @@ export function PicturePanel(props: {
           </Button>
         ) : null}
       </div>
-      <div className={`${styles.choice ?? ""} ${styles.filing ?? ""}`}>
+      <div className={`${styles.choice} ${styles.filing}`}>
         <label htmlFor={folderId}>{t("builder.pictures.folder")}</label>
         <select
           id={folderId}
@@ -269,7 +269,7 @@ export function PicturePanel(props: {
           {media === undefined || picture.uses.length === 0 ? null : (
             <ul className={styles.uses}>
               {picture.uses.map((use, i) => (
-                <li key={i}>{useText(use)}</li>
+                <li key={i}>{placeText(use)}</li>
               ))}
             </ul>
           )}

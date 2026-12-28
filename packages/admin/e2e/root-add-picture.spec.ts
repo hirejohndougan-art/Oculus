@@ -37,8 +37,8 @@ async function findable(siteId: string, ids: readonly string[]): Promise<void> {
     await writePublicSearchDocuments(
       db,
       site?.org as never,
-      siteId as never,
-      new Map(ids.map((id) => [id, document])) as never,
+      siteId,
+      new Map(ids.map((id) => [id, document])),
     );
   } finally {
     await db.close();
@@ -282,7 +282,7 @@ test("a photo brings or asks for its source", async ({ page, browser }) => {
   }
   await visitor.close();
   expect(said).toEqual([]);
-  expect(errors.filter((e) => !/422/.test(e))).toEqual([]);
+  expect(errors.filter((e) => !e.includes("422"))).toEqual([]);
 
   // Taken off again, with its records, so the tests after this one find the lists as they were.
   await page.goto(`/sites/${siteId}/design/exhibits`);
