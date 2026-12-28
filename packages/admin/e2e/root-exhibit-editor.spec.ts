@@ -5,7 +5,17 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, makeMember, seed, signInAndSetUp, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  makeExhibit,
+  savedByItself,
+  makeMember,
+  seed,
+  signInAndSetUp,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -32,13 +42,10 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const design = `/sites/${siteId}/design`;
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented ferries");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+  const exhibit = await makeExhibit(page, siteId, "Invented ferries");
 
-  // Given to them on its Overview.
+  // Given to them on a tab of its own.
+  await page.getByRole("link", { name: "Who can edit" }).click();
   const card = page.getByRole("region", { name: "Who can edit only this exhibit" });
   await expect(card.getByText("Nobody. The site's managers can always edit it.")).toBeVisible();
   await card.getByRole("button", { name: /Person/ }).click();
@@ -48,7 +55,7 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   for (const [name, width] of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     expect(await fits(page)).toBeLessThanOrEqual(0);
-    await accessible(page, `An exhibit's Overview with its editors (${name})`);
+    await accessible(page, `An exhibit's editors (${name})`);
     await card.screenshot({ path: join(SHOTS, `given-${name}.png`) });
   }
 
@@ -65,10 +72,8 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await theirs.getByRole("link", { name: "Invented ferries" }).click();
   await expect(theirs.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
   await expect(theirs.getByText("Who can edit only this exhibit")).toHaveCount(0);
-  await theirs.getByRole("textbox", { name: /Summary/ }).fill("Invented words about ferries.");
-  await theirs.getByRole("button", { name: "Save overview" }).click();
-  const saved = theirs.getByText("Saved in the exhibit's draft.", { exact: false });
-  await expect(saved).toBeVisible();
+  await theirs.getByRole("textbox", { name: /Description/ }).fill("Invented words about ferries.");
+  await savedByItself(theirs);
   for (const [name, width] of WIDTHS) {
     await theirs.setViewportSize({ width, height: 900 });
     for (const tab of ["", "/overview", "/pages", "/header", "/menus", "/publish"]) {
@@ -119,21 +124,14 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(theirs.getByText("Visitors see this exhibit as it is here.")).toBeVisible();
 
   // Taken back: nothing is left for them.
-  await page.goto(`${exhibit}/overview`);
+  await page.goto(`${exhibit}/editors`);
   await page.getByRole("button", { name: "Take it back from Exhibit Volunteer" }).click();
   await expect(page.getByText("Exhibit Volunteer can no longer edit it.")).toBeVisible();
   const shut = await theirs.request.get(`/api/sites/${siteId}/pages`);
   expect(shut.status()).toBe(403);
   await context.close();
 
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented ferries" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Invented ferries");
   expect(errors).toEqual([]);
   expect(theirErrors).toEqual([]);
 });

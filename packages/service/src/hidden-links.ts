@@ -8,7 +8,8 @@
  * - a hidden party comes back without an ID: the stored ID is restored; with
  *   another ID, or with the party left out: refused (`not_permitted`);
  * - a hidden object comes back without an ID, at its place or with the same
- *   description: the stored ID is restored; left out: refused;
+ *   description: the stored ID is restored; left out, or with rows that read
+ *   alike and one of them taken off: refused;
  * - an ID the person can't see, sent explicitly: `unknown_record`, as a
  *   record that doesn't exist (so sending one is no test of what is linked).
  *
@@ -107,7 +108,9 @@ export async function keepHiddenLinks(
           o.description === h.description
         );
       };
-      let k = fits(place) ? place : -1;
+      // Its place says which it is only while no row was taken off: a row
+      // that reads the same may have moved up into it (S-1572).
+      let k = incoming.length >= before.objects.length && fits(place) ? place : -1;
       if (k < 0) {
         // Elsewhere only when exactly one entry fits (rows that read alike
         // could get the ID on the wrong one: refused instead).

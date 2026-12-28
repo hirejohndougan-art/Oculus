@@ -1,6 +1,6 @@
 /**
- * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with seven
- * tabs, for the site's managers and system managers (the server decides:
+ * A site's Design (T-084a, D-025, D-132, D-135, D-138): one page with
+ * its tabs, for the site's managers and system managers (the server decides:
  * anyone else's `GET /api/sites/:id/theme` is 404, and the page says so).
  *
  * - **Themes:** the installed themes (`GET /api/themes`); choosing one saves
@@ -26,9 +26,9 @@
  * - **The edit bar** (T-087a, D-166): "View the site with the edit bar"
  *   opens the public site in a new tab with the bar; its Edit page comes
  *   back to the Pages tab with that page open (`?page=<id>`); OpenSite.tsx.
- * - **Redirects** (T-088a, D-167): old links sent on to new addresses on
+ * - **Old links** (T-088a, D-167): old links sent on to new addresses on
  *   the site, live as soon as saved (not drafted); RedirectsTab.tsx.
- * - **Search and sharing** (T-088c3, D-169): whether search engines are
+ * - **Google** (T-088c3, D-169): whether search engines are
  *   asked not to list the site, and its description; saved live, not
  *   drafted; SearchTab.tsx.
  * - **Media** (T-088e3, D-171): the site's own images, added, described and
@@ -36,10 +36,13 @@
  * - **News** and **Events** (T-088j4, D-176): posts and events, each saved
  *   on its own as a draft or published, and other sites' events imported
  *   (D-028); NewsEventsTabs.tsx.
+ * - **Start here** (S-2800): a picture of the site whose parts lead to the
+ *   tabs; StartHere.tsx.
  * - **Drafts** (T-084b, D-149): the theme and its colours and fonts are
  *   saved as a draft (`PUT /api/sites/:id/design/theme`), shown here over
- *   the live settings; a bar above the tabs says what isn't published yet
- *   and publishes or discards it. The logo is a file and changes at once
+ *   the live settings; a line above the tabs says how much isn't live yet
+ *   and publishes it (DesignFrame.tsx), and a page of its own lists each
+ *   change, to look at or undo (DesignChanges.tsx, S-2800). The logo is a file and changes at once
  *   (D-149).
  *
  * Every value from the server is shown as text; nothing from a theme is
@@ -57,22 +60,28 @@ import {
   type ReactNode,
   type SubmitEvent,
 } from "react";
-import { NavLink, Navigate, useOutletContext, useParams } from "react-router";
+import { Navigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
 import { Button, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
-import { Choice, TextInput } from "../records/controls";
+import { TextInput } from "../records/controls";
 import { useSiteAbilities } from "../records/queries";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import { confirmationOf, issuesOf, type Confirmation } from "../settings/templateForm";
-import { ThemePreview } from "./ThemePreview";
+import { useSaved } from "./saved";
+import { draftStartOf, saveDraftPart } from "./draftStart";
+import { keptWith } from "./SaveLook";
+import { ThemeCards } from "./ThemeCards";
+import { MainColors } from "./MainColors";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import results from "./Results.module.css";
+import { ItemSeen, PageLayouts } from "./PageLayouts";
 import { LookFields, badColors, contrastRefusals, labelOf, pickedLook } from "./LookFields";
 import { MyExhibits } from "./MyExhibits";
-import { MenusTab, siteMenusKey } from "./MenusTab";
+import { MenusTab } from "./MenusTab";
 import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
 
@@ -80,17 +89,24 @@ import { StarterThemes } from "./StarterThemes";
 // Which of them the site's page builder offers (S-520): its managers.
 const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
 const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
-import { PublishBar } from "./PublishBar";
-import { PublishDate } from "./PublishDate";
-import { Swatch } from "./Swatch";
-import { ExhibitsTab } from "./ExhibitsTab";
+import { DesignChanges } from "./DesignChanges";
+import {
+  designDraftKey,
+  draftTagOf,
+  siteThemeKey,
+  themeDraftTag,
+  useSiteDesignDraft,
+  useSiteTheme,
+} from "./designDraft";
+import { CHANGES, DesignFrame, TABS, useSitePublishing } from "./DesignFrame";
+import { StartHere } from "./StartHere";
+import { ExhibitsHeading, ExhibitsTab } from "./ExhibitsTab";
 import { OfExhibit } from "./OfExhibit";
 import { PagesTab } from "./PagesTab";
-import { sitePagesKey, usePagesSummary } from "./pageLists";
-import { EarlierVersionsLink, headerVersionsKey, HeaderVersions } from "./HeaderVersions";
-import { HeadersFootersTab, siteHeaderFooterKey } from "./HeadersFootersTab";
-import { OpenSiteButton } from "./OpenSite";
-import { FieldDisplay, siteFieldDisplayKey } from "./FieldDisplay";
+import { usePagesSummary } from "./pageLists";
+import { EarlierVersionsLink, HeaderVersions } from "./HeaderVersions";
+import { HeadersFootersTab } from "./HeadersFootersTab";
+import { FieldDisplay } from "./FieldDisplay";
 import { RedirectsTab } from "./RedirectsTab";
 import { SearchTab } from "./SearchTab";
 import { MediaTab } from "./MediaTab";
@@ -99,114 +115,21 @@ import { BrokenLinksTab } from "./BrokenLinksTab";
 import {
   COLOR_ROLES,
   FONTS,
-  LAYOUT_LABELS,
-  PAGE_TEMPLATE_CHOICES,
+  isColor,
   PAGE_TEMPLATE_KEYS,
-  PAGE_TEMPLATE_LABELS,
   type ColorRole,
   type ContrastFinding,
   type FontUse,
+  type FieldDisplayDraftView,
   type PageTemplateKey,
   type InstalledTheme,
   type SiteDesignDraft,
   type SiteLogo,
   type SiteThemeView,
-  type SiteThemeUnreadable,
   type ThemeDraftView,
   type ThemeAdjustments,
 } from "./types";
 import { t } from "../i18n";
-
-export const TABS = [
-  {
-    path: "menus",
-    get label() {
-      return t("admin.sitedesign.site_design.menus");
-    },
-  },
-  {
-    path: "pages",
-    get label() {
-      return t("admin.sitedesign.site_design.pages");
-    },
-  },
-  {
-    path: "themes",
-    get label() {
-      return t("admin.sitedesign.site_design.themes");
-    },
-  },
-  {
-    path: "theme-settings",
-    get label() {
-      return t("admin.sitedesign.site_design.theme_settings");
-    },
-  },
-  {
-    path: "page-templates",
-    get label() {
-      return t("admin.sitedesign.site_design.page_templates");
-    },
-  },
-  {
-    path: "headers-footers",
-    get label() {
-      return t("admin.sitedesign.site_design.headers_and_footers");
-    },
-  },
-  {
-    path: "redirects",
-    get label() {
-      return t("admin.sitedesign.site_design.redirects");
-    },
-  },
-  {
-    path: "search",
-    get label() {
-      return t("admin.sitedesign.site_design.search_and_sharing");
-    },
-  },
-  {
-    path: "media",
-    get label() {
-      return t("admin.sitedesign.site_design.media");
-    },
-  },
-  {
-    path: "news",
-    get label() {
-      return t("admin.sitedesign.site_design.news");
-    },
-  },
-  {
-    path: "events",
-    get label() {
-      return t("admin.sitedesign.site_design.events");
-    },
-  },
-  {
-    path: "broken-links",
-    get label() {
-      return t("broken_links.title");
-    },
-  },
-] as const;
-
-export function siteThemeKey(siteId: string) {
-  return ["site", siteId, "theme"] as const;
-}
-
-/** The site's theme settings, or 404 for someone who can't manage the site. */
-export function useSiteTheme(siteId: string | undefined) {
-  return useQuery({
-    queryKey: siteThemeKey(siteId ?? ""),
-    queryFn: () =>
-      api<{ settings: SiteThemeView | SiteThemeUnreadable | null }>(
-        `/api/sites/${encodeURIComponent(siteId ?? "")}/theme`,
-      ),
-    enabled: siteId !== undefined,
-  });
-}
 
 /** Sites › Design: the page and its tabs. */
 export function SiteDesign() {
@@ -220,69 +143,57 @@ export function SiteDesign() {
   const live: SiteThemeView | null =
     stored !== null && !("unreadableTheme" in stored) ? stored : null;
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
-  /** Counts the times the changes were thrown away here. */
-  const [thrown, setThrown] = useState(0);
+  const publishing = useSitePublishing(siteId, drafts.data?.draft);
   const pages = usePagesSummary(siteId, { enabled: theme.data !== undefined && tab === "menus" });
-  if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
+  if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/start`} replace />;
   // The exhibits are at this address but aren't one of Design's tabs: the left menu has them (S-2240).
   const exhibits = tab === "exhibits";
   const known = TABS.find((t) => t.path === tab);
-  const heading = exhibits ? (
-    <h1 className={records.pageTitle}>{t("exhibits.of_site", { site: site?.siteName ?? "" })}</h1>
-  ) : (
-    <div>
-      <h1 className={records.pageTitle}>
-        {t("admin.sitedesign.site_design.design_what", {
-          what: site === undefined ? "" : `: ${site.siteName}`,
-        })}
-      </h1>
-      <p className={records.lead}>{t("admin.sitedesign.site_design.how_this_site_s_public")}</p>
-    </div>
-  );
+  const siteName = site?.siteName ?? "";
+  const heading =
+    tab === CHANGES
+      ? t("design.changes_title")
+      : t("admin.sitedesign.site_design.design_what", {
+          what: site === undefined ? "" : `: ${siteName}`,
+        });
   // Someone who may edit only some of its exhibits has those here (T-207f).
-  if (abilities.data?.exhibits === true)
-    return <MyExhibits siteId={siteId} siteName={site?.siteName ?? ""} />;
+  if (abilities.data?.exhibits === true) return <MyExhibits siteId={siteId} siteName={siteName} />;
   if (theme.error instanceof ApiError && theme.error.status === 404) {
     return (
       <>
-        {heading}
+        {exhibits ? (
+          <ExhibitsHeading siteId={siteId} siteName={siteName} />
+        ) : (
+          <h1 className={records.pageTitle}>{heading}</h1>
+        )}
         <Note tone="blue">{t("admin.sitedesign.site_design.only_this_site_s_managers")}</Note>
       </>
     );
   }
+  const noAddress =
+    site === undefined ? null : (
+      <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
+    );
   return (
     <>
-      {heading}
-      {site === undefined ? null : (
-        <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
-      )}
       {/* An exhibit is published by itself: the site's own changes wait in Design. */}
-      {theme.data === undefined || exhibits ? null : <OpenSiteButton siteId={siteId} />}
-      {drafts.data === undefined || exhibits ? null : (
-        <DraftBar
+      {exhibits ? (
+        <>
+          <ExhibitsHeading siteId={siteId} siteName={siteName} />
+          {noAddress}
+        </>
+      ) : (
+        <DesignFrame
           siteId={siteId}
-          draft={drafts.data.draft}
-          onThrown={() => {
-            setThrown((n) => n + 1);
-          }}
+          title={heading}
+          draft={theme.data === undefined ? undefined : drafts.data?.draft}
+          publishing={publishing}
+          note={noAddress}
         />
       )}
-      {exhibits ? null : (
-        <nav aria-label={t("admin.sitedesign.site_design.design")}>
-          <ul className={styles.designTabs}>
-            {TABS.map((t) => (
-              <li key={t.path}>
-                <NavLink className={styles.designTab} to={`/sites/${siteId}/design/${t.path}`}>
-                  {t.label}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      {/* What a tab holds is one site's, and goes with changes thrown away (S-1455): it starts again from what is left. */}
-      <Fragment key={`${siteId} ${String(thrown)}`}>
-        {known === undefined && !exhibits ? (
+      {/* What a tab holds is one site's. Changes are undone on a page of their own, so a tab starts again from what is left (S-1455). */}
+      <Fragment key={siteId}>
+        {known === undefined && !exhibits && tab !== CHANGES ? (
           <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
         ) : theme.data === undefined || drafts.data === undefined ? (
           theme.error === null && drafts.error === null ? (
@@ -292,8 +203,22 @@ export function SiteDesign() {
               {problemText(theme.error ?? drafts.error)}
             </Note>
           )
-        ) : known === undefined ? (
+        ) : exhibits ? (
           <ExhibitsTab key={siteId} siteId={siteId} />
+        ) : known === undefined ? (
+          <DesignChanges
+            siteId={siteId}
+            draft={drafts.data.draft}
+            live={live}
+            publishing={publishing}
+          />
+        ) : known.path === "start" ? (
+          <StartHere
+            siteId={siteId}
+            siteName={siteName}
+            draft={drafts.data.draft}
+            look={drafts.data.draft.theme?.settings ?? live}
+          />
         ) : known.path === "themes" ? (
           // Keyed by the site: nothing typed or chosen for one site is ever
           // carried to another (the route's element stays mounted).
@@ -302,6 +227,7 @@ export function SiteDesign() {
             systemManager={me.systemAdmin}
             unreadableTheme={unreadableTheme?.themeKey ?? null}
             siteId={siteId}
+            siteName={siteName}
             current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
@@ -309,6 +235,7 @@ export function SiteDesign() {
           <ThemeSettingsTab
             key={siteId}
             siteId={siteId}
+            siteName={siteName}
             current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
@@ -328,41 +255,42 @@ export function SiteDesign() {
                 siteId={siteId}
                 draft={drafts.data.draft.menus ?? null}
                 pages={pages.data}
+                look={drafts.data.draft.theme?.settings ?? live}
               />
               <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
             </>
           )
         ) : known.path === "search" ? (
-          <SearchTab
-            siteId={siteId}
-            siteName={site?.siteName ?? ""}
-            publicOrigin={site?.publicOrigin}
-          />
+          <SearchTab siteId={siteId} siteName={siteName} publicOrigin={site?.publicOrigin} />
         ) : known.path === "pages" ? (
           <PagesTab key={siteId} siteId={siteId} />
         ) : known.path === "page-templates" ? (
-          <>
-            <PageTemplatesTab
-              siteId={siteId}
-              current={drafts.data.draft.theme?.settings ?? live}
-              draft={drafts.data.draft.theme?.settings ?? null}
-            />
-            <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
-          </>
+          <PageTemplatesTab
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? live}
+            draft={drafts.data.draft.theme?.settings ?? null}
+            fields={drafts.data.draft.fieldDisplay ?? null}
+          />
         ) : known.path === "redirects" ? (
           <RedirectsTab siteId={siteId} />
         ) : known.path === "media" ? (
-          <MediaTab siteId={siteId} />
+          <MediaTab siteId={siteId} publicOrigin={site?.publicOrigin} />
         ) : known.path === "news" ? (
           <NewsTab siteId={siteId} />
         ) : known.path === "broken-links" ? (
-          <BrokenLinksTab siteId={siteId} />
+          <BrokenLinksTab siteId={siteId} publicOrigin={site?.publicOrigin} />
         ) : known.path === "events" ? (
           <EventsTab siteId={siteId} />
         ) : (
           <>
             <OfExhibit siteId={siteId} tab="header" />
-            <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
+            <HeaderAndVersions
+              key={siteId}
+              siteId={siteId}
+              draft={drafts.data.draft}
+              siteName={siteName}
+              look={drafts.data.draft.theme?.settings ?? live}
+            />
           </>
         )}
       </Fragment>
@@ -370,12 +298,13 @@ export function SiteDesign() {
   );
 }
 
-export function designDraftKey(siteId: string) {
-  return ["site", siteId, "design"] as const;
-}
-
 /** The site's header and footer, and the versions of its header and menus that were published (T-209b). */
-function HeaderAndVersions(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+function HeaderAndVersions(props: {
+  readonly siteId: string;
+  readonly draft: SiteDesignDraft;
+  readonly siteName: string;
+  readonly look: SiteThemeView | null;
+}) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
   /** Counts the versions brought back: what was typed over the old draft goes. */
@@ -388,7 +317,14 @@ function HeaderAndVersions(props: { readonly siteId: string; readonly draft: Sit
   }
   return (
     <>
-      <HeadersFootersTab key={loaded} siteId={siteId} draft={draft.headerFooter ?? null} />
+      <HeadersFootersTab
+        key={loaded}
+        siteId={siteId}
+        draft={draft.headerFooter ?? null}
+        siteName={props.siteName}
+        look={props.look}
+        menus={draft.menus?.menus}
+      />
       <HeaderVersions
         siteId={siteId}
         draftTag={draftTagOf(draft)}
@@ -405,31 +341,20 @@ function HeaderAndVersions(props: { readonly siteId: string; readonly draft: Sit
   );
 }
 
-/** The site's design drafts (T-084b): `theme` null without one. */
-export function useSiteDesignDraft(siteId: string | undefined) {
-  return useQuery({
-    queryKey: designDraftKey(siteId ?? ""),
-    queryFn: () =>
-      api<{ draft: SiteDesignDraft }>(`/api/sites/${encodeURIComponent(siteId ?? "")}/design`),
-    enabled: siteId !== undefined,
-  });
-}
-
 /**
  * Saves the site's theme settings as a draft (T-084b): a new draft with
- * `If-None-Match: *`, the draft's next version with `If-Match`.
+ * `If-None-Match: *` and the live version it was made from (undefined when
+ * that can't be read), the draft's next version with `If-Match`.
  */
-function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
+function useSaveTheme(siteId: string, draft: SiteThemeView | null, live: number | undefined) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: async (body: { themeKey: string; adjustments: ThemeAdjustments }) => {
-      const reply = await api<{ theme: ThemeDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/theme`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ theme: ThemeDraftView }>(
+        siteId,
+        "theme",
+        body,
+        draftStartOf(draft, live),
       );
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { ...old?.draft, theme: reply.theme },
@@ -437,115 +362,6 @@ function useSaveTheme(siteId: string, draft: SiteThemeView | null) {
       return { settings: reply.theme.settings };
     },
   });
-}
-
-/**
- * The drafts' tag (S-413, D-423), made from the versions of the parts this
- * screen holds as the server makes it (`designDraftTag`, by part name): a
- * save here updates a part's version in place, so the server's `tag` from
- * the last read could be behind what the editor sees.
- */
-export function draftTagOf(draft: SiteDesignDraft): string {
-  const parts: [string, number | undefined][] = [
-    ["header_footer", draft.headerFooter?.version],
-    ["menus", draft.menus?.version],
-    ["page_templates", draft.fieldDisplay?.version],
-    ["pages", draft.pages?.version],
-    ["theme", draft.theme?.settings.version],
-  ];
-  return [
-    "d",
-    ...parts.filter(([, v]) => v !== undefined).map(([p, v]) => `${p}.${String(v)}`),
-  ].join("-");
-}
-
-/** The tag of the theme's draft alone (the Apply button publishes only it). */
-export function themeDraftTag(draft: SiteDesignDraft | undefined): string {
-  const version = draft?.theme?.settings.version;
-  return version === undefined ? "d" : `d-theme.${String(version)}`;
-}
-
-const PART_NAMES: Readonly<Record<string, string>> = {
-  get theme() {
-    return t("admin.sitedesign.site_design.the_theme_colours_and_fonts");
-  },
-  get menus() {
-    return t("admin.sitedesign.site_design.the_menus");
-  },
-  get pages() {
-    return t("admin.sitedesign.site_design.the_pages");
-  },
-  get header_footer() {
-    return t("admin.sitedesign.site_design.the_header_and_footer");
-  },
-  get page_templates() {
-    return t("admin.sitedesign.site_design.the_fields_shown");
-  },
-};
-
-/** Says what is waiting to be published, and publishes or discards it. */
-function DraftBar(props: {
-  readonly siteId: string;
-  readonly draft: SiteDesignDraft;
-  /** Called once they are thrown away and what is left has been read. */
-  readonly onThrown: () => void;
-}) {
-  const queries = useQueryClient();
-  const at = `/api/sites/${encodeURIComponent(props.siteId)}/design`;
-  const refresh = async () => {
-    await queries.invalidateQueries({ queryKey: designDraftKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteThemeKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteMenusKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: sitePagesKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteHeaderFooterKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: siteFieldDisplayKey(props.siteId) });
-    await queries.invalidateQueries({ queryKey: headerVersionsKey(props.siteId) });
-  };
-  const parts = [
-    ...(props.draft.theme === null ? [] : ["theme"]),
-    ...((props.draft.menus ?? null) === null ? [] : ["menus"]),
-    ...((props.draft.pages ?? null) === null ? [] : ["pages"]),
-    ...((props.draft.headerFooter ?? null) === null ? [] : ["header_footer"]),
-    ...((props.draft.fieldDisplay ?? null) === null ? [] : ["page_templates"]),
-  ];
-  // Only pages still marked as drafts are left (T-205b): nothing a publish would do.
-  const { pages } = props.draft;
-  const drafts = parts.length === 1 && pages?.nothing === true ? pages.waiting : undefined;
-  return (
-    <>
-      <PublishBar
-        text={
-          parts.length === 0 || drafts !== undefined
-            ? undefined
-            : t("admin.sitedesign.site_design.not_published_yet_parts_visitors_still", {
-                parts: parts.map((p) => PART_NAMES[p] ?? p).join(", "),
-              })
-        }
-        note={drafts === undefined ? undefined : t("page_list.only_drafts", { count: drafts })}
-        publish={(confirm) =>
-          api<{ published: string[] }>(`${at}/publish`, {
-            body: confirm === undefined ? {} : { confirm },
-            // What this editor sees (S-413): a draft changed since isn't published.
-            ifMatchDraft: draftTagOf(props.draft),
-          })
-        }
-        published={t("admin.sitedesign.site_design.published_the_public_site_shows_your")}
-        discard={() =>
-          api<{ discarded: string[] }>(`${at}/draft`, {
-            method: "DELETE",
-            ifMatchDraft: draftTagOf(props.draft),
-          })
-        }
-        refresh={refresh}
-        onDiscarded={props.onThrown}
-      />
-      <PublishDate
-        siteId={props.siteId}
-        tag={draftTagOf(props.draft)}
-        waits={parts.length > 0 && drafts === undefined}
-      />
-    </>
-  );
 }
 
 /** What "Load their version" says once it has (focus comes to it: its button is gone). */
@@ -583,6 +399,7 @@ function useThemes() {
 
 function ThemesTab(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
   /** System managers also see the starter themes not installed yet (T-081c). */
@@ -592,7 +409,12 @@ function ThemesTab(props: {
 }) {
   const themes = useThemes();
   const queries = useQueryClient();
-  const save = useSaveTheme(props.siteId, props.draft);
+  const unreadable = (props.unreadableTheme ?? null) !== null;
+  const save = useSaveTheme(
+    props.siteId,
+    props.draft,
+    unreadable ? undefined : (props.current?.version ?? 0),
+  );
   const [chosen, setChosen] = useState<string>();
   const [loaded, setLoaded] = useState(0);
   // Apply (John, 2026-12-07): the theme is saved and put live at once, just
@@ -649,7 +471,7 @@ function ThemesTab(props: {
         <h2 id="themes-title" className={records.sectionTitle}>
           {t("admin.sitedesign.site_design.themes")}
         </h2>
-        <p className={records.meta}>{t("admin.sitedesign.site_design.a_theme_sets_the_colours")}</p>
+        <p className={records.meta}>{t("look.themes_lead")}</p>
         {props.unreadableTheme === null || props.unreadableTheme === undefined ? null : (
           <Note tone="amber" alert>
             {t("admin.sitedesign.site_design.the_theme_this_site_uses_unreadable", {
@@ -657,59 +479,30 @@ function ThemesTab(props: {
             })}
           </Note>
         )}
-        <ul className={styles.themeList}>
-          {themes.data.map(({ theme }) => {
-            const current = props.current?.themeKey === theme.key;
-            return (
-              <li key={theme.key} className={styles.themeCard}>
-                <ThemePreview themeKey={theme.key} version={theme.version} />
-                <div className={styles.swatches}>
-                  {(["page", "surface", "accent", "headerBackground", "text"] as const).map((r) => (
-                    <Swatch key={r} color={theme.colors[r]} />
-                  ))}
-                </div>
-                <h3 className={styles.themeName}>{theme.name}</h3>
-                <p className={records.meta}>
-                  {t("admin.sitedesign.site_design.version_version_what", {
-                    version: theme.version,
-                    what: theme.description === undefined ? "" : `. ${theme.description}`,
-                  })}
-                </p>
-                {current ? (
-                  <p className={styles.current}>
-                    {t("admin.sitedesign.site_design.this_site_s_theme")}
-                  </p>
-                ) : (
-                  <Button
-                    variant="primary"
-                    aria-label={t("admin.sitedesign.site_design.apply_theme", {
-                      theme: theme.name,
-                    })}
-                    isDisabled={busy}
-                    onPress={() => {
-                      setChosen(theme.name);
-                      setWarnings(undefined);
-                      goLive.reset();
-                      save.mutate(
-                        {
-                          themeKey: theme.key,
-                          adjustments: props.current?.adjustments ?? {},
-                        },
-                        {
-                          onSuccess: () => {
-                            goLive.mutate(undefined);
-                          },
-                        },
-                      );
-                    }}
-                  >
-                    {t("admin.sitedesign.site_design.apply")}
-                  </Button>
-                )}
-              </li>
+        <ThemeCards
+          siteId={props.siteId}
+          siteName={props.siteName}
+          themes={themes.data}
+          current={props.current}
+          systemManager={props.systemManager}
+          busy={busy}
+          onApply={(theme) => {
+            setChosen(theme.name);
+            setWarnings(undefined);
+            goLive.reset();
+            save.mutate(
+              {
+                themeKey: theme.key,
+                adjustments: keptWith(theme.key, props.current?.adjustments),
+              },
+              {
+                onSuccess: () => {
+                  goLive.mutate(undefined);
+                },
+              },
             );
-          })}
-        </ul>
+          }}
+        />
         {props.current?.unreadableAdjustments === true ? <Unreadable /> : null}
         <SaveProblems
           error={save.error}
@@ -842,6 +635,7 @@ function Warnings(props: { readonly view: SiteThemeView }) {
 
 function ThemeSettingsTab(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
 }) {
@@ -849,6 +643,7 @@ function ThemeSettingsTab(props: {
   // shown (and focused) here, since the form below starts again from every
   // new version (its own saves and anyone else's).
   const [savedVersion, setSavedVersion] = useState<number>();
+  const [every, setEvery] = useState(false);
   // "Load their version" answered: said here too, for the same reason.
   const [loaded, setLoaded] = useState(0);
   const queries = useQueryClient();
@@ -862,10 +657,14 @@ function ThemeSettingsTab(props: {
       <ColoursAndFonts
         // From each version afresh: fields never keep values an older
         // version had while the save carries the newer version's number.
-        key={`form-${String(current.version)}`}
+        // (A draft can have the number the live settings have.)
+        key={`form-${props.draft === null ? "live" : "draft"}-${String(current.version)}`}
         siteId={props.siteId}
+        siteName={props.siteName}
         current={current}
         draft={props.draft}
+        every={every}
+        onEvery={setEvery}
         onSaved={(version) => {
           setSavedVersion(version);
           setLoaded(0);
@@ -903,8 +702,12 @@ function ThemeSettingsTab(props: {
 
 function ColoursAndFonts(props: {
   readonly siteId: string;
+  readonly siteName: string;
   readonly current: SiteThemeView;
   readonly draft: SiteThemeView | null;
+  /** Every color is shown, not only the main ones: still so after a save. */
+  readonly every: boolean;
+  readonly onEvery: (every: boolean) => void;
   /** The version a save made; `undefined` when a new try starts (its message goes). */
   readonly onSaved: (version: number | undefined) => void;
   /** Reads the other person's version (the form then starts again from it). */
@@ -923,8 +726,18 @@ function ColoursAndFonts(props: {
   const [fonts, setFonts] = useState<Partial<Record<FontUse, string>>>({
     ...(current.adjustments.fonts ?? {}),
   });
-  const save = useSaveTheme(props.siteId, props.draft);
+  const save = useSaveTheme(props.siteId, props.draft, current.version);
   const bad = badColors(colors);
+  // What the site would be drawn with: what is typed over the theme.
+  const under = base ?? current.effective;
+  const picked = pickedLook(colors, fonts);
+  const seen = {
+    colors: {
+      ...under.colors,
+      ...Object.fromEntries(Object.entries(picked.colors ?? {}).filter(([, v]) => isColor(v))),
+    },
+    fonts: { ...under.fonts, ...picked.fonts },
+  };
 
   const contrast = contrastRefusals(save.error);
   // A refused Save moves focus to the first colour to fix (its error is read with it).
@@ -967,46 +780,71 @@ function ColoursAndFonts(props: {
       <h2 id="colours-title" className={records.sectionTitle}>
         {t("admin.sitedesign.site_design.colours_and_fonts")}
       </h2>
-      <p className={records.meta}>{t("admin.sitedesign.site_design.leave_a_colour_empty_to")}</p>
       {themes.error === null ? null : (
         <Note tone="amber">{t("admin.sitedesign.site_design.the_theme_s_own_colours")}</Note>
       )}
-      <LookFields
-        roles={COLOR_ROLES}
-        colors={colors}
-        fonts={fonts}
+      <MainColors
+        siteName={props.siteName}
+        own={colors}
+        colors={seen.colors}
+        fonts={seen.fonts}
+        headerStyle={base?.header?.style}
         disabled={save.isPending}
+        open={props.every || bad.length > 0 || contrast !== undefined}
+        onOpen={props.onEvery}
         onColor={(role, value) => {
           setColors((old) => ({ ...old, [role]: value }));
         }}
-        onFont={(use, value) => {
-          setFonts((old) => ({ ...old, [use]: value }));
+        onHeadingFont={(font) => {
+          // The theme's own again when it is chosen.
+          setFonts((old) => ({ ...old, heading: font === base?.fonts.heading ? "" : font }));
         }}
-        under={(role) =>
-          // An empty field gives the theme's colour. Without the themes list,
-          // the settings' own answer is the theme's only where the site has
-          // changed nothing.
-          base?.colors[role] ??
-          (current.adjustments.colors?.[role] === undefined ? current.effective.colors[role] : "")
+        every={
+          <>
+            <p className={records.meta}>
+              {t("admin.sitedesign.site_design.leave_a_colour_empty_to")}
+            </p>
+            <LookFields
+              roles={COLOR_ROLES}
+              colors={colors}
+              fonts={fonts}
+              disabled={save.isPending}
+              onColor={(role, value) => {
+                setColors((old) => ({ ...old, [role]: value }));
+              }}
+              onFont={(use, value) => {
+                setFonts((old) => ({ ...old, [use]: value }));
+              }}
+              under={(role) =>
+                // An empty field gives the theme's colour. Without the themes list,
+                // the settings' own answer is the theme's only where the site has
+                // changed nothing.
+                base?.colors[role] ??
+                (current.adjustments.colors?.[role] === undefined
+                  ? current.effective.colors[role]
+                  : "")
+              }
+              colorHelp={(role) =>
+                base === undefined
+                  ? ""
+                  : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
+              }
+              fontUnder={(use) =>
+                base === undefined
+                  ? t("admin.sitedesign.site_design.the_theme_s")
+                  : t("admin.sitedesign.site_design.the_theme_s_use", {
+                      use: FONTS[base.fonts[use]] ?? base.fonts[use],
+                    })
+              }
+              errors={(role) => [
+                ...(tried > 0 && bad.includes(role)
+                  ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
+                  : []),
+                ...(contrast?.get(role) ?? []),
+              ]}
+            />
+          </>
         }
-        colorHelp={(role) =>
-          base === undefined
-            ? ""
-            : t("admin.sitedesign.site_design.theme_role", { role: base.colors[role] })
-        }
-        fontUnder={(use) =>
-          base === undefined
-            ? t("admin.sitedesign.site_design.the_theme_s")
-            : t("admin.sitedesign.site_design.the_theme_s_use", {
-                use: FONTS[base.fonts[use]] ?? base.fonts[use],
-              })
-        }
-        errors={(role) => [
-          ...(tried > 0 && bad.includes(role)
-            ? [t("admin.sitedesign.site_design.write_it_as_n_and_six")]
-            : []),
-          ...(contrast?.get(role) ?? []),
-        ]}
       />
       {contrast !== undefined ? (
         <div role="alert">
@@ -1038,6 +876,8 @@ function ColoursAndFonts(props: {
  */
 function PageTemplatesTab(props: {
   readonly siteId: string;
+  /** Which details show, as drafted (FieldDisplay.tsx). */
+  readonly fields: FieldDisplayDraftView | null;
   readonly current: SiteThemeView | null;
   readonly draft: SiteThemeView | null;
 }) {
@@ -1045,15 +885,29 @@ function PageTemplatesTab(props: {
   const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
     ...(current?.adjustments.layouts ?? {}),
   });
-  const [saved, setSaved] = useState(false);
-  const save = useSaveTheme(props.siteId, props.draft);
+  const [page, setPage] = useState<PageTemplateKey>("item");
+  const [fields, setFields] = useState<readonly string[]>([]);
+  const { saved, changed, sent, done } = useSaved();
+  const save = useSaveTheme(props.siteId, props.draft, props.current?.version);
+  /** The theme's own layouts, under the site's. */
+  const themes = useThemes().data?.find((t) => t.theme.key === current?.themeKey)?.theme.layouts;
   if (current === null) {
-    return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>;
+    return (
+      <>
+        <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the_2")}</Note>
+        <FieldDisplay siteId={props.siteId} draft={props.fields} />
+      </>
+    );
   }
   const theirs = current;
+  /** What a page is laid out as: the site's own choice, else the theme's. */
+  const layoutOf = (one: PageTemplateKey) => {
+    const own = layouts[one] ?? "";
+    return own === "" ? (themes?.[one] ?? theirs.effective.layouts?.[one]) : own;
+  };
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     // Only the choices that differ from the theme's are kept as the site's own.
     const picked = Object.fromEntries(
       PAGE_TEMPLATE_KEYS.flatMap((page) => {
@@ -1072,60 +926,52 @@ function PageTemplatesTab(props: {
       },
       {
         onSuccess: () => {
-          setSaved(true);
+          done();
         },
       },
     );
   }
   return (
-    <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
-      <h2 id="layouts-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.site_design.page_templates")}
-      </h2>
-      <p className={records.meta}>{t("admin.sitedesign.site_design.how_each_kind_of_public")}</p>
-      {PAGE_TEMPLATE_KEYS.map((page) => {
-        const choices = PAGE_TEMPLATE_CHOICES[page];
-        const themes = theirs.effective.layouts?.[page];
-        if (choices.length < 2) return null;
-        return (
-          <Choice
-            key={page}
-            label={PAGE_TEMPLATE_LABELS[page]}
-            value={layouts[page] ?? ""}
-            options={[
-              {
-                id: "",
-                label: t("admin.sitedesign.site_design.the_theme_s_themes", {
-                  themes:
-                    LAYOUT_LABELS[themes ?? ""] ??
-                    themes ??
-                    t("admin.sitedesign.site_design.its_own"),
-                }),
-              },
-              ...choices.map((id) => ({ id, label: LAYOUT_LABELS[id] ?? id })),
-            ]}
-            onChange={(value) => {
+    <div className={results.beside}>
+      <div className={results.stack}>
+        <form className={records.panel} aria-labelledby="layouts-title" onSubmit={submit}>
+          <h2 id="layouts-title" className={records.sectionTitle}>
+            {t("admin.sitedesign.site_design.page_templates")}
+          </h2>
+          <p className={records.meta}>
+            {t("admin.sitedesign.site_design.how_each_kind_of_public")}
+          </p>
+          <PageLayouts
+            page={page}
+            onPage={setPage}
+            layouts={layouts}
+            layout={layoutOf(page)}
+            onLayout={(value) => {
               setLayouts((old) => ({ ...old, [page]: value }));
-              setSaved(false);
+              changed();
             }}
           />
-        );
-      })}
-      <p className={records.meta}>
-        {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
-      </p>
-      <Problems error={save.error} />
-      {saved ? (
-        <div aria-live="polite">
-          <Note tone="green">{t("admin.sitedesign.site_design.layouts_saved_in_the_draft")}</Note>
-        </div>
-      ) : null}
-      <div className={records.actions}>
-        <Button type="submit" variant="primary" isDisabled={save.isPending}>
-          {t("admin.sitedesign.site_design.save_layouts")}
-        </Button>
+          <p className={records.meta}>
+            {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
+          </p>
+          <Problems error={save.error} />
+          {saved ? (
+            <div aria-live="polite">
+              <Note tone="green">
+                {t("admin.sitedesign.site_design.layouts_saved_in_the_draft")}
+              </Note>
+            </div>
+          ) : null}
+          <div className={records.actions}>
+            <Button type="submit" variant="primary" isDisabled={save.isPending}>
+              {t("admin.sitedesign.site_design.save_layouts")}
+            </Button>
+          </div>
+        </form>
+        <FieldDisplay siteId={props.siteId} draft={props.fields} onSeen={setFields} />
       </div>
-    </form>
+      <ItemSeen look={theirs} layout={layoutOf("item")} fields={fields} />
+    </div>
   );
 }
 

@@ -218,6 +218,8 @@ import type { HiddenAssetOperations } from "./hidden-assets.js";
 import type { RecordPositionOperations } from "./record-positions.js";
 import type { ImageAdjustmentOperations } from "./image-adjustments.js";
 import type { ScanOrderOperations } from "./scan-order.js";
+import type { ImageAdjustment } from "@oculus/core/image-adjustments";
+import type { MainPictureOperations } from "./main-pictures.js";
 import type { RecordPageUseOperations } from "./record-page-uses.js";
 import type { ImageRightsOperations } from "./image-rights.js";
 import type { SignInPictureOperations } from "./sign-in-pictures.js";
@@ -244,12 +246,14 @@ import type { NotificationOperations } from "./notifications.js";
 import type { SpreadsheetImportOperations } from "./spreadsheet-imports.js";
 import type { PastPerfectOperations } from "./pastperfect-imports.js";
 import type { WorkStageOperations } from "./work-stages.js";
+import type { OldMapOperations } from "./old-maps.js";
 import type { PhotoTagOperations } from "./photo-tags.js";
 import type { AssessmentOperations } from "./assessments.js";
 import type { CareNeedsOperations } from "./care-needs.js";
 import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { PersonnelOperations } from "./personnel.js";
+import type { SitePictureOperations } from "./site-pictures.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { RightsRecordOperations } from "./rights-records.js";
 import type { ReproductionOperations } from "./reproductions.js";
@@ -273,6 +277,8 @@ import type { FixityRepairOperations } from "./fixity-repair.js";
 import type { UsageStatisticsOperations } from "./usage-statistics.js";
 import type { InsightOperations } from "./insights.js";
 import type { LinkCheckOperations } from "./link-checks.js";
+import type { PartnerOperations } from "./partner-collections.js";
+import type { HandwritingOperations } from "./handwriting.js";
 import type { PreservationCopyOperations } from "./preservation-copies.js";
 import type { BagOperations } from "./bags.js";
 import type { ArchivematicaOperations } from "./archivematica.js";
@@ -574,6 +580,11 @@ export interface CreateOptions {
   readonly identifiers?: unknown;
   /** Why, for the change log (optional). */
   readonly reason?: string;
+  /**
+   * The new record's ID, kept beforehand by the server for a save it may
+   * have to try again (S-1463): never from a person.
+   */
+  readonly newId?: RecordId;
 }
 
 export interface UpdateOptions {
@@ -926,6 +937,8 @@ export interface ScanSummary {
   readonly title: string;
   readonly mediaType?: string;
   readonly state: WorkflowState;
+  /** Its first picture, and the recipe it is shown with (S-2780); absent for a scan with none. */
+  readonly picture?: { readonly fileId: string; readonly adjust?: ImageAdjustment };
 }
 
 /** The most scans `listScansOf` answers for one record. */
@@ -1142,7 +1155,9 @@ export interface RecordService
     HiddenAssetOperations,
     RecordPositionOperations,
     ImageAdjustmentOperations,
+    OldMapOperations,
     ScanOrderOperations,
+    MainPictureOperations,
     RecordPageUseOperations,
     ImageRightsOperations,
     SignInPictureOperations,
@@ -1182,6 +1197,7 @@ export interface RecordService
     CareTaskOperations,
     EmergencyOperations,
     PersonnelOperations,
+    SitePictureOperations,
     IncidentOperations,
     RightsRecordOperations,
     ReproductionOperations,
@@ -1203,6 +1219,8 @@ export interface RecordService
     UsageStatisticsOperations,
     InsightOperations,
     LinkCheckOperations,
+    PartnerOperations,
+    HandwritingOperations,
     PreservationCopyOperations,
     BagOperations,
     ArchivematicaOperations,
@@ -4495,7 +4513,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     access?: RecordAccess,
     /**
      * The new record's ID, given only by a copy from another install
-     * (T-162c2b2, D-365): the record of that ID there. Never from a person.
+     * (T-162c2b2, D-365): the record of that ID there, or by a save that
+     * may be tried again (S-1463). Never from a person.
      */
     givenId?: RecordId,
   ): Promise<ServiceResult<SavedRecord>> {
@@ -4596,6 +4615,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * D-197): its stage, its progress, a cancel checked between units, and
    * the cap on units.
    */
+  /** A background import; whoever started it hears how it ended, unless they stopped it (T-202d). */
+  async function importEadAndTell(
+    context: unknown,
+    checked: CheckedImportInput,
+    hooks: EadImportHooks,
+  ): Promise<ServiceResult<EadImportDone>> {
+    const done = await importEadChecked(context, checked, hooks);
+    if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
+      await composed.noteImport(context, {
+        what: "ead",
+        ok: done.ok,
+        ...(done.ok ? { made: done.value.created } : {}),
+      });
+    }
+    return done;
+  }
+
   async function importEadChecked(
     context: unknown,
     checked: CheckedImportInput,
@@ -5090,11 +5126,20 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
 
     async createRecord(context, draftInput, createOptions) {
       return run("createRecord", context, async (tx, who) => {
-        const opts = readOptions(createOptions, ["identifiers", "reason"]);
+        const opts = readOptions(createOptions, ["identifiers", "reason", "newId"]);
         if (!opts.ok) return opts;
         const reason = readReason(opts.value);
         if (!reason.ok) return reason;
-        return createOne(tx, who, draftInput, own(opts.value, "identifiers"), reason.value);
+        const newId = own(opts.value, "newId");
+        return createOne(
+          tx,
+          who,
+          draftInput,
+          own(opts.value, "identifiers"),
+          reason.value,
+          undefined,
+          isRecordId(newId) ? newId : undefined,
+        );
       });
     },
 
@@ -6524,9 +6569,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           title: string;
           media_type: string;
           state: WorkflowState;
+          file_id: string | null;
+          recipe: unknown;
         }>(sql`
-          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state
+          SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state,
+                 f.id::text AS file_id, a.recipe
           FROM public.records r
+          -- Its first picture (S-2780), so a page of many scans asks once.
+          LEFT JOIN LATERAL (
+            SELECT p.id FROM public.stored_files p
+            WHERE p.organization_id = r.organization_id AND p.record_id = r.id
+              AND p.media_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+              AND NOT EXISTS (SELECT 1 FROM public.stored_file_holds h
+                              WHERE h.organization_id = p.organization_id AND h.file_id = p.id
+                                AND h.change = 'attach' AND h.state <> 'approved')
+            ORDER BY p.created_at, p.id
+            LIMIT 1) f ON true
+          LEFT JOIN public.image_adjustments a
+            ON a.organization_id = r.organization_id AND a.file_id = f.id
           LEFT JOIN public.scan_order o
             ON o.organization_id = r.organization_id AND o.scan_id = r.id
                AND o.item_id = r.represents_id
@@ -6541,10 +6601,24 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           rows.map((r) => r.id),
           [],
         );
+        // Core's recipe reader, loaded only when a picture has one.
+        const parse = rows.some((r) => r.recipe !== null)
+          ? (await import("@oculus/core/image-adjustments")).parseImageAdjustment
+          : undefined;
+        const pictureOf = (fileId: string, recipe: unknown) => {
+          const read = recipe === null ? undefined : parse?.(recipe);
+          return Object.freeze({ fileId, ...(read?.ok === true ? { adjust: read.value } : {}) });
+        };
         const scans = rows
           .filter((r) => seen.has(r.id))
           .map((r): ScanSummary =>
-            Object.freeze({ id: r.id, title: r.title, mediaType: r.media_type, state: r.state }),
+            Object.freeze({
+              id: r.id,
+              title: r.title,
+              mediaType: r.media_type,
+              state: r.state,
+              ...(r.file_id === null ? {} : { picture: pictureOf(r.file_id, r.recipe) }),
+            }),
           );
         return { ok: true, value: Object.freeze({ scans: Object.freeze(scans) }) };
       });
@@ -7754,10 +7828,22 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         ),
       ["imageAdjustments", "setImageAdjustments"],
     ),
+    // Old maps laid over today's (T-215, D-1465).
+    ...onDemand<OldMapOperations>(
+      async () =>
+        (await import("./old-maps.js")).oldMapOperations(run, options.files, mayChangePublicOutput),
+      ["oldMaps", "saveOldMap", "removeOldMap"],
+    ),
     // An item's scans in their own order (S-878, D-950).
     ...onDemand<ScanOrderOperations>(
       async () => (await import("./scan-order.js")).scanOrderOperations(run, mayChangePublicOutput),
       ["setScanOrder"],
+    ),
+    // The pictures of a person, place or event, and the main one (S-2880, D-1440).
+    ...onDemand<MainPictureOperations>(
+      async () =>
+        (await import("./main-pictures.js")).mainPictureOperations(run, mayChangePublicOutput),
+      ["authorityPhotos", "setMainPicture"],
     ),
     // Which pages and exhibits use a record, and what left an exhibit (T-207i).
     ...onDemand<RecordPageUseOperations>(
@@ -8157,6 +8243,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       async () => (await import("./care-needs.js")).careNeedsOperations(run),
       ["careNeeds", "saveCareNeeds", "plannedChecks"],
     ),
+    // The media browser (S-2810).
+    ...onDemand<SitePictureOperations>(
+      async () => (await import("./site-pictures.js")).sitePictureOperations(run),
+      [
+        "sitePictures",
+        "saveMediaFolder",
+        "removeMediaFolder",
+        "fileMediaPicture",
+        "keepArchivePicture",
+        "dropArchivePicture",
+      ],
+    ),
     // The people a site names in public (T-201, D-730).
     ...onDemand<PersonnelOperations>(
       async () => (await import("./personnel.js")).personnelOperations(run),
@@ -8471,7 +8569,35 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     // A site's broken links (T-209c), for its managers.
     ...onDemand<LinkCheckOperations>(
       async () => (await import("./link-checks.js")).linkCheckOperations(run),
-      ["siteBrokenLinks", "checkSiteLinks"],
+      ["siteBrokenLinks", "checkSiteLinks", "siteMissedAddresses", "ignoreSiteAddress"],
+    ),
+    // Partner collections (T-216, D-1470), for a site's managers.
+    ...onDemand<PartnerOperations>(
+      async () => (await import("./partner-collections.js")).partnerOperations(run),
+      [
+        "sitePartners",
+        "addPartner",
+        "changePartner",
+        "turnPartner",
+        "collectPartner",
+        "removePartner",
+      ],
+    ),
+    // Handwriting read on another computer and checked by a person (T-217, D-1475).
+    ...onDemand<HandwritingOperations>(
+      async () => (await import("./handwriting.js")).handwritingOperations(run, () => composed),
+      [
+        "siteHandwriting",
+        "handwritingPage",
+        "addHandwritingPages",
+        "removeHandwritingPage",
+        "handwritingSet",
+        "handwritingPicture",
+        "takeHandwritingReading",
+        "saveHandwritingLines",
+        "approveHandwriting",
+        "rejectHandwriting",
+      ],
     ),
     // Visitor analytics, heatmaps and Google Analytics (T-203, D-970), for a site's managers.
     ...onDemand<InsightOperations>(
@@ -8679,7 +8805,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       return importEadChecked(context, checked.value);
     },
 
-    async startEadImportJob(context, input) {
+    async runKeptEadImport(context, input, hooks) {
+      const checked = await readImportInputWithMarc(input);
+      if (!checked.ok) return checked;
+      return importEadAndTell(context, checked.value, hooks);
+    },
+
+    async startEadImportJob(context, input, options) {
       const checked = await readImportInputWithMarc(input);
       if (!checked.ok) return checked;
       const who = await run("startEadImportJob", context, async (tx, w) => {
@@ -8700,54 +8832,57 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         );
       });
       if (!who.ok) return who;
+      const RUNNING = refusal(
+        [],
+        "import_running",
+        "An import is already running for this organization. Wait for it to finish, or stop it.",
+      );
+      const kept = await run("startEadImportJob", context, async (tx, w) => {
+        const { keepEadImport, keptEadWaits } = await import("./ead-import-kept.js");
+        if (options?.later !== true) {
+          return (await keptEadWaits(tx, w.organizationId))
+            ? RUNNING
+            : { ok: true as const, value: undefined };
+        }
+        const jobId = await keepEadImport(tx, w, checked.value);
+        return jobId === undefined ? RUNNING : { ok: true as const, value: jobId };
+      });
+      if (!kept.ok) return kept;
+      if (kept.value !== undefined) {
+        return { ok: true, value: Object.freeze({ jobId: kept.value }) };
+      }
       return eadJobs.start(
         who.value,
         { siteId: who.value.siteId, fileName: checked.value.fileName },
-        async (hooks) => {
-          const done = await importEadChecked(context, checked.value, hooks);
-          // Whoever started it hears how it ended, unless they stopped it (T-202d).
-          if (done.ok || !done.issues.some((i) => i.code === "cancelled")) {
-            await composed.noteImport(context, {
-              what: "ead",
-              ok: done.ok,
-              ...(done.ok ? { made: done.value.created } : {}),
-            });
-          }
-          return done;
-        },
+        (hooks) => importEadAndTell(context, checked.value, hooks),
       );
     },
 
     async eadImportJobs(context) {
-      const who = await run("eadImportJobs", context, (_tx, w) =>
-        Promise.resolve({
+      return run("eadImportJobs", context, async (tx, w) => {
+        const { keptEadImports } = await import("./ead-import-kept.js");
+        const all = [...eadJobs.list(w), ...(await keptEadImports(tx, w))];
+        return {
           ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      return who.ok ? { ok: true, value: eadJobs.list(who.value) } : who;
+          value: Object.freeze(all.sort((a, b) => b.startedAt.localeCompare(a.startedAt))),
+        };
+      });
     },
 
     async eadImportJob(context, jobId) {
-      const who = await run("eadImportJob", context, (_tx, w) =>
-        Promise.resolve({
-          ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      if (!who.ok) return who;
-      return eadJobs.status(who.value, jobId);
+      return run("eadImportJob", context, async (tx, w) => {
+        const { keptEadImports } = await import("./ead-import-kept.js");
+        const kept = (await keptEadImports(tx, w)).find((j) => j.jobId === jobId);
+        return kept === undefined ? eadJobs.status(w, jobId) : { ok: true as const, value: kept };
+      });
     },
 
     async cancelEadImportJob(context, jobId) {
-      const who = await run("cancelEadImportJob", context, (_tx, w) =>
-        Promise.resolve({
-          ok: true as const,
-          value: { organizationId: w.organizationId, actor: w.actor },
-        }),
-      );
-      if (!who.ok) return who;
-      return eadJobs.cancel(who.value, jobId);
+      return run("cancelEadImportJob", context, async (tx, w) => {
+        const { stopKeptEadImport } = await import("./ead-import-kept.js");
+        const kept = await stopKeptEadImport(tx, w, jobId);
+        return kept === undefined ? eadJobs.cancel(w, jobId) : { ok: true as const, value: kept };
+      });
     },
 
     async eadImportOriginal(context, importId) {

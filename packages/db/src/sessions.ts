@@ -619,6 +619,17 @@ export async function readPendingSession(
   }
 }
 
+/**
+ * Whether a provider stood in for the password when the session began (S-442,
+ * D-417): then no password was typed for it, so the password alone never
+ * completes it, and nor does the provider's word (S-1522).
+ */
+export async function beganWithProvider(q: Queryable, sessionId: SessionId): Promise<boolean> {
+  const rows = await q.rows(sql`
+    SELECT 1 FROM public.sessions WHERE id = ${sessionId}::uuid AND signed_in_with IS NOT NULL`);
+  return rows.length > 0;
+}
+
 /** A refusal at promotion other than `NO_SESSION`. */
 export type PromotionRefusal =
   | {

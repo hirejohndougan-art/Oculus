@@ -5,6 +5,7 @@ import { wp } from "./wp";
 import * as tree from "./tree";
 import { record, jumpTo as historyJump, kitCheckpoint, rebaseKit } from "./history";
 import { syncTree } from "./nested";
+import { withSources } from "./sources";
 
 const { createContext, useContext } = wp.element;
 
@@ -102,6 +103,9 @@ export function reducer(state, action) {
       });
       // Items added, removed or reordered, or the layout mode switched: the item Boxes follow.
       elements = syncNested(elements);
+      // Oculus: what was just added is listed in the page's sources (S-2750); a header has none.
+      const post = config.post || {};
+      elements = withSources(state.elements, elements, post.templateType ? undefined : post.sources);
       const changed = tree.find(state.elements, action.id);
       return withHistory(
         state,

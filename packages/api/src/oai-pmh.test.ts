@@ -25,6 +25,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { readSlowRecords } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -49,6 +50,7 @@ import {
 import { PublicSubjects } from "./public-subjects.js";
 import { checkPublicSites, type PublicSite } from "./public-sites.js";
 import { buildServer } from "./server.js";
+import { loadSlowReads, saveSlowReads } from "./slow-reads-kept.js";
 import {
   actorOf,
   makeAs,
@@ -1320,6 +1322,79 @@ describe("a record always slower than the public read limit (S-043b)", () => {
     } finally {
       await server.close();
     }
+  });
+
+  it("is stepped past where each request is a process of its own, and comes back once it reads (S-1469)", async () => {
+    const sites = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    const site = firstOf(sites);
+    const target = more[3] ?? "";
+    let slow = true;
+    const { db } = slowFor(
+      () => target,
+      () => slow,
+    );
+    let now = 1_800_000_000_000;
+    /** One request, its process gone with its answer: only the database remembers. */
+    const ask = async (query: string) => {
+      const slowReads = new SlowReads({ limitMs: 1_000, clock: () => now });
+      const server = await buildServer({
+        env: { OCULUS_ORIGINS: PUBLIC },
+        routes: oaiPmhRoutes({
+          db: w.db,
+          publicDb: db,
+          sites,
+          adminEmail: EMAIL,
+          tokenKey: Buffer.alloc(32, 7),
+          rateLimits: { oai: 10_000 },
+          timeLimitMs: 200,
+          slowReads,
+          keptSlow: {
+            load: (of) => loadSlowReads(w.db, slowReads, of),
+            save: (of) => saveSlowReads(w.db, slowReads, of),
+          },
+        }),
+      });
+      try {
+        return await oai(query, "127.0.0.1", server);
+      } finally {
+        now += SLOW_READ_STRIKE_GAP_MS;
+        await server.close();
+      }
+    };
+    const harvest = async () => {
+      const seen: string[] = [];
+      let busy = 0;
+      let query = "verb=ListIdentifiers&metadataPrefix=oai_dc";
+      for (let requests = 0; requests < 40; requests++) {
+        const reply = await ask(query);
+        if (reply.statusCode === 503) {
+          busy += 1;
+          continue;
+        }
+        expect(reply.statusCode).toBe(200);
+        seen.push(...identifiers(reply.body));
+        const token = tokenIn(reply.body);
+        if (token === undefined) return { seen, busy };
+        query = `verb=ListIdentifiers&resumptionToken=${token}`;
+      }
+      throw new Error("the harvest never ended");
+    };
+    const all = [published, ...more].map((id) => `${PREFIX}${id}`).sort();
+    const first = await harvest();
+    expect(first.busy).toBeLessThanOrEqual(2);
+    expect(first.seen.sort()).toEqual(all.filter((id) => id !== `${PREFIX}${target}`));
+    expect(await readSlowRecords(w.db, site.organizationId, site.siteId)).toMatchObject([
+      { recordId: target, slow: true, strikes: OAI_SKIP_AFTER_STRIKES, steppedPast: true },
+    ]);
+    // It reads again: in the lists, and waiting for the background pass to date it anew.
+    slow = false;
+    expect((await harvest()).seen.sort()).toEqual(all);
+    const pass = new SlowReads({ clock: () => now });
+    await loadSlowReads(w.db, pass, site);
+    expect(pass.pending(site)).toBe(true);
+    expect(pass.take(site)).toEqual([target]);
+    await saveSlowReads(w.db, pass, site);
+    expect(await readSlowRecords(w.db, site.organizationId, site.siteId)).toEqual([]);
   });
 
   it("one slow spell is one strike: a record isn't left out while its timeouts come close together", async () => {

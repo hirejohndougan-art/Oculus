@@ -21,6 +21,38 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
+describe("a log with one enormous line (S-1553)", () => {
+  // Node prints the whole line a crash came from, and a built file is one line.
+  it.each([
+    ["one word", "a"],
+    ["dotted", "a."],
+    ["dashed", "x-"],
+    ["the word token", "token"],
+    ["addresses", "http://"],
+    ["a password sign", "p@"],
+  ])("is read in a moment, whatever it holds: %s", async (_name, piece) => {
+    const long = piece.repeat(Math.floor(READ_BYTES / piece.length) - 100);
+    writeFileSync(join(home, "oculus-cgi.log"), `first\n${long}\nlast\n`);
+    const started = performance.now();
+    const read = await readServerLog({ HOME: home }, "pages");
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(read).toMatchObject({ ok: true });
+    if (read.ok) expect(read.lines.at(-1)).toBe("last");
+  });
+
+  it("shows no part of a secret cut off with a line's end", async () => {
+    const secret = "invented-words-of-a-key";
+    for (let before = 980; before < 1010; before++) {
+      writeFileSync(
+        join(home, "oculus-cgi.log"),
+        `${"b ".repeat(before / 2)}${secret}${" c".repeat(3000)}\n`,
+      );
+      const read = await readServerLog({ HOME: home, OCULUS_KEY: secret }, "pages");
+      expect(read.ok && read.lines.join("")).not.toContain("invented");
+    }
+  });
+});
+
 describe("what is blanked out", () => {
   const hidden = (line: string, secret: string, env = {}) => {
     const clean = cleanLogText(line, env);
@@ -39,6 +71,12 @@ describe("what is blanked out", () => {
     hidden("mail to person@example.org refused", "person@");
     hidden("from 203.0.113.9 refused", "203.0.113.9");
     hidden("from 2001:db8:0:1:2:3:4:5 refused", "2001:db8");
+    // Written short, and with a port after them, as Node writes them (S-1553).
+    hidden("from 2001:db8::1 refused", "2001:db8");
+    hidden("connect ETIMEDOUT 2600:1700:abcd:12::1:443", "2600:1700");
+    hidden("connect ECONNREFUSED [2600:1700:abcd:12:1:2:3:4]:443", "abcd:12");
+    hidden("connect ETIMEDOUT 2600:1700:abcd:12:1:2:3:4:443", "abcd:12");
+    hidden("client ::ffff:203.0.113.9 left", "203.0.113.9");
     hidden("ticket 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b", "9f86d081");
     hidden("cookie Zx9aB3kLmN0pQ7rStUvWxYz12345678AbCd", "Zx9aB3");
     hidden("cd /home/u12-invented/oculus-app", "u12-invented");
@@ -52,6 +90,7 @@ describe("what is blanked out", () => {
       " 9: 0x1428d78  [/usr/local/nodejs-22/bin/node]",
       "2026-12-24T00:04:03+00:00 index.php: Oculus gave no answer (exit status 6, 0 bytes written, POST).",
       "2026-12-23T23:35:21Z update: now running 5d05125a (was 87f2ec84).",
+      "2026-12-24 00:04:03 std::bad_alloc, node::Abort() and 10:20:30",
       "Applied 0700_loan_agreements_and_reminders.sql",
       "record 0b0f7c0e-5d0a-4a54-9a43-2f6f1f1f0002",
       "    at run (/app/packages/api/dist/cgi-cron.js:101:23)",

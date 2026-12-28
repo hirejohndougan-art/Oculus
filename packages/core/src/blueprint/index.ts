@@ -40,6 +40,7 @@ export {
   EXHIBIT_LAYOUTS,
   EXHIBIT_PAGES_WIDGET,
   STARTING_WORDS,
+  STARTING_HEADER,
   firstPageTitle,
   isExhibitLayout,
   slugOf,
@@ -61,6 +62,7 @@ export {
   settingBlock,
 } from "./oculus-widgets.js";
 export { ICONS } from "./art.js";
+export { PAGE_SOURCES_WIDGET, hasSources, pageSources } from "./draw-sources.js";
 export { spotName } from "./draw-parts.js";
 export type { PageName } from "./draw-parts.js";
 export { DEVICES, type BlueprintDevice } from "./settings.js";

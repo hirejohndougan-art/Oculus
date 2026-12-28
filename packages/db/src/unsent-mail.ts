@@ -24,7 +24,8 @@ export interface UnsentMail {
   readonly notAfter: number;
 }
 
-const contextOf = (id: string): string => `unsent mail ${id}`;
+/** What a kept message's seal is bound to: its own row. */
+export const unsentMailContext = (id: string): string => `unsent mail ${id}`;
 
 /** Keeps a message; false when there is no room for it. */
 export async function keepUnsentMail(
@@ -37,7 +38,7 @@ export async function keepUnsentMail(
   const id = randomUUID();
   const kept = await db.execute(sql`
     INSERT INTO public.unsent_mail (id, sealed, attempts, next_at, not_after)
-    SELECT ${id}::uuid, ${sealSecret(keys, bytes, contextOf(id))}, ${mail.attempts}::smallint,
+    SELECT ${id}::uuid, ${sealSecret(keys, bytes, unsentMailContext(id))}, ${mail.attempts}::smallint,
            to_timestamp(${mail.nextAt / 1000}::float8), to_timestamp(${mail.notAfter / 1000}::float8)
     WHERE (SELECT count(*) FROM public.unsent_mail) < ${MAX_UNSENT_MAIL}`);
   return kept === 1;
@@ -70,7 +71,7 @@ export async function takeUnsentMail(
               (extract(epoch FROM m.next_at) * 1000)::float8 AS next_at,
               (extract(epoch FROM m.not_after) * 1000)::float8 AS not_after`);
   return rows.flatMap((row) => {
-    const opened = openSecret(keys, row.sealed, contextOf(row.id));
+    const opened = openSecret(keys, row.sealed, unsentMailContext(row.id));
     if (opened === undefined) return [];
     return [
       {

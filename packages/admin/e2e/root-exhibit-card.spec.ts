@@ -5,7 +5,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, signInRoot } from "./helpers";
+import {
+  allTools,
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  gradientPng,
+  makeExhibit,
+  signInRoot,
+  uploadIn,
+} from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -24,19 +33,14 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  const list = `/sites/${siteId}/design/exhibits`;
-
   const make = async (name: string): Promise<string> => {
-    await page.goto(list);
-    await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
-    await page.getByRole("button", { name: "Make the exhibit" }).click();
-    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    return new URL(page.url()).pathname.replace(/\/overview$/, "");
+    return makeExhibit(page, siteId, name);
   };
   const publish = async (exhibit: string) => {
     await page.goto(`${exhibit}/publish`);
@@ -53,14 +57,12 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const photo = async (description: string, width: number, height: number) => {
     await page.getByRole("button", { name: "Add a photo" }).click();
     const picker = page.getByRole("dialog");
-    await picker.getByLabel(/Picture file/).setInputFiles({
-      name: "invented.png",
-      mimeType: "image/png",
-      buffer: gradientPng(width, height),
-    });
-    await picker.getByLabel(/What the picture shows/).fill(description);
-    await picker.getByRole("button", { name: "Add and use it" }).click();
-    await expect(picker).toHaveCount(0);
+    await uploadIn(
+      picker,
+      { name: "invented.png", buffer: gradientPng(width, height) },
+      description,
+      "Add to the card",
+    );
   };
 
   const orchards = await make("Invented orchards");
@@ -163,14 +165,7 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   }
 
   for (const name of ["Invented orchards", "Invented wharves"]) {
-    await page.goto(list);
-    await page.getByRole("button", { name: `Remove ${name}` }).click();
-    await page.getByRole("button", { name: "Take it off" }).click();
-    await page
-      .getByRole("region", { name: "Coming off the site" })
-      .getByRole("button", { name: "Publish the exhibit" })
-      .click();
-    await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+    await eraseExhibit(page, siteId, name);
   }
   expect(errors).toEqual([]);
 });

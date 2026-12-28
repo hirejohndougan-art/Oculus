@@ -1109,6 +1109,17 @@ describe("GET /records/:id/finding-aid.pdf (T-152b)", () => {
     expect(admin.statusCode).toBe(404);
   });
 
+  it("answers a link shared on another site, with what that site added to it (S-1575)", async () => {
+    const shared = "fbclid=IwAR0invented&utm_source=facebook&utm_medium=social";
+    const reply = await get("127.0.0.1", `/records/${id("fonds")}/finding-aid.pdf?${shared}`);
+    expect(reply.statusCode).toBe(200);
+    const mixed = await get(
+      "127.0.0.1",
+      `/records/${id("fonds")}/finding-aid.pdf?${shared}&version=staff`,
+    );
+    expect(mixed.statusCode).toBe(404);
+  });
+
   it("shares the EAD download's brake", async () => {
     const codes: number[] = [];
     for (let i = 0; i < 7; i += 1) {

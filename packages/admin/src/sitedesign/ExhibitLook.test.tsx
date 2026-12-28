@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// An exhibit's own colours and fonts on its workspace (T-207h). Every name
+// An exhibit's own colors and fonts on its workspace (T-207h). Every name
 // is invented.
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -69,7 +69,7 @@ async function open(exhibit: Exhibit = FERRIES, more: object = {}, exhibitOnly =
     ],
   });
   renderAt(`/sites/${SITE_1}/design/exhibits/${FERRIES.id}/look`);
-  await screen.findByRole("heading", { level: 2, name: "Colours and fonts" });
+  await screen.findByRole("heading", { level: 2, name: "Colors and fonts" });
   return {
     store,
     kept: () => store.whole().exhibits[0] as unknown as Exhibit,
@@ -79,21 +79,21 @@ async function open(exhibit: Exhibit = FERRIES, more: object = {}, exhibitOnly =
 const box = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name });
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 
-describe("an exhibit's Colours and fonts (T-207h)", () => {
+describe("an exhibit's Colors and fonts (T-207h)", () => {
   it("shows the site's beside each, but the footer's, and keeps only what is changed", async () => {
     const { kept, puts } = await open();
     expect(await screen.findAllByText("Site: #334455")).toHaveLength(COLOR_ROLES.length - 2);
     expect(screen.queryByRole("textbox", { name: /Footer/ })).toBeNull();
     expect(screen.getByRole("button", { name: /The site's \(Lora\)/ })).toBeTruthy();
     await userEvent.type(box("Links"), " #AA3300 ");
-    await press("Save colours and fonts");
+    await press("Save colors and fonts");
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     expect(kept()).toEqual({ ...FERRIES, look: { colors: { link: "#aa3300" } } });
     expect(puts()).toHaveLength(1);
     // Back to the site's: nothing of its own is left.
     await press("Use the site's again");
     expect(box("Links").value).toBe("");
-    await press("Save colours and fonts");
+    await press("Save colors and fonts");
     await waitFor(() => {
       expect(kept()).toEqual(FERRIES);
     });
@@ -102,7 +102,7 @@ describe("an exhibit's Colours and fonts (T-207h)", () => {
   it("marks what isn't a colour, and what can't be read, on its field", async () => {
     const { store, puts } = await open();
     await userEvent.type(box("Body text"), "red");
-    await press("Save colours and fonts");
+    await press("Save colors and fonts");
     expect(document.activeElement).toBe(box("Body text"));
     expect(box("Body text").getAttribute("aria-invalid")).toBe("true");
     expect(puts()).toHaveLength(0);
@@ -123,7 +123,7 @@ describe("an exhibit's Colours and fonts (T-207h)", () => {
         ],
       },
     ]);
-    await press("Save colours and fonts");
+    await press("Save colors and fonts");
     expect(
       await screen.findByText(
         "Too little contrast on Page background: 1.20 to 1 (at least 4.5 to 1 needed).",
@@ -143,7 +143,7 @@ describe("an exhibit's Colours and fonts (T-207h)", () => {
     const bare = without(FERRIES, "header", "menu");
     await open(bare);
     expect(screen.getByRole("button", { name: "Give it its own header and menu" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save colours and fonts" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save colors and fonts" })).toBeNull();
     cleanup();
     vi.unstubAllGlobals();
     await open(bare, {}, true);

@@ -95,7 +95,11 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
   it("start as the site's, and are its pages' alone once published", async () => {
     const started = await now();
     expect(started.exhibit.look).toBeUndefined();
-    expect(started.siteLook).toEqual({ colors: site.colors, fonts: site.fonts });
+    expect(started.siteLook).toEqual({
+      colors: site.colors,
+      fonts: site.fonts,
+      headerStyle: site.header.style,
+    });
     const before = await sheets("/exhibits/night-ferries");
     expect(before).toContain(`body{margin:0;background:${site.colors.page};`);
     const whole = await styleLinks("/exhibits");
@@ -203,8 +207,24 @@ describe("an exhibit's own colours and fonts (T-207h)", () => {
         },
         payload: JSON.stringify(body),
       });
-      return answer.json<{ css: string; look: { colors: object; fonts: object } }>();
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json<{
+        html: string;
+        css: string;
+        aroundCss?: string;
+        look: { colors: object; fonts: object };
+      }>();
     };
+    // What a page is shown between while it is built (S-2970): the header as it is in the draft.
+    const around = await draw({ part: "header", elements: [], exhibit: id, around: true });
+    const header = /<header[^>]*role="banner"[\s\S]*<\/header>/.exec(around.html)?.[0] ?? "";
+    expect(header).toContain("Night ferries");
+    expect(header).toContain('id="menu-toggle"');
+    expect(around.html).toContain('role="contentinfo"');
+    expect(around.aroundCss).toContain(".bpb");
+    expect(await draw({ part: "header", elements: [], exhibit: id })).not.toHaveProperty(
+      "aroundCss",
+    );
     for (const body of [
       { part: "header", elements: exhibit.header?.blueprint?.elements ?? [], exhibit: id },
       { part: "page", elements: [], page: exhibit.pageIds[0] },

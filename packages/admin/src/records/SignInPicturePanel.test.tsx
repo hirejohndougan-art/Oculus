@@ -85,4 +85,28 @@ describe("SignInPicturePanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Use on the sign-in screens" }));
     expect(await screen.findByText(/at most 12 pictures/)).toBeTruthy();
   });
+
+  it("links each picture to its own site, not the one being looked at (S-1532)", async () => {
+    const OTHER_SITE = "00000000-0000-4000-8000-0000000000b2";
+    const OTHER = "00000000-0000-4000-8000-0000000000a6";
+    const base = { credit: "Invented Studio", chosenAt: "2026-12-08T12:00:00.000Z" };
+    fakeServer({
+      [LIST]: [
+        200,
+        {
+          max: 12,
+          pictures: [
+            { ...base, recordId: OTHER, title: "Elsewhere", siteId: OTHER_SITE },
+            { ...base, recordId: ASSET, title: "On no site", siteId: null },
+          ],
+        },
+      ],
+    });
+    show();
+    expect((await screen.findByRole("link", { name: "Elsewhere" })).getAttribute("href")).toBe(
+      `/sites/${OTHER_SITE}/records/${OTHER}`,
+    );
+    expect(screen.getByText(/On no site/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "On no site" })).toBeNull();
+  });
 });

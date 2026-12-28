@@ -5,7 +5,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, signInRoot } from "./helpers";
+import {
+  allTools,
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  gradientPng,
+  makeExhibit,
+  signInRoot,
+  uploadIn,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,16 +26,13 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented kites");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented kites" })).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+  const exhibit = await makeExhibit(page, siteId, "Invented kites");
   await page.goto(`${exhibit}/pages`);
   await page.getByRole("link", { name: "Edit First page" }).click();
   const canvas = page.frameLocator("iframe.bpb-frame");
@@ -45,14 +51,11 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   await expect(canvas.getByText("Ada Example")).toBeVisible();
   await first.getByRole("button", { name: "Choose file" }).click();
   const picker = page.getByRole("dialog");
-  await picker.getByLabel(/Picture file/).setInputFiles({
-    name: "anchor.png",
-    mimeType: "image/png",
-    buffer: gradientPng(240, 120),
-  });
-  await picker.getByLabel(/What the picture shows/).fill("A blue anchor on a white ground");
-  await picker.getByRole("button", { name: "Add and use it" }).click();
-  await expect(picker).toHaveCount(0);
+  await uploadIn(
+    picker,
+    { name: "anchor.png", buffer: gradientPng(240, 120) },
+    "A blue anchor on a white ground",
+  );
   const logo = canvas.getByRole("img", { name: "A blue anchor on a white ground" });
   await expect(logo).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "filled.png") });
@@ -82,13 +85,6 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
     await visitor.close();
   }
 
-  await page.goto(`/sites/${siteId}/design/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented kites" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Invented kites");
   expect(errors).toEqual([]);
 });

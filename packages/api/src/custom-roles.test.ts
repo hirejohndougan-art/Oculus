@@ -163,6 +163,16 @@ describe("making and changing custom roles", () => {
     expect(codes(await w.service.saveCustomRole(rootIn(), role, { expectedVersion: 0 }))).toEqual([
       "key_taken",
     ]);
+    // The change log's own name for one exhibit given to edit (T-207f).
+    expect(
+      codes(
+        await w.service.saveCustomRole(
+          rootIn(),
+          { ...role, key: "exhibit_editor", label: "Exhibit editor" },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["key_taken"]);
   });
 
   it("asks before adding publishing or donor data, and then exactly those", async () => {

@@ -22,6 +22,8 @@ import {
   type PagePart,
 } from "@oculus/core/page-part-list";
 import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
+import { useSaved } from "./saved";
+import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -40,7 +42,7 @@ import {
   type BlockRow,
 } from "./PagesTab";
 import { PartPictureFields, PartPictureSketch, type Side } from "./PartPicture";
-import { designDraftKey, useSiteDesignDraft } from "./SiteDesign";
+import { designDraftKey, useSiteDesignDraft } from "./designDraft";
 import type {
   HeaderFooterDraftView,
   PageEntry,
@@ -68,7 +70,7 @@ function whereOf(key: ArrangedPageKey): string {
 
 /** The rows to start from, and the parts left off: as stored, else as the page usually is. */
 function startOf(page: ArrangedPageKey, stored: readonly PageEntry[] | undefined) {
-  const parts: readonly PagePart[] = PAGE_PARTS[page];
+  const parts = (PAGE_PARTS[page] as readonly PagePart[]).filter((p) => p.retired !== true);
   const rows: Row[] = [];
   const off: PagePart[] = [];
   const usual = parts.map((p): PageEntry => ({ part: p.key }));
@@ -150,6 +152,7 @@ export function ArrangePage() {
         siteId={siteId}
         page={pageKey}
         draft={draft}
+        live={live.data.version}
         start={draft?.headerFooter ?? live.data.headerFooter}
       />
     </>
@@ -160,14 +163,16 @@ function Editor(props: {
   readonly siteId: string;
   readonly page: ArrangedPageKey;
   readonly draft: HeaderFooterDraftView | null;
+  readonly live: number;
   readonly start: SiteHeaderFooter;
 }) {
   const { siteId, page, draft, start } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   const [{ rows, off }, setParts] = useState(() => startOf(page, start.pageParts?.[page]));
   const [open, setOpen] = useState<number>();
   const [said, setSaid] = useState("");
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   // Words only on a page seen by people the site is closed to: a link would lead nowhere,
   // and a picture wouldn't be sent.
   const addable = CLOSED_PAGE_KEYS.has(page)
@@ -182,26 +187,26 @@ function Editor(props: {
         ...others,
         ...(entries === undefined ? [] : [[page, entries] as const]),
       ]);
-      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/header-footer`,
-        {
-          method: "PUT",
-          body: { ...start, pageParts: Object.keys(parts).length === 0 ? null : parts },
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ headerFooter: HeaderFooterDraftView }>(
+        siteId,
+        "header-footer",
+        { ...start, pageParts: Object.keys(parts).length === 0 ? null : parts },
+        from.start,
       );
+      from.saved(reply.headerFooter);
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { theme: null, ...old?.draft, headerFooter: reply.headerFooter },
       }));
     },
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
 
   function change(next: { rows?: readonly Row[]; off?: readonly PagePart[] }, words = "") {
-    setSaved(false);
-    save.reset();
+    changed();
+    // Not while it is on its way: its answer is still wanted, and no second one goes meanwhile.
+    if (!save.isPending) save.reset();
     setSaid(words);
     setParts((old) => ({ rows: [...(next.rows ?? old.rows)], off: [...(next.off ?? old.off)] }));
   }
@@ -262,6 +267,7 @@ function Editor(props: {
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        sent();
         save.mutate(entriesOf(rows, off));
       }}
     >
@@ -416,6 +422,7 @@ function Editor(props: {
           isDisabled={save.isPending}
           onPress={() => {
             change(startOf(page, undefined), t("page_parts.put_back_done"));
+            sent();
             save.mutate(undefined);
           }}
         >

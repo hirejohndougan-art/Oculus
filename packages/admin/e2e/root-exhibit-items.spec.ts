@@ -9,7 +9,15 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openDatabase, sql } from "@oculus/db";
 import { createService } from "@oculus/service";
-import { accessible, ask, collectErrors, openSeedSite, seed, signInRoot } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  openSeedSite,
+  seed,
+  signInRoot,
+  throwAway,
+} from "./helpers";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -176,6 +184,7 @@ test("an exhibit's items and copies (T-207i, T-207k, T-207n)", async ({ page, br
 
   // A page of the site's own, copied from the list of pages.
   await page.goto(`${design}/pages`);
+  await page.getByRole("button", { name: "More for Lantern notes" }).click();
   await page.getByRole("button", { name: "Copy Lantern notes" }).click();
   await expect(page.getByText(/at \/lantern-notes-copy\./)).toBeVisible();
   await expect(page.getByRole("group", { name: "Page: Copy of Lantern notes" })).toBeVisible();
@@ -190,9 +199,7 @@ test("an exhibit's items and copies (T-207i, T-207k, T-207n)", async ({ page, br
       await page.getByRole("button", { name: "Take it down now" }).click();
       await expect(page.getByText("This exhibit isn't published yet.")).toBeVisible();
     }
-    await page.getByRole("button", { name: "Discard changes" }).click();
-    await page.getByRole("button", { name: "Throw them away" }).click();
-    await expect(page).toHaveURL(new RegExp(`${design}/exhibits$`));
+    await throwAway(page, siteId);
   }
   const left = (await page.evaluate(
     async (path) => (await (await fetch(path)).json()) as unknown,

@@ -17,6 +17,7 @@ import {
   type OrganizationId,
   type SiteId,
 } from "@oculus/core";
+import type { PictureCitation } from "@oculus/core/picture-citation";
 import type { Queryable } from "./client.js";
 import { isActorId } from "./record-versions.js";
 import { isLogoDescription } from "./site-logos.js";
@@ -34,7 +35,7 @@ export const SITE_MEDIA_TABLE_PRIVILEGES: Readonly<Record<string, readonly strin
 /** Site media's limits (0232's checks; the count is the service's). */
 export const SITE_MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 export const SITE_MEDIA_MAX_SIDE = 8000;
-export const SITE_MEDIA_MAX_PER_SITE = 200;
+export const SITE_MEDIA_MAX_PER_SITE = 1000;
 export const SITE_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
@@ -53,6 +54,10 @@ export interface SiteMedia {
   readonly width: number;
   readonly height: number;
   readonly description: string;
+  /** Where it came from (1425): what is known of it, and whether it may be shown. */
+  readonly citation: PictureCitation;
+  /** The folder it is in (1430), or null. */
+  readonly folderId: string | null;
   readonly setBy: string;
   readonly setAt: string;
   readonly version: number;
@@ -67,6 +72,8 @@ interface MediaRow {
   width: number;
   height: number;
   description: string;
+  citation: PictureCitation;
+  folder_id: string | null;
   set_by: string;
   set_at: string;
   version: number;
@@ -85,6 +92,8 @@ function fromRow(row: MediaRow): SiteMedia {
     width: row.width,
     height: row.height,
     description: row.description,
+    citation: Object.freeze(row.citation),
+    folderId: row.folder_id,
     setBy: row.set_by,
     setAt: row.set_at,
     version: row.version,
@@ -97,7 +106,10 @@ function check(organizationId: unknown, siteId: unknown): void {
 }
 
 const COLUMNS = sql`m.id::text AS id, m.site_id::text AS site_id, m.sha256,
-  m.byte_size::float8 AS size, m.media_type, m.width, m.height, m.description, m.set_by,
+  m.byte_size::float8 AS size, m.media_type, m.width, m.height, m.description,
+  jsonb_strip_nulls(jsonb_build_object('title', m.title, 'creator', m.creator, 'date', m.made,
+    'holder', m.holder, 'url', m.source_url, 'credit', m.credit_line,
+    'permission', m.permission)) AS citation, m.folder_id::text AS folder_id, m.set_by,
   to_char(m.set_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS set_at, m.version`;
 
 /** The site's media, newest first, at most `SITE_MEDIA_MAX_PER_SITE`. */
@@ -160,6 +172,7 @@ export async function insertSiteMedia(
     readonly width: number;
     readonly height: number;
     readonly description: string;
+    readonly citation?: PictureCitation;
     readonly setBy: string;
   },
 ): Promise<SiteMedia> {
@@ -169,12 +182,16 @@ export async function insertSiteMedia(
     throw new TypeError("Not a person.");
   }
   if (!isSiteMediaDescription(media.description)) throw new TypeError("Not a description.");
+  const c = media.citation ?? {};
   await tx.execute(sql`
     INSERT INTO public.site_media (organization_id, site_id, id, sha256, byte_size, media_type,
-      width, height, description, set_by)
+      width, height, description, set_by, title, creator, made, holder, source_url, credit_line,
+      permission)
     VALUES (${media.organizationId}::uuid, ${media.siteId}::uuid, ${media.id}::uuid,
       ${media.sha256}, ${media.size}::bigint, ${media.mediaType}, ${media.width}::integer,
-      ${media.height}::integer, ${media.description}, ${media.setBy})`);
+      ${media.height}::integer, ${media.description}, ${media.setBy}, ${c.title ?? null},
+      ${c.creator ?? null}, ${c.date ?? null}, ${c.holder ?? null}, ${c.url ?? null},
+      ${c.credit ?? null}, ${c.permission ?? null})`);
   const stored = await readSiteMedia(tx, media.organizationId, media.siteId, media.id);
   if (stored === undefined) throw new Error("The image wasn't stored.");
   return stored;
@@ -196,6 +213,59 @@ export async function updateSiteMediaDescription(
   const changed = await tx.execute(sql`
     UPDATE public.site_media SET description = ${description}, set_by = ${setBy},
       version = version + 1
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND id = ${id}::uuid`);
+  return changed === 0 ? undefined : readSiteMedia(tx, organizationId, siteId, id);
+}
+
+/** Changes where an image came from, whole, with its description (its next version). */
+export async function updateSiteMediaCitation(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  id: string,
+  description: string,
+  citation: PictureCitation,
+  setBy: string,
+): Promise<SiteMedia | undefined> {
+  check(organizationId, siteId);
+  if (!isRecordId(id)) return undefined;
+  if (!isSiteMediaDescription(description)) throw new TypeError("Not a description.");
+  if (!isActorId(setBy) || !setBy.startsWith("user:")) throw new TypeError("Not a person.");
+  const c = citation;
+  const changed = await tx.execute(sql`
+    UPDATE public.site_media SET description = ${description}, title = ${c.title ?? null},
+      creator = ${c.creator ?? null}, made = ${c.date ?? null}, holder = ${c.holder ?? null},
+      source_url = ${c.url ?? null}, credit_line = ${c.credit ?? null},
+      permission = ${c.permission ?? null}, set_by = ${setBy}, version = version + 1
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND id = ${id}::uuid`);
+  return changed === 0 ? undefined : readSiteMedia(tx, organizationId, siteId, id);
+}
+
+/** Puts another image in one's place, everywhere it is used (its next version; 1430). */
+export async function replaceSiteMediaContent(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  id: string,
+  content: {
+    readonly sha256: string;
+    readonly size: number;
+    readonly mediaType: string;
+    readonly width: number;
+    readonly height: number;
+  },
+  setBy: string,
+): Promise<SiteMedia | undefined> {
+  check(organizationId, siteId);
+  if (!isRecordId(id)) return undefined;
+  if (!isSha256Hex(content.sha256)) throw new TypeError("Not site media.");
+  if (!isActorId(setBy) || !setBy.startsWith("user:")) throw new TypeError("Not a person.");
+  const changed = await tx.execute(sql`
+    UPDATE public.site_media SET sha256 = ${content.sha256}, byte_size = ${content.size}::bigint,
+      media_type = ${content.mediaType}, width = ${content.width}::integer,
+      height = ${content.height}::integer, set_by = ${setBy}, version = version + 1
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
       AND id = ${id}::uuid`);
   return changed === 0 ? undefined : readSiteMedia(tx, organizationId, siteId, id);

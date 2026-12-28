@@ -82,6 +82,8 @@ export const REQUEST_HEADERS = [
   "user-agent",
   "x-oculus-csrf",
   "x-oculus-site",
+  // The live version a first design draft was made from (S-1459a), checked by the handler.
+  "x-oculus-live-version",
   // An upload's original file name (percent-encoded UTF-8) and the type the
   // client claims for it (M-002, D-086): metadata, checked by the handler.
   "x-oculus-file-name",

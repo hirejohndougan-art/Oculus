@@ -344,10 +344,13 @@ describe("sign-in pictures on a shared host (S-421)", () => {
     expect(list.map((p) => p.credit)).toEqual(before);
     // One read for all the files, then one for each choice with a picture to show, never the
     // withdrawn one's: at most as many as are chosen, where it was two for every choice.
-    const chosen = (await staffCall("GET", "/api/organization/sign-in-pictures", rootToken)).json<{
-      pictures: unknown[];
-    }>().pictures.length;
+    const kept = (await staffCall("GET", "/api/organization/sign-in-pictures", rootToken)).json<{
+      pictures: { siteId: string | null }[];
+    }>().pictures;
+    const chosen = kept.length;
     expect(chosen).toBeGreaterThanOrEqual(4);
+    // Each names its own site, for its link (S-1532).
+    expect(kept.every((p) => typeof p.siteId === "string")).toBe(true);
     expect(reads).toBeGreaterThan(list.length);
     expect(reads).toBeLessThanOrEqual(chosen);
     for (const id of ids) {

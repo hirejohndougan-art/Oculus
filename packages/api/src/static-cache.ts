@@ -60,6 +60,8 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/lists.js",
   "/site/year-map.js",
   "/site/tour.js",
+  "/site/old-map.js",
+  "/site/old-map.css",
   "/site/exhibit.js",
   "/site/tags.js",
   "/site/in-person.css",
@@ -565,7 +567,12 @@ export function removeOldCardCopies(
   if (!realDir(root)) return 0;
   for (const name of list(root)) {
     if (/^\.old-[0-9a-f]{16}$/.test(name)) {
-      rmSync(join(root, name), { recursive: true, force: true });
+      try {
+        rmSync(join(root, name), { recursive: true, force: true });
+      } catch {
+        // index.php deletes these too; what it hasn't by the next run goes
+        // then. A failure here stopped every job after it (S-1558).
+      }
       continue;
     }
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || !realDir(join(root, name))) continue;

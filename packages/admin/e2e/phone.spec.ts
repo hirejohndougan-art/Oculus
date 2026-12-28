@@ -10,7 +10,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { openItems, seed, signInRoot } from "./helpers";
+import { openItems, seed, signInRoot, throwAway } from "./helpers";
 import { measure } from "./measure";
 
 const WIDTH = Number(process.env.OCULUS_PHONE_WIDTH ?? "360");
@@ -74,9 +74,11 @@ const SITE_ROUTES = [
   "submissions",
   "item-messages",
   "transcriptions",
+  "transcriptions/handwriting",
   "care",
   "emergency",
   "incidents",
+  "settings/partners",
   "rights",
   "copy-requests",
 ];
@@ -345,20 +347,30 @@ test("every main admin screen fits a phone", async ({ page }) => {
       return open(page, route);
     };
     await patiently(`/sites/${siteId}/design/exhibits`);
+    await check(
+      `/sites/${siteId}/design/exhibits/new`,
+      await patiently(`/sites/${siteId}/design/exhibits/new`),
+    );
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Phone check ferries");
-    await page.getByRole("button", { name: "Make the exhibit" }).click();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Phone check ferries" }),
-    ).toBeVisible();
-    const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
-    for (const tab of ["overview", "pages", "header", "menus", "look", "card", "publish"])
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page).toHaveURL(/\/setup\/2$/);
+    const exhibit = new URL(page.url()).pathname.replace(/\/setup\/2$/, "");
+    for (const tab of [
+      ...["setup/2", "setup/3", "setup/4", "setup/5"],
+      "overview",
+      "pages",
+      "header",
+      "menus",
+      "look",
+      "card",
+      "editors",
+      "publish",
+    ])
       await check(
         `/sites/${siteId}/design/exhibits/one/${tab}`,
         await patiently(`${exhibit}/${tab}`),
       );
-    await page.getByRole("button", { name: "Discard changes" }).click();
-    await page.getByRole("button", { name: "Throw them away" }).click();
-    await expect(page).toHaveURL(/\/design\/exhibits$/);
+    await throwAway(page, siteId);
   }
 
   if (siteId !== undefined && only.test(`/sites/${siteId}/inventories`)) {

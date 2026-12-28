@@ -37,6 +37,12 @@ export default defineConfig({
       "@oculus/core/page-part-list": fileURLToPath(
         new URL("./packages/core/src/page-part-list.ts", import.meta.url),
       ),
+      "@oculus/core/theme-color-roles": fileURLToPath(
+        new URL("./packages/core/src/theme-color-roles.ts", import.meta.url),
+      ),
+      "@oculus/core/contrast": fileURLToPath(
+        new URL("./packages/core/src/contrast.ts", import.meta.url),
+      ),
       "@oculus/core/standard-page-list": fileURLToPath(
         new URL("./packages/core/src/standard-page-list.ts", import.meta.url),
       ),
@@ -78,6 +84,10 @@ export default defineConfig({
         new URL("./packages/core/src/image-adjustments.ts", import.meta.url),
       ),
       // Image rights (T-158b): loaded only where a file or record has some.
+      // A site picture's citation (S-2760): loaded only with pictures.
+      "@oculus/core/picture-citation": fileURLToPath(
+        new URL("./packages/core/src/picture-citation.ts", import.meta.url),
+      ),
       "@oculus/core/image-rights": fileURLToPath(
         new URL("./packages/core/src/image-rights.ts", import.meta.url),
       ),
@@ -179,6 +189,12 @@ export default defineConfig({
       "@oculus/core/incidents": fileURLToPath(
         new URL("./packages/core/src/incidents.ts", import.meta.url),
       ),
+      "@oculus/core/partner-collections": fileURLToPath(
+        new URL("./packages/core/src/partner-collections.ts", import.meta.url),
+      ),
+      "@oculus/core/handwriting": fileURLToPath(
+        new URL("./packages/core/src/handwriting.ts", import.meta.url),
+      ),
       "@oculus/core/documentation": fileURLToPath(
         new URL("./packages/core/src/documentation.ts", import.meta.url),
       ),
@@ -191,6 +207,18 @@ export default defineConfig({
       ),
       "@oculus/core/map-points": fileURLToPath(
         new URL("./packages/core/src/map-points.ts", import.meta.url),
+      ),
+      "@oculus/core/main-picture-parts": fileURLToPath(
+        new URL("./packages/core/src/main-picture-parts.ts", import.meta.url),
+      ),
+      "@oculus/core/main-pictures": fileURLToPath(
+        new URL("./packages/core/src/main-pictures.ts", import.meta.url),
+      ),
+      "@oculus/core/name-display": fileURLToPath(
+        new URL("./packages/core/src/name-display.ts", import.meta.url),
+      ),
+      "@oculus/core/old-maps": fileURLToPath(
+        new URL("./packages/core/src/old-maps.ts", import.meta.url),
       ),
       "@oculus/core/photo-tags": fileURLToPath(
         new URL("./packages/core/src/photo-tags.ts", import.meta.url),
@@ -265,6 +293,15 @@ export default defineConfig({
       "@oculus/db/browse-filters": fileURLToPath(
         new URL("packages/db/src/browse-filters.ts", import.meta.url),
       ),
+      "@oculus/db/partner-collections": fileURLToPath(
+        new URL("packages/db/src/partner-collections.ts", import.meta.url),
+      ),
+      "@oculus/db/public-lists": fileURLToPath(
+        new URL("packages/db/src/public-lists.ts", import.meta.url),
+      ),
+      "@oculus/db/handwriting": fileURLToPath(
+        new URL("packages/db/src/handwriting.ts", import.meta.url),
+      ),
       "@oculus/db/lessons": fileURLToPath(new URL("packages/db/src/lessons.ts", import.meta.url)),
       "@oculus/db/link-checks": fileURLToPath(
         new URL("packages/db/src/link-checks.ts", import.meta.url),
@@ -302,6 +339,10 @@ export default defineConfig({
       // Moving every site to the page builder, in the background job (S-999).
       "@oculus/service/blueprint-move": fileURLToPath(
         new URL("./packages/service/src/site-blueprint-move.ts", import.meta.url),
+      ),
+      // Closing and erasing exhibits on their days, in the background job (S-2940).
+      "@oculus/service/exhibit-dates": fileURLToPath(
+        new URL("./packages/service/src/exhibits-away.ts", import.meta.url),
       ),
       "@oculus/service/operator-tool": fileURLToPath(
         new URL("./packages/service/src/operator-tool.ts", import.meta.url),

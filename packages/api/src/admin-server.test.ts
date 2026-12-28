@@ -3,6 +3,7 @@
 // production or the development one there (D-085), an admin origin outside
 // OCULUS_ORIGINS), and the built admin served on the
 // admin's origin only, with its own CSP while the API keeps its own.
+import { randomUUID } from "node:crypto";
 import { startFakeClamd } from "../../service/src/clamd.fixtures.js";
 import {
   existsSync,
@@ -17,7 +18,7 @@ import {
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDatabase, sql, type Database } from "@oculus/db";
+import { loadSecretKeyring, openDatabase, sql, type Database } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
@@ -39,6 +40,7 @@ import {
   clientAddressProblem,
   isProduction,
 } from "./admin-server.js";
+import { DownloadQueue } from "./download-queue.js";
 import { SECURITY_HEADERS } from "./headers.js";
 import type { Mailer } from "./mail.js";
 import type { ApiLogRecord } from "./staff-api.js";
@@ -189,6 +191,40 @@ describe("the startup checks", () => {
     expect(clientAddressProblem({ OCULUS_CLIENT_ADDRESS: "direct" })).toBeUndefined();
     expect(clientAddressProblem({ OCULUS_CLIENT_ADDRESS: "yes" })).toMatch(/only be "direct"/);
     expect(clientAddressProblem({ NODE_ENV: "development" })).toBeUndefined();
+  });
+
+  it("does none of its background work when it refuses the files folder (S-1544)", async () => {
+    // A folder this database never used, with files in it already.
+    const wrong = mkdtempSync(join(tmpdir(), "oculus-admin-wrong-"));
+    writeFileSync(join(wrong, "someone-elses.txt"), "x");
+    const queueDir = mkdtempSync(join(tmpdir(), "oculus-admin-queue-"));
+    const queue = new DownloadQueue(
+      queueDir,
+      loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY }),
+    );
+    const grantId = randomUUID();
+    const id = await queue.add({
+      grantId,
+      url: "https://files.invented.example/a.tif",
+      target: { kind: "record", recordId: randomUUID(), version: 1 },
+    });
+    try {
+      // The cron run's server, which takes downloads as it starts.
+      await expect(
+        buildAdminServer({
+          db,
+          env: { ...DEV, OCULUS_FILES_DIR: wrong, OCULUS_DOWNLOAD_QUEUE: queueDir },
+          adminFiles: files,
+          servingMode: "one-request",
+        }),
+      ).rejects.toThrow(/refusing to start: OCULUS_FILES_DIR/);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // It still waits for a run that can do it: neither taken nor ended.
+      expect(await queue.state(grantId, id)).toEqual({ state: "waiting" });
+    } finally {
+      rmSync(wrong, { recursive: true, force: true });
+      rmSync(queueDir, { recursive: true, force: true });
+    }
   });
 
   it("refuses to start when another server on this computer uses the files folder with another database", async () => {

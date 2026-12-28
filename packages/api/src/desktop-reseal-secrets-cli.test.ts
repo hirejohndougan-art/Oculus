@@ -2,7 +2,7 @@
 // database, with invented people and fake keys that protect nothing.
 import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   migrate,
   openDatabase,
@@ -21,6 +21,20 @@ import { loadSecretKeyring } from "../../db/src/secret-key.js";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { runDesktopReseal } from "./desktop-reseal-secrets-cli.js";
+
+// The administrator's acceptances are read from the computer's own /etc: a
+// test says what they would be.
+let accepted: readonly string[] = [];
+vi.mock("./desktop.js", async (original) => {
+  const real = await original<typeof import("./desktop.js")>();
+  return {
+    ...real,
+    checkSettingsFolder: (...args: Parameters<typeof real.checkSettingsFolder>) => [
+      ...real.checkSettingsFolder(...args),
+      ...accepted,
+    ],
+  };
+});
 
 let database: TestDatabase;
 let db: Database;
@@ -113,6 +127,17 @@ describe("npm run desktop:reseal-secrets", () => {
     });
     expect(await back.done).toBe(0);
     expect(await keyUse()).toEqual({ [id(FAKE_TEST_SECRET_KEY)]: 1 });
+  });
+
+  it("says it when the administrator accepted a folder others may change, as every start does (S-1537)", async () => {
+    accepted = ["Invented note: others may change this folder."];
+    try {
+      const r = run();
+      expect(await r.done).toBe(2);
+      expect(r.lines).toContain("ERR Invented note: others may change this folder.");
+    } finally {
+      accepted = [];
+    }
   });
 
   it("uses only desktop.json's database, never one from the environment", async () => {

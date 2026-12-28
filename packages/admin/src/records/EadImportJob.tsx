@@ -3,7 +3,7 @@
  * in, how many units are made, a way to stop it, and how it ended. The
  * server lists the person's own imports, so the screen finds a running one,
  * or one that ended within the hour, when it is opened again. Its state is
- * in the server's memory only: one that was running and is no longer listed
+ * in the server's memory only (or kept for the host's background job, S-1468): one that was running and is no longer listed
  * was lost to a restart, which makes nothing.
  */
 import { useState } from "react";
@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { ImportBackground, importEvery } from "../settings/ImportBackground";
 import styles from "./Records.module.css";
 
 export interface EadJob {
@@ -22,6 +23,8 @@ export interface EadJob {
   readonly made: number;
   readonly total: number;
   readonly stopping: boolean;
+  /** Done by the web host's background job (S-1468). */
+  readonly background?: boolean;
   readonly result: {
     readonly topRecordId: string;
     readonly created: number;
@@ -31,9 +34,6 @@ export interface EadJob {
 }
 
 export const EAD_JOBS_KEY = ["ead-import-jobs"] as const;
-/** How often a running import is asked about, in milliseconds. */
-const EVERY = 2000;
-
 /** The person's own background imports, asked again while one runs. */
 export function useEadJobs() {
   return useQuery({
@@ -41,8 +41,10 @@ export function useEadJobs() {
     // Never holds off the idle limit: nobody asked for it.
     queryFn: async () =>
       (await api<{ jobs: EadJob[] }>("/api/ead-imports/jobs", { background: true })).jobs,
-    refetchInterval: (query) =>
-      query.state.data?.some((job) => job.state === "running") === true ? EVERY : false,
+    refetchInterval: (query) => {
+      const running = query.state.data?.find((job) => job.state === "running");
+      return running === undefined ? false : importEvery(running);
+    },
     retry: false,
   });
 }
@@ -150,6 +152,7 @@ export function EadImportJob(props: { readonly siteId: string }) {
               })}
             </p>
           ) : null}
+          <ImportBackground job={shown} />
           <div className={styles.actions}>
             <Button
               variant="secondary"

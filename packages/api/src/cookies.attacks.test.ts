@@ -318,3 +318,14 @@ describe("writing cookies", () => {
     for (const value of bad) expect(setCookieProblem(value), value).toBeDefined();
   });
 });
+
+describe("a cookie made to be slow to read (S-1536)", () => {
+  it("costs no more than its length, however many spaces are inside it", () => {
+    const header = `a${" ".repeat(150_000)}b; ${OCULUS_COOKIES.session}=token`;
+    const started = performance.now();
+    expect(cookieHeaderProblem(header)).toBeUndefined();
+    expect(readOculusCookie(header, OCULUS_COOKIES.session)).toBe("token");
+    // Three readings: milliseconds, where trying every space in turn took about a minute.
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});

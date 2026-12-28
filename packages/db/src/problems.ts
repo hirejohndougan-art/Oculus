@@ -22,8 +22,15 @@ export type ProblemSource = (typeof PROBLEM_SOURCES)[number];
 export const PROBLEM_STATES = ["open", "diagnosed", "fixed", "ignored"] as const;
 export type ProblemState = (typeof PROBLEM_STATES)[number];
 
-/** The most problems kept: past it, new kinds are not stored (counts of known ones still go up). */
+/**
+ * The most problems kept. Past it a new kind takes the place of the one not
+ * seen for longest among those fixed, or else of any not seen for
+ * `FORGET_AFTER_DAYS` (S-1541): every version of Oculus moves its lines, so
+ * the same faults come back as new kinds, and a full list told of nothing
+ * new. With none to give way it is not stored (known ones still count).
+ */
 export const MAX_PROBLEMS = 2000;
+const FORGET_AFTER_DAYS = 90;
 
 const PLACE = /^[A-Za-z0-9_./:@ -]{1,200}$/;
 const NAME = /^[A-Za-z0-9_.-]{1,80}$/;
@@ -84,12 +91,14 @@ export function problemFingerprint(report: CleanProblem): string {
  * Records one occurrence (`times` of them, for a recorder that batched):
  * a new row, or the count and last time of the known one. A fixed problem
  * that happens again opens again. Returns `false` when it was not stored
- * (a report that doesn't fit, or the table full of other kinds).
+ * (a report that doesn't fit, or the table full of kinds still current).
  */
 export async function recordProblem(
   db: Queryable,
   report: ProblemReport,
   times = 1,
+  /** The most kept (tests). */
+  most = MAX_PROBLEMS,
 ): Promise<boolean> {
   const clean = cleanProblem(report);
   if (clean === undefined) return false;
@@ -110,12 +119,30 @@ export async function recordProblem(
     SELECT ${fingerprint}, ${clean.source}, ${clean.place}, nullif(${clean.errorName}, ''),
            nullif(${clean.errorCode}, ''), ${clean.frames}::text[], nullif(${clean.version}, ''),
            ${count}
-    WHERE (SELECT count(*) FROM public.system_problems) < ${MAX_PROBLEMS}
+    WHERE (SELECT count(*) FROM public.system_problems) < ${most}
     ON CONFLICT (fingerprint) DO UPDATE
       SET occurrences = public.system_problems.occurrences + EXCLUDED.occurrences,
           last_seen = clock_timestamp(), version = public.system_problems.version + 1
     RETURNING id::text AS id`);
-  return inserted.length > 0;
+  if (inserted.length > 0) return true;
+  // Full: an old one's row becomes this one's, under an ID of its own, so a
+  // link to the old one finds nothing rather than another problem.
+  const replaced = await db.rows<{ id: string }>(sql`
+    UPDATE public.system_problems
+    SET id = gen_random_uuid(), fingerprint = ${fingerprint}, source = ${clean.source},
+        place = ${clean.place}, error_name = nullif(${clean.errorName}, ''),
+        error_code = nullif(${clean.errorCode}, ''), frames = ${clean.frames}::text[],
+        oculus_version = nullif(${clean.version}, ''), occurrences = ${count},
+        first_seen = clock_timestamp(), last_seen = clock_timestamp(), state = 'open',
+        note = NULL, changed_by = NULL, changed_at = NULL, version = 1
+    WHERE id = (
+      SELECT id FROM public.system_problems
+      WHERE state = 'fixed'
+         OR last_seen < clock_timestamp() - make_interval(days => ${FORGET_AFTER_DAYS})
+      ORDER BY state = 'fixed' DESC, last_seen, id
+      LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING id::text AS id`);
+  return replaced.length > 0;
 }
 
 /** A problem as listed. */

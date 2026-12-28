@@ -1,5 +1,5 @@
 /**
- * Design › Search and sharing › Show on other websites (T-167, D-493): the
+ * Design › Google › Show your archive on another website (T-167, D-493): the
  * websites allowed to show this site's embed pages in a frame (one address
  * a line, saved with the rest of the tab as `embedOrigins`), and the embed
  * code to paste into one of them: a plain `<iframe>` of the site's search,
@@ -85,10 +85,7 @@ export function EmbedSettings(props: {
           title: t("embed.frame_title", { site: props.siteName }),
         });
   return (
-    <section aria-labelledby="embed-title">
-      <h3 id="embed-title" className={records.sectionTitle}>
-        {t("embed.title")}
-      </h3>
+    <>
       <p className={records.meta}>{t("embed.lead")}</p>
       <TextInput
         label={t("embed.origins")}
@@ -144,6 +141,6 @@ export function EmbedSettings(props: {
           onChange={() => undefined}
         />
       )}
-    </section>
+    </>
   );
 }

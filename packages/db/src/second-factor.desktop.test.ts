@@ -354,6 +354,16 @@ describe("a desktop database (the owner's mark)", () => {
         () => undefined,
       ),
     ).toBe(2);
+    // An address that can't be used is said, not thrown.
+    expect(
+      await runRequireTwoStepCli(
+        { OCULUS_DATABASE_URL: "http://invented.example.org/oculus" },
+        (l) => lines.push(l),
+        (l) => errors.push(l),
+      ),
+    ).toBe(2);
+    expect(errors.at(-1)).toContain("not a usable postgresql:// URL");
+    expect([...lines, ...errors].join("\n")).not.toContain("invented.example.org");
     // The URL is never printed.
     expect([...lines, ...errors].join("\n")).not.toContain(testDb.url);
   });

@@ -82,6 +82,14 @@ export interface AuthorityList {
   readonly truncated: boolean;
 }
 
+/** A relationship, with what its card says of the other one (S-2870). */
+export interface ListedRelation extends AuthorityRelation {
+  /** `person`, `organization` or `family`. */
+  readonly otherType?: string;
+  /** Its dates as recorded (EDTF or words). */
+  readonly otherDates?: string;
+}
+
 export interface AuthorityUses {
   readonly authority: ListedAuthority;
   /**
@@ -90,7 +98,7 @@ export interface AuthorityUses {
    * person sees here. Left out for places and events.
    */
   readonly relations?: {
-    readonly list: readonly AuthorityRelation[];
+    readonly list: readonly ListedRelation[];
     /** More related agents than are read at once, or listed, exist. */
     readonly truncated: boolean;
   };
@@ -471,8 +479,18 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
               relations = Object.freeze({ list: Object.freeze([]), truncated: true });
             } else if (me !== undefined) {
               const listed = authorityRelations(me, rows);
+              const others = new Map(rows.map((a) => [a.id, a]));
               relations = Object.freeze({
-                list: listed.relations,
+                list: Object.freeze(
+                  listed.relations.map((r): ListedRelation => {
+                    const other = others.get(r.otherId);
+                    return Object.freeze({
+                      ...r,
+                      ...(other?.agentType == null ? {} : { otherType: other.agentType }),
+                      ...(other?.dates == null ? {} : { otherDates: other.dates }),
+                    });
+                  }),
+                ),
                 truncated: related.truncated || listed.truncated,
               });
             }

@@ -868,3 +868,54 @@ html.bpb-is-canvas .bpb .leaflet-container {
 .bpbc-tab--box.is-item [data-act="trash"] {
   display: none;
 }
+
+/* The plain layout (Oculus, S-2970): "Add something here", and only what was clicked outlined. */
+.bpbc-here {
+  clear: both;
+  width: 100%;
+  padding: 14px 0;
+  text-align: center;
+}
+.bpb-is-canvas .bpbc-here button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 2px dashed #1d4f73;
+  border-radius: 24px;
+  background: #ffffff;
+  color: #1d4f73;
+  font:
+    700 15px "Open Sans",
+    sans-serif;
+  cursor: pointer;
+}
+.bpb-is-canvas .bpbc-here button:hover {
+  background: #eef4f8;
+}
+.bpb-is-canvas .bpbc-here button:focus-visible {
+  outline: 3px solid #0b57d0;
+  outline-offset: 2px;
+}
+.bpbc-plain .bpbc-box--section,
+.bpbc-plain .bpbc-box--inner,
+.bpbc-plain .bpbc-box--column,
+.bpbc-plain .bpbc-box--box,
+.bpbc-plain .bpbc-tab--widget {
+  display: none !important;
+}
+.bpbc-plain .bpbc-box--widget {
+  outline-color: #c25a16;
+}
+.bpbc-plain .bpbc-box--selected {
+  outline: 3px solid #f0792d;
+}
+html:not(.bpbc-plain) .bpbc-around,
+.bpbc-visitor .bpbc-layer,
+.bpbc-visitor .bpbc-here,
+.bpbc-visitor .bpbc-add,
+.bpbc-visitor .bpbc-loc-pop,
+.bpbc-visitor .bpb-editor-placeholder {
+  display: none !important;
+}

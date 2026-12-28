@@ -7,7 +7,17 @@
 // machine text and word boxes (OCR's note dropped), a run again passing
 // over, an issue stopped part way finished, files outside the batch
 // refused, and who may run it.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -29,6 +39,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { claimImportJob } from "@oculus/db/on-demand";
 import {
   createService,
   openFileStore,
@@ -51,6 +62,8 @@ import {
 } from "../../service/src/people.fixtures.js";
 import { editionOf, issueKey, runNewspaperImport, titleNameFromLabel } from "./newspaper-import.js";
 import { importLock } from "./import-lock.js";
+import { runImportPart } from "./import-job-runner.js";
+import { importQueue } from "./import-queue.js";
 import { newspaperImportApiRoutes, newspaperImports } from "./newspaper-import-api.js";
 import { NEWSPAPER_IMPORT_ROUTES } from "./staff-api.js";
 
@@ -279,6 +292,19 @@ function folder(name: string): string {
   const dir = mkdtempSync(join(tmpdir(), `oculus-t118b2-${name}-`));
   s.dirs.push(dir);
   return dir;
+}
+
+/** The files under `dir` this process still has open (Linux). */
+function openIn(dir: string): string[] {
+  if (!existsSync("/proc/self/fd")) return [];
+  return readdirSync("/proc/self/fd").flatMap((fd) => {
+    try {
+      const path = readlinkSync(`/proc/self/fd/${fd}`);
+      return path.startsWith(dir) ? [path] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 async function children(org: OrganizationId, parent: RecordId) {
@@ -563,6 +589,30 @@ describe("runNewspaperImport (T-118b2)", () => {
     ]);
   });
 
+  it("leaves no page's file open when the disk is too full to take it (S-1571)", async () => {
+    await ready();
+    const w = await world();
+    const dir = folder("disk-full");
+    writeBatch(dir, [
+      { date: "1932-05-01", pages: ["0001"] },
+      { date: "1932-05-02", pages: ["0001"] },
+      { date: "1932-05-03", pages: ["0001"] },
+    ]);
+    const full = await openFileStore({
+      dir: folder("full-store"),
+      minFreeBytes: Number.MAX_SAFE_INTEGER,
+    });
+    const result = await runNewspaperImport({
+      service,
+      context: { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+      files: full,
+      batchDir: dir,
+      languages: "eng",
+    });
+    expect(result.problemCounts).toEqual({ disk_full: 3 });
+    await expect.poll(() => openIn(dir)).toEqual([]);
+  });
+
   it("is refused to someone who may not make records there", async () => {
     await ready();
     const w = await world();
@@ -727,6 +777,162 @@ describe("newspaperImports (T-118b2)", () => {
       ok: true,
       value: { result: { issuesMade: 0, pagesAdded: 0 } },
     });
+  });
+
+  it("is done by the background job, a part at a time, as if it were never stopped (S-1468)", async () => {
+    await ready();
+    const w = await world();
+    const root = folder("later");
+    const context = { organizationId: w.org, actor: actorOf(w.manager), siteId: w.site };
+    const batch = "batch_invented_ver01";
+    for (const key of ["newspaper-title", "newspaper-issue"]) {
+      const me = { organizationId: w.org, actor: actorOf(w.root) };
+      ok(await service.createTemplateFromPreset(me, { preset: key, key }));
+    }
+    writeBatch(
+      join(root, w.org, batch),
+      ["1925-03-14", "1925-03-21", "1925-03-28"].map((date) => ({
+        date,
+        pages: ["0001", "0002", "0003"],
+      })),
+    );
+    // What one request does: it ends with its answer, so each has its own.
+    const request = () =>
+      newspaperImports({
+        root,
+        service,
+        files: s.store,
+        hold: importLock(s.writer),
+        queue: importQueue(s.writer, { later: true }),
+      });
+    const part = (partMs = 0) =>
+      runImportPart({
+        db: s.writer,
+        service,
+        files: s.store,
+        keyring: undefined,
+        omekaDir: undefined,
+        newspaperDir: root,
+        log: (record) => problems.push(record),
+        partMs,
+        noteMs: 1,
+      });
+    const problems: unknown[] = [];
+    const jobNow = async () => {
+      const now = await request().status(context);
+      return now.ok ? now.value.job : undefined;
+    };
+    expect(await request().start(context, { batch })).toMatchObject({
+      ok: true,
+      value: { job: { batch, state: "running", background: true, done: 0 } },
+    });
+    // Nor by a server that stays up, meanwhile.
+    expect(await request().start(context, { batch })).toMatchObject({ code: "job_running" });
+    const upServer = newspaperImports({
+      root,
+      service,
+      files: s.store,
+      hold: importLock(s.writer),
+      queue: importQueue(s.writer, { later: false }),
+    });
+    expect(await upServer.start(context, { batch })).toMatchObject({ code: "job_running" });
+    // A part cut off by the host, holding the import: nobody else takes it until its hold ends.
+    expect(await claimImportJob(s.writer, randomUUID())).toMatchObject({ what: "newspaper" });
+    expect(await part()).toBeUndefined();
+    await s.owner.execute(sql`
+      UPDATE public.import_jobs SET claimed_until = clock_timestamp() WHERE finished_at IS NULL`);
+    let parts = 0;
+    while ((await jobNow())?.state === "running" && parts < 50) {
+      await part();
+      parts += 1;
+    }
+    expect(problems).toEqual([]);
+    expect(parts).toBeGreaterThan(2);
+    expect(await jobNow()).toMatchObject({ state: "done", code: null, done: 3, total: 3 });
+    const report = await request().report(context, batch);
+    expect(report).toMatchObject({
+      ok: true,
+      value: {
+        result: {
+          issuesFound: 3,
+          titlesMade: 1,
+          issuesMade: 3,
+          issuesResumed: 0,
+          issuesPassedOver: 0,
+          issuesFailed: 0,
+          pagesAdded: 9,
+          pagesWithText: 9,
+          problems: [],
+          stopped: false,
+        },
+      },
+    });
+    // Each issue once, its pages once and in order.
+    const issues = await s.owner.rows<{ id: string }>(sql`
+      SELECT id::text AS id FROM public.records
+      WHERE organization_id = ${w.org}::uuid AND template_key = 'newspaper-issue'`);
+    expect(issues).toHaveLength(3);
+    for (const { id } of issues) {
+      expect((await scanOf(w.org, id)).files.map((f) => f.name)).toEqual([
+        "0001.tif",
+        "0002.tif",
+        "0003.tif",
+      ]);
+    }
+
+    // Asked to stop: at once before it began, else by the next look.
+    expect(await request().start(context, { batch })).toMatchObject({ ok: true });
+    expect(await request().stop(context)).toMatchObject({ value: { job: { state: "stopped" } } });
+    expect(await part()).toBeUndefined();
+    writeBatch(join(root, w.org, "batch_two"), [{ date: "1926-01-02", pages: ["0001", "0002"] }]);
+    expect(await request().start(context, { batch: "batch_two" })).toMatchObject({ ok: true });
+    await part();
+    expect(await request().stop(context)).toMatchObject({
+      value: { job: { state: "running", stopping: true } },
+    });
+    await part(60_000);
+    expect(await jobNow()).toMatchObject({ state: "stopped", batch: "batch_two" });
+
+    // Ended by the host each time before it got anywhere: given up, and said.
+    expect(await request().start(context, { batch: "batch_two" })).toMatchObject({ ok: true });
+    for (let i = 0; i < 3; i++) {
+      expect(await claimImportJob(s.writer, randomUUID())).toBeDefined();
+      await s.owner.execute(sql`
+        UPDATE public.import_jobs SET claimed_until = clock_timestamp() WHERE finished_at IS NULL`);
+    }
+    await part(60_000);
+    expect(await jobNow()).toMatchObject({ state: "failed", code: "cut_off" });
+  });
+
+  it("does it as the person who asked, with their rights as they are then (S-1468)", async () => {
+    await ready();
+    const w = await world();
+    const root = folder("later-rights");
+    const context = { organizationId: w.org, actor: actorOf(w.manager), siteId: w.site };
+    writeBatch(join(root, w.org, "batch_one"), [{ date: "1925-03-14", pages: ["0001"] }]);
+    const imports = newspaperImports({
+      root,
+      service,
+      files: s.store,
+      queue: importQueue(s.writer, { later: true }),
+    });
+    expect(await imports.start(context, { batch: "batch_one" })).toMatchObject({ ok: true });
+    await s.owner.execute(sql`
+      DELETE FROM public.role_assignments WHERE user_id = ${w.manager}::uuid`);
+    await runImportPart({
+      db: s.writer,
+      service,
+      files: s.store,
+      keyring: undefined,
+      omekaDir: undefined,
+      newspaperDir: root,
+      log: () => undefined,
+    });
+    const now = await imports.status({ ...context, actor: actorOf(w.root) });
+    expect(now).toMatchObject({ value: { job: { state: "failed", code: "not_permitted" } } });
+    const made = await s.owner.rows(sql`
+      SELECT 1 FROM public.records WHERE organization_id = ${w.org}::uuid`);
+    expect(made).toEqual([]);
   });
 
   it("says when its folder is in the files folder (S-602)", async () => {

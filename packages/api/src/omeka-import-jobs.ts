@@ -31,6 +31,9 @@
  *   progress and outcome are kept in memory; a stop is asked with `stop`.
  *   Both resume: a read on the same snapshot carries on where it was, an
  *   import run again finds what it made by Omeka ID.
+ *   Where the process ends with its answer, a job is kept for the host's
+ *   background job instead (S-1468, import-queue.ts), which does it a part at
+ *   a time (`runPart`); a read's key is then kept sealed until it ends.
  * - **The dry run** (`dryRun`) reads the snapshot and the mapping and
  *   answers the plan's report: counts, unmapped properties, problems, and
  *   what the read itself couldn't do.
@@ -56,7 +59,14 @@ import {
 } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import type { HoldImport, ImportHold } from "./import-lock.js";
-import { join } from "node:path";
+import {
+  laterOf,
+  partOver,
+  type ImportPart,
+  type ImportPartEnd,
+  type ImportQueue,
+} from "./import-queue.js";
+import { basename, join } from "node:path";
 import { isOrganizationId, issue, type FieldTemplate } from "@oculus/core";
 import {
   OMEKA_MANIFEST_FILE,
@@ -101,6 +111,7 @@ import type {
 import {
   runOmekaImport,
   serviceOmekaImportPort,
+  type OmekaImportPort,
   type OmekaImportResult,
   type OmekaPortService,
 } from "@oculus/service/omeka-import";
@@ -261,6 +272,8 @@ export interface OmekaImportStatus {
     readonly total: number;
     /** Why a read or import ended early (a code), if it did. */
     readonly code: string | null;
+    /** The host's background job does it, a part at a time, every few minutes (S-1468). */
+    readonly background: boolean;
   } | null;
 }
 
@@ -340,6 +353,8 @@ export interface OmekaImportsOptions {
   readonly folderProblem?: "in_files" | undefined;
   /** One job at a time across servers (S-602); left out (tests), only in this process. */
   readonly hold?: HoldImport | undefined;
+  /** The jobs kept for the host's background job (S-1468); left out, there are none. */
+  readonly queue?: ImportQueue | undefined;
   readonly service: OmekaImportService;
   readonly files: Pick<FileStore, "receive" | "discard"> & Partial<Pick<FileStore, "maxFileBytes">>;
   /** For tests: the reader (the real one checks addresses). */
@@ -376,6 +391,8 @@ export interface OmekaImports {
   startImport(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
   stop(context: ServiceContext): Promise<ServiceResult<OmekaImportStatus>>;
   report(context: ServiceContext): Promise<ServiceResult<OmekaImportRunReport>>;
+  /** One part of a job kept for the background job (S-1468). */
+  runPart(part: ImportPart): Promise<ImportPartEnd>;
   /** Waits for the organization's running job to end (tests and shutdown). */
   settled(organizationId: string): Promise<void>;
 }
@@ -418,10 +435,55 @@ const temporaryName = (kind: "upload" | "incoming" | "replaced"): string =>
   `${kind}-${randomBytes(8).toString("hex")}${kind === "upload" ? ".zip" : ""}`;
 const LEFT_OVER = /^(?:upload-[0-9a-f]{16}\.zip|(?:incoming|replaced)-[0-9a-f]{16})$/u;
 
-/** Clears what an upload left when the server stopped; a snapshot moved aside goes back. */
-async function clearLeftOvers(dir: string): Promise<void> {
+/** What the parts of one import made and changed, added up (S-1468). */
+type OmekaPartsMade = Pick<
+  OmekaImportResult,
+  "created" | "updated" | "filesAttached" | "linked" | "published"
+>;
+const NONE_MADE: OmekaPartsMade = {
+  created: 0,
+  updated: 0,
+  filesAttached: 0,
+  linked: 0,
+  published: 0,
+};
+const addMade = (a: OmekaPartsMade, b: OmekaPartsMade): OmekaPartsMade => ({
+  created: a.created + b.created,
+  updated: a.updated + b.updated,
+  filesAttached: a.filesAttached + b.filesAttached,
+  linked: a.linked + b.linked,
+  published: a.published + b.published,
+});
+
+/** The port, telling of each thing it saves: what a next part finds done. */
+function tellingPort(port: OmekaImportPort, saved: () => void): OmekaImportPort {
+  const told = async <T extends { readonly ok: boolean }>(work: Promise<T>): Promise<T> => {
+    const result = await work;
+    if (result.ok) saved();
+    return result;
+  };
+  return {
+    prepare: (plan) => port.prepare(plan),
+    findByOmekaId: (id) => port.findByOmekaId(id),
+    read: (id) => port.read(id),
+    redirectsBefore: () => port.redirectsBefore(),
+    create: (draft, id) => told(port.create(draft, id)),
+    update: (id, version, draft) => told(port.update(id, version, draft)),
+    attach: (id, version, file) => told(port.attach(id, version, file)),
+    publish: (id, version) => told(port.publish(id, version)),
+    orderScans: async (id, scans) => {
+      const result = await port.orderScans(id, scans);
+      if (result.ok && result.value) saved();
+      return result;
+    },
+    saveRedirects: (redirects) => told(port.saveRedirects(redirects)),
+  };
+}
+
+/** Clears what an upload left when the server stopped, but `keep`; a snapshot moved aside goes back. */
+async function clearLeftOvers(dir: string, keep?: string): Promise<void> {
   for (const name of await readdir(dir)) {
-    if (!LEFT_OVER.test(name)) continue;
+    if (!LEFT_OVER.test(name) || name === keep) continue;
     if (name.startsWith("replaced-")) {
       // Moved aside and nothing put in its place: it is still the snapshot.
       const back = await rename(join(dir, name), join(dir, SNAPSHOT)).then(
@@ -612,25 +674,41 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     } catch {
       snapshot = null;
     }
-    const job = jobs.get(organizationId);
+    const here = jobs.get(organizationId);
+    const kept = await options.queue?.newest(organizationId, "omeka");
+    const which = laterOf(here, kept);
+    const job = which === "here" ? here : undefined;
     return Object.freeze({
       configured: true,
       snapshot,
       mappingSaved: await exists(join(dir, MAPPING)),
       reportKept: await exists(join(dir, REPORT)),
       job:
-        job === undefined
-          ? null
-          : {
-              kind: job.kind,
-              state: job.state,
-              stopping: job.state === "running" && job.controller.signal.aborted,
-              startedAt: job.startedAt,
-              finishedAt: job.finishedAt,
-              done: job.done,
-              total: job.total,
-              code: job.code,
-            },
+        which === "kept" && kept !== undefined
+          ? {
+              kind: kept.kind,
+              state: kept.state === "waiting" ? ("running" as const) : kept.state,
+              stopping: kept.state === "waiting" && kept.stopping,
+              startedAt: kept.createdAt,
+              finishedAt: kept.finishedAt,
+              done: kept.done,
+              total: kept.total,
+              code: kept.code,
+              background: true,
+            }
+          : job === undefined
+            ? null
+            : {
+                kind: job.kind,
+                state: job.state,
+                stopping: job.state === "running" && job.controller.signal.aborted,
+                startedAt: job.startedAt,
+                finishedAt: job.finishedAt,
+                done: job.done,
+                total: job.total,
+                code: job.code,
+                background: false,
+              },
     });
   };
 
@@ -644,14 +722,19 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     return undefined;
   };
 
+  /** Whether one is kept for the background job and hasn't ended. */
+  const waits = async (organizationId: string): Promise<boolean> =>
+    (await options.queue?.newest(organizationId, "omeka"))?.state === "waiting";
+  const JOB_RUNNING = (): ServiceRefusal =>
+    refuse([], "job_running", "An Omeka read or import is running; wait or stop it.");
+
   /** The organization's turn to run a job, here and on every other server. */
   const take = async (
     organizationId: string,
   ): Promise<{ ok: true; held: ImportHold | undefined } | ServiceRefusal> => {
     const taken = busy(organizationId);
     if (taken !== undefined) return taken;
-    if (options.hold === undefined) return { ok: true, held: undefined };
-    const held = await options.hold(organizationId, "omeka");
+    const held = options.hold === undefined ? null : await options.hold(organizationId, "omeka");
     if (held === undefined) {
       return refuse(
         [],
@@ -659,7 +742,29 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         "An Omeka read or import is running on another of this install's servers; wait for it.",
       );
     }
-    return { ok: true, held };
+    if (await waits(organizationId)) {
+      await held?.release();
+      return JOB_RUNNING();
+    }
+    return { ok: true, held: held ?? undefined };
+  };
+
+  /** Keeps a job for the background job, in the turn taken for it. */
+  const keep = async (
+    context: ServiceContext,
+    dir: string,
+    held: ImportHold | undefined,
+    kind: OmekaJobKind,
+    input: Readonly<Record<string, unknown>>,
+    secret?: string,
+  ): Promise<ServiceResult<OmekaImportStatus>> => {
+    try {
+      const kept = await options.queue?.add(context, "omeka", kind, input, secret);
+      if (kept !== true) return JOB_RUNNING();
+    } finally {
+      await held?.release();
+    }
+    return { ok: true, value: await statusOf(context.organizationId, dir) };
   };
 
   const start = (
@@ -840,6 +945,195 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     };
   };
 
+  /** What a read, an upload's unpacking and an import need of their job, here or kept. */
+  type Work = Pick<Job, "state" | "code" | "done" | "total"> & {
+    readonly controller: { readonly signal: AbortSignal };
+  };
+
+  /** Reads the Omeka site, or goes on where the snapshot stopped. */
+  const readWork = async (
+    dir: string,
+    readOptions: OmekaReadOptions,
+    job: Work,
+    advanced: () => void,
+  ): Promise<void> => {
+    const result = await read({
+      ...readOptions,
+      earlierFiles: join(dir, EARLIER, "files"),
+      signal: job.controller.signal,
+      onProgress: (p: OmekaReadProgress) => {
+        job.done += 1;
+        job.total = Math.max(job.total, p.count);
+        advanced();
+      },
+    });
+    if (result.ok) {
+      job.state = "done";
+      await rm(join(dir, EARLIER), { recursive: true, force: true });
+      return;
+    }
+    // Turned away before it read an item: the snapshot there was is better than none.
+    if (result.code !== "stopped" && (result.manifest?.resources.items.count ?? 0) === 0) {
+      await putBack(dir);
+    }
+    job.state = result.code === "stopped" ? "stopped" : "failed";
+    job.code = result.code;
+  };
+
+  const uploadCode = (error: unknown, aborted: boolean): string => {
+    const said = (error as { code?: unknown }).code;
+    if (error instanceof SnapshotZipError) return error.code;
+    if (aborted) return "stopped";
+    if (said === "ENOSPC") return "disk_full";
+    return said === "payload_too_large" ? "file_too_large" : "upload_failed";
+  };
+
+  /** Writes an export's ZIP as it arrives; a refusal when one mustn't be taken. */
+  const takeUpload = async (
+    dir: string,
+    zip: string,
+    input: OmekaUploadInput,
+    max: number,
+    signal: AbortSignal,
+  ): Promise<ServiceRefusal | undefined> => {
+    await clearLeftOvers(dir);
+    if (!input.replace && (await exists(join(dir, SNAPSHOT, OMEKA_MANIFEST_FILE)))) {
+      return refuse(
+        [],
+        "snapshot_exists",
+        "There is a snapshot already. Say that the export takes its place.",
+      );
+    }
+    const free = options.upload?.freeBytes ?? freeSpace;
+    if ((await free(dir)) < (input.declaredBytes ?? 0) + SNAPSHOT_FREE_MARGIN) {
+      throw new SnapshotZipError("disk_full");
+    }
+    await receive(zip, input.chunks, max, signal);
+    return undefined;
+  };
+
+  /** Checks and unpacks an export, and puts it in place as the snapshot. */
+  const unpackWork = async (
+    dir: string,
+    zip: string,
+    incoming: string,
+    job: Work,
+  ): Promise<void> => {
+    const { signal } = job.controller;
+    await unpackSnapshotZip(zip, incoming, {
+      signal,
+      ...(options.upload?.limits === undefined ? {} : { limits: options.upload.limits }),
+      ...(options.upload?.freeBytes === undefined ? {} : { freeBytes: options.upload.freeBytes }),
+      onProgress: (done, total) => {
+        job.done = done;
+        job.total = total;
+      },
+    });
+    if (signal.aborted) throw new SnapshotZipError("stopped");
+    await putInPlace(dir, incoming);
+    await rm(join(dir, EARLIER), { recursive: true, force: true });
+    job.state = "done";
+  };
+
+  interface Ready {
+    readonly plan: OmekaImportPlan;
+    readonly loaded: LoadedOmekaSnapshot;
+    readonly templateKey: string;
+    readonly known: OmekaKnownRecords;
+  }
+
+  /** Everything an import needs before its first record, or why it can't start. */
+  const prepareImport = async (
+    context: ServiceContext,
+    dir: string,
+  ): Promise<ServiceResult<Ready>> => {
+    const planned = await planFor(context, dir);
+    if (!planned.ok) return planned;
+    const { plan, loaded, templateKey, mapping } = planned.value;
+    if (plan.report.tooMany !== undefined) {
+      return refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large);
+    }
+    if (plan.report.templateLacksKinds.length > 0) {
+      return refuse(
+        ["templateKey"],
+        "template_kinds",
+        "The template must be for objects, archival units and digital assets: an import makes all three.",
+      );
+    }
+    if (loaded.manifest.finishedAt === null) {
+      return refuse([], "snapshot_unfinished", "Finish reading the Omeka site first.");
+    }
+    const copies = await copiesFor(context, dir, plan, loaded.manifest.source);
+    if (!copies.ok) return copies;
+    const unanswered = copies.value.likely.filter((c) => c.same === null).length;
+    if (unanswered > 0) {
+      return refuse(
+        [],
+        "copies_unanswered",
+        `${String(unanswered)} Omeka items may be here already, copied by hand. Do the dry run and say which are the same first.`,
+      );
+    }
+    // The mapping an import used is kept, so a re-run maps the same way
+    // even after the import added its new fields to the template.
+    if (!(await exists(join(dir, MAPPING)))) {
+      await writeWhole(join(dir, MAPPING), JSON.stringify(mapping, null, 2));
+    }
+    return { ok: true, value: { plan, loaded, templateKey, known: copies.value.known } };
+  };
+
+  /** Makes the records; what earlier parts of the same import made is added to its report. */
+  const importWork = async (
+    context: ServiceContext,
+    dir: string,
+    ready: Ready,
+    job: Work & { readonly startedAt: string },
+    earlier: OmekaPartsMade = NONE_MADE,
+    advanced: () => void = () => undefined,
+  ): Promise<OmekaPartsMade> => {
+    const { plan, loaded, templateKey, known } = ready;
+    const port = serviceOmekaImportPort({
+      service,
+      context,
+      files: options.files,
+      snapshotDir: join(dir, SNAPSHOT),
+    });
+    job.total = plan.collections.length + plan.items.length + plan.assets.length;
+    const part = await runOmekaImport(plan, tellingPort(port, advanced), {
+      templateKey,
+      basePath: omekaBasePath(loaded.manifest.source),
+      siteSlugs: loaded.sites.map((s) => s.slug),
+      known,
+      signal: job.controller.signal,
+      onProgress: (done, total) => {
+        job.done = done;
+        job.total = total;
+      },
+    });
+    const made = addMade(earlier, part);
+    if (part.stopped && partOver(job.controller.signal)) {
+      job.state = "stopped";
+      return made;
+    }
+    const result: OmekaImportResult = {
+      ...part,
+      ...made,
+      // Found as an earlier part made them.
+      unchanged: Math.max(0, part.unchanged - earlier.created - earlier.updated),
+    };
+    const report: OmekaImportRunReport = {
+      format: "oculus-omeka-import-report",
+      source: loaded.manifest.source,
+      startedAt: job.startedAt,
+      finishedAt: now().toISOString(),
+      plan: plan.report,
+      result,
+    };
+    await writeWhole(join(dir, REPORT), JSON.stringify(report, null, 2));
+    job.code = result.prepareFailed ?? result.redirectsFailed ?? null;
+    job.state = result.stopped ? "stopped" : result.prepareFailed === undefined ? "done" : "failed";
+    return made;
+  };
+
   return {
     async status(context) {
       const access = await service.myAccess(context);
@@ -893,30 +1187,32 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
         ...(typeof perPage === "number" ? { perPage } : {}),
         ...(downloadFiles === false ? { downloadFiles: false } : {}),
       };
+      const secret =
+        readOptions.keyIdentity === undefined && readOptions.keyCredential === undefined
+          ? undefined
+          : JSON.stringify([readOptions.keyIdentity ?? "", readOptions.keyCredential ?? ""]);
+      const { queue } = options;
+      const later = queue?.later === true;
+      if (later && secret !== undefined && !queue.canSeal) {
+        return refuse(
+          ["keyCredential"],
+          "no_secret_key",
+          "This server has no secret key to keep the Omeka key safe with until its background job reads the site.",
+        );
+      }
       const turn = await take(org);
       if (!turn.ok) return turn;
+      if (later) {
+        // The key goes sealed, and the folder is found again.
+        const asked: Record<string, unknown> = { ...readOptions, fresh };
+        for (const key of ["dir", "keyIdentity", "keyCredential"]) {
+          Reflect.deleteProperty(asked, key);
+        }
+        return keep(context, dir.value, turn.held, "read", asked, secret);
+      }
       start(org, "read", turn.held, async (job) => {
         if (fresh) await moveAside(dir.value);
-        const result = await read({
-          ...readOptions,
-          earlierFiles: join(dir.value, EARLIER, "files"),
-          signal: job.controller.signal,
-          onProgress: (p: OmekaReadProgress) => {
-            job.done += 1;
-            job.total = Math.max(job.total, p.count);
-          },
-        });
-        if (result.ok) {
-          job.state = "done";
-          await rm(join(dir.value, EARLIER), { recursive: true, force: true });
-        } else {
-          // Turned away before it read an item: the snapshot there was is better than none.
-          if (result.code !== "stopped" && (result.manifest?.resources.items.count ?? 0) === 0) {
-            await putBack(dir.value);
-          }
-          job.state = result.code === "stopped" ? "stopped" : "failed";
-          job.code = result.code;
-        }
+        await readWork(dir.value, readOptions, job, () => undefined);
       });
       return { ok: true, value: await statusOf(org, dir.value) };
     },
@@ -933,6 +1229,26 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const incoming = join(dir.value, temporaryName("incoming"));
       const turn = await take(org);
       if (!turn.ok) return turn;
+      if (options.queue?.later === true) {
+        try {
+          const refused = await takeUpload(
+            dir.value,
+            zip,
+            input,
+            max,
+            new AbortController().signal,
+          );
+          if (refused === undefined) {
+            return await keep(context, dir.value, turn.held, "upload", { zip: basename(zip) });
+          }
+          await turn.held?.release();
+          return refused;
+        } catch (error) {
+          await rm(zip, { force: true });
+          await turn.held?.release();
+          return refuse(["content"], uploadCode(error, false), "The export didn't arrive whole.");
+        }
+      }
       // One that started here while the turn was asked for is seen again; from
       // here to `start` nothing waits, so a second upload, a read or an import
       // for the organization is refused meanwhile.
@@ -948,52 +1264,17 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       start(org, "upload", turn.held, async (job) => {
         const { signal } = job.controller;
         try {
-          await clearLeftOvers(dir.value);
-          if (!input.replace && (await exists(join(dir.value, SNAPSHOT, OMEKA_MANIFEST_FILE)))) {
+          const refused = await takeUpload(dir.value, zip, input, max, signal);
+          if (refused !== undefined) {
             job.state = "failed";
-            job.code = "snapshot_exists";
-            arrived(
-              refuse(
-                [],
-                "snapshot_exists",
-                "There is a snapshot already. Say that the export takes its place.",
-              ),
-            );
+            job.code = refused.issues[0]?.code ?? "upload_failed";
+            arrived(refused);
             return;
           }
-          const free = options.upload?.freeBytes ?? freeSpace;
-          if ((await free(dir.value)) < (input.declaredBytes ?? 0) + SNAPSHOT_FREE_MARGIN) {
-            throw new SnapshotZipError("disk_full");
-          }
-          await receive(zip, input.chunks, max, signal);
           arrived({ ok: true, value: true });
-          await unpackSnapshotZip(zip, incoming, {
-            signal,
-            ...(options.upload?.limits === undefined ? {} : { limits: options.upload.limits }),
-            ...(options.upload?.freeBytes === undefined
-              ? {}
-              : { freeBytes: options.upload.freeBytes }),
-            onProgress: (done, total) => {
-              job.done = done;
-              job.total = total;
-            },
-          });
-          if (signal.aborted) throw new SnapshotZipError("stopped");
-          await putInPlace(dir.value, incoming);
-          await rm(join(dir.value, EARLIER), { recursive: true, force: true });
-          job.state = "done";
+          await unpackWork(dir.value, zip, incoming, job);
         } catch (error) {
-          const said = (error as { code?: unknown }).code;
-          const code =
-            error instanceof SnapshotZipError
-              ? error.code
-              : signal.aborted
-                ? "stopped"
-                : said === "ENOSPC"
-                  ? "disk_full"
-                  : said === "payload_too_large"
-                    ? "file_too_large"
-                    : "upload_failed";
+          const code = uploadCode(error, signal.aborted);
           job.state = code === "stopped" ? "stopped" : "failed";
           job.code = code;
           arrived(refuse(["content"], code, "The export didn't arrive whole."));
@@ -1020,7 +1301,10 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     async saveMapping(context, mapping) {
       const dir = await folder(context);
       if (!dir.ok) return dir;
-      if (jobs.get(context.organizationId)?.state === "running") {
+      if (
+        jobs.get(context.organizationId)?.state === "running" ||
+        (await waits(context.organizationId))
+      ) {
         return refuse([], "job_running", "Wait for the running read or import to end.");
       }
       const key =
@@ -1068,7 +1352,10 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
     async saveCopies(context, given) {
       const dir = await folder(context);
       if (!dir.ok) return dir;
-      if (jobs.get(context.organizationId)?.state === "running") {
+      if (
+        jobs.get(context.organizationId)?.state === "running" ||
+        (await waits(context.organizationId))
+      ) {
         return refuse([], "job_running", "Wait for the running read or import to end.");
       }
       const answers = readOmekaCopyAnswers(given);
@@ -1128,97 +1415,23 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const turn = await take(org);
       if (!turn.ok) return turn;
       // Its turn is kept only if the import starts.
-      const planned = await planFor(context, dir.value).catch(async (error: unknown) => {
+      const ready = await prepareImport(context, dir.value).catch(async (error: unknown) => {
         await turn.held?.release();
         throw error;
       });
-      const giveUp = async <T>(refused: ServiceResult<T>): Promise<ServiceResult<T>> => {
+      if (!ready.ok) {
         await turn.held?.release();
-        return refused;
-      };
-      if (!planned.ok) return giveUp(planned);
-      const { plan, loaded, templateKey, mapping } = planned.value;
-      if (plan.report.tooMany !== undefined) {
-        return giveUp(refuse([], "snapshot_too_large", LOAD_MESSAGES.snapshot_too_large));
+        return ready;
       }
-      if (plan.report.templateLacksKinds.length > 0) {
-        return giveUp(
-          refuse(
-            ["templateKey"],
-            "template_kinds",
-            "The template must be for objects, archival units and digital assets: an import makes all three.",
-          ),
-        );
+      if (options.queue?.later === true) {
+        return keep(context, dir.value, turn.held, "import", {});
       }
-      if (loaded.manifest.finishedAt === null) {
-        return giveUp(refuse([], "snapshot_unfinished", "Finish reading the Omeka site first."));
-      }
-      const copies = await copiesFor(context, dir.value, plan, loaded.manifest.source).catch(
-        async (error: unknown) => {
-          await turn.held?.release();
-          throw error;
-        },
-      );
-      if (!copies.ok) return giveUp(copies);
-      const unanswered = copies.value.likely.filter((c) => c.same === null).length;
-      if (unanswered > 0) {
-        return giveUp(
-          refuse(
-            [],
-            "copies_unanswered",
-            `${String(unanswered)} Omeka items may be here already, copied by hand. Do the dry run and say which are the same first.`,
-          ),
-        );
-      }
-      const { known } = copies.value;
-      // The mapping an import used is kept, so a re-run maps the same way
-      // even after the import added its new fields to the template.
-      if (!(await exists(join(dir.value, MAPPING)))) {
-        await writeWhole(join(dir.value, MAPPING), JSON.stringify(mapping, null, 2)).catch(
-          async (error: unknown) => {
-            await turn.held?.release();
-            throw error;
-          },
-        );
-      }
-      const port = serviceOmekaImportPort({
-        service,
-        context,
-        files: options.files,
-        snapshotDir: join(dir.value, SNAPSHOT),
-      });
       start(
         org,
         "import",
         turn.held,
         async (job) => {
-          job.total = plan.collections.length + plan.items.length + plan.assets.length;
-          const result = await runOmekaImport(plan, port, {
-            templateKey,
-            basePath: omekaBasePath(loaded.manifest.source),
-            siteSlugs: loaded.sites.map((s) => s.slug),
-            known,
-            signal: job.controller.signal,
-            onProgress: (done, total) => {
-              job.done = done;
-              job.total = total;
-            },
-          });
-          const report: OmekaImportRunReport = {
-            format: "oculus-omeka-import-report",
-            source: loaded.manifest.source,
-            startedAt: job.startedAt,
-            finishedAt: now().toISOString(),
-            plan: plan.report,
-            result,
-          };
-          await writeWhole(join(dir.value, REPORT), JSON.stringify(report, null, 2));
-          job.code = result.prepareFailed ?? result.redirectsFailed ?? null;
-          job.state = result.stopped
-            ? "stopped"
-            : result.prepareFailed === undefined
-              ? "done"
-              : "failed";
+          await importWork(context, dir.value, ready.value, job);
         },
         context,
       );
@@ -1229,10 +1442,17 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       const dir = await folder(context);
       if (!dir.ok) return dir;
       const job = jobs.get(context.organizationId);
-      if (job?.state !== "running") {
-        return refuse([], "no_job", "No Omeka read or import is running.");
-      }
-      job.controller.abort();
+      const kept = await options.queue?.newest(context.organizationId, "omeka");
+      if (job?.state === "running") job.controller.abort();
+      else if (kept?.state === "waiting") {
+        await options.queue?.stop(kept);
+        // An export nobody began to unpack isn't left on the disk.
+        const now = await options.queue?.newest(context.organizationId, "omeka");
+        if (now?.id === kept.id && now.state === "stopped" && kept.kind === "upload") {
+          const name = String(kept.input.zip);
+          if (LEFT_OVER.test(name)) await rm(join(dir.value, name), { force: true });
+        }
+      } else return refuse([], "no_job", "No Omeka read or import is running.");
       return { ok: true, value: await statusOf(context.organizationId, dir.value) };
     },
 
@@ -1247,6 +1467,98 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       } catch {
         return refuse([], "no_report", "No import has finished yet.");
       }
+    },
+
+    async runPart({ job: kept, context, signal, secret, advanced, note }) {
+      const failed = (code: string): ImportPartEnd => ({
+        state: "failed",
+        code,
+        tell: kept.kind === "import",
+      });
+      // Still theirs to do, and the folder still there.
+      const place = await folder(context);
+      if (!place.ok) return failed(place.issues[0]?.code ?? "not_permitted");
+      const dir = place.value;
+      const counts = { done: kept.kind === "read" ? kept.done : 0, total: kept.total };
+      const job: Work & { startedAt: string } = {
+        controller: { signal },
+        state: "running",
+        code: null,
+        startedAt: kept.createdAt,
+        get done() {
+          return counts.done;
+        },
+        set done(n) {
+          counts.done = n;
+          note(counts.done, counts.total);
+        },
+        get total() {
+          return counts.total;
+        },
+        set total(n) {
+          counts.total = n;
+        },
+      };
+      /** How a part's work ended, or that the next part goes on. */
+      const ended = (progress?: Readonly<Record<string, unknown>>): ImportPartEnd =>
+        job.state === "stopped" && partOver(signal)
+          ? { state: "rest", ...(progress === undefined ? {} : { progress }) }
+          : {
+              state: job.state === "running" ? "failed" : job.state,
+              code: job.code,
+              tell: kept.kind === "import" && job.state !== "stopped",
+            };
+      if (kept.kind === "read") {
+        if (kept.input.fresh === true && kept.progress.begun !== true) {
+          await moveAside(dir);
+        }
+        // From here a next part goes on with the snapshot this one makes.
+        note(counts.done, counts.total, { begun: true });
+        const asked: Record<string, unknown> = { ...kept.input };
+        Reflect.deleteProperty(asked, "fresh");
+        const [identity = "", credential = ""] =
+          secret === undefined ? [] : (JSON.parse(secret) as string[]);
+        await readWork(
+          dir,
+          {
+            ...asked,
+            address: String(asked.address),
+            dir: join(dir, SNAPSHOT),
+            ...(identity === "" ? {} : { keyIdentity: identity }),
+            ...(credential === "" ? {} : { keyCredential: credential }),
+          },
+          job,
+          advanced,
+        );
+        return ended({ begun: true });
+      }
+      if (kept.kind === "upload") {
+        const name = String(kept.input.zip);
+        const zip = join(dir, name);
+        const incoming = join(dir, temporaryName("incoming"));
+        if (!LEFT_OVER.test(name)) return failed("upload_failed");
+        let gone = false;
+        try {
+          // What a part cut off by the host left half unpacked.
+          await clearLeftOvers(dir, name);
+          await unpackWork(dir, zip, incoming, job);
+          gone = true;
+        } catch (error) {
+          job.code = uploadCode(error, signal.aborted);
+          job.state = job.code === "stopped" ? "stopped" : "failed";
+          // Unpacked again from its start by the next part.
+          gone = !(job.state === "stopped" && partOver(signal));
+        } finally {
+          if (gone) await rm(zip, { force: true });
+          await rm(incoming, { recursive: true, force: true });
+        }
+        return ended();
+      }
+      const ready = await prepareImport(context, dir);
+      if (!ready.ok) return failed(ready.issues[0]?.code ?? "internal_error");
+      const earlier = { ...NONE_MADE, ...(kept.progress as Partial<OmekaPartsMade>) };
+      const made = await importWork(context, dir, ready.value, job, earlier, advanced);
+      return ended({ ...made });
     },
 
     async settled(organizationId) {

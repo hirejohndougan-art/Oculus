@@ -19,12 +19,15 @@ import { portalApiRoutes } from "./portal-api.js";
 import { wizardDraftApiRoutes } from "./wizard-drafts-api.js";
 import { notificationApiRoutes } from "./notifications-api.js";
 import { workStageApiRoutes } from "./work-stages-api.js";
+import { mainPictureApiRoutes } from "./main-pictures-api.js";
+import { oldMapApiRoutes } from "./old-maps-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
 import { personnelApiRoutes } from "./personnel-api.js";
+import { sitePictureApiRoutes } from "./site-pictures-api.js";
 import { incidentApiRoutes } from "./incidents-api.js";
 import { rightsApiRoutes } from "./rights-records-api.js";
 import { reproductionApiRoutes } from "./reproductions-api.js";
@@ -46,6 +49,7 @@ import {
   CARE_ROUTES,
   EMERGENCY_ROUTES,
   PERSONNEL_ROUTES,
+  SITE_PICTURE_ROUTES,
   INCIDENT_ROUTES,
   RIGHTS_ROUTES,
   REPRODUCTION_ROUTES,
@@ -78,6 +82,8 @@ import {
   WIZARD_DRAFT_ROUTES,
   NOTIFICATION_ROUTES,
   WORK_STAGE_ROUTES,
+  MAIN_PICTURE_ROUTES,
+  OLD_MAP_ROUTES,
   PHOTO_TAG_ROUTES,
   ITEM_MESSAGE_ROUTES,
   lazyRoutes,
@@ -111,12 +117,15 @@ describe("lazy routes", () => {
       [WIZARD_DRAFT_ROUTES, wizardDraftApiRoutes(shared)],
       [NOTIFICATION_ROUTES, notificationApiRoutes(shared)],
       [WORK_STAGE_ROUTES, workStageApiRoutes(shared)],
+      [MAIN_PICTURE_ROUTES, mainPictureApiRoutes(shared)],
+      [OLD_MAP_ROUTES, oldMapApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],
       [PERSONNEL_ROUTES, personnelApiRoutes(shared)],
+      [SITE_PICTURE_ROUTES, sitePictureApiRoutes(shared)],
       [INCIDENT_ROUTES, incidentApiRoutes(shared)],
       [RIGHTS_ROUTES, rightsApiRoutes(shared)],
       [REPRODUCTION_ROUTES, reproductionApiRoutes(shared)],

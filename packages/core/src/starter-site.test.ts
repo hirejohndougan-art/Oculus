@@ -98,7 +98,8 @@ describe("starterSite (S-195)", () => {
     const linked = menuItemLinks(site.menus.main).flatMap(({ item }) =>
       item.link.type === "standard" ? [item.link.page] : [],
     );
-    expect([...linked].sort()).toEqual(MENU_STANDARD_PAGES.map((p) => p.key).sort());
+    // All but the partners' page, which isn't there until staff turn a partner on (T-216).
+    expect([...linked, "partners"].sort()).toEqual(MENU_STANDARD_PAGES.map((p) => p.key).sort());
   });
 
   it("locks what each standard page always keeps (T-205a)", () => {

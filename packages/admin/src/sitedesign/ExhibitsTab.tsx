@@ -1,420 +1,413 @@
 /**
- * Design › Exhibits (T-088i2, D-175; T-207d): the site's exhibits, listed a
- * screenful at a time and searched on the server (T-208c, D-1032): name,
- * pages, dates and how visitors see each. One is opened in a workspace of
- * its own (ExhibitEditor.tsx), where everything that is only its own is.
+ * The site's exhibits (T-088i2, D-175; T-207d; laid out anew by S-2940;
+ * John, 2026-12-27): On the site, Drafts, Past exhibits and Trash, each
+ * listed a screenful at a time and searched on the server (T-208c, D-1032).
+ * One is opened in a workspace of its own (ExhibitEditor.tsx), and made on a
+ * page of its own (NewExhibit.tsx).
  *
- * A new one is made here: its main page at `/exhibits/<its name>`, a first
- * page under it, and a menu that leads to both; or with a page the site has
- * as its main page. Taking one off asks whether its pages go too. Both are the draft's,
- * and each exhibit is published by itself (T-207b). The server checks
- * everything (core's `validateSitePages`).
+ * Moving one between them, and what is asked first, is in ExhibitMoves.tsx.
  */
-import { useState } from "react";
-import { useNavigate } from "react-router";
-import { CheckboxButton, CheckboxField } from "react-aria-components";
-import {
-  EXHIBIT_LAYOUTS,
-  firstPageTitle,
-  isExhibitLayout,
-  startingFirstPage,
-  startingMainPage,
-  startingMenu,
-  type ExhibitLayout,
-  type StartingWords,
-} from "@oculus/core/blueprint";
-import { problemText } from "../api";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { api, problemText } from "../api";
+import { Pictures } from "../builder/blueprint/adapter/pictures";
 import { Button, Note, TextLink } from "../components/ui";
-import { Choice, TextInput } from "../records/controls";
+import { newTab } from "../frame/openPublic";
+import { useMe } from "../frame/useMe";
+import { publicHomeAddress } from "../frame/ViewPublicSite";
+import { t } from "../i18n";
+import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
-import settings from "../settings/Settings.module.css";
-import styles from "./SiteDesign.module.css";
-import { ShowMore } from "./PageList";
-import { PartPicker, type FreshPart } from "./PartPicker";
-import {
-  namedParts,
-  readPart,
-  usePagesSummary,
-  usePartList,
-  useSavePages,
-  useSettled,
-  type ListedPart,
-} from "./pageLists";
 import { useCopies } from "./copies";
 import { ExhibitBar } from "./ExhibitBar";
-import { slugOf, type Exhibit } from "./exhibits";
-import { MAX_PAGE_TITLE, type SitePage } from "./types";
-import { t } from "../i18n";
+import { dayOfMoment, momentInWords, onView } from "./exhibitDays";
+import { AskMove, useMove, type Move } from "./ExhibitMoves";
+import styles from "./ExhibitsTab.module.css";
+import { ShowMore } from "./PageList";
+import {
+  usePagesSummary,
+  usePartList,
+  useSettled,
+  type ExhibitPlace,
+  type ListedPart,
+} from "./pageLists";
+import design from "./SiteDesign.module.css";
 
-/** How visitors see one: as it is here, as it was before what is saved here, or not at all. */
-const stateOf = (p: ListedPart): "live" | "changed" | "new" =>
-  !p.live ? "new" : p.unpublished === true ? "changed" : "live";
+const PLACES = ["site", "drafts", "past", "trash"] as const satisfies readonly ExhibitPlace[];
+const DAY_MS = 86_400_000;
 
-const daysOf = ({ opensOn, closesOn }: ListedPart): string =>
-  opensOn === undefined && closesOn === undefined
-    ? t("admin.sitedesign.exhibits_tab.no_days_set")
-    : t("admin.sitedesign.exhibits_tab.what_to_what2", {
-        what: opensOn ?? "…",
-        what2: closesOn ?? "…",
-      });
+/** The page's name, with "Create exhibit" across from it. */
+export function ExhibitsHeading(props: { readonly siteId: string; readonly siteName: string }) {
+  return (
+    <div className={styles.top}>
+      <h1 className={records.pageTitle}>{t("exhibits.of_site", { site: props.siteName })}</h1>
+      <Link className={styles.create} to={`/sites/${props.siteId}/design/exhibits/new`}>
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+        >
+          <path d="M12 4v16M4 12h16" />
+        </svg>
+        {t("exhibits.create")}
+      </Link>
+    </div>
+  );
+}
 
 export function ExhibitsTab(props: { readonly siteId: string }) {
   const { siteId } = props;
+  const [asked, setAsked] = useSearchParams();
+  const place = PLACES.find((p) => p === asked.get("show")) ?? "site";
   const [find, setFind] = useState("");
   const settled = useSettled(find.trim());
   const summary = usePagesSummary(siteId);
+  const counts = summary.data?.places;
+  return (
+    <>
+      <nav aria-label={t("exhibits.places")}>
+        <ul className={design.designTabs}>
+          {PLACES.map((one) => (
+            <li key={one}>
+              <Link
+                className={design.designTab}
+                aria-current={one === place ? "page" : undefined}
+                to={one === "site" ? "?" : `?show=${one}`}
+              >
+                {counts === undefined
+                  ? t(`exhibits.place.${one}`)
+                  : t("exhibits.place_count", {
+                      name: t(`exhibits.place.${one}`),
+                      count: counts[one],
+                    })}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <p>{t(`exhibits.place_note.${place}`)}</p>
+      {(counts?.[place] ?? 0) === 0 && find === "" ? null : (
+        <TextInput
+          label={t("exhibits.find")}
+          help={t("exhibits.find_hint")}
+          value={find}
+          onChange={setFind}
+        />
+      )}
+      <Rows
+        key={place}
+        siteId={siteId}
+        place={place}
+        find={settled}
+        onMoved={(to) => {
+          setAsked(to === "site" ? {} : { show: to });
+        }}
+      />
+      {place === "site" ? <Leaving siteId={siteId} /> : null}
+    </>
+  );
+}
+
+/** What a line says under the exhibit's name. */
+function aboutOf(part: ListedPart, place: ExhibitPlace): string {
+  const pages = t("exhibits.page_count", { count: part.pages ?? 0 });
+  if (place === "site") return t("exhibits.about.site", { pages, days: onView(part) });
+  if (place === "drafts")
+    return t("exhibits.about.drafts", { when: momentInWords(part.changedAt), pages });
+  const at = part.away === undefined ? "" : dayOfMoment(part.away.at);
+  if (place === "past") {
+    return part.opensOn === undefined && part.closesOn === undefined
+      ? t("exhibits.about.past", { day: at, pages })
+      : t("exhibits.about.past_days", { days: onView(part), pages });
+  }
+  const { eraseAt } = part.away ?? {};
+  if (eraseAt === undefined) return "";
+  const left = Math.ceil((new Date(eraseAt).getTime() - Date.now()) / DAY_MS);
+  return left <= 0
+    ? t("exhibits.about.trash_due", { day: at })
+    : t("exhibits.about.trash", { day: at, last: dayOfMoment(eraseAt), count: left });
+}
+
+function Rows(props: {
+  readonly siteId: string;
+  readonly place: ExhibitPlace;
+  readonly find: string;
+  readonly onMoved: (to: ExhibitPlace) => void;
+}) {
+  const { siteId, place, find } = props;
   const list = usePartList(siteId, {
     kind: "exhibit",
-    ...(settled === "" ? {} : { find: settled }),
+    place,
+    // The last put away, or worked on, first; those on the site as visitors see them.
+    ...(place === "site" ? {} : { sort: "changed" as const }),
+    ...(find === "" ? {} : { find }),
   });
-  /** Those the draft takes off that visitors still see: each comes off once it is published (T-207b). */
-  const leaving = usePartList(siteId, { kind: "exhibit", state: "changed" }).parts.filter(
-    (p) => p.removed,
-  );
-  const [removing, setRemoving] = useState<ListedPart>();
+  const [asking, setAsking] = useState<{ readonly id: string; readonly move: Move }>();
+  const [said, setSaid] = useState<string>();
   const go = useNavigate();
   // A copied exhibit opens, as a new one does (T-207n).
   const copies = useCopies(siteId, "exhibits", (copy) =>
     go(`/sites/${siteId}/design/exhibits/${copy.id}/overview`),
   );
+  const back = useMove(siteId, () => undefined);
+  const look = useLookThrough(siteId);
+  const pictures = usePictures(siteId, list.parts);
 
-  if (summary.data === undefined || !list.loaded) {
-    const error = summary.error ?? list.error;
-    return error === null ? (
-      <p role="status">{t("admin.sitedesign.exhibits_tab.loading")}</p>
+  if (!list.loaded) {
+    return list.error === null ? (
+      <p role="status">{t("common.loading")}</p>
     ) : (
       <Note tone="amber" alert>
-        {problemText(error)}
+        {problemText(list.error)}
       </Note>
     );
   }
-
-  return (
-    <>
-      <section className={records.panel} aria-labelledby="exhibits-title">
-        <h2 id="exhibits-title" className={records.sectionTitle}>
-          {t("admin.sitedesign.exhibits_tab.exhibits")}
-        </h2>
-        <p className={records.meta}>
-          {t("admin.sitedesign.exhibits_tab.an_exhibit_tells_a_story")}
-        </p>
-        {summary.data.exhibits === 0 && find === "" ? null : (
-          <TextInput
-            label={t("exhibits.find")}
-            help={t("exhibits.find_hint")}
-            value={find}
-            onChange={setFind}
-          />
-        )}
-        {list.parts.length === 0 ? (
-          <p role="status" className={records.meta}>
-            {find === ""
-              ? t("admin.sitedesign.exhibits_tab.this_site_has_no_exhibits")
-              : t("exhibits.none_found")}
-          </p>
-        ) : (
-          <div className={records.tableWrap}>
-            <table className={records.table}>
-              <caption>{t("admin.sitedesign.exhibits_tab.the_site_s_exhibits")}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t("admin.sitedesign.exhibits_tab.exhibit")}</th>
-                  <th scope="col">{t("admin.sitedesign.exhibits_tab.pages")}</th>
-                  <th scope="col">{t("admin.sitedesign.exhibits_tab.on_view")}</th>
-                  <th scope="col">{t("exhibit.state")}</th>
-                  <th scope="col">{t("admin.sitedesign.exhibits_tab.actions")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.parts.map((e) => (
-                  <tr key={e.id}>
-                    <td>
-                      <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}/overview`}>
-                        {e.name}
-                      </TextLink>
-                    </td>
-                    <td>{String(e.pages ?? 0)}</td>
-                    <td>
-                      {daysOf(e)}
-                      {e.past === true ? (
-                        <>
-                          <br />
-                          <span className={records.meta}>{t("exhibits.past")}</span>
-                        </>
-                      ) : null}
-                    </td>
-                    <td>
-                      <span
-                        className={`${records.pill} ${stateOf(e) === "live" ? records.green : records.amber}`}
-                      >
-                        {t(`exhibit.state.${stateOf(e)}`)}
-                      </span>
-                    </td>
-                    <td>
-                      {copies.button(e)}{" "}
-                      <Button
-                        variant="secondary"
-                        onPress={() => {
-                          setRemoving(e);
-                        }}
-                      >
-                        {t("admin.sitedesign.exhibits_tab.remove_name", { name: e.name })}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {copies.said}
-        <ShowMore list={list} />
-        {removing === undefined ? null : (
-          <Removing
-            key={removing.id}
-            siteId={siteId}
-            part={removing}
-            onDone={() => {
-              setRemoving(undefined);
-            }}
-          />
-        )}
-        {leaving.length === 0 ? null : (
-          <section aria-labelledby="exhibits-leaving">
-            <h3 id="exhibits-leaving" className={records.sectionTitle}>
-              {t("exhibit.coming_off")}
-            </h3>
-            {leaving.map((e) => (
-              <div key={e.id} role="group" aria-label={e.name}>
-                <p>
-                  <strong>{e.name}</strong>
-                </p>
-                <ExhibitBar siteId={siteId} exhibitId={e.id} onGone={() => undefined} />
-              </div>
-            ))}
-          </section>
-        )}
-      </section>
-      <NewExhibit siteId={siteId} hasPages={summary.data.pages > 0} />
-    </>
-  );
-}
-
-/** Asks before an exhibit is taken off, and whether its pages go with it. */
-function Removing(props: {
-  readonly siteId: string;
-  readonly part: ListedPart;
-  readonly onDone: () => void;
-}) {
-  const { siteId, part, onDone } = props;
-  const [withPages, setWithPages] = useState(true);
-  const [problem, setProblem] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const save = useSavePages(siteId);
-  const remove = async () => {
-    setBusy(true);
-    setProblem(null);
-    try {
-      const { document, version } = await readPart<Exhibit>(siteId, part.id);
-      const ids = withPages ? [document.coverPageId, ...document.pageIds] : [];
-      const pages: ListedPart[] = [];
-      for (let i = 0; i < ids.length; i += 100)
-        pages.push(...(await namedParts(siteId, { ids: ids.slice(i, i + 100) })));
-      const here = pages.filter((p) => !p.removed);
-      await save.mutateAsync({
-        remove: [part.id, ...here.map((p) => p.id)],
-        versions: Object.fromEntries([
-          [part.id, version] as const,
-          ...here.map((p) => [p.id, p.version] as const),
-        ]),
-      });
-      onDone();
-    } catch (error) {
-      setProblem(error);
-      setBusy(false);
-    }
-  };
-  const question = t("exhibits.remove_sure", { name: part.name });
-  return (
-    <div className={styles.menuRow} role="group" aria-label={question}>
-      <p role="status">{question}</p>
-      <p className={records.meta}>
-        {t(part.live ? "exhibits.remove_live" : "exhibits.remove_draft")}
-      </p>
-      <CheckboxField isSelected={withPages} onChange={setWithPages}>
-        <CheckboxButton className={settings.check}>
-          <span className={settings.box} aria-hidden="true" />
-          {t("exhibits.remove_pages", { count: part.pages ?? 0 })}
-        </CheckboxButton>
-      </CheckboxField>
-      <div className={settings.row}>
-        <Button variant="primary" isDisabled={busy} onPress={() => void remove()}>
-          {t("exhibits.remove_yes")}
-        </Button>
-        <Button variant="secondary" onPress={onDone}>
-          {t("exhibits.remove_no")}
-        </Button>
-      </div>
-      <Problems error={problem} />
-    </div>
-  );
-}
-
-/** This address, or with the first number after it that no page has. */
-async function freeAddress(siteId: string, wanted: string): Promise<string> {
-  const tries = Array.from({ length: 50 }, (_, n) =>
-    n === 0 ? wanted : `${wanted}-${String(n + 1)}`,
-  );
-  const taken = new Set((await namedParts(siteId, { addresses: tries })).map((p) => p.address));
-  // With all of them taken the server says so.
-  return tries.find((address) => !taken.has(address)) ?? wanted;
-}
-
-/** What a new exhibit says until someone writes it, in the person's language. */
-const startingWords = (): StartingWords => ({
-  firstPage: t("exhibits.first_page"),
-  start: t("exhibits.menu_start"),
-  introduction: t("exhibits.start.introduction"),
-  firstText: t("exhibits.start.first_text"),
-  introductionName: t("exhibits.start.introduction_name"),
-  listName: t("exhibits.start.list_name"),
-  layouts: {
-    photo_essay: {
-      title: t("exhibits.layout.photo_essay"),
-      lead: t("exhibits.start.photo_lead"),
-      picture: t("exhibits.start.photo_picture"),
-    },
-    timeline: {
-      title: t("exhibits.layout.timeline"),
-      lead: t("exhibits.start.time_lead"),
-      date: t("exhibits.start.time_date"),
-      event: t("exhibits.start.time_event"),
-      text: t("exhibits.start.time_text"),
-    },
-    map_tour: {
-      title: t("exhibits.layout.map_tour"),
-      lead: t("exhibits.start.map_lead"),
-      map: t("exhibits.start.map_title"),
-      stop: t("exhibits.start.map_stop"),
-      text: t("exhibits.start.map_text"),
-    },
-    one_object: {
-      title: t("exhibits.start.object_title"),
-      lead: t("exhibits.start.object_lead"),
-      facts: t("exhibits.start.object_facts"),
-      columns: [t("exhibits.start.object_what"), t("exhibits.start.object_this")],
-      rows: [
-        [t("exhibits.start.object_made_in"), t("exhibits.start.object_years")],
-        [t("exhibits.start.object_made_by"), t("exhibits.start.object_maker")],
-        [t("exhibits.start.object_made_of"), t("exhibits.start.object_materials")],
-        [t("exhibits.start.object_size"), t("exhibits.start.object_sizes")],
-      ],
-      closer: t("exhibits.start.object_closer"),
-      detail: t("exhibits.start.object_detail"),
-      meaning: t("exhibits.start.object_meaning"),
-      story: t("exhibits.start.object_story"),
-    },
-  },
-});
-
-/** Makes an exhibit, and opens it. */
-function NewExhibit(props: { readonly siteId: string; readonly hasPages: boolean }) {
-  const { siteId } = props;
-  const [title, setTitle] = useState("");
-  const [from, setFrom] = useState<FreshPart>();
-  const [layout, setLayout] = useState<ExhibitLayout>("plain");
-  const [problem, setProblem] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const save = useSavePages(siteId);
-  const go = useNavigate();
-  const make = async () => {
-    setBusy(true);
-    setProblem(null);
-    const words = title.trim();
-    const id = crypto.randomUUID();
-    try {
-      const pages: SitePage[] = [];
-      const said = startingWords();
-      const address =
-        from?.address ?? (await freeAddress(siteId, `/exhibits/${slugOf(words) || "exhibit"}`));
-      const coverPageId = from?.id ?? crypto.randomUUID();
-      if (from === undefined) {
-        pages.push(startingMainPage({ id: coverPageId, title: words, address }, said) as SitePage);
-      }
-      // An exhibit leads through at least one page besides its main one.
-      const under = `${address}/${slugOf(firstPageTitle(said, layout))}`;
-      const first = {
-        id: crypto.randomUUID(),
-        address: from === undefined ? under : await freeAddress(siteId, under),
-      };
-      pages.push(startingFirstPage(first, said, layout) as SitePage);
-      const exhibit: Exhibit = {
-        id,
-        title: words,
-        coverPageId,
-        pageIds: [first.id],
-        menu: startingMenu(coverPageId, first.id, said, layout),
-      };
-      await save.mutateAsync({
-        pages,
-        // Its header starts as the site's, with its own menu and the link back (D-1052).
-        exhibits: [{ ...exhibit, header: "site" } as { readonly id: string }],
-        versions: Object.fromEntries([id, ...pages.map((p) => p.id)].map((one) => [one, 0])),
-      });
-      await go(`/sites/${siteId}/design/exhibits/${id}/overview`);
-    } catch (error) {
-      setProblem(error);
-      setBusy(false);
-    }
-  };
-  return (
-    <form
-      className={records.panel}
-      aria-labelledby="exhibits-new"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void make();
+  const ask = (part: ListedPart, move: Move, words: string, name: string) => (
+    <Button
+      variant="secondary"
+      aria-label={name}
+      expanded={asking?.id === part.id && asking.move === move}
+      onPress={() => {
+        setSaid(undefined);
+        setAsking({ id: part.id, move });
       }}
     >
-      <h2 id="exhibits-new" className={records.sectionTitle}>
-        {t("exhibits.new")}
-      </h2>
-      <p className={records.meta}>{t("exhibits.new_help")}</p>
-      <TextInput
-        label={t("exhibits.new_title")}
-        value={title}
-        maxLength={MAX_PAGE_TITLE}
-        isRequired
-        onChange={setTitle}
-      />
-      <Choice
-        label={t("exhibits.layout")}
-        help={t(`exhibits.layout.${layout}_help`)}
-        value={layout}
-        options={EXHIBIT_LAYOUTS.map((id) => ({ id, label: t(`exhibits.layout.${id}`) }))}
-        onChange={(id) => {
-          if (isExhibitLayout(id)) setLayout(id);
-        }}
-      />
-      {props.hasPages ? (
-        <PartPicker
-          siteId={siteId}
-          kind="page"
-          label={t("exhibits.new_from")}
-          help={t("exhibits.new_from_help")}
-          value={from?.id ?? ""}
-          onChange={(_id, part) => {
-            setFrom(part);
-          }}
-        />
-      ) : null}
-      <Problems error={problem} />
-      <div className={settings.row}>
-        <Button type="submit" variant="primary" isDisabled={busy || title.trim() === ""}>
-          {t("exhibits.make")}
-        </Button>
-      </div>
-    </form>
+      {words}
+    </Button>
   );
+  const open = (part: ListedPart) => (
+    <Button
+      variant="secondary"
+      aria-label={t(place === "drafts" ? "exhibits.keep_building_name" : "exhibits.edit_name", {
+        name: part.name,
+      })}
+      onPress={() => {
+        // One still being made opens at the step it was left at (S-2950).
+        const where =
+          place !== "drafts"
+            ? "overview"
+            : part.setup === undefined
+              ? "pages"
+              : `setup/${String(part.setup)}`;
+        void go(`/sites/${siteId}/design/exhibits/${part.id}/${where}`);
+      }}
+    >
+      {t(place === "drafts" ? "exhibits.keep_building" : "exhibits.edit")}
+    </Button>
+  );
+  const remove = (part: ListedPart) =>
+    ask(part, "trash", t("exhibits.delete"), t("exhibits.delete_name", { name: part.name }));
+  const buttons = (part: ListedPart) => {
+    const { name } = part;
+    switch (place) {
+      case "site":
+        return (
+          <>
+            {open(part)}
+            {copies.button(part)}
+            {ask(part, "past", t("exhibits.to_past"), t("exhibits.to_past_name", { name }))}
+            {remove(part)}
+          </>
+        );
+      case "drafts":
+        return (
+          <>
+            {open(part)}
+            {copies.button(part)}
+            {remove(part)}
+          </>
+        );
+      case "past":
+        return (
+          <>
+            {look.button(part)}
+            {open(part)}
+            {copies.button(part)}
+            {ask(part, "put-back", t("exhibits.back"), t("exhibits.back_name", { name }))}
+            {remove(part)}
+          </>
+        );
+      case "trash":
+        return (
+          <>
+            <Button
+              variant="secondary"
+              aria-label={t("exhibits.out_of_trash_name", { name })}
+              isDisabled={back.isPending}
+              onPress={() => {
+                setAsking(undefined);
+                back.mutate(
+                  { id: part.id, move: "put-back" },
+                  {
+                    onSuccess: () => {
+                      setSaid(t("exhibits.said.out_of_trash", { name }));
+                    },
+                  },
+                );
+              }}
+            >
+              {t("exhibits.out_of_trash")}
+            </Button>
+            {ask(part, "erase", t("exhibits.erase"), t("exhibits.erase_name", { name }))}
+          </>
+        );
+    }
+  };
+  return (
+    <section aria-label={t(`exhibits.place.${place}`)}>
+      <div aria-live="polite">{said === undefined ? null : <Note tone="green">{said}</Note>}</div>
+      {list.parts.length === 0 ? (
+        <p role="status" className={records.meta}>
+          {t(find === "" ? `exhibits.place_empty.${place}` : "exhibits.none_found")}
+        </p>
+      ) : (
+        <ul className={styles.rows}>
+          {list.parts.map((part) => (
+            <li key={part.id}>
+              <div className={styles.row}>
+                <div className={styles.photo}>
+                  {pictures(part) === "" ? null : <img src={pictures(part)} alt="" />}
+                </div>
+                <div className={styles.words}>
+                  <h2 className={styles.name}>
+                    {place === "trash" ? (
+                      part.name
+                    ) : (
+                      <TextLink href={`/sites/${siteId}/design/exhibits/${part.id}/overview`}>
+                        {part.name}
+                      </TextLink>
+                    )}
+                  </h2>
+                  <p className={styles.about}>{aboutOf(part, place)}</p>
+                  {place === "site" && part.unpublished === true ? (
+                    <span className={`${records.pill} ${records.amber}`}>
+                      {t("exhibits.changes_waiting")}
+                    </span>
+                  ) : null}
+                </div>
+                <div className={styles.buttons}>{buttons(part)}</div>
+              </div>
+              {asking?.id === part.id ? (
+                <AskMove
+                  key={asking.move}
+                  siteId={siteId}
+                  part={part}
+                  move={asking.move}
+                  onDone={(done) => {
+                    if (done) setSaid(saidOf(asking.move, part.name));
+                    setAsking(undefined);
+                  }}
+                />
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {copies.said}
+      <Problems error={back.error ?? look.error} />
+      <ShowMore list={list} />
+    </section>
+  );
+}
+
+function saidOf(move: Move, name: string): string {
+  if (move === "past") return t("exhibits.said.past", { name });
+  if (move === "trash") return t("exhibits.said.trash", { name });
+  return move === "erase" ? t("exhibits.said.erased", { name }) : t("exhibits.said.back", { name });
+}
+
+/** Those the draft takes off that visitors still see: each comes off once it is published (T-207b). */
+function Leaving(props: { readonly siteId: string }) {
+  const { siteId } = props;
+  const leaving = usePartList(siteId, { kind: "exhibit", state: "changed" }).parts.filter(
+    (p) => p.removed,
+  );
+  if (leaving.length === 0) return null;
+  return (
+    <section className={records.panel} aria-labelledby="exhibits-leaving">
+      <h2 id="exhibits-leaving" className={records.sectionTitle}>
+        {t("exhibit.coming_off")}
+      </h2>
+      {leaving.map((e) => (
+        <div key={e.id} role="group" aria-label={e.name}>
+          <p>
+            <strong>{e.name}</strong>
+          </p>
+          <ExhibitBar siteId={siteId} exhibitId={e.id} onGone={() => undefined} />
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Where each one's picture is, "" while it has none or isn't known yet. */
+function usePictures(siteId: string, parts: readonly ListedPart[]): (part: ListedPart) => string {
+  const pictures = useMemo(() => new Pictures(siteId, true), [siteId]);
+  const [, setKnown] = useState(0);
+  const wanted = JSON.stringify(parts.flatMap((p) => p.picture ?? []));
+  useEffect(() => {
+    let here = true;
+    void pictures.know(JSON.parse(wanted)).then(() => {
+      if (here) setKnown((n) => n + 1);
+    });
+    return () => {
+      here = false;
+    };
+  }, [pictures, wanted]);
+  return ({ picture }) =>
+    picture?.recordId !== undefined
+      ? pictures.url({ recordId: picture.recordId })
+      : picture?.mediaId !== undefined
+        ? pictures.url({ mediaId: picture.mediaId })
+        : "";
+}
+
+/**
+ * "Look through it": a past exhibit as visitors saw it, in a new tab, by a
+ * preview link made for a day (T-207l). Where the site has no address of its
+ * own there is no such page, so the exhibit's workspace opens instead.
+ */
+function useLookThrough(siteId: string) {
+  const me = useMe();
+  const go = useNavigate();
+  const [error, setError] = useState<unknown>(null);
+  const home = publicHomeAddress(me.data?.sites.find((s) => s.siteId === siteId)?.publicOrigin);
+  const look = async (part: ListedPart) => {
+    setError(null);
+    if (home === undefined) {
+      await go(`/sites/${siteId}/design/exhibits/${part.id}/pages`);
+      return;
+    }
+    // Opened at the press, so the browser allows it.
+    const tab = newTab();
+    try {
+      const { path } = await api<{ path: string }>(
+        `/api/sites/${encodeURIComponent(siteId)}/exhibits/${encodeURIComponent(part.id)}/preview`,
+        { body: { days: 1 } },
+      );
+      const address = `${home.replace(/\/$/, "")}${path}`;
+      if (tab === undefined) window.location.assign(address);
+      else tab.location.replace(address);
+    } catch (failed) {
+      tab?.close();
+      setError(failed);
+    }
+  };
+  return {
+    error,
+    button: (part: ListedPart) => (
+      <Button
+        variant="secondary"
+        aria-label={t("exhibits.look_name", { name: part.name })}
+        onPress={() => void look(part)}
+      >
+        {t("exhibits.look")}
+      </Button>
+    ),
+  };
 }

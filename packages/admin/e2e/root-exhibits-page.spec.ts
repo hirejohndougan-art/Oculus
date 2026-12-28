@@ -4,7 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  eraseExhibit,
+  makeExhibit,
+  savedByItself,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -16,6 +23,16 @@ const WIDTHS = [
 
 const fits = async (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+/** The list as it is now, at both widths. */
+async function shoot(page: Page, place: string): Promise<void> {
+  for (const [name, width] of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    expect([place, name, (await fits(page)) <= 0]).toEqual([place, name, true]);
+    await accessible(page, `Design, the exhibits: ${place} (${name})`);
+    await page.screenshot({ path: join(SHOTS, `list-${place}-${name}.png`), fullPage: true });
+  }
+}
 
 test("a new exhibit's main page keeps its list, and the Exhibits page lists it once published", async ({
   page,
@@ -31,16 +48,9 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   const publicSite = new URL(page.url()).origin.replace("localhost", "127.0.0.1");
   const design = `/sites/${siteId}/design`;
 
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented harbour lights");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Invented harbour lights" }),
-  ).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
-  await page.getByRole("textbox", { name: /Summary/ }).fill("Invented words about lights.");
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(page.getByText("Saved in the exhibit's draft.", { exact: false })).toBeVisible();
+  const exhibit = await makeExhibit(page, siteId, "Invented harbour lights");
+  await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about lights.");
+  await savedByItself(page);
 
   // Its main page in the page builder: the list as visitors will see it, and locked.
   await page.goto(`${exhibit}/pages`);
@@ -72,37 +82,54 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
     await visitor.screenshot({ path: join(SHOTS, `main-${name}.png`), fullPage: true });
   }
 
-  // Its last day over, it is under Past exhibits, at the same address (T-207g).
-  await page.goto(`${exhibit}/overview`);
-  await page.getByRole("textbox", { name: /On view until/ }).fill("2001-05-06");
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(page.getByText("Saved in the exhibit's draft.", { exact: false })).toBeVisible();
-  await page.goto(`${exhibit}/publish`);
-  await page.getByRole("button", { name: "Publish the exhibit" }).click();
-  await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
+  // Moved to Past exhibits, it is off the site: its old link says it has closed (S-2940).
+  const list = `${design}/exhibits`;
+  await page.goto(list);
+  await page.getByRole("button", { name: "Move to past: Invented harbour lights" }).click();
+  await accessible(page, "Design, the exhibits, asking before one is moved");
+  await page.getByRole("button", { name: "Move it to past exhibits" }).click();
+  await expect(page.getByText(/is in Past exhibits\. Visitors no longer see it/)).toBeVisible();
   for (const [name, width] of WIDTHS) {
     await visitor.setViewportSize({ width, height: 900 });
     await visitor.goto(`${publicSite}/exhibits`);
-    const past = visitor.getByRole("region", { name: "Past exhibits" });
-    await expect(past.getByText("On view until 6 May 2001")).toBeVisible();
+    await expect(visitor.getByText("Invented harbour lights")).toHaveCount(0);
+    await visitor.goto(`${publicSite}/exhibits/invented-harbour-lights`);
+    await expect(
+      visitor.getByRole("heading", { level: 1, name: "This exhibit has closed" }),
+    ).toBeVisible();
     expect(await fits(visitor)).toBeLessThanOrEqual(0);
-    await accessible(visitor, `The Exhibits page with past exhibits (${name})`);
-    await visitor.screenshot({ path: join(SHOTS, `past-${name}.png`), fullPage: true });
-    await past.getByRole("link", { name: "Invented harbour lights" }).click();
-    await expect(visitor).toHaveURL(`${publicSite}/exhibits/invented-harbour-lights`);
+    await accessible(visitor, `An old link to a past exhibit (${name})`);
+    await visitor.screenshot({ path: join(SHOTS, `closed-${name}.png`), fullPage: true });
   }
-  await page.goto(`${design}/exhibits`);
-  await expect(page.getByText("Closed: under Past exhibits, still readable")).toBeVisible();
-  await accessible(page, "Design, the exhibits, one of them past");
+
+  // Looked through as visitors saw it, then put back up, then deleted: each place at both widths.
+  const place = (name: RegExp) => page.getByRole("link", { name }).click();
+  await place(/^Past exhibits/);
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("button", { name: /^Look through it: Invented harbour lights/ }).click();
+  const past = await opened;
+  await expect(past.getByText("Invented words about lights.").first()).toBeVisible();
+  await past.close();
+  await shoot(page, "past");
+  await page.getByRole("button", { name: "Put back on the site: Invented harbour lights" }).click();
+  await page.getByRole("button", { name: "Put it back", exact: true }).click();
+  await expect(page.getByText("Invented harbour lights is on the site again.")).toBeVisible();
+  await place(/^On the site/);
+  await expect(page.getByText(/^2 pages, always on view$/)).toBeVisible();
+  await shoot(page, "site");
+  await visitor.goto(`${publicSite}/exhibits/invented-harbour-lights`);
+  await expect(visitor.getByRole("heading", { name: "In this exhibit" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete: Invented harbour lights", exact: true }).click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByText("Invented harbour lights was deleted.")).toBeVisible();
+  await place(/^Trash/);
+  await expect(page.getByText(/Erased for good on .*, in 30 days$/)).toBeVisible();
+  await shoot(page, "trash");
+  const gone = await visitor.goto(`${publicSite}/exhibits/invented-harbour-lights`);
+  expect(gone?.status()).toBe(404);
+  await expect(visitor.getByText("This exhibit has closed")).toHaveCount(0);
   await visitor.close();
 
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented harbour lights" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  await eraseExhibit(page, siteId, "Invented harbour lights", "trash");
   expect(errors).toEqual([]);
 });

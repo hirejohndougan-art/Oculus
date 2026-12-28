@@ -54,6 +54,7 @@ import {
   filesIdOf,
 } from "./always-on-settings.js";
 import { scannerFromEnv } from "./file-scanning.js";
+import { classifyMailError } from "./mail-outbox.js";
 import { MailConfigError, smtpConfigFromEnv, type SmtpConfig } from "./mail.js";
 import { bytesText, phpUploadBytes, type PhpLimits } from "./php-limits.js";
 
@@ -724,18 +725,22 @@ async function email(input: HostCheckInput, deps: HostCheckDeps): Promise<HostPr
       detail: "The mail server answered and accepted the sign-in. Nothing was sent.",
     };
   } catch (error) {
-    const code = codeOf(error);
+    // The mail library says ESOCKET for every fault of the connection, with
+    // the reason in `originalCode` (S-1552).
+    const given = codeOf(error);
+    const original = codeOf({ code: (error as { originalCode?: unknown } | null)?.originalCode });
+    const code = given === "ESOCKET" && original !== "failed" ? original : given;
     const why =
-      code === "ECONNREFUSED"
-        ? "the mail server refused the connection (wrong port?)"
-        : code === "ETIMEDOUT" || code === "ESOCKET" || code === "timed out"
-          ? "no answer (the host may block outgoing mail on this port)"
-          : code === "EAUTH" || code.startsWith("SMTP 5")
-            ? "the sign-in was refused (user or password)"
-            : code === "ENOTFOUND" || code === "EDNS"
-              ? "the mail server's name wasn't found"
-              : code === "ETLS" || code === "CERT_HAS_EXPIRED"
-                ? "TLS failed (wrong TLS setting for this port?)"
+      classifyMailError(error) === "tls" || code === "CERT_HAS_EXPIRED"
+        ? "TLS failed (wrong TLS setting for this port, or a certificate that isn't for this server's name)"
+        : code === "ECONNREFUSED"
+          ? "the mail server refused the connection (wrong port?)"
+          : code === "ETIMEDOUT" || code === "ESOCKET" || code === "timed out"
+            ? "no answer (the host may block outgoing mail on this port)"
+            : code === "EAUTH" || code.startsWith("SMTP 5")
+              ? "the sign-in was refused (user or password)"
+              : code === "ENOTFOUND" || code === "EDNS"
+                ? "the mail server's name wasn't found"
                 : `it failed (${code})`;
     return {
       ...base,
@@ -1226,7 +1231,6 @@ function adminBuild(input: HostCheckInput): HostProbe {
       };
 }
 
-/** Every probe, in the order the report lists them. Never throws. */
 /** What a host with no OCR engine does, in plain words (D-384). */
 const NO_OCR_WORDS =
   "This server can't read text from scans, so page images keep no machine-read text; staff can still type or paste a page's text";
@@ -1308,6 +1312,7 @@ async function ocr(input: HostCheckInput, deps: HostCheckDeps): Promise<HostProb
   };
 }
 
+/** Every probe, in the order the report lists them. Never throws. */
 export async function runHostCheck(input: HostCheckInput): Promise<readonly HostProbe[]> {
   const deps: HostCheckDeps = { ...defaultHostCheckDeps, ...input.deps };
   const safe = async (

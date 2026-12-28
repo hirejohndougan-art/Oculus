@@ -347,14 +347,13 @@ describe("a run that can't beat, and a file never recorded (S-228)", () => {
     let offset = 0;
     const failing: Database = {
       ...db,
-      execute: (q) =>
-        q.text.includes("heartbeat_at = clock_timestamp")
-          ? Promise.reject(new Error("connection lost"))
-          : db.execute(q),
+      execute: (q) => {
+        if (!q.text.includes("heartbeat_at = clock_timestamp")) return db.execute(q);
+        // The time runs out only once the run has begun and failed to beat, on a slow machine too.
+        offset = HEARTBEAT_GIVE_UP_MS;
+        return Promise.reject(new Error("connection lost"));
+      },
     };
-    setTimeout(() => {
-      offset = HEARTBEAT_GIVE_UP_MS;
-    }, 30);
     const tick = await runDueBackup({
       db: failing,
       env: env(),

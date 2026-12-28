@@ -1,0 +1,65 @@
+.pages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pages > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+}
+.pages > li > div {
+  flex: 1 1 230px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.file {
+  display: block;
+  margin-top: 16px;
+  font-weight: 700;
+}
+.file input {
+  display: block;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  font: inherit;
+  font-weight: 400;
+}
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.strip {
+  overflow-x: auto;
+  margin-bottom: 4px;
+  border: 1px solid #d7dce2;
+  border-radius: 6px;
+  background: #f4f5f7;
+}
+.strip:focus-visible {
+  outline: 3px solid #1f5f99;
+  outline-offset: 2px;
+}
+.strip canvas {
+  display: block;
+}
+.unsure {
+  color: #7a4a00;
+}
+.whole {
+  max-width: 100%;
+  height: auto;
+}

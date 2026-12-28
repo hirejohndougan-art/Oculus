@@ -491,7 +491,8 @@ export function LookStep(props: {
   }
 
   function useIt() {
-    if (chosen === undefined) return;
+    // The site's own adjustments go with the theme: never sent before they are read (S-1534).
+    if (chosen === undefined || live.data === undefined) return;
     const choice = chosen;
     attempt(async () => {
       if (!choice.installed) {
@@ -581,7 +582,9 @@ export function LookStep(props: {
       <div className={records.actions}>
         <Button
           variant="secondary"
-          isDisabled={busy || chosen === undefined || chosen.key === currentKey}
+          isDisabled={
+            busy || live.data === undefined || chosen === undefined || chosen.key === currentKey
+          }
           onPress={useIt}
         >
           {t("site_setup.look_use")}

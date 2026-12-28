@@ -114,6 +114,8 @@ export type RenderResult =
        * (remembered only for a while: the host may change).
        */
       readonly code: "refused" | "killed" | "lost" | "failed" | "busy" | "timeout" | "not_here";
+      /** With `refused`: the decoder's own reason (a fixed code, `too_large` among them). */
+      readonly why?: string;
       readonly peakBytes?: number;
       /**
        * With `failed`: the decoder process never started (the host refused
@@ -397,7 +399,9 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
                     }),
                 ...peak,
               }
-            : { ok: false, code: message.code === TRANSIENT ? "failed" : "refused", ...peak },
+            : message.code === TRANSIENT
+              ? { ok: false, code: "failed", ...peak }
+              : { ok: false, code: "refused", why: message.code, ...peak },
         );
       },
     );

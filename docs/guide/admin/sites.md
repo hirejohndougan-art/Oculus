@@ -38,3 +38,17 @@ The admin has no way to delete a site that has records, and this guide does not 
 
 - Open its public address in a private browser window: you should see only published records.
 - System settings › Health and the Problems list show what Oculus finds wrong in itself; run `npm run host:check` ([Hosting needs and installing](hosting-and-installing.md)) when a public address doesn't answer.
+
+## Partner collections
+
+A site can show other organizations' records beside its own, on one page of their own, **Partner collections** (`/partners`). They are never mixed into the site's records, search or counts. Each one carries the partner's credit and opens on the partner's own website. Until a partner is turned on, the page doesn't exist for visitors.
+
+1. **Get the partner's permission in writing.** Agree on what it covers: everything, or one set of its records. Ask how it wants to be credited, and for its **OAI-PMH address**, which libraries and archives use to share their catalogs. It must start with `https://`.
+2. Open **Site settings › Partner collections › Add a partner** and fill in its name, website, credit line and address. File a scan of the letter as an unpublished record if you like, and paste that record's address.
+3. Under **Written permission**, record who gave it, the date, and which document it is and where it is kept. Without all three the partner can't be turned on. Visitors never see this.
+4. Press **Turn on**. The background job collects its records a few at a time, then asks once a week for what is new. Records the partner removes are removed here.
+5. Add **Partner collections** to a menu in **Design › Menus**.
+
+**Turn off** hides a partner's records at once. **Remove** also deletes them. If permission ends, do either. Changing the address or the set turns the partner off, because the permission on file was for the old one.
+
+Only text is collected, not pictures. A partner with more than 20,000 records is too large for shared hosting: ask it for a smaller set. If something is wrong, the partner's line says what, and Oculus tries again by itself, waiting longer each time.

@@ -125,6 +125,24 @@ describe("sign-in providers over HTTP", () => {
         .statusCode,
     ).toBe(428);
 
+    // S-1523: the kept secret is never sent to another issuer, or for another client.
+    for (const moved of [
+      { issuer: "https://elsewhere.example.net" },
+      { clientId: "another-client.example.org" },
+    ]) {
+      const refused = await call(
+        "PUT",
+        `/api/system/sign-in-providers/${provider.id}`,
+        rootToken,
+        { ...withoutSecret, ...moved },
+        { "if-match": '"v2"' },
+      );
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json()).toMatchObject({
+        issues: [{ path: ["clientSecret"], code: "secret_required" }],
+      });
+    }
+
     // The change log never holds the secret.
     const events = await w.db.rows<{ text: string }>(sql`
       SELECT row_to_json(e)::text AS text FROM public.sign_in_provider_events e`);

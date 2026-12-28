@@ -97,19 +97,30 @@ export async function loadAccess(
   // them first: two such changes would then deadlock on the upgrade).
   // With the exhibits they were given to edit (T-207f), in the same read; the
   // key to organization_members keeps those to members.
-  const [user] = await db.rows<{
-    system_admin: boolean;
-    active: boolean;
-    exhibits: readonly { readonly site: string; readonly id: string }[] | null;
-  }>(sql`
+  const readPerson = (lock: boolean) =>
+    db.rows<{
+      system_admin: boolean;
+      active: boolean;
+      exhibits: readonly { readonly site: string; readonly id: string }[] | null;
+    }>(sql`
     SELECT u.system_admin, u.disabled_at IS NULL AS active,
            (SELECT jsonb_agg(jsonb_build_object('site', e.site_id, 'id', e.exhibit_id)
                              ORDER BY e.site_id, e.exhibit_id)
             FROM public.site_exhibit_editors e
-            WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = u.id) AS exhibits
+            WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = u.id
+              -- Nobody edits one in the Trash (S-2940).
+              AND NOT EXISTS (
+                SELECT 1 FROM public.site_exhibits_put_away t
+                WHERE t.organization_id = e.organization_id AND t.site_id = e.site_id
+                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash')) AS exhibits
     FROM public.users u
     WHERE u.id = ${userId}::uuid
-    ${options.lock === false ? sql`` : sql`FOR SHARE OF u`}`);
+    ${lock ? sql`FOR SHARE OF u` : sql``}`);
+  const lock = options.lock !== false;
+  let [user] = await readPerson(lock);
+  // The lock may have waited for someone taking an exhibit back, and the same
+  // statement read the exhibits as they were before the wait: read again.
+  if (lock && user?.active === true && user.exhibits !== null) [user] = await readPerson(false);
   if (!user?.active) return undefined;
   // A custom role's permissions are read with its grant (T-041a, D-121): a
   // change to the role locks its holders' rows first, so this read and that
@@ -650,7 +661,12 @@ export async function sitesForPerson(
        OR (EXISTS (SELECT 1 FROM person) AND EXISTS (
             SELECT 1 FROM public.site_exhibit_editors e
             WHERE e.organization_id = s.organization_id AND e.site_id = s.id
-              AND e.user_id = ${userId}::uuid))
+              AND e.user_id = ${userId}::uuid
+              -- Nobody edits one in the Trash (S-2940).
+              AND NOT EXISTS (
+                SELECT 1 FROM public.site_exhibits_put_away t
+                WHERE t.organization_id = e.organization_id AND t.site_id = e.site_id
+                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash')))
     ORDER BY o.name, s.name, s.id`);
   return Object.freeze(
     rows.map((r) =>
@@ -846,9 +862,18 @@ export interface RoleAssignmentPage {
 const CURSOR =
   /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
 
+/** The parts of a cursor, or null: its time must be one there is (no 30 February). */
+function cursorParts(value: string): RegExpExecArray | null {
+  const parts = CURSOR.exec(value);
+  const to = parts?.[1]?.slice(0, 19);
+  if (to === undefined || to.startsWith("0000")) return null;
+  const time = Date.parse(`${to}Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(to) ? parts : null;
+}
+
 /** Whether `value` is a cursor `listRoleAssignments` could have given. */
 export function isAssignmentCursor(value: unknown): value is string {
-  return typeof value === "string" && CURSOR.test(value);
+  return typeof value === "string" && cursorParts(value) !== null;
 }
 
 /**
@@ -876,7 +901,7 @@ export async function listRoleAssignments(
   const limit = options.limit ?? DEFAULT_ASSIGNMENT_PAGE;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ASSIGNMENT_PAGE) return empty;
   const after = options.after ?? null;
-  const cursor = after === null ? null : CURSOR.exec(after);
+  const cursor = after === null ? null : cursorParts(after);
   if (after !== null && cursor === null) return empty;
   const sites = options.siteIds?.filter((s) => isSiteId(s)) ?? null;
   const rows = await db.rows<AssignmentRow & { position: string }>(sql`

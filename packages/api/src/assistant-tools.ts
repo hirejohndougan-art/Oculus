@@ -28,7 +28,12 @@ import type { PathSiteSettings } from "./path-sites.js";
 import { createHash, randomUUID } from "node:crypto";
 import { STANDARD_PRESETS, type RecordId } from "@oculus/core";
 import { addPlaceFields, addStarterLinks, moveOmekaDetails } from "@oculus/service";
-import type { RecordService, ServiceContext, ServiceResult } from "@oculus/service";
+import type {
+  DraftSaveOptions,
+  RecordService,
+  ServiceContext,
+  ServiceResult,
+} from "@oculus/service";
 import { bugReportLink } from "./problems.js";
 
 export type ToolKind = "read" | "change" | "risky" | "upload";
@@ -1254,7 +1259,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "adjust_image",
     description:
-      "Turns, flips, crops or tones a digital asset's pictures as Oculus shows them (S-437, D-430): the uploaded file is never changed, and reset: true puts a picture back as uploaded. Give fileId (one picture, from list_files) or all: true (every picture of the item), and one of: steps (rotate_right, rotate_left, rotate_180, flip_horizontal, flip_vertical, applied on top of each picture's adjustments; refused on a cropped picture), adjust (the whole recipe: turns 0 to 3 quarter turns clockwise, flip, angle -10 to 10 degrees clockwise to straighten (cut to the largest upright rectangle inside, S-437d), crop {x, y, width, height} in the turned and straightened picture's pixels, brightness and contrast -100 to 100, levels {black, white, gamma}, invert, greyscale) or reset: true. Without a change it only lists the pictures and their adjustments. A published item's pictures change on the public site at once.",
+      "Turns, flips, crops or tones a digital asset's pictures as Oculus shows them (S-437, D-430): the uploaded file is never changed, and reset: true puts a picture back as uploaded. Give fileId (one picture, from list_files) or all: true (every picture of the item), and one of: steps (rotate_right, rotate_left, rotate_180, flip_horizontal, flip_vertical, applied on top of each picture's adjustments; refused on a cropped picture), adjust (the whole recipe: turns 0 to 3 quarter turns clockwise, flip, angle -45 to 45 degrees clockwise to straighten (cut to the largest upright rectangle inside, S-437d), crop {x, y, width, height} in the turned and straightened picture's pixels, brightness and contrast -100 to 100, levels {black, white, gamma}, invert, greyscale) or reset: true. Without a change it only lists the pictures and their adjustments. A published item's pictures change on the public site at once.",
     input_schema: schema(
       {
         recordId: RECORD_ID,
@@ -1303,7 +1308,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "set_image_rights",
     description:
-      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give both to change them (each null for not set here); without either it only reads what is set and what applies.",
+      "How large the public may see pictures, and whether a watermark is drawn on them (T-158, D-432): set on a site (siteId) or a record (recordId: an item, a collection or a digital asset); the nearest setting applies to a picture (its own, its item's, its collections', the site's), and the originals stay with staff. largestSide: the longer side in pixels, 200 to 30,000, or null for full size; watermark: { kind: name or logo, position: bottom_right, bottom_left, top_right, top_left or center, opacity: 10 to 100 } or null for none. Give either or both to change them (null for not set here; one left out stays as it is); without either it only reads what is set and what applies.",
     input_schema: schema(
       {
         siteId: SITE_ID,
@@ -1334,10 +1339,14 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       if (input.largestSide === undefined && input.watermark === undefined) {
         return outcome(await service.imageRights(context, target));
       }
+      // Both are saved together, so one left out is kept as set, never cleared:
+      // the public would get pictures without their watermark (S-1500).
+      const now = await service.imageRights(context, target);
+      if (!now.ok) return outcome(now);
       return outcome(
         await service.setImageRights(context, target, {
-          largestSide: input.largestSide ?? null,
-          watermark: input.watermark ?? null,
+          largestSide: input.largestSide === undefined ? now.value.largestSide : input.largestSide,
+          watermark: input.watermark === undefined ? now.value.watermark : input.watermark,
         }),
       );
     },
@@ -1494,7 +1503,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "upload_file",
     description:
-      "Uploads a file the person added to this conversation (by its attachment name, like a1) to a digital asset record. Make the digital asset first with create_record (kind digital_asset, representsId the record it shows) if there isn't one. The person's browser sends the file when they confirm.",
+      "Uploads a file the person added to this conversation (by its attachment name, like a1) to a digital asset record. Make the digital asset first with create_record (kind digital_asset, represents the ID of the record it shows) if there isn't one. The person's browser sends the file when they confirm.",
     input_schema: schema(
       {
         attachment: {
@@ -1729,7 +1738,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_header_footer_draft",
         "saveSiteHeaderFooterDraft",
         "document",
-        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo. header.picture is the band at the top: { kind: 'icons' (the falling icons, also when it is left out) | 'image' (mediaId, with description or decorative: true) | 'color' (color: accent, highlight, surface, border, headerBackground or footerBackground) | 'none', height and phoneHeight in pixels (40 to 480), width: 'screen' | 'page', place: 'above' | 'behind' | 'below' }. `pageParts` arranges the pages Oculus draws itself (home, browse, search, subjects, people, places, exhibits, news, events, books, newspapers, dictionary, lessons, deed, item, collection, entity, not_found, password, restricted): each a list of the page's own parts, { part, words, off }, and of headings, text, links and pictures added, { block }. A picture is one of the site's own images: { block: { type: 'media', mediaId, description, caption }, beside: 'left' | 'right' }, on that side of the next part, or on a line of its own without `beside`. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
+        "Saves a site's header and footer as its draft. The main menu always stays in the header (a built header's nav-menu widget): it can be moved and restyled, and a header sent without it gets it back beside the logo. header.picture is the band at the top: { kind: 'icons' (the falling icons, also when it is left out) | 'image' (mediaId, or recordId for a record's own picture while it is public, with description or decorative: true) | 'color' (color: accent, highlight, surface, border, headerBackground or footerBackground) | 'none', height and phoneHeight in pixels (40 to 480), width: 'screen' | 'page', place: 'above' | 'behind' | 'below' }. `pageParts` arranges the pages Oculus draws itself (home, browse, search, subjects, people, places, exhibits, news, events, books, newspapers, dictionary, lessons, deed, item, collection, entity, not_found, password, restricted): each a list of the page's own parts, { part, words, off }, and of headings, text, links and pictures added, { block }. A picture is one of the site's own images: { block: { type: 'media', mediaId, description, caption }, beside: 'left' | 'right' }, on that side of the next part, or on a line of its own without `beside`. List every part of the page: `off: true` leaves one out, and a part that always stays can only move. Left out, the pages stay as they are arranged; null puts them back as they were.",
       ],
       [
         "save_site_field_display_draft",
@@ -1752,6 +1761,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           type: "integer",
           description: "The draft's version as read (0 when there is no draft yet).",
         },
+        startedFrom: {
+          type: "integer",
+          description:
+            "With no draft yet, the live version you read and changed: refused if another was published since.",
+        },
       },
       ["siteId", key, "expectedVersion"],
     ),
@@ -1764,10 +1778,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             c: unknown,
             s: unknown,
             d: unknown,
-            o: { expectedVersion: unknown },
+            o: DraftSaveOptions,
           ) => Promise<ServiceResult<unknown>>
         ).call(service, context, str(input, "siteId"), input[key], {
           expectedVersion: input.expectedVersion,
+          ...(input.startedFrom === undefined ? {} : { startedFrom: input.startedFrom }),
         }),
       ),
   })),
@@ -1829,6 +1844,9 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       ["siteId"],
     ),
     kind: "change",
+    // Taking one off that was never published leaves nothing of it (S-1500).
+    kindOf: (input) => (input.remove === undefined ? "change" : "risky"),
+    riskyInputs: ["remove"],
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) => {
       const { document, remove, kind, hide, show } = input;
@@ -1881,7 +1899,8 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     description:
       "Throws away a site's unpublished design draft (what is live stays). Pass draftTag, the draft's tag from read_site_design, so a draft someone changed since is not thrown away unseen.",
     input_schema: schema({ siteId: SITE_ID, draftTag: { type: "string" } }, ["siteId"]),
-    kind: "change",
+    // What was never published is gone for good, a whole exhibit at times (S-1500).
+    kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
       outcome(
@@ -1930,7 +1949,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "start_site_exhibit",
     description:
-      "Starts an exhibit on a site, in the draft: a main page at /exhibits/<its name> with an introduction and the list of the exhibit's pages (both always stay on it), a first page under it, a header like the site's and a menu of its own. `layout` is how the first page starts: plain (the default), photo_essay, timeline, map_tour or one_object, each with places to fill in, marked by [square brackets]. The reply is the exhibit as read_site_exhibit shows it; read and save its pages with read_site_page and save_site_page_draft. Visitors see nothing of it until publish_site_exhibit.",
+      "Starts an exhibit on a site, in the draft: a main page at /exhibits/<its name> with an introduction and the list of the exhibit's pages (both always stay on it), a first page under it, a plain header with no picture and a menu of its own. `layout` is how the first page starts: plain (the default), photo_essay, timeline, map_tour or one_object, each with places to fill in, marked by [square brackets]. The reply is the exhibit as read_site_exhibit shows it; read and save its pages with read_site_page and save_site_page_draft. Visitors see nothing of it until publish_site_exhibit.",
     input_schema: schema(
       {
         siteId: SITE_ID,
@@ -2027,7 +2046,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "unpublish_site_exhibit",
     description:
-      "Takes a published exhibit and its pages off the public site, keeping all of it as a draft. Its addresses then answer as page not found, and links to it are left out.",
+      "Takes a published exhibit and its pages off the public site, keeping all of it as a draft (staff can also move one to Past exhibits in Oculus). Its addresses then answer as page not found, and links to it are left out.",
     input_schema: schema(
       { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
       ["siteId", "exhibitId"],
@@ -2047,12 +2066,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "discard_site_exhibit_draft",
     description:
-      "Throws away one exhibit's unpublished changes, its pages' with them. One never published is gone, with the pages made for it. Pass draftTag, the exhibit's tag from read_site_exhibit.",
+      "Throws away one exhibit's unpublished changes, its pages' with them. One that isn't on the site goes to the Trash whole, where staff can put it back for 30 days. Pass draftTag, the exhibit's tag from read_site_exhibit.",
     input_schema: schema(
       { siteId: SITE_ID, exhibitId: { type: "string" }, draftTag: { type: "string" } },
       ["siteId", "exhibitId"],
     ),
-    kind: "change",
+    // What was never published is gone for good, a whole exhibit at times (S-1500).
+    kind: "risky",
     summary: (input) => ({ siteId: str(input, "siteId") }),
     run: async (service, context, input) =>
       outcome(
@@ -2108,7 +2128,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "save_news_post",
     description:
-      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public.",
+      "Saves a site news post: a new one (postId omitted, expectedVersion 0) or the next version of one. Its state decides whether it is public; one dated ahead is public from that day on.",
     input_schema: schema(
       {
         siteId: SITE_ID,

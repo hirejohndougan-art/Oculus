@@ -7,7 +7,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, gradientPng, openSeedSite, signInRoot } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  eraseExhibit,
+  gradientPng,
+  openSeedSite,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -451,14 +459,7 @@ test("an exhibit's photos, links, boxes and lists", async ({ page, browser }) =>
 
   // Taken off again.
   for (const name of ["Invented fires", "The Aqueduct"]) {
-    await page.goto(`/sites/${siteId}/design/exhibits`);
-    await page.getByRole("button", { name: `Remove ${name}` }).click();
-    await page.getByRole("button", { name: "Take it off" }).click();
-    await page
-      .getByRole("region", { name: "Coming off the site" })
-      .getByRole("button", { name: "Publish the exhibit" })
-      .click();
-    await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+    await eraseExhibit(page, siteId, name);
   }
   // Its records too, so the tests after this one find the lists as they were.
   for (const id of [photo, ada.id, hidden.id]) {

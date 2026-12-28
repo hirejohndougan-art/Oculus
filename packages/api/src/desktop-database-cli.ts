@@ -31,7 +31,15 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
-import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1013,7 +1021,11 @@ async function addPublicReader(input: {
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const terminal = terminalAsk();
   try {
     process.exitCode = await runDesktopDatabase({

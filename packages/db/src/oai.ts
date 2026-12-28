@@ -692,6 +692,8 @@ export async function listShownOnSite(
      * `agent` or `place`). Candidates still, as ever.
      */
     readonly kinds?: readonly ("agent" | "place")[];
+    /** Browse (S-2930): items only (`NOT_AN_ITEM`), those with a picture first. */
+    readonly items?: boolean;
   },
 ): Promise<ShownRecord[]> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
@@ -701,13 +703,22 @@ export async function listShownOnSite(
   const offset = options.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_SHOWN_OFFSET) bad();
   if (offset > 0 && before !== undefined) bad();
+  if (options.items === true && (before !== undefined || options.kinds !== undefined)) bad();
   const kinds = kindsFilter(options.kinds);
   const rows = await db.rows<{ id: string; stamp: string }>(sql`
     SELECT d.record_id::text AS id,
            to_char(d.stamp AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp
     FROM public.oai_datestamps d
+    ${
+      options.items === true
+        ? sql`LEFT JOIN public.public_search_documents i
+          ON i.organization_id = d.organization_id AND i.site_id = d.site_id
+         AND i.record_id = d.record_id`
+        : sql``
+    }
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND NOT d.deleted
+      ${options.items === true ? itemsOnly() : sql``}
       ${
         options.skipScans === true
           ? sql`AND NOT EXISTS (
@@ -724,7 +735,8 @@ export async function listShownOnSite(
           ? sql``
           : sql`AND (d.stamp, d.record_id) < (${before.stamp}::timestamptz, ${before.id}::uuid)`
       }
-    ORDER BY d.stamp DESC, d.record_id DESC
+    ORDER BY ${options.items === true ? sql`coalesce(i.has_image, false) DESC,` : sql``}
+             d.stamp DESC, d.record_id DESC
     LIMIT ${limit} OFFSET ${offset}`);
   return rows.map((row) => Object.freeze({ id: row.id, stamp: row.stamp }));
 }
@@ -1038,6 +1050,18 @@ export async function listSitemapDays(
 }
 
 /**
+ * What Browse leaves out (S-2930; John, 2026-12-27: "browse should be items"):
+ * the record `r` is a person, group or place, or a collection or series that
+ * holds others. They have pages of their own.
+ */
+export const NOT_AN_ITEM = sql`(r.kind IN ('agent', 'place')
+  OR (r.kind = 'archival_unit' AND r.level IN ('fonds', 'collection', 'series')))`;
+
+const itemsOnly = () => sql`AND NOT EXISTS (
+  SELECT 1 FROM public.records r
+  WHERE r.organization_id = d.organization_id AND r.id = d.record_id AND ${NOT_AN_ITEM})`;
+
+/**
  * The kinds filter of `listShownOnSite` and `countShownOnSite` (T-138g): the
  * kind stored with each datestamp (S-501), so `oai_datestamps_by_kind`
  * answers it. One kind is asked as `=`, which that index also keeps in order.
@@ -1249,6 +1273,8 @@ export async function countShownOnSite(
   options: {
     readonly skipScans?: boolean;
     readonly kinds?: readonly ("agent" | "place")[];
+    /** Browse's items only (S-2930). */
+    readonly items?: boolean;
   } = {},
 ): Promise<number> {
   if (!isOrganizationId(organizationId) || !isSiteId(siteId)) bad();
@@ -1258,6 +1284,7 @@ export async function countShownOnSite(
       SELECT 1 FROM public.oai_datestamps d
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND NOT d.deleted
+        ${options.items === true ? itemsOnly() : sql``}
         ${
           options.skipScans === true
             ? sql`AND NOT EXISTS (

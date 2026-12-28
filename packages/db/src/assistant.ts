@@ -452,6 +452,19 @@ export async function readAssistantCap(
 // ---------------------------------------------------------------------------
 // The action log
 
+/**
+ * `value` as JSON text that `jsonb` and Anthropic's API take: what Claude
+ * writes, and a text cut short, can hold a NUL or half a surrogate pair, in
+ * a value or a key, and either refuses the whole of it (S-1410, S-1500).
+ * Each is replaced.
+ */
+export function storableJson(value: unknown): string {
+  return JSON.stringify(value).replace(/\\\\|\\u(?:0000|d[89a-f][0-9a-f]{2})/g, (escape) =>
+    // An escaped backslash is matched only so that what follows it isn't.
+    escape === "\\\\" ? escape : "\ufffd",
+  );
+}
+
 /** One action Claude took, as logged. */
 export interface AssistantAction {
   readonly id: string;
@@ -479,13 +492,8 @@ export async function logAssistantAction(
   },
 ): Promise<void> {
   const outcome = /^[a-z][a-z0-9_]{0,63}$/.test(entry.outcome) ? entry.outcome : "error";
-  // What Claude sent may hold characters `jsonb` refuses (NUL, half a pair):
-  // replaced, so no action goes unlogged for one (S-1410).
-  let summary = JSON.stringify(entry.summary ?? {}, (_key, value: unknown) =>
-    typeof value === "string"
-      ? value.replaceAll("\u0000", "\ufffd").replace(/\p{Cs}/gu, "\ufffd")
-      : value,
-  );
+  // No action goes unlogged for a character `jsonb` refuses (S-1410).
+  let summary = storableJson(entry.summary ?? {});
   if (summary.length > 4000) summary = JSON.stringify({ truncated: true });
   await db.execute(sql`
     INSERT INTO public.assistant_actions
@@ -698,8 +706,8 @@ export async function saveConversation(
 ): Promise<boolean> {
   const done = await db.rows<{ id: string }>(sql`
     UPDATE public.assistant_conversations
-    SET messages = ${JSON.stringify(next.messages)}::jsonb,
-        pending = ${next.pending === null || next.pending === undefined ? null : JSON.stringify(next.pending)}::jsonb,
+    SET messages = ${storableJson(next.messages)}::jsonb,
+        pending = ${next.pending === null || next.pending === undefined ? null : storableJson(next.pending)}::jsonb,
         version = version + 1, updated_at = clock_timestamp()
     WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid
       AND id = ${conversationId}::uuid AND version = ${expectedVersion}

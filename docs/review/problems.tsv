@@ -61,3 +61,80 @@ R7	2026-12-27	merged	Each photo of a shared condition report looked up every pho
 R7	2026-12-27	merged	The lists of loans, exhibitions, deaccessions, entries and exits asked about every record by itself	Made those screens slower with every loan or exhibition added
 R7	2026-12-27	merged	The list of memberships due for renewal looked up each member by itself	Made that screen slow with many members
 R7	2026-12-27	merged	A visitor who left just as a photo or file began to load could stop the whole server, once it runs a newer Node.js	Taken every site down until it started again
+F01	2026-12-28	merged	One very odd request, which anyone on the internet could send, kept the server busy for ten minutes or more	Stopped every site and the admin for everyone, again and again
+F01	2026-12-28	merged	When Claude's answer was lost after you pressed Confirm, the change still waited to be confirmed, though it was made	Made the same record or change twice
+F01	2026-12-28	merged	When Claude's reply was cut off for length, the last change in it could still be made, with part of it missing	Saved a record without some of its details
+F01	2026-12-28	merged	When Claude changed only how large the public may see a picture, the watermark was taken off (and the other way round)	Shown pictures in public without their watermark
+F01	2026-12-28	merged	Claude could throw away a site's or an exhibit's unpublished work without asking first	Lost a whole unpublished exhibit for good
+F01	2026-12-28	merged	After the page was reloaded, a new file in a Claude conversation took an earlier file's name	Put the wrong photo on a record
+F01	2026-12-28	merged	A long job in the Claude panel, with many changes confirmed one after another, lost the whole conversation	Left Claude not knowing what it was asked to do
+F01	2026-12-28	merged	An empty answer from Claude left the conversation unusable	Made people start over
+F01	2026-12-28	merged	A conversation with many long results, or one cut in the middle of an emoji, couldn't be saved	Ended in an error after changes had already been made
+F01	2026-12-28	merged	When Confirm failed in the Claude panel, nothing was said	Left people thinking a change was made
+F01	2026-12-28	merged	Claude's answer could appear in another conversation, chosen while it worked	Led people to answer in the wrong conversation, or lose what they were typing
+F01	2026-12-28	merged	A picture was sent again when Confirm asked for the password first	Left two copies of a picture on a site
+F01	2026-12-28	merged	Saving the Claude settings never said they were saved	Left people unsure, and saving again
+F01	2026-12-28	merged	When many files were added from web addresses at once, every refusal said it wasn't allowed	Hidden the real reason, such as full storage
+F01	2026-12-28	merged	A name for an outside project's key with a hidden character in it ended in an error	Shown an error with no reason
+F02	2026-12-28	merged	A visitor's wrong tries at a site's password were forgotten after an hour instead of a day	Given someone guessing the password of a closed site many more tries a day than intended
+F02	2026-12-28	merged	On a site with a visitor password, each right password started the wait after wrong tries again	Kept visitors who know the password waiting after a stranger had guessed at it
+F02	2026-12-28	merged	Someone whose exhibit was taken back at the very moment they saved could still save it once	Let a person change an exhibit that was no longer theirs to edit
+F02	2026-12-28	merged	The command that moves secrets to a new server key left out emails waiting to be sent, yet said the old key could go	Lost invitations, new-password links and receipts that were waiting to go out
+F02	2026-12-28	merged	A role could be given the name the change history uses for a person given one exhibit to edit	Made the history say someone was given an exhibit when they were given a role
+F02	2026-12-28	merged	The list of people's roles failed on a page address with a date that doesn't exist	Shown a server error instead of a plain refusal
+F02	2026-12-28	merged	The command that asks for two-step sign-in again crashed on a mistyped database address	Shown a page of code instead of saying what to fix
+F03	2026-12-28	merged	With only the password allowed in the sign-in rules, signing in with a Google or Microsoft account asked for no code	Let someone who got into a staff member's work account into Oculus too, with nothing else
+F03	2026-12-28	merged	After signing in with a Google or Microsoft account, "Lost your code?" emailed a link to that same account	Let someone who got into a staff member's work email replace their authenticator app and sign in as them
+F03	2026-12-28	merged	A saved sign-in provider's address could be changed while its secret was kept	Sent the organization's sign-in secret to somebody else's server
+F03	2026-12-28	merged	If the server was busy just after a right code, the finished sign-in was thrown away, and so were new recovery codes and reset links	Left someone with old recovery codes that no longer worked and new ones they never saw
+F03	2026-12-28	merged	Moving from emailed codes to an app counted its two right codes as two tries	Signed someone out for too many wrong codes when both of theirs were right
+F03	2026-12-28	merged	A right code counted as a wrong one when what it was for was then refused	Signed a system manager out, or made them wait, after no wrong codes
+F04	2026-12-28	merged	One visit with a specially made cookie full of spaces could hold the web server for up to about a second	Let anyone slow or stop every site with a few cheap visits
+F04	2026-12-28	merged	Commands named through a linked folder, the backup and restore commands among them, did nothing and still said they had worked	Left you believing a backup had been made when there was none
+F04	2026-12-28	merged	A role people hold could not be given a sensitive permission such as publishing: the screen asked the same two questions in turn without end	Kept you from changing what your staff may do
+F04	2026-12-28	merged	A role people hold could not be deleted when the role they move to allows more: the same endless questions	Left roles you no longer want in use
+F04	2026-12-28	merged	Entering your password to save a role sent the save an extra time	Saved the role without what you had confirmed, or asked for the password again for nothing
+F04	2026-12-28	merged	Cancelling the deletion of a role or a sign-in provider left it waiting, so entering the password still deleted it	Removed a role or a way of signing in that you had decided to keep
+F04	2026-12-28	merged	Saving the organization's address in Check my setup failed ten minutes after signing in, with the words "You may not change storage"	Left you stuck, with no way to save it but signing in again
+F04	2026-12-28	merged	The last step of Check my setup could say everything passed when a check had failed to run	Hidden a real fault in the server's setup
+F04	2026-12-28	merged	On an asset's page, links to the sign-in pictures went to the wrong site when a picture belongs to another one	Opened a page that says the record isn't there
+F04	2026-12-28	merged	The site setup steps could say who can see a site was left as it was after it had been changed	Left you unsure whether a site was open to the public
+F04	2026-12-28	merged	Going from one site's setup steps back to another's carried the first site's choices over	Set who can see a site, or its look, to what was meant for another site
+F04	2026-12-28	merged	Choosing a theme in the site setup steps before the site's own colors had loaded dropped those colors	Lost a site's own colors and put the change live
+F04	2026-12-28	merged	A sign-in provider someone else had just changed could not be saved again without reloading the page, and the same for who can see a site	Kept you from saving until the page was reloaded
+F04	2026-12-28	merged	After sending membership reminders, the list didn't show who had been reminded	Led someone to send them again
+F04	2026-12-28	merged	The desktop command that finishes a key change didn't say when others may change its settings folder	Hidden a warning every other desktop command gives
+F05	2026-12-28	merged	A shared host's background job took waiting downloads and began its other work before it had checked that the files folder was the right one	Given up on waiting downloads for good after three failed starts, or written into another museum's folder
+F05	2026-12-28	merged	On a shared host, a password link asked for at a slightly changed address took longer when the email address had an account and the mail server was slow	Told a stranger which email addresses have an account
+F05	2026-12-28	merged	A mistake in the database settings was answered to visitors as their own bad request, with no reason in the log	Search engines dropping the site's pages, and nobody able to see what was wrong
+F05	2026-12-28	merged	The list of problems Oculus finds in itself held 2,000 and then took no new kind, ever	New faults going unseen while the health screen looked quiet
+F05	2026-12-28	merged	Pages that failed while a long background job, such as a big backup, was still running were never counted	Hidden failures of the public site just when the server was busiest
+F05	2026-12-28	merged	The visitor statistics report read every record in the collection up to six times to find a few titles	Slowed the server for everyone each time the report was opened
+F05	2026-12-28	merged	Two long searches cut off in the middle of an unusual character could make the server throw away a whole batch of visitor counts	Lost up to half a minute of every site's visitor numbers
+F06	2026-12-28	merged	A site kept behind a password or closed to the public still answered a few half addresses, such as the one for items with no item named, with its own page-not-found page	Shown strangers a closed site's name, look and menus, with the names of its exhibits and pages
+F06	2026-12-28	merged	When the page-not-found page couldn't be finished, the visitor was sent the server's own words for the fault	Told strangers about the inside of the server, such as its database's user name
+F06	2026-12-28	merged	The share buttons on a site that lives at a path of the admin's address, as the archives site does, passed on an address that doesn't exist	Every shared page a dead link on Facebook, by email and elsewhere
+F06	2026-12-28	merged	A visitor whose browser sent one odd character, such as another website's cookie on the same address, got "Bad request" for every page	Kept that visitor out of the whole site with no way to tell why
+F06	2026-12-28	merged	Reading the server's own log for Claude took minutes when the log held one very long line, as it does after some crashes	Every page stopping while the log was read, just when something had already gone wrong
+F06	2026-12-28	merged	Short forms of a visitor's newer-style internet address weren't blanked out of the log given to Claude	A visitor's address passed on, though Oculus says they are taken out
+F06	2026-12-28	merged	After an update, the page builder's shapes (waves and curves) kept being shown from the copies of the old version	Old or missing shapes on the public sites until someone cleared the copies by hand
+F06	2026-12-28	merged	The database update run by hand couldn't find the owner's settings file when it was named without its folder, and said the file was wrong	An update that built for minutes, then gave up with a misleading reason
+F06	2026-12-28	merged	System settings > Health said the host blocks email when the mail server had only refused the connection or its certificate was wrong	Someone asking the host to fix what was a wrong setting in Oculus
+F06	2026-12-28	merged	Problems that came in while others were being saved were lost if the server stopped just then	A crash or fault never appearing in the Problems list
+F06	2026-12-28	merged	A mistyped option when making a release was ignored without a word	A signed release sent out with no notes on what changed
+F06	2026-12-28	merged	One folder of old public copies that couldn't be deleted ended the whole background job	No emails, backups or updates until someone found the folder
+F08	2026-12-28	merged	Zooming all the way in on a big scan made the server give up on that picture's zoom for everyone until it was restarted	Visitors losing the close-up view of ordinary large scans, again and again, after one person looked closely
+F08	2026-12-28	merged	Taking an object off the list of an exhibition that is open left it in the gallery on paper, and closing the exhibition never moved it back	Records saying for good that an object is in the gallery when it is back in storage
+F08	2026-12-28	merged	When Google Analytics is on, it could be told the address of the page before with the words a visitor had searched for	Names or private matters people searched for being sent to Google
+F08	2026-12-28	merged	An import of newspapers or of the old Omeka site left a file open for each one the full disk had no room for	A server that runs out of open files and stops answering visitors until it is restarted
+F08	2026-12-28	merged	When two entries on an object entry or exit form read alike and one was taken off, a link the person couldn't see could be put on the wrong entry	A form pointing to the wrong object, with nobody told
+F08	2026-12-28	merged	A finding aid's PDF link shared on Facebook answered that the page wasn't found	People who followed a shared link leaving without the finding aid
+F08	2026-12-28	merged	Saving an exhibition, or opening its history, asked the database about each of its objects one at a time	Slow saves for a large exhibition, and a slower server for everyone meanwhile
+F11	2026-12-28	merged	Opening a person's or place's page looked through every record in the collection first, and took 12 seconds with 33,000 records	Shown visitors a page that says to try later, and tied up the shared host
+F11	2026-12-28	merged	Opening a collection with thousands of parts checked every part before showing the first page	Made large collections slow to open, and slower with every part added
+F11	2026-12-28	merged	Each public record shown read through the whole catalog to find itself, 24 times over for one page of Browse	Made every public page slower as the collection grew
+F11	2026-12-28	merged	The check that keeps a sacred or restricted item from the public was worked out afresh for every record, at thirteen times its needed cost	Slowed down maps, places, search and Browse for every visitor
+F11	2026-12-28	merged	Two of the database's lists were kept twice	Made every save do work for nothing and took up space on the host
+F12	2026-12-28	merged	A banner or other picture of a site's own was refused to visitors while a virus scan of it was still to come	Taken every banner off your sites when a virus scanner was turned on, or left some out for good when one was turned off
+F12	2026-12-28	merged	Removing a scanned book read the whole log of stored files again for each of its pages	Made deleting long scans slow, and slower with every file added
+F12	2026-12-28	merged	A request to remove a system manager that nobody confirmed within seven days could not be made again, and no longer showed anywhere to be cancelled	Left someone a system manager for good when you had decided they should not be

@@ -385,6 +385,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // removed by staff; their change log only ever added to (0550's guard).
   photo_tags: ["INSERT", "UPDATE", "DELETE"],
   photo_tag_events: ["INSERT"],
+  // Old maps laid over today's (T-215, D-1465); their change log only ever
+  // added to (1465's guard).
+  old_maps: ["INSERT", "UPDATE", "DELETE"],
+  old_map_events: ["INSERT"],
   // Sync keys (T-162c2a, D-361): made, and revoked once (0395's guard).
   // (Written here, not imported from sync-keys.ts: that module loads on
   // demand, and importing it put it in one-request start-up, S-362.)
@@ -430,6 +434,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   emergency_plans: ["INSERT"],
   salvage_priorities: ["INSERT", "UPDATE", "DELETE"],
   // The people a site names in public (T-201, D-730, 0824), their groups and the change log.
+  // The media browser's folders, and the archive's pictures kept in them (S-2810).
+  site_media_folders: ["INSERT", "UPDATE", "DELETE"],
+  site_archive_pictures: ["INSERT", "UPDATE", "DELETE"],
   personnel_types: ["INSERT", "UPDATE"],
   personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
   personnel_events: ["INSERT"],
@@ -465,6 +472,12 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // go when they are decided, and what happened to each copy is only ever added.
   report_share_replies: ["INSERT", "UPDATE"],
   report_share_reply_files: ["INSERT", "DELETE"],
+  // A reply being accepted (S-1463, 1451): its row goes when it is decided.
+  report_reply_acceptances: ["INSERT", "UPDATE", "DELETE"],
+  // Records too slow for a harvest, on a one-request host (S-1469, 1453).
+  slow_records: ["INSERT", "UPDATE", "DELETE"],
+  // Imports kept for the background job (S-1468, 1452); old ended ones are removed.
+  import_jobs: ["INSERT", "UPDATE", "DELETE"],
   report_share_reply_file_events: ["INSERT"],
   // Conservation treatments (T-170a, D-466): each save a new version, only ever added.
   conservation_treatments: ["INSERT"],
@@ -538,8 +551,16 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   insight_spots: ["INSERT", "UPDATE", "DELETE"],
   // The weekly check for broken links (T-209c, D-1101): what is no longer linked to is forgotten.
   site_link_sweeps: ["INSERT", "UPDATE"],
+  // Addresses nobody needs sent on (S-2860).
+  site_ignored_addresses: ["INSERT", "DELETE"],
   site_links: ["INSERT", "DELETE"],
   site_link_checks: ["INSERT", "UPDATE", "DELETE"],
+  // Partner collections (T-216, D-1470): what is gone at the source is deleted; the log only grows.
+  partners: ["INSERT", "UPDATE", "DELETE"],
+  partner_records: ["INSERT", "UPDATE", "DELETE"],
+  partner_events: ["INSERT"],
+  // Handwriting read on another computer (T-217, D-1475): one not judged yet may be taken off.
+  handwriting_pages: ["INSERT", "UPDATE", "DELETE"],
   // Spreadsheets saved as drafts (T-116 part, 0626): by hash, added to on a
   // second save the person meant.
   spreadsheet_import_files: ["INSERT", "UPDATE"],
@@ -646,6 +667,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // An item's scans in their own order (S-878, 0960): an item's order
   // replaced whole (DELETE then INSERT).
   scan_order: ["INSERT", "DELETE"],
+  // The main picture of a person, place or event (S-2880, 1440): chosen, and
+  // changed in place.
+  main_pictures: ["INSERT", "UPDATE"],
   // The NAGPRA switch and mark (T-171b1): the mark made, changed and taken
   // off; its log insert only.
   ...NAGPRA_TABLE_PRIVILEGES,
@@ -721,6 +745,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // When a site's design or an exhibit is to be published by itself (T-207m, D-1081): set, then ended once.
   // Kept here, as publish-dates.ts is loaded on demand.
   site_publish_dates: ["INSERT", "UPDATE"],
+  // Past exhibits and those in the Trash (S-2940, D-1410): moved, put back, and gone with the exhibit.
+  // Kept here, as exhibits-away.ts is loaded on demand.
+  site_exhibits_put_away: ["INSERT", "UPDATE", "DELETE"],
   // The page builder's library (T-131l, D-511): saved and deleted, never changed.
   // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
   site_builder_templates: ["INSERT", "DELETE"],
@@ -1346,6 +1373,9 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   "public.public_record_snapshot(uuid, uuid, uuid)",
   // T-050b (D-096): a public record's stored Dublin Core mapping.
   "public.public_dublin_core_mapping(uuid, uuid, uuid)",
+  // T-216 (D-1470): the partners a site has turned on, and what was collected from them.
+  "public.public_partners(uuid, uuid)",
+  "public.public_partner_records(uuid, uuid, uuid, text, integer, integer)",
   // T-034e (D-103): an organization's local day, for the accession register.
   "public.organization_local_day(uuid)",
   // T-041f (D-111): where an item shared into a public site lives.
@@ -1384,6 +1414,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-207l (D-1080): an exhibit's draft, for whoever has an open preview link's secret.
   "public.public_exhibit_preview(uuid, uuid, text, text)",
   "public.public_exhibit_preview_records(uuid, uuid, text, uuid[])",
+  // S-2940 (D-1410): whether an exhibit that has closed had a page at an address.
+  "public.public_exhibit_closed(uuid, uuid, text)",
   // T-207k: the published exhibits that use a public record.
   "public.public_site_record_exhibits(uuid, uuid, uuid)",
   // T-208b (D-1031): where some of a site's live pages are, and the list of them for its sitemap.
@@ -1415,6 +1447,10 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-195a (D-471): the public tags on a record's photos, and the photos a person is tagged in.
   "public.public_photo_tags(uuid, uuid, uuid)",
   "public.public_photos_of_person(uuid, uuid, uuid, integer, integer)",
+  // S-2880 (D-1440): the picture on a public person's, place's or event's card.
+  "public.public_main_picture(uuid, uuid, uuid)",
+  // T-215 (D-1465): the old maps shown on a site, or one record's.
+  "public.public_old_maps(uuid, uuid, uuid)",
   // T-155b3b (D-524): the labels of the relationship types a public output names.
   "public.public_relationship_labels(uuid, text[])",
   // T-173b (D-600): the TK and BC Labels and Notices of a public record.

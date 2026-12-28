@@ -5,7 +5,8 @@
  * waits for a backup it started before it ends) or a timer in the
  * always-running app; never inside a web request. Each tick asks the
  * database for the one run allowed at a time (`claimBackupRun`: a "Back up
- * now" waiting, or a scheduled time that has no run yet), makes the file,
+ * now" waiting, or a scheduled time that has no run yet, or whose runs all
+ * failed and are tried again after an hour, S-1448), makes the file,
  * records how it ended, and deletes the oldest backups beyond the number
  * kept. A failed run, a run that starts more than `LATE_MS` after its time
  * (cron didn't run) and a schedule that can't run at all (no connection

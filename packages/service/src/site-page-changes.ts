@@ -188,7 +188,7 @@ async function outsideTheSite(
   // Site media (T-088e2, D-171): only this site's own images.
   const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(pages)));
   if (notHere.size === 0) return [];
-  const none = "This site has no such image. Add it under Media first.";
+  const none = "This site has no such image. Add it under Pictures first.";
   return pages.pages.flatMap((page, p): Issue[] => {
     if (page.blocks.length > 0) {
       return page.blocks.flatMap((block, b) =>
@@ -222,7 +222,7 @@ async function exhibitsOutside(
         issue(
           ["exhibits", e, "card", "photos"],
           "unknown_media",
-          "This site has no such image. Add it under Media first.",
+          "This site has no such image. Add it under Pictures first.",
         ),
       );
     if (exhibit.header === undefined) continue;
@@ -244,7 +244,7 @@ async function exhibitsOutside(
         issue(
           ["exhibits", e, "header"],
           "unknown_media",
-          "This site has no such image. Add it under Media first.",
+          "This site has no such image. Add it under Pictures first.",
         ),
       );
     }
@@ -937,7 +937,7 @@ const stillUsedElsewhere = ({ path }: Issue): Issue =>
 const MAX_USES_SAID = 20;
 
 /** Why these can't be taken off: what still links to a page, places a global block or leads through one. */
-async function stillUsed(
+export async function stillUsed(
   tx: Queryable,
   org: OrganizationId,
   site: SiteId,
@@ -1025,6 +1025,8 @@ export interface PublishPlan {
   readonly partly: readonly { readonly id: string; readonly pages: readonly string[] }[];
   /** Publishing would change nothing that visitors see. */
   readonly nothing: boolean;
+  /** Which built-in pages the site shows, or its order, would change (S-2800). */
+  readonly listed: boolean;
   /** Why an exhibit can't be published yet: its main page, or every other page of it, is still a draft. */
   readonly waits?: string;
 }
@@ -1053,13 +1055,14 @@ export async function planPublish(
 ): Promise<PublishPlan> {
   const plan = planParts(await draftedParts(tx, org, site, null));
   const now = (await readPagesHeader(tx, org, site)).document as SitePages;
+  const listed =
+    canonicalJson(pagesDraftDocument(hides as SitePages)) !==
+      canonicalJson(pagesDraftDocument(now)) || (await orderDrafted(tx, org, site));
   const nothing =
     plan.waiting.size > 0 &&
     [plan.going, plan.removed, plan.withdrawn].every((list) => list.length === 0) &&
-    canonicalJson(pagesDraftDocument(hides as SitePages)) ===
-      canonicalJson(pagesDraftDocument(now)) &&
-    !(await orderDrafted(tx, org, site));
-  return { ...plan, wholeExhibits: [], partly: [], nothing };
+    !listed;
+  return { ...plan, wholeExhibits: [], partly: [], nothing, listed };
 }
 
 /** What publishing one exhibit would do: itself and its own pages, never anything else (T-207b, D-1051). */
@@ -1081,9 +1084,9 @@ export async function planExhibit(
     if (ready.length === pages.length) {
       if (plan.drafted.some((p) => p.id === exhibitId)) wholeExhibits.push(exhibitId);
     } else if (plan.waiting.has(e.coverPageId)) {
-      waits = `"${plan.waiting.get(e.coverPageId)?.name ?? ""}", the main page of "${e.title}", is still marked as a draft. Mark it as ready, then publish.`;
+      waits = `"${plan.waiting.get(e.coverPageId)?.name ?? ""}", the opening page of "${e.title}", is still marked as a draft. Mark it as ready, then publish.`;
     } else if (ready.length === 1) {
-      waits = `Every page of "${e.title}" but its main page is still marked as a draft. Mark one as ready, then publish.`;
+      waits = `Every page of "${e.title}" but its opening page is still marked as a draft. Mark one as ready, then publish.`;
     } else {
       const [live] = await readSiteParts(tx, org, site, [exhibitId], true);
       const shown = { ...e, pageIds: ready.slice(1) };
@@ -1094,7 +1097,14 @@ export async function planExhibit(
   }
   const { going, removed, withdrawn } = plan;
   const nothing = [going, removed, withdrawn, wholeExhibits, partly].every((l) => l.length === 0);
-  return { ...plan, wholeExhibits, partly, nothing, ...(waits === undefined ? {} : { waits }) };
+  return {
+    ...plan,
+    wholeExhibits,
+    partly,
+    nothing,
+    listed: false,
+    ...(waits === undefined ? {} : { waits }),
+  };
 }
 
 /** The locks a publish of the pages holds, taken before any draft row's (as every save takes them). */

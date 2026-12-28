@@ -15,9 +15,12 @@ import {
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database, type Queryable } from "./client.js";
 import { migrate } from "./migrate.js";
+import { readSystemSettings, writeSystemSettings } from "./permissions.js";
 import { checkWriterConnection, grantWriterRole } from "./roles.js";
+import { completePasswordOnlySignIn, completeSecondStep } from "./second-factor.js";
 import { giveTestFactor, testKeyring } from "./second-factor.fixtures.js";
-import { readPendingSession, resolveSession } from "./sessions.js";
+import { beginSession, readPendingSession, resolveSession } from "./sessions.js";
+import { pendingSignInState } from "./sign-in-screens.js";
 import {
   MAX_SIGN_IN_PROVIDERS,
   PROVIDER_SIGN_IN_FAILED,
@@ -27,6 +30,7 @@ import {
   listSignInProviders,
   openSignInProvider,
   pkceChallenge,
+  readSignInProvider,
   startProviderSignIn,
   takeProviderSignIn,
   writeSignInProvider,
@@ -63,7 +67,7 @@ let counter = 0;
 async function member(
   domain = "example.org",
   withApp = true,
-): Promise<{ userId: UserId; email: string }> {
+): Promise<{ userId: UserId; email: string; codes: readonly string[] }> {
   counter += 1;
   const email = `sso.person${String(counter)}@${domain}`;
   const box: InvitationMessage[] = [];
@@ -82,8 +86,8 @@ async function member(
       password: "an invented passphrase for single sign-on",
     }),
   ).userId;
-  if (withApp) await giveTestFactor(db, keys, userId, 1);
-  return { userId, email };
+  const codes = withApp ? (await giveTestFactor(db, keys, userId, 1)).codes : [];
+  return { userId, email, codes };
 }
 
 async function addProvider(
@@ -512,13 +516,113 @@ describe("sign-in providers: who a provider's account may sign in", () => {
     expect(await begin("s-ann-other")).toEqual(PROVIDER_SIGN_IN_FAILED);
     expect((await begin("s-ann-old")).ok).toBe(true);
     // A new issuer: her account there is a new `sub`, and it may be tied.
-    await change({ issuer: "https://accounts.example.net" });
+    await change({ issuer: "https://accounts.example.net" }, "a-secret-from-the-new-issuer");
     expect((await begin("s-ann-new-issuer")).ok).toBe(true);
     expect(await begin("s-ann-old")).toEqual(PROVIDER_SIGN_IN_FAILED);
     // A new client: likewise.
-    await change({ clientId: `client-renamed-${String(counter)}` });
+    await change({ clientId: `client-renamed-${String(counter)}` }, "a-secret-for-the-new-client");
     expect((await begin("s-ann-new-client")).ok).toBe(true);
     expect(await begin("s-ann-new-issuer")).toEqual(PROVIDER_SIGN_IN_FAILED);
+  });
+});
+
+// Full review run F03 (S-1522): the provider's word alone never signs anyone
+// in (D-417), whatever the sign-in rules say of the password alone (S-366).
+describe("a sign-in with a provider while the rules allow the password alone", () => {
+  const setRule = async (rule: readonly string[]): Promise<void> => {
+    const current = ok(await readSystemSettings(db));
+    ok(
+      await writeSystemSettings(
+        db,
+        { ...current.settings, secondStepMethods: rule },
+        current.version,
+        admin,
+      ),
+    );
+  };
+
+  it("still asks for the person's own code", async () => {
+    const provider = await addProvider(undefined);
+    const person = await member();
+    await setRule(["password"]);
+    try {
+      const begun = await beginProviderSession(db, {
+        providerId: provider,
+        email: person.email,
+        subject: "sub-password-only",
+      });
+      if (!begun.ok) throw new Error(begun.code);
+      // The code screen, not a way past it.
+      expect(await pendingSignInState(db, begun.token)).toMatchObject({
+        next: "code",
+        method: "authenticator",
+        passwordOnly: false,
+      });
+      expect(
+        await completePasswordOnlySignIn(db, begun.token, { source: "10.45.0.1" }),
+      ).toMatchObject({ ok: false, code: "code_required" });
+      // The database says so too, whoever writes the pass.
+      await expect(
+        writer.execute(sql`
+          INSERT INTO public.second_step_passes
+            (id, user_id, factor_id, session_id, purpose, method, created_at, created_xact)
+          VALUES (gen_random_uuid(), ${person.userId}::uuid, NULL,
+                  ${begun.session.sessionId}::uuid, 'sign_in', 'password', clock_timestamp(),
+                  pg_current_xact_id())`),
+      ).rejects.toMatchObject({ constraint: "second_step_passes_password" });
+      // Their code signs them in, and the password alone still does after a password.
+      expect(
+        await completeSecondStep(db, keys, begun.token, {
+          source: "10.45.0.2",
+          recoveryCode: person.codes[0] ?? "",
+        }),
+      ).toMatchObject({ ok: true });
+      const typed = await beginSession(db, {
+        email: person.email,
+        password: "an invented passphrase for single sign-on",
+        source: "10.45.0.3",
+      });
+      if (!typed.ok) throw new Error(typed.code);
+      expect(await pendingSignInState(db, typed.token)).toMatchObject({ passwordOnly: true });
+      expect(
+        await completePasswordOnlySignIn(db, typed.token, { source: "10.45.0.3" }),
+      ).toMatchObject({ ok: true });
+    } finally {
+      await setRule(["authenticator", "email"]);
+    }
+  });
+});
+
+// Full review run F03 (S-1523): as for a site's visitors (S-655), a secret
+// belongs to its client at its issuer and is never sent for another.
+describe("a provider's kept secret", () => {
+  it("is asked for again with a new issuer or client ID, and never sent to the new one", async () => {
+    const id = await addProvider(undefined);
+    const now = await readSignInProvider(db, id);
+    if (now === undefined) throw new Error("no provider");
+    const fields: SignInProviderFields = {
+      label: now.label,
+      issuer: now.issuer,
+      clientId: now.clientId,
+      emailDomains: now.emailDomains,
+      trustUnverifiedEmail: now.trustUnverifiedEmail,
+      enabled: now.enabled,
+    };
+    for (const moved of [
+      { issuer: "https://elsewhere.example.net" },
+      { clientId: "another-invented-client" },
+    ]) {
+      expect(
+        await db.transaction((tx) =>
+          writeSignInProvider(
+            tx,
+            { id, fields: { ...fields, ...moved }, expectedVersion: now.version },
+            admin,
+          ),
+        ),
+      ).toEqual({ ok: false, code: "secret_required" });
+    }
+    expect(await readSignInProvider(db, id)).toEqual(now);
   });
 });
 

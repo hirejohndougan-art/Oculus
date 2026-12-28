@@ -8,6 +8,8 @@
 // invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  MAX_CONCURRENT_HASHES,
+  MAX_QUEUED_HASHES,
   VISITOR_UNLOCK_SECONDS,
   hashPassword,
   hashVisitorToken,
@@ -22,7 +24,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { createFirstSystemAdmin } from "./accounts.js";
+import { createFirstSystemAdmin, deleteExpiredSignInThrottles } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database } from "./client.js";
 import { migrate } from "./migrate.js";
@@ -326,6 +328,99 @@ describe("a visitor unlocking a site", () => {
         WHERE site_id = ${where.siteId}::uuid
           AND expires_at <> created_at + make_interval(secs => ${VISITOR_UNLOCK_SECONDS})`),
     ).toEqual([]);
+  });
+
+  it("doesn't count a right password as a try on the site, nor start its wait again", async () => {
+    const where = await place();
+    await givePassword(where.organizationId, where.siteId);
+    await setAccess(where, "password");
+    const key = siteThrottlePublicKey(where.siteId);
+    // Forty wrong tries by strangers, the last ten minutes ago.
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at)
+      VALUES (${key}, 40, clock_timestamp() - interval '10 minutes')`);
+    for (let i = 0; i < 2; i++) {
+      expect(
+        await unlockSiteForVisitor(db, { ...where, password: SITE_PASSWORD, address: address() }),
+      ).toMatchObject({ ok: true });
+    }
+    const [counter] = await db.rows<{ failures: number; age: number }>(sql`
+      SELECT failures, extract(epoch FROM clock_timestamp() - last_failure_at)::float8 AS age
+      FROM public.sign_in_throttles WHERE key = ${key}`);
+    expect(counter?.failures).toBe(40);
+    expect(counter?.age).toBeGreaterThan(590);
+  });
+
+  it("gives a try back that couldn't be checked, or whose password changed meanwhile", async () => {
+    const where = await place();
+    await givePassword(where.organizationId, where.siteId);
+    await setAccess(where, "password");
+    const from = address();
+    const keys = [siteThrottlePublicKey(where.siteId), visitorThrottleKey(from)];
+    /** The database, doing `then` once the try has been counted. */
+    const afterCounting = (then: () => Promise<void>): Database => {
+      let counted = false;
+      return {
+        rows: (query) => db.rows(query),
+        execute: (query) => db.execute(query),
+        close: () => db.close(),
+        transaction: async (work) => {
+          const result = await db.transaction(work);
+          if (!counted) {
+            counted = true;
+            await then();
+          }
+          return result;
+        },
+      };
+    };
+    const nothingCounted = async () => {
+      expect(
+        await db.rows(sql`
+          SELECT failures, last_failure_at AS last FROM public.sign_in_throttles
+          WHERE key = ANY (${keys}::text[]) ORDER BY key`),
+      ).toEqual([
+        { failures: 0, last: null },
+        { failures: 0, last: null },
+      ]);
+    };
+
+    let flood: Promise<string>[] = [];
+    const full = afterCounting(() => {
+      flood = Array.from({ length: MAX_CONCURRENT_HASHES + MAX_QUEUED_HASHES }, () =>
+        hashPassword("filling the queue for a test"),
+      );
+      return Promise.resolve();
+    });
+    const asked = { ...where, password: SITE_PASSWORD, address: from };
+    expect(await unlockSiteForVisitor(full, asked)).toEqual({ ok: false, code: "busy" });
+    await Promise.all(flood);
+    await nothingCounted();
+
+    const changing = afterCounting(() =>
+      givePassword(where.organizationId, where.siteId, "a new invented passphrase 2026"),
+    );
+    expect(await unlockSiteForVisitor(changing, asked)).toEqual({
+      ok: false,
+      code: "password_changed",
+    });
+    await nothingCounted();
+  }, 120_000);
+
+  it("remembers an address's wrong tries for a day, and the site's for an hour", async () => {
+    const where = await place();
+    const visitor = visitorThrottleKey(address());
+    const old = visitorThrottleKey(address());
+    const site = siteThrottlePublicKey(where.siteId);
+    await db.execute(sql`
+      INSERT INTO public.sign_in_throttles (key, failures, last_failure_at) VALUES
+        (${visitor}, 9, clock_timestamp() - interval '2 hours'),
+        (${old}, 9, clock_timestamp() - interval '25 hours'),
+        (${site}, 9, clock_timestamp() - interval '2 hours')`);
+    await deleteExpiredSignInThrottles(db);
+    const left = await db.rows<{ key: string }>(sql`
+      SELECT key FROM public.sign_in_throttles WHERE key = ANY (${[visitor, old, site]}::text[])`);
+    expect(left.map((r) => r.key)).toEqual([visitor]);
   });
 
   it("makes an address wait after five wrong tries, without touching staff's counter", async () => {

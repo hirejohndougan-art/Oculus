@@ -35,6 +35,8 @@ export const SITE_DESIGN_TABLE_PRIVILEGES: Readonly<Record<string, readonly stri
   Object.freeze({
     // Saved, saved again, and deleted when published or discarded.
     site_design_drafts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The last version of each deleted draft, kept by 1450's trigger (S-1459a).
+    site_design_draft_versions: Object.freeze(["INSERT", "UPDATE"]),
     // The change log: insert only.
     site_design_publications: Object.freeze(["INSERT"]),
   });
@@ -97,7 +99,8 @@ export async function readDesignDrafts(
 
 /**
  * Saves a part's draft (already checked by the caller): a new one when
- * `expectedVersion` is 0 (starting from the live part's `basedOn`), or the
+ * `expectedVersion` is 0 (starting from the live part's `basedOn`; its
+ * version is one no earlier draft of the part had, S-1459a), or the
  * next version of the stored one at `expectedVersion`; `version_conflict`
  * otherwise. Returns the draft's new version.
  */

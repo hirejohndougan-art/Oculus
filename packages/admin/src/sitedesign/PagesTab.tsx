@@ -1165,11 +1165,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
       ...(isNew
         ? {}
         : {
-            link: (
-              <TextLink href={`/sites/${siteId}/design/pages/${p.id}/builder`}>
-                {t("builder.pages.open_in_builder")}
-              </TextLink>
-            ),
+            builder: `/sites/${siteId}/design/pages/${p.id}/builder`,
           }),
       ...(problems.length > 0 && editing !== p.id
         ? {
@@ -1211,7 +1207,6 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
       <h2 id="pages-title" className={records.sectionTitle}>
         {t("admin.sitedesign.pages_tab.pages")}
       </h2>
-      <p className={records.meta}>{t("admin.sitedesign.pages_tab.the_site_s_own_pages")}</p>
       {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
       {summary.older > 0 || move.data !== undefined ? (
         <Note tone={move.data === undefined ? "blue" : "green"}>
@@ -1257,6 +1252,18 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
         listed={listed}
         hidden={hidden}
         editing={editing}
+        onCreate={() => {
+          // Every new page is made in the page builder.
+          addPage({
+            id: crypto.randomUUID(),
+            title: "",
+            address: "/",
+            blocks: [],
+            popupGlobalId: "",
+            popupTitle: "",
+            blueprint: EMPTY_BUILT,
+          });
+        }}
         onEdit={(id) => void open("page", id)}
         onRemove={(p) => {
           const opened = pages.get(p.id);
@@ -1275,23 +1282,6 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
           setHides((old) => ({ ...old, [key]: hideIt }));
         }}
       />
-      <Button
-        variant="secondary"
-        onPress={() => {
-          // Every new page is made in the page builder.
-          addPage({
-            id: crypto.randomUUID(),
-            title: "",
-            address: "/",
-            blocks: [],
-            popupGlobalId: "",
-            popupTitle: "",
-            blueprint: EMPTY_BUILT,
-          });
-        }}
-      >
-        {t("admin.sitedesign.pages_tab.add_a_page")}
-      </Button>
       {gone.size === 0 ? null : (
         <p role="status" className={records.meta}>
           {t("page_list.taken_off", {
@@ -1299,88 +1289,14 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
           })}
         </p>
       )}
-      <section className={styles.legal} aria-labelledby="legal-pages-title">
-        <h3 id="legal-pages-title" className={records.sectionTitle}>
-          {t("admin.sitedesign.pages_tab.legal_pages")}
-        </h3>
-        <p className={records.meta}>
-          {t("admin.sitedesign.pages_tab.the_privacy_notice_terms_of")}
-        </p>
-        <Note tone="amber">{t("admin.sitedesign.pages_tab.the_starter_wording_is_a")}</Note>
-        <fieldset className={styles.legalFeatures}>
-          <legend className={records.meta}>
-            {t("admin.sitedesign.pages_tab.the_starter_wording_describes_these")}
-          </legend>
-          {LEGAL_FEATURES.map((f) => (
-            <label key={f.id} className={styles.legalCheck}>
-              <input
-                type="checkbox"
-                checked={uses(f.id)}
-                onChange={(event) => {
-                  const checked = event.target.checked;
-                  setFeatureChoice((old) => ({ ...old, [f.id]: checked }));
-                }}
-              />
-              {f.label}
-            </label>
-          ))}
-          <p className={records.meta}>
-            {picked.length === 0
-              ? t("admin.sitedesign.pages_tab.nothing_was_ticked_from_the")
-              : t("admin.sitedesign.pages_tab.ticked_from_the_site_s_settings", {
-                  picked: picked.map((f) => f.label).join("; "),
-                })}
-          </p>
-        </fieldset>
-        <ul className={styles.menuList}>
-          {LEGAL_PAGES.map((legal) => {
-            const there =
-              [...pages.values()].find((p) => p.row.address.trim() === legal.address)?.row.title ??
-              summary.standard.find((p) => p.address === legal.address)?.name;
-            return (
-              <li key={legal.kind} className={styles.pageRow}>
-                <span>
-                  <strong>{legal.title}</strong>{" "}
-                  <span className={records.meta}>{legal.address}</span>
-                </span>
-                {there === undefined ? (
-                  <div className={styles.legalButtons}>
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        addLegal(legal, true);
-                      }}
-                    >
-                      {t("admin.sitedesign.pages_tab.add_the_title_from_the_starter", {
-                        title: legal.title.toLowerCase(),
-                      })}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onPress={() => {
-                        addLegal(legal, false);
-                      }}
-                    >
-                      {t("admin.sitedesign.pages_tab.add_the_title", {
-                        title: legal.title.toLowerCase(),
-                      })}
-                    </Button>
-                  </div>
-                ) : (
-                  <span className={records.meta}>
-                    {t("admin.sitedesign.pages_tab.the_page_what", { what: nameOf(there) })}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
       {page === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>{nameOf(page.title)}</legend>
           <BracketsLeft address={page.address} title={page.title} blocks={blocksOfRow(page)} />
+          {/* Below a long list: it comes into view, ready to type in. */}
           <TextInput
+            key={page.id}
+            autoFocus
             label={t("admin.sitedesign.pages_tab.title")}
             value={page.title}
             maxLength={MAX_PAGE_TITLE}
@@ -1467,95 +1383,172 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
         </fieldset>
       )}
 
-      <h3 id="globals-title" className={records.sectionTitle}>
-        {t("admin.sitedesign.pages_tab.global_blocks")}
-      </h3>
-      <p className={records.meta}>{t("admin.sitedesign.pages_tab.a_global_block_is_edited")}</p>
-      {globalList.loaded && listedGlobals.length === 0 ? (
-        <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_global")}</p>
-      ) : null}
-      {listedGlobals.length === 0 ? null : (
-        <ul className={styles.menuList} aria-labelledby="globals-title">
-          {listedGlobals.map(({ id, name, version, placed }) => {
-            const problems = [
-              ...reasonsFor("globals", id),
-              ...reasonsAt(save.error, ["pages", "remove", sent.remove.indexOf(id)]),
-            ];
-            return (
-              <li
-                key={id}
-                className={styles.pageRow}
-                role="group"
-                aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
-              >
-                <span>
-                  <strong>{name}</strong>{" "}
-                  <span className={records.meta}>
-                    {placed.count === 0
-                      ? t("admin.sitedesign.pages_tab.not_on_any_page")
-                      : placed.count > placed.names.length
-                        ? t("page_list.on_more", {
-                            where: placed.names.join(", "),
-                            count: placed.count - placed.names.length,
-                          })
-                        : t("admin.sitedesign.pages_tab.on_where", {
-                            where: placed.names.join(", "),
-                          })}
+      <section aria-labelledby="legal-pages-title">
+        <details>
+          <summary id="legal-pages-title">{t("admin.sitedesign.pages_tab.legal_pages")}</summary>
+          <p className={records.meta}>
+            {t("admin.sitedesign.pages_tab.the_privacy_notice_terms_of")}
+          </p>
+          <Note tone="amber">{t("admin.sitedesign.pages_tab.the_starter_wording_is_a")}</Note>
+          <fieldset className={styles.legalFeatures}>
+            <legend className={records.meta}>
+              {t("admin.sitedesign.pages_tab.the_starter_wording_describes_these")}
+            </legend>
+            {LEGAL_FEATURES.map((f) => (
+              <label key={f.id} className={styles.legalCheck}>
+                <input
+                  type="checkbox"
+                  checked={uses(f.id)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setFeatureChoice((old) => ({ ...old, [f.id]: checked }));
+                  }}
+                />
+                {f.label}
+              </label>
+            ))}
+            <p className={records.meta}>
+              {picked.length === 0
+                ? t("admin.sitedesign.pages_tab.nothing_was_ticked_from_the")
+                : t("admin.sitedesign.pages_tab.ticked_from_the_site_s_settings", {
+                    picked: picked.map((f) => f.label).join("; "),
+                  })}
+            </p>
+          </fieldset>
+          <ul className={styles.menuList}>
+            {LEGAL_PAGES.map((legal) => {
+              const there =
+                [...pages.values()].find((p) => p.row.address.trim() === legal.address)?.row
+                  .title ?? summary.standard.find((p) => p.address === legal.address)?.name;
+              return (
+                <li key={legal.kind} className={styles.pageRow}>
+                  <span>
+                    <strong>{legal.title}</strong>{" "}
+                    <span className={records.meta}>{legal.address}</span>
                   </span>
-                </span>
-                <div className={settings.row}>
-                  <Button
-                    variant="secondary"
-                    isDisabled={editing === id}
-                    onPress={() => void open("global", id)}
-                  >
-                    {t("admin.sitedesign.pages_tab.edit_name", { name })}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    isDisabled={placed.count > 0}
-                    onPress={() => {
-                      takeOff(id, name, globals.get(id)?.version ?? version);
-                    }}
-                  >
-                    {t("admin.sitedesign.pages_tab.remove_name", { name })}
-                  </Button>
-                </div>
-                {placed.count > 0 ? (
-                  <p className={records.meta}>
-                    {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
-                      count: placed.count,
-                    })}
-                  </p>
-                ) : null}
-                {problems.length > 0 && editing !== id ? (
-                  <Note tone="amber">
-                    {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
-                  </Note>
-                ) : null}
-              </li>
+                  {there === undefined ? (
+                    <div className={styles.legalButtons}>
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          addLegal(legal, true);
+                        }}
+                      >
+                        {t("admin.sitedesign.pages_tab.add_the_title_from_the_starter", {
+                          title: legal.title.toLowerCase(),
+                        })}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onPress={() => {
+                          addLegal(legal, false);
+                        }}
+                      >
+                        {t("admin.sitedesign.pages_tab.add_the_title", {
+                          title: legal.title.toLowerCase(),
+                        })}
+                      </Button>
+                    </div>
+                  ) : (
+                    <span className={records.meta}>
+                      {t("admin.sitedesign.pages_tab.the_page_what", { what: nameOf(there) })}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      </section>
+      <details>
+        <summary id="globals-title">{t("admin.sitedesign.pages_tab.global_blocks")}</summary>
+        <p className={records.meta}>{t("admin.sitedesign.pages_tab.a_global_block_is_edited")}</p>
+        {globalList.loaded && listedGlobals.length === 0 ? (
+          <p className={records.meta}>{t("admin.sitedesign.pages_tab.this_site_has_no_global")}</p>
+        ) : null}
+        {listedGlobals.length === 0 ? null : (
+          <ul className={styles.menuList} aria-labelledby="globals-title">
+            {listedGlobals.map(({ id, name, version, placed }) => {
+              const problems = [
+                ...reasonsFor("globals", id),
+                ...reasonsAt(save.error, ["pages", "remove", sent.remove.indexOf(id)]),
+              ];
+              return (
+                <li
+                  key={id}
+                  className={styles.pageRow}
+                  role="group"
+                  aria-label={t("admin.sitedesign.pages_tab.global_block_name", { name })}
+                >
+                  <span>
+                    <strong>{name}</strong>{" "}
+                    <span className={records.meta}>
+                      {placed.count === 0
+                        ? t("admin.sitedesign.pages_tab.not_on_any_page")
+                        : placed.count > placed.names.length
+                          ? t("page_list.on_more", {
+                              where: placed.names.join(", "),
+                              count: placed.count - placed.names.length,
+                            })
+                          : t("admin.sitedesign.pages_tab.on_where", {
+                              where: placed.names.join(", "),
+                            })}
+                    </span>
+                  </span>
+                  <div className={settings.row}>
+                    <Button
+                      variant="secondary"
+                      isDisabled={editing === id}
+                      onPress={() => void open("global", id)}
+                    >
+                      {t("admin.sitedesign.pages_tab.edit_name", { name })}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      isDisabled={placed.count > 0}
+                      onPress={() => {
+                        takeOff(id, name, globals.get(id)?.version ?? version);
+                      }}
+                    >
+                      {t("admin.sitedesign.pages_tab.remove_name", { name })}
+                    </Button>
+                  </div>
+                  {placed.count > 0 ? (
+                    <p className={records.meta}>
+                      {t("admin.sitedesign.pages_tab.to_remove_it_take_it_off", {
+                        count: placed.count,
+                      })}
+                    </p>
+                  ) : null}
+                  {problems.length > 0 && editing !== id ? (
+                    <Note tone="amber">
+                      {t("admin.sitedesign.pages_tab.this_global_block_needs_fixing")}
+                    </Note>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <ShowMore list={globalList} />
+        <Button
+          variant="secondary"
+          onPress={() => {
+            const id = crypto.randomUUID();
+            setSaved(false);
+            setGlobals((old) =>
+              having(old, id, {
+                row: { id, name: "", blocks: [emptyBlock("text")] },
+                was: undefined,
+                version: 0,
+              }),
             );
-          })}
-        </ul>
-      )}
-      <ShowMore list={globalList} />
-      <Button
-        variant="secondary"
-        onPress={() => {
-          const id = crypto.randomUUID();
-          setSaved(false);
-          setGlobals((old) =>
-            having(old, id, {
-              row: { id, name: "", blocks: [emptyBlock("text")] },
-              was: undefined,
-              version: 0,
-            }),
-          );
-          setEditing(id);
-        }}
-      >
-        {t("admin.sitedesign.pages_tab.add_a_global_block")}
-      </Button>
+            setEditing(id);
+          }}
+        >
+          {t("admin.sitedesign.pages_tab.add_a_global_block")}
+        </Button>
+      </details>
       {global === undefined ? null : (
         <fieldset className={styles.menu}>
           <legend className={records.sectionTitle}>{nameOfGlobal(global.name)}</legend>

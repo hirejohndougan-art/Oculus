@@ -24,6 +24,7 @@
  * event came from (T-088j3) can only be set by the service, never sent.
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
+import { isRecordId } from "./record-id-pattern.js";
 import { IssueList, readPlainData } from "./plain-data.js";
 import { noticeInstant } from "./site-page-parts.js";
 import { checkPlainText, onlyKeys } from "./site-menus.js";
@@ -42,6 +43,8 @@ export interface NewsPost {
   /** `YYYY-MM-DD`. */
   readonly date: string;
   readonly paragraphs: readonly string[];
+  /** One of the site's own pictures, shown with it (S-2850). */
+  readonly mediaId?: string;
 }
 
 export interface SiteEvent {
@@ -115,7 +118,7 @@ export function validateNewsPost(input: unknown): Validated<NewsPost> {
     const data = read(input, "A news post");
     if (Array.isArray(data)) return { ok: false, issues: data };
     const issues: Issue[] = [];
-    onlyKeys(data, ["title", "slug", "date", "paragraphs"], [], issues);
+    onlyKeys(data, ["title", "slug", "date", "paragraphs", "mediaId"], [], issues);
     const title = checkPlainText(data.title, MAX_NEWS_TITLE, ["title"], issues, "A title");
     const slug = typeof data.slug === "string" ? data.slug.trim().toLowerCase() : data.slug;
     if (!isNewsSlug(slug)) {
@@ -131,6 +134,10 @@ export function validateNewsPost(input: unknown): Validated<NewsPost> {
       issues.push(issue(["date"], "invalid_date", "A date is written 2026-11-30."));
     }
     const paragraphs = paragraphsOf(data.paragraphs, 1, issues);
+    const { mediaId } = data;
+    if (mediaId !== undefined && !isRecordId(mediaId)) {
+      issues.push(issue(["mediaId"], "invalid_media", "Choose one of the site's own pictures."));
+    }
     if (
       issues.length > 0 ||
       title === undefined ||
@@ -140,7 +147,16 @@ export function validateNewsPost(input: unknown): Validated<NewsPost> {
     ) {
       return { ok: false, issues };
     }
-    return { ok: true, value: Object.freeze({ title, slug, date: data.date, paragraphs }) };
+    return {
+      ok: true,
+      value: Object.freeze({
+        title,
+        slug,
+        date: data.date,
+        paragraphs,
+        ...(isRecordId(mediaId) ? { mediaId } : {}),
+      }),
+    };
   } catch {
     return { ok: false, issues: [issue([], "unreadable", "This news post can't be read.")] };
   }

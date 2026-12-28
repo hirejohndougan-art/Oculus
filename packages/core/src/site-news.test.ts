@@ -45,6 +45,15 @@ describe("a news post", () => {
     expect(Object.isFrozen(r.value.paragraphs)).toBe(true);
   });
 
+  it("may have one of the site's pictures, by its ID (S-2850)", () => {
+    const mediaId = "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const r = validateNewsPost(post({ mediaId }));
+    expect(r.ok && r.value.mediaId).toBe(mediaId);
+    expect(codes(validateNewsPost(post({ mediaId: "https://example.org/a.png" })))).toEqual([
+      "invalid_media",
+    ]);
+  });
+
   it("refuses what isn't plain, real or within its limits", () => {
     expect(codes(validateNewsPost(post({ title: "" })))).toEqual(["empty"]);
     expect(codes(validateNewsPost(post({ slug: "two--hyphens" })))).toEqual(["invalid_slug"]);

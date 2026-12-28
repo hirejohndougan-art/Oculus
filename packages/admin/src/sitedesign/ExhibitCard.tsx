@@ -14,6 +14,7 @@ import { screenWordsReady, t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
+import { useSaved } from "./saved";
 import { useExhibit } from "./ExhibitBar";
 import styles from "./ExhibitCard.module.css";
 import { without, type CardPhoto, type ExhibitCard } from "./exhibits";
@@ -98,7 +99,7 @@ export function ExhibitCardTab(props: { readonly work: ExhibitWork }) {
     tone: card.tone ?? ("dark" as const),
     site: card.colors === "site",
   });
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const [picking, setPicking] = useState(false);
   const [pictures] = useState(() => new Pictures(siteId, false, exhibitOnly));
   // Drawn again once the records' pictures have been looked up.
@@ -122,11 +123,11 @@ export function ExhibitCardTab(props: { readonly work: ExhibitWork }) {
       });
     },
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
   const change = (part: Partial<typeof row>) => {
-    setSaved(false);
+    changed();
     setRow((old) => ({ ...old, ...part }));
   };
   const at = (...path: (string | number)[]) =>
@@ -147,7 +148,7 @@ export function ExhibitCardTab(props: { readonly work: ExhibitWork }) {
         aria-labelledby="exhibit-card"
         onSubmit={(event: SubmitEvent) => {
           event.preventDefault();
-          setSaved(false);
+          sent();
           sending.mutate();
         }}
       >
@@ -321,6 +322,7 @@ export function ExhibitCardTab(props: { readonly work: ExhibitWork }) {
             siteId={siteId}
             pictures={pictures}
             title={t("exhibit.card.pick_title")}
+            addWords={t("exhibit.card.pick_add")}
             onDone={(picked) => {
               setPicking(false);
               const [kind, id] = String(picked?.id ?? "").split(":");

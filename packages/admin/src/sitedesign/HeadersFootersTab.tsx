@@ -16,6 +16,8 @@
 import { lazy, Suspense, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import { useSaved } from "./saved";
+import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
@@ -24,7 +26,10 @@ import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
 import styles from "./SiteDesign.module.css";
+import results from "./Results.module.css";
 import { reasonsAt } from "./links";
+import { FooterSeen, HeaderSeen, type SeenWith } from "./HeaderSeen";
+import { siteMenusKey } from "./MenusTab";
 import {
   BLOCK_CHOICES,
   BLOCK_NAMES,
@@ -47,6 +52,9 @@ import {
   type SiteDesignDraft,
   type SiteHeaderFooter,
   type SiteHeaderFooterView,
+  type SiteMenus,
+  type SiteMenusView,
+  type SiteThemeView,
 } from "./types";
 
 /** Its own chunk: the page builder's shapes are needed only once a header is built. */
@@ -148,7 +156,17 @@ function designDraftKey(siteId: string) {
 export function HeadersFootersTab(props: {
   readonly siteId: string;
   readonly draft: HeaderFooterDraftView | null;
+  readonly siteName: string;
+  /** The look as it would be, for what visitors see. */
+  readonly look: SiteThemeView | null;
+  /** The menus being drafted; else those live are read. */
+  readonly menus: SiteMenus | undefined;
 }) {
+  const liveMenus = useQuery({
+    queryKey: siteMenusKey(props.siteId),
+    queryFn: () => api<SiteMenusView>(`/api/sites/${encodeURIComponent(props.siteId)}/menus`),
+    enabled: props.menus === undefined,
+  });
   const live = useQuery({
     queryKey: siteHeaderFooterKey(props.siteId),
     queryFn: () =>
@@ -165,16 +183,31 @@ export function HeadersFootersTab(props: {
   }
   const start = props.draft?.headerFooter ??
     live.data?.headerFooter ?? { header: { blocks: [] }, footer: { blocks: [] } };
-  return <Form siteId={props.siteId} draft={props.draft} start={start} />;
+  return (
+    <Form
+      siteId={props.siteId}
+      draft={props.draft}
+      live={live.data?.version}
+      start={start}
+      seen={{
+        siteName: props.siteName,
+        look: props.look,
+        menus: props.menus ?? liveMenus.data?.menus,
+      }}
+    />
+  );
 }
 
 function Form(props: {
   readonly siteId: string;
   readonly draft: HeaderFooterDraftView | null;
+  readonly live: number | undefined;
   readonly start: SiteHeaderFooter;
+  readonly seen: SeenWith;
 }) {
   const { siteId, draft } = props;
   const queries = useQueryClient();
+  const from = useDraftStart(draft, props.live);
   const [rows, setRows] = useState<Record<Part, readonly BlockRow[]>>(() => ({
     header: props.start.header.blocks.map(blockRowOf),
     footer: props.start.footer.blocks.map(blockRowOf),
@@ -196,17 +229,16 @@ function Form(props: {
   const [arranging, setArranging] = useState(isBuilt(props.start.header));
   const [header, setHeader] = useState<BlueprintPage>();
   const [look, setLook] = useState(() => headerSettingsOf(props.start.header));
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const save = useMutation({
     mutationFn: async (body: SiteHeaderFooter) => {
-      const reply = await api<{ headerFooter: HeaderFooterDraftView }>(
-        `/api/sites/${encodeURIComponent(siteId)}/design/header-footer`,
-        {
-          method: "PUT",
-          body,
-          ...(draft === null ? { ifNoneMatch: true } : { ifMatch: draft.version }),
-        },
+      const reply = await saveDraftPart<{ headerFooter: HeaderFooterDraftView }>(
+        siteId,
+        "header-footer",
+        body,
+        from.start,
       );
+      from.saved(reply.headerFooter);
       queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
         draft: { theme: null, ...old?.draft, headerFooter: reply.headerFooter },
       }));
@@ -215,13 +247,13 @@ function Form(props: {
   });
 
   function change(part: Part, update: (list: readonly BlockRow[]) => readonly BlockRow[]) {
-    setSaved(false);
+    changed();
     setRows((old) => ({ ...old, [part]: update(old[part]) }));
   }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    sent();
     const dated = noticeOf(notice.text, notice.start, notice.end);
     const itemTabs = itemTabsOf(tabs.about, tabs.details);
     save.mutate(
@@ -243,7 +275,7 @@ function Form(props: {
       },
       {
         onSuccess: () => {
-          setSaved(true);
+          done();
         },
       },
     );
@@ -257,10 +289,21 @@ function Form(props: {
       <p className={records.meta}>
         {t("admin.sitedesign.headers_footers_tab.this_site_has_one_header")}
       </p>
-      <fieldset className={styles.menu}>
+      <fieldset className={`${styles.menu} ${results.set}`}>
         <legend className={records.sectionTitle}>
           {t("admin.sitedesign.headers_footers_tab.notice")}
         </legend>
+        {notice.text + notice.start + notice.end === "" ? null : (
+          <Button
+            variant="secondary"
+            onPress={() => {
+              changed();
+              setNotice({ text: "", start: "", end: "" });
+            }}
+          >
+            {t("look.notice_off")}
+          </Button>
+        )}
         <p className={records.meta}>
           {t("admin.sitedesign.headers_footers_tab.a_short_notice_shown_above_the", {
             timeZoneName: timeZoneName(),
@@ -272,7 +315,7 @@ function Form(props: {
           value={notice.text}
           maxLength={MAX_NOTICE_TEXT}
           onChange={(text) => {
-            setSaved(false);
+            changed();
             setNotice((old) => ({ ...old, text }));
           }}
         />
@@ -283,7 +326,7 @@ function Form(props: {
             type="datetime-local"
             value={notice.start}
             onChange={(start) => {
-              setSaved(false);
+              changed();
               setNotice((old) => ({ ...old, start }));
             }}
           />
@@ -293,7 +336,7 @@ function Form(props: {
             type="datetime-local"
             value={notice.end}
             onChange={(end) => {
-              setSaved(false);
+              changed();
               setNotice((old) => ({ ...old, end }));
             }}
           />
@@ -302,66 +345,25 @@ function Form(props: {
           <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "notice"]).join(" ")}</Note>
         )}
       </fieldset>
-      <fieldset className={styles.menu}>
-        <legend className={records.sectionTitle}>
-          {t("admin.sitedesign.headers_footers_tab.item_page_tabs")}
-        </legend>
-        <p className={records.meta}>
-          {t("admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs", {
-            what: t("admin.sitedesign.headers_footers_tab.type"),
-          })}
-        </p>
-        <div className={settings.row}>
-          <Field
-            label={t("admin.sitedesign.headers_footers_tab.first_tab")}
-            name="tab-about"
-            value={tabs.about}
-            maxLength={MAX_ITEM_TAB_LABEL}
-            help={t("admin.sitedesign.headers_footers_tab.usually_about_this_type")}
-            onChange={(about) => {
-              setSaved(false);
-              setTabs((old) => ({ ...old, about }));
-            }}
-          />
-          <Field
-            label={t("admin.sitedesign.headers_footers_tab.second_tab")}
-            name="tab-details"
-            value={tabs.details}
-            maxLength={MAX_ITEM_TAB_LABEL}
-            help={t("admin.sitedesign.headers_footers_tab.usually_technical_details")}
-            onChange={(details) => {
-              setSaved(false);
-              setTabs((old) => ({ ...old, details }));
-            }}
-          />
-        </div>
-        {reasonsAt(save.error, ["headerFooter", "itemTabs"]).length === 0 ? null : (
-          <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "itemTabs"]).join(" ")}</Note>
-        )}
-      </fieldset>
-      <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-        <HeaderSettings
-          siteId={siteId}
-          value={look}
-          of="site"
-          onChange={(next) => {
-            setSaved(false);
-            setLook(next);
-          }}
-        />
-      </Suspense>
-      {(["picture", "homePicture"] as const).map((key) => {
-        const why = reasonsAt(save.error, ["headerFooter", "header", key]);
-        return why.length === 0 ? null : (
-          <Note key={key} tone="amber">
-            {why.join(" ")}
-          </Note>
-        );
-      })}
       {PARTS.map((part) => (
-        <fieldset key={part} className={styles.menu}>
+        <fieldset key={part} className={`${styles.menu} ${results.set}`}>
           <legend className={records.sectionTitle}>{PART_TITLES[part]}</legend>
           <p className={records.meta}>{PART_HELP[part]}</p>
+          {part === "header" ? (
+            <HeaderSeen
+              siteId={siteId}
+              picture={look.homePicture ?? look.picture}
+              notice={notice.text}
+              with={props.seen}
+            />
+          ) : (
+            <FooterSeen
+              siteId={siteId}
+              part={props.start.footer}
+              blocks={rows.footer.map(blockOf)}
+              with={props.seen}
+            />
+          )}
           {isBuilt(props.start[part]) ? (
             // Built in the page builder (T-131p): edited there, kept here as read.
             <Note tone="blue">
@@ -493,7 +495,7 @@ function Form(props: {
                     : { blocks: rows.header.map(blockOf) }
                 }
                 onChange={(next) => {
-                  setSaved(false);
+                  changed();
                   setHeader(next);
                 }}
               />
@@ -504,8 +506,68 @@ function Form(props: {
               )}
             </Suspense>
           ) : null}
+          {part === "footer" ? null : (
+            <>
+              <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
+                <HeaderSettings
+                  siteId={siteId}
+                  value={look}
+                  of="site"
+                  onChange={(next) => {
+                    changed();
+                    setLook(next);
+                  }}
+                />
+              </Suspense>
+              {(["picture", "homePicture"] as const).map((key) => {
+                const why = reasonsAt(save.error, ["headerFooter", "header", key]);
+                return why.length === 0 ? null : (
+                  <Note key={key} tone="amber">
+                    {why.join(" ")}
+                  </Note>
+                );
+              })}
+            </>
+          )}
         </fieldset>
       ))}
+      <fieldset className={`${styles.menu} ${results.set}`}>
+        <legend className={records.sectionTitle}>
+          {t("admin.sitedesign.headers_footers_tab.item_page_tabs")}
+        </legend>
+        <p className={records.meta}>
+          {t("admin.sitedesign.headers_footers_tab.the_names_of_the_two_tabs", {
+            what: t("admin.sitedesign.headers_footers_tab.type"),
+          })}
+        </p>
+        <div className={settings.row}>
+          <Field
+            label={t("admin.sitedesign.headers_footers_tab.first_tab")}
+            name="tab-about"
+            value={tabs.about}
+            maxLength={MAX_ITEM_TAB_LABEL}
+            help={t("admin.sitedesign.headers_footers_tab.usually_about_this_type")}
+            onChange={(about) => {
+              changed();
+              setTabs((old) => ({ ...old, about }));
+            }}
+          />
+          <Field
+            label={t("admin.sitedesign.headers_footers_tab.second_tab")}
+            name="tab-details"
+            value={tabs.details}
+            maxLength={MAX_ITEM_TAB_LABEL}
+            help={t("admin.sitedesign.headers_footers_tab.usually_technical_details")}
+            onChange={(details) => {
+              changed();
+              setTabs((old) => ({ ...old, details }));
+            }}
+          />
+        </div>
+        {reasonsAt(save.error, ["headerFooter", "itemTabs"]).length === 0 ? null : (
+          <Note tone="amber">{reasonsAt(save.error, ["headerFooter", "itemTabs"]).join(" ")}</Note>
+        )}
+      </fieldset>
       <Problems error={save.error} />
       {saved ? (
         <div aria-live="polite">

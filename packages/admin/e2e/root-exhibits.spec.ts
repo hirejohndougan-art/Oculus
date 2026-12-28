@@ -6,7 +6,16 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, signInRoot } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  eraseExhibit,
+  makeExhibit,
+  savedByItself,
+  signInRoot,
+  throwAway,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -60,6 +69,10 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   // The page went under the cover, and says whose it is.
   await page.goto(`${design}/pages`);
   const lamplighter = page.getByRole("group", { name: "Page: The lamplighter" });
+  // An exhibit's own pages are listed when looked for (S-2840).
+  const find = page.getByRole("textbox", { name: "Find a page" });
+  await expect(lamplighter).toHaveCount(0);
+  await find.fill("lamplighter");
   await expect(lamplighter).toContainText("/invented-lamps/lamplighter · in Lamps of the town");
 
   for (const [name, width] of [
@@ -67,7 +80,7 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
     ["desktop", 1280],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${design}/exhibits`);
+    await page.goto(`${design}/exhibits?show=drafts`);
     await page.getByRole("link", { name: "Lamps of the town" }).click();
     await page.getByRole("link", { name: "Publish", exact: true }).click();
     await expect(page.getByText("This exhibit isn't published yet.")).toBeVisible();
@@ -87,9 +100,9 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   // Design says so; the exhibits' own screen doesn't (S-2240).
   await page.goto(`${design}/exhibits`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Exhibits of");
-  await expect(page.getByText(/^Not published yet: the pages/)).toHaveCount(0);
+  await expect(page.getByText(/not live yet$/)).toHaveCount(0);
   await page.goto(`${design}/pages`);
-  await expect(page.getByText(/^Not published yet: the pages/)).toBeVisible();
+  await expect(page.getByText(/not live yet$/)).toBeVisible();
 
   // Its cover moves, its pages with it, and the old addresses go on.
   const cover = (
@@ -126,12 +139,12 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
     expect([path, (await visit(path)).status]).toEqual([path, 404]);
 
   // Thrown away, with its pages; the site's own page stays.
-  await page.getByRole("button", { name: "Discard changes" }).click();
-  await page.getByRole("button", { name: "Throw them away" }).click();
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await throwAway(page, siteId);
   await page.goto(`${design}/pages`);
   await expect(page.getByRole("group", { name: "Page: Waiting page" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Page: The lamplighter" })).toHaveCount(0);
+  await find.fill("lamplighter");
+  await expect(page.getByRole("group", { name: "Page: Waiting page" })).toHaveCount(0);
+  await expect(lamplighter).toHaveCount(0);
   await ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, {
     remove: [uuid(3)],
     versions: { [uuid(3)]: 1 },
@@ -143,21 +156,32 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  const { publicSite, design } = await openSite(page);
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill("Invented tides");
-  await page.getByRole("button", { name: "Make the exhibit" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Invented tides" })).toBeVisible();
-  const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+  const { siteId, publicSite, design } = await openSite(page);
+  const exhibit = await makeExhibit(page, siteId, "Invented tides");
   const tab = (name: string) =>
     page.getByRole("navigation", { name: "This exhibit" }).getByRole("link", { name }).click();
   const saved = page.getByText("Saved in the exhibit's draft. Publish it to show it.");
 
-  await page.getByRole("textbox", { name: /Summary/ }).fill("Invented words about tides.");
-  await page.getByRole("button", { name: "Save overview" }).click();
-  await expect(saved).toBeVisible();
-  await page.getByRole("button", { name: "Add to main menu, under Explore" }).click();
-  await expect(page.getByText(/^It is in the main site's menu, under/)).toBeVisible();
+  await page.getByRole("textbox", { name: /Description/ }).fill("Invented words about tides.");
+  await savedByItself(page);
+  // Its days, by the calendar and the keyboard alone (S-2960).
+  await page.getByRole("button", { name: /^On view until: No day set/ }).press("Enter");
+  await expect(page.getByRole("combobox", { name: "Month" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Year" }).selectOption({ index: 25 });
+  await page.getByRole("combobox", { name: "Month" }).selectOption("June");
+  for (const [name, width] of [
+    ["phone", 390],
+    ["desktop", 1280],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    expect([name, (await fits(page)) <= 0]).toEqual([name, true]);
+    await accessible(page, `An exhibit's Overview, its calendar open (${name})`);
+    await page.screenshot({ path: join(SHOTS, `overview-days-${name}.png`), fullPage: true });
+  }
+  await page.getByRole("button", { name: /, June 15, / }).click();
+  await expect(page.getByRole("button", { name: /^On view until: / })).toBeFocused();
+  await expect(page.getByText("Saving in a moment…")).toBeVisible();
+  await savedByItself(page);
 
   await tab("Pages");
   await page.getByRole("textbox", { name: "Title of a new page" }).fill("High water");
@@ -172,24 +196,23 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await expect(saved).toBeVisible();
 
   await tab("Menus");
-  const start = page.getByRole("group", { name: "Main menu: Start", exact: true });
-  await start.getByRole("textbox", { name: /Label/ }).fill("Shoreline");
-  await page.getByRole("button", { name: "Save menus" }).click();
+  await page.getByRole("button", { name: "Edit Start" }).click();
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Shoreline");
   await expect(saved).toBeVisible();
 
-  // Its own colours and fonts (T-207h): ones that can't be read are refused where they are.
-  await tab("Colours and fonts");
+  // Its own colors and fonts (T-207h): ones that can't be read are refused where they are.
+  await tab("Colors and fonts");
   const color = (name: string) => page.getByRole("textbox", { name, exact: true });
   await expect(page.getByText(/^Site: #/).first()).toBeVisible();
   await expect(color("Footer background")).toHaveCount(0);
   await color("Page background").fill("#fff6e5");
   await color("Body text").fill("#fff0d0");
-  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await page.getByRole("button", { name: "Save colors and fonts" }).click();
   await expect(page.getByText(/^Some colours are too low in contrast/)).toBeVisible();
   await expect(color("Body text")).toBeFocused();
   await accessible(page, "Design, an exhibit's colours refused");
   await color("Body text").fill("#3a1f00");
-  await page.getByRole("button", { name: "Save colours and fonts" }).click();
+  await page.getByRole("button", { name: "Save colors and fonts" }).click();
   await expect(saved).toBeVisible();
 
   for (const [name, width] of [
@@ -198,7 +221,7 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     for (const part of ["", "/overview", "/pages", "/header", "/menus", "/look", "/publish"]) {
-      const path = part === "" ? `${design}/exhibits` : `${exhibit}${part}`;
+      const path = part === "" ? `${design}/exhibits?show=drafts` : `${exhibit}${part}`;
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
       await expect(page.getByText("Loading…")).toHaveCount(0);
@@ -213,7 +236,12 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
 
   // Its header in the page builder: its own name and menu, and the link back locked.
   await page.goto(`${exhibit}/header/builder`);
-  await expect(page.getByText("The header of Invented tides").first()).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Invented tides")).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "The other pages" })
+      .getByRole("link", { name: /^Header/ }),
+  ).toHaveAttribute("aria-current", "page");
   const canvas = page.locator("iframe").first().contentFrame();
   await expect(canvas.getByRole("link", { name: "To the invented archive" })).toBeVisible();
   await expect(canvas.getByRole("link", { name: "Invented tides" }).first()).toBeVisible();
@@ -254,18 +282,8 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   }
   await visitor.close();
 
-  // Out of the site's menu again, then taken off with its pages.
-  await page.goto(`${exhibit}/overview`);
-  await page.getByRole("button", { name: "Take it out of the menu" }).click();
-  await expect(page.getByText("This exhibit isn't in the main site's menu.")).toBeVisible();
-  await page.goto(`${design}/exhibits`);
-  await page.getByRole("button", { name: "Remove Invented tides" }).click();
-  await page.getByRole("button", { name: "Take it off" }).click();
-  await page
-    .getByRole("region", { name: "Coming off the site" })
-    .getByRole("button", { name: "Publish the exhibit" })
-    .click();
-  await expect(page.getByRole("region", { name: "Coming off the site" })).toHaveCount(0);
+  // Deleted, with its pages.
+  await eraseExhibit(page, siteId, "Invented tides");
   const gone = await page.request.get(`${publicSite}/exhibits/invented-tides`, {
     headers: { accept: "text/html" },
   });

@@ -17,6 +17,7 @@
  * at once. Exit codes: 0 done, 1 refused, failed or stopped, 2 usage.
  */
 import { randomBytes } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -161,7 +162,8 @@ export async function runFullRestoreCli(
 }
 
 const command = process.argv[1];
-if (command !== undefined && import.meta.url === pathToFileURL(command).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(command)).href) {
   const controller = new AbortController();
   let stopping = false;
   for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {

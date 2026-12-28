@@ -1570,7 +1570,7 @@ function decodeTitle(s) {
   return t.value;
 }
 
-function UrlControl({ id, value, onChange, control }) {
+function UrlControl({ id, value, onChange, control, onChangeMany }) {
   const v = value || {};
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -1614,6 +1614,14 @@ function UrlControl({ id, value, onChange, control }) {
 
   const pick = (hit) => {
     set({ url: hit.url });
+    // Oculus: what the page's sources say of the record (S-2750), its name until the rest is known.
+    if (control.fills && control.fills.entry && "record" === hit.subtype && onChangeMany) {
+      const key = control.fills.entry;
+      onChangeMany({ [key]: decodeTitle(hit.title) });
+      wp.apiFetch({ path: "/oculus/v1/record-words?id=" + encodeURIComponent(hit.id) })
+        .then(({ entry }) => onChangeMany({ [key]: entry }))
+        .catch(() => {});
+    }
     setHits([]);
     setFocused(false);
   };
@@ -1936,7 +1944,71 @@ function openMedia({ multiple, type, title, selection }, cb) {
   });
 }
 
-function MediaControl({ value, onChange, control }) {
+// Oculus: a picture's own words go beside it when it is chosen (S-2750): its caption, and with it
+// the line that says where it is from and its entry in the page's sources.
+function pickMedia(type, control, onChange, onChangeMany) {
+  openMedia({ type, title: __("Add a photo", "blueprint-builder") }, (item) => {
+    const { caption, ...picture } = item;
+    const fills = control.fills || {};
+    if (!fills.caption || undefined === caption || !onChangeMany) {
+      onChange(picture);
+      return;
+    }
+    onChangeMany({
+      [control.name]: picture,
+      [fills.caption]: caption,
+      ...(fills.caption_source ? { caption_source: caption ? fills.caption_source : "" } : {}),
+    });
+  });
+}
+
+/** Where a picture is from: the line under it, and what the page's sources say of it. */
+export function MediaSource({ v, onChange, line }) {
+  const [busy, setBusy] = useState(false);
+  const cited = v.cited || {};
+  const isRecord = String(v.id || "").startsWith("record:");
+  const known = undefined !== v.source || undefined !== v.entry || cited.line;
+  const fill = () => {
+    setBusy(true);
+    wp.apiFetch({ path: "/oculus/v1/record-words?id=" + encodeURIComponent(v.id.slice(7)) })
+      .then(({ source, entry }) => onChange({ ...v, source, entry }))
+      .catch(() => {})
+      .then(() => setBusy(false));
+  };
+  const field = (key, label, shown) => (
+    <label className="bpb-media__said">
+      <span>{label}</span>
+      <input
+        type="text"
+        className="bpb-input"
+        maxLength={500}
+        value={undefined === v[key] ? shown || "" : v[key]}
+        onChange={(e) => onChange({ ...v, [key]: e.target.value })}
+      />
+    </label>
+  );
+  return (
+    <div className="bpb-media__source">
+      {v.held && (
+        <p className="bpb-field__help" role="status">
+          {__(
+            "Not on the live page yet: nobody is sure it may be shown. Choose it again to change that.",
+            "blueprint-builder",
+          )}
+        </p>
+      )}
+      {known && line && field("source", __("Source, under the picture", "blueprint-builder"), cited.line)}
+      {known && field("entry", __("In the page's sources", "blueprint-builder"), cited.entry)}
+      {isRecord && !v.source && (
+        <button type="button" className="bpb-link-btn" disabled={busy} onClick={fill}>
+          {__("Fill in its source", "blueprint-builder")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MediaControl({ value, onChange, control, onChangeMany, el }) {
   const v = value || {};
   const type = control.library || "image";
   const isImage = "image" === type;
@@ -1945,7 +2017,7 @@ function MediaControl({ value, onChange, control }) {
       <button
         type="button"
         className="bpb-media__preview"
-        onClick={() => openMedia({ type }, onChange)}
+        onClick={() => pickMedia(type, control, onChange, onChangeMany)}
         aria-label={__("Choose file", "blueprint-builder")}
       >
         {v.url && isImage ? (
@@ -1964,7 +2036,7 @@ function MediaControl({ value, onChange, control }) {
           <button
             type="button"
             className="bpb-link-btn"
-            onClick={() => openMedia({ type }, onChange)}
+            onClick={() => pickMedia(type, control, onChange, onChangeMany)}
           >
             {__("Replace", "blueprint-builder")}
           </button>
@@ -1976,6 +2048,9 @@ function MediaControl({ value, onChange, control }) {
             {__("Remove", "blueprint-builder")}
           </button>
         </div>
+      )}
+      {v.url && isImage && (
+        <MediaSource v={v} onChange={onChange} line={!!el && "image" === el.widgetType} />
       )}
     </div>
   );
@@ -2082,7 +2157,7 @@ function IconControl({ value, onChange }) {
 
 /* ---------------- rich text ---------------- */
 
-function WysiwygControl({ value, onChange }) {
+function WysiwygControl({ value, onChange, control }) {
   const ref = useRef(null);
   const last = useRef(value);
   useEffect(() => {
@@ -2183,6 +2258,7 @@ function WysiwygControl({ value, onChange }) {
         onBlur={emit}
         role="textbox"
         aria-multiline="true"
+        aria-label={(control && control.label) || __("Text", "blueprint-builder")}
       />
     </div>
   );

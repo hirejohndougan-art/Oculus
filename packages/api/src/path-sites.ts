@@ -30,7 +30,7 @@ import {
   isSiteId,
 } from "@oculus/core";
 import { listStoredPathSites, type Queryable } from "@oculus/db";
-import { OCULUS_COOKIES } from "./cookies.js";
+import { OCULUS_COOKIES, trimSpaceTab } from "./cookies.js";
 
 /**
  * A public site's own cookies (S-413, D-423): a visitor's unlock, their
@@ -48,6 +48,7 @@ export const PATH_SITE_COOKIES: readonly string[] = Object.freeze([
   OCULUS_COOKIES.visitorCode,
   OCULUS_COOKIES.visitorProvider,
   OCULUS_COOKIES.editor,
+  OCULUS_COOKIES.look,
   OCULUS_COOKIES.popups,
   OCULUS_COOKIES.searchView,
   OCULUS_COOKIES.language,
@@ -69,8 +70,8 @@ export function pathSiteCookieHeader(header: string, site: Pick<PathSite, "name"
   const kept: string[] = [];
   for (const pair of header.split(";")) {
     const eq = pair.indexOf("=");
-    const name = (eq < 0 ? pair : pair.slice(0, eq)).replace(/^[ \t]+|[ \t]+$/g, "");
-    const value = eq < 0 ? "" : pair.slice(eq + 1).replace(/^[ \t]+|[ \t]+$/g, "");
+    const name = trimSpaceTab(eq < 0 ? pair : pair.slice(0, eq));
+    const value = eq < 0 ? "" : trimSpaceTab(pair.slice(eq + 1));
     if (PATH_SITE_COOKIES.includes(name)) continue;
     const own = PATH_SITE_COOKIES.find((plain) => name === pathSiteCookieName(plain, site));
     if (own !== undefined) {
@@ -418,11 +419,20 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Every stand-in origin in `text` as the address visitors use. */
+/**
+ * Every stand-in origin in `text` as the address visitors use, also where it
+ * is encoded inside another address: a share button's link holds the page's
+ * (S-1555), and it sent people to a host that doesn't exist.
+ */
 export function replaceStandIns(paths: PathSites, text: string): string {
   let out = text;
   for (const site of paths.sites) {
-    if (out.includes(site.standIn)) out = out.split(site.standIn).join(site.base);
+    for (const [from, to] of [
+      [site.standIn, site.base],
+      [encodeURIComponent(site.standIn), encodeURIComponent(site.base)],
+    ] as const) {
+      if (out.includes(from)) out = out.split(from).join(to);
+    }
   }
   return out;
 }

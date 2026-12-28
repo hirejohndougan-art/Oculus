@@ -11,6 +11,9 @@
  */
 import {
   BLUEPRINT_ASSETS,
+  PAGE_SOURCES_WIDGET,
+  hasSources,
+  pageSources,
   THEME_FONTS,
   blueprintFonts,
   fontFaces,
@@ -37,7 +40,7 @@ import { pt } from "./public-words.js";
 import { blueprintMarkup, scriptAsset, type SafeHtml } from "./pages.js";
 import { SLIDES_SCRIPT } from "./slides-script.js";
 import { assetVersion } from "./static-cache.js";
-import type { Look, PageImage, PageMedia } from "./public-pages.js";
+import { citedIn, type Look, type PageImage, type PageMedia } from "./public-pages.js";
 
 /** What turns slides by themselves (S-2510): linked only by a page that has some. */
 export const SLIDES_ASSET = scriptAsset(SLIDES_SCRIPT);
@@ -63,6 +66,8 @@ export function blueprintAsset(file: string): string | undefined {
 
 /** What a page may show now: the public rules' answers, read with the page. */
 export interface Shown {
+  /** The site's language, for the words before who holds a picture (S-2760). */
+  readonly language?: string | undefined;
   readonly href: (link: MenuLink) => string | undefined;
   readonly images: ReadonlyMap<string, PageImage>;
   readonly media: ReadonlyMap<string, PageMedia>;
@@ -79,13 +84,14 @@ function pictureOf(picture: PictureValue, shown: Shown) {
       : { src: pictureSrc(shown.records, image.recordId, image.fileId) };
   }
   const own = shown.media.get(picture.mediaId);
-  return own === undefined
-    ? undefined
-    : {
-        src: `/site/media/${own.mediaId}?v=${String(own.version)}`,
-        width: own.width,
-        height: own.height,
-      };
+  if (own === undefined) return undefined;
+  const source = citedIn(own, shown.language);
+  return {
+    src: `/site/media/${own.mediaId}?v=${String(own.version)}`,
+    width: own.width,
+    height: own.height,
+    ...(source === undefined ? {} : { source }),
+  };
 }
 
 export interface DrawOwn {
@@ -98,6 +104,8 @@ export interface DrawOwn {
   /** Where it is on the site, and the site's live pages, for a trail and a list of them. */
   readonly here?: PageName;
   readonly pages?: readonly PageName[];
+  /** A record's title, for the page's sources (S-2750). */
+  readonly recordTitle?: (recordId: string) => string | undefined;
   /** An exhibit's page: its sections stand in boxes (S-2410, S-2720). */
   readonly inExhibit?: boolean;
   /** Goes above the element with this ID (S-2730). */
@@ -115,6 +123,38 @@ const UNBOXED: ReadonlySet<string> = new Set([
   "exhibit-pages",
   "exhibit-card",
 ]);
+
+/**
+ * The page without a list of sources that has nothing in it, nor the section
+ * that held only that (S-2750): visitors see no empty box or heading.
+ */
+export function withoutEmptySources(
+  page: BlueprintPage,
+  shown: Shown,
+  recordTitle?: DrawOwn["recordTitle"],
+): BlueprintPage {
+  if (!widgetsIn(page.elements).some((w) => w.widgetType === PAGE_SOURCES_WIDGET)) return page;
+  const sources = pageSources(page.elements, {
+    link: shown.href,
+    picture: (p) => pictureOf(p, shown),
+    ...(recordTitle === undefined ? {} : { recordTitle }),
+  });
+  const kept = (elements: readonly PageElement[]): readonly PageElement[] =>
+    elements.flatMap((e) => {
+      if (e.elType === "widget")
+        return e.widgetType === PAGE_SOURCES_WIDGET && !hasSources(e.settings, sources) ? [] : [e];
+      return [{ ...e, elements: kept(e.elements) } as unknown as PageElement];
+    });
+  return {
+    ...page,
+    elements: kept(page.elements).filter(
+      (e) =>
+        widgetsIn([e]).length > 0 ||
+        // Emptied by this, not empty before.
+        widgetsIn([page.elements.find((was) => was.id === e.id) ?? e]).length === 0,
+    ) as BlueprintPage["elements"],
+  };
+}
 
 const widgetsIn = (elements: readonly PageElement[]): readonly WidgetElement[] =>
   elements.flatMap((e) => (e.elType === "widget" ? [e] : widgetsIn(e.elements)));
@@ -146,7 +186,9 @@ export function sourcesSection(elements: readonly PageElement[]): string | undef
   );
   const last = full.length < 2 ? undefined : full.at(-1);
   if (last === undefined || last.elType === "widget") return undefined;
-  const heading = widgetsIn([last]).find((w) => w.widgetType === "heading")?.settings.title;
+  const widgets = widgetsIn([last]);
+  if (widgets.every((w) => w.widgetType === PAGE_SOURCES_WIDGET)) return last.id;
+  const heading = widgets.find((w) => w.widgetType === "heading")?.settings.title;
   return typeof heading === "string" &&
     /^\s*(?:sources?|references|bibliography|fuentes|referencias|bibliograf[ií]a)\b/i.test(heading)
     ? last.id
@@ -179,6 +221,7 @@ export function blueprintHtml(
     ...(draw.page === undefined ? {} : { page: draw.page }),
     ...(draw.here === undefined ? {} : { here: draw.here }),
     ...(draw.pages === undefined ? {} : { pages: draw.pages }),
+    ...(draw.recordTitle === undefined ? {} : { recordTitle: draw.recordTitle }),
     ...(draw.inExhibit === true ? { boxed: boxedSections(page.elements) } : {}),
     year: new Date().getFullYear(),
     search: { action: "/search", name: "q", value: "" },

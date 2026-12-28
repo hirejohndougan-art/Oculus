@@ -155,6 +155,15 @@ const AccessionRegister = lazyScreen(() =>
 const ThankYouLetter = lazyScreen(() =>
   import("./accessions/Printouts").then((m) => m.ThankYouLetter),
 );
+const PartnerCollections = lazyScreen(() =>
+  import("./sitesettings/PartnerCollections").then((m) => m.PartnerCollections),
+);
+const Handwriting = lazyScreen(() =>
+  import("./transcriptions/Handwriting").then((m) => m.Handwriting),
+);
+const HandwritingPage = lazyScreen(() =>
+  import("./transcriptions/HandwritingPage").then((m) => m.HandwritingPage),
+);
 const LoanScreen = lazyScreen(() => import("./loans/LoanScreen").then((m) => m.LoanScreen));
 const ExhibitionList = lazyScreen(() =>
   import("./exhibitions/Exhibitions").then((m) => m.ExhibitionList),
@@ -198,6 +207,9 @@ const SiteSettings = lazyScreen(() =>
   import("./sitesettings/SiteSettings").then((m) => m.SiteSettings),
 );
 const PageEditor = lazyScreen(() => import("./sitedesign/PageEditor").then((m) => m.PageEditor));
+const ExhibitWizard = lazyScreen(() =>
+  import("./sitedesign/ExhibitWizard").then((m) => m.ExhibitWizard),
+);
 const ExhibitEditor = lazyScreen(() =>
   import("./sitedesign/ExhibitEditor").then((m) => m.ExhibitEditor),
 );
@@ -406,6 +418,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/home", element: <SiteHomeScreen /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/setup", element: <SiteSetupForSiteLazy /> },
+          { path: "sites/:siteId/settings/partners", element: <PartnerCollections /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },
@@ -473,6 +486,12 @@ export const ROUTES: RouteObject[] = [
           // The page builder for one page (T-199, D-634).
           { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
           // One exhibit's own workspace, and its header in the builder (T-207d).
+          // Making one, step by step (S-2950).
+          { path: "sites/:siteId/design/exhibits/new", element: <ExhibitWizard /> },
+          {
+            path: "sites/:siteId/design/exhibits/:exhibitId/setup/:step",
+            element: <ExhibitWizard />,
+          },
           { path: "sites/:siteId/design/exhibits/:exhibitId", element: <ExhibitEditor /> },
           { path: "sites/:siteId/design/exhibits/:exhibitId/:tab", element: <ExhibitEditor /> },
           {
@@ -521,6 +540,12 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/copy-requests/:requestId", element: <CopyRequestsLazy one /> },
           // Volunteers' transcriptions to review (T-140d2), loaded when opened.
           { path: "sites/:siteId/transcriptions", element: <SiteTranscriptionsLazy /> },
+          // Handwriting read on another computer, to compare and approve (T-217).
+          { path: "sites/:siteId/transcriptions/handwriting", element: <Handwriting /> },
+          {
+            path: "sites/:siteId/transcriptions/handwriting/:pageId",
+            element: <HandwritingPage />,
+          },
           // NAGPRA summaries and inventories (T-171c2), of every site the person may see; loaded when opened.
           { path: "nagpra/documents", element: <NagpraDocumentsLazy /> },
           { path: "nagpra/documents/:documentId", element: <NagpraDocumentLazy /> },

@@ -1039,7 +1039,7 @@ describe("a site's design as a draft (T-084b, D-149)", () => {
       SELECT t.tgenabled::text AS enabled FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
       WHERE NOT t.tgisinternal
         AND c.relname IN ('site_design_drafts', 'site_design_publications')`);
-    expect(triggers).toHaveLength(4);
+    expect(triggers).toHaveLength(5);
     expect(triggers.every((t) => t.enabled === "A")).toBe(true);
   });
 });
@@ -1167,6 +1167,68 @@ describe("a site's menus (T-084c, D-159)", () => {
       menus: { main: [], footer: [] },
       version: 2,
     });
+  });
+
+  it("never give a draft a version an earlier one had (S-1459a)", async () => {
+    await ready();
+    const w = await world();
+    const as = as_(w, w.manager);
+    const named = (label: string) => ({ main: [{ label, link: { type: "home" } }], footer: [] });
+    const save = (label: string, expectedVersion: number) =>
+      service.saveSiteMenusDraft(as, w.site, named(label), { expectedVersion });
+    ok(await save("Seen", 0));
+    ok(await service.publishSiteDesign(as, w.site));
+    const newer = ok(await save("Newer", 0));
+    expect(newer.version).toBe(2);
+    // Whoever still has the first draft open doesn't save over the newer one.
+    expect(codes(await save("Old", 1))).toEqual(["version_conflict"]);
+    ok(await save("Newer still", 2));
+    ok(await service.discardSiteDesignDraft(as, w.site));
+    expect(ok(await save("Afresh", 0)).version).toBe(4);
+    expect(codes(await save("Old", 3))).toEqual(["version_conflict"]);
+    // Each part counts its own, and a new one is never given a version of the caller's.
+    expect(
+      ok(
+        await service.saveSiteFieldDisplayDraft(as, w.site, { hidden: {} }, { expectedVersion: 0 }),
+      ).version,
+    ).toBe(1);
+    ok(await service.discardSiteDesignDraft(as, w.site));
+    await expect(
+      s.owner.execute(sql`
+        INSERT INTO public.site_design_drafts
+          (organization_id, site_id, part, document, based_on, version, changed_by)
+        VALUES (${w.org}::uuid, ${w.site}::uuid, 'menus', '{}'::jsonb, 0, 3, ${w.manager}::uuid)`),
+    ).rejects.toMatchObject({ constraint: "site_design_drafts_version" });
+  });
+
+  it("refuse a first draft made from what isn't live any more (S-1459a)", async () => {
+    await ready();
+    const w = await world();
+    const as = as_(w, w.manager);
+    const menus = { main: [{ label: "Home", link: { type: "home" } }], footer: [] };
+    const from = (startedFrom: unknown) => ({ expectedVersion: 0, startedFrom });
+    // Two people opened them when nothing was live; one saves and publishes.
+    ok(await service.saveSiteMenusDraft(as, w.site, menus, from(0)));
+    ok(await service.publishSiteDesign(as, w.site));
+    expect(codes(await service.saveSiteMenusDraft(as, w.site, menus, from(0)))).toEqual([
+      "version_conflict",
+    ]);
+    const others = [
+      await service.saveSiteHeaderFooterDraft(
+        as,
+        w.site,
+        { header: { blocks: [] }, footer: { blocks: [] } },
+        from(3),
+      ),
+      await service.saveSiteFieldDisplayDraft(as, w.site, { hidden: {} }, from(3)),
+    ];
+    expect(others.map(codes)).toEqual([["version_conflict"], ["version_conflict"]]);
+    const drafts = ok(await service.readSiteDesignDraft(as, w.site));
+    expect([drafts.menus, drafts.headerFooter, drafts.fieldDisplay]).toEqual([null, null, null]);
+    expect(codes(await service.saveSiteMenusDraft(as, w.site, menus, from("1")))).toEqual([
+      "invalid_version",
+    ]);
+    expect(ok(await service.saveSiteMenusDraft(as, w.site, menus, from(1))).basedOn).toBe(1);
   });
 
   it("refuse what core refuses, and records that aren't the organization's, alike", async () => {

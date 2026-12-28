@@ -97,6 +97,7 @@
  * `publicFile`), named under its home site's host when that is one of
  * this server's.
  */
+import type { SlowRecord } from "@oculus/db/on-demand";
 import type { PublicCommunityRecord } from "@oculus/core/community-records";
 import type { UsageCounter } from "./usage-counter.js";
 import {
@@ -270,6 +271,8 @@ export interface PublicItemView {
   readonly contentsView?: "list";
   /** The item page's tab asked for (`?tab=details`, S-204); About when left out. */
   readonly tab?: ItemTab;
+  /** The picture asked for as an old map over today's (`?oldmap=<file>`, T-215). */
+  readonly oldMap?: string;
   /**
    * The book view asked for (`?book=<page>`, T-157d): the page to open at
    * (from 1), or `found` for the first page with a place found for `?q=`.
@@ -558,6 +561,11 @@ interface SlowMark {
  * lists stepped past is remembered (`skipped`) until a read of it answers:
  * the background pass then gives it a new datestamp (`take`), so a
  * harvester asking with `from` meets it.
+ *
+ * S-1469: a process that ends with its answer takes the site's from the
+ * database before a harvest's request and gives back what changed
+ * (`restore`, `changes`; slow-reads-kept.ts). An ID nothing has vouched for
+ * is never given.
  */
 export class SlowReads {
   readonly limitMs: number;
@@ -570,6 +578,8 @@ export class SlowReads {
   private readonly steppedPast = new Set<string>();
   /** Stepped-past records that read again: waiting for a new datestamp (S-105). */
   private readonly recovered = new Set<string>();
+  /** Vouched-for records whose state changed since `restore` or `changes` (S-1469). */
+  private readonly touched = new Set<string>();
   /** Per site, the last record that read within the normal limit (S-105). */
   private readonly quick = new Map<string, string>();
   constructor(options: { limitMs?: number; budgetMs?: number; clock?: () => number } = {}) {
@@ -619,6 +629,7 @@ export class SlowReads {
     this.unlisted.delete(key);
     const kept = vouched ? this.marks : this.unlisted;
     kept.set(key, found);
+    if (vouched) this.touch(key);
     const most = vouched ? SLOW_READ_MAX_RECORDS : SLOW_READ_MAX_UNLISTED;
     while (kept.size > most) {
       const oldest = kept.keys().next().value;
@@ -649,6 +660,7 @@ export class SlowReads {
     if (found.struckAt === undefined || now - found.struckAt >= SLOW_READ_STRIKE_GAP_MS) {
       found.strikes += 1;
       found.struckAt = now;
+      this.touch(key);
     }
     return found.strikes;
   }
@@ -669,19 +681,23 @@ export class SlowReads {
       if (this.steppedPast.delete(key)) {
         this.recovered.add(key);
         trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+        this.touch(key);
       }
     }
     const found = this.mark(key);
     if (found === undefined) return;
     if (quick) {
+      if (this.marks.has(key)) this.touch(key);
       this.marks.delete(key);
       this.unlisted.delete(key);
       return;
     }
+    if (this.marks.has(key)) this.touch(key);
     found.strikes = 0;
     delete found.struckAt;
     if (shown && this.unlisted.delete(key)) {
       this.marks.set(key, found);
+      this.touch(key);
       while (this.marks.size > SLOW_READ_MAX_RECORDS) {
         const oldest = this.marks.keys().next().value;
         if (oldest === undefined) break;
@@ -701,6 +717,7 @@ export class SlowReads {
     this.recovered.delete(key);
     this.steppedPast.add(key);
     trim(this.steppedPast, SLOW_READ_MAX_SKIPPED);
+    this.touch(key);
   }
   /**
    * The site's records the lists stepped past that have read again since
@@ -719,6 +736,7 @@ export class SlowReads {
     for (const key of this.recovered) {
       if (!key.startsWith(prefix)) continue;
       this.recovered.delete(key);
+      this.touch(key);
       ids.push(key.slice(prefix.length));
     }
     return ids;
@@ -731,8 +749,75 @@ export class SlowReads {
       const key = `${site.organizationId}:${site.siteId}:${id}`;
       // Stepped past again meanwhile: it waits for its next read instead.
       if (!this.steppedPast.has(key)) this.recovered.add(key);
+      this.touch(key);
     }
     trim(this.recovered, SLOW_READ_MAX_SKIPPED);
+  }
+
+  private touch(key: string): void {
+    this.touched.add(key);
+    trim(this.touched, SLOW_READ_MAX_RECORDS);
+  }
+  /**
+   * The site's records as another process left them (S-1469), in place of
+   * what is remembered here, but for what changed here since.
+   */
+  restore(
+    site: { readonly organizationId: string; readonly siteId: string },
+    records: readonly SlowRecord[],
+  ): void {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    for (const kept of [this.marks, this.steppedPast, this.recovered]) {
+      for (const key of [...kept.keys()]) {
+        if (key.startsWith(prefix) && !this.touched.has(key)) kept.delete(key);
+      }
+    }
+    // The last seen comes first, and goes in last.
+    for (const r of [...records].reverse()) {
+      const key = prefix + r.recordId;
+      if (this.touched.has(key)) continue;
+      if (r.slow) {
+        this.marks.set(key, {
+          strikes: r.strikes,
+          at: r.seenAt,
+          ...(r.struckAt === null ? {} : { struckAt: r.struckAt }),
+        });
+      }
+      if (r.steppedPast) this.steppedPast.add(key);
+      if (r.readAgain) this.recovered.add(key);
+    }
+  }
+  /** What changed of the site's records since (S-1469), for another process; asked once. */
+  changes(site: { readonly organizationId: string; readonly siteId: string }): {
+    readonly records: readonly SlowRecord[];
+    readonly gone: readonly string[];
+    readonly now: number;
+  } {
+    const prefix = `${site.organizationId}:${site.siteId}:`;
+    const now = this.clock();
+    const records: SlowRecord[] = [];
+    const gone: string[] = [];
+    for (const key of [...this.touched]) {
+      if (!key.startsWith(prefix)) continue;
+      this.touched.delete(key);
+      const recordId = key.slice(prefix.length);
+      const mark = this.marks.get(key);
+      const steppedPast = this.steppedPast.has(key);
+      const readAgain = this.recovered.has(key);
+      if (mark === undefined && !steppedPast && !readAgain) gone.push(recordId);
+      else {
+        records.push({
+          recordId,
+          slow: mark !== undefined,
+          strikes: mark?.strikes ?? 0,
+          struckAt: mark?.struckAt ?? null,
+          seenAt: mark?.at ?? now,
+          steppedPast,
+          readAgain,
+        });
+      }
+    }
+    return { records, gone, now };
   }
 }
 
@@ -975,6 +1060,13 @@ function bookOf(request: OculusRequest): number | "found" | undefined {
   return Math.min(Number(raw), 10_000);
 }
 
+/** The old map asked for (`?oldmap=`, T-215); "" for one that is no file's ID, which no page has. */
+function oldMapOf(request: OculusRequest): string | undefined {
+  const raw = request.query.oldmap;
+  if (raw === undefined) return undefined;
+  return typeof raw === "string" && FILE_ID.test(raw) ? raw : "";
+}
+
 function contentsPageOf(request: OculusRequest): number {
   const raw = request.query.page;
   if (typeof raw !== "string" || !/^[1-9][0-9]{0,4}$/.test(raw)) return 1;
@@ -1128,6 +1220,9 @@ export function originOf(request: OculusRequest): string | undefined {
 }
 
 const NOT_FOUND = (): Refusal => new Refusal(404, "not_found");
+
+/** What other sites add to an address they share: it says where a visitor came from, nothing else. */
+const SHARED_LINK_TAG = /^(?:utm_[a-z_]+|gclid|gbraid|wbraid|fbclid|msclkid)$/;
 
 /** The public read routes, for `buildServer({ routes })` beside the admin's. */
 /** An API key's secret: `ok_` and 43 base64url characters (32 random bytes). */
@@ -1741,6 +1836,48 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
   };
 
   /**
+   * An item's published scans and the files the public may have of each, in
+   * the order its page shows them (S-182), for its manifest (T-215). The staff
+   * connection only lists candidates; each is read as its own page is (its
+   * deed, restriction and rights too, S-177). One that can't be read is a
+   * fault, never a manifest with pages missing.
+   */
+  const scansOf = async (
+    site: PublicSite,
+    id: RecordId,
+    request: RequestBudget,
+  ): Promise<{ readonly id: string; readonly listed: readonly PublicFile[] }[]> => {
+    if (options.staffDb === undefined) return [];
+    const found: { readonly id: string; readonly listed: readonly PublicFile[] }[] = [];
+    let pictures = 0;
+    for (const scanId of await listScanCandidates(
+      options.staffDb,
+      site.organizationId,
+      site.siteId,
+      id,
+    )) {
+      if (pictures >= MAX_MANIFEST_CANVASES) break;
+      const scanRead = scanLimits(site, scanId, request);
+      let scan: Awaited<ReturnType<typeof readPublicRecord>>;
+      try {
+        scan = await readPublicRecord(options.db, site.organizationId, site.siteId, scanId, {
+          baseUrl: `${site.origin}/records/`,
+          ...scanRead.limit,
+        });
+      } catch (error) {
+        scanRead.timedOut("readPublicRecord", error);
+        throw error;
+      }
+      scanRead.answered();
+      if (!scan.ok) continue;
+      const listed = await servedFiles(site, scanId);
+      pictures += listed.filter((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType)).length;
+      found.push({ id: scanId, listed });
+    }
+    return found;
+  };
+
+  /**
    * A scan's files when it represents an item shared into `site` (S-190,
    * D-314), as its home site serves them; `undefined` otherwise. Beyond the
    * database's rule (`shared_scan_home`: published, the share accepted, the
@@ -2331,7 +2468,10 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
         }
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
-        if (Object.keys(request.query).length > 0) throw NOT_FOUND();
+        // What a shared link picks up on the way (Facebook's `fbclid`) changes nothing.
+        if (Object.keys(request.query).some((name) => !SHARED_LINK_TAG.test(name))) {
+          throw NOT_FOUND();
+        }
         if (!eadSlots.take()) throw new Refusal(503, "busy");
         if (!slots.take()) {
           eadSlots.give();
@@ -2959,6 +3099,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           const pages = wantsPage(request.headers.accept) && !asJson ? options.pages : undefined;
           const tab = itemTabOf(request.query.tab);
           const book = bookOf(request);
+          const oldMap = oldMapOf(request);
           if (result.ok) {
             const out = result.value;
             // Other people's descriptions of it (T-174, D-661), by their own
@@ -3145,7 +3286,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
               try {
                 let left = MAX_ITEM_PAGE_TEXT;
                 for (const owner of owners) {
-                  if (left < 1) break;
+                  if (left < 1 || pageTexts.length >= MAX_ITEM_TEXT_PAGES) break;
                   for (const t of await readPublicPageTexts(
                     options.db,
                     site.organizationId,
@@ -3272,6 +3413,7 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 files: shownFiles,
                 ...(tab === undefined ? {} : { tab }),
                 ...(book === undefined ? {} : { book }),
+                ...(oldMap === undefined ? {} : { oldMap }),
                 ...(partOf === undefined ? {} : { partOf }),
                 ...(pageTexts.length === 0 ? {} : { pageTexts }),
                 ...(wordHits === undefined ? {} : { wordHits }),
@@ -3436,11 +3578,13 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
       // Other sites' IIIF viewers fetch manifests (T-058f, D-131).
       anyOrigin: true,
       handler: pageOr404(async (request, reply) => {
+        const started = Date.now();
         const site = siteFor(request);
         if (files === undefined) throw NOT_FOUND();
         const id = request.params.id ?? "";
         if (!isRecordId(id)) throw NOT_FOUND();
         if (!slots.take()) throw new Refusal(503, "busy");
+        let scans: readonly { readonly id: string; readonly listed: readonly PublicFile[] }[] = [];
         let output: { id: string; dublinCore: DublinCoreValues } | undefined;
         let listed: readonly PublicFile[] = [];
         let tags: readonly PublicPhotoTag[] = [];
@@ -3457,6 +3601,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
             output = { id: result.value.id, dublinCore: result.value.dublinCore };
             operation = "readPublicRecordFiles";
             listed = await servedFiles(site, id);
+            // An item's pictures are its scans' (T-215): its page shows them
+            // and links here, which answered "not found".
+            scans = await scansOf(site, id, { budgetMs: limits.limit.budgetMs, started });
             // The people tagged in its images (T-195b): public tags only. A
             // failed read leaves them out; the manifest is still made.
             try {
@@ -3499,7 +3646,12 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
           slots.give();
         }
         if (output === undefined) throw NOT_FOUND();
-        const { images } = await manifestPictures(site, id, listed);
+        const images: ManifestImage[] = [];
+        for (const held of [{ id, listed }, ...scans]) {
+          if (images.length >= MAX_MANIFEST_CANVASES) break;
+          if (!held.listed.some((file) => MANIFEST_IMAGE_TYPES.has(file.mediaType))) continue;
+          images.push(...(await manifestPictures(site, held.id, held.listed)).images);
+        }
         if (images.length === 0) throw NOT_FOUND();
         // Without IIIF's optional `profile` parameter: replies take only simple parameters (routes.ts).
         reply.type("application/ld+json; charset=utf-8");

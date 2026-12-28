@@ -25,7 +25,7 @@ import {
   PagePanel,
   noteRecentWidget,
 } from "./panels";
-import { DEVICES } from "./controls";
+import { DEVICES, MediaSource } from "./controls";
 import { Icon, Button, openSection } from "./ui";
 import { Ribbon } from "./ribbon";
 import { LibraryModal, SaveTemplateDialog, HistoryPanel } from "./library";
@@ -48,6 +48,42 @@ import { ContextMenu, elementMenuItems } from "./context-menu";
 import { resetStylePatch } from "./style-reset";
 import { ShortcutsDialog, shortcutFor } from "./shortcuts";
 import { usePasteBridge } from "./clipboard";
+
+// Oculus: the plain layout (S-2970).
+import "../words";
+import { t } from "../../i18n";
+import {
+  PlainAdd,
+  PlainBar,
+  PlainFooter,
+  PlainHeader,
+  PlainPageSettings,
+  PlainPart,
+  PlainPlaces,
+  keepPlain,
+  startsPlain,
+} from "./plain";
+import {
+  NEW_COLUMN,
+  columnEarlier,
+  withColor,
+  withHeight,
+  withPicture,
+  withShown,
+} from "./plain-header";
+import {
+  addAfter,
+  canMove,
+  movePart,
+  partName,
+  partOf,
+  partsOf,
+  photoChosen,
+  photoSide,
+  pictureOf,
+  pieceOf,
+  turned,
+} from "./plain-parts";
 
 const { useReducer, useEffect, useRef, useState, useCallback, useMemo } = wp.element;
 const { __, sprintf } = wp.i18n;
@@ -247,6 +283,38 @@ export default function App() {
     }
     prefSet("bpb_outlines", outlines ? "1" : "0");
   }, [outlines]);
+  // Oculus (S-2970): the plain layout (plain.tsx), until someone asks for all the tools.
+  const plainData = config.plain || null;
+  const [plain, setPlainNow] = useState(() => !!plainData && startsPlain());
+  const setPlain = (on) => {
+    setPlainNow(on);
+    keepPlain(on);
+    setVisitor(false);
+  };
+  const [visitor, setVisitor] = useState(false);
+  // "What do you want to add?": { after }, the part it goes after; undefined, the end.
+  const [adding, setAdding] = useState(null);
+  // "Show everything": the whole widget list, for the same place.
+  const [everything, setEverything] = useState(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const layoutRef = useRef({});
+  layoutRef.current = { plain, visitor };
+  const dressCanvas = () => {
+    const doc = frameRef.current && frameRef.current.contentDocument;
+    if (doc && doc.documentElement) {
+      doc.documentElement.classList.toggle("bpbc-plain", layoutRef.current.plain);
+      doc.documentElement.classList.toggle("bpbc-visitor", layoutRef.current.visitor);
+    }
+    if (canvasRef.current && canvasRef.current.placeHere) {
+      canvasRef.current.placeHere();
+    }
+  };
+  useEffect(dressCanvas, [plain, visitor]);
+  useEffect(() => {
+    if (state.selectedId) {
+      setEverything(null);
+    }
+  }, [state.selectedId]);
   const stylebookRef = useRef(false);
   stylebookRef.current = stylebook;
   const [notes, setNotes] = useState(Array.isArray(config.notes) ? config.notes : []);
@@ -1012,7 +1080,21 @@ export default function App() {
 
   useEffect(() => {
     window.BPBEditor = {
-      select: (id, add) => dispatch({ type: add ? "MULTI_TOGGLE" : "SELECT", id }),
+      select: (id, add) =>
+        !layoutRef.current.visitor && dispatch({ type: add ? "MULTI_TOGGLE" : "SELECT", id }),
+      // Where the plain layout has "Add something here" (S-2970): after each part; null: nowhere.
+      addPlaces: () => {
+        const { elements } = stateRef.current;
+        if (!layoutRef.current.plain || stylebookRef.current) {
+          return null;
+        }
+        // A header or footer has its own choices in the panel, and everything else under More settings.
+        if (config.post.templateType) {
+          return elements.length ? { none: true } : null;
+        }
+        return partsOf(elements).map((part) => part.id);
+      },
+      addAfter: (id) => setAdding({ after: id || undefined }),
       edit: (id) => dispatch({ type: "SELECT", id }),
       hover: (id) => dispatch({ type: "HOVER", id }),
       addSection: (index, widths) => actions.addSection(index, widths),
@@ -1034,7 +1116,14 @@ export default function App() {
       },
       closeMenus: () => setCtx(null),
       openLibrary: (index) => setLibraryAt(undefined === index ? -1 : index),
-      openTemplate: (id) => guardLeave(() => openDoc(id)),
+      openTemplate: (id) => {
+        const place = plainData && layoutRef.current.plain && plainData.every.find((x) => x.id === id);
+        if (place) {
+          goTo(place.href);
+          return;
+        }
+        guardLeave(() => openDoc(id));
+      },
       returnToPage: () => guardLeave(() => returnToPage()),
       openNotes: (id) => {
         dispatch({ type: "SET_PANEL", panel: "notes" });
@@ -1066,6 +1155,7 @@ export default function App() {
         preview.current && preview.current.refresh(id, field ? { [field]: value } : null),
       canvasReady: (api) => {
         canvasRef.current = api;
+        dressCanvas();
         if (frameRef.current && frameRef.current.contentDocument) {
           frameRef.current.contentDocument.documentElement.classList.toggle(
             "bpbc-wireframe",
@@ -1085,6 +1175,11 @@ export default function App() {
           frameRef.current && frameRef.current.contentDocument,
           "site",
           config.siteCss || "",
+        );
+        setSheet(
+          frameRef.current && frameRef.current.contentDocument,
+          "around",
+          config.aroundCss || "",
         );
         setSheet(
           frameRef.current && frameRef.current.contentDocument,
@@ -1153,6 +1248,7 @@ export default function App() {
         structure: __("Select your structure", "blueprint-builder"),
         /* translators: %s: element name, e.g. Heading */
         inlineEdit: __("Edit text: %s. Press Escape to finish.", "blueprint-builder"),
+        addHere: t("builder.plain.add_here"),
         fmtBar: __("Text formatting", "blueprint-builder"),
         fmtBold: __("Bold", "blueprint-builder"),
         fmtItalic: __("Italic", "blueprint-builder"),
@@ -1267,6 +1363,7 @@ export default function App() {
       return Promise.resolve(false);
     }
     savingRef.current = true;
+    itselfRef.current = !!(extra && extra.byItself);
     const s = stateRef.current;
     const sent = { elements: s.elements, title: s.title, pageSettings: s.pageSettings };
     dispatch({ type: "SAVE_START" });
@@ -1289,7 +1386,10 @@ export default function App() {
           now.title === sent.title &&
           now.pageSettings === sent.pageSettings;
         dispatch({ type: "SAVE_DONE", status: res.status, sent });
-        safety.saved(res, !unchanged);
+        safety.saved(res, !unchanged, !!(extra && extra.byItself));
+        if (extra && extra.byItself) {
+          return true;
+        }
         toast(
           safety.savedMessage(res) ||
             ("publish" === res.status
@@ -1301,6 +1401,9 @@ export default function App() {
       })
       .catch((e) => {
         savingRef.current = false;
+        // Not tried by itself again until something changes (Oculus, S-2950).
+        refusedRef.current = sent;
+        safety.refused();
         dispatch({ type: "SAVE_FAIL" });
         // The page changed elsewhere since it was opened: ask before overwriting.
         if (safety.isConflict(e)) {
@@ -1326,12 +1429,38 @@ export default function App() {
       });
   };
 
+  // Oculus (S-2950): a page of an exhibit saves its draft by itself, a moment
+  // after the last change. Never while a header or footer is open in place.
+  const refusedRef = useRef(null);
+  const itselfRef = useRef(false);
+  const waitingRef = useRef(null);
+  useEffect(() => {
+    const r = refusedRef.current;
+    const refused =
+      r &&
+      r.elements === state.elements &&
+      r.title === state.title &&
+      r.pageSettings === state.pageSettings;
+    if (!config.savesItself || !state.dirty || state.saving || docModeRef.current || refused) {
+      return undefined;
+    }
+    const timer = setTimeout(() => doSave("draft", { byItself: true }), 2000);
+    return () => clearTimeout(timer);
+  }, [state.elements, state.title, state.pageSettings, state.dirty, state.saving]);
+
   /*
    * Save. Publishing (or updating a live page) first runs the accessibility
    * and performance checks, unless Site Settings › Before publishing is off.
    * Resolves true when saved.
    */
   const save = (status) => {
+    if (savingRef.current && itselfRef.current) {
+      // Oculus (S-2950): one that saves by itself is let finish, then this one goes.
+      return new Promise((resolve) => {
+        clearTimeout(waitingRef.current);
+        waitingRef.current = setTimeout(() => save(status).then(resolve), 150);
+      });
+    }
     if (stateRef.current.saving || savingRef.current) {
       return Promise.resolve(false);
     }
@@ -1376,6 +1505,22 @@ export default function App() {
         ),
       );
   };
+
+  // Oculus (S-2970): to another screen, with what waits here saved first where it saves by itself.
+  const goTo = (href) => {
+    const go = () => {
+      window.location.href = href;
+    };
+    if (config.savesItself && stateRef.current.dirty && !docModeRef.current) {
+      save("draft").then((ok) => ok && setTimeout(go, 50));
+      return;
+    }
+    go();
+  };
+  const sayError = useCallback(
+    (e) => toast((e && e.message) || __("Could not save.", "blueprint-builder"), "error"),
+    [],
+  );
 
   /* ---------------- header and footer in place ---------------- */
 
@@ -2182,10 +2327,9 @@ export default function App() {
       active: state.device === d,
       run: () => dispatch({ type: "SET_DEVICE", device: d }),
     }));
-    const right = (
+    const buttons = (
       <>
-        {safety.chip}
-        {(!published || draftsOn) && (
+        {(!published || draftsOn) && !(plain && config.savesItself) && (
           <Button
             variant="secondary"
             onClick={() => save("draft")}
@@ -2209,6 +2353,17 @@ export default function App() {
         </Button>
       </>
     );
+    const right = (
+      <>
+        {plainData && (
+          <Button variant="secondary" onClick={() => setPlain(true)}>
+            {t("builder.plain.plain")}
+          </Button>
+        )}
+        {safety.chip}
+        {buttons}
+      </>
+    );
     const kindLabel = isTpl
       ? "header" === p.templateType
         ? __("Header", "blueprint-builder")
@@ -2228,6 +2383,7 @@ export default function App() {
       tabs,
       devices,
       right,
+      buttons,
       title: state.title || __("(no title)", "blueprint-builder"),
       kind: kindLabel,
       dirty: state.dirty,
@@ -2330,6 +2486,320 @@ export default function App() {
         ],
       },
     };
+  }
+
+  /* ---------------- the plain layout (Oculus, S-2970) ---------------- */
+
+  function addPiece(piece, after) {
+    const s = stateRef.current;
+    const made = addAfter(s.elements, after, piece, tree.uid);
+    setElements(made.elements, null, __("Added to the page", "blueprint-builder"));
+    setAdding(null);
+    setEverything(null);
+    dispatch({ type: "SELECT", id: made.open });
+  }
+  // One from the whole list: where "Add something here" was pressed.
+  const addNamed = (type) => {
+    if (!everything) {
+      actions.addWidget(type);
+      return;
+    }
+    noteRecentWidget(type);
+    const one = "section" === type ? tree.newSection([100]) : tree.newWidget(type);
+    addPiece("section" === one.elType ? { ...one, isInner: false } : one, everything.after);
+  };
+
+  function plainBar() {
+    const r = ribbonProps();
+    const [undo, redo] = r.quick;
+    return (
+      <PlainBar
+        plain={plainData}
+        go={goTo}
+        saved={safety.chip}
+        buttons={r.buttons}
+        undo={{ ...undo, label: t("builder.plain.undo") }}
+        redo={{ ...redo, label: t("builder.plain.redo") }}
+        device={state.device}
+        setDevice={(device) => dispatch({ type: "SET_DEVICE", device })}
+        visitor={visitor}
+        setVisitor={(on) => {
+          dispatch({ type: "SELECT", id: null });
+          setVisitor(on);
+        }}
+        allTools={() => setPlain(false)}
+      />
+    );
+  }
+
+  /** The part that was clicked: on a page, the whole of it; in a header or footer, the element. */
+  function plainPart() {
+    const { elements, selectedId } = state;
+    const r = selectedId ? tree.find(elements, selectedId) : null;
+    if (!r) {
+      return null;
+    }
+    const part = (!p.templateType && partOf(elements, selectedId)) || r.el;
+    const whole = !p.templateType && partsOf(elements).some((x) => x.id === part.id);
+    const siblings = r.parent ? r.parent.elements : elements;
+    const move = (by) => ({
+      label: t(by < 0 ? "builder.plain.up" : "builder.plain.down"),
+      disabled: whole
+        ? !canMove(elements, part.id, by) || isLocked(elements, part.id)
+        : !siblings[r.index + by] || "column" === r.el.elType,
+      run: () =>
+        whole
+          ? setElements(
+              movePart(stateRef.current.elements, part.id, by, tree.uid),
+              null,
+              "Moved " + (partName(part) || titleOf(part)),
+            )
+          : actions.nudge(part.id, by),
+    });
+    const picture = pictureOf(part);
+    const name = partName(part) || titleOf(part);
+    const words = ["text-editor", "heading"];
+    return (
+      <PlainPart
+        name={name}
+        inside={part.id !== r.el.id && titleOf(r.el) !== name ? titleOf(r.el) : undefined}
+        up={move(-1)}
+        down={move(1)}
+        copy={{ label: t("builder.plain.copy"), run: () => actions.duplicate(part.id) }}
+        remove={{
+          label: t("builder.plain.delete"),
+          disabled: !!keptOf(part.id),
+          run: () => actions.remove(part.id),
+        }}
+        side={photoSide(part)}
+        turn={() =>
+          setElements(
+            tree.update(stateRef.current.elements, part.id, turned),
+            null,
+            "Moved the picture of " + name,
+          )
+        }
+        picture={picture && ((picture.settings.image || {}).url || "")}
+        change={() =>
+          wp
+            .media({ title: t("builder.plain.choose_photo"), multiple: false, selection: [] })
+            .then(([image]) => {
+              if (image) {
+                dispatch({
+                  type: "UPDATE_SETTINGS",
+                  id: picture.id,
+                  patch: photoChosen(image),
+                });
+              }
+            })
+        }
+        source={
+          // Its own panel, below, has it when the photo itself was clicked.
+          picture && picture.id !== r.el.id && (picture.settings.image || {}).url ? (
+            <MediaSource
+              v={picture.settings.image}
+              line
+              onChange={(image) =>
+                dispatch({ type: "UPDATE_SETTINGS", id: picture.id, patch: { image } })
+              }
+            />
+          ) : null
+        }
+        typed={words.includes(r.el.widgetType) || !!photoSide(part)}
+      />
+    );
+  }
+
+  /** Nothing clicked: the page's, header's or footer's own settings. */
+  function plainSettings() {
+    const { elements } = state;
+    const put = (next, label) => setElements(next, null, label);
+    if ("header" === p.templateType) {
+      return (
+        <PlainHeader
+          plain={plainData}
+          elements={elements}
+          go={goTo}
+          setColor={(color) =>
+            setElements(withColor(elements, color), "header-color", "Changed the header's color")
+          }
+          dropPicture={() => put(withPicture(elements, undefined), "Took the picture off")}
+          pickPicture={() =>
+            wp
+              .media({ title: t("builder.plain.ground_picture"), multiple: false, selection: [] })
+              .then(([image]) => {
+                if (image) {
+                  const ground = photoChosen(image).image;
+                  put(withPicture(stateRef.current.elements, ground), "Changed the picture");
+                }
+              })
+          }
+          slides={() => {
+            const there = elements
+              .flatMap((x) => (x.elements || []).flatMap((c) => c.elements || []))
+              .find((x) => "slides" === x.widgetType);
+            if (there) {
+              dispatch({ type: "SELECT", id: there.id });
+              return;
+            }
+            const made = addAfter([], undefined, tree.newWidget("slides"), tree.uid);
+            put([...made.elements, ...elements], "Added slides");
+            dispatch({ type: "SELECT", id: made.open });
+          }}
+          show={(what, on) => put(withShown(elements, what, on, tree.uid), "Changed the header")}
+          setHeight={(name) => put(withHeight(elements, name), "Changed the header's height")}
+        />
+      );
+    }
+    if ("footer" === p.templateType) {
+      return (
+        <PlainFooter
+          plain={plainData}
+          elements={elements}
+          go={goTo}
+          edit={(id) => {
+            const r = tree.find(elements, id);
+            const first = r && r.el.elements && r.el.elements[0];
+            dispatch({ type: "SELECT", id: first ? first.id : id });
+          }}
+          earlier={(id) => put(columnEarlier(elements, id), "Moved a column")}
+          addColumn={(id) => {
+            const r = tree.find(elements, id);
+            if (r && "section" === r.el.elType) {
+              actions.addColumn(id);
+              setTimeout(() => {
+                const now = tree.find(stateRef.current.elements, id);
+                const last = now && now.el.elements[now.el.elements.length - 1];
+                if (last && !(last.elements || []).length) {
+                  fillColumn(last.id);
+                }
+              }, 0);
+            } else if (r) {
+              const box = tree.newBox();
+              put(
+                tree.insert(elements, id, (r.el.elements || []).length, {
+                  ...box,
+                  elements: NEW_COLUMN().map(tree.cloneWithNewIds),
+                }),
+                "Added a column",
+              );
+            }
+          }}
+        />
+      );
+    }
+    return (
+      <PlainPageSettings
+        plain={plainData}
+        title={state.title}
+        setTitle={(title) => dispatch({ type: "SET_TITLE", title })}
+        go={goTo}
+        say={sayError}
+      />
+    );
+  }
+  function fillColumn(id) {
+    setElements(
+      tree.update(stateRef.current.elements, id, (el) => ({
+        ...el,
+        elements: NEW_COLUMN().map(tree.cloneWithNewIds),
+      })),
+      null,
+      "Added a column",
+    );
+  }
+
+  function plainPanel() {
+    const own = "element" === panel;
+    const rest = "widgets" === panel || "page" === panel;
+    const open = (name) => () => dispatch({ type: "SET_PANEL", panel: name });
+    return (
+      <aside key="plain-panel" className="pl-panel" aria-label={panelTitle}>
+        {!own && (everything || !rest) && (
+          <button
+            type="button"
+            className="pl-text"
+            onClick={() => {
+              setEverything(null);
+              dispatch({ type: "SET_PANEL", panel: "widgets" });
+            }}
+          >
+            {t(p.templateType ? "builder.plain.back_part" : "builder.plain.back_page")}
+          </button>
+        )}
+        {everything && rest ? (
+          <>
+            <h1>{t("builder.plain.everything")}</h1>
+            <WidgetsPanel onAdd={addNamed} />
+          </>
+        ) : own ? (
+          <>
+            {plainPart()}
+            <ElementPanel plain={!moreOpen} />
+          </>
+        ) : rest ? (
+          plainSettings()
+        ) : (
+          <>
+            <h1>{panelTitle}</h1>
+            {"a11y" === panel && <A11yPanel canvas={() => canvasRef.current} />}
+            {"history" === panel && historyPanel()}
+          </>
+        )}
+        {(own || (rest && !everything)) && (
+          <div className="pl-more">
+            <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+              {t(
+                moreOpen
+                  ? "builder.plain.less"
+                  : own
+                    ? "builder.plain.more_part"
+                    : "builder.plain.more",
+              )}
+            </button>
+            {moreOpen && !own && (
+              <div>
+                <button type="button" className="pl-line" onClick={() => setEverything({})}>
+                  {t("builder.plain.everything")}
+                </button>
+                <button type="button" className="pl-line" onClick={() => setLibraryAt(-1)}>
+                  {t("builder.plain.more_library")}
+                </button>
+                <button type="button" className="pl-line" onClick={open("history")}>
+                  {t("builder.plain.more_history")}
+                </button>
+                <button type="button" className="pl-line" onClick={open("a11y")}>
+                  {t("builder.plain.more_check")}
+                </button>
+                <button type="button" className="pl-line" onClick={() => setPlain(false)}>
+                  {t("builder.plain.tools")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+    );
+  }
+
+  function historyPanel() {
+    return (
+      <HistoryPanel
+        onRestore={(res) => {
+          setElements(
+            res.elements || [],
+            "restore-revision",
+            __("Restored a revision", "blueprint-builder"),
+          );
+          dispatch({
+            type: "REPLACE_PAGE_SETTINGS",
+            settings: res.page_settings || {},
+            key: "restore-revision",
+          });
+          toast(__("Revision loaded. Save to make it live.", "blueprint-builder"), "success");
+        }}
+      />
+    );
   }
 
   function paletteCommands() {
@@ -2519,9 +2989,12 @@ export default function App() {
         <a className="bpb-skip" href="#bpb-page">
           {__("Skip to the page", "blueprint-builder")}
         </a>
-        <Ribbon {...ribbonProps()} />
-        <div className="bpb-main">
-          {!panelOpen && (
+        {plain ? plainBar() : <Ribbon {...ribbonProps()} />}
+        <div className={"bpb-main" + (plain ? " pl-main-area" : "")}>
+          {plain && !visitor && (
+            <PlainPlaces key="places" plain={plainData} go={goTo} say={sayError} />
+          )}
+          {!plain && !panelOpen && (
             <button
               type="button"
               className="bpb-panel-show"
@@ -2532,7 +3005,8 @@ export default function App() {
               <span>{__("Show panel", "blueprint-builder")}</span>
             </button>
           )}
-          <aside
+          {!plain && <aside
+            key="panel"
             className={"bpb-panel" + (panelOpen ? "" : " is-collapsed")}
             aria-label={panelTitle}
             style={{ "--bpe-panel-w": panelW + "px" }}
@@ -2591,29 +3065,10 @@ export default function App() {
                   canvasDoc={() => frameRef.current && frameRef.current.contentDocument}
                 />
               )}
-              {"history" === panel && (
-                <HistoryPanel
-                  onRestore={(res) => {
-                    setElements(
-                      res.elements || [],
-                      "restore-revision",
-                      __("Restored a revision", "blueprint-builder"),
-                    );
-                    dispatch({
-                      type: "REPLACE_PAGE_SETTINGS",
-                      settings: res.page_settings || {},
-                      key: "restore-revision",
-                    });
-                    toast(
-                      __("Revision loaded. Save to make it live.", "blueprint-builder"),
-                      "success",
-                    );
-                  }}
-                />
-              )}
+              {"history" === panel && historyPanel()}
             </div>
-          </aside>
-          <main id="bpb-page" tabIndex="-1" className="bpb-stage" onClick={() => setCtx(null)}>
+          </aside>}
+          <main key="page" aria-label={__("The page being built", "blueprint-builder")} id="bpb-page" tabIndex="-1" className="bpb-stage" onClick={() => setCtx(null)}>
             {stylebook && (
               <div className="bpb-stylebook-bar" role="status">
                 <Icon name="brush" size={16} />
@@ -2657,7 +3112,8 @@ export default function App() {
               />
             </DeviceStage>
           </main>
-          {state.navigator && <Navigator actions={actions} toast={toast} />}
+          {plain && !visitor && plainPanel()}
+          {state.navigator && !visitor && <Navigator actions={actions} toast={toast} />}
         </div>
         {ctx && (
           <ContextMenu
@@ -2683,6 +3139,18 @@ export default function App() {
               canBeComponent,
               replace: (id) => setReplaceAt(id),
             })}
+          />
+        )}
+        {adding && (
+          <PlainAdd
+            onClose={() => setAdding(null)}
+            onAdd={(add) => addPiece(pieceOf(add), adding.after)}
+            onAll={() => {
+              dispatch({ type: "SELECT", id: null });
+              dispatch({ type: "SET_PANEL", panel: "widgets" });
+              setEverything(adding);
+              setAdding(null);
+            }}
           />
         )}
         {safety.ui}

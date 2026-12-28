@@ -7086,3 +7086,76 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1410: A past exhibit and one in the Trash are taken down like any other and only marked where they are (S-2940; 2026-12-28, John's list; replaces T-207g's past section on the public page)
+- Moving one off the site is Unpublish, so every public read refuses it by the rules it always had; `site_exhibits_put_away` holds only its place, its old addresses and, in the Trash, the day it is erased. An old address of a past one says "This exhibit has closed", in the same words for all; one in the Trash is a page that isn't there.
+- The background job closes an exhibit the day after its last day and erases what has been in the Trash 30 days, unless the site still links to it. Out of the Trash nothing goes straight on the site.
+- While in the Trash an exhibit keeps its pages' addresses, so it can always come back as it was; a new one of the same name gets a number after its address.
+- *Rejected:* a hidden mark on live exhibits (every public read would have to know it); keeping a copy aside (links, pictures and versions would have to be put back together).
+
+## D-1425: A picture says where it is from, and a page's sources are worked out from what is on it (S-2750 to S-2770; 2026-12-28, John: "it needs to automatically add the sources")
+- **A site's own picture keeps its citation in its row** (migration 1425), so a correction shows everywhere at once. A page may reword its line and its entry (`source` and `entry` on a picture's value); an item from the archive has both written there when it is added, from its public output only.
+- **The list of sources is an element (`page-sources`) drawn from the page's pictures and records**, never a stored copy, so an entry comes and goes with its picture and never names one visitors can't see. Rejected: writing entries into a text, which nothing could take out again.
+- **A picture nobody is sure may be shown is kept from the public reader by the database function itself** (`public_site_media` answers NULL), so no page, header or address can show it. Pictures from before were never asked about and show as before.
+
+## D-1206: A sign-in with a provider has no password, so nothing meant for a typed password takes it (S-1522, S-1525; 2026-12-28, full review run F03; amends D-342, D-414 and D-417)
+"Password only" (S-366) and "Lost your code?" (D-414) both took a sign-in begun with Google or Microsoft as if a password had been typed, so the provider's word, or the mailbox it runs, was enough alone. Now such a sign-in always needs the person's own code or a recovery code, whatever the sign-in rules say, and is offered no reset link (migration 1206 holds both). Someone who lost their code signs in with their password first, or asks a system manager. *Rejected:* refusing provider sign-ins while the rules ask no code (people with an app can still give one).
+
+## D-1445: The search index says whom each record names, from its public output only (S-2900, S-2910; 2026-12-28, John's list B10)
+- Migration 1445 adds a record's own public title and the records its public output links to. A record names someone by that link, or by a subject that is exactly their title. Every record on both sides is asked at each request whether it is public now, by Browse's rule.
+- So a link in a staff-only field is never listed or counted, and a record withdrawn since the last background pass drops out at once.
+- `/collections` is Oculus's own list; a site with its own live Collections page keeps that one, and `/collections` leads there (302).
+- *Rejected:* counting from the catalog's fields (it would count staff-only links); reading every naming record for each name in the list (hundreds of reads a page).
+
+## D-1440: A card's main picture is one that shows the person, and the public sees it only when it may see the photo (S-2880; 2026-12-28, John: "please no silhouette"; amends D-471, D-474)
+- A card's photos are the record's own, those a person is tagged in, and for a place or an event those of records that name it. Staff choose one and the part that shows (a 4 by 5 box, in fractions of the photo as shown); with no choice, the first of its own or tagged photos stands there, around the tag. A place never takes a record's photo by itself: it may be a letter.
+- The public card (`public_main_picture`) uses the same rule over public photos only. A photo known only by a staff-only tag, a hidden one or a held one never shows, even when staff chose it.
+- A photo turned later keeps the choice and drops the part. The row has no foreign keys, so a restored record or file has its main picture back.
+- *Rejected:* cutting a new image file for the frame (another copy to keep in step); a circle, or a silhouette when there is none (John).
+
+## D-1465: An old map's page is the one public page with a moving map in the browser (T-215; 2026-12-28, John: "Please include it"; amends D-179)
+- Leaflet and Allmaps are bundled into one script of ours that only that page loads, with D-179's tiles, no other service and no looser page policy: workers and `data:` pictures are built out. Without scripts or WebGL 2 the server's map, the outline and the list of places on the sheet stay.
+- What staff paste is read, and only sizes, points and outlines are kept, never an address, so no annotation can send a visitor's browser anywhere. It is off until staff show it, and shows only while the item's own page shows that picture.
+- One whole picture is asked for and bent; its parts only when a visitor looks closer, two at a time. On the simulated shared host (one processor, a 27-megapixel scan) the whole took 2.0 seconds the first time and 0.5 after; 24 parts, four at once, took 59 and then 13, and some were refused.
+- *Rejected:* Allmaps' own viewer in a frame (another service); asking for parts from the start; bending on the server.
+
+## D-1435: Anyone may turn a photo to look, any angle may be saved, and only staff save (S-2790; 2026-12-28, John: "you can only save the orientation in the backend when editing"; amends D-430)
+- A recipe's angle reaches 45 degrees each way (it was 10), which with the quarter turns is any angle. A saved angle is still cut to the largest upright rectangle inside, so no page shows empty corners; a visitor's turn cuts nothing and is forgotten with the next photo.
+- "Restore" takes the place of "Put it back" and "Back as uploaded": in the admin the photo as uploaded, on the public side as it is kept.
+- Found on the way: the angle was never stored (S-437d), so straightening a photo did nothing once saved. It is now.
+
+## D-1470: A partner's records are a kept-apart, credited copy that needs written permission (T-216; 2026-12-28, John: "Please include it")
+- They have tables of their own (1470) and one page, `/partners`. They are never records, so no list, search, count, export or feed of the site's own can hold one, and they have no page here: each leads to its owner's.
+- The database refuses a partner that is on without who gave the permission, when, and which document. Off hides at once; another address turns it off and deletes what came from the old one.
+- Text only (`oai_dc`), no pictures: a picture would be fetched from the partner by every visitor. Outgoing requests go through the guarded `publicFetch` (https, no redirect, public addresses).
+- One that doesn't keep word of what it removed is asked for everything each week, and what isn't there any more goes. Past 20,000 records nothing is kept, so a part is never shown as the whole.
+- *Rejected:* making them records marked as a partner's (every list would need to leave them out); live search at the partner (slow, and it would learn what visitors look for).
+
+## D-1415: An exhibit's drafts save by themselves, and a new one starts with a plain header (S-2950; 2026-12-28, John's list)
+- What saves by itself is always the draft, by the same save and the same check for someone else's change as the Save button. One refused isn't sent again until something changes, so nobody's work is written over.
+- Only an exhibit's pages and header do so in the page builder: the site's own pages keep their Save button, since many people share them.
+- `setup` on the exhibit holds the step reached; the wizard changes only what is still as Oculus started it. A header's picture may be a record's, drawn only while that record is public.
+- *Rejected:* keeping an unfinished exhibit in the browser until the last step (lost with the tab, and nobody else could carry it on).
+
+## D-1430: The media browser's folders, the archive's pictures and replacing one in place (S-2810; 2026-12-28, John: "the media part needs to have a media browser")
+- **A folder is only a name a picture is under** (migration 1430): moving or deleting one changes no address, no page and no permission.
+- **A picture of the archive is kept by its record's ID alone**, never copied, so it is always the record's own, shows only where the record does, and goes when the record goes. It is turned and replaced on its record.
+- **Replacing or cropping one of the site's own keeps its ID and gives it its next version**, so every page has the new one at once and nothing kept by a browser shows the old.
+
+## D-1475: A machine's reading of handwriting is a draft of its own until a person approves it (T-217; 2026-12-28, John: "Please include it")
+- Drafts are in `handwriting_pages` (1475), not in `file_texts`: machine text there is found by staff search, and John asked that nothing be searchable before it is checked. Approval writes `file_texts` as a person's.
+- Pages travel as files a person carries: a ZIP out, a JSON back. No key, no open port and no account for the other computer, and no Kraken or model in the repository.
+- The picture sent is the one staff see (turned and adjusted, up to 4 megapixels), so the lines' places fit it.
+- Errors are counted as the single changes from the reading to the approved text, by letter and by word, for each program and model.
+- *Rejected:* a key for the other computer to fetch pages itself (one more secret to keep, for a trial of a few pages); keeping drafts as machine page text.
+
+## D-1420: The plain builder is a layout over the same editor, not another one (S-2970; 2026-12-28, John's list)
+- `plain.tsx` and its pure parts (`plain-parts.ts`, `plain-header.ts`) draw the bar, the other pages, one panel and "Add something here" over the editor's own state, actions, saving and undo. "All tools" shows the full editor, whose tests run as before; the choice is this browser's.
+- A "part" is a section of several columns, a Box, or each element of a one-column section. Moving, copying and deleting act on the part; what a page always keeps is refused by the same check as before.
+- The header and footer shown round a page are the public page's own drawing (`builder-preview` with `around`), with nothing in them to click; an exhibit's as its draft has it.
+- *Rejected:* a second, simpler editor (two places for every rule and fix); taking tools away from the full one.
+
+## D-1450: Long imports on a one-request host are kept in the database and done in parts by the background job (S-1468; 2026-12-28; amends D-197, D-528, D-614)
+- One table (`import_jobs`, 1452) holds what was asked, who asked and how far it is; the cron run does about four minutes of it, as that person, and the next run goes on. A server that stays up still runs imports in its memory.
+- A finding aid stays all or nothing, so it is one part however long; its file waits in the row. An Omeka S key waits there sealed with the install's secret key, and both go when the job ends.
+- *Rejected:* keeping the web process alive after its answer (the host ends it); asking the browser to drive the import (closing the page would stop it).

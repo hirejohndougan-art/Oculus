@@ -9,6 +9,7 @@ import { SHAPES } from "./art.js";
 import { colorCss, text } from "./css.js";
 import { CHOSEN_DRAWS } from "./draw-chosen.js";
 import { CREDIT_DRAWS } from "./draw-credits.js";
+import { SOURCE_DRAWS, pageSources } from "./draw-sources.js";
 import { CONTENT_DRAWS } from "./draw-content.js";
 import { PROMOTION_DRAWS } from "./draw-promotion.js";
 import { PRESSED_DRAWS } from "./draw-pressed.js";
@@ -27,6 +28,7 @@ import {
   linked,
   newTab,
   oneOf,
+  sourceLine,
   yes,
   type Attributes,
   type Draw,
@@ -184,6 +186,7 @@ const DRAWS: Readonly<Record<string, Draw>> = {
   ...CHART_DRAWS,
   ...PATH_DRAWS,
   ...CREDIT_DRAWS,
+  ...SOURCE_DRAWS,
 
   heading(s, site, element) {
     const title = text(s.title);
@@ -325,6 +328,11 @@ const DRAWS: Readonly<Record<string, Draw>> = {
         "aria-label": alt ? "" : (picture.title ?? site.words.link),
       });
     const caption = s.caption_source === "custom" ? text(s.caption) : "";
+    const source = sourceLine(chosen, picture, site);
+    if (source) {
+      const said = caption && `<span class="bpb-caption">${escapeText(caption)}</span>`;
+      return `<figure class="bpb-image">${html}<figcaption>${said}${source}</figcaption></figure>`;
+    }
     return caption
       ? `<figure class="bpb-image">${html}<figcaption>${escapeText(caption)}</figcaption></figure>`
       : `<div class="bpb-image">${html}</div>`;
@@ -356,6 +364,10 @@ const DRAWS: Readonly<Record<string, Draw>> = {
 
 /** These elements' markup, in order. */
 export function drawBlueprint(elements: readonly PageElement[], site: DrawSite): string {
-  const known = site.headings ? site : { ...site, headings: pageHeadings(elements) };
+  const known = {
+    ...site,
+    headings: site.headings ?? pageHeadings(elements),
+    sources: site.sources ?? pageSources(elements, site),
+  };
   return elements.map((element) => drawElement(element, known)).join("");
 }

@@ -27,9 +27,10 @@ import type { AdvancedDesignState } from "../../../sitesettings/AdvancedDesignSe
 import { panelCheck } from "./check";
 import { canvasSiteCss, editorConfig } from "./config";
 import { blueprintHost } from "./host";
-import { OwnWidgets } from "./own";
+import { OwnWidgets, type Around } from "./own";
 import { PicturePicker } from "./PicturePicker";
 import { Pictures } from "./pictures";
+import { plainOf } from "./plain";
 import { EditedSite, isPart } from "./site";
 import { editorElements, type Values } from "./values";
 
@@ -132,8 +133,14 @@ export function EditorScreen() {
       // Other sites' items are offered on an exhibit's page (T-207j), to its editor too (S-1090).
       const pictures = new Pictures(siteId, site.inExhibit(id), only);
       const own = new OwnWidgets(site);
-      const [start, menus] = await Promise.all([
+      const siteName = me.sites.find((one) => one.siteId === siteId)?.siteName ?? "";
+      const from = new URLSearchParams(window.location.search).get("exhibit") ?? undefined;
+      const nothing: Around = {};
+      const [start, plain, around, menus] = await Promise.all([
         own.start(id),
+        plainOf({ site, id, siteName, ...(from === undefined ? {} : { from }) }),
+        // A header or footer is built by itself; a page between them.
+        isPart(id) ? nothing : own.around(id, site.exhibitOf(id)),
         site.menuChoices(id, () => (only ? Promise.resolve([]) : readSecondaryMenus(siteId))),
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
@@ -143,6 +150,7 @@ export function EditorScreen() {
           return site.pages;
         },
         pictureUrl: (p) => pictures.url(p),
+        pictureNote: (p) => pictures.note(p),
       };
       const elements = editorElements(copy.page.elements, values);
       const shown = start.look ?? look;
@@ -163,10 +171,15 @@ export function EditorScreen() {
         elements,
         menus,
         siteCss: canvasSiteCss(start.css, start.origin),
+        plain,
+        around: {
+          ...around,
+          ...(around.css === undefined ? {} : { css: canvasSiteCss(around.css, start.origin) }),
+        },
       });
       const host = blueprintHost({
         site,
-        siteName: me.sites.find((one) => one.siteId === siteId)?.siteName ?? "",
+        siteName,
         pictures,
         own,
         media: (request) =>

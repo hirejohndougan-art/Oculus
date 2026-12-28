@@ -125,5 +125,12 @@ describe("set_image_rights (T-158b2)", () => {
     expect(read).toMatchObject({ ok: true, value: { applies: { largestSide: 1000 } } });
     const both = await rights.run(w.service, context, { recordId: asset, siteId: w.a1 });
     expect(both).toMatchObject({ ok: false });
+    // One left out stays as set: a new size doesn't take the watermark off (S-1500).
+    const watermark = { kind: "name", position: "center", opacity: 40 };
+    await rights.run(w.service, context, { recordId: asset, watermark });
+    const smaller = await rights.run(w.service, context, { recordId: asset, largestSide: 800 });
+    expect(smaller).toMatchObject({ ok: true, value: { largestSide: 800, watermark } });
+    const none = await rights.run(w.service, context, { recordId: asset, watermark: null });
+    expect(none).toMatchObject({ ok: true, value: { largestSide: 800, watermark: null } });
   });
 });

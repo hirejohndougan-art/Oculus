@@ -245,6 +245,7 @@ export {
 } from "./site-submissions.js";
 export type { SubmissionList, SubmissionOperations, SubmissionView } from "./site-submissions.js";
 export type {
+  DraftSaveOptions,
   FieldDisplayDraftView,
   FieldDisplayField,
   FieldDisplayTemplate,
@@ -524,6 +525,7 @@ export type {
   RecordPositionView,
 } from "./record-positions.js";
 export type { ScanOrderOperations, ScanOrderResult } from "./scan-order.js";
+export type { AuthorityPhoto, AuthorityPhotos, MainPictureOperations } from "./main-pictures.js";
 export type {
   ExhibitGoneItem,
   PageUse,
@@ -537,4 +539,12 @@ export type {
   PersonnelProfileView,
   SitePersonnelView,
 } from "./personnel.js";
+export type {
+  ArchivePictureView,
+  PictureUse,
+  SitePictureOperations,
+  SitePictures,
+} from "./site-pictures.js";
 export type { AskedFile, DeletionQuestion, DeletionWithFiles } from "./record-deletion.js";
+export type { PartnersView, PartnerOperations } from "./partner-collections.js";
+export type { HandwritingOperations, HandwritingPageView, HandwritingView } from "./handwriting.js";

@@ -170,6 +170,8 @@ export function ClaudeSettings() {
     queryFn: () => api<StoredClaude>("/api/system/assistant"),
     refetchOnWindowFocus: false,
   });
+  // Kept here: saving makes the form anew, at the new version (S-1500).
+  const [saved, setSaved] = useState<number>();
   if (read.data === undefined) {
     return read.error === null ? (
       <p role="status">{t("admin.settings.claude_settings.loading")}</p>
@@ -179,7 +181,12 @@ export function ClaudeSettings() {
   }
   return (
     <>
-      <SwitchForm key={read.data.version} stored={read.data} />
+      <SwitchForm
+        key={read.data.version}
+        stored={read.data}
+        saved={saved === read.data.version}
+        onSaved={setSaved}
+      />
       {read.data.settings.enabled || read.data.settings.connector === true ? <Levels /> : null}
       {read.data.settings.connector === true ? <AllConnections /> : null}
       <Activity />
@@ -187,7 +194,12 @@ export function ClaudeSettings() {
   );
 }
 
-function SwitchForm(props: { readonly stored: StoredClaude }) {
+function SwitchForm(props: {
+  readonly stored: StoredClaude;
+  /** Whether what is stored was saved here just now. */
+  readonly saved: boolean;
+  readonly onSaved: (version: number) => void;
+}) {
   const { stored } = props;
   const queries = useQueryClient();
   const [enabled, setEnabled] = useState(stored.settings.enabled);
@@ -212,6 +224,7 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
           });
     },
     onSuccess: (reply) => {
+      props.onSaved(reply.version);
       queries.setQueryData(KEY, reply);
       void queries.invalidateQueries({ queryKey: ["claude-me"] });
     },
@@ -327,7 +340,7 @@ function SwitchForm(props: { readonly stored: StoredClaude }) {
         ) : null}
         {needsKey ? null : <Problems error={save.error} />}
         <div aria-live="polite">
-          {save.isSuccess ? (
+          {props.saved && save.isIdle ? (
             <Note tone="green">{t("admin.settings.claude_settings.saved")}</Note>
           ) : null}
         </div>
@@ -500,7 +513,9 @@ function PersonRow(props: { readonly person: PersonLevel }) {
 }
 
 const OUTCOMES: Readonly<Record<string, string>> = {
-  ok: "done",
+  get ok() {
+    return t("admin.settings.claude_settings.done");
+  },
   get cancelled() {
     return t("admin.settings.claude_settings.cancelled_by_the_person");
   },

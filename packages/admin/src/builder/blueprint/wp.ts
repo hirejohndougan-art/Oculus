@@ -19,6 +19,14 @@ export interface PickedMedia {
   readonly id: string | number;
   readonly url: string;
   readonly alt: string;
+  /** Oculus: what goes under it and in the page's sources (S-2750). */
+  readonly caption?: string;
+  readonly source?: string;
+  readonly entry?: string;
+  /** What a site picture's own citation says, where the page doesn't reword it (S-2760). */
+  readonly cited?: { readonly line: string; readonly entry: string };
+  /** On no live page yet: nobody is sure it may be shown. */
+  readonly held?: true;
 }
 
 export interface MediaRequest {

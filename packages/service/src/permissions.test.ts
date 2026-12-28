@@ -2052,6 +2052,13 @@ describe("listing role assignments", () => {
     }
     expect(seen).toEqual(all.assignments.map((a) => a.id));
     expect(seen.length).toBeGreaterThan(2);
+    // A time there isn't is no cursor either, not a failure of the database.
+    for (const time of ["2026-02-30T10:00:00", "2026-13-01T10:00:00", "0000-01-01T10:00:00"]) {
+      const bad = `${time}.000000_11111111-1111-4111-8111-111111111111`;
+      expect(codes(await service.listRoleAssignments(c, { after: bad }))).toEqual([
+        "invalid_cursor",
+      ]);
+    }
     expect(codes(await service.listRoleAssignments(c, { after: "nope" }))).toEqual([
       "invalid_cursor",
     ]);

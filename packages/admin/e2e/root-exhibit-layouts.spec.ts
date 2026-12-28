@@ -5,7 +5,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, signInRoot } from "./helpers";
+import { accessible, collectErrors, signInRoot, throwAway } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -18,10 +18,16 @@ const fits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
 const LAYOUTS = [
-  ["Photo essay", "photo-essay", "Photo essay", "[Say what these pictures are of,"],
-  ["Timeline", "timeline", "Timeline", "[What happened]"],
-  ["Map tour", "map-tour", "Map tour", "[Name of the stop]"],
-  ["One object in depth", "a-closer-look", "A closer look", "[Point out one detail:"],
+  ["Photo essay", "photo-essay", "Photo essay", "[Say what these pictures are of,", /^Photo story/],
+  ["Timeline", "timeline", "Timeline", "[What happened]", /^Timeline/],
+  ["Map tour", "map-tour", "Map tour", "[Name of the stop]", /^Map tour/],
+  [
+    "One object in depth",
+    "a-closer-look",
+    "A closer look",
+    "[Point out one detail:",
+    /^One thing up close/,
+  ],
 ] as const;
 
 test("a new exhibit starts as a photo essay, a timeline, a map tour or one object", async ({
@@ -37,12 +43,13 @@ test("a new exhibit starts as a photo essay, a timeline, a map tour or one objec
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
   const list = `/sites/${siteId}/design/exhibits`;
 
-  for (const [layout, end, title, words] of LAYOUTS) {
-    await page.goto(list);
+  for (const [layout, end, title, words, kind] of LAYOUTS) {
+    await page.goto(`${list}/new`);
     const name = `Invented ${layout.toLowerCase()}`;
     await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
-    await page.getByRole("button", { name: /How its first page starts/ }).click();
-    await page.getByRole("option", { name: layout }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("radio", { name: kind }).check();
     if (end === "map-tour") {
       for (const [size, width] of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
@@ -51,9 +58,9 @@ test("a new exhibit starts as a photo essay, a timeline, a map tour or one objec
         await page.screenshot({ path: join(SHOTS, `new-${size}.png`), fullPage: true });
       }
     }
-    await page.getByRole("button", { name: "Make the exhibit" }).click();
-    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    const exhibit = new URL(page.url()).pathname.replace(/\/overview$/, "");
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page).toHaveURL(/\/setup\/4$/);
+    const exhibit = new URL(page.url()).pathname.replace(/\/setup\/4$/, "");
 
     await page.goto(`${exhibit}/pages`);
     await page.getByRole("link", { name: `Edit ${title}` }).click();
@@ -76,9 +83,7 @@ test("a new exhibit starts as a photo essay, a timeline, a map tour or one objec
       await visitor.screenshot({ path: join(SHOTS, `${end}-${size}.png`), fullPage: true });
       await visitor.close();
     }
-    await page.getByRole("button", { name: "Discard changes" }).click();
-    await page.getByRole("button", { name: "Throw them away" }).click();
-    await expect(page).toHaveURL(new RegExp(`${list}$`));
+    await throwAway(page, siteId);
   }
   expect(errors).toEqual([]);
 });

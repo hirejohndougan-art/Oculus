@@ -38,6 +38,7 @@ const FERRIES: Exhibit = {
 const picture = (n: number, description: string) => ({
   id: id(70 + n),
   description,
+  citation: {},
   scan: "clean",
 });
 const SITE_LOOK = {
@@ -71,6 +72,7 @@ async function open(exhibit: Exhibit = FERRIES, more: object = {}, exhibitOnly =
       200,
       { media: [picture(1, "A lamp"), picture(2, "A ferry at night")] },
     ],
+    [`GET /api/sites/${SITE_1}/pictures`]: [200, { folders: [], archive: [], uses: {} }],
     [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }],
     ...store.routes,
     [one]: (request): Reply => {
@@ -99,7 +101,11 @@ const SAVED = "Saved in the exhibit's draft. Publish it to show it.";
 async function pick(name: string) {
   await press("Add a photo");
   const dialog = await screen.findByRole("dialog", { name: "Choose a photo for the card" });
+  await userEvent.click(within(dialog).getByRole("tab", { name: "Already on this site" }));
   await userEvent.click(await within(dialog).findByRole("button", { name }));
+  // The other tabs are there, out of reach, with what is filled in on them.
+  const tab = dialog.querySelector<HTMLElement>("[role=tabpanel]:not([inert])");
+  await userEvent.click(within(tab ?? dialog).getByRole("button", { name: "Add to the card" }));
 }
 
 describe("an exhibit's Card (S-1320)", () => {

@@ -7,7 +7,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import { allTools, accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 const SHOTS = join("test-results", "time-machine");
@@ -44,6 +44,7 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
   mkdirSync(SHOTS, { recursive: true });
   await tiles(page);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await openSeedSite(page);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";

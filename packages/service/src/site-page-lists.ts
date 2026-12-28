@@ -8,6 +8,7 @@
 import { KEPT_PAGE_ADDRESSES, isRecordId, type OrganizationId, type SiteId } from "@oculus/core";
 import { readDesignDrafts, type Queryable } from "@oculus/db";
 import {
+  EXHIBIT_PLACES,
   PART_SORTS,
   PART_STATES,
   countParts,
@@ -22,6 +23,7 @@ import {
 } from "@oculus/db/on-demand";
 import { hasOnly, own } from "./admin.js";
 import { planPublish } from "./site-page-changes.js";
+import type { PagesDraftCounts } from "./themes.js";
 
 /** The most a list gives at once, and what it gives unless told. */
 export const MAX_LISTED_PARTS = 100;
@@ -48,6 +50,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
       "added",
       "ids",
       "addresses",
+      "place",
       "sort",
       "offset",
       "limit",
@@ -63,6 +66,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
   const added = own(input, "added");
   const ids = own(input, "ids");
   const addresses = own(input, "addresses");
+  const place = own(input, "place");
   const sort = own(input, "sort") ?? "order";
   const offset = own(input, "offset") ?? 0;
   const limit = own(input, "limit") ?? LISTED_PARTS;
@@ -81,6 +85,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
     (added !== undefined && typeof added !== "boolean") ||
     (ids !== undefined && !some(ids, isRecordId)) ||
     (addresses !== undefined && !some(addresses, (a) => a.length <= 200)) ||
+    (place !== undefined && !EXHIBIT_PLACES.some((p) => p === place)) ||
     !PART_SORTS.some((s) => s === sort) ||
     !whole(offset, 0, 100_000_000) ||
     !whole(limit, 1, MAX_LISTED_PARTS)
@@ -96,6 +101,7 @@ export function readPartListing(input: unknown): PartListing | undefined {
     ...(added === true ? { added } : {}),
     ...(ids === undefined ? {} : { ids }),
     ...(addresses === undefined ? {} : { addresses }),
+    ...(place === undefined ? {} : { place: place as NonNullable<PartListing["place"]> }),
     sort: sort as PartListing["sort"],
     offset,
     limit,
@@ -202,11 +208,12 @@ export async function countPagesDraft(
   org: OrganizationId,
   site: SiteId,
   document: unknown,
-): Promise<{ readonly waiting: number; readonly changed: number; readonly nothing: boolean }> {
+): Promise<Pick<PagesDraftCounts, "waiting" | "changed" | "listed" | "nothing">> {
   const plan = await planPublish(tx, org, site, document as { readonly hidden?: unknown });
   return {
     waiting: plan.waiting.size,
     changed: plan.drafted.length - plan.waiting.size,
+    listed: plan.listed,
     nothing: plan.nothing,
   };
 }

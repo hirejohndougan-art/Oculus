@@ -41,6 +41,7 @@ import { checkWriterConnection, grantWriterRole } from "./roles.js";
 import { completeSecondStep, confirmEnrolment, startEnrolment } from "./second-factor.js";
 import { giveTestFactor, testKeyring, type TestFactor } from "./second-factor.fixtures.js";
 import { resolveSession } from "./sessions.js";
+import { beginProviderSession, writeSignInProvider } from "./sign-in-providers.js";
 import { sql } from "./sql.js";
 import { freshDatabase, testServerUrl, type TestDatabase } from "./test-database.fixtures.js";
 
@@ -217,6 +218,68 @@ async function factorStates(userId: UserId): Promise<string[]> {
     SELECT state FROM public.second_factors WHERE user_id = ${userId}::uuid ORDER BY created_at`);
   return rows.map((r) => r.state);
 }
+
+// Full review run F03 (S-1525): the link needs the password and the mailbox
+// (D-414). A sign-in a provider began has no password, and the provider is
+// often the mailbox's own, so the mailbox alone would have been enough.
+describe("lost code: a sign-in a provider began", () => {
+  it("is offered no link, is sent none, and can't use one", async () => {
+    const p = await member();
+    const provider = await db.transaction((tx) =>
+      writeSignInProvider(
+        tx,
+        {
+          fields: {
+            label: "Invented Workspace",
+            issuer: "https://accounts.example.org",
+            clientId: "invented-lost-code-client",
+            emailDomains: ["example.org"],
+            trustUnverifiedEmail: false,
+            enabled: true,
+          },
+          secret: { value: "an-invented-client-secret", keyring: keys },
+        },
+        admin,
+      ),
+    );
+    if (!provider.ok) throw new Error(provider.code);
+    const begun = await beginProviderSession(db, {
+      providerId: provider.provider.id,
+      email: p.email,
+      subject: "sub-lost-code",
+    });
+    if (!begun.ok) throw new Error(begun.code);
+    const { token, session } = begun;
+    expect(await lostCodeLinkOffered(db, token)).toBe(false);
+    expect(await ask(token)).toBeUndefined();
+    // Nor one asked for after the password, opened here.
+    const typed = await pending(p.userId);
+    const sent = await ask(typed.token);
+    expect(sent).toBeDefined();
+    expect(await useLostCodeLink(db, token, sent?.token, notify)).toMatchObject({
+      ok: false,
+      code: "link_not_valid",
+    });
+    expect(await factorStates(p.userId)).toEqual(["active"]);
+    // The database holds both, whoever writes.
+    await expect(
+      writer.execute(sql`
+        UPDATE public.second_step_lost_code_links
+        SET used_at = clock_timestamp(), used_session_id = ${session.sessionId}::uuid
+        WHERE user_id = ${p.userId}::uuid`),
+    ).rejects.toMatchObject({ constraint: "second_step_lost_code_links_use" });
+    await ageLinks(p.userId, 120);
+    await expect(
+      writer.execute(sql`
+        INSERT INTO public.second_step_lost_code_links
+          (id, user_id, session_id, token_hash, created_at, created_xact, expires_at)
+        VALUES (gen_random_uuid(), ${p.userId}::uuid, ${session.sessionId}::uuid,
+                sha256('provider'::bytea), now(), pg_current_xact_id(), now())`),
+    ).rejects.toMatchObject({ constraint: "second_step_lost_code_links_session" });
+    // The password's own sign-in still uses its link.
+    expect(await useLostCodeLink(db, typed.token, sent?.token, notify)).toMatchObject({ ok: true });
+  });
+});
 
 describe("lost code: asking for the link", () => {
   it("emails a link to the account's own address, only from a waiting sign-in", async () => {

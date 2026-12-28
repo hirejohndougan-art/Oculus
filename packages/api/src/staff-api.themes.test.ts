@@ -56,7 +56,7 @@ interface Call {
 }
 
 /** A publish or discard of a site's drafts: they take the drafts' tag (S-413, D-423). */
-const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)$/;
+const DRAFT_CHANGE = /^\/api\/sites\/([^/]+)\/design\/(publish|draft)(?:\?|$)/;
 
 async function call(method: string, url: string, c: Call = {}): Promise<Answered> {
   const token = c.as === undefined ? undefined : tokens[c.as];
@@ -437,8 +437,17 @@ describe("a site's design draft over HTTP (T-084b)", () => {
         })
       ).status,
     ).toBe(200);
-    const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
+    // Only a change that is there is undone (S-2800); the others are left.
+    const none = await call("DELETE", `/api/sites/${site}/design/draft?undo=menus`, {
+      as: "manager",
+    });
+    expect([none.status, issueCodes(none)]).toEqual([422, ["nothing_to_undo"]]);
+    const discarded = await call("DELETE", `/api/sites/${site}/design/draft?undo=theme`, {
+      as: "manager",
+    });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
+    const left = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
+    expect((left.json.draft as { theme: unknown }).theme).toBeNull();
   });
 
   it("publishes and discards only the drafts the editor saw (S-413, D-423)", async () => {
@@ -452,8 +461,9 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     expect(saved.status).toBe(200);
     const seen = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
     const tag = String(seen.res.headers.etag);
-    expect(tag).toBe('"d-theme.1"');
-    expect((seen.json.draft as { tag: string }).tag).toBe("d-theme.1");
+    // The third theme draft of this site: a version is never used again (S-1459a).
+    expect(tag).toBe('"d-theme.3"');
+    expect((seen.json.draft as { tag: string }).tag).toBe("d-theme.3");
     // Without the tag: 428; malformed: 400.
     for (const [method, url] of [
       ["POST", `/api/sites/${site}/design/publish`],
@@ -483,7 +493,7 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     // discard are refused, and nothing goes live or is thrown away.
     const changed = await call("PUT", `/api/sites/${site}/design/theme`, {
       as: "manager",
-      headers: { "if-match": '"v1"' },
+      headers: { "if-match": '"v3"' },
       body: { themeKey: key, adjustments: { colors: { link: "#0b3d5c" } } },
     });
     expect(changed.status).toBe(200);
@@ -503,11 +513,11 @@ describe("a site's design draft over HTTP (T-084b)", () => {
     });
     expect(staleDiscard.status).toBe(412);
     const still = await call("GET", `/api/sites/${site}/design`, { as: "manager" });
-    expect(still.res.headers.etag).toBe('"d-theme.2"');
+    expect(still.res.headers.etag).toBe('"d-theme.4"');
     // With the tag as it is now, the discard goes through.
     const discarded = await call("DELETE", `/api/sites/${site}/design/draft`, {
       as: "manager",
-      headers: { "if-match": '"d-theme.2"' },
+      headers: { "if-match": '"d-theme.4"' },
     });
     expect([discarded.status, discarded.json]).toEqual([200, { discarded: ["theme"] }]);
   });
@@ -591,6 +601,17 @@ describe("a site's menus over HTTP (T-084c)", () => {
       menus,
       version: 1,
     });
+    // Made from what was live before that (S-1459a).
+    const from = (version: string) =>
+      call("PUT", `/api/sites/${site}/design/menus`, {
+        as: "manager",
+        headers: { "if-none-match": "*", "x-oculus-live-version": version },
+        body: menus,
+      });
+    expect((await from("0")).status).toBe(412);
+    expect((await from("one")).status).toBe(400);
+    expect((await from("1")).res.headers.etag).toBe('"v2"');
+    await call("DELETE", `/api/sites/${site}/design/draft`, { as: "manager" });
   });
 
   it("answers 404 for a site out of reach, and needs CSRF to save", async () => {
@@ -687,6 +708,7 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
         older: 1,
         globals: 0,
         exhibits: 0,
+        places: { site: 0, drafts: 0, past: 0, trash: 0 },
         hidden: [],
         standard: [
           { id: page.id, name: "About us", address: "/about", live: true, waiting: false },
@@ -801,8 +823,18 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
       headers: { "if-match": `"${tag}"` },
     });
     expect([thrown.status, thrown.json]).toEqual([200, { exhibit: null }]);
-    expect((await call("GET", one, { as: "root" })).status).toBe(404);
+    // It waits in the Trash, in no list, until it is erased for good (S-2940).
     expect(await names("")).toEqual([0]);
+    const waiting = await call("GET", one, { as: "root" });
+    expect(waiting.json).toMatchObject({ exhibit: { away: { place: "trash" } } });
+    expect((await call("DELETE", one, { as: "root", headers: {} })).status).toBe(428);
+    const { tag: now } = waiting.json.exhibit as { tag: string };
+    const erased = await call("DELETE", one, {
+      as: "root",
+      headers: { "if-match": `"${now}"` },
+    });
+    expect([erased.status, erased.json]).toEqual([200, { exhibit: null }]);
+    expect((await call("GET", one, { as: "root" })).status).toBe(404);
   });
 
   it("answers 404 for a site out of reach", async () => {
@@ -1152,6 +1184,14 @@ describe("a site's search and sharing settings over HTTP (T-088c1)", () => {
       body: settings,
     });
     expect(again.status).toBeGreaterThanOrEqual(400);
+    // Every setting the screen has can be sent: the websites that may show the site too (S-2860).
+    const embeds = { indexing: "allow", description: "", embedOrigins: ["https://example.org"] };
+    const shown = await call("PUT", `/api/sites/${w.a2}/search`, {
+      as: "root",
+      headers: { "if-none-match": "*" },
+      body: embeds,
+    });
+    expect([shown.status, shown.json.settings]).toEqual([200, embeds]);
     const next = await call("PUT", `/api/sites/${site}/search`, {
       as: "manager",
       headers: { "if-match": '"v1"' },

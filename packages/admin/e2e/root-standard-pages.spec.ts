@@ -8,13 +8,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { accessible, collectErrors, publish, signInRoot } from "./helpers";
+import { allTools, accessible, collectErrors, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("standard pages are listed, hidden, started and kept", async ({ page }) => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
+  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
@@ -29,33 +30,36 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
 
   // A menu that links to News and to Contact, by what they are.
   await page.goto(`/sites/${siteId}/design/menus`);
+  await page.getByRole("button", { name: "Parts of the archive" }).click();
   for (const name of ["News", "Contact"]) {
-    await page.getByRole("button", { name: "Add a link to the main menu" }).click();
-    const link = page.getByRole("group", { name: /^Main menu: link \d+$/ });
-    await link.getByRole("button", { name: /Goes to/ }).click();
-    await page.getByRole("option", { name: "A standard page" }).click();
-    await link.getByRole("button", { name: /The standard page/ }).click();
-    await page.getByRole("option", { name, exact: true }).click();
-    await expect(page.getByRole("group", { name: `Main menu: ${name}` })).toBeVisible();
+    await page.getByRole("button", { name: `Add ${name}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: `Edit ${name}`, exact: true })).toBeVisible();
   }
   await accessible(page, "Design, Menus");
   // With a drop-down too: Contact under News, and out again.
-  await page.getByRole("button", { name: "Into the drop-down above: Contact" }).click();
-  const under = page.getByRole("list", { name: "The drop-down of News" });
-  await expect(under.getByRole("listitem")).toHaveCount(1);
+  const dots = page.getByRole("button", { name: "Move Contact", exact: true });
+  await dots.press("ArrowRight");
+  await expect(page.getByText("Contact is now under News, 1 of 1.")).toBeVisible();
+  await expect(dots).toBeFocused();
   await accessible(page, "Design, Menus with a drop-down");
   await page.screenshot({ path: join(shots, "menus.png"), fullPage: true });
-  await page.getByRole("button", { name: "Out of the drop-down: Contact" }).click();
-  await expect(page.getByRole("group", { name: "Main menu: Contact" })).toBeVisible();
-  await page.getByRole("button", { name: "Save menus" }).click();
-  await expect(page.getByText("Menus saved in the draft. Publish to show them.")).toBeVisible();
+  await dots.press("ArrowLeft");
+  await expect(page.getByText(/^Contact is now item/)).toBeVisible();
+  await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
 
   await page.goto(pages);
-  await expect(row("Browse")).toBeVisible();
-  await expect(row("Browse").getByRole("button")).toHaveCount(0);
-  await expect(row("Page not found")).toBeVisible();
+  await expect(row("Contact")).toBeVisible();
   await accessible(page, "Design, Pages");
   await page.screenshot({ path: join(shots, "pages.png"), fullPage: true });
+  const builtIn = page.getByRole("button", { name: "Built-in pages", exact: true });
+  await builtIn.click();
+  await expect(row("Browse")).toBeVisible();
+  await row("Browse").getByRole("button", { name: "More for Browse" }).click();
+  await expect(row("Browse").getByRole("button")).toHaveCount(1);
+  await expect(row("Page not found")).toBeVisible();
+  await row("News").getByRole("button", { name: "More for News" }).click();
+  await accessible(page, "Design, the built-in pages");
+  await page.screenshot({ path: join(shots, "pages-built-in.png"), fullPage: true });
 
   // News hidden: gone once published, from the menu too, and back again.
   expect(await status("/news")).toBe(200);
@@ -99,7 +103,7 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   await expect(page.getByText("Pages saved in the draft. Publish to show them.")).toBeVisible();
   await expect(page.getByText(/1 page is still a draft/)).toBeVisible();
   expect(await status("/contact")).toBe(404);
-  await row("Contact").getByRole("link", { name: "Open in the page builder" }).click();
+  await row("Contact").getByRole("link", { name: "Edit Contact" }).click();
   const canvas = page.frameLocator("iframe.bpb-frame");
   const editor = page.locator("#bpb-editor");
   const details = canvas.getByText("[Opening days and hours]");
@@ -129,7 +133,7 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   // The site's own About page, from before the standard pages: no locks yet.
   await page.goto(pages);
   await row("About the invented archive")
-    .getByRole("link", { name: "Open in the page builder" })
+    .getByRole("link", { name: "Edit About the invented archive" })
     .click();
   const texts = canvas.locator(".bpb-widget");
   await texts.first().click();

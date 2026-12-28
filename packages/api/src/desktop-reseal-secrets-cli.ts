@@ -18,7 +18,7 @@
  *
  * Exit codes: 0 done, 1 not finished or failed, 2 usage.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -55,7 +55,8 @@ export async function runDesktopReseal(options: DesktopResealOptions): Promise<n
   let url: string | undefined;
   try {
     folder = settingsFolder(platform, env, options.home ?? homedir());
-    checkSettingsFolder(folder, platform, options.uid);
+    // An acceptance by the computer's administrator is said at every start (S-088b).
+    for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
     const settings = readDesktopSettings(folder);
     url = settings.databaseUrl ?? settings.ownerDatabaseUrl;
   } catch (error) {
@@ -107,7 +108,11 @@ export async function runDesktopReseal(options: DesktopResealOptions): Promise<n
   });
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   process.exitCode = await runDesktopReseal({
     env: process.env,
     out: (line) => {

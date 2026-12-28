@@ -794,3 +794,42 @@ describe("the pages saved for visitors (S-1425)", () => {
     expect(mark(await mcp("not-a-token", "ping"))).toBeUndefined();
   });
 });
+
+describe("a request from anyone (S-1500)", () => {
+  it("isn't slowed by an address of slashes", async () => {
+    const began = performance.now();
+    const answer = await machine(
+      "/api/oauth/token",
+      { grant_type: "authorization_code", code: "x", resource: `${"/".repeat(150_000)}x` },
+      { headers: { "x-forwarded-for": "192.0.2.77" } },
+    );
+    expect(answer.json.error).toBe("invalid_target");
+    // It took more than ten seconds, and a body may hold seven times as many.
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
+});
+
+describe("throwing a draft away (S-1500)", () => {
+  it("is asked first, and isn't offered to a connection that deletes nothing", async () => {
+    ok(
+      await w.service.setAssistantLevel({ organizationId: w.a, actor: actorOf(w.root) }, w.root, {
+        reach: "system",
+      }),
+    );
+    const build = await connect("root", "build", lastClient);
+    const listed = await mcp(build.access, "tools/list");
+    const tools = (
+      listed.json.result as {
+        tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[];
+      }
+    ).tools;
+    expect(tools.some((t) => t.name.startsWith("discard_site"))).toBe(false);
+    const save = tools.find((t) => t.name === "save_site_page_draft");
+    expect(save?.inputSchema.properties).not.toHaveProperty("remove");
+    const refused = await mcp(build.access, "tools/call", {
+      name: "save_site_page_draft",
+      arguments: { siteId: w.a1, remove: "invented" },
+    });
+    expect(JSON.stringify(refused.json)).toContain("doesn't include this change");
+  });
+});

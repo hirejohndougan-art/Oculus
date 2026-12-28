@@ -28,7 +28,7 @@
  * database `npm run desktop:database` made still needs its setup questions,
  * 4 another start is still starting or busy (nothing done; a message to read).
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -883,7 +883,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   }
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Through a link too: Node gives this module its real path (S-1537).
+if (
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+) {
   const code = await runDesktop({
     env: process.env,
     out: (line) => {

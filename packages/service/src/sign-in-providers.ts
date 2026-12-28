@@ -9,7 +9,7 @@
  * - **The secret** is taken only as a whole string, sealed in the same
  *   transaction and never returned (its last four characters only). A new
  *   provider needs one; a change keeps the old one unless a new one is
- *   given.
+ *   given, but a new issuer or client ID needs its own (S-1523).
  * - **What is checked here:** a label of one line; an https issuer with no
  *   query, fragment or user part, as the provider's discovery names it
  *   (checked again when signing in); a client ID of visible characters; 1
@@ -54,7 +54,10 @@ export interface SignInProviderOperations {
     request: unknown,
     keyring: SecretKeyring,
   ): Promise<ServiceResult<StoredSignInProvider>>;
-  /** Changes one at `expectedVersion`; `clientSecret` left out keeps the secret. */
+  /**
+   * Changes one at `expectedVersion`; `clientSecret` left out keeps the
+   * secret, but is asked for with a new issuer or client ID.
+   */
   changeSignInProvider(
     context: unknown,
     providerId: unknown,
@@ -227,6 +230,12 @@ function writeRefusal(code: string): ServiceRefusal {
       );
     case "unknown_provider":
       return UNKNOWN();
+    case "secret_required":
+      return refusal(
+        ["clientSecret"],
+        "secret_required",
+        "Paste the client secret that goes with this issuer and client ID.",
+      );
     case "too_many":
       return refusal(
         [],

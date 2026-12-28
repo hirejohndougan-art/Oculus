@@ -31,12 +31,15 @@ export interface RecordPageUse {
 
 /** The most uses one read lists. */
 export const MAX_PAGE_USES = 500;
+/** The same for one site's, asked about all of its pictures at once (S-2810). */
+export const MAX_SITE_USES = 5000;
 
-/** Where these records are used, live or drafted, on every site of the organization. */
+/** Where these records are used, live or drafted, on every site of the organization, or on `siteId` alone. */
 export async function pageUsesOfRecords(
   db: Queryable,
   organizationId: OrganizationId,
   recordIds: readonly string[],
+  siteId?: string,
 ): Promise<readonly RecordPageUse[]> {
   if (recordIds.length === 0) return [];
   const wanted = sql`${[...recordIds]}::uuid[]`;
@@ -63,9 +66,19 @@ export async function pageUsesOfRecords(
       WHERE organization_id = ${organizationId}::uuid AND next_refs && ${wanted}) p
     JOIN public.sites s ON s.organization_id = p.organization_id AND s.id = p.site_id
     CROSS JOIN LATERAL unnest(${wanted}) AS w(id)
-    WHERE p.live_refs @> ARRAY[w.id] OR p.next_refs @> ARRAY[w.id]
+    WHERE (p.live_refs @> ARRAY[w.id] OR p.next_refs @> ARRAY[w.id])
+      -- One in the Trash uses nothing: it can't be opened (S-2940).
+      AND NOT EXISTS (
+        SELECT 1 FROM public.site_exhibits_put_away a
+        WHERE a.organization_id = p.organization_id AND a.site_id = p.site_id
+          AND a.place = 'trash'
+          AND a.exhibit_id = coalesce((
+            SELECT x.exhibit_id FROM public.site_exhibit_pages x
+            WHERE x.organization_id = p.organization_id AND x.site_id = p.site_id
+              AND NOT x.live AND x.page_id = p.id), p.id))
+      AND (${siteId === undefined} OR p.site_id = ${siteId ?? null}::uuid)
     ORDER BY w.id, s.name, p.site_id, p.kind, coalesce(p.live_position, p.next_position), p.id
-    LIMIT ${MAX_PAGE_USES}`);
+    LIMIT ${siteId === undefined ? MAX_PAGE_USES : MAX_SITE_USES}`);
 }
 
 /** An item an exhibit still names and visitors can no longer see. */

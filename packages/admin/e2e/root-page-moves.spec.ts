@@ -3,11 +3,12 @@
 // page, moved to the other column, words
 // typed on the canvas, sizes kept apart by device, and all of it undone.
 import { expect, test } from "@playwright/test";
-import { collectErrors, openItems, seed, signInRoot } from "./helpers";
+import { allTools, collectErrors, openItems, seed, signInRoot } from "./helpers";
 
 test("widgets are dragged, moved and typed in on the canvas", async ({ page }) => {
   const { pageId, siteName } = seed();
   const errors = collectErrors(page);
+  await allTools(page);
   await signInRoot(page);
   await openItems(page, siteName);
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");

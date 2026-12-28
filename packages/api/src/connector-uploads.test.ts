@@ -517,20 +517,29 @@ describe("downloading from an address", () => {
     };
     const one = await makeAs(w, w.a, w.a1, assetDraft("An invented bulk scan 1"));
     const two = await makeAs(w, w.a, w.a1, assetDraft("An invented bulk scan 2"));
+    const item = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title: "An invented item, not a scan",
+      templateKey: "t-object",
+      fields: { rights: { uri: INC } },
+    });
     const done = await call(c.access, "upload_many_from_urls", {
       files: [
         { recordId: one, url: "https://files.example/web-1.png" },
         { recordId: two, url: "https://files.example/web-1.png", name: "Invented web copy.png" },
         { recordId: two, url: "http://192.168.1.10/x.png" },
         { recordId: "not-an-id", url: "https://files.example/web-1.png" },
+        { recordId: item, url: "https://files.example/web-1.png" },
       ],
     });
     expect(done.isError).toBe(false);
-    expect(done.value).toMatchObject({ queued: 2, refused: 2 });
+    expect(done.value).toMatchObject({ queued: 2, refused: 3 });
     const results = (done.value as { results: { downloadId?: string; refused?: string }[] })
       .results;
     expect(results[2]?.refused).toBe("not_public");
     expect(results[3]?.refused).toBe("invalid_id");
+    // Why, as it is: not "you may not" for every reason (S-1500).
+    expect(results[4]?.refused).toBe("not_an_asset");
     for (const r of results.slice(0, 2)) {
       let state: unknown;
       for (let i = 0; i < 40; i += 1) {

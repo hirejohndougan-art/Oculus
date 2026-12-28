@@ -1,6 +1,7 @@
 // The class names of Records.module.css (checked by styles.test.ts).
 declare const styles: {
   readonly actions: string;
+  readonly addressBox: string;
   readonly adjustField: string;
   readonly adjustPreview: string;
   readonly adjustRow: string;
@@ -30,14 +31,8 @@ declare const styles: {
   readonly fileActions: string;
   readonly filters: string;
   readonly flow: string;
-  readonly flowArrow: string;
   readonly flowBar: string;
-  readonly flowKeys: string;
-  readonly flowNoPicture: string;
-  readonly flowPicture: string;
-  readonly flowStage: string;
   readonly flowTitle: string;
-  readonly flowZoomed: string;
   readonly gray: string;
   readonly green: string;
   readonly grid: string;

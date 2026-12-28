@@ -17,6 +17,11 @@ export interface ExhibitWork {
   readonly exhibitOnly: boolean;
   /** Saves a change of it, with whatever else goes with it; refused, it rejects with why. */
   readonly save: (exhibit: SavedExhibit, more?: Partial<PageChanges>) => Promise<void>;
+  /**
+   * Changes a part of it as it is by then (S-2950): what two forms on one
+   * screen save by themselves goes one after the other, each on the last.
+   */
+  readonly change: (part: (now: Exhibit) => Exhibit) => Promise<void>;
   /** Reads it again, in place of what is held here. */
   readonly reload: () => Promise<void>;
 }

@@ -39,8 +39,18 @@ export interface ListedPart {
   readonly unpublished?: boolean;
   readonly opensOn?: string;
   readonly closesOn?: string;
-  /** Its last day is over: it is under Past exhibits (T-207g). */
+  /** Its last day is over (T-207g). */
   readonly past?: true;
+  /** It is off the site and kept (S-2940). */
+  readonly away?: {
+    readonly place: "past" | "trash";
+    readonly at: string;
+    readonly eraseAt?: string;
+  };
+  /** The step of the wizard an exhibit was left at (S-2950). */
+  readonly setup?: number;
+  /** An exhibit's picture for its line in a list. */
+  readonly picture?: { readonly recordId?: string; readonly mediaId?: string };
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
 }
 
@@ -57,6 +67,9 @@ export interface PartList {
   readonly offset: number;
 }
 
+/** Where an exhibit is, as its staff see it (S-2940). */
+export type ExhibitPlace = "site" | "drafts" | "past" | "trash";
+
 export interface PartQuery {
   readonly kind: PartKind;
   readonly find?: string;
@@ -66,6 +79,8 @@ export interface PartQuery {
   /** An exhibit's ID, or `none`. */
   readonly exhibit?: string;
   readonly added?: boolean;
+  /** Only exhibits here; one in the Trash is in no other list. */
+  readonly place?: ExhibitPlace;
   readonly sort?: "order" | "name" | "address" | "changed";
 }
 
@@ -76,6 +91,7 @@ export interface PagesSummary {
   readonly older: number;
   readonly globals: number;
   readonly exhibits: number;
+  readonly places: Readonly<Record<ExhibitPlace, number>>;
   readonly hidden: readonly HideablePageKey[];
   readonly standard: readonly {
     readonly id: string;
@@ -101,6 +117,7 @@ function listAddress(siteId: string, query: PartQuery, offset: number, limit: nu
   if (query.state !== undefined && query.state !== "all") asked.set("state", query.state);
   if (query.exhibit !== undefined) asked.set("exhibit", query.exhibit);
   if (query.added === true) asked.set("added", "1");
+  if (query.place !== undefined) asked.set("place", query.place);
   if (query.sort !== undefined && query.sort !== "order") asked.set("sort", query.sort);
   if (offset > 0) asked.set("offset", String(offset));
   asked.set("limit", String(limit));

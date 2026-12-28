@@ -637,6 +637,31 @@ describe("image blocks on the public host (T-084d4)", () => {
     expect(page.body).not.toContain(unpublished);
     expect(page.body).not.toContain(draftPng);
     expect(page.body).not.toContain("Not yet public");
+    // As the header's picture too (S-2950): drawn while its record is public, else no band.
+    const headed = async (recordId: string) => {
+      const as = { organizationId: w.a, actor: actorOf(w.root) };
+      const picture = { kind: "image", recordId, description: "The harbour band" };
+      const expectedVersion =
+        ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0;
+      ok(
+        await w.service.saveSiteHeaderFooterDraft(
+          as,
+          w.a1,
+          { header: { blocks: [], picture }, footer: { blocks: [] } },
+          { expectedVersion },
+        ),
+      );
+      ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+      const { body } = await get("/about", BROWSER);
+      return body.slice(0, body.indexOf("<main"));
+    };
+    const banded = await headed(photo);
+    expect(banded).toContain('<div class="home-banner home-banner-image">');
+    expect(banded).toContain(`src="/site/images/${photo}/${png}"`);
+    expect(banded).toContain('alt="The harbour band"');
+    const without = await headed(unpublished);
+    expect(without).not.toContain("home-banner");
+    expect(without).not.toContain("The harbour band");
     // The image is sent inline from the public host, under the files' own rules.
     const image = await get(`/site/images/${photo}/${png}`);
     expect([image.statusCode, image.headers["content-type"]]).toEqual([200, "image/png"]);
@@ -842,6 +867,29 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     await expect(reader.rows(sql`SELECT * FROM public.site_media`)).rejects.toThrow(
       /permission denied/,
     );
+    // S-1610: a scan still to come leaves the image on its page, as a logo's
+    // does; one let out of quarantine waits until it is found clean.
+    const content = sql`organization_id = ${w.a}::uuid AND sha256 = (
+      SELECT m.sha256 FROM public.site_media m WHERE m.id = ${banner.id}::uuid)`;
+    const served = async () => (await get(`/site/media/${banner.id}`)).statusCode;
+    await w.db.execute(sql`
+      INSERT INTO public.file_scans (organization_id, sha256, state)
+      SELECT m.organization_id, m.sha256, 'pending' FROM public.site_media m
+      WHERE m.id = ${banner.id}::uuid`);
+    expect(await served()).toBe(200);
+    await w.db.execute(sql`
+      UPDATE public.file_scans SET state = 'infected', signature = 'Invented.Test',
+        quarantined_at = now(), scanned_at = now(), next_attempt_at = NULL WHERE ${content}`);
+    expect(await served()).toBe(404);
+    await w.db.execute(sql`
+      SELECT public.release_file_quarantine(s.organization_id, s.sha256, s.signature,
+        ${actorOf(w.root)}, 'An invented false alarm')
+      FROM public.file_scans s WHERE ${content}`);
+    expect(await served()).toBe(404);
+    await w.db.execute(sql`
+      UPDATE public.file_scans SET state = 'clean', scanned_at = now(), next_attempt_at = NULL
+      WHERE ${content}`);
+    expect(await served()).toBe(200);
     // The header's picture and a picture among its elements (T-206b): this site's images only.
     const headed = (mediaId: string) => ({
       header: {
@@ -903,6 +951,122 @@ describe("the site's own media on the public host (T-088e2, D-171)", () => {
     expect(after.body).not.toContain(banner.id);
     expect(after.body).not.toContain("harbour");
     expect((await get(`/site/media/${banner.id}`)).statusCode).toBe(404);
+  });
+});
+
+describe("a news post's day and picture (S-2850)", () => {
+  it("waits for its day on the organization's clocks, as missing as a draft until then", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    // The furthest zones there are: their days differ by one or two at every moment.
+    const dayIn = (zone: string, days = 0) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(Date.now() + days * 86_400_000);
+    const zoneTo = (zone: string) =>
+      w.db.transaction((q) =>
+        q.execute(sql`UPDATE public.organizations SET time_zone = ${zone} WHERE id = ${w.a}::uuid`),
+      );
+    const [{ zone: before } = { zone: "UTC" }] = await w.db.transaction((q) =>
+      q.rows<{ zone: string }>(
+        sql`SELECT time_zone AS zone FROM public.organizations WHERE id = ${w.a}::uuid`,
+      ),
+    );
+    const made: { id: string; version: number }[] = [];
+    const post = async (slug: string, date: string) =>
+      made.push(
+        ok(
+          await w.service.saveNewsPost(
+            as,
+            w.a1,
+            null,
+            { title: `Post ${slug}`, slug, date, paragraphs: ["Words."], state: "published" },
+            { expectedVersion: 0 },
+          ),
+        ),
+      );
+    await post("today-far-east", dayIn("Pacific/Kiritimati"));
+    await post("next-year", dayIn("UTC", 400));
+    try {
+      await zoneTo("Pacific/Kiritimati");
+      expect((await get("/news/today-far-east", BROWSER)).statusCode).toBe(200);
+      const list = (await get("/news", BROWSER)).body;
+      expect(list).toContain("today-far-east");
+      expect(list).not.toContain("next-year");
+      expect((await get("/news/next-year", BROWSER)).statusCode).toBe(404);
+      // The same moment is still the day before there.
+      await zoneTo("Pacific/Pago_Pago");
+      expect((await get("/news/today-far-east", BROWSER)).statusCode).toBe(404);
+      expect((await get("/news", BROWSER)).body).not.toContain("today-far-east");
+    } finally {
+      await zoneTo(before);
+      for (const p of made)
+        ok(await w.service.deleteNewsPost(as, w.a1, p.id, { expectedVersion: p.version }));
+    }
+  });
+
+  it("shows one of the site's own pictures, never another site's, and shares the site by one (S-2860)", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const token = (await fullSession(w.db, w.root, w.a)).token;
+    const add = async (site: string, description: string, shade: number) => {
+      const r = await app.inject({
+        method: "POST",
+        url: `/api/sites/${site}/media?description=${encodeURIComponent(description)}`,
+        headers: {
+          host: "localhost",
+          origin: ADMIN,
+          cookie: `${OCULUS_COOKIES.session}=${token}`,
+          [CSRF_HEADER]: csrfTokenFor(token) ?? "",
+          "content-type": "application/octet-stream",
+        },
+        payload: pngOf(300, 200, new Uint8Array([shade])),
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return r.json<{ media: { id: string; version: number } }>().media;
+    };
+    const depot = await add(w.a1, "The <depot>", 21);
+    const theirs = await add(w.a2, "Theirs", 22);
+    const save = (mediaId: string) =>
+      w.service.saveNewsPost(
+        as,
+        w.a1,
+        null,
+        {
+          title: "Pictured",
+          slug: "pictured",
+          date: "2026-02-03",
+          paragraphs: ["Words."],
+          mediaId,
+          state: "published",
+        },
+        { expectedVersion: 0 },
+      );
+    const refused = await save(theirs.id);
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    const made = ok(await save(depot.id));
+    const src = `src="/site/media/${depot.id}?v=${String(depot.version)}"`;
+    expect((await get("/news", BROWSER)).body).toContain(src);
+    const one = (await get("/news/pictured", BROWSER)).body;
+    expect(one).toContain(src);
+    expect(one).toContain('alt="The &lt;depot&gt;"');
+
+    // The picture a page with none of its own is shared with.
+    const { version } = ok(await w.service.readSiteSearch(as, w.a1));
+    const share = (more: object, expectedVersion: number) =>
+      w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "allow", description: "An invented archive.", ...more },
+        { expectedVersion },
+      );
+    const shared = async () =>
+      /<meta property="og:image" content="([^"]*)"/.exec((await get("/news", BROWSER)).body)?.[1];
+    const other = await share({ shareImage: theirs.id }, version);
+    expect(other.ok ? [] : other.issues.map((i) => i.code)).toEqual(["unknown_media"]);
+    const saved = ok(await share({ shareImage: depot.id }, version));
+    expect(await shared()).toMatch(
+      new RegExp(`^https?://[^/]+/site/media/${depot.id}\\?v=${String(depot.version)}$`),
+    );
+    ok(await share({}, saved.version));
+    expect(await shared()).toBeUndefined();
+    ok(await w.service.deleteNewsPost(as, w.a1, made.id, { expectedVersion: made.version }));
   });
 });
 
@@ -1567,7 +1731,7 @@ describe("the Collections block on the public host (S-370)", () => {
       `<a href="/records/${club}">An invented &lt;garden&gt; club collection</a>`,
     );
     expect(section).toContain(
-      `<a href="/records/${family}" aria-label="View An invented orchard family fonds">View collection</a>`,
+      `<a href="/records/${family}" aria-label="View collection: An invented orchard family fonds">View collection</a>`,
     );
     // The description, escaped and shortened.
     expect(section).toContain("An invented garden club&#39;s &lt;slides&gt; and minutes.");
@@ -2595,11 +2759,17 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
         ["/browse"],
         ["/browse?page=1"],
         ["/news"],
-        // Not pages that are there: nothing a visitor typed is kept.
-        ["/no-such-page"],
-        ["/my-own-secret-words"],
+        // Nothing answers these: counted apart (S-2860), without their query.
+        ["/no-such-page?from=someone"],
+        ["/no-such-page/"],
         ["/news/no-such-post"],
+        // Never a file, a program's guess, anything encoded or with an @, or a list past its end.
+        ["/old.php"],
+        ["/wp-login"],
+        ["/unsubscribe/someone@example.org"],
+        ["/caf%C3%A9"],
         ["/browse?page=999"],
+        ["/no-such-page", { "user-agent": "Googlebot/2.1" }],
         // Not visitors.
         ["/about", { "user-agent": "Googlebot/2.1" }],
         ["/about", { "sec-purpose": "prefetch" }],
@@ -2609,6 +2779,8 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
         ["/", { host: "localhost" }],
       ]),
     ).toEqual({
+      "missed /news/no-such-post": 1,
+      "missed /no-such-page": 2,
       "page /": 2,
       "page /about": 2,
       "page /browse": 2,
@@ -2628,6 +2800,56 @@ describe("usage statistics of the home page, browse and the site's own pages (S-
       { address: "/browse", title: null, count: 2 },
       { address: "/news", title: null, count: 1 },
     ]);
+    // The managers' list of them (S-2860): less what is sent on, answered now, or ignored.
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const missed = async () => ok(await w.service.siteMissedAddresses(as, w.a1));
+    expect(await missed()).toEqual([
+      { address: "/no-such-page", count: 2 },
+      { address: "/news/no-such-post", count: 1 },
+    ]);
+    expect(ok(await w.service.ignoreSiteAddress(as, w.a1, "/news/no-such-post", true))).toEqual([
+      { address: "/no-such-page", count: 2 },
+    ]);
+    expect(
+      ok(await w.service.ignoreSiteAddress(as, w.a1, "/news/no-such-post", false)),
+    ).toHaveLength(2);
+    ok(
+      await w.service.saveSiteRedirect(
+        as,
+        w.a1,
+        { from: "/no-such-page", to: "/about" },
+        { mode: "create" },
+      ),
+    );
+    expect(await missed()).toEqual([{ address: "/news/no-such-post", count: 1 }]);
+    ok(await w.service.removeSiteRedirect(as, w.a1, "/no-such-page"));
+    for (const [who, address] of [
+      [w.cataloger, "/x"],
+      [w.root, "/x y"],
+      [w.root, "//elsewhere.example"],
+    ] as const) {
+      const refused = await w.service.ignoreSiteAddress(
+        { organizationId: w.a, actor: actorOf(who) },
+        w.a1,
+        address,
+        true,
+      );
+      expect([address, refused.ok]).toEqual([address, false]);
+    }
+    // One site's day holds only so many different ones: anyone can make them up.
+    const { addUsageCounts, MAX_MISSED_A_DAY } = await import("@oculus/db/on-demand");
+    const made = Array.from({ length: MAX_MISSED_A_DAY }, (_, n) => ({
+      organizationId: w.a,
+      siteId: w.a2,
+      day,
+      kind: "missed" as const,
+      subject: `/made-up-${String(n)}`,
+      count: 1,
+    }));
+    await addUsageCounts(w.db, made);
+    const more = { ...made[0], subject: "/one-more" } as (typeof made)[number];
+    expect(await addUsageCounts(w.db, [more])).toBe(0);
+    expect(await addUsageCounts(w.db, made.slice(0, 1))).toBe(1);
     const { usageCsv } = await import("./staff-api.js");
     expect(usageCsv(report)).toContain('"Most viewed pages","Address","Views"');
     expect(usageCsv(report)).toContain('"About <us> & more","/about","2"');

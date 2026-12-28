@@ -7,7 +7,7 @@ import { deflateSync } from "node:zlib";
 import { Audit, Outcome } from "@siteimprove/alfa-act";
 import { Playwright } from "@siteimprove/alfa-playwright";
 import rules from "@siteimprove/alfa-rules";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 import {
   decodeBase32,
   hashPassword,
@@ -88,13 +88,47 @@ const IN_SCOPE = [...rules].filter((rule) => {
   return levels.length === 0 || levels.some((l) => l === "A" || l === "AA");
 });
 
-/** Runs Alfa's rules on the page as it is now; fails with the failed rules' addresses. */
-export async function accessible(page: Page, screen: string): Promise<void> {
+/**
+ * Runs Alfa's rules on the page as it is now; fails with the failed rules'
+ * addresses. `modal`: a dialog that hides the rest of the page is open (see
+ * `accessibleDialog`).
+ */
+export async function accessible(
+  page: Page,
+  screen: string,
+  options: { readonly modal?: boolean } = {},
+): Promise<void> {
+  if (options.modal === true) return accessibleDialog(page, screen);
+  expect(await failures(page), `Alfa on ${screen}`).toEqual([]);
+}
+
+/**
+ * The same while a dialog is open over the page, but for the two best
+ * practices about how a whole page starts (its first heading, r61, and a way
+ * past its menus, r87): the page itself is out of reach behind the dialog.
+ */
+export async function accessibleDialog(page: Page, screen: string): Promise<void> {
+  const failed = (await failures(page)).filter((uri) => !/sia-r(?:61|87)(?: |$)/.test(uri));
+  expect(failed, `Alfa on ${screen}`).toEqual([]);
+}
+
+async function failures(page: Page): Promise<readonly string[]> {
   const handle = await page.evaluateHandle(() => window.document);
   const alfaPage = await Playwright.toPage(handle);
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
-  const failed = [...outcomes].filter((o) => Outcome.isFailed(o)).map((o) => o.rule.uri);
-  expect(failed, `Alfa on ${screen}`).toEqual([]);
+  return (
+    [...outcomes]
+      .filter((o) => Outcome.isFailed(o))
+      // The rule, and the element it is about, so what to change is known.
+      .map((o) => {
+        // One rule is about several elements at once.
+        const { target } = o as { target: { toString: () => string } };
+        const alone = target.toString();
+        const several = Symbol.iterator in target && alone.startsWith("[object");
+        const about = several ? [...(target as Iterable<unknown>)].map(String).join(" | ") : alone;
+        return `${o.rule.uri} ${about.replace(/\s+/g, " ").slice(0, 200)}`;
+      })
+  );
 }
 
 /** Script errors and CSP refusals on the page (a 401 before signing in is expected). */
@@ -463,7 +497,9 @@ export async function ask(
       const got = await fetch(path, {
         method,
         headers: {
-          "content-type": file ? "application/octet-stream" : "application/json",
+          ...(body === undefined
+            ? {}
+            : { "content-type": file ? "application/octet-stream" : "application/json" }),
           "x-oculus-csrf": me.csrfToken,
           "x-oculus-site": siteId,
           ...headers,
@@ -530,15 +566,143 @@ export async function publish(page: Page): Promise<void> {
       page.waitForResponse(
         (r) => r.request().method() === "POST" && r.url().endsWith("/design/publish"),
       ),
-      page.getByRole("button", { name }).click(),
+      page.getByRole("button", { name, exact: true }).click(),
     ]);
     return answer.status();
   };
-  let status = await press("Publish changes");
+  let status = await press("Publish");
   if (status === 409) status = await press("Publish anyway");
   expect(status).toBe(200);
   await expect(page.getByText("Published. The public site shows", { exact: false })).toBeVisible();
   // The public pages keep a site's look for up to two seconds (PUBLIC_LOOK_CACHE_MS,
   // S-113): a visitor sooner than that may still get the one before.
   await page.waitForTimeout(2_100);
+}
+
+/** Makes an exhibit from the list, as someone would; where its workspace is. */
+export async function makeExhibit(page: Page, siteId: string, name: string): Promise<string> {
+  await page.goto(`/sites/${siteId}/design/exhibits`);
+  await page.getByRole("link", { name: "Create exhibit" }).click();
+  await page.getByRole("textbox", { name: "Name of the exhibit" }).fill(name);
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Your opening page" })).toBeVisible();
+  // The rest of the steps are the wizard's own test's: here they are left for later.
+  const exhibit = new URL(page.url()).pathname.replace(/\/setup\/2$/, "");
+  await page.goto(`${exhibit}/overview`);
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  return exhibit;
+}
+
+/** The page builder with all its tools from the start (S-2970), as someone who chose them has it. */
+export async function allTools(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("oculus-builder-all-tools", "1");
+  });
+}
+
+/** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */
+export async function savedByItself(page: Page, part = "Name and description"): Promise<void> {
+  const region = page.getByRole("region", { name: part });
+  await expect(region.getByText(/^Saved by itself, /)).toBeVisible();
+}
+
+/** Moves an exhibit to the Trash, from the site, or with `place` from there, and erases it for good. */
+export async function eraseExhibit(
+  page: Page,
+  siteId: string,
+  name: string,
+  place: "site" | "drafts" | "past" | "trash" = "site",
+): Promise<void> {
+  const list = `/sites/${siteId}/design/exhibits`;
+  if (place !== "trash") {
+    await page.goto(place === "site" ? list : `${list}?show=${place}`);
+    await page.getByRole("button", { name: `Delete: ${name}`, exact: true }).click();
+    await page.getByRole("button", { name: "Delete it" }).click();
+    await expect(page.getByText(`${name} was deleted.`)).toBeVisible();
+  }
+  await page.goto(`${list}?show=trash`);
+  await page.getByRole("button", { name: `Delete forever now: ${name}` }).click();
+  await page.getByRole("button", { name: "Erase it for good" }).click();
+  await expect(page.getByText(`${name} was erased for good.`)).toBeVisible();
+}
+
+/** Moves the exhibit open on its Publish tab, which isn't on the site, to the Trash, and empties that. */
+export async function throwAway(page: Page, siteId: string): Promise<void> {
+  await page.getByRole("button", { name: "Move to the Trash" }).click();
+  await page.getByRole("button", { name: "Move it to the Trash" }).click();
+  await expect(page).toHaveURL(/\/design\/exhibits$/);
+  await page.goto(`/sites/${siteId}/design/exhibits?show=trash`);
+  const erase = page.getByRole("button", { name: /^Delete forever now: / });
+  await expect(erase.first()).toBeVisible();
+  for (let left = await erase.count(); left > 0; left -= 1) {
+    await erase.first().click();
+    await page.getByRole("button", { name: "Erase it for good" }).click();
+    await expect(erase).toHaveCount(left - 1);
+  }
+  await expect(page.getByText("The Trash is empty.")).toBeVisible();
+}
+
+/** Uploads a picture in "Add a photo", with its description and that it may be shown (S-2760). */
+export async function uploadIn(
+  picker: Locator,
+  file: { readonly name: string; readonly buffer: Buffer },
+  shows: string,
+  add = "Add to the page",
+): Promise<void> {
+  await picker.getByRole("tab", { name: "Upload a file" }).click();
+  await picker
+    .getByLabel(/Picture file/)
+    .setInputFiles({ name: file.name, mimeType: "image/png", buffer: file.buffer });
+  await picker.getByLabel(/What the picture shows/).fill(shows);
+  await picker.getByLabel("May we show it?").selectOption("permission");
+  await picker.getByRole("button", { name: add }).click();
+  await expect(picker).toHaveCount(0);
+}
+
+/** An invented picture: a field, a barn and a sun, with the barn at `x`. */
+export async function scene(
+  browser: Browser,
+  width: number,
+  height: number,
+  x: number,
+  sky: string,
+) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.setContent(`<body style="margin:0"><svg width="${String(width)}" height="${String(height)}"
+    viewBox="0 0 100 75" preserveAspectRatio="xMidYMid slice"><rect width="100" height="75" fill="${sky}"/>
+    <circle cx="82" cy="14" r="7" fill="#f3dfa2"/><path d="M0 48 Q30 40 60 47 T100 44 V75 H0Z" fill="#8a9a5b"/>
+    <path d="M0 58 Q40 52 100 60 V75 H0Z" fill="#6d7d45"/><g transform="translate(${String(x)} 30)">
+    <path d="M0 10 L10 0 L20 10 V26 H0Z" fill="#8c3b2a"/><rect x="7" y="14" width="6" height="12" fill="#f4eee0"/>
+    </g></svg></body>`);
+  const png = await page.screenshot({ type: "png" });
+  await page.close();
+  return png;
+}
+
+/** Adds a picture under Design's Pictures, saying what it shows and that it may be shown (S-2810). */
+export async function addSitePicture(
+  page: Page,
+  design: string,
+  file: { readonly name: string; readonly buffer: Buffer },
+  shows: string,
+): Promise<void> {
+  await page.goto(`${design}/media`);
+  await page.getByRole("button", { name: "Add pictures" }).click();
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles({ name: file.name, mimeType: "image/png", buffer: file.buffer });
+  await page.getByRole("button", { name: `Say where it came from: ${file.name}` }).click();
+  const asked = page.getByRole("dialog", { name: "Where it came from" });
+  await asked.getByLabel(/What the picture shows/).fill(shows);
+  await asked.getByLabel("May we show it?").selectOption("permission");
+  await asked.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Done" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to the pictures" }).click();
+  await expect(page.getByRole("button", { name: shows })).toBeVisible();
+}
+
+/** Design's Pages (S-2840): the built-in ones, one of them opened to arrange. */
+export async function arrangePage(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "Built-in pages", exact: true }).click();
+  await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
 }

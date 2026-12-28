@@ -424,6 +424,8 @@ export interface StoredSignInPicture {
   readonly chosenAt: string;
   /** The asset's title now. */
   readonly title: string;
+  /** The site the asset is on (often not the one being looked at, S-1532), or null. */
+  readonly siteId: SiteId | null;
 }
 
 /** An organization's sign-in pictures, oldest choice first. */
@@ -437,8 +439,9 @@ export async function listSignInPictures(
     credit: string;
     chosen_at: string;
     title: string;
+    site_id: string | null;
   }>(sql`
-    SELECT p.record_id::text AS record_id, p.credit, r.title,
+    SELECT p.record_id::text AS record_id, p.credit, r.title, r.site_id::text AS site_id,
            to_char(p.chosen_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS chosen_at
     FROM public.sign_in_pictures p
     JOIN public.records r ON r.organization_id = p.organization_id AND r.id = p.record_id
@@ -454,6 +457,7 @@ export async function listSignInPictures(
               credit: row.credit,
               chosenAt: row.chosen_at,
               title: row.title,
+              siteId: isSiteId(row.site_id) ? row.site_id : null,
             }),
           ]
         : [],
@@ -639,6 +643,7 @@ function stored(adjust: ImageAdjustment): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (adjust.turns !== 0) out.turns = adjust.turns;
   if (adjust.flip) out.flip = true;
+  if (adjust.angle !== undefined && adjust.angle !== 0) out.angle = adjust.angle;
   if (adjust.crop !== undefined) out.crop = { ...adjust.crop };
   if (adjust.brightness !== 0) out.brightness = adjust.brightness;
   if (adjust.contrast !== 0) out.contrast = adjust.contrast;

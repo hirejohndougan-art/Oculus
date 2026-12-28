@@ -14,6 +14,7 @@ import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
+import { ChoosePicture } from "./ChoosePicture";
 import styles from "./HeaderPictureCard.module.css";
 import {
   COLOR_LABELS,
@@ -22,6 +23,7 @@ import {
   type SiteThemeUnreadable,
   type SiteThemeView,
 } from "./types";
+import { pictureWords } from "./pictureWords";
 
 /** Core's HEADER_PICTURE_HEIGHTS and HEADER_PICTURE_COLORS (a test compares them). */
 export const HEIGHTS = { min: 40, max: 480, usual: 160, phone: 96 } as const;
@@ -128,6 +130,28 @@ export default function HeaderPictureCard(props: {
           />
         ) : null}
       </div>
+      {kind !== "image" ? null : (
+        <ChoosePicture
+          siteId={siteId}
+          label={t("admin.sitedesign.header_picture.from_archive")}
+          help={t("admin.sitedesign.header_picture.from_archive_help")}
+          photo={
+            picture.recordId === undefined
+              ? undefined
+              : { recordId: picture.recordId, description: picture.description ?? "" }
+          }
+          onChange={(photo) => {
+            const { recordId, mediaId, description = "" } = photo ?? {};
+            onChange({
+              kind: "image",
+              ...(recordId === undefined ? {} : { recordId }),
+              ...(mediaId === undefined ? {} : { mediaId }),
+              ...(description === "" ? { decorative: true } : { description }),
+              ...lookOf(picture),
+            });
+          }}
+        />
+      )}
       {kind !== "image" ? null : media.error !== null ? (
         <Note tone="amber" alert>
           {problemText(media.error)}
@@ -157,7 +181,7 @@ export default function HeaderPictureCard(props: {
                 alt=""
                 loading="lazy"
               />
-              <span>{m.description === "" ? m.id : m.description}</span>
+              <span>{pictureWords(m)}</span>
             </label>
           ))}
         </fieldset>

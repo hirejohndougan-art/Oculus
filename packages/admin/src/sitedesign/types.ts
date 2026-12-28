@@ -7,6 +7,7 @@
 import type { HideablePageKey } from "@oculus/core/standard-page-list";
 import type { PageLayout } from "@oculus/core/builder";
 import type { BlueprintPage } from "@oculus/core/blueprint";
+import type { PictureCitation } from "@oculus/core/picture-citation";
 import { t } from "../i18n";
 
 /** A theme's named colours (core's THEME_COLOR_ROLES), in its order. */
@@ -226,6 +227,8 @@ export interface Theme {
   readonly description?: string;
   readonly colors: Readonly<Record<ColorRole, string>>;
   readonly fonts: Readonly<Record<FontUse, string>>;
+  readonly header?: { readonly style: string };
+  readonly layouts?: Readonly<Partial<Record<PageTemplateKey, string>>>;
 }
 
 export interface InstalledTheme {
@@ -283,6 +286,10 @@ export interface SiteMedia {
   readonly width: number;
   readonly height: number;
   readonly description: string;
+  /** Where it came from (S-2760); one whose permission is `unsure` is on no live page. */
+  readonly citation: PictureCitation;
+  /** The folder it is in (S-2810), or null. */
+  readonly folderId?: string | null;
   /** Pass it as If-Match when changing the description. */
   readonly version: number;
   readonly setAt: string;
@@ -584,6 +591,8 @@ export interface PagesDraftView {
   readonly waiting: number;
   /** Everything else new, changed or taken off. */
   readonly changed: number;
+  /** Which built-in pages show, or their order, is changed too (S-2800). */
+  readonly listed?: boolean;
   /** Publishing would change nothing: only pages still marked as drafts are left. */
   readonly nothing: boolean;
 }
@@ -627,6 +636,8 @@ export function headerSettingsOf(
 export interface HeaderPicture {
   readonly kind: "icons" | "image" | "color" | "none";
   readonly mediaId?: string;
+  /** Or a record's own picture (S-2950). */
+  readonly recordId?: string;
   readonly description?: string;
   readonly decorative?: true;
   readonly color?: string;

@@ -283,7 +283,7 @@
   margin: 8px 0 16px;
 }
 
-/* The Design tabs (T-084a2b2), styled here since System settings' tabs
+/* An exhibit's tabs (T-084a2b2; Design's own are DesignFrame's), styled here since System settings' tabs
    became ARIA tabs (S-562): a list with no bullets, the current tab
    underlined, wrapping onto more rows on a phone so every tab and the
    current one stay in sight, each 46 px tall (S-544). */

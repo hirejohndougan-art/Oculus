@@ -10,9 +10,20 @@ The page builder lays out a site's own pages, and its header and footer. You wor
 - **From the site:** on one of the site's pages, the edit bar's **Edit page**.
 - **The header and footer:** in Design › **Headers and Footers**; or from any page, the **Page** tab's **Header** and **Footer** buttons.
 - **A site made before this builder:** Oculus moves it to the page builder by itself in the background, looking the same: every page, the header and footer and the saved templates. What each page was is kept under its revisions. To have it at once, use **Move the whole site to the page builder** in Design › Pages.
-- To leave, open the **Oculus** tab and choose **Exit to Pages**.
+- To leave, press **Leave** at the top left (with all the tools: the **Oculus** tab, then **Exit to Pages**).
 
 ## The screen
+
+The builder opens laid out plainly. **All tools**, at the top, changes it to the full editor described below, and **Fewer tools** changes it back; this browser remembers which you chose. Nothing is saved differently.
+
+- **The bar at the top** has **Leave**, when it was last saved, Undo and Redo, **Computer**, **Tablet** and **Phone**, **See it as a visitor** (the page alone, nothing to click), and **Publish**. An exhibit's pages and header save by themselves; the site's own have **Save draft**.
+- **On the left** are the header, the footer and the other pages, to open; and **Add a page**. A page added to the site is a draft until you publish it from the builder; one added to an exhibit joins its menu.
+- **The page** is in the middle, between the header and footer visitors see. Click any part to change it. **Add something here**, between the parts, offers words, one photo, a photo with words, several photos, a timeline, a map, a record card, a video or recording, and sources; **Show everything** has every other element.
+- **The panel on the right** is for what you clicked: move it up or down, copy it, delete it, change its photo, put the photo on the left or right. **More settings** has everything else about it. With nothing clicked it has the page's name, and for an exhibit its name in the menu.
+- **An exhibit's opening page** also has **Swap in a page you already made**: a page of the site becomes the opening page with its words, photos and address, and the one there was stays as a story page.
+- **A header** has its color, a picture or slides, what it shows (the name, a line under it, a search box), its height and its menu. The menu, and an exhibit's link back to the main site, always show. **A footer** has its columns. The footer is the whole site's, and says so when you open it from an exhibit.
+
+With all the tools:
 
 - **The top bar** has Undo, Redo and Save, a box that finds any setting or command (Ctrl+K), **Save draft** and **Publish** (or **Update**).
 - **The tabs under it** (Oculus, Home, View, Review, Page) hold the tools, as in Word. At their right are **Desktop**, **Tablet** and **Mobile**.

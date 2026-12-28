@@ -51,7 +51,8 @@ test("a page is made a lesson, published, found by its grade and printed", async
   // Found by its name: a long list shows a screenful at a time.
   await page.getByRole("textbox", { name: "Find a page" }).fill("Trains on the bayou");
   const row = page.getByRole("group", { name: "Page: Trains on the bayou" });
-  await row.getByRole("button", { name: "Edit" }).click();
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await row.getByRole("button", { name: "Name, address and settings" }).click();
   await page.getByText("This page is a lesson for a class").click();
   await page.getByRole("textbox", { name: /^Subject/ }).fill("History");
   await page.getByRole("textbox", { name: /Time needed/ }).fill("Two 45-minute classes");
@@ -69,7 +70,7 @@ test("a page is made a lesson, published, found by its grade and printed", async
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("button", { name: "Save pages" }).click();
   await expect(page.getByText("Pages saved in the draft. Publish to show them.")).toBeVisible();
-  await page.getByRole("button", { name: "Publish changes" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   const anyway = page.getByRole("button", { name: "Publish anyway" });
   const done = page.getByText("Published. The public site shows", { exact: false });
   await expect(anyway.or(done)).toBeVisible();

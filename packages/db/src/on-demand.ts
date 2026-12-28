@@ -308,6 +308,8 @@ export {
   viewableSetRecords,
 } from "./record-sets.js";
 export type { StoredRecordSet } from "./record-sets.js";
+export { oldMapPictures, readPublicOldMaps, removeOldMap, saveOldMap } from "./old-maps.js";
+export type { OldMapAction, OldMapPicture, PublicOldMap } from "./old-maps.js";
 export {
   agentTitles,
   countFileTags,
@@ -475,6 +477,7 @@ export {
 } from "./site-page-revisions.js";
 export {
   PART_SORTS,
+  EXHIBIT_PLACES,
   PART_STATES,
   countParts,
   listParts,
@@ -483,6 +486,7 @@ export {
   type PartCounts,
   type PartListing,
   type PartSort,
+  type ExhibitPlace,
   type PartStateFilter,
   addressesTaken,
   discardParts,
@@ -525,6 +529,23 @@ export {
   type GoneExhibitItem,
   type RecordPageUse,
 } from "./record-page-uses.js";
+// The media browser (S-2810).
+export {
+  MAX_ARCHIVE_PICTURES,
+  MAX_MEDIA_FOLDERS,
+  deleteMediaFolder,
+  dropArchivePicture,
+  fileSiteMedia,
+  insertMediaFolder,
+  keepArchivePicture,
+  listArchivePictures,
+  listMediaFolders,
+  otherUsesOfMedia,
+  renameMediaFolder,
+  type ArchivePicture,
+  type MediaFolder,
+  type OtherUse,
+} from "./site-pictures.js";
 export {
   markSiteDocument,
   markSiteParts,
@@ -948,6 +969,9 @@ export {
 } from "./record-positions.js";
 // An item's scans in their own order (S-878, D-950; migration 0960).
 export { SCAN_ORDER_NOT_A_SCAN, readScanOrder, writeScanOrder } from "./scan-order.js";
+// The main picture of a person, place or event (S-2880, D-1440; migration 1440).
+export { authorityPictures, writeMainPicture } from "./main-pictures.js";
+export type { AuthorityPicture, PictureSource } from "./main-pictures.js";
 // Volunteer transcription (T-140a, D-504; migration 0554).
 export {
   TRANSCRIPTION_TABLE_PRIVILEGES,
@@ -1182,8 +1206,12 @@ export {
   MAX_USAGE_BATCH,
   USAGE_KINDS,
   USAGE_TOP,
+  MAX_MISSED_A_DAY,
   addUsageCounts,
+  ignoreMissedAddress,
+  listMissedAddresses,
   usageReport,
+  type MissedAddress,
   type UsageCount,
   type UsageKind,
   type UsageReport,
@@ -1302,6 +1330,33 @@ export {
   readReportReply,
 } from "./report-share-replies.js";
 export type { StoredReplyFile, StoredReportReply } from "./report-share-replies.js";
+export {
+  claimReplyAcceptance,
+  endReplyAcceptance,
+  keepReplyClaim,
+  madePhotoRecord,
+  madeReport,
+  releaseReplyClaim,
+  type ReplyAcceptance,
+} from "./report-reply-acceptances.js";
+// Records too slow for a harvest, between processes (S-1469; migration 1453).
+export { readSlowRecords, writeSlowRecords, type SlowRecord } from "./slow-records.js";
+// Imports kept for the host's background job (S-1468; migration 1452).
+export {
+  claimImportJob,
+  endImportJob,
+  importJobSecrets,
+  importJobsOf,
+  IMPORT_JOB_TRIES,
+  insertImportJob,
+  newestImportJob,
+  noteImportJob,
+  stopImportJob,
+  type ImportJobKind,
+  type ImportJobNote,
+  type ImportJobWhat,
+  type StoredImportJob,
+} from "./import-jobs.js";
 // Rights records (S-629, D-710; migration 0818).
 export { insertRightsRecord, listRightsRecords, readRightsVersions } from "./rights-records.js";
 export type { StoredRightsRecord } from "./rights-records.js";
@@ -1482,6 +1537,22 @@ export {
   type ShownExhibit,
   type ShownExhibits,
 } from "./public-exhibits.js";
+export {
+  TRASH_DAYS,
+  dayIsOver,
+  endedExhibits,
+  liveAddresses,
+  partInTrash,
+  putExhibitAway,
+  readExhibitAway,
+  readPublicExhibitClosed,
+  takeExhibitBack,
+  trashDue,
+  trashToPast,
+  type AwayPlace,
+  type DueExhibit,
+  type ExhibitAway,
+} from "./exhibits-away.js";
 export {
   addExhibitEditor,
   endExhibitReview,

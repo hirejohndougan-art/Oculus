@@ -30,11 +30,16 @@ export interface ExhibitView {
   readonly changed: number;
   readonly nothing: boolean;
   readonly waits?: string;
+  /** It is off the site and kept (S-2940). */
+  readonly away?: { readonly place: "past" | "trash" };
   /** Its review, when it waits for a site manager or was sent back (T-207f). */
   readonly review?: ExhibitReview;
   readonly tag: string;
   /** The site's colours and fonts as visitors see them, which its own look changes (T-207h). */
-  readonly siteLook?: Pick<SiteThemeView["effective"], "colors" | "fonts">;
+  readonly siteLook?: Pick<SiteThemeView["effective"], "colors" | "fonts"> & {
+    /** How the site's theme draws a header (S-2950). */
+    readonly headerStyle?: string;
+  };
   /** Its colours can't be read over the site's now, so its pages have the site's look. */
   readonly lookUnreadable?: boolean;
 }
@@ -109,11 +114,14 @@ export function ExhibitBar(props: {
         publish={(confirm) => send("publish", { body: confirm === undefined ? {} : { confirm } })}
         published={t("exhibit.published")}
         discard={() => send("draft", { method: "DELETE" })}
-        discarded={t("exhibit.discarded")}
+        discarded={t(live ? "exhibit.discarded" : "exhibit.discarded_new")}
         refresh={refresh}
         words={{
           publish: t("exhibit.publish"),
           sure: live ? t("exhibit.discard_sure") : t("exhibit.discard_new_sure"),
+          ...(live
+            ? {}
+            : { discard: t("exhibit.to_trash"), discardYes: t("exhibit.to_trash_yes") }),
         }}
         more={
           live && !asking ? (
@@ -157,7 +165,11 @@ export function ExhibitBar(props: {
         </div>
       ) : null}
       <Problems error={takeDown.error} />
-      {live ? null : <p className={records.meta}>{t("exhibit.unseen")}</p>}
+      {live ? null : (
+        <p className={records.meta}>
+          {t(now.away?.place === "past" ? "exhibit.unseen_past" : "exhibit.unseen")}
+        </p>
+      )}
     </>
   );
 }

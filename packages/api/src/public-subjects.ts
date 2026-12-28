@@ -60,7 +60,7 @@ import { wantsPage, type PageReply } from "./pages.js";
 import { clientKey, originOf } from "./public-api.js";
 import type { PublicSite } from "./public-sites.js";
 import { DEFAULT_RATE_LIMITS, SessionRateLimiter, type RateBucket } from "./rate-limit.js";
-import type { OculusRoute } from "./routes.js";
+import type { OculusRequest, OculusRoute } from "./routes.js";
 import type { ApiLogRecord } from "./staff-api.js";
 
 /** The Dublin Core term a Subjects page counts. */
@@ -121,6 +121,9 @@ export interface PublicSubjectsOptions {
       site: { readonly organizationId: string; readonly siteId: string },
       ids: readonly string[],
     ): void;
+    /** Where another process learned of them (S-1469): read before, written after. Never throw. */
+    load?(site: PublicSite): Promise<void>;
+    save?(site: PublicSite): Promise<void>;
   };
 }
 
@@ -388,6 +391,7 @@ export class PublicSubjects {
   private async countSite(state: SiteState, marker: string): Promise<void> {
     const now = this.clock();
     const good = state.good;
+    await this.options.recovered?.load?.(state.site);
     // S-105: a record waiting for its new datestamp is a change to store too.
     const restampWaiting =
       this.options.oaiStamps === true && (this.options.recovered?.pending(state.site) ?? false);
@@ -443,6 +447,7 @@ export class PublicSubjects {
             restamp,
           );
           state.oaiStamped = done;
+          await this.options.recovered?.save?.(state.site);
         } catch (error) {
           this.options.recovered?.putBack(state.site, restamp);
           state.oaiProblem = { code: "unavailable", at: this.clock() };
@@ -667,7 +672,11 @@ export function publicSubjectsRoutes(options: {
   readonly now?: (origin: string) => Promise<SubjectsNow | undefined>;
   /** The Subjects page for a visitor's browser (T-205e); anything else gets the counts as JSON. */
   readonly page?: (
-    request: { readonly protocol: string; readonly host: string; readonly page: unknown },
+    request: {
+      readonly protocol: string;
+      readonly host: string;
+      readonly query: OculusRequest["query"];
+    },
     subjects: readonly { readonly label: string; readonly records: number }[] | null,
   ) => Promise<PageReply | undefined>;
 }): OculusRoute[] {
@@ -699,7 +708,7 @@ export function publicSubjectsRoutes(options: {
         if (result === undefined) throw new Refusal(404, "not_found");
         if (options.page !== undefined && wantsPage(request.headers.accept)) {
           const drawn = await options.page(
-            { protocol: request.protocol, host: request.host, page: request.query.page },
+            { protocol: request.protocol, host: request.host, query: request.query },
             result?.counts ?? null,
           );
           if (drawn === undefined) throw new Refusal(404, "not_found");

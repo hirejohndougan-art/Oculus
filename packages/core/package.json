@@ -76,6 +76,14 @@
       "types": "./dist/incidents.d.ts",
       "import": "./dist/incidents.js"
     },
+    "./partner-collections": {
+      "types": "./dist/partner-collections.d.ts",
+      "import": "./dist/partner-collections.js"
+    },
+    "./handwriting": {
+      "types": "./dist/handwriting.d.ts",
+      "import": "./dist/handwriting.js"
+    },
     "./documentation": {
       "types": "./dist/documentation.d.ts",
       "import": "./dist/documentation.js"
@@ -91,6 +99,22 @@
     "./map-points": {
       "types": "./dist/map-points.d.ts",
       "import": "./dist/map-points.js"
+    },
+    "./main-picture-parts": {
+      "types": "./dist/main-picture-parts.d.ts",
+      "import": "./dist/main-picture-parts.js"
+    },
+    "./main-pictures": {
+      "types": "./dist/main-pictures.d.ts",
+      "import": "./dist/main-pictures.js"
+    },
+    "./name-display": {
+      "types": "./dist/name-display.d.ts",
+      "import": "./dist/name-display.js"
+    },
+    "./old-maps": {
+      "types": "./dist/old-maps.d.ts",
+      "import": "./dist/old-maps.js"
     },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
@@ -204,6 +228,14 @@
       "types": "./dist/page-part-list.d.ts",
       "import": "./dist/page-part-list.js"
     },
+    "./theme-color-roles": {
+      "types": "./dist/theme-color-roles.d.ts",
+      "import": "./dist/theme-color-roles.js"
+    },
+    "./contrast": {
+      "types": "./dist/contrast.d.ts",
+      "import": "./dist/contrast.js"
+    },
     "./standard-page-list": {
       "types": "./dist/standard-page-list.d.ts",
       "import": "./dist/standard-page-list.js"
@@ -239,6 +271,10 @@
     "./image-adjustments": {
       "types": "./dist/image-adjustments.d.ts",
       "import": "./dist/image-adjustments.js"
+    },
+    "./picture-citation": {
+      "types": "./dist/picture-citation.d.ts",
+      "import": "./dist/picture-citation.js"
     },
     "./image-rights": {
       "types": "./dist/image-rights.d.ts",

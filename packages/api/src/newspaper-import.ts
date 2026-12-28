@@ -87,7 +87,22 @@ export interface NewspaperImportOptions {
   /** The page text's languages, as Tesseract names them ("eng"). */
   readonly languages: string;
   readonly signal?: AbortSignal;
-  readonly onProgress?: (done: number, total: number) => void;
+  readonly onProgress?: (done: number, total: number, so: NewspaperImportSoFar) => void;
+  /** Where an earlier part of the same import stopped (S-1468): it goes on from there. */
+  readonly from?: NewspaperImportSoFar | undefined;
+  /** After each page and issue saved. */
+  readonly advanced?: () => void;
+}
+
+/** An import's count and problems, and the issue it is at. */
+export interface NewspaperImportSoFar extends Omit<
+  NewspaperImportResult,
+  "stopped" | "prepareFailed" | "at"
+> {
+  /** How many of the batch's issues are behind it. */
+  readonly at: number;
+  /** The issue it is at was begun, and counted. */
+  readonly begun: boolean;
 }
 
 /** One thing the import couldn't do, with where. */
@@ -112,6 +127,8 @@ export interface NewspaperImportResult {
   readonly problems: readonly NewspaperImportProblem[];
   readonly problemCounts: Readonly<Record<string, number>>;
   readonly stopped: boolean;
+  /** Where it stopped, for a part after this one. */
+  readonly at?: NewspaperImportSoFar;
   /** Why nothing was imported, when the import couldn't start. */
   readonly prepareFailed?: string;
 }
@@ -236,30 +253,42 @@ export async function runNewspaperImport(
   options: NewspaperImportOptions,
 ): Promise<NewspaperImportResult> {
   const { service, context, files, batchDir, signal } = options;
-  const problems: NewspaperImportProblem[] = [];
-  const counts: Record<string, number> = {};
+  const problems: NewspaperImportProblem[] = [...(options.from?.problems ?? [])];
+  const counts: Record<string, number> = { ...options.from?.problemCounts };
   const problem = (p: NewspaperImportProblem): void => {
     counts[p.code] = (counts[p.code] ?? 0) + 1;
     if (problems.length < MAX_REPORTED_PROBLEMS) problems.push(Object.freeze(p));
   };
   /** Whether a stop was asked for (read afresh each time: it changes while the import runs). */
   const stopped = (): boolean => signal?.aborted === true;
+  const { from } = options;
   const tally = {
     issuesFound: 0,
-    titlesMade: 0,
-    issuesMade: 0,
-    issuesResumed: 0,
-    issuesPassedOver: 0,
-    issuesFailed: 0,
-    pagesAdded: 0,
-    pagesWithText: 0,
+    titlesMade: from?.titlesMade ?? 0,
+    issuesMade: from?.issuesMade ?? 0,
+    issuesResumed: from?.issuesResumed ?? 0,
+    issuesPassedOver: from?.issuesPassedOver ?? 0,
+    issuesFailed: from?.issuesFailed ?? 0,
+    pagesAdded: from?.pagesAdded ?? 0,
+    pagesWithText: from?.pagesWithText ?? 0,
   };
+  /** Issues behind it, and whether the one it is at was counted as made or resumed. */
+  let done = 0;
+  let begun = from?.begun ?? false;
+  const soFar = (): NewspaperImportSoFar => ({
+    ...tally,
+    problems: [...problems],
+    problemCounts: { ...counts },
+    at: done,
+    begun,
+  });
   const result = (stopped: boolean, prepareFailed?: string): NewspaperImportResult =>
     Object.freeze({
       ...tally,
       problems: Object.freeze(problems),
       problemCounts: Object.freeze({ ...counts }),
       stopped,
+      ...(stopped ? { at: soFar() } : {}),
       ...(prepareFailed === undefined ? {} : { prepareFailed }),
     });
 
@@ -288,12 +317,13 @@ export async function runNewspaperImport(
       return result(false, bytes === "too_large" ? "batch_too_large" : "unreadable_batch");
     }
     const batch = readNdnpBatch(bytes, list);
-    for (const p of batch.problems) problem({ code: p.code, file: list });
+    // Said by the first part already.
+    if (from === undefined) for (const p of batch.problems) problem({ code: p.code, file: list });
     for (const i of batch.issues) found.push({ mets: i.mets, lccn: i.lccn, date: i.date });
   } else {
     const all = await metsFiles(batchDir);
     // As a batch list longer than this is read: the first ones, and a problem.
-    if (all.length > MAX_BATCH_ISSUES) problem({ code: "too_many_issues" });
+    if (all.length > MAX_BATCH_ISSUES && from === undefined) problem({ code: "too_many_issues" });
     for (const mets of all.slice(0, MAX_BATCH_ISSUES)) found.push({ mets });
   }
   if (found.length === 0) return result(false, "no_issues");
@@ -381,10 +411,11 @@ export async function runNewspaperImport(
         return false;
       }
       let received: Awaited<ReturnType<FileStore["receive"]>>;
+      const original = createReadStream(real);
       try {
         received = await files.receive(
           context.organizationId,
-          createReadStream(real) as AsyncIterable<Uint8Array>,
+          original as AsyncIterable<Uint8Array>,
           {
             usedBytes: may.value.usedBytes,
             maxBytes: may.value.maxFileBytes,
@@ -398,6 +429,9 @@ export async function runNewspaperImport(
           problem({ code: "file_unreadable", file: rel, issue: where, page: page.sequence });
         }
         return false;
+      } finally {
+        // One refused before it was read (a full disk) stays open otherwise.
+        original.destroy();
       }
       if (!received.ok) {
         if (stopped()) return false;
@@ -413,6 +447,7 @@ export async function runNewspaperImport(
         return false;
       }
       tally.pagesAdded += 1;
+      options.advanced?.();
       if (page.alto !== undefined) await addText(scanId, attached.value.file.id, page, where);
     }
     return true;
@@ -452,10 +487,18 @@ export async function runNewspaperImport(
   };
 
   // The issues, one after another.
-  let done = 0;
-  options.onProgress?.(0, found.length);
-  for (const entry of found) {
+  done = Math.min(from?.at ?? 0, found.length);
+  options.onProgress?.(done, found.length, soFar());
+  for (const [i, entry] of found.entries()) {
+    if (i < done) continue;
     if (signal?.aborted === true) return result(true);
+    /** An earlier part began this issue and counted it: it isn't counted again. */
+    const again = i === from?.at && from.begun;
+    begun = again;
+    const resumed = (): void => {
+      if (!again) tally.issuesResumed += 1;
+      begun = true;
+    };
     const step = async (): Promise<void> => {
       const metsBytes = await readBatchFile(batchDir, entry.mets, MAX_METS_BYTES);
       if (metsBytes === undefined || metsBytes === "too_large") {
@@ -530,7 +573,7 @@ export async function runNewspaperImport(
             tally.issuesFailed += 1;
             return;
           }
-          tally.issuesResumed += 1;
+          resumed();
           await scanAndPages(already, read.value.record.title);
           return;
         }
@@ -543,10 +586,10 @@ export async function runNewspaperImport(
           have.length >= names.length ||
           have.some((n, i) => n !== names[i])
         ) {
-          tally.issuesPassedOver += 1;
+          if (!again) tally.issuesPassedOver += 1;
           return;
         }
-        tally.issuesResumed += 1;
+        resumed();
         if (!(await addPages(scan.id, issue.pages, have.length, where))) failed();
         return;
       }
@@ -571,6 +614,8 @@ export async function runNewspaperImport(
       const issueId = made.value.record.id;
       title.issues.set(key, issueId);
       tally.issuesMade += 1;
+      begun = true;
+      options.advanced?.();
       await scanAndPages(issueId, made.value.record.title);
     };
     try {
@@ -579,8 +624,11 @@ export async function runNewspaperImport(
       problem({ code: "internal_error", file: entry.mets });
       tally.issuesFailed += 1;
     }
+    // Stopped in the middle of it: the next part finishes it.
+    if (stopped() && begun) return result(true);
     done += 1;
-    options.onProgress?.(done, found.length);
+    begun = false;
+    options.onProgress?.(done, found.length, soFar());
   }
   return result(signal?.aborted === true);
 }

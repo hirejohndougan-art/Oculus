@@ -2,33 +2,32 @@
  * Design › Broken links (T-209c): what the weekly check found on the site's
  * published pages, menus, header and footer. Each says which link, where it
  * is, with a way there, and what is wrong. A web address is listed once it
- * failed two checks. "Check again" asks for one at the next background run.
+ * failed two checks. "Check again now" asks for one at the next background run.
+ *
+ * Each is mended where it is listed (S-2860): pointed somewhere else, or
+ * taken off, in the design's draft; publishing makes it so for visitors.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SubmitEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
+import ui from "../components/ui.module.css";
 import { Button, Note, TextLink } from "../components/ui";
+import { publicHomeAddress } from "../frame/ViewPublicSite";
 import { t } from "../i18n";
 import { whenText } from "../records/model";
 import records from "../records/Records.module.css";
-import { standardName } from "./links";
-import styles from "./SiteDesign.module.css";
-
-interface BrokenLink {
-  readonly problem: string;
-  readonly kind: "url" | "record" | "page";
-  readonly target: string;
-  readonly label: string;
-  readonly place: string;
-  readonly name?: string;
-  readonly address?: string;
-  readonly since: string | null;
-}
-interface BrokenLinks {
-  readonly links: readonly BrokenLink[];
-  readonly more: boolean;
-  readonly readAt: string | null;
-  readonly checking: boolean;
-}
+import { Problems } from "../settings/Settings";
+import {
+  brokenLinksKey,
+  brokenLinksPath,
+  useBrokenLinks,
+  type BrokenLink,
+  type BrokenLinks,
+} from "./brokenLinks";
+import { reasonsAt, standardName } from "./links";
+import styles from "./Links.module.css";
+import { sitePagesKey } from "./pageLists";
+import { useWhereTo, WhereTo } from "./WhereTo";
 
 /** Where a link is, in words, and the screen that changes it. */
 function placeOf(siteId: string, link: BrokenLink): { readonly name: string; readonly to: string } {
@@ -59,15 +58,21 @@ function placeOf(siteId: string, link: BrokenLink): { readonly name: string; rea
   }
 }
 
-export function BrokenLinksTab({ siteId }: { readonly siteId: string }) {
+export function BrokenLinksTab({
+  siteId,
+  publicOrigin,
+}: {
+  readonly siteId: string;
+  /** The site's public address, to see a page there. */
+  readonly publicOrigin?: string | null | undefined;
+}) {
   const queries = useQueryClient();
-  const key = ["site", siteId, "broken-links"];
-  const path = `/api/sites/${encodeURIComponent(siteId)}/broken-links`;
-  const found = useQuery({ queryKey: key, queryFn: () => api<BrokenLinks>(path) });
+  const found = useBrokenLinks(siteId);
   const again = useMutation({
-    mutationFn: () => api<BrokenLinks>(`${path}/check`, { method: "POST", body: {} }),
+    mutationFn: () =>
+      api<BrokenLinks>(`${brokenLinksPath(siteId)}/check`, { method: "POST", body: {} }),
     onSuccess: (data) => {
-      queries.setQueryData(key, data);
+      queries.setQueryData(brokenLinksKey(siteId), data);
     },
   });
   if (found.data === undefined) {
@@ -80,54 +85,11 @@ export function BrokenLinksTab({ siteId }: { readonly siteId: string }) {
     );
   }
   const { links, more, readAt, checking } = found.data;
+  const home = publicHomeAddress(publicOrigin);
   return (
-    <section className={records.panel} aria-labelledby="broken-links-title">
-      <h2 id="broken-links-title" className={records.sectionTitle}>
-        {t("broken_links.title")}
-      </h2>
-      <p className={records.meta}>{t("broken_links.lead")}</p>
-      <p role="status">
-        {checking
-          ? t("broken_links.checking")
-          : readAt === null
-            ? ""
-            : t("broken_links.checked", { when: whenText(readAt) })}
-      </p>
-      {links.length === 0 ? (
-        <p>{t(readAt === null ? "broken_links.not_yet" : "broken_links.none")}</p>
-      ) : (
-        <ul className={styles.menuList}>
-          {links.map((link) => {
-            const place = placeOf(siteId, link);
-            return (
-              <li key={`${link.place} ${link.kind} ${link.target}`} className={styles.pageRow}>
-                <div className={styles.pageName}>
-                  <strong>{link.label === "" ? t("broken_links.no_words") : link.label}</strong>
-                  <div className={`${records.meta} ${styles.pageWhere}`}>
-                    {link.kind === "url" ? link.target : t(`broken_links.to_${link.kind}`)}
-                  </div>
-                  <div>{t(`broken_links.problem.${link.problem}`)}</div>
-                </div>
-                <TextLink href={place.to}>
-                  {t("broken_links.fix_in", { name: place.name })}
-                </TextLink>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {more ? <p>{t("broken_links.more")}</p> : null}
-      {again.error === null ? null : (
-        <Note tone="amber" alert>
-          {problemText(again.error)}
-        </Note>
-      )}
-      {again.isSuccess ? (
-        <div aria-live="polite">
-          <Note tone="green">{t("broken_links.asked")}</Note>
-        </div>
-      ) : null}
-      <div className={records.actions}>
+    <section className={styles.stack} aria-label={t("broken_links.title")}>
+      <div className={styles.head}>
+        <p>{t("broken_links.lead")}</p>
         <Button
           variant="secondary"
           isDisabled={again.isPending}
@@ -138,6 +100,140 @@ export function BrokenLinksTab({ siteId }: { readonly siteId: string }) {
           {t("broken_links.again")}
         </Button>
       </div>
+      {again.error === null ? null : (
+        <Note tone="amber" alert>
+          {problemText(again.error)}
+        </Note>
+      )}
+      {again.isSuccess ? (
+        <div aria-live="polite">
+          <Note tone="green">{t("broken_links.asked")}</Note>
+        </div>
+      ) : null}
+      {links.length === 0 ? null : (
+        <ul className={styles.list}>
+          {links.map((link) => (
+            <BrokenOne
+              key={`${link.place} ${link.kind} ${link.target}`}
+              siteId={siteId}
+              link={link}
+              home={home}
+            />
+          ))}
+        </ul>
+      )}
+      {more ? (
+        <p>{t("broken_links.more")}</p>
+      ) : readAt === null ? (
+        <p>{t("broken_links.not_yet")}</p>
+      ) : (
+        <Note tone="green">
+          {t(links.length === 0 ? "broken_links.none" : "broken_links.others_work")}
+        </Note>
+      )}
+      <p role="status" className={records.meta}>
+        {checking
+          ? t("broken_links.checking")
+          : readAt === null
+            ? ""
+            : t("broken_links.checked", { when: whenText(readAt) })}
+      </p>
     </section>
+  );
+}
+
+/** One broken link: what it says, where it is, what is wrong, and the ways to mend it. */
+function BrokenOne(props: {
+  readonly siteId: string;
+  readonly link: BrokenLink;
+  /** The site's public home, ending in a slash. */
+  readonly home: string | undefined;
+}) {
+  const { siteId, link, home } = props;
+  const queries = useQueryClient();
+  const place = placeOf(siteId, link);
+  const to = useWhereTo(siteId);
+  const fix = useMutation({
+    mutationFn: (goal: { readonly url: string } | { readonly pageId: string } | null) =>
+      api<BrokenLinks>(`${brokenLinksPath(siteId)}/fix`, {
+        method: "POST",
+        body: { place: link.place, kind: link.kind, target: link.target, to: goal },
+      }),
+    onSuccess: async (now) => {
+      queries.setQueryData(brokenLinksKey(siteId), now);
+      // The draft it is mended in, and the page as its editor reads it.
+      await Promise.all([
+        queries.invalidateQueries({ queryKey: ["site", siteId, "design"] }),
+        queries.invalidateQueries({ queryKey: sitePagesKey(siteId) }),
+      ]);
+    },
+  });
+  const name = link.label === "" ? t("broken_links.no_words") : link.label;
+  const page = link.place.startsWith("page/") ? link.address : undefined;
+  return (
+    <li>
+      <div className={records.panel} role="group" aria-label={name}>
+        <div className={styles.head}>
+          <div className={styles.words}>
+            <h2 className={records.sectionTitle}>{name}</h2>
+            <div>
+              {t("broken_links.where")} <TextLink href={place.to}>{place.name}</TextLink>
+            </div>
+            <div className={styles.address}>
+              {link.kind === "url" ? link.target : t(`broken_links.to_${link.kind}`)}
+            </div>
+            <div className={records.meta}>{t(`broken_links.problem.${link.problem}`)}</div>
+          </div>
+          {home === undefined || page === undefined ? null : (
+            <a
+              className={`${ui.button} ${ui.secondary}`}
+              href={`${home}${page.replace(/^\//, "")}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("broken_links.see_it")}
+            </a>
+          )}
+          {link.drafted === true ? null : (
+            <Button
+              variant="secondary"
+              isDisabled={fix.isPending}
+              onPress={() => {
+                fix.mutate(null);
+              }}
+            >
+              {t("broken_links.take_off")}
+            </Button>
+          )}
+        </div>
+        {link.drafted === true ? (
+          <div role="status">
+            <Note tone="green">{t("broken_links.drafted")}</Note>
+          </div>
+        ) : (
+          <form
+            className={styles.send}
+            aria-label={t("broken_links.point")}
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              fix.mutate(to.page?.id === undefined ? { url: to.text } : { pageId: to.page.id });
+            }}
+          >
+            <WhereTo
+              label={t("broken_links.point")}
+              help={t("broken_links.point_help")}
+              to={to}
+              errors={reasonsAt(fix.error, ["to"])}
+            />
+            <div className={styles.go}>
+              <Button variant="primary" type="submit" isDisabled={fix.isPending || to.text === ""}>
+                {t("broken_links.fix")}
+              </Button>
+            </div>
+          </form>
+        )}
+        {reasonsAt(fix.error, ["to"]).length > 0 ? null : <Problems error={fix.error} />}
+      </div>
+    </li>
   );
 }

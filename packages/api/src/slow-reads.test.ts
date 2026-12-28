@@ -162,6 +162,56 @@ describe("SlowReads (S-043b)", () => {
     expect(slow.take(site)).toEqual(["k1"]);
   });
 
+  it("gives another process what changed, once, and never an ID nothing vouched for (S-1469)", () => {
+    let now = 5_000;
+    const site = { organizationId: "o", siteId: "s" };
+    const one = new SlowReads({ clock: () => now });
+    one.timedOut("o:s:made-up");
+    one.timedOut("o:other:x", true);
+    one.timedOut("o:s:a", true);
+    one.strike("o:s:a");
+    one.skipped("o:s:b");
+    const { records, gone } = one.changes(site);
+    expect(gone).toEqual([]);
+    expect(records).toEqual([
+      {
+        recordId: "a",
+        slow: true,
+        strikes: 1,
+        struckAt: 5_000,
+        seenAt: 5_000,
+        steppedPast: false,
+        readAgain: false,
+      },
+      {
+        recordId: "b",
+        slow: false,
+        strikes: 0,
+        struckAt: null,
+        seenAt: 5_000,
+        steppedPast: true,
+        readAgain: false,
+      },
+    ]);
+    expect(one.changes(site).records).toEqual([]);
+    const two = new SlowReads({ clock: () => now });
+    two.restore(site, records);
+    expect([two.strikes("o:s:a"), two.strikeDue("o:s:a")]).toEqual([1, false]);
+    expect(two.changes(site).records).toEqual([]);
+    now += SLOW_READ_STRIKE_GAP_MS;
+    expect(two.strike("o:s:a")).toBe(2);
+    two.answered("o:s:b", true);
+    expect(two.changes(site).records).toMatchObject([
+      { recordId: "a", strikes: 2 },
+      { recordId: "b", steppedPast: false, readAgain: true },
+    ]);
+    two.answered("o:s:a", true);
+    expect(two.changes(site).gone).toEqual(["a"]);
+    // Read again: what the other process no longer has goes here too.
+    one.restore(site, []);
+    expect(one.isSlow("o:s:a")).toBe(false);
+  });
+
   it("refuses a larger limit a read couldn't use", () => {
     for (const bad of [0, -1, 1.5, 60_001, Number.NaN]) {
       expect(() => new SlowReads({ limitMs: bad })).toThrow(RangeError);

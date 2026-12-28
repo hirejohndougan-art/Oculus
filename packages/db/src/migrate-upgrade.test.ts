@@ -360,6 +360,23 @@ const COVERED = [
   "1170_deletion_keeps_beside.sql",
   // 1171 (S-1430a) adds one kind more: the same test.
   "1171_deletion_keeps_stage.sql",
+  // 1235 (S-1612) widens who may close a lapsed request to remove a system
+  // manager: its own test below keeps every kind of request through it.
+  "1235_lapsed_removals.sql",
+  // 1401 (S-2860) rewrites usage_counts' kind check with `missed`, wider.
+  "1401_missed_addresses.sql",
+  // 1425 (S-2760) adds a picture's citation to site_media, NULL for every
+  // stored one: its own test below.
+  "1425_site_media_citation.sql",
+  // 1430 (S-2810) adds a picture's folder, NULL for every stored one: the
+  // same test.
+  "1430_site_media_browser.sql",
+  // 1445 (S-2900) adds heading and names to public_search_documents: its own
+  // test below keeps what the last pass wrote.
+  "1445_public_search_names.sql",
+  // 1465 (T-215) widens deletion_file_parts' kinds by one: its own test below
+  // keeps what a deletion kept before it.
+  "1465_old_maps.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -1581,6 +1598,35 @@ describe("upgrading a database that holds data", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps public search documents through 1445's names, empty until the next pass (S-2900)", async () => {
+    const { db, url } = await migratedTo("1445");
+    const org = randomUUID();
+    const site = randomUUID();
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Upgrade test')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.sites (organization_id, id, name)
+        VALUES (${org}::uuid, ${site}::uuid, 'Archives')`);
+      await q.execute(sql`
+        INSERT INTO public.public_search_documents
+          (organization_id, site_id, record_id, document, subjects)
+        VALUES (${org}::uuid, ${site}::uuid, ${randomUUID()}::uuid,
+          to_tsvector('simple', 'invented mill'), ARRAY['Mills'])`);
+    });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1445_public_search_names.sql");
+    expect(
+      await db.rows(sql`SELECT subjects, heading, names FROM public.public_search_documents
+        WHERE organization_id = ${org}::uuid`),
+    ).toEqual([{ subjects: ["Mills"], heading: null, names: [] }]);
+    await expect(
+      db.execute(sql`UPDATE public.public_search_documents SET heading = repeat('x', 201)
+        WHERE organization_id = ${org}::uuid`),
+    ).rejects.toThrow();
+  });
+
   it("keeps public search documents through 0305's Research columns, empty until the next pass", async () => {
     const { db, url } = await migratedTo("0305");
     const org = randomUUID();
@@ -2710,6 +2756,156 @@ describe("upgrading a database that holds data", () => {
     await expect(keep("stage")).rejects.toMatchObject({ constraint: "deletion_parts_true" });
     await expect(keep("unknown")).rejects.toMatchObject({
       constraint: "deletion_record_parts_kind_check",
+    });
+  });
+
+  it("leaves a site's pictures as they were through 1425, still public, and checks a citation", async () => {
+    const { db, url } = await migratedTo("1172");
+    const [org, site, media] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`INSERT INTO public.sites (organization_id, id, name)
+      VALUES (${org}::uuid, ${site}::uuid, 'Kept site')`);
+    await db.execute(sql`
+      INSERT INTO public.site_media (organization_id, site_id, id, sha256, byte_size, media_type,
+        width, height, description, set_by)
+      VALUES (${org}::uuid, ${site}::uuid, ${media}::uuid, ${"a".repeat(64)}, 10, 'image/png',
+        4, 3, 'A lamp', ${`user:${randomUUID()}`})`);
+    const row = async () =>
+      (
+        await db.rows<{ row: Record<string, unknown> }>(
+          sql`SELECT to_jsonb(m) AS row FROM public.site_media m`,
+        )
+      )[0]?.row;
+    const seen = async () =>
+      (
+        await db.rows<{ seen: { version: number } | null }>(sql`
+          SELECT public.public_site_media(${org}::uuid, ${site}::uuid, ${media}::uuid) AS seen`)
+      )[0]?.seen;
+    const before = await row();
+    expect(await seen()).toMatchObject({ version: 1 });
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1425_site_media_citation.sql");
+    expect(await row()).toEqual({
+      ...before,
+      ...{ title: null, creator: null, made: null, holder: null },
+      ...{ source_url: null, credit_line: null, permission: null, folder_id: null },
+    });
+    // Nobody was asked about it, so visitors still see it; one nobody is sure of, they don't.
+    expect(await seen()).toMatchObject({ version: 1, citation: {} });
+    const set = (column: string, value: string) =>
+      db.execute(sql`
+        UPDATE public.site_media SET version = version + 1,
+          source_url = CASE WHEN ${column} = 'source_url' THEN ${value} ELSE source_url END,
+          permission = CASE WHEN ${column} = 'permission' THEN ${value} ELSE permission END`);
+    await expect(set("source_url", "javascript:alert(1)")).rejects.toMatchObject({
+      constraint: "site_media_source_url",
+    });
+    await expect(set("permission", "perhaps")).rejects.toMatchObject({
+      constraint: "site_media_permission",
+    });
+    await set("permission", "unsure");
+    expect(await seen()).toBeNull();
+  });
+
+  it("keeps what a deletion kept of its files through 1465, and an old map now", async () => {
+    const { db, url } = await migratedTo("1440");
+    const [org, file] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    await db.execute(sql`
+      INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+      SELECT ${org}::uuid, ${file}::uuid, k, 1, '{"text": "Invented words"}'::jsonb
+      FROM unnest(ARRAY['text', 'words', 'track', 'adjustment', 'tag']) AS k`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(p) AS row FROM public.deletion_file_parts p ORDER BY kind`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(5);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1465_old_maps.sql");
+    expect(await rows()).toEqual(before);
+    const keep = (kind: string) =>
+      db.execute(sql`
+        INSERT INTO public.deletion_file_parts (organization_id, file_id, kind, part, content)
+        VALUES (${org}::uuid, ${file}::uuid, ${kind}, 1, '{}'::jsonb)`);
+    await keep("old_map");
+    // A transcription is still kept only as it is.
+    await expect(keep("transcription")).rejects.toMatchObject({
+      constraint: "deletion_parts_true",
+    });
+    await expect(keep("unknown")).rejects.toMatchObject({
+      constraint: "deletion_file_parts_kind_check",
+    });
+  });
+
+  it("keeps requests to remove a system manager through 1235, open, lapsed and closed", async () => {
+    const { db, url } = await migratedTo("1173");
+    const [org, invitation, first, second] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
+    // Rows as they were left, written by the owner with the guards off.
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER USER`);
+      await q.execute(sql`ALTER TABLE public.system_manager_removals DISABLE TRIGGER USER`);
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${first}::uuid, 'first@example.org', 'Invented First', ${PLACEHOLDER_HASH},
+                true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Invented Archive')`);
+      await q.execute(sql`
+        INSERT INTO public.invitations
+          (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${invitation}::uuid, 'second@example.org',
+                sha256(${invitation}::bytea), ${first}::uuid, now() + interval '1 day')`);
+      await q.execute(sql`
+        UPDATE public.invitations
+        SET accepted_at = clock_timestamp(), accepted_by = ${second}::uuid
+        WHERE id = ${invitation}::uuid`);
+      await q.execute(sql`
+        INSERT INTO public.users
+          (id, email, display_name, password_hash, system_admin, created_by_invitation)
+        VALUES (${second}::uuid, 'second@example.org', 'Invented Second', ${PLACEHOLDER_HASH},
+                true, ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.organization_members (organization_id, user_id, invitation_id)
+        VALUES (${org}::uuid, ${second}::uuid, ${invitation}::uuid)`);
+      await q.execute(sql`
+        INSERT INTO public.system_manager_removals
+          (id, user_id, action, requested_by, requested_at, cancelled_by, cancelled_at)
+        VALUES
+          (${randomUUID()}::uuid, ${second}::uuid, 'demote', ${first}::uuid,
+           now() - interval '9 days', NULL, NULL),
+          (${randomUUID()}::uuid, ${second}::uuid, 'disable', ${first}::uuid, now(), NULL, NULL),
+          (${randomUUID()}::uuid, ${second}::uuid, 'demote', ${second}::uuid,
+           now() - interval '20 days', ${second}::uuid, now() - interval '19 days'),
+          (${randomUUID()}::uuid, ${second}::uuid, 'disable', ${first}::uuid,
+           now() - interval '20 days', ${first}::uuid, now() - interval '19 days')`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(r) AS row FROM public.system_manager_removals r ORDER BY id`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(4);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1235_lapsed_removals.sql");
+    expect(await rows()).toEqual(before);
+    // The person it is about closes the lapsed one, never the open one.
+    const close = (action: string) =>
+      db.execute(sql`
+        UPDATE public.system_manager_removals SET cancelled_by = ${second}::uuid, cancelled_at = now()
+        WHERE action = ${action} AND cancelled_at IS NULL`);
+    expect(await close("demote")).toBe(1);
+    await expect(close("disable")).rejects.toMatchObject({
+      constraint: "system_manager_removals_own_cancel",
     });
   });
 

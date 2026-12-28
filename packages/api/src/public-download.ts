@@ -63,6 +63,8 @@ export interface Download {
   readonly contentType: string | undefined;
   /** The length the server declared, if any. */
   readonly declaredBytes: number | undefined;
+  /** Where it came from in the end, after any redirect. */
+  readonly address: string;
   /** Stops reading and frees the connection. */
   close(): void;
 }
@@ -217,6 +219,7 @@ export async function startDownload(
       name,
       contentType: type === "" ? undefined : type,
       declaredBytes: declared,
+      address: url.href,
       close: () => {
         reply.destroy();
       },

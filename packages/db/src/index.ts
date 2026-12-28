@@ -1060,6 +1060,7 @@ export {
   MAX_PUBLIC_PHOTO_TAGS,
   MAX_PUBLIC_RELATION_KEYS,
   readPublicCommunityRecords,
+  readPublicMainPicture,
   readPublicPhotoTags,
   readPublicRelationLabels,
   readPublicPhotosOfPerson,
@@ -1067,6 +1068,7 @@ export {
   readPublicRecordsNaming,
 } from "./public-contents.js";
 export type {
+  PublicMainPicture,
   PublicRelationLabels,
   PublicContents,
   PublicNaming,
@@ -1169,6 +1171,8 @@ export {
   listSiteMedia,
   mediaNotOnSite,
   readSiteMedia,
+  replaceSiteMediaContent,
+  updateSiteMediaCitation,
   updateSiteMediaDescription,
   type SiteMedia,
 } from "./site-media.js";
@@ -1317,6 +1321,7 @@ export {
   readAssistantCap,
   readAssistantLevel,
   readAssistantSettings,
+  storableJson,
   writeAssistantLevel,
   writeAssistantSettings,
 } from "./assistant.js";

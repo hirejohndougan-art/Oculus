@@ -28,7 +28,7 @@ const head = (body: string): string => body.slice(body.indexOf("<head>"), body.i
 
 /** What a site that wants to be found still keeps robots out of (S-1427). */
 const NOT_FOR_ROBOTS =
-  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
+  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /people?\nDisallow: /subjects?\nDisallow: /collections?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
 
 describe("the page head (T-088c2)", () => {
   it("names the site and page for sharing, and gives no description or noindex by default", () => {
@@ -110,7 +110,13 @@ describe("robots.txt (T-088c2)", () => {
       const kept = (url: string) => rules.some((rule) => rule.test(url));
       expect(kept("/browse?type=Image&subject=Trains")).toBe(true);
       expect(kept("/browse?decade=1950&page=3")).toBe(true);
-      for (const url of ["/browse", "/browse?page=2", "/browse?type=Image", "/people?b&c"]) {
+      for (const url of [
+        "/browse",
+        "/browse?page=2",
+        "/browse?type=Image",
+        "/people",
+        "/subjects",
+      ]) {
         expect(kept(url)).toBe(false);
       }
     }

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { startingMainPage } from "@oculus/core/blueprint";
 import { sql } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
+import { moveEndedExhibits } from "./exhibit-dates.js";
 import { servePublicSite, type PublicServer } from "./public-server.fixtures.js";
 import { actorOf, makeWorld, ok, type World } from "./staff-api.fixtures.js";
 
@@ -62,7 +63,7 @@ describe("the Exhibits page (T-207e)", () => {
     const page = await get("/exhibits");
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain("<h1>Exhibits</h1>");
-    expect(page.body).toContain("No exhibits have been published here yet.");
+    expect(page.body).toContain("No exhibits are on view right now.");
     expect((await get("/exhibits", "application/json")).statusCode).toBe(404);
   });
 
@@ -96,7 +97,7 @@ describe("the Exhibits page (T-207e)", () => {
     expect((await get("/exhibits")).body).not.toContain("Renamed in secret");
     // Taken down, it leaves the list.
     ok(await w.service.unpublishSiteExhibit(as(), w.a1, rails));
-    expect((await get("/exhibits")).body).toContain("No exhibits have been published here yet.");
+    expect((await get("/exhibits")).body).toContain("No exhibits are on view right now.");
     ok(await w.service.publishSiteExhibit(as(), w.a1, rails));
     expect((await get("/exhibits")).body).toContain("Renamed in secret");
   });
@@ -239,7 +240,7 @@ describe("the ways an exhibit's first page can start (T-207p)", () => {
   });
 });
 
-describe("past exhibits (T-207g)", () => {
+describe("an exhibit that has closed (S-2940, in place of T-207g)", () => {
   /** The day it is in a time zone, this many days from now. */
   const day = (zone: string, days: number) =>
     new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
@@ -247,75 +248,127 @@ describe("past exhibits (T-207g)", () => {
     );
   const zone = (name: string) =>
     w.db.execute(sql`UPDATE public.organizations SET time_zone = ${name} WHERE id = ${w.a}::uuid`);
-  /** What is listed as open, and as past, each in order. */
-  const listed = async (path = "/exhibits?view=list") => {
-    const { body } = await get(path);
-    const [open = "", past = ""] = body.split('id="past-exhibits"');
-    const names = (html: string) =>
-      [...html.matchAll(/<h[23]><a href="\/exhibits\/[^"]+">([^<]*)<\/a>/g)].map((m) => m[1]);
-    return { open: names(open), past: names(past) };
-  };
+  const listed = async () =>
+    [...(await get("/exhibits?q=lantern&view=list")).body.matchAll(/<h2><a [^>]*>([^<]*)</g)].map(
+      (m) => m[1],
+    );
+  const job = () => moveEndedExhibits({ db: w.db, env: {}, log: () => undefined });
+  const placeOf = async (id: string) =>
+    ok(await w.service.readSiteExhibit(as(), w.a1, id)).away?.place;
 
-  it("move there the day after they close, by the organization's own day, and stay readable", async () => {
+  it("leaves the site the day after, by the organization's own day, and its old links say so", async () => {
     // Days that end 25 hours apart: it is never the same day in both.
     const [east, west] = ["Pacific/Kiritimati", "Pacific/Pago_Pago"];
     await zone(west);
-    const today = day(west, 0);
-    await exhibit("Closing tonight", { opensOn: "2020-01-01", closesOn: today });
-    await exhibit("Closed long ago", { closesOn: "2001-05-06", summary: "Words of old." });
-    await exhibit("Closed last week", { closesOn: day(west, -7) });
-    await exhibit("Hidden and closed", { closesOn: "2001-05-06" }, false);
-    const here = await listed();
-    expect(here.open).not.toContain("Closed long ago");
-    expect(here.past).toEqual(["Closed last week", "Closed long ago"]);
-    expect((await listed("/exhibits?view=list&page=2")).open).toContain("Closing tonight");
-    // Where it is already tomorrow, tonight is over.
-    await zone(east);
-    expect((await listed()).past).toEqual([
-      "Closed last week",
-      "Closed long ago",
-      "Closing tonight",
-    ]);
-    const old = await get("/exhibits/closed-long-ago");
-    expect(old.statusCode).toBe(200);
-    expect(old.body).toContain("Words of old.");
-    expect((await get("/exhibits/closed-long-ago/first-page")).statusCode).toBe(200);
-    // The admin's list says so too.
-    const { parts } = ok(
-      await w.service.listSitePages(as(), w.a1, { kind: "exhibit", find: "clos" }),
-    );
-    expect(Object.fromEntries(parts.map((p) => [p.name, p.past]))).toEqual({
-      "Closing tonight": true,
-      "Closed long ago": true,
-      "Closed last week": true,
-      "Hidden and closed": true,
+    const tonight = await exhibit("Lantern night", {
+      closesOn: day(west, 0),
+      summary: "Invented lamps.",
     });
-    // Its days changed and published, it is back among the open ones.
-    const [reopened] = parts.filter((p) => p.name === "Closed last week");
-    const now = ok(await w.service.readSiteExhibit(as(), w.a1, reopened?.id));
-    ok(
-      await w.service.saveSitePageChanges(as(), w.a1, {
-        exhibits: [{ ...now.exhibit, closesOn: "2199-01-01" }],
-        versions: { [now.id]: now.version },
-      }),
+    const open = await exhibit("Lantern days", { closesOn: "2199-01-01" });
+    expect(await job()).toEqual({ closed: 0, erased: 0 });
+    expect(await listed()).toEqual(["Lantern days", "Lantern night"]);
+    expect((await get("/exhibits/lantern-night/first-page")).statusCode).toBe(200);
+    // Where it is already tomorrow, tonight is over: off the list at once, and its pages with the job.
+    await zone(east);
+    expect(await listed()).toEqual(["Lantern days"]);
+    expect(await job()).toEqual({ closed: 1, erased: 0 });
+    expect(await job()).toEqual({ closed: 0, erased: 0 });
+    expect(await placeOf(tonight)).toBe("past");
+    expect(await placeOf(open)).toBeUndefined();
+    const bodies: string[] = [];
+    for (const at of ["", "/first-page", "/touch"]) {
+      const page = await get(`/exhibits/lantern-night${at}`);
+      expect([at, page.statusCode]).toEqual([at, 404]);
+      expect(page.body).toContain("<h1>This exhibit has closed</h1>");
+      expect(page.body).toContain('<a href="/exhibits">See the exhibits on view</a>');
+      expect(page.body).not.toMatch(/night|invented lamps/i);
+      bodies.push(page.body);
+    }
+    // The same for every page of every one: nothing tells them apart.
+    expect(new Set(bodies).size).toBe(1);
+    expect((await get("/exhibits/lantern-night/no-such-page")).body).not.toContain("has closed");
+    // Data, not a page: as anything that isn't there.
+    expect((await get("/exhibits/lantern-night", "application/json")).body).toBe(
+      (await get("/no-such-place", "application/json")).body,
     );
-    expect((await listed()).past).toContain("Closed last week");
-    await publish(now.id);
-    expect((await listed()).past).not.toContain("Closed last week");
   }, 30_000);
 
-  it("have pages of their own, and only those there are", async () => {
-    for (let n = 1; n <= 50; n += 1)
-      await exhibit(`Old case ${String(n)}`, { closesOn: "1999-01-01" });
-    const first = await get("/exhibits?view=list");
-    expect(first.body).toContain('href="/exhibits?view=list&amp;past=2#past-exhibits"');
-    expect(first.body).toContain('aria-label="Pages of past exhibits"');
-    expect((await listed("/exhibits?view=list&past=2")).past).toHaveLength(2);
-    // Each list keeps the other's place.
-    expect((await get("/exhibits?view=list&page=2&past=2")).body).toContain(
-      'href="/exhibits?view=list&amp;past=2"',
+  it("goes back on the site without the day that is over, and only by that", async () => {
+    const id = await exhibit("Lantern repairs", { closesOn: "2199-01-01" });
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, id));
+    ok(await w.service.putSiteExhibitAway(as(), w.a1, id, "past"));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        exhibits: [{ ...now.exhibit, closesOn: "2020-01-01" }],
+        versions: { [id]: ok(await w.service.readSiteExhibit(as(), w.a1, id)).version },
+      }),
     );
-    for (const asked of ["past=3", "past=0", "past=x", "past=1&past=2"])
-      expect([asked, (await get(`/exhibits?view=list&${asked}`)).statusCode]).toEqual([asked, 404]);
-  }, 60_000);
+    // Published as it is, it would close again at once.
+    const early = await w.service.publishSiteExhibit(as(), w.a1, id);
+    expect(early.ok ? [] : early.issues.map((i) => i.code)).toEqual(["closed_already"]);
+    const asked = await w.service.putSiteExhibitBack(as(), w.a1, id);
+    const confirm = asked.ok ? [] : asked.issues.map((i) => ({ code: i.path[1], key: i.path[2] }));
+    const back = asked.ok ? asked : await w.service.putSiteExhibitBack(as(), w.a1, id, { confirm });
+    expect(ok(back)).toMatchObject({ live: true });
+    expect(ok(back)?.exhibit.closesOn).toBeUndefined();
+    expect(ok(back)?.away).toBeUndefined();
+    expect((await get("/exhibits/lantern-repairs")).statusCode).toBe(200);
+  });
+
+  it("in the Trash is as if it had never been, and shows by no preview link", async () => {
+    const id = await exhibit("Lantern thefts");
+    const link = ok(await w.service.makeSiteExhibitPreview(as(), w.a1, id, 7));
+    const preview = `/preview/${link.secret}`;
+    expect((await get(preview)).statusCode).toBe(200);
+    // Past, it can still be looked through by a link.
+    ok(await w.service.putSiteExhibitAway(as(), w.a1, id, "past"));
+    expect((await get("/exhibits/lantern-thefts")).body).toContain("has closed");
+    expect((await get(preview)).statusCode).toBe(200);
+    ok(await w.service.putSiteExhibitAway(as(), w.a1, id, "trash"));
+    const nowhere = await get("/no-such-place");
+    for (const url of ["/exhibits/lantern-thefts", "/exhibits/lantern-thefts/first-page"]) {
+      const page = await get(url);
+      expect([page.statusCode, page.body]).toEqual([404, nowhere.body]);
+    }
+    expect((await get(preview)).body).not.toContain("Lantern thefts");
+    // Out of the Trash it is past again, and its old links say so.
+    ok(await w.service.putSiteExhibitBack(as(), w.a1, id));
+    expect((await get("/exhibits/lantern-thefts")).body).toContain("has closed");
+  });
+
+  it("says nothing where another page has its old address since, or the list is hidden", async () => {
+    const id = await exhibit("Lantern moves");
+    ok(await w.service.putSiteExhibitAway(as(), w.a1, id, "past"));
+    await hide("hide");
+    const page = await get("/exhibits/lantern-moves");
+    expect(page.body).toContain("has closed");
+    expect(page.body).not.toContain('href="/exhibits"');
+    await hide("show");
+    // The draft's main page moves on, and a page of the site's takes its place.
+    const now = ok(await w.service.readSiteExhibit(as(), w.a1, id));
+    const main = ok(await w.service.readSitePage(as(), w.a1, now.exhibit.coverPageId));
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [{ ...(main.document as object), address: "/exhibits/lantern-moves-2" }],
+        versions: { [main.id]: main.version },
+      }),
+    );
+    const own = "5b1f3c52-7a0e-4d5e-9b1c-0a1b2c3d4e5f";
+    ok(
+      await w.service.saveSitePageChanges(as(), w.a1, {
+        pages: [
+          {
+            id: own,
+            title: "Lantern walk",
+            address: "/exhibits/lantern-moves",
+            blocks: [{ type: "text", paragraphs: ["A page of the site's own."] }],
+          },
+        ],
+        versions: { [own]: 0 },
+      }),
+    );
+    ok(await w.service.publishSiteDesign(as(), w.a1));
+    const after = await get("/exhibits/lantern-moves");
+    expect([after.statusCode, after.body.includes("has closed")]).toEqual([200, false]);
+  });
 });

@@ -16,10 +16,12 @@ import {
   type Exhibit,
   type OrganizationId,
   type SiteId,
+  type Theme,
   type UserId,
 } from "@oculus/core";
 import {
   EXHIBIT_LAYOUTS,
+  STARTING_HEADER,
   firstPageTitle,
   isExhibitLayout,
   slugOf,
@@ -37,9 +39,11 @@ import {
   nextInTheWay,
   partsInTheWay,
   publishParts,
+  readExhibitAway,
   readExhibitReview,
   readSiteParts,
   touchPagesDraft,
+  type ExhibitAway,
 } from "@oculus/db/on-demand";
 import type { ServiceRefusal } from "./service.js";
 import { planExhibit, savePageChanges } from "./site-page-changes.js";
@@ -78,8 +82,13 @@ export interface SiteExhibitView {
     readonly note?: string;
     readonly changedSince: boolean;
   };
+  /** It is off the site and kept (S-2940): in Past exhibits, or in the Trash until `eraseAt`. */
+  readonly away?: ExhibitAway;
   /** The site's colours and fonts as visitors see them, which its own `look` changes (T-207h); when read by itself. */
-  readonly siteLook?: Pick<EffectiveTheme, "colors" | "fonts">;
+  readonly siteLook?: Pick<EffectiveTheme, "colors" | "fonts"> & {
+    /** How the site's theme draws a header (S-2950): `plain` gives it no ground of its own. */
+    readonly headerStyle: Theme["header"]["style"];
+  };
   /** Its colours can't be read over the site's, since the site's changed: its pages have the site's look. */
   readonly lookUnreadable?: true;
   /** What publishing, unpublishing or throwing the draft away names, so none acts on what nobody saw. */
@@ -111,6 +120,7 @@ export async function readExhibit(
   // As the design's own tags look (`designDraftTag`), so one rule reads both.
   const tag = `d-exhibit.${String(parseInt(print.slice(0, 12), 16))}`;
   const review = await readExhibitReview(tx, org, site, exhibitId);
+  const away = await readExhibitAway(tx, org, site, exhibitId);
   return Object.freeze({
     id: exhibitId,
     exhibit,
@@ -122,6 +132,7 @@ export async function readExhibit(
     changed: plan.drafted.length - plan.waiting.size,
     nothing: plan.nothing,
     ...(plan.waits === undefined ? {} : { waits: plan.waits }),
+    ...(away === undefined ? {} : { away }),
     ...(review === undefined
       ? {}
       : {
@@ -182,7 +193,7 @@ export async function startExhibit(
         ),
       ],
       globals: [],
-      // Its header is started by the save, as any new exhibit's is (T-207c).
+      // Its header starts plain, with no picture anyone would take for a choice (S-2950).
       exhibits: [
         {
           id,
@@ -190,6 +201,7 @@ export async function startExhibit(
           coverPageId: mainId,
           pageIds: [firstId],
           menu: startingMenu(mainId, firstId, undefined, layout),
+          header: STARTING_HEADER,
         },
       ],
       remove: [],

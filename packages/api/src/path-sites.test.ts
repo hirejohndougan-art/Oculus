@@ -294,6 +294,17 @@ describe("how answers are rewritten", () => {
     expect(replaceStandIns(p, `{"url":"https://archives.path-site.invalid/records/1"}`)).toBe(
       `{"url":"${ADMIN}/archives/records/1"}`,
     );
+    // Inside another address (S-1555): a share button's link holds the page's, encoded.
+    const share = rewriteAnswer(p, site, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: Buffer.from(
+        `<a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://archives.path-site.invalid/visit")}">Share</a>`,
+      ),
+    });
+    expect(share.body.toString()).toBe(
+      `<a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(`${ADMIN}/archives/visit`)}">Share</a>`,
+    );
     const admin = rewriteAnswer(p, undefined, {
       status: 200,
       headers: { "content-type": "application/json", "content-length": "99" },

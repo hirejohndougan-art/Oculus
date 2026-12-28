@@ -1,0 +1,165 @@
+/* An item's photos beside its fields (S-2780; mockup "Exhibit builder", item
+   page A): the photo in the left third, its small pictures and key facts
+   under it, the fields on the right. */
+.photos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.open {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 236px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: #111312;
+  color: #ffffff;
+  cursor: zoom-in;
+}
+.photos .open > :first-child {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #ffffff;
+  object-fit: contain;
+}
+.openWord {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  background: #ffffff;
+  color: #1a1a1a;
+  font: 700 var(--size-caption) var(--font-body);
+}
+.open:focus-visible,
+.steps button:focus-visible,
+.small button:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.none {
+  margin: 0;
+  padding: 20px;
+  border: 1px dashed var(--border-input);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  overflow-wrap: break-word;
+}
+.steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+/* Previous, how many, Next: the count is read last and seen between them. */
+.steps span {
+  order: 1;
+}
+.steps button:nth-of-type(2) {
+  order: 2;
+}
+.steps button {
+  display: grid;
+  place-items: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: 0;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.steps svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.small {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 3px;
+  overflow-x: auto;
+  list-style: none;
+}
+.small li {
+  flex: none;
+}
+.small button {
+  display: block;
+  width: 72px;
+  height: 54px;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--bar-track);
+  color: var(--text);
+  cursor: pointer;
+}
+.small button[aria-current="true"] {
+  border-color: var(--accent);
+}
+.small button > * {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  object-fit: cover;
+}
+.smallNone {
+  overflow: hidden;
+  font-size: var(--size-micro);
+}
+.title {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+.buttons {
+  display: grid;
+}
+/* The page: one column until there are photos and room for two. */
+.page,
+.side,
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .page[data-photos="true"] {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+  }
+  /* In view while the fields are typed; it scrolls by itself when it is taller than the window. */
+  .page[data-photos="true"] > .side {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+  }
+}

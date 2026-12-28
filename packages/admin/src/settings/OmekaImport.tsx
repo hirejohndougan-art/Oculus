@@ -16,6 +16,7 @@ import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { OmekaCopies } from "./OmekaCopies";
 import { OmekaDryRunReport, type DryRun } from "./OmekaDryRunReport";
+import { ImportBackground, importEvery } from "./ImportBackground";
 import { OmekaUpload, uploadProblem } from "./OmekaUpload";
 
 export const OMEKA_IMPORT_KEY = ["omeka-import"] as const;
@@ -24,6 +25,8 @@ export interface OmekaJob {
   readonly kind: "read" | "upload" | "import";
   readonly state: "running" | "done" | "stopped" | "failed";
   readonly stopping: boolean;
+  /** Done by the web host's background job, a part at a time (S-1468). */
+  readonly background?: boolean;
   readonly done: number;
   readonly total: number;
   readonly code: string | null;
@@ -75,6 +78,7 @@ const READ_WORDS: Readonly<Record<string, string>> = {
 
 function failed(job: OmekaJob): string {
   const code = job.code ?? "error";
+  if (code === "cut_off") return t("import.cut_off");
   const key = job.kind === "read" && Object.hasOwn(READ_WORDS, code) ? READ_WORDS[code] : undefined;
   return key === undefined ? t("omeka_import.job.failed", { code }) : t(key);
 }
@@ -116,6 +120,7 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
               : t("omeka_import.job.steps", { done: job.done })}
         </p>
         {counted ? <progress value={job.done} max={job.total} aria-label={what} /> : null}
+        <ImportBackground job={job} />
         <div className={styles.actions}>
           <Button variant="secondary" isDisabled={job.stopping} onPress={props.onStop}>
             {job.stopping ? t("omeka_import.job.stopping") : t("omeka_import.job.stop")}
@@ -130,7 +135,9 @@ function JobLine(props: { readonly job: OmekaJob; readonly onStop: () => void })
       : job.kind === "upload"
         ? job.state === "stopped"
           ? t("omeka_import.upload.stopped")
-          : (uploadProblem(job.code ?? "") ?? t("omeka_import.upload.not_whole"))
+          : job.code === "cut_off"
+            ? t("import.cut_off")
+            : (uploadProblem(job.code ?? "") ?? t("omeka_import.upload.not_whole"))
         : job.state === "stopped"
           ? t(job.code === "lock_lost" ? "import.lock_lost" : "omeka_import.job.stopped")
           : failed(job);
@@ -161,7 +168,8 @@ export function OmekaImport() {
   const status = useQuery({
     queryKey: OMEKA_IMPORT_KEY,
     queryFn: () => api<OmekaStatus>("/api/omeka-import"),
-    refetchInterval: (query) => (query.state.data?.job?.state === "running" ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.job?.state === "running" ? importEvery(query.state.data.job) : false,
   });
   const s = status.data;
   const ready = s?.configured === true && s.snapshot !== null && s.job?.state !== "running";

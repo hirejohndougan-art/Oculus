@@ -167,6 +167,16 @@ describe("a site's pages", () => {
         pageIds: [id("aaaa", 402 + i * 3), id("aaaa", 403 + i * 3)],
       })),
     ];
+    // The step it is being made in (S-2950) is 1 to 5.
+    const [large, ...small] = exhibits;
+    const step = (setup: unknown) =>
+      validateSitePages({ pages, globals, exhibits: [{ ...large, setup }, ...small] });
+    const made = step(3);
+    expect(made.ok && made.value.exhibits?.[0]?.setup).toBe(3);
+    for (const wrong of [0, 6, "3", null]) {
+      const refused = step(wrong);
+      expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual(["invalid_step"]);
+    }
     const read = validateSitePages({ pages, globals, exhibits });
     expect(read).toMatchObject({ ok: true });
     if (!read.ok) return;

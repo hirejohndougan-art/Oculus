@@ -16,6 +16,7 @@ import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
+import { ImportBackground, importEvery } from "./ImportBackground";
 import styles from "../people/People.module.css";
 
 export const NEWSPAPER_IMPORT_KEY = ["newspaper-import"] as const;
@@ -24,6 +25,8 @@ export interface NewspaperJob {
   readonly batch: string;
   readonly state: "running" | "done" | "stopped" | "failed";
   readonly stopping: boolean;
+  /** Done by the web host's background job, a part at a time (S-1468). */
+  readonly background?: boolean;
   readonly done: number;
   readonly total: number;
   readonly code: string | null;
@@ -51,6 +54,7 @@ function JobLine(props: { readonly job: NewspaperJob; readonly onStop: () => voi
           })}
         </p>
         {job.total > 0 ? <progress value={job.done} max={job.total} /> : null}
+        <ImportBackground job={job} />
         <div className={styles.actions}>
           <Button variant="secondary" isDisabled={job.stopping} onPress={props.onStop}>
             {job.stopping ? t("newspaper_import.job.stopping") : t("newspaper_import.job.stop")}
@@ -71,7 +75,9 @@ function JobLine(props: { readonly job: NewspaperJob; readonly onStop: () => voi
           ? job.code === "lock_lost"
             ? t("import.lock_lost")
             : t("newspaper_import.job.stopped", { batch: job.batch })
-          : t("newspaper_import.job.failed", { batch: job.batch, code: job.code ?? "error" });
+          : job.code === "cut_off"
+            ? t("import.cut_off")
+            : t("newspaper_import.job.failed", { batch: job.batch, code: job.code ?? "error" });
   return <Note tone={fine ? "green" : "amber"}>{text}</Note>;
 }
 
@@ -95,7 +101,8 @@ export function NewspaperImport() {
   const status = useQuery({
     queryKey: [...NEWSPAPER_IMPORT_KEY, site ?? null],
     queryFn: () => api<NewspaperStatus>("/api/newspaper-import", at),
-    refetchInterval: (query) => (query.state.data?.job?.state === "running" ? 2000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.job?.state === "running" ? importEvery(query.state.data.job) : false,
   });
   const s = status.data;
   const running = s?.job?.state === "running";

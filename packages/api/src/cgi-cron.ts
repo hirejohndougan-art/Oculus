@@ -31,6 +31,7 @@ import {
   readCronRuns,
   recordCronEnd,
   recordCronStart,
+  type Database,
   type DatabaseOptions,
 } from "@oculus/db";
 import { writerConnectionRefusal } from "./admin-cli.js";
@@ -91,7 +92,14 @@ export async function runCgiCron(
     err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
     return 1;
   }
-  const db = openDatabase(url, cronPoolOptions());
+  // An address the driver can't use is said in words, never its value (S-1542).
+  let db: Database;
+  try {
+    db = openDatabase(url, cronPoolOptions());
+  } catch (error) {
+    err(`Oculus cron did not run: ${error instanceof Error ? error.message : "bad settings"}`);
+    return 1;
+  }
   // With the names kept in Oculus (S-197, D-289).
   const paths = await loadPathSites(env, envPaths, db, err);
   const serverEnv: Record<string, string | undefined> = {
@@ -99,15 +107,15 @@ export async function runCgiCron(
     ...(paths === undefined ? env : withPathSites(env, paths)),
   };
   const publicUrl = env[PUBLIC_DATABASE_URL_ENV];
-  const publicDb =
-    publicUrl !== undefined && publicUrl.trim() !== ""
-      ? openDatabase(publicUrl, publicPoolOptions())
-      : undefined;
+  let publicDb: Database | undefined;
   let mailer: Mailer | undefined;
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   let started = false;
   let crashWatchOver: () => void = () => undefined;
   try {
+    if (publicUrl !== undefined && publicUrl.trim() !== "") {
+      publicDb = openDatabase(publicUrl, publicPoolOptions());
+    }
     const refusal = await writerConnectionRefusal(db, env);
     if (refusal !== undefined) throw new Error(refusal);
     // Before the server starts, so this run's own host check sees it (T-111e).
@@ -164,6 +172,8 @@ export async function runCgiCron(
         hostCheckFirstAfterMs: 10,
         // A scheduled backup when one is due (T-130a).
         backupFirstAfterMs: 10,
+        // A part of an import a request kept for it (S-1468).
+        importFirstAfterMs: 10,
         // Whether the update job has stopped (T-127): one look a run; the
         // default first look, half an hour in, never comes in a run this short.
         updateJobNoticeFirstAfterMs: 10,
@@ -183,6 +193,9 @@ export async function runCgiCron(
     // A backup this run started is finished, not cut off (T-130a): it may
     // take longer than the hold; the next cron run can't start a second.
     await backupsIdle();
+    // Nor is the part of a long import it began (S-1468): minutes, not the
+    // whole import, and the next run goes on from there.
+    await (await import("./import-job-runner.js")).importPartsIdle();
     await recordCronEnd(db, "ok").catch(() => undefined);
     return 0;
   } catch (error) {

@@ -111,6 +111,18 @@ function serverWith(
   return { sent, store, put: () => sent.filter((x) => x.method === "PUT").at(-1)?.body };
 }
 
+/** Opens a page's name, address and settings, which are under its More (S-2840). */
+async function settingsOf(page: HTMLElement) {
+  const more = within(page).getByRole("button", { name: /^More for / });
+  if (more.getAttribute("aria-expanded") !== "true") await userEvent.click(more);
+  await userEvent.click(within(page).getByRole("button", { name: "Name, address and settings" }));
+}
+/** What is under a page's More. */
+async function moreOf(page: HTMLElement) {
+  await userEvent.click(within(page).getByRole("button", { name: /^More for / }));
+  return within(page);
+}
+
 describe("who sees Design", () => {
   it("shows the link to the site's managers, and nothing to others", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
@@ -195,23 +207,24 @@ describe("who sees Design", () => {
         .getAllByRole("link")
         .map((l) => l.textContent),
     ).toEqual([
-      "Menus",
+      "Start here",
+      "Theme",
+      "Colors",
+      "Header and footer",
+      "Item pages",
       "Pages",
-      "Themes",
-      "Theme settings",
-      "Page templates",
-      "Headers and Footers",
-      "Redirects",
-      "Search and sharing",
-      "Media",
+      "Menus",
+      "Pictures",
       "News",
       "Events",
+      "Google",
       "Broken links",
+      "Old links",
     ]);
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe(`${DESIGN}/themes`);
+      expect(router.state.location.pathname).toBe(`${DESIGN}/start`);
     });
-    await userEvent.click(within(tabs).getByRole("link", { name: "Headers and Footers" }));
+    await userEvent.click(within(tabs).getByRole("link", { name: "Header and footer" }));
     expect(await screen.findByRole("heading", { name: "Headers and Footers" })).toBeTruthy();
   });
 });
@@ -257,7 +270,7 @@ describe("themes", () => {
     expect(publish?.headers["if-match"]).toBe('"d-theme.1"');
     expect(screen.getAllByText(/An <b>invented<\/b> theme/).length).toBe(2);
     expect(document.querySelector("b")).toBeNull();
-    expect(screen.queryByText(/Not published yet/)).toBeNull();
+    expect(screen.queryByText(/not live yet/)).toBeNull();
   });
 
   it("shows the accessibility check's warnings before applying, and applies with them confirmed", async () => {
@@ -364,11 +377,11 @@ describe("publishing", () => {
       },
     });
     renderAt(`${DESIGN}/themes`);
-    await userEvent.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
     expect(
       await screen.findByText(/Published. The public site shows your changes now./),
     ).toBeTruthy();
-    expect(screen.queryByText(/Not published yet/)).toBeNull();
+    expect(screen.queryByText(/not live yet/)).toBeNull();
     const post = sent.find((s) => s.method === "POST");
     expect(post?.body).toEqual({});
     expect(post?.headers["x-oculus-csrf"]).toBe("f".repeat(43));
@@ -400,12 +413,15 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText(/were changed since this draft was started/)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    await user.click(screen.getByRole("link", { name: "See them" }));
+    await user.click(await screen.findByRole("button", { name: "Undo all of them" }));
     expect(sent.some((s) => s.method === "DELETE")).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Throw them away" }));
-    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
+    // The way back has the focus, and the question is asked before anything goes.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Keep it" }));
+    await user.click(screen.getByRole("button", { name: "Undo all of them" }));
+    expect(await screen.findByText(/All of them are undone/)).toBeTruthy();
     expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     // Both took the drafts' tag as this editor saw them (S-413, D-423).
     const tags = sent
@@ -435,7 +451,7 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("the label doesn't say where the link goes");
     expect(alert.textContent).toContain("Check them before you publish");
@@ -443,7 +459,7 @@ describe("publishing", () => {
     await user.click(screen.getByRole("button", { name: "Go back and fix them" }));
     expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Publish changes" }));
+    await user.click(screen.getByRole("button", { name: "Publish" }));
     await user.click(await screen.findByRole("button", { name: "Publish anyway" }));
     expect(
       await screen.findByText(/Published. The public site shows your changes now./),
@@ -477,21 +493,26 @@ describe("publishing", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/themes`);
-    await user.click(await screen.findByRole("button", { name: "Publish changes" }));
+    await user.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText(/text description is a file name/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(1);
   });
 });
 
+/** Opens every color and font on Colors: the six main ones come first (S-2830). */
+const everyColor = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Show every color and font" }));
+};
+
 describe("theme settings", () => {
   it("asks for a theme first", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: null }] });
     renderAt(`${DESIGN}/theme-settings`);
-    expect(await screen.findByText(/Choose a theme on the Themes tab first/)).toBeTruthy();
+    expect(await screen.findByText(/Choose a theme on the Theme tab first/)).toBeTruthy();
   });
 
-  it("sends only the changed colours and fonts, and catches a malformed colour first", async () => {
+  it("sends only the changed colors and fonts, and catches a malformed colour first", async () => {
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
       [`PUT /api/sites/${SITE_1}/design/theme`]: (s) => [
@@ -509,15 +530,16 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const link = await screen.findByRole("textbox", { name: "Links" });
     await user.type(link, "blue");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
     expect(sent.some((s) => s.method === "PUT")).toBe(false);
     await user.clear(link);
     await user.type(link, "#2A5F8A");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    expect(await screen.findByText("Colours and fonts saved.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    expect(await screen.findByText("Colors and fonts saved.")).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.body).toEqual({
       themeKey: "reading-room",
@@ -546,8 +568,9 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#eeeeee");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/has a contrast of 1.20:1/)).toBeTruthy();
   });
 
@@ -578,9 +601,10 @@ describe("theme settings", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const text = await screen.findByRole("textbox", { name: "Body text" });
     await user.type(text, "#eeeeee");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Some colours are too low in contrast/)).toBeTruthy();
     // On the field, with the other colour's label, not the server's role names.
     await waitFor(() => {
@@ -695,8 +719,9 @@ describe("review fixes (T-084a, Stage 2)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Body text" }), "#222222");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Someone else changed this while you had it open/)).toBeTruthy();
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Load their version" }));
@@ -709,8 +734,8 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Body text" }).value).toBe("");
     expect(screen.queryByText(/Someone else changed this/)).toBeNull();
     await user.type(screen.getByRole("textbox", { name: "Body text" }), "#222222");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    const status = await screen.findByText("Colours and fonts saved.");
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    const status = await screen.findByText("Colors and fonts saved.");
     const puts = sent.filter((s) => s.method === "PUT");
     expect(puts[1]?.headers["if-match"]).toBe('"v2"');
     expect(puts[1]?.body).toEqual({
@@ -721,9 +746,9 @@ describe("review fixes (T-084a, Stage 2)", () => {
     expect(status.closest('[role="status"]')).toBe(document.activeElement);
     // A later try that is refused doesn't leave "saved" standing beside the refusal.
     await user.type(screen.getByRole("textbox", { name: "Headings" }), "nope");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
-    expect(screen.queryByText("Colours and fonts saved.")).toBeNull();
+    expect(screen.queryByText("Colors and fonts saved.")).toBeNull();
   });
 
   it("shows the theme's own value beside a colour the site changed, and marks nothing before Save", async () => {
@@ -744,6 +769,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     const link = await screen.findByRole<HTMLInputElement>("textbox", { name: "Links" });
     expect(link.value).toBe("#2a5f8a");
     // What an empty field would give: the theme's colour, not the site's own.
@@ -756,7 +782,7 @@ describe("review fixes (T-084a, Stage 2)", () => {
     await user.type(link, "#2a");
     expect(screen.queryByText(/Write it as # and six digits/)).toBeNull();
     // …until Save is tried: then the field is marked and focus goes to it.
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
     expect(await screen.findByText(/Write it as # and six digits/)).toBeTruthy();
     await waitFor(() => {
       expect(document.activeElement).toBe(link);
@@ -880,20 +906,20 @@ describe("page templates (T-084e)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/page-templates`);
-    const item = await screen.findByRole("button", { name: /An item's page/ });
-    expect(screen.queryByRole("button", { name: /Page not found/ })).toBeNull();
-    await user.click(item);
-    const listbox = await screen.findByRole("listbox");
-    expect(
-      within(listbox)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual([
-      "The theme's (Pictures beside the details)",
-      "Pictures beside the details",
-      "Pictures above the details",
-    ]);
-    await user.click(within(listbox).getByRole("option", { name: "Pictures above the details" }));
+    const which = await screen.findByRole("group", { name: "Which page" });
+    expect(within(which).queryByRole("button", { name: /Page not found/ })).toBeNull();
+    const chosen = () =>
+      within(screen.getByRole("group", { name: "Where the photo goes" }))
+        .getAllByRole("button", { pressed: true })
+        .map((b) => b.textContent);
+    expect(chosen()).toEqual(["Pictures beside the details"]);
+    // The theme's own is what it is until another is chosen, and can be gone back to.
+    expect(screen.getByText("This is the theme's choice.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Pictures above the details" }));
+    expect(chosen()).toEqual(["Pictures above the details"]);
+    await user.click(screen.getByRole("button", { name: "Use the theme's choice" }));
+    expect(chosen()).toEqual(["Pictures beside the details"]);
+    await user.click(screen.getByRole("button", { name: "Pictures above the details" }));
     await user.click(screen.getByRole("button", { name: "Save layouts" }));
     expect(await screen.findByText(/Layouts saved in the draft/)).toBeTruthy();
     const put = sent.find((s) => s.method === "PUT");
@@ -915,9 +941,10 @@ describe("page templates (T-084e)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
+    await everyColor();
     await user.type(await screen.findByRole("textbox", { name: "Links" }), "#0b3d5c");
-    await user.click(screen.getByRole("button", { name: "Save colours and fonts" }));
-    await screen.findByText("Colours and fonts saved.");
+    await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
+    await screen.findByText("Colors and fonts saved.");
     expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
       themeKey: "reading-room",
       adjustments: { layouts: { collection: "grid" }, colors: { link: "#0b3d5c" } },
@@ -983,7 +1010,7 @@ describe("fields shown (T-082c)", () => {
     const put = sent.find((x) => x.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.body).toEqual({ hidden: { "t-object": ["note"] } });
-    expect(await screen.findByText(/Not published yet: the fields shown/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
   it("edits the draft with If-Match, and shows the server's refusal", async () => {
@@ -1033,7 +1060,7 @@ describe("fields shown (T-082c)", () => {
   });
 });
 
-describe("media (T-088e3)", () => {
+describe("media (T-088e3, S-2810)", () => {
   const IMAGE = {
     id: "5a5a5a5a-1111-4222-8333-444455556666",
     size: 20_480,
@@ -1044,6 +1071,10 @@ describe("media (T-088e3)", () => {
     version: 1,
     setAt: "2026-11-30T10:00:00.000Z",
     scan: "clean",
+    citation: {},
+  };
+  const PICTURES = {
+    [`GET /api/sites/${SITE_1}/pictures`]: [200, { folders: [], archive: [], uses: {} }] as Reply,
   };
   const SCANNING = {
     ...IMAGE,
@@ -1090,47 +1121,51 @@ describe("media (T-088e3)", () => {
     let list: unknown[] = [IMAGE, SCANNING];
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...PICTURES,
       [`GET ${MEDIA}`]: () => [200, { media: list }],
     });
-    const uploads = fakeXhr([201, { media: { ...IMAGE, id: "added" } }]);
+    const uploads = fakeXhr([
+      201,
+      { media: { ...IMAGE, id: "added", citation: { permission: "unsure" } } },
+    ]);
     const user = userEvent.setup();
     renderAt(`${DESIGN}/media`);
-    const image = await screen.findByRole("img", { name: "An invented <harbour> banner" });
-    expect(image.getAttribute("src")).toBe(`${MEDIA}/${IMAGE.id}/content`);
-    expect(screen.getAllByText("PNG, 1200 × 400 pixels, 20 KB")).toHaveLength(2);
-    // One still being checked for viruses is listed, not shown.
-    expect(screen.queryByRole("img", { name: "A banner being checked" })).toBeNull();
-    expect(screen.getByText("This image is being checked for viruses.")).toBeTruthy();
-    const add = screen.getByRole("button", { name: "Add image" });
-    expect(add.hasAttribute("disabled") || add.getAttribute("aria-disabled") === "true").toBe(true);
-    const picked = new File([new Uint8Array([137, 80, 78, 71])], "Private name.png", {
-      type: "image/png",
-    });
-    await user.upload(screen.getByLabelText("Image"), picked);
-    await user.type(
-      screen.getByRole("textbox", { name: /What the image shows/ }),
-      "  A harbour & its boats ",
+    // A tile's picture is empty of words: its name is said beside it.
+    const tile = await screen.findByRole("button", { name: IMAGE.description });
+    expect(tile.querySelector("img")?.getAttribute("src")).toContain(
+      `${MEDIA}/${IMAGE.id}/content`,
     );
-    list = [{ ...IMAGE, id: "added", description: "A harbour & its boats" }, IMAGE, SCANNING];
-    await user.click(screen.getByRole("button", { name: "Add image" }));
-    expect(await screen.findByText("Image added.")).toBeTruthy();
+    // One still being checked for viruses is listed, not shown.
+    expect(
+      screen.getByRole("button", { name: /A banner being checked/ }).querySelector("img"),
+    ).toBeNull();
+    expect(screen.getByText("Being checked for viruses.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: IMAGE.description }));
+    expect(screen.getByText("20 KB, 1200 × 400 pixels")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Add pictures" }));
+    list = [{ ...IMAGE, id: "added", description: "Harbour & boats" }, IMAGE, SCANNING];
+    await user.upload(
+      screen.getByLabelText("Choose files", { selector: "input" }),
+      new File([new Uint8Array([137, 80, 78, 71])], "Harbour & boats.png", { type: "image/png" }),
+    );
+    expect(await screen.findByText("Needs a source", { selector: "[role=status]" })).toBeTruthy();
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.url).toBe(
-      `${MEDIA}?description=${encodeURIComponent("A harbour & its boats")}`,
+      `${MEDIA}?description=${encodeURIComponent("Harbour & boats")}&unsure=1`,
     );
     expect(uploads[0]?.headers["x-oculus-site"]).toBe(SITE_1);
-    expect(await screen.findByRole("img", { name: "A harbour & its boats" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back to the pictures" }));
+    expect(await screen.findByRole("button", { name: /Harbour & boats/ })).toBeTruthy();
   });
 
   it("describes an image again with If-Match, and removes one only after asking", async () => {
     let list: unknown[] = [IMAGE];
     const sent = server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...PICTURES,
       [`GET ${MEDIA}`]: () => [200, { media: list }],
-      [`PUT ${MEDIA}/${IMAGE.id}/description`]: (put) => {
-        list = [
-          { ...IMAGE, description: (put.body as { description: string }).description, version: 2 },
-        ];
+      [`PUT ${MEDIA}/${IMAGE.id}/citation`]: (put) => {
+        list = [{ ...IMAGE, ...(put.body as object), version: 2 }];
         return [200, { media: list[0] }];
       },
       [`DELETE ${MEDIA}/${IMAGE.id}`]: () => {
@@ -1140,26 +1175,29 @@ describe("media (T-088e3)", () => {
     });
     const user = userEvent.setup();
     renderAt(`${DESIGN}/media`);
-    await screen.findByRole("img", { name: "An invented <harbour> banner" });
-    await user.click(screen.getByRole("button", { name: "Change description" }));
-    const box = screen.getByRole("textbox", { name: /The image's description/ });
+    await user.click(await screen.findByRole("button", { name: IMAGE.description }));
+    expect(screen.getByRole("img", { name: IMAGE.description })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Change its source" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Where it came from" }));
+    const box = dialog.getByRole("textbox", { name: /What the picture shows/ });
     await user.clear(box);
     await user.type(box, "The new banner");
-    await user.click(screen.getByRole("button", { name: "Save description" }));
-    expect(await screen.findByText("Description saved.")).toBeTruthy();
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/^Saved\./)).toBeTruthy();
     const put = sent.find((x) => x.method === "PUT");
     expect(put?.headers["if-match"]).toBe('"v1"');
-    expect(put?.body).toEqual({ description: "The new banner" });
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(put?.body).toMatchObject({ description: "The new banner" });
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
     expect(sent.some((x) => x.method === "DELETE")).toBe(false);
-    await user.click(screen.getByRole("button", { name: "Remove it" }));
-    expect(await screen.findByText("No images yet.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    expect(await screen.findByText(/^No pictures yet/)).toBeTruthy();
     expect(sent.filter((x) => x.method === "DELETE")).toHaveLength(1);
   });
 
   it("shows the server's refusal", async () => {
     server({
       [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...PICTURES,
       [`GET ${MEDIA}`]: [200, { media: [] }],
     });
     fakeXhr([
@@ -1177,16 +1215,18 @@ describe("media (T-088e3)", () => {
     ]);
     const user = userEvent.setup();
     renderAt(`${DESIGN}/media`);
-    await screen.findByText("No images yet.");
+    await screen.findByText(/^No pictures yet/);
+    await user.click(screen.getByRole("button", { name: "Add pictures" }));
     await user.upload(
-      screen.getByLabelText("Image"),
+      screen.getByLabelText("Choose files", { selector: "input" }),
       new File([new Uint8Array([1, 2, 3])], "x.png", { type: "image/png" }),
     );
-    await user.type(screen.getByRole("textbox", { name: /What the image shows/ }), "Something");
-    await user.click(screen.getByRole("button", { name: "Add image" }));
     expect(await screen.findByText(/An image is a PNG, JPEG or WebP/)).toBeTruthy();
   });
 });
+
+/** Menus save by themselves a moment after a change (S-2820). */
+const SOON = { timeout: 4000 };
 
 describe("menus (T-084c)", () => {
   const LIVE = {
@@ -1219,25 +1259,28 @@ describe("menus (T-084c)", () => {
       },
     });
     renderAt(`${DESIGN}/menus`);
-    const maps = await screen.findByRole("group", { name: "Main menu: <b>Maps</b>" });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit <b>Maps</b>" }));
     // A label is text, never markup.
-    expect(document.querySelector("form b")).toBeNull();
-    await userEvent.click(within(maps).getByRole("button", { name: "Move up" }));
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the footer menu" }));
-    const added = screen.getByRole("group", { name: "Footer menu: link 1" });
-    await userEvent.type(within(added).getByRole("textbox", { name: /Label/ }), "Visit us");
-    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A web address" }));
+    expect(document.querySelector("main b")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Move up" }));
+    // Said, and where the buttons lead nowhere further they are off.
+    expect(screen.getByText("<b>Maps</b> is now item 1 of 2.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Move up" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: /^Footer menu/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Another website" }));
     await userEvent.type(
-      within(screen.getByRole("group", { name: "Footer menu: Visit us" })).getByRole("textbox", {
-        name: /Web address/,
-      }),
+      screen.getByRole("textbox", { name: /Web address/ }),
       "https://example.org/visit",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
-    const put = sent.find((x) => x.method === "PUT");
+    await userEvent.type(screen.getByRole("textbox", { name: "Name in the menu" }), "Visit us");
+    await userEvent.click(screen.getByRole("button", { name: "Add to the menu" }));
+    // Nothing goes under another in the footer.
+    expect(screen.queryByRole("button", { name: "A heading with a list under it" })).toBeNull();
+    expect(await screen.findByText("Saved. Publish to show it.", {}, SOON)).toBeTruthy();
+    const put = sent.findLast((x) => x.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
+    // With the live version they were made from (S-1459a).
+    expect(put?.headers["x-oculus-live-version"]).toBe("3");
     expect(put?.body).toEqual({
       main: [
         { label: "<b>Maps</b>", link: { type: "search", query: "maps" } },
@@ -1245,7 +1288,63 @@ describe("menus (T-084c)", () => {
       ],
       footer: [{ label: "Visit us", link: { type: "url", url: "https://example.org/visit" } }],
     });
-    expect(await screen.findByText(/Not published yet: the menus/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
+  });
+
+  it("keeps an item where it was dropped, however soon after the last move", async () => {
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: MENUS_DRAFT(put.body as object) },
+      ],
+    });
+    renderAt(`${DESIGN}/menus`);
+    const dots = await screen.findByRole("button", { name: "Move <b>Maps</b>" });
+    // Each line 50 pixels under the one before.
+    const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const line = this.closest("[data-line]");
+      const at = [...document.querySelectorAll("[data-line]")].indexOf(line ?? this);
+      return new DOMRect(0, Math.max(at, 0) * 50, 300, 40);
+    });
+    const pointer = (type: string, clientY: number) =>
+      new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: 10, clientY });
+    act(() => {
+      dots.dispatchEvent(pointer("pointerdown", 70));
+    });
+    // Moved and let go before the screen is drawn again.
+    act(() => {
+      window.dispatchEvent(pointer("pointermove", 5));
+      window.dispatchEvent(pointer("pointerup", 5));
+    });
+    box.mockRestore();
+    expect(await screen.findByText("<b>Maps</b> is now item 1 of 2.")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: /^Move (Home|<b>Maps<\/b>)$/ }).map((b) => b.ariaLabel),
+    ).toEqual(["Move <b>Maps</b>", "Move Home"]);
+  });
+
+  it("draws no empty list of what can be added, while it is read or when nothing is found", async () => {
+    let drawn = 0;
+    const watch = new MutationObserver(() => {
+      drawn += document.querySelectorAll("main ul:empty").length;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, LIVE],
+      [`GET /api/sites/${SITE_1}/design`]: [200, { draft: { theme: null } }],
+    });
+    renderAt(`${DESIGN}/menus`);
+    expect(await screen.findByText("Nothing by that name.")).toBeTruthy();
+    watch.disconnect();
+    expect(drawn).toBe(0);
   });
 
   it("edits the draft over the live menus with If-Match, and shows a refusal by its link", async () => {
@@ -1276,14 +1375,23 @@ describe("menus (T-084c)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    const lantern = await screen.findByRole("group", { name: "Main menu: Lantern" });
-    expect(screen.queryByRole("group", { name: "Main menu: Home" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await within(lantern).findByText("Link to a record by its ID.")).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Lantern" }));
+    expect(screen.queryByRole("button", { name: "Edit Home" })).toBeNull();
+    // Nothing is saved for having been looked at.
+    expect(sent.some((x) => x.method === "PUT")).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "s");
+    await screen.findByRole("button", { name: "Try saving again" }, SOON);
+    const lanterns = screen.getByRole("button", { name: "Move Lanterns" }).closest("li");
+    expect(lanterns?.textContent).toContain("Link to a record by its ID.");
+    expect(screen.getByText("Not saved yet")).toBeTruthy();
     expect(sent.find((x) => x.method === "PUT")?.headers["if-match"]).toBe('"v2"');
-    await userEvent.click(within(lantern).getByRole("button", { name: "Remove" }));
-    expect(screen.queryByRole("group", { name: "Main menu: Lantern" })).toBeNull();
-    expect(screen.getAllByText("No links yet.")).toHaveLength(2);
+    // A refusal isn't sent again until something changes.
+    await new Promise((done) => setTimeout(done, 900));
+    expect(sent.filter((x) => x.method === "PUT")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Remove from the menu" }));
+    expect(screen.queryByRole("button", { name: "Edit Lanterns" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+    expect(screen.getByRole("button", { name: "Edit Lanterns" })).toBeTruthy();
   });
 });
 
@@ -1296,7 +1404,7 @@ describe("changes thrown away (S-1455)", () => {
       ...NO_PAGES,
       [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: menu("Home"), version: 3 }],
       [`GET /api/sites/${SITE_1}/design`]: () => [200, { draft: { theme: null, menus: draft } }],
-      [`DELETE /api/sites/${SITE_1}/design/draft`]: () => {
+      [`DELETE /api/sites/${SITE_1}/design/draft?undo=menus`]: () => {
         draft = null;
         return [200, { discarded: ["menus"] }];
       },
@@ -1306,16 +1414,19 @@ describe("changes thrown away (S-1455)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    await screen.findByRole("group", { name: "Main menu: Invented typo" });
-    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-    await userEvent.click(screen.getByRole("button", { name: "Throw them away" }));
-    expect(await screen.findByText(/Your changes were thrown away/)).toBeTruthy();
-    expect(await screen.findByRole("group", { name: "Main menu: Home" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Main menu: Invented typo" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await screen.findByRole("button", { name: "Edit Invented typo" });
+    await userEvent.click(screen.getByRole("link", { name: "See them" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo it: Menus" }));
+    await userEvent.click(screen.getByRole("button", { name: "Undo it" }));
+    expect(await screen.findByText(/^Undone\./)).toBeTruthy();
+    expect(sent.filter((x) => x.method === "DELETE")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("link", { name: "Menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Home" }));
+    expect(screen.queryByRole("button", { name: "Edit Invented typo" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "!");
     await waitFor(() => {
-      expect(sent.find((x) => x.method === "PUT")?.body).toEqual(menu("Home"));
-    });
+      expect(sent.find((x) => x.method === "PUT")?.body).toEqual(menu("Home!"));
+    }, SOON);
   });
 });
 
@@ -1340,18 +1451,18 @@ describe("what a tab holds is one site's (S-1455)", () => {
       ...routes(SITE_2, "Second"),
     });
     const { router } = renderAt(`/sites/${SITE_2}/design/menus`);
-    await screen.findByRole("group", { name: "Main menu: Second" });
+    await screen.findByRole("button", { name: "Edit Second" });
     await act(() => router.navigate(`${DESIGN}/menus`));
-    await screen.findByRole("group", { name: "Main menu: First" });
+    await screen.findByRole("button", { name: "Edit First" });
     // Both are read by now, so nothing is loading in between.
     await act(() => router.navigate(`/sites/${SITE_2}/design/menus`));
-    expect(await screen.findByRole("group", { name: "Main menu: Second" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Second" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "!");
     await waitFor(() => {
       const put = sent.find((x) => x.method === "PUT");
       expect(put?.path).toContain(SITE_2);
-      expect(put?.body).toEqual(menu("Second"));
-    });
+      expect(put?.body).toEqual(menu("Second!"));
+    }, SOON);
   });
 
   it("menus changed while they are being saved aren't said to be saved (S-1456)", async () => {
@@ -1376,23 +1487,48 @@ describe("what a tab holds is one site's (S-1455)", () => {
       return plain(...args);
     });
     renderAt(`${DESIGN}/menus`);
-    await userEvent.click(await screen.findByRole("button", { name: "Save menus" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
     await waitFor(() => {
       expect(waiting).toHaveLength(1);
-    });
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
+    }, SOON);
+    await userEvent.click(screen.getByRole("button", { name: "Add Browse" }));
     waiting[0]?.();
-    const save = screen.getByRole("button", { name: "Save menus" });
-    await waitFor(() => {
-      expect(save.hasAttribute("disabled")).toBe(false);
-    });
-    expect(screen.queryByText(/Menus saved/)).toBeNull();
-    await userEvent.click(save);
+    // The second change waits its turn, and is sent by itself.
     await waitFor(() => {
       expect(waiting).toHaveLength(2);
-    });
+    }, SOON);
+    expect(screen.queryByText("Saved. Publish to show it.")).toBeNull();
+    expect(screen.getByText("Saving…")).toBeTruthy();
     waiting[1]?.();
-    expect(await screen.findByText(/Menus saved/)).toBeTruthy();
+    expect(await screen.findByText("Saved. Publish to show it.")).toBeTruthy();
+  });
+
+  it("the last change is saved when the tab is left at once, and nothing with a blank in it", async () => {
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      ...NO_PAGES,
+      [`GET /api/sites/${SITE_1}/menus`]: [200, { menus: { main: [], footer: [] }, version: 1 }],
+      [`PUT /api/sites/${SITE_1}/design/menus`]: (put) => [
+        200,
+        { menus: { menus: put.body, version: 1, basedOn: 1 } },
+      ],
+    });
+    const { router } = renderAt(`${DESIGN}/menus`);
+    await userEvent.click(await screen.findByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Home" }));
+    await userEvent.clear(screen.getByRole("textbox", { name: /Name in the menu/ }));
+    expect(screen.getByText("Not saved yet: an item has no name.")).toBeTruthy();
+    await new Promise((done) => setTimeout(done, 900));
+    expect(sent.some((x) => x.method === "PUT")).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "Start");
+    await act(() => router.navigate(`${DESIGN}/news`));
+    await waitFor(() => {
+      expect(sent.filter((x) => x.method === "PUT").map((x) => x.body)).toEqual([
+        { main: [{ label: "Start", link: { type: "home" } }], footer: [] },
+      ]);
+    });
   });
 });
 
@@ -1426,42 +1562,30 @@ describe("standard pages in the menus (T-205c)", () => {
       ],
     });
     renderAt(`${DESIGN}/menus`);
-    const books = await screen.findByRole("group", { name: "Explore › Our books" });
-    expect(
-      await within(books).findByText("This page is hidden, so the menu doesn't show it."),
-    ).toBeTruthy();
-    // Each link is an item of its list, its fields a group inside it (S-1031).
-    const under = screen.getByRole("list", { name: "The drop-down of Explore" });
-    expect(within(under).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(under).getByRole("listitem").contains(books)).toBe(true);
-    // The footer menu has no links, so no empty list is shown for it.
-    const footer = screen.getByRole("group", { name: "Footer menu" });
-    expect(within(footer).queryByRole("list")).toBeNull();
-    // A new link, to a page the site hasn't published.
-    await userEvent.click(screen.getByRole("button", { name: "Add a link to the main menu" }));
-    const added = screen.getByRole("group", { name: "Main menu: link 2" });
-    await userEvent.click(within(added).getByRole("button", { name: /Goes to/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "A standard page" }));
-    await userEvent.click(within(added).getByRole("button", { name: /The standard page/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Privacy" }));
-    const privacy = screen.getByRole("group", { name: "Main menu: Privacy" });
-    expect(
-      within(privacy).getByText("This page isn't public yet, so the menu doesn't show it."),
-    ).toBeTruthy();
-    // One that is public has no note.
-    await userEvent.click(within(privacy).getByRole("button", { name: /The standard page/ }));
+    const books = (await screen.findByRole("button", { name: "Edit Our books" })).closest("li");
+    expect(books?.textContent).toContain("This page is hidden, so the menu doesn't show it.");
+    // The parts of the archive say the same before they are added.
+    await userEvent.click(screen.getByRole("button", { name: "Parts of the archive" }));
+    const privacy = screen.getByRole("button", { name: "Add Privacy" }).closest("li");
+    expect(privacy?.textContent).toContain("This page isn't public yet");
+    const contact = screen.getByRole("button", { name: "Add Contact" }).closest("li");
+    expect(contact?.textContent).not.toContain("doesn't show it");
+    // One that is there already can't be added again.
+    expect(screen.queryByRole("button", { name: "Add Books" })).toBeNull();
+    // Any item can be led elsewhere, and is named after the page while it was named after the last.
+    await userEvent.click(screen.getByRole("button", { name: "Add Privacy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Privacy" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change where it goes" }));
+    await userEvent.click(screen.getByRole("button", { name: /The standard page/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Contact" }));
-    const contact = screen.getByRole("group", { name: "Main menu: Contact" });
-    expect(within(contact).queryByText(/doesn't show it/)).toBeNull();
-    // Out of the drop-down to the top, as any link.
-    await userEvent.click(
-      within(books).getByRole("button", { name: "Out of the drop-down: Our books" }),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    await screen.findByText("Menus saved in the draft. Publish to show them.");
-    expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+    expect(screen.getByRole("button", { name: "Close Contact" })).toBeTruthy();
+    // Out of the list to the top, as any item; the heading left empty isn't sent.
+    await userEvent.click(screen.getByRole("button", { name: "Edit Our books" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make it a main item" }));
+    expect(screen.getByText("Visitors see this once something is under it.")).toBeTruthy();
+    await screen.findByText("Saved. Publish to show it.", {}, SOON);
+    expect(sent.findLast((x) => x.method === "PUT")?.body).toEqual({
       main: [
-        { label: "Explore", link: { type: "home" } },
         { label: "Our books", link: { type: "standard", page: "books" } },
         { label: "Contact", link: { type: "standard", page: "contact" } },
       ],
@@ -1511,21 +1635,21 @@ describe("secondary menus (T-206c)", () => {
   it("are added, named, given drop-downs and removed", async () => {
     const sent = menusServer();
     renderAt(`${DESIGN}/menus`);
-    const guides = await screen.findByRole("group", { name: "Research links: Guides" });
-    expect(guides).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: /^Into the drop-down above: Maps/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Research links/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Maps" }));
+    await userEvent.click(screen.getByRole("button", { name: "Put it under Guides" }));
+    expect(screen.getByText("Maps is now under Guides, 1 of 1.")).toBeTruthy();
     const name = screen.getByRole("textbox", { name: /Menu name/ });
     await userEvent.clear(name);
     await userEvent.type(name, "Research");
     // Two more: each its own name, and one taken out again.
-    const add = screen.getByRole("button", { name: "Add a secondary menu" });
+    const add = screen.getByRole("button", { name: "Add another menu" });
     await userEvent.click(add);
     await userEvent.click(add);
     await userEvent.click(screen.getByRole("button", { name: "Remove this menu: Second menu 2" }));
     expect(await screen.findByText(/Second menu 2 was removed/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    await screen.findByText("Menus saved in the draft. Publish to show them.");
-    const body = sent.find((x) => x.method === "PUT")?.body as { more: { id: string }[] };
+    await screen.findByText("Saved. Publish to show it.", {}, SOON);
+    const body = sent.findLast((x) => x.method === "PUT")?.body as { more: { id: string }[] };
     expect(body).toEqual({
       main: [],
       footer: [],
@@ -1591,11 +1715,27 @@ describe("drop-down menus (T-131v)", () => {
       },
     });
     renderAt(`${DESIGN}/menus`);
-    expect(await screen.findByRole("list", { name: "The drop-down of About" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Into the drop-down above: Maps" }));
-    expect(screen.getByRole("list", { name: "The drop-down of Home" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save menus" }));
-    expect(await screen.findByText("Menus saved in the draft. Publish to show them.")).toBeTruthy();
+    const order = await screen.findByRole("region", { name: "Order of Main menu" });
+    const names = () =>
+      within(order)
+        .getAllByRole("listitem")
+        .map((li) =>
+          within(li)
+            .getByRole("button", { name: /^Edit / })
+            .getAttribute("aria-label"),
+        );
+    expect(names()).toEqual(["Edit Home", "Edit Maps", "Edit About", "Edit Hours"]);
+    // By the keyboard, on its dots.
+    within(order).getByRole("button", { name: "Move Maps" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByText("Maps is now under Home, 1 of 1.")).toBeTruthy();
+    // What is under one can be folded away, and seen as visitors would.
+    await userEvent.click(within(order).getByRole("button", { name: "Hide 1 under it: Home" }));
+    expect(names()).toEqual(["Edit Home", "Edit About", "Edit Hours"]);
+    const seen = screen.getByRole("region", { name: "What visitors see" });
+    await userEvent.click(within(seen).getByRole("button", { name: "Home" }));
+    expect(within(seen).getByText("Maps")).toBeTruthy();
+    expect(await screen.findByText("Saved. Publish to show it.", {}, SOON)).toBeTruthy();
     expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
       main: [
         {
@@ -1642,8 +1782,13 @@ describe("news and events (T-088j4)", () => {
     });
     renderAt(`${DESIGN}/news`);
     const row = await screen.findByRole("group", { name: "Post: The reading room reopens" });
-    expect(within(row).getByText(/2026-12-01 · \/news\/reopens · Published/)).toBeTruthy();
-    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(within(row).getByText("December 1, 2026 · /news/reopens")).toBeTruthy();
+    expect(within(row).getByText("Live")).toBeTruthy();
+    // Its first words only.
+    expect(within(row).getByText("Open again.")).toBeTruthy();
+    await userEvent.click(
+      within(row).getByRole("button", { name: "Edit The reading room reopens" }),
+    );
     const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Text/ });
     expect(text.value).toBe("Open again.\n\nFrom 9 to 5.");
     await userEvent.click(screen.getByRole("button", { name: /Shown/ }));
@@ -1657,7 +1802,8 @@ describe("news and events (T-088j4)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Write a post" }));
     await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Winter hours");
     await userEvent.type(screen.getByRole("textbox", { name: /Address/ }), "winter-hours");
-    const date = screen.getByRole("textbox", { name: /Date/ });
+    const date = screen.getByLabelText<HTMLInputElement>("Date");
+    expect(date.type).toBe("date");
     await userEvent.clear(date);
     await userEvent.type(date, "2026-12-15");
     await userEvent.type(screen.getByRole("textbox", { name: /Text/ }), "Closed <Mondays>.");
@@ -1672,6 +1818,7 @@ describe("news and events (T-088j4)", () => {
     });
     // Deleting asks first.
     const again = await screen.findByRole("group", { name: "Post: The reading room reopens" });
+    await userEvent.click(within(again).getByRole("button", { name: /^More for / }));
     await userEvent.click(within(again).getByRole("button", { name: "Delete" }));
     expect(sent.some((x) => x.method === "DELETE")).toBe(false);
     await userEvent.click(
@@ -1680,6 +1827,105 @@ describe("news and events (T-088j4)", () => {
     await waitFor(() => {
       expect(sent.find((x) => x.method === "DELETE")?.headers["if-match"]).toBe('"v3"');
     });
+  });
+
+  it("says which post waits for its day, publishes from the card, and gives one a picture (S-2850)", async () => {
+    const MEDIA = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+    const later = { ...POST.post, title: "Next year's plans", slug: "plans", date: "2999-03-01" };
+    const drafted = { ...POST.post, title: "Half written", slug: "half", mediaId: MEDIA };
+    const posts = [
+      { ...POST, id: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: later },
+      { ...POST, id: "2a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", post: drafted, state: "draft" },
+    ];
+    const sent = server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/news`]: [200, { posts }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        { media: [{ id: MEDIA, description: "The depot", scan: "clean", version: 1 }] },
+      ],
+      [`PUT /api/sites/${SITE_1}/news/${posts[0]?.id ?? ""}`]: [200, { post: posts[0] }],
+      [`PUT /api/sites/${SITE_1}/news/${posts[1]?.id ?? ""}`]: [200, { post: posts[1] }],
+    });
+    renderAt(`${DESIGN}/news`);
+    const plans = await screen.findByRole("group", { name: "Post: Next year's plans" });
+    expect(within(plans).getByText("Waiting")).toBeTruthy();
+    expect(within(plans).getByText(/^Goes live by itself March 1, 2999/)).toBeTruthy();
+    const half = screen.getByRole("group", { name: "Post: Half written" });
+    expect(within(half).getByText("Draft")).toBeTruthy();
+    expect(half.querySelector("img")?.getAttribute("src")).toBe(
+      `/api/sites/${SITE_1}/media/${MEDIA}/content`,
+    );
+    await userEvent.click(within(half).getByRole("button", { name: /^More for / }));
+    await userEvent.click(within(half).getByRole("button", { name: "Publish it" }));
+    await waitFor(() => {
+      expect(sent.find((x) => x.method === "PUT")?.body).toEqual({
+        ...drafted,
+        state: "published",
+      });
+    });
+    await userEvent.click(within(plans).getByRole("button", { name: /^Edit / }));
+    expect(await screen.findByRole("radio", { name: "No picture" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    await userEvent.click(await screen.findByRole("radio", { name: "The depot" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the post" }));
+    await screen.findByText("Post saved.");
+    expect(sent.filter((x) => x.method === "PUT").at(-1)?.body).toEqual({
+      ...later,
+      mediaId: MEDIA,
+      state: "published",
+    });
+  });
+
+  it("shows events on their days, opened from there, with the coming ones listed (S-2850)", async () => {
+    const at = (days: number, hour: number) => {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, hour).toISOString();
+    };
+    const event = (id: string, title: string, days: number, more: object = {}) => ({
+      id: `${id}c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f`,
+      event: { title, startsAt: at(days, 10), endsAt: at(days, 12), paragraphs: [] },
+      state: "published",
+      importedFrom: null,
+      version: 1,
+      ...more,
+    });
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/events`]: [
+        200,
+        {
+          events: [
+            event("1", "Talk long ago", -400),
+            event("2", "Scanning day", 1, { state: "draft" }),
+            event("3", "Next year", 400),
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/events`);
+    expect(await screen.findByRole("heading", { name: "Coming up" })).toBeTruthy();
+    const scan = screen.getByRole("group", { name: "Event: Scanning day" });
+    expect(within(scan).getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Past events (1)")).toBeTruthy();
+    const month = () =>
+      screen.getByRole("table", { name: /^Events in / }).getAttribute("aria-label");
+    const now = month();
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(month()).not.toBe(now);
+    await userEvent.click(screen.getByRole("button", { name: "Month before" }));
+    expect(month()).toBe(now);
+    // Tomorrow may be in the next month.
+    if (screen.queryByRole("button", { name: /^Edit Scanning day, / }) === null)
+      await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(
+      within(screen.getByRole("table")).getByRole("button", { name: /^Edit Scanning day, / }),
+    );
+    expect((await screen.findByRole<HTMLInputElement>("textbox", { name: /Title/ })).value).toBe(
+      "Scanning day",
+    );
   });
 
   it("shows the server's reasons by the field", async () => {
@@ -1816,11 +2062,11 @@ describe("pages (T-084d2)", () => {
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
     expect(document.querySelector("form i")).toBeNull();
     // A page's blocks aren't edited here: whatever it was made in, it opens in the builder.
-    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    await settingsOf(about);
     expect(await screen.findByRole("link", { name: "Open it in the builder" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /A new block/ })).toBeNull();
     expect(screen.queryByRole("group", { name: "Block 1: Text" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Add a page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create page" }));
     await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "Visit");
     const address = screen.getByRole("textbox", { name: /Address/ });
     await userEvent.type(address, "visit");
@@ -1846,7 +2092,7 @@ describe("pages (T-084d2)", () => {
     expect(screen.getByRole("link", { name: "Open it in the builder" }).getAttribute("href")).toBe(
       `${DESIGN}/pages/1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d/builder`,
     );
-    expect(await screen.findByText(/Not published yet: the pages/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 
   it("moves the whole site to the page builder on the server, and reads the pages again (T-199g)", async () => {
@@ -1890,7 +2136,7 @@ describe("pages (T-084d2)", () => {
       screen.getByRole<HTMLButtonElement>("button", {
         name: "Move the whole site to the page builder",
       });
-    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    await settingsOf(about);
     await userEvent.type(await screen.findByRole("textbox", { name: /Title/ }), "!");
     expect(move().disabled).toBe(true);
     await userEvent.type(screen.getByRole("textbox", { name: /Title/ }), "{Backspace}");
@@ -1902,17 +2148,20 @@ describe("pages (T-084d2)", () => {
     const PICNIC = { ...ABOUT, id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", title: "Picnic" };
     serverWith({ pages: [ABOUT, { ...PICNIC, address: "/picnic" }] });
     renderAt(`${DESIGN}/pages`);
-    const user = userEvent.setup();
     const about = await screen.findByRole("group", { name: /^Page: About/ });
-    expect(within(about).getByText("/about · Standard page, always kept")).toBeTruthy();
-    expect(within(about).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect(within(about).getByText("/about")).toBeTruthy();
+    expect((await moreOf(about)).queryByRole("button", { name: "Remove" })).toBeNull();
     const picnic = await screen.findByRole("group", { name: /^Page: Picnic/ });
-    expect(within(picnic).getByRole("button", { name: "Remove" })).toBeTruthy();
+    expect((await moreOf(picnic)).getByRole("button", { name: "Remove" })).toBeTruthy();
+    // Edit leads straight to the page.
+    expect(within(picnic).getByRole("link", { name: "Edit Picnic" }).getAttribute("href")).toBe(
+      `${DESIGN}/pages/${PICNIC.id}/builder`,
+    );
 
-    await user.click(within(about).getByRole("button", { name: "Edit" }));
+    await settingsOf(about);
     const address = await screen.findByRole<HTMLInputElement>("textbox", { name: /Address/ });
     expect(address.readOnly).toBe(true);
-    await user.click(within(picnic).getByRole("button", { name: "Edit" }));
+    await settingsOf(picnic);
     await waitFor(() => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).readOnly).toBe(
         false,
@@ -2018,7 +2267,7 @@ describe("pages (T-084d2)", () => {
       (await screen.findAllByText("Another global block is already named Old notice.")).length,
     ).toBeGreaterThan(0);
     // Said in the list too, while something else is being edited.
-    await user.click(screen.getByRole("button", { name: "Add a page" }));
+    await user.click(screen.getByRole("button", { name: "Create page" }));
     expect(await screen.findByText("This global block needs fixing: choose Edit.")).toBeTruthy();
     // Removed: the save says so, with the version it was read at.
     await user.click(screen.getByRole("button", { name: "Remove Old notice 2" }));
@@ -2026,7 +2275,7 @@ describe("pages (T-084d2)", () => {
     expect(screen.getByText("Taken off when you save: Old notice 2")).toBeTruthy();
     // The page begun meanwhile is left out again: never saved, it just goes.
     await user.click(
-      within(screen.getByRole("group", { name: "Page: A new page" })).getByRole("button", {
+      (await moreOf(screen.getByRole("group", { name: "Page: A new page" }))).getByRole("button", {
         name: "Use Oculus's own home page",
       }),
     );
@@ -2045,7 +2294,7 @@ describe("pages (T-084d2)", () => {
     renderAt(`${DESIGN}/pages`);
     const user = userEvent.setup();
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
-    await user.click(within(about).getByRole("button", { name: "Edit" }));
+    await settingsOf(about);
     const popup = await screen.findByRole("group", { name: "Popup" });
     expect(within(popup).queryByRole("textbox", { name: /Popup title/ })).toBeNull();
     await user.type(within(popup).getByRole("combobox", { name: /Popup/ }), "holi");
@@ -2088,7 +2337,7 @@ describe("pages (T-084d2)", () => {
     });
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
-    await userEvent.click(within(about).getByRole("button", { name: "Edit" }));
+    await settingsOf(about);
     const title = await screen.findByRole("textbox", { name: /Title/ });
     await userEvent.type(title, "!");
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
@@ -2123,25 +2372,21 @@ describe("pages (T-084d2)", () => {
       },
     ]);
     const { router } = renderAt(`${DESIGN}/pages`);
-    await userEvent.click(
-      within(await screen.findByRole("group", { name: "Page: About <i>us</i>" })).getByRole(
-        "button",
-        { name: "Edit" },
-      ),
-    );
+    await settingsOf(await screen.findByRole("group", { name: "Page: About <i>us</i>" }));
     await userEvent.type(await screen.findByRole("textbox", { name: /Title/ }), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     expect(
       (await screen.findAllByText(/Addresses starting \/records are the public site's own/)).length,
     ).toBeGreaterThan(0);
     await router.navigate(`${DESIGN}/menus`);
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Add a link to the main menu" }),
-    );
-    const link = screen.getByRole("group", { name: "Main menu: link 1" });
-    await userEvent.click(within(link).getByRole("button", { name: /Goes to/ }));
+    // The site's pages are there to add; one added says so.
+    await userEvent.click(await screen.findByRole("button", { name: "Add About <i>us</i>" }));
+    expect(await screen.findByText("In the menu")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Edit About <i>us</i>" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change where it goes" }));
+    await userEvent.click(screen.getByRole("button", { name: /Goes to/ }));
     await userEvent.click(await screen.findByRole("option", { name: "One of the site's pages" }));
-    await userEvent.click(within(link).getByRole("combobox", { name: /The page/ }));
+    await userEvent.click(screen.getByRole("combobox", { name: /The page/ }));
     expect(await screen.findByRole("option", { name: "About <i>us</i> (/about)" })).toBeTruthy();
   });
 });
@@ -2204,8 +2449,10 @@ describe("exhibits kept by the Pages tab (T-088i1)", () => {
     };
     const { put, store } = serverWith({ pages: [PAGE, PART], exhibits: [EXHIBIT] });
     renderAt(`${DESIGN}/pages`);
+    // An exhibit's own pages are found by their words, or asked for by exhibit.
+    await userEvent.type(await screen.findByRole("textbox", { name: "Find a page" }), "depot");
     const page = await screen.findByRole("group", { name: "Page: The depot" });
-    await userEvent.click(within(page).getByRole("button", { name: "Edit" }));
+    await settingsOf(page);
     await userEvent.type(await screen.findByRole("textbox", { name: /Title/ }), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
@@ -2270,7 +2517,7 @@ describe("headers and footers (T-084f1)", () => {
       header: { blocks: [{ type: "text", paragraphs: ["Since <1909>"] }] },
       footer: { blocks: [{ type: "heading", level: 2, text: "Visit us" }] },
     });
-    expect(await screen.findByText(/Not published yet: the header and footer/)).toBeTruthy();
+    expect(await screen.findByText("1 change not live yet")).toBeTruthy();
   });
 });
 
@@ -2333,6 +2580,8 @@ describe("a header's elements (T-206a)", () => {
     expect(body).not.toContain('"site-logo"');
   });
 });
+
+const RECORD = "7c1f4c1e-3b5d-4e7f-8a9b-000000000077";
 
 describe("the header's picture (T-206b)", () => {
   it("offers what core allows", () => {
@@ -2439,6 +2688,25 @@ describe("the home page's own header, and a menu that stays in view (T-209a)", (
     return { saved };
   };
 
+  it("keeps a record's picture (S-2950), with what it shows, until it is taken off", async () => {
+    const record = { kind: "image", recordId: RECORD, description: "The depot", height: 240 };
+    const { saved } = open({ blocks: [], picture: record });
+    const own = await screen.findByRole("group", { name: "A picture from the archive" });
+    const shows = within(own).getByRole("textbox", { name: "What the picture shows" });
+    await userEvent.type(shows, ", 1910");
+    expect(await saved()).toEqual({
+      blocks: [],
+      picture: { ...record, description: "The depot, 1910" },
+    });
+    await userEvent.clear(shows);
+    expect(await saved()).toEqual({
+      blocks: [],
+      picture: { kind: "image", recordId: RECORD, decorative: true, height: 240 },
+    });
+    await userEvent.click(within(own).getByRole("button", { name: "Take the picture off" }));
+    expect(within(own).queryByRole("textbox")).toBeNull();
+  });
+
   it("starts as the picture there is, is changed by itself, and goes again", async () => {
     const { saved } = open({ blocks: [], picture: LOOK });
     const own = await screen.findByRole("checkbox", {
@@ -2508,12 +2776,12 @@ describe("the dated notice (T-088b)", () => {
     };
     const sent = noticeServer(live, saved);
     renderAt(`${DESIGN}/headers-footers`);
-    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "Notice text" });
+    const text = await screen.findByRole<HTMLInputElement>("textbox", { name: "What it says" });
     expect(text.value).toBe("Closed early");
-    const starts = screen.getByLabelText<HTMLInputElement>("Starts");
+    const starts = screen.getByLabelText<HTMLInputElement>("Show it from");
     expect(starts.value).toBe(local(live.startsAt));
     expect(starts.type).toBe("datetime-local");
-    expect(screen.getByLabelText<HTMLInputElement>("Ends").value).toBe(local(live.endsAt));
+    expect(screen.getByLabelText<HTMLInputElement>("Until").value).toBe(local(live.endsAt));
     await userEvent.clear(text);
     await userEvent.type(text, "Closed <all> day");
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
@@ -2552,14 +2820,14 @@ describe("the dated notice (T-088b)", () => {
       },
     );
     renderAt(`${DESIGN}/headers-footers`);
-    await screen.findByRole("textbox", { name: "Notice text" });
+    await screen.findByRole("textbox", { name: "What it says" });
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
     expect((await screen.findAllByText("A notice ends after it starts.")).length).toBeGreaterThan(
       0,
     );
-    await userEvent.clear(screen.getByRole("textbox", { name: "Notice text" }));
-    await userEvent.clear(screen.getByLabelText("Starts"));
-    await userEvent.clear(screen.getByLabelText("Ends"));
+    await userEvent.clear(screen.getByRole("textbox", { name: "What it says" }));
+    await userEvent.clear(screen.getByLabelText("Show it from"));
+    await userEvent.clear(screen.getByLabelText("Until"));
     await userEvent.click(screen.getByRole("button", { name: "Save header and footer" }));
     expect(
       await screen.findByText("Header and footer saved in the draft. Publish to show them."),
@@ -2719,7 +2987,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: PASS }],
     });
     const { tab, open } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2739,7 +3007,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [409, { error: "no_public_host" }],
     });
     const { tab } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2756,7 +3024,7 @@ describe("the edit bar (T-087a)", () => {
       [`POST /api/sites/${SITE_1}/editor-pass`]: [200, { url: "javascript:alert(1)" }],
     });
     const { tab } = fakeTab();
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     await userEvent.click(
       await screen.findByRole("button", { name: "View the site with the edit bar" }),
     );
@@ -2767,7 +3035,7 @@ describe("the edit bar (T-087a)", () => {
 
   it("isn't offered to someone who can't change the design", async () => {
     server({ [`GET /api/sites/${SITE_1}/theme`]: [404, { error: "not_found" }] });
-    renderAt(`${DESIGN}/themes`);
+    renderAt(`${DESIGN}/start`);
     expect(await screen.findByText(/Only this site's managers/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "View the site with the edit bar" })).toBeNull();
   });
@@ -2779,7 +3047,9 @@ describe("the edit bar (T-087a)", () => {
     expect((await screen.findByRole<HTMLInputElement>("textbox", { name: /Title/ })).value).toBe(
       "About",
     );
-    expect(within(about).getByRole("button", { name: "Edit" })).toHaveProperty("disabled", true);
+    expect(
+      (await moreOf(about)).getByRole("button", { name: "Name, address and settings" }),
+    ).toHaveProperty("disabled", true);
     cleanup();
     // A page that isn't there: none opened.
     renderAt(`${DESIGN}/pages?page=1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d`);
@@ -2837,16 +3107,14 @@ describe("How to read our records in the Pages tab (S-426)", () => {
     renderAt(`${DESIGN}/pages`);
     const reading = () => screen.getByRole("group", { name: "Page: How to read our records" });
     await screen.findByRole("group", { name: "Page: How to read our records" });
-    expect(within(reading()).getByText("Draft")).toBeTruthy();
+    expect(within(reading()).getByText("Not made yet")).toBeTruthy();
     await userEvent.click(
       within(reading()).getByRole("button", { name: "Start How to read our records" }),
     );
     await waitFor(() => {
       expect(within(reading()).queryByRole("button", { name: /^Start/ })).toBeNull();
     });
-    expect(
-      within(reading()).getByText("/how-to-read-our-records · Standard page, always kept"),
-    ).toBeTruthy();
+    expect(within(reading()).getByText("/how-to-read-our-records")).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Title/ }).value).toBe(
       "How to read our records",
     );
@@ -2964,7 +3232,7 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
     // An empty legal page asks for its wording; an ordinary page has no such list.
     expect(screen.getAllByText("[The page's wording]").length).toBeGreaterThan(0);
     const visit = await screen.findByRole("group", { name: "Page: Visit" });
-    await userEvent.click(within(visit).getByRole("button", { name: "Edit" }));
+    await settingsOf(visit);
     await waitFor(() => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
         "/visit",
@@ -2989,47 +3257,83 @@ describe("every page in the Pages tab (T-205d)", () => {
   const pagesServer = (draft?: WholePages) => serverWith(view([ABOUT, PICNIC]), draft);
   const row = (name: string) => screen.findByRole("group", { name: `Page: ${name}` });
 
-  it("lists what Oculus draws with the site's own, each with its state, and Remove only on added ones", async () => {
+  const show = async (list: RegExp) =>
+    userEvent.click(await screen.findByRole("button", { name: list }));
+
+  it("shows one short list at a time, each page with its state, and Remove only on added ones", async () => {
     pagesServer(view([ABOUT, PICNIC, PRIVACY], { hidden: ["books"] }));
     renderAt(`${DESIGN}/pages`);
-    for (const [name, state] of [
-      ["Home", "Live"],
-      ["Browse", "Live"],
+    const all = () =>
+      screen
+        .getAllByRole("group", { name: /^Page: / })
+        .map((g) => (g.getAttribute("aria-label") ?? "").replace("Page: ", ""));
+    const states = async (list: readonly (readonly [string, string])[]) => {
+      for (const [name, state] of list)
+        expect(within(await row(name)).getByText(state), name).toBeTruthy();
+    };
+    await states([
       ["Our story", "Live"],
       ["Privacy notice", "Draft"],
-      ["Contact", "Draft"],
+      ["Contact", "Not made yet"],
+      ["Picnic", "Live"],
+    ]);
+    expect(screen.queryByRole("group", { name: "Page: Browse" })).toBeNull();
+    expect((await moreOf(await row("Our story"))).queryByRole("button", { name: "Remove" })).toBe(
+      null,
+    );
+    expect(
+      (await moreOf(await row("Picnic"))).getByRole("button", { name: "Remove" }),
+    ).toBeTruthy();
+    // Only one that is there is a draft.
+    await show(/^Drafts \(1\)$/);
+    expect(all()).toEqual(["Privacy notice"]);
+    await show(/^Built-in pages$/);
+    await states([
+      ["Home", "Live"],
+      ["Browse", "Live"],
       ["Books", "Hidden"],
       ["News", "Live"],
       ["Item", "Live"],
       ["Page not found", "Live"],
-      ["Picnic", "Live"],
-    ] as const) {
-      expect(within(await row(name)).getByText(state), name).toBeTruthy();
-    }
-    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(1);
-    expect(within(await row("Picnic")).getByRole("button", { name: "Remove" })).toBeTruthy();
-    // Only those that may be hidden have the switch.
-    expect(
-      screen
-        .getAllByRole("button", { name: /^(Hide|Show) / })
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual([
-      "Hide Exhibits",
-      "Hide News",
-      "Hide Events",
-      "Show Books",
-      "Hide Newspapers",
-      "Hide Dictionary",
-      "Hide Lessons",
-      "Hide Deed of gift",
     ]);
+    expect(within(await row("News")).getByText("/news · Lists your news")).toBeTruthy();
+    // Only those that may be hidden have the switch, under More.
+    const switches: string[] = [];
+    for (const name of all()) {
+      const more = within(await row(name)).queryByRole("button", { name: /^More for / });
+      if (more === null) continue;
+      await userEvent.click(more);
+      const found = within(await row(name)).queryByRole("button", { name: /^(Hide|Show) / });
+      if (found !== null) switches.push(found.getAttribute("aria-label") ?? "");
+    }
+    expect(switches.sort()).toEqual([
+      "Hide Deed of gift",
+      "Hide Dictionary",
+      "Hide Events",
+      "Hide Exhibits",
+      "Hide Lessons",
+      "Hide News",
+      "Hide Newspapers",
+      "Hide Partner collections",
+      "Show Books",
+    ]);
+    // Browse is arranged from Edit, and from More as before.
+    const parts = `${DESIGN}/pages/browse/parts`;
+    const browse = await moreOf(await row("Browse"));
+    expect(browse.getByRole("link", { name: "Edit Browse" }).getAttribute("href")).toBe(parts);
+    expect(browse.getByRole("link", { name: "Arrange Browse" }).getAttribute("href")).toBe(parts);
   });
 
   it("hides and shows a page, and saves that with the pages", async () => {
     const { put } = pagesServer(view([ABOUT], { hidden: ["books"] }));
     renderAt(`${DESIGN}/pages`);
-    await userEvent.click(within(await row("Events")).getByRole("button", { name: "Hide Events" }));
-    await userEvent.click(within(await row("Books")).getByRole("button", { name: "Show Books" }));
+    await show(/^Built-in pages$/);
+    await userEvent.click(
+      (await moreOf(await row("Events"))).getByRole("button", { name: "Hide Events" }),
+    );
+    await userEvent.click(
+      (await moreOf(await row("Books"))).getByRole("button", { name: "Show Books" }),
+    );
     expect(within(await row("Events")).getByText("Hidden")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Pages saved in the draft. Publish to show them.");
@@ -3058,7 +3362,7 @@ describe("every page in the Pages tab (T-205d)", () => {
     expect(contact?.draft).toBeUndefined();
     expect(contact?.locks?.map((l) => l.name)).toEqual(["Contact details", "Contact form"]);
     // A standard page visitors see has no such choice.
-    await userEvent.click(within(await row("Our story")).getByRole("button", { name: "Edit" }));
+    await settingsOf(await row("Our story"));
     await waitFor(() => {
       expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Address/ }).value).toBe(
         "/about",
@@ -3067,35 +3371,33 @@ describe("every page in the Pages tab (T-205d)", () => {
     expect(screen.queryByRole("checkbox", { name: /still a draft/ })).toBeNull();
   });
 
-  it("finds pages by their words and by kind", async () => {
+  it("finds any page by its words, whichever list is open", async () => {
     pagesServer(view([ABOUT, PICNIC], { hidden: ["books"] }));
     renderAt(`${DESIGN}/pages`);
     await row("Picnic");
-    await userEvent.type(screen.getByRole("textbox", { name: "Find a page" }), "pic");
-    expect(screen.queryByRole("group", { name: "Page: Browse" })).toBeNull();
+    const find = screen.getByRole("textbox", { name: "Find a page" });
+    await userEvent.type(find, "pic");
     expect(await row("Picnic")).toBeTruthy();
-    await userEvent.type(screen.getByRole("textbox", { name: "Find a page" }), "zzz");
+    expect(screen.queryByRole("group", { name: "Page: Our story" })).toBeNull();
+    // A built-in one is found from here too.
+    await userEvent.clear(find);
+    await userEvent.type(find, "brow");
+    expect(await row("Browse")).toBeTruthy();
+    await userEvent.type(find, "zzz");
     expect(await screen.findByText("No page matches. Try another word or list.")).toBeTruthy();
-    await userEvent.clear(screen.getByRole("textbox", { name: "Find a page" }));
-    await userEvent.click(screen.getByRole("button", { name: /Which pages/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Hidden pages" }));
-    expect(screen.getAllByRole("group", { name: /^Page: / })).toHaveLength(1);
-    expect(await row("Books")).toBeTruthy();
   });
 
   it("asks for no publish when only drafts are left, and says so", async () => {
     pagesServer(view([ABOUT, PICNIC, PRIVACY]));
     renderAt(`${DESIGN}/pages`);
     expect(
-      await screen.findByText(
-        "1 page is still a draft, so visitors don't see it. Everything else is published.",
-      ),
+      await screen.findByText("1 page is still a draft. Everything else is live."),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Publish changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
     cleanup();
     pagesServer(view([{ ...ABOUT, title: "Our new story" }, PICNIC, PRIVACY]));
     renderAt(`${DESIGN}/pages`);
-    expect(await screen.findByRole("button", { name: "Publish changes" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
   });
 });
 
@@ -3150,13 +3452,13 @@ describe("edit mode for one page (T-087b; the page builder since T-131u2)", () =
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: "Page: About <i>us</i>" });
     expect(
-      within(about).getByRole("link", { name: "Open in the page builder" }).getAttribute("href"),
+      within(about).getByRole("link", { name: "Edit About <i>us</i>" }).getAttribute("href"),
     ).toBe(`${EDIT}/builder`);
     expect(within(about).queryByRole("link", { name: "Edit as on the site" })).toBeNull();
   });
 });
 
-describe("search and sharing (T-088c3)", () => {
+describe("Google (T-088c3, S-2860)", () => {
   const SEARCH = `${DESIGN}/search`;
 
   it("saves the defaults the first time with If-None-Match, then from the version read", async () => {
@@ -3176,23 +3478,24 @@ describe("search and sharing (T-088c3)", () => {
     expect(await screen.findByText(/aren't part of the design draft/)).toBeTruthy();
     // No note about hiding while search engines may list it.
     expect(screen.queryByText(/doesn't hide it/)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /Search engines/ }));
-    await userEvent.click(
-      await screen.findByRole("option", { name: "Ask search engines not to list this site" }),
-    );
+    const listed = screen.getByRole("switch", { name: "Let Google list this site On" });
+    expect(listed.getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(listed);
+    expect(listed.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText("Google is asked to leave this site out.")).toBeTruthy();
     expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
     await userEvent.type(
-      screen.getByRole("textbox", { name: /Description/ }),
+      screen.getByRole("textbox", { name: /Your site in one or two sentences/ }),
       "An invented <town> archive & museum.",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Saved. The public site uses these now.")).toBeTruthy();
     expect(puts[0]?.headers["if-none-match"]).toBe("*");
     expect(puts[0]?.body).toEqual({
       indexing: "ask_not",
       description: "An invented <town> archive & museum.",
     });
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(2);
     });
@@ -3221,6 +3524,7 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Change these" }));
     await userEvent.click(await screen.findByRole("button", { name: "Change the icon for Image" }));
     const picker = await screen.findByRole("group", { name: "Icon for Image" });
     await userEvent.type(
@@ -3230,7 +3534,7 @@ describe("search and sharing (T-088c3)", () => {
     const [first] = within(picker).getAllByRole("button", { pressed: false });
     if (first === undefined) throw new Error("no icon matched");
     await userEvent.click(first);
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3276,12 +3580,13 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Change these" }));
     await userEvent.click(await screen.findByRole("button", { name: /The site's icon/ }));
     // Only the square one that fits, its description as text, and the way back to none.
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["No icon chosen: the Oculus icon", "Emblem <b> (64 × 64)"]);
     await userEvent.click(screen.getByRole("option", { name: /Emblem/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3310,13 +3615,13 @@ describe("search and sharing (T-088c3)", () => {
       ],
     });
     renderAt(SEARCH);
-    const description = await screen.findByRole<HTMLInputElement>("textbox", {
-      name: /Description/,
+    const description = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+      name: /Your site in one or two sentences/,
     });
     expect(description.value).toBe("<b>Old</b> words");
     expect(document.querySelector("form b")).toBeNull();
     expect(screen.getByText(/doesn't hide it/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       (await screen.findAllByText("A description is one line of plain text.")).length,
     ).toBeGreaterThan(0);
@@ -3333,7 +3638,7 @@ describe("search and sharing (T-088c3)", () => {
         "Too many tries from here in a short time. Wait a minute and try again.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save search and sharing" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   it("keeps and changes the websites that may show the site (T-167)", async () => {
@@ -3357,11 +3662,12 @@ describe("search and sharing (T-088c3)", () => {
       },
     });
     renderAt(SEARCH);
+    await userEvent.click(await screen.findByRole("button", { name: "Set it up" }));
     const box = await screen.findByRole("textbox", { name: /Websites that may show this site/ });
     expect((box as HTMLTextAreaElement).value).toBe("https://wp.example.org");
     // No public address in this fixture: the screen says why there's no code.
     expect(screen.getByText(/no public address yet, so there's no embed code/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(1);
     });
@@ -3371,7 +3677,7 @@ describe("search and sharing (T-088c3)", () => {
       embedOrigins: ["https://wp.example.org"],
     });
     await userEvent.type(box, "{enter}  https://www.example.org  {enter}");
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(2);
     });
@@ -3379,12 +3685,79 @@ describe("search and sharing (T-088c3)", () => {
       embedOrigins: ["https://wp.example.org", "https://www.example.org"],
     });
     await userEvent.clear(box);
-    await userEvent.click(screen.getByRole("button", { name: "Save search and sharing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(puts).toHaveLength(3);
     });
     expect(puts[2]?.body).toEqual({ indexing: "allow", description: "" });
     expect(screen.getByText(/No website is listed/)).toBeTruthy();
+  });
+
+  it("chooses the picture links are shared with, and shows how that looks (S-2860)", async () => {
+    const puts: Sent[] = [];
+    const DEPOT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    server({
+      [`GET /api/sites/${SITE_1}/theme`]: [200, { settings: VIEW }],
+      [`GET /api/sites/${SITE_1}/media`]: [
+        200,
+        {
+          media: [
+            {
+              id: DEPOT,
+              size: 900,
+              mediaType: "image/png",
+              width: 640,
+              height: 320,
+              description: "The depot",
+              version: 1,
+              setAt: "2026-12-14T09:00:00.000Z",
+              scan: "clean",
+            },
+          ],
+        },
+      ],
+      [`GET /api/sites/${SITE_1}/search`]: [
+        200,
+        { settings: { indexing: "allow", description: "Old words." }, version: 2 },
+      ],
+      [`PUT /api/sites/${SITE_1}/search`]: (sent) => {
+        puts.push(sent);
+        return [200, { settings: sent.body, version: 2 + puts.length }];
+      },
+    });
+    renderAt(SEARCH);
+    const facebook = await screen.findByRole("region", { name: "How it looks on Facebook" });
+    const google = screen.getByRole("region", { name: "How it looks on Google" });
+    for (const place of [facebook, google])
+      expect(within(place).getByText("Old words.")).toBeTruthy();
+    expect(facebook.querySelector("img")).toBeNull();
+    // Two lines are one, as they are shown.
+    const words = screen.getByRole("textbox", { name: /Your site in one or two sentences/ });
+    await userEvent.clear(words);
+    await userEvent.type(words, "One.{enter}Two.");
+    expect(within(google).getByText("One. Two.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Choose a picture" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "The depot" }));
+    expect(facebook.querySelector("img")?.getAttribute("src")).toBe(
+      `/api/sites/${SITE_1}/media/${DEPOT}/content`,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.body).toEqual({
+      indexing: "allow",
+      description: "One. Two.",
+      shareImage: DEPOT,
+    });
+    // And back to none.
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another picture" }));
+    await userEvent.click(await screen.findByRole("radio", { name: "No picture" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(2);
+    });
+    expect(puts[1]?.body).toEqual({ indexing: "allow", description: "One. Two." });
   });
 });
 
@@ -3436,8 +3809,8 @@ describe("conflicts, focus and the logo's upload (T-084a2b1)", () => {
     expect(screen.queryByText(/Someone else changed this/)).toBeNull();
     // Their choice shows, and the next choice starts from its version.
     expect(
-      within(screen.getByText("Plain Access").closest("li") as HTMLElement).getByText(
-        "This site's theme",
+      within(screen.getByRole("region", { name: "The look you have now" })).getByText(
+        /^Plain Access/,
       ),
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Apply Reading Room" }));

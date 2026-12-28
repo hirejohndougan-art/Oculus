@@ -16,6 +16,7 @@
  */
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
+import { isIPv6 } from "node:net";
 import { isAbsolute, join } from "node:path";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -97,6 +98,29 @@ function looksSecret(run: string): boolean {
   return /[a-z]/u.test(run) && /[A-Z]/u.test(run) && /[0-9]/u.test(run);
 }
 
+/** The most of one line that is cleaned: twice what is given, so a cut never shows a secret's start. */
+const MAX_CLEANED_CHARS = 2 * MAX_LINE_CHARS;
+
+/**
+ * A line no longer than is cleaned, cut between words where it has any.
+ * Node prints the whole line a crash came from, and a built file is one line
+ * of half a million characters: the searches below take time with the square
+ * of a line's length, so one held the server for minutes (S-1553).
+ */
+function cutLine(line: string): string {
+  if (line.length <= MAX_CLEANED_CHARS) return line;
+  const cut = line.slice(0, MAX_CLEANED_CHARS);
+  const space = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("\t"));
+  return space > 0 ? cut.slice(0, space) : cut;
+}
+
+/** An IPv6 address (short forms too), with or without a port after it. */
+function isNetworkAddress(run: string): boolean {
+  // A digit: `a::b` is a name in C++, which crashes are full of.
+  if (!/\d/u.test(run)) return false;
+  return isIPv6(run) || isIPv6(run.replace(/:\d{1,5}$/u, ""));
+}
+
 /** A log's text with everything private blanked out, and nothing but plain text left. */
 export function cleanLogText(text: string, env: Env): string {
   let clean = text
@@ -113,20 +137,29 @@ export function cleanLogText(text: string, env: Env): string {
     clean = clean.replaceAll(value, "[hidden]");
   }
   clean = clean
+    .split("\n")
+    .map(cutLine)
+    .join("\n")
     .replace(/\bpostgres(?:ql)?:\/\/[^\s'"`]+/giu, "[database address]")
-    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/'"`]*@/giu, "$1[hidden]@")
+    .replace(/(?<![a-z0-9+.-])([a-z0-9+.-]+:\/\/)[^\s/'"`]*@/giu, "$1[hidden]@")
     // An address's query may carry a token.
     .replace(/(\bhttps?:\/\/[^\s?'"`]+)\?[^\s'"`]+/giu, "$1?[hidden]")
     .replace(/\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]{6,}/giu, "$1 [hidden]")
     .replace(
-      /(["']?\b[\w.-]*(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)[\w.-]*["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)/giu,
+      /(["']?(?<![\w.-])[\w.-]*(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|private[_-]?key|authorization|cookie)[\w.-]*["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^\s,;}]+)/giu,
       "$1[hidden]",
     )
-    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, "[email]")
+    .replace(
+      /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu,
+      "[email]",
+    )
     .replace(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/gu, "[network address]")
     .replace(
       /(?<![\w:])(?:[0-9a-f]{1,4}:){3,7}(?::|[0-9a-f]{1,4})(?![\w:])/giu,
       "[network address]",
+    )
+    .replace(/(?<![\w:.])[0-9a-f:]{3,53}(?![\w:])/giu, (run) =>
+      isNetworkAddress(run) ? "[network address]" : run,
     )
     .replace(/[A-Za-z0-9_+=-]{32,}/gu, (run) => (looksSecret(run) ? "[hidden]" : run));
   const home = env.HOME?.trim() ?? "";

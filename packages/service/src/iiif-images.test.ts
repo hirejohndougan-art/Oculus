@@ -18,7 +18,7 @@ import {
   RETRY_FAILED_MS,
   type IiifSource,
 } from "./iiif-images.js";
-import { decodeJpeg, makeJpeg } from "./images.fixtures.js";
+import { blockJpeg, decodeJpeg, makeJpeg } from "./images.fixtures.js";
 import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import {
   createThumbnailRenderer,
@@ -276,6 +276,72 @@ describe("what the image service remembers, and requests that end (S-089b2)", ()
     await iiifImage(store, killed.r, killedSource, request("full", "60,"));
     await iiifImage(store, killed.r, killedSource, request("full", "60,"));
     expect(killed.calls()).toBe(1);
+  });
+
+  it(
+    "keeps the zoom of a scan too large to decode whole when someone zooms all the way in (S-1570)",
+    { timeout: 120_000 },
+    async () => {
+      // 13 million pixels, as an ordinary scanner makes them: past the decoder's budget whole.
+      const source = await stored(
+        blockJpeg(3600, 3600, () => 128),
+        "image/jpeg",
+      );
+      const own = createThumbnailRenderer();
+      let decodes = 0;
+      const counting: ThumbnailRenderer = {
+        ...own,
+        renderRegion: (...args) => {
+          decodes += 1;
+          if (own.renderRegion === undefined) throw new Error("no region renderer");
+          return own.renderRegion(...args);
+        },
+      };
+      try {
+        const id = "https://archive.example.org/iiif/3/big-scan";
+        const closest = request("0,0,512,512", "512,");
+        expect(await iiifImage(store, counting, source, closest)).toMatchObject({
+          ok: false,
+          problem: "unrenderable",
+          renderCode: "too_large",
+        });
+        // Only that closest view is missing, and it isn't tried again.
+        expect(
+          await iiifImage(store, counting, source, request("512,0,512,512", "512,")),
+        ).toMatchObject({ ok: false, problem: "unrenderable", renderCode: "too_large" });
+        expect(decodes).toBe(1);
+        // A viewer is offered the views there are, and each of them is made.
+        const info = await iiifInformation(store, source, id);
+        expect(info.ok && info.value.tiles[0]?.scaleFactors).toEqual([2, 4, 8]);
+        expect(
+          (await iiifImage(store, counting, source, request("0,0,1024,1024", "512,"))).ok,
+        ).toBe(true);
+      } finally {
+        await own.close();
+      }
+    },
+  );
+
+  it("goes on without the views a scan's decode at half its size is too large for (S-1570)", async () => {
+    const source = await stored(makeJpeg(4096, 1024), "image/jpeg");
+    const { r, calls } = fake(() => ({ ok: false, code: "refused", why: "too_large" }));
+    const id = "https://archive.example.org/iiif/3/half";
+    const offered = async () => {
+      const info = await iiifInformation(store, source, id);
+      return info.ok ? info.value.tiles[0]?.scaleFactors : info.problem;
+    };
+    // A larger picture than a tile says nothing of the tiles.
+    await iiifImage(store, r, source, request("0,0,2048,1024", "1024,"));
+    expect(await offered()).toEqual([1, 2, 4, 8]);
+    await iiifImage(store, r, source, request("0,0,1024,1024", "512,"));
+    expect(await offered()).toEqual([4, 8]);
+    expect(calls()).toBe(2);
+    await iiifImage(store, r, source, request("0,0,512,512", "512,"));
+    await iiifImage(store, r, source, request("1024,0,1024,1024", "512,"));
+    expect(calls()).toBe(2);
+    // Too large even at every scale: no image service, as before.
+    await iiifImage(store, r, source, request("0,0,4096,1024", "512,"));
+    expect(await offered()).toBe("unrenderable");
   });
 
   it("answers busy for a while after a timeout, then tries again; a crash or a full queue never counts", async () => {

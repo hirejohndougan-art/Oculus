@@ -19,7 +19,7 @@
  * anyone else.
  */
 import { useState, type ReactNode } from "react";
-import { useParams, useOutletContext } from "react-router";
+import { Link, useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
@@ -90,6 +90,9 @@ export function SiteTranscriptions() {
         {site === undefined ? "" : `: ${site.siteName}`}
       </h1>
       <p className={records.lead}>{t("transcribe.queue.lead")}</p>
+      <p>
+        <Link to={`/sites/${siteId}/transcriptions/handwriting`}>{t("handwriting.link")}</Link>
+      </p>
     </div>
   );
   if (list.error instanceof ApiError && list.error.status === 404) {

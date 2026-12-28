@@ -13,12 +13,14 @@ import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
+import { useSaved } from "./saved";
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import HeaderElements from "./HeaderElements";
 import HeaderSettings from "./HeaderSettings";
 import { without } from "./exhibits";
 import { reasonsAt } from "./links";
-import { MenusForm } from "./MenusTab";
+import { useExhibit } from "./ExhibitBar";
+import { MenusForm, menuColorsOf } from "./MenusTab";
 import { usePagesSummary, type PagesSummary } from "./pageLists";
 import { SaveProblems } from "./SaveProblems";
 import styles from "./SiteDesign.module.css";
@@ -92,7 +94,7 @@ function HeaderForm(props: {
   const { siteId, exhibit, save, reload } = work;
   const [page, setPage] = useState<BlueprintPage>();
   const [look, setLook] = useState(() => headerSettingsOf(header));
-  const [saved, setSaved] = useState(false);
+  const { saved, changed, sent, done } = useSaved();
   const sending = useMutation({
     mutationFn: () =>
       save({
@@ -105,7 +107,7 @@ function HeaderForm(props: {
         },
       }),
     onSuccess: () => {
-      setSaved(true);
+      done();
     },
   });
   const why = reasonsAt(sending.error, ["pages", "exhibits", 0, "header"]);
@@ -115,7 +117,7 @@ function HeaderForm(props: {
       aria-labelledby="exhibit-header"
       onSubmit={(event: SubmitEvent) => {
         event.preventDefault();
-        setSaved(false);
+        sent();
         sending.mutate();
       }}
     >
@@ -132,7 +134,7 @@ function HeaderForm(props: {
         of="exhibit"
         pictures={!work.exhibitOnly}
         onChange={(next) => {
-          setSaved(false);
+          changed();
           setLook(next);
         }}
       />
@@ -143,7 +145,7 @@ function HeaderForm(props: {
           start={header}
           exhibit={{ menus: exhibit.more ?? [] }}
           onChange={(next) => {
-            setSaved(false);
+            changed();
             setPage(next);
           }}
         />
@@ -166,6 +168,7 @@ const NO_PAGES: PagesSummary = {
   older: 0,
   globals: 0,
   exhibits: 0,
+  places: { site: 0, drafts: 0, past: 0, trash: 0 },
   hidden: [],
   standard: [],
 };
@@ -176,6 +179,7 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
   const summary = usePagesSummary(siteId, { enabled: !work.exhibitOnly });
   // The site's own pages are nothing they are told of (T-207f).
   const pages = work.exhibitOnly ? { data: NO_PAGES, error: null } : summary;
+  const siteLook = useExhibit(siteId, exhibit.id).data?.siteLook;
   if (exhibit.header === undefined)
     return <GiveItsOwn work={work} title={t("exhibit.tab.menus")} />;
   if (pages.data === undefined) {
@@ -198,6 +202,8 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
         help: t("exhibit.menus.help"),
         mainHelp: t("exhibit.menus.main_help"),
         header: `${placeOf(work)}/header`,
+        exhibitId: exhibit.id,
+        ownOnly: work.exhibitOnly,
         saved: t("exhibit.saved"),
       }}
       start={{
@@ -206,6 +212,9 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
         ...(exhibit.more === undefined ? {} : { more: exhibit.more }),
       }}
       pages={pages.data}
+      colors={menuColorsOf(
+        siteLook === undefined ? undefined : { ...siteLook.colors, ...exhibit.look?.colors },
+      )}
       problems={(error) => <SaveProblems error={error} onReload={reload} />}
       save={({ main, more }) =>
         save({

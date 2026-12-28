@@ -8,8 +8,10 @@
 // 0232's content views still holding every kind of file. Every name
 // and byte is invented.
 import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import { organizationFileBytes, sql, type Database, type Queryable } from "@oculus/db";
@@ -19,9 +21,16 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
 import { actorOf, fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
+import { pageOfPicture, pageSays } from "./picture-from-web.js";
 import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 
 const ORIGIN = "http://localhost";
+
+/** The web, as far as these tests have one: each address and what it answers. */
+const web: Record<
+  string,
+  { status?: number; headers: Record<string, string>; body?: string | Buffer }
+> = {};
 
 let w: World;
 let filesDir: string;
@@ -101,6 +110,17 @@ beforeAll(async () => {
       service,
       files: store,
       rateLimits: { write: 10_000, read: 10_000 },
+      pictureGet: (url) => {
+        const found = web[url.href];
+        if (found === undefined) return Promise.reject(new Error("unreachable"));
+        const message = Readable.from([found.body ?? ""].map((b) => Buffer.from(b)));
+        return Promise.resolve(
+          Object.assign(message, {
+            statusCode: found.status ?? 200,
+            headers: found.headers,
+          }) as unknown as IncomingMessage,
+        );
+      },
     }),
   });
   for (const [name, user, org] of [
@@ -379,5 +399,139 @@ describe("many images", () => {
     }
     expect(one).toBeGreaterThan(0);
     expect(await listed()).toBe(one);
+  });
+});
+
+describe("a picture by its web address (S-2770)", () => {
+  const PICTURE = "https://photos.example.org/berry-crates.png";
+  const PAGE = "https://photos.example.org/item/123";
+  const from = (address: unknown, as = "root", site: string = w.a1) =>
+    call("POST", `${mediaUrl(site)}/from-address`, as, { body: { address } });
+  const png = (n: number) => pngOf(300 + n, 200, new Uint8Array([n]));
+  const page = (tags: string) => ({
+    headers: { "content-type": "text/html; charset=utf-8" },
+    body: `<!doctype html><html><head><title>Fallback</title>${tags}</head><body></body></html>`,
+  });
+  const codes = (reply: { json: () => unknown }) =>
+    (reply.json() as { issues?: { code: string }[] }).issues?.map((i) => i.code);
+
+  it("keeps its own copy, off every live page, with the address filled in", async () => {
+    web[PICTURE] = { headers: { "content-type": "image/png" }, body: png(1) };
+    const got = await from(`  ${PICTURE.slice("https://".length)} `);
+    expect(got.statusCode, got.body).toBe(201);
+    const media = got.json<{ media: Media & { citation: object; width: number } }>().media;
+    expect(media).toMatchObject({
+      width: 301,
+      description: "photos.example.org",
+      citation: { url: PICTURE, permission: "unsure" },
+    });
+    expect((await call("GET", `${mediaUrl(w.a1)}/${media.id}/content`, "root")).rawPayload).toEqual(
+      png(1),
+    );
+  });
+
+  it("reads what the picture's page says of it, as words alone", async () => {
+    web[PAGE] = page(
+      `<meta property="og:image" content="/berry-2.png">
+       <meta name="DC.title" content="Crates of &lt;berries&gt; &amp; a train">
+       <meta name="DC.creator" content='Bay Example'>
+       <meta name="DCTERMS.created" content="1910">
+       <meta property="og:site_name" content="Example State Library">`,
+    );
+    web["https://photos.example.org/berry-2.png"] = {
+      headers: { "content-type": "image/png" },
+      body: png(2),
+    };
+    const got = await from(PAGE);
+    expect(got.statusCode, got.body).toBe(201);
+    expect(got.json<{ media: object }>().media).toMatchObject({
+      description: "Crates of <berries> & a train",
+      citation: {
+        title: "Crates of <berries> & a train",
+        creator: "Bay Example",
+        date: "1910",
+        holder: "Example State Library",
+        url: PAGE,
+        permission: "unsure",
+      },
+    });
+  });
+
+  it("finds the page of a picture whose address says whose it is, and does without one", async () => {
+    const ark = "https://texashistory.example.org/ark:/67531/metapth1";
+    web[`${ark}/m1/1/high_res/`] = { headers: { "content-type": "image/png" }, body: png(3) };
+    web[`${ark}/`] = page('<meta name="citation_title" content="A depot">');
+    expect((await from(`${ark}/m1/1/high_res/`)).json()).toMatchObject({
+      media: { citation: { title: "A depot", url: `${ark}/` } },
+    });
+    Reflect.deleteProperty(web, `${ark}/`);
+    expect((await from(`${ark}/m1/1/high_res/`)).json()).toMatchObject({
+      media: { citation: { url: `${ark}/` } },
+    });
+    expect(
+      pageOfPicture(
+        "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Depot.jpg/800px-Depot.jpg",
+      ),
+    ).toBe("https://commons.wikimedia.org/wiki/File:Depot.jpg");
+    expect(pageOfPicture("https://example.org/a.jpg")).toBeUndefined();
+  });
+
+  it("never reaches a private address, by itself, by a redirect or by a page's picture", async () => {
+    const before = (await listOf(w.a1)).length;
+    for (const address of [
+      "http://127.0.0.1/a.png",
+      "http://169.254.169.254/latest",
+      "http://localhost/a.png",
+      "https://photos.example.org:8443/a.png",
+    ])
+      expect([address, codes(await from(address))]).toEqual([address, ["not_public"]]);
+    for (const address of ["file:///etc/passwd", "https://a:b@example.org/", 5, ""])
+      expect([address, codes(await from(address))]).toEqual([address, ["bad_url"]]);
+    web["https://example.org/go"] = { status: 302, headers: { location: "http://10.0.0.1/a.png" } };
+    expect(codes(await from("https://example.org/go"))).toEqual(["not_public"]);
+    web["https://example.org/page"] = page(
+      '<meta property="og:image" content="http://[::1]/a.png">',
+    );
+    expect(codes(await from("https://example.org/page"))).toEqual(["not_public"]);
+    expect((await listOf(w.a1)).length).toBe(before);
+  });
+
+  it("says what is wrong with an address, and keeps nothing of it", async () => {
+    const before = (await listOf(w.a1)).length;
+    web["https://example.org/none"] = page("");
+    web["https://example.org/gone"] = { status: 404, headers: {} };
+    web["https://example.org/big.png"] = {
+      headers: { "content-type": "image/png", "content-length": "9000000" },
+      body: png(4),
+    };
+    web["https://example.org/words.png"] = {
+      headers: { "content-type": "image/png" },
+      body: "<svg onload=alert(1)>",
+    };
+    for (const [address, code] of [
+      ["https://example.org/none", "no_picture_on_page"],
+      ["https://example.org/gone", "not_found"],
+      ["https://example.org/big.png", "too_large"],
+      ["https://example.org/words.png", "not_a_media_image"],
+      ["https://nowhere.example.org/", "unreachable"],
+    ])
+      expect([address, codes(await from(address))]).toEqual([address, [code]]);
+    expect((await listOf(w.a1)).length).toBe(before);
+  });
+
+  it("is for those who manage the site alone, before anything is fetched", async () => {
+    for (const [as, site] of [
+      ["cataloger", w.a1],
+      ["stranger", w.a1],
+      ["manager", w.b1],
+    ] as const)
+      expect((await from("https://nowhere.example.org/", as, site)).statusCode).toBe(404);
+  });
+
+  it("reads a page of any length quickly, and takes no address that runs something", () => {
+    const start = performance.now();
+    pageSays(`${"<meta ".repeat(80_000)}${"<title ".repeat(20_000)}`, PAGE);
+    expect(performance.now() - start).toBeLessThan(2000);
+    expect(pageSays("<title>x</title>", "javascript:alert(1)").citation).toEqual({ title: "x" });
   });
 });

@@ -72,13 +72,20 @@
  *   warnings are `409 confirmation_required`, one `needs_confirmation`
  *   issue each with path `["confirm", code, key]`, until `confirm` lists
  *   exactly those `{ code, key }` pairs.
- * - `DELETE /api/sites/:id/design/draft`: throws the drafts away.
+ * - `DELETE /api/sites/:id/design/draft`: throws the drafts away; with
+ *   `?undo=` a part's name, `page_list` (which built-in pages show, and the
+ *   order) or a page's or global block's ID, only that change (S-2800).
  * - `GET /api/sites/:id/menus`: the site's live menus (T-084c, D-159),
  *   `{ menus: { main, footer }, version }` (version 0 before any).
  * - `PUT /api/sites/:id/design/menus` `{ main, footer, more? }` (with
  *   `If-None-Match: *` for a new draft, else `If-Match: "v<draft version>"`):
  *   saves the menus as a draft, checked whole by core; a link to a record
  *   that isn't the organization's is `unknown_record`, as a missing one.
+ * - `POST /api/sites/:id/exhibits/:exhibitId/past`, `…/trash` and
+ *   `…/put-back` `{ confirm? }`, and `DELETE /api/sites/:id/exhibits/:exhibitId`
+ *   (S-2940, D-1410): moved off the site to Past exhibits or the Trash, put
+ *   back (a past one is published), or erased from the Trash for good; each
+ *   with `If-Match`, the exhibit's `tag`.
  * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:
  *   some of the site's pages, global blocks and exhibits (T-208c, D-1032),
  *   as they would be with everything published, by name and address, never
@@ -111,7 +118,7 @@
  *   (`staff_field`), `rights` (`rights_always_shown`), and a template or
  *   field it doesn't have (`unknown_template`, `unknown_field`) are `422`.
  *
- * - `POST /api/sites/:id/editor-pass` `{ path? }` (T-087a, D-166): for
+ * - `POST /api/sites/:id/editor-pass` `{ path?, theme? }` (T-087a, D-166): for
  *   those who may change the site's design or edit its records (S-907b;
  *   anyone else gets `404`), a single-use link `{ url }` that opens the site's public
  *   host with the edit bar, at `path` (a plain path on the site, `/` when
@@ -137,7 +144,8 @@
  * - `GET /api/sites/:id/search`: the site's search and sharing settings
  *   (T-088c1, D-169), `{ settings: { indexing, description }, version }`
  *   (the defaults and version 0 before any), with `ETag: "v<version>"`.
- * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon? }` (with
+ * - `PUT /api/sites/:id/search` `{ indexing, description, categoryIcons?, favicon?,
+ *   exhibitionHistory?, embedOrigins?, shareImage? }` (with
  *   `If-None-Match: *` the first time, else `If-Match: "v<version>"`):
  *   saves them, live at once (not part of the design draft).
  *
@@ -153,7 +161,7 @@ import {
   starterThemeNotes,
   type RecordId,
 } from "@oculus/core";
-import type { RecordService } from "@oculus/service";
+import type { DraftSaveOptions, RecordService } from "@oculus/service";
 import { landingPath, type EditorPasses } from "./editor-bar.js";
 import { fileReply } from "./file-replies.js";
 import { themePreviewSvg } from "./theme-preview.js";
@@ -166,6 +174,24 @@ import { UpdateRefusal } from "./update-manager.js";
  * `-<part>.<version>` per draft (service `designDraftTag`).
  */
 export const DRAFT_TAG = /^"(d(?:-[a-z_]{1,20}\.\d{1,15}){0,10})"$/;
+
+/**
+ * What a part's draft is saved from: the draft's own version (`If-Match`),
+ * or none (`If-None-Match: *`) and, as `X-Oculus-Live-Version`, the live
+ * version the change was made from (0: none yet), so one published since
+ * isn't undone unseen (S-1459a).
+ */
+function draftStart(request: OculusRequest): DraftSaveOptions {
+  const precondition = newOrMatch(request, VERSION_TAG);
+  const live = request.headers["x-oculus-live-version"];
+  if (live !== undefined && (typeof live !== "string" || !/^(0|[1-9][0-9]{0,9})$/.test(live))) {
+    throw new Refusal(400, "bad_live_version");
+  }
+  return {
+    expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
+    ...(live === undefined ? {} : { startedFrom: Number(live) }),
+  };
+}
 
 /** The drafts' tag a publish or discard was given; 428 without, 400 malformed. */
 function draftMatch(request: OculusRequest): string {
@@ -206,6 +232,7 @@ export interface EditorPassOptions {
   readonly preview?: BuilderPreview;
   /** What of the catalog visitors see already, for an exhibit's editor (T-207f). */
   readonly shownRecords?: ReturnType<typeof publicPages>["shownRecords"];
+  readonly shownSource?: ReturnType<typeof publicPages>["shownSource"];
   readonly shownPicture?: ReturnType<typeof publicPages>["shownPicture"];
   /** The site's own pictures and logo, as visitors have them (S-1311). */
   readonly shownImage?: ReturnType<typeof publicPages>["shownImage"];
@@ -604,13 +631,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/theme",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["themeKey", "adjustments"], reply);
         if (extra) return extra;
-        const result = await service.saveSiteThemeDraft(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
+        const result = await service.saveSiteThemeDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          start,
+        );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.settings.version)}"`);
         return { theme: result.value };
@@ -639,19 +669,20 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["part", "elements", "globals", "exhibit", "page", "inExhibit"],
+          ["part", "elements", "globals", "exhibit", "page", "inExhibit", "around"],
           reply,
         );
         if (extra) return extra;
         const siteId = request.params.id ?? "";
-        const { part, elements, globals = [], exhibit, page, inExhibit } = body;
+        const { part, elements, globals = [], exhibit, page, inExhibit, around } = body;
         if (
           (part !== "page" && part !== "header" && part !== "footer") ||
           !Array.isArray(elements) ||
           !Array.isArray(globals) ||
           (exhibit !== undefined && (typeof exhibit !== "string" || part !== "header")) ||
           (page !== undefined && (typeof page !== "string" || part !== "page")) ||
-          (inExhibit !== undefined && typeof inExhibit !== "boolean")
+          (inExhibit !== undefined && typeof inExhibit !== "boolean") ||
+          (around !== undefined && around !== true)
         ) {
           throw new Refusal(400, "bad_body");
         }
@@ -693,6 +724,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           ...(mainPageOf === undefined ? {} : { mainPageOf }),
           ...(holds?.look === undefined ? {} : { exhibitLook: holds.look }),
           ...(inExhibit === true ? { inExhibit } : {}),
+          ...(around === true ? { around } : {}),
           ...(theme == null ? {} : { look: theme.settings.effective }),
           // An exhibit's page has the exhibit's own menus, as visitors see it (S-2230).
           ...(holds?.menus !== undefined
@@ -758,7 +790,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:id/editor-pass",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["path"], reply);
+        const extra = onlyKeys(body, ["path", "theme"], reply);
         if (extra) return extra;
         const siteId = request.params.id ?? "";
         // Those who may change the site's design or edit its records (S-907b).
@@ -777,9 +809,19 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         if (landing === undefined) throw new Refusal(400, "invalid_path");
         const host = editor?.sites.find((s) => s.siteId === siteId);
         if (editor === undefined || host === undefined) throw new Refusal(409, "no_public_host");
+        // A theme to see the site in, for this browser alone (S-2830): nothing is saved.
+        let look = "";
+        if (body.theme !== undefined) {
+          if (!may.design) throw new Refusal(404, "not_found");
+          const themes = await service.listThemes(context);
+          if (!themes.ok) return refused(themes, reply, log);
+          const theme = themes.value.find((t) => t.theme.key === body.theme)?.theme;
+          if (theme === undefined) throw new Refusal(404, "not_found");
+          look = `&look=${editor.passes.lookCookie(siteId, theme.key)}`;
+        }
         const pass = editor.passes.issuePass(siteId, may);
         return {
-          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}`,
+          url: `${host.origin}/site/editor?pass=${pass}&to=${encodeURIComponent(landing)}${look}`,
         };
       }),
     },
@@ -875,13 +917,16 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/menus",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["main", "footer", "more"], reply);
         if (extra) return extra;
-        const result = await service.saveSiteMenusDraft(context, request.params.id ?? "", body, {
-          expectedVersion: precondition === "new" ? 0 : Number(precondition.tag),
-        });
+        const result = await service.saveSiteMenusDraft(
+          context,
+          request.params.id ?? "",
+          body,
+          start,
+        );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
         return { menus: result.value };
@@ -946,7 +991,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/header-footer",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
@@ -958,7 +1003,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           context,
           request.params.id ?? "",
           body,
-          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+          start,
         );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
@@ -979,7 +1024,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       method: "PUT",
       path: "/api/sites/:id/design/field-display",
       handler: signedIn("write", true, async (request, reply, { context }) => {
-        const precondition = newOrMatch(request, VERSION_TAG);
+        const start = draftStart(request);
         const body = objectBody(request);
         const extra = onlyKeys(body, ["hidden"], reply);
         if (extra) return extra;
@@ -987,7 +1032,7 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
           context,
           request.params.id ?? "",
           body,
-          { expectedVersion: precondition === "new" ? 0 : Number(precondition.tag) },
+          start,
         );
         if (!result.ok) return refused(result, reply, log);
         reply.header("etag", `"v${String(result.value.version)}"`);
@@ -1013,7 +1058,15 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const body = objectBody(request);
         const extra = onlyKeys(
           body,
-          ["indexing", "description", "categoryIcons", "favicon", "exhibitionHistory"],
+          [
+            "indexing",
+            "description",
+            "categoryIcons",
+            "favicon",
+            "exhibitionHistory",
+            "embedOrigins",
+            "shareImage",
+          ],
           reply,
         );
         if (extra) return extra;
@@ -1334,6 +1387,17 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         return { records: found ?? [] };
       }),
     },
+    // What one says of itself where it is put on a page (S-2750): public words only.
+    {
+      method: "GET",
+      path: "/api/sites/:id/shown-records/:recordId/source",
+      handler: signedIn("read", false, async (request, _reply, { context }) => {
+        const siteId = await designs(context, request.params.id ?? "");
+        const source = await editor?.shownSource?.(siteId, request.params.recordId ?? "");
+        if (source === undefined) throw new Refusal(404, "not_found");
+        return { source };
+      }),
+    },
     {
       method: "GET",
       path: "/api/sites/:id/shown-records/:recordId/picture",
@@ -1415,6 +1479,51 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.unpublishSiteExhibit(context, id, exhibitId, {
           expectedDraft,
         });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    // Off the site and kept: Past exhibits, and the Trash (S-2940, D-1410).
+    ...(["past", "trash"] as const).map((place): OculusRoute => ({
+      method: "POST",
+      path: `/api/sites/:id/exhibits/:exhibitId/${place}`,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const extra = onlyKeys(objectBody(request), [], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.putSiteExhibitAway(context, id, exhibitId, place, {
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    })),
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibits/:exhibitId/put-back",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const expectedDraft = draftMatch(request);
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["confirm"], reply);
+        if (extra) return extra;
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.putSiteExhibitBack(context, id, exhibitId, {
+          ...(body.confirm === undefined ? {} : { confirm: body.confirm }),
+          expectedDraft,
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "DELETE",
+      path: "/api/sites/:id/exhibits/:exhibitId",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        if (request.body !== undefined) throw new Refusal(400, "bad_body");
+        const expectedDraft = draftMatch(request);
+        const { id = "", exhibitId = "" } = request.params;
+        const result = await service.eraseSiteExhibit(context, id, exhibitId, { expectedDraft });
         if (!result.ok) return refused(result, reply, log);
         return { exhibit: result.value };
       }),
@@ -1519,8 +1628,10 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { context }) => {
         if (request.body !== undefined) throw new Refusal(400, "bad_body");
         const expectedDraft = draftMatch(request);
+        const { undo } = request.query;
         const result = await service.discardSiteDesignDraft(context, request.params.id ?? "", {
           expectedDraft,
+          ...(undo === undefined ? {} : { undo }),
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;

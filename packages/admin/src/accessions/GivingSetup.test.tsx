@@ -79,6 +79,37 @@ describe("giving setup", () => {
   });
 });
 
+describe("reminders to renew", () => {
+  it("shows who was reminded once they are sent (S-1535)", async () => {
+    let reminded = false;
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/memberships/due?days=30": () => [
+        200,
+        {
+          due: [
+            {
+              membership: { id: "m1", expiresOn: "2027-01-10" },
+              agentTitle: "Invented Ada",
+              levelName: "Family",
+              hasEmail: true,
+              ...(reminded ? { lastRemindedAt: "2026-12-28T10:00:00.000Z" } : {}),
+            },
+          ],
+        },
+      ],
+      "POST /api/membership-reminders": () => {
+        reminded = true;
+        return [200, { sent: 1, skipped: [] }];
+      },
+    });
+    renderAt("/donors/giving");
+    const due = await screen.findByRole("region", { name: /due to renew/ });
+    await userEvent.click(await within(due).findByRole("button", { name: /Send/ }));
+    expect(await within(due).findByText(/reminded/)).toBeTruthy();
+  });
+});
+
 describe("the mailing list's CSV (T-142h)", () => {
   it("has a header, one line per person, addresses on one line, formulas made text", () => {
     expect(

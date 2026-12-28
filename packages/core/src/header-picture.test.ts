@@ -24,6 +24,7 @@ describe("a header's picture (T-206b)", () => {
       { kind: "icons", height: 240, phoneHeight: 40, width: "page", place: "behind" },
       { kind: "image", mediaId: MEDIA, description: "The depot in 1910" },
       { kind: "image", mediaId: MEDIA, decorative: true, place: "below" },
+      { kind: "image", recordId: MEDIA, description: "The depot in 1910" },
       { kind: "color", color: "accent" },
       { kind: "none" },
     ]) {
@@ -45,6 +46,13 @@ describe("a header's picture (T-206b)", () => {
     expect(codes({ kind: "image", mediaId: MEDIA, decorative: true, description: "Both" })).toEqual(
       [["description", "described_decoration"]],
     );
+    // A record's picture or an uploaded one (S-2950), never both.
+    expect(codes({ kind: "image", mediaId: MEDIA, recordId: MEDIA, decorative: true })).toEqual([
+      ["mediaId", "invalid_media"],
+    ]);
+    expect(codes({ kind: "color", color: "accent", recordId: MEDIA })).toEqual([
+      ["recordId", "unknown_key"],
+    ]);
     expect(codes({ kind: "color" })).toEqual([["color", "missing"]]);
     expect(codes({ kind: "color", color: "red;}body{display:none" })).toEqual([
       ["color", "invalid_value"],
@@ -174,6 +182,11 @@ describe("the home page's own picture and a menu that stays (T-209a)", () => {
     if (!result.ok) throw new Error(JSON.stringify(result.issues));
     expect(result.value.header).toMatchObject(more);
     expect(headerPictures(result.value).mediaIds).toEqual([MEDIA, other]);
+    const ofRecord = read({ kind: "image", recordId: MEDIA, decorative: true }, more);
+    expect(ofRecord.ok && headerPictures(ofRecord.value)).toEqual({
+      mediaIds: [other],
+      recordIds: [MEDIA],
+    });
     // A header built without its menu gets it back, and loses none of these.
     const built = read({ kind: "icons" }, { ...more, blueprint: NO_MENU });
     const back = built.ok ? headerWithMainMenu(built.value) : built;

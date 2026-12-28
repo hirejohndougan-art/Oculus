@@ -205,7 +205,10 @@ $request = json_encode([
     'unchangedMarks' => true,
     // This front keeps a counted page's messages for the background job (S-1428).
     'keepsHits' => $oculusHit,
-]);
+    // A header or address holding bytes that aren't UTF-8 (another program's
+    // cookie on this domain, an old link): without this json_encode gives
+    // nothing at all, and Oculus answered every such request 400 (S-1556).
+], JSON_INVALID_UTF8_SUBSTITUTE);
 
 // The always-running app (S-186b, D-254), when one is set up: the request
 // goes to it, and only if it can't take it (not running, not ready, another
@@ -863,7 +866,7 @@ function oculusKeepCopy($mark, $body, $env, $pathSite) {
     // kept in Oculus (D-289) are path sites too (S-233).
     if ($pathSite === null || $pathSite['name'] === null || $pathSite['name'] !== $name) return;
     if ($mark === 'versioned') {
-        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/lists.js', 'site/year-map.js', 'site/tour.js', 'site/exhibit.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js', 'site/slides.js'], true)) return;
+        if (!in_array($rest, ['site.css', 'site/zoom.js', 'site/search.js', 'site/random.js', 'site/lists.js', 'site/year-map.js', 'site/tour.js', 'site/old-map.js', 'site/old-map.css', 'site/exhibit.js', 'site/tags.js', 'site/in-person.css', 'site/insights.js', 'site/exhibit-cards.css', 'site/exhibit-cards.js', 'site/slides.js'], true)) return;
         if (!preg_match('/^v=([0-9a-f]{16})$/', $query, $v)) return;
         // Oculus checked the version against the bytes it made; the copy
         // is of what visitors get, so it is never checked here again.

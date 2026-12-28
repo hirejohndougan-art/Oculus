@@ -97,7 +97,7 @@
  * for a placement, so one shown as a popup can't be removed either.
  *
  * Exhibits (T-088i1, D-175): `exhibits` (left out, none), any number, each
- * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn?, touchMinutes?, card? }`: a
+ * `{ id, title, coverPageId, pageIds, summary?, opensOn?, closesOn?, touchMinutes?, setup?, card? }`: a
  * story told across the site's own pages. The cover is one of the site's
  * pages (its blocks are the exhibit's cover: a featured record, a postcard,
  * text); `pageIds` are one or more of the site's pages in the order they
@@ -497,6 +497,8 @@ export interface Exhibit {
   readonly closesOn?: string;
   /** How long its touch screen waits before it goes back to the start (T-207q); left out, 2. */
   readonly touchMinutes?: number;
+  /** The step of the wizard it is being made in (S-2950); left out once that is done. */
+  readonly setup?: number;
   /** `false`: names in its text don't become links to their records by themselves (S-2450). */
   readonly linkNames?: false;
   /** The card people click to open it (S-1320, exhibit-card.ts); left out, one made from its words. */
@@ -508,6 +510,9 @@ export interface Exhibit {
   /** Its own colours and fonts, over the site's (T-207h). */
   readonly look?: ExhibitLook;
 }
+
+/** The steps an exhibit is made in, the first of which starts it (S-2950). */
+export const SETUP_STEPS = Object.freeze([1, 2, 3, 4, 5] as const);
 
 /** The minutes an exhibit's touch screen may wait (T-207q). */
 export const TOUCH_MINUTES = Object.freeze([1, 2, 3, 5, 10] as const);
@@ -584,6 +589,10 @@ function checkExhibitWords(
       issue([...path, "linkNames"], "not_false", "Leave it out to link names, or send false."),
     );
   }
+  const setup = SETUP_STEPS.find((n) => n === value.setup);
+  if (value.setup !== undefined && setup === undefined) {
+    issues.push(issue([...path, "setup"], "invalid_step", "A step is 1 to 5, or left out."));
+  }
   const card = checkExhibitCard(value.card, [...path, "card"], issues);
   const parts = checkExhibitParts(value, path, issues);
   if (issues.length > before || !isRecordId(id) || title === undefined) return undefined;
@@ -594,6 +603,7 @@ function checkExhibitWords(
     ...(opensOn === undefined ? {} : { opensOn }),
     ...(closesOn === undefined ? {} : { closesOn }),
     ...(touchMinutes === undefined ? {} : { touchMinutes }),
+    ...(setup === undefined ? {} : { setup }),
     ...(value.linkNames === false ? { linkNames: false as const } : {}),
     ...(card === undefined ? {} : { card }),
     ...parts,
@@ -616,6 +626,7 @@ function checkExhibitShape(
     [
       ...["id", "title", "coverPageId", "pageIds", "summary", "opensOn", "closesOn"],
       "touchMinutes",
+      "setup",
       "linkNames",
       "card",
       ...EXHIBIT_PART_KEYS,
@@ -691,6 +702,7 @@ export function validateExhibitWords(input: unknown): Validated<ExhibitWords> {
       "opensOn",
       "closesOn",
       "touchMinutes",
+      "setup",
       "linkNames",
       "card",
     ];

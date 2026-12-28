@@ -145,9 +145,9 @@ describe("arranging the item page", () => {
     );
     const user = userEvent.setup();
     open("item");
-    // One that was removed from Media says so, and nothing is guessed in its place.
+    // One that was removed from Pictures says so, and nothing is guessed in its place.
     await user.click(await screen.findByRole("button", { name: "Picture", expanded: false }));
-    expect(await screen.findByText(/was removed from Media/)).toBeTruthy();
+    expect(await screen.findByText(/was removed from Pictures/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Remove this element" }));
     await user.click(screen.getByRole("button", { name: "Picture" }));
     expect(screen.queryByRole("radio", { name: "The flagged one" })).toBeNull();

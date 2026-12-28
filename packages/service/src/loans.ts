@@ -263,7 +263,12 @@ export interface LoanOperations {
     context: unknown,
   ): Promise<ServiceResult<readonly (LoanState | RestrictedLoanState)[]>>;
   unexplainedLoanMoves(context: unknown): Promise<ServiceResult<UnexplainedLoanMoves>>;
-  recordConditionCheck(context: unknown, check: unknown): Promise<ServiceResult<ConditionCheck>>;
+  /** `newId`: the check's ID, kept beforehand by the server for a save it may try again (S-1463). */
+  recordConditionCheck(
+    context: unknown,
+    check: unknown,
+    newId?: string,
+  ): Promise<ServiceResult<ConditionCheck>>;
   conditionHistory(
     context: unknown,
     recordId: unknown,
@@ -1662,7 +1667,7 @@ export function loanOperations(run: Runner): LoanOperations {
       });
     },
 
-    recordConditionCheck(context, input) {
+    recordConditionCheck(context, input, newId) {
       return run("recordConditionCheck", context, async (tx, who) => {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
@@ -1724,8 +1729,14 @@ export function loanOperations(run: Runner): LoanOperations {
           if (value !== undefined) fields[key] = value;
         }
         const now = new Date(await storageNow(tx));
-        const made = createConditionCheck(fields as never, now);
-        if (!made.ok) return { ok: false, issues: made.issues };
+        const created = createConditionCheck(fields as never, now);
+        if (!created.ok) return { ok: false, issues: created.issues };
+        const made = {
+          value:
+            newId === undefined
+              ? created.value
+              : Object.freeze({ ...created.value, id: newId as ConditionCheck["id"] }),
+        };
         const checks = await conditionLogOf(tx, who.organizationId);
         if (checks === undefined) {
           return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");

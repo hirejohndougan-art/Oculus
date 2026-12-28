@@ -49,7 +49,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   await save({ pages, versions: zeros(pages) });
   await save({ exhibits, versions: zeros(exhibits) });
 
-  const added = page.getByRole("region", { name: "Pages you added" });
+  const added = page.getByRole("region", { name: "Pages you write" });
   const rows = added.getByRole("group", { name: /^Page: Invented page/ });
   const find = page.getByRole("textbox", { name: "Find a page" });
   for (const [name, width] of [
@@ -58,6 +58,10 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${design}/pages`);
+    // With the exhibits' own pages, which are left out unless asked for (S-2840).
+    await page.getByText("Order, and exhibits' pages").click();
+    await page.getByRole("button", { name: /Belongs to/ }).click();
+    await page.getByRole("option", { name: "The site or an exhibit" }).click();
     await expect(added.getByText(/^Showing 50 of \d+$/)).toBeVisible();
     await added.getByRole("button", { name: "Show more" }).click();
     await expect(added.getByText(/^Showing 100 of \d+$/)).toBeVisible();
@@ -69,7 +73,11 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
   }
 
   // A page found, opened, renamed and saved, on the phone.
-  await rows.first().getByRole("button", { name: "Edit" }).click();
+  await rows
+    .first()
+    .getByRole("button", { name: /^More for/ })
+    .click();
+  await rows.first().getByRole("button", { name: "Name, address and settings" }).click();
   const title = page.getByRole("textbox", { name: /Title/ });
   await expect(title).toHaveValue("Invented page 110");
   await title.fill("Invented page 110, renamed");
@@ -81,11 +89,15 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
 
   // A menu's link, by keyboard: typed, chosen with the arrow keys and Enter.
   await page.goto(`${design}/menus`);
-  await page.getByRole("button", { name: "Add a link to the main menu" }).click();
-  const link = page.getByRole("group", { name: /^Main menu: link \d+$/ });
-  await link.getByRole("button", { name: /Goes to/ }).click();
+  await page.getByRole("button", { name: "Another website" }).click();
+  await page.getByRole("textbox", { name: /Web address/ }).fill("https://example.org/");
+  await page.getByRole("textbox", { name: "Name in the menu" }).fill("Invented link");
+  await page.getByRole("button", { name: "Add to the menu" }).click();
+  await page.getByRole("button", { name: "Edit Invented link" }).click();
+  await page.getByRole("button", { name: "Change where it goes" }).click();
+  await page.getByRole("button", { name: /Goes to/ }).click();
   await page.getByRole("option", { name: "One of the site's pages" }).click();
-  const target = link.getByRole("combobox", { name: /The page/ });
+  const target = page.getByRole("combobox", { name: /The page/ });
   await target.click();
   await target.pressSequentially("renamed");
   await expect(page.getByRole("option", { name: /^Invented page 110, renamed/ })).toBeVisible();
@@ -104,17 +116,21 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     window.scrollTo(0, 0);
   });
   await accessible(page, "Design, a page chosen");
+  // It was saved as it was made: taken out again for the tests that follow.
+  await page.getByRole("button", { name: "Remove from the menu" }).click();
+  await expect(page.getByText("Saved. Publish to show it.")).toBeVisible();
 
   for (const [name, width] of [
     ["phone", 390],
     ["desktop", 1280],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${design}/exhibits`);
+    // Never published, so they are all in Drafts (S-2940).
+    await page.goto(`${design}/exhibits?show=drafts`);
     await expect(page.getByText("Showing 50 of 60")).toBeVisible();
     expect(await fits(page)).toBeLessThanOrEqual(0);
     await page.getByRole("textbox", { name: /Find an exhibit/ }).fill("060");
-    await expect(page.getByRole("row")).toHaveCount(2);
+    await expect(page.getByRole("region", { name: "Drafts" }).getByRole("listitem")).toHaveCount(1);
     await accessible(page, `Design, many exhibits (${name})`);
     await page.screenshot({ path: join(shots, `exhibits-${name}.png`), fullPage: true });
   }
@@ -123,7 +139,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     .getByRole("navigation", { name: "This exhibit" })
     .getByRole("link", { name: "Pages" })
     .click();
-  await expect(page.getByRole("combobox", { name: /Use another page as the main/ })).toHaveValue(
+  await expect(page.getByRole("combobox", { name: /Use another page as the opening/ })).toHaveValue(
     "Invented page 060 (/invented/page-60)",
   );
   const add = page.getByRole("combobox", { name: /Or a page the site has/ });
@@ -153,7 +169,7 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     remove: pages.map((p) => p.id),
     versions: Object.fromEntries(pages.map((p, i) => [p.id, versionOf(i + 1)])),
   });
-  await page.goto(`${design}/exhibits`);
-  await expect(page.getByText("This site has no exhibits yet.")).toBeVisible();
+  await page.goto(`${design}/exhibits?show=drafts`);
+  await expect(page.getByText("There are no drafts.")).toBeVisible();
   expect(errors).toEqual([]);
 });

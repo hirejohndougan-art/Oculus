@@ -149,13 +149,25 @@ export function siteSearchOperations(run: Runner): SiteSearchOperations {
               return refusal(
                 ["settings", "favicon"],
                 "unknown_favicon",
-                "The icon must be one of this site's images. Add it under Media first.",
+                "The icon must be one of this site's images. Add it under Pictures first.",
               );
             }
             const problem = faviconProblem(image);
             if (problem !== undefined) {
               return refusal(["settings", "favicon"], "unfit_favicon", problem);
             }
+          }
+          // The picture people see when they share a link (S-2860).
+          const { shareImage } = checked.value;
+          if (
+            shareImage !== undefined &&
+            (await readSiteMedia(tx, who.organizationId, site.siteId, shareImage)) === undefined
+          ) {
+            return refusal(
+              ["settings", "shareImage"],
+              "unknown_media",
+              "This site has no such picture. Add it under Pictures first.",
+            );
           }
           const written = await writeSiteSearch(
             tx,

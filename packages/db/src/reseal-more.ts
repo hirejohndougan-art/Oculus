@@ -1,6 +1,6 @@
 /**
  * What `npm run reseal-secrets` seals again besides two-step sign-in and the
- * Claude keys (S-445, S-496, D-743): secrets a system manager pasted, each
+ * Claude keys (S-445, S-496, D-743), and emails waiting to be sent: secrets a system manager pasted, each
  * sealed for its own row. Each kind says how to read its rows, the words its
  * seal is bound to, and where the secret is pasted again. Nothing here gives
  * or prints a secret; an unreadable one is named by its label only.
@@ -8,13 +8,15 @@
  * Loaded by the command alone (`import()` in reseal-secrets-cli.ts), so
  * start-up never loads it (S-188).
  */
+import { randomUUID } from "node:crypto";
 import type { OrganizationId } from "@oculus/core";
 import { archivematicaKeyContext } from "./archivematica.js";
-import type { Queryable } from "./client.js";
+import type { Database, Queryable } from "./client.js";
 import { offsiteSecretContext } from "./offsite.js";
 import { openSecret, sealSecret, sealedUnderOldKey, type SecretKeyring } from "./secret-key.js";
 import { providerSecretContext } from "./sign-in-providers.js";
 import { sql, type Sql } from "./sql.js";
+import { unsentMailContext } from "./unsent-mail.js";
 import { syncLinkKeyContext } from "./sync-links.js";
 import { visitorProviderSecretContext, type VisitorProvider } from "./visitor-providers.js";
 
@@ -235,13 +237,88 @@ async function resealKind(
   });
 }
 
+/** A kept email the background job took out while it was being sealed again. */
+class AlreadyTaken extends Error {}
+
+/**
+ * Emails waiting for the next run of the background jobs (S-1412): sealed
+ * with the same key, so one kept before the key was changed is lost once the
+ * old key is taken out. One at a time, since a message can be 11 MB. A seal
+ * is bound to its row, which is only ever added and deleted, so the message
+ * goes into a new row and the old one is deleted, together; one the job took
+ * meanwhile isn't kept twice.
+ */
+async function resealUnsentMail(
+  db: Database,
+  keys: SecretKeyring,
+  passes: number,
+): Promise<ResealedKind> {
+  const [table] = await db.rows<{ present: boolean }>(
+    sql`SELECT to_regclass('public.unsent_mail') IS NOT NULL AS present`,
+  );
+  let resealed = 0;
+  let underOldKey = 0;
+  let unopenable: string[] = [];
+  for (let pass = 0; table?.present === true && pass <= passes; pass += 1) {
+    underOldKey = 0;
+    unopenable = [];
+    const old = await db.rows<{ id: string; kept: string }>(sql`
+      SELECT id::text AS id,
+             to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI "UTC"') AS kept
+      FROM public.unsent_mail
+      WHERE encode(substring(sealed FROM 2 FOR 8), 'hex') <> ${keys.currentKeyId}
+        AND not_after > clock_timestamp()
+      ORDER BY created_at, id`);
+    for (const { id, kept } of old) {
+      const [row] = await db.rows<{ sealed: Buffer }>(
+        sql`SELECT sealed FROM public.unsent_mail WHERE id = ${id}::uuid`,
+      );
+      if (row === undefined) continue;
+      const message = openSecret(keys, row.sealed, unsentMailContext(id));
+      if (message === undefined) {
+        unopenable.push(`kept ${kept}`);
+        continue;
+      }
+      try {
+        underOldKey += 1;
+        if (pass === passes) continue;
+        const next = randomUUID();
+        const box = sealSecret(keys, message, unsentMailContext(next));
+        await db.transaction(async (tx) => {
+          await tx.execute(sql`
+            INSERT INTO public.unsent_mail (id, sealed, attempts, created_at, next_at, not_after)
+            SELECT ${next}::uuid, ${box}, attempts, created_at, next_at, not_after
+            FROM public.unsent_mail WHERE id = ${id}::uuid`);
+          const gone = await tx.execute(sql`DELETE FROM public.unsent_mail WHERE id = ${id}::uuid`);
+          if (gone !== 1) throw new AlreadyTaken();
+        });
+        resealed += 1;
+      } catch (error) {
+        if (!(error instanceof AlreadyTaken)) throw error;
+      } finally {
+        message.fill(0);
+      }
+    }
+    if (underOldKey === 0) break;
+  }
+  return Object.freeze({
+    one: "email waiting to be sent",
+    many: "emails waiting to be sent",
+    remedy: "asks for it to be sent again (an invitation, a new-password link), as it can't go out",
+    resealed,
+    underOldKey,
+    unopenable: Object.freeze(unopenable),
+  });
+}
+
 /** Seals every kind's old seals again under the current key, in at most `passes` passes each. */
 export async function resealMore(
-  db: Queryable,
+  db: Database,
   keys: SecretKeyring,
   passes: number,
 ): Promise<readonly ResealedKind[]> {
   const out: ResealedKind[] = [];
   for (const kind of KINDS) out.push(await resealKind(db, keys, kind, passes));
+  out.push(await resealUnsentMail(db, keys, passes));
   return Object.freeze(out);
 }

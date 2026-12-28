@@ -304,6 +304,8 @@ export interface BrokenLink {
   readonly address?: string;
   readonly since: string | null;
   readonly checkedAt: string | null;
+  /** Put right in the draft already (S-2860): so for visitors once that is published. */
+  readonly drafted?: true;
 }
 
 export interface BrokenLinks {
@@ -385,19 +387,46 @@ export async function readBrokenLinks(
   const listed = rows.slice(0, MAX_BROKEN_LINKS);
   // What each place holds now: a link taken out since is mended.
   const ids = [...new Set(listed.flatMap((r) => /\/([0-9a-f-]{36})$/.exec(r.place)?.[1] ?? []))];
-  const [frame] = await db.rows<{ menus: unknown; hf: unknown }>(sql`
+  const drafted = (part: string) => sql`(
+    SELECT document FROM public.site_design_drafts
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND part = ${part})`;
+  const [frame] = await db.rows<{
+    menus: unknown;
+    hf: unknown;
+    menusNext: unknown;
+    hfNext: unknown;
+  }>(
+    sql`
     SELECT (SELECT menus FROM public.site_menus
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid) AS menus,
            (SELECT document FROM public.site_header_footers
-            WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid) AS hf`);
+            WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid) AS hf,
+           ${drafted("menus")} AS "menusNext", ${drafted("header_footer")} AS "hfNext"`,
+  );
   const now = new Map<
     string,
-    { links: ReadonlySet<string>; name?: string; address?: string; as?: string }
+    {
+      links: ReadonlySet<string>;
+      /** What it links to in the draft, where there is one. */
+      next?: ReadonlySet<string>;
+      name?: string;
+      address?: string;
+      as?: string;
+    }
   >();
   const targets = (document: unknown) =>
     new Set(linksIn(document).map((l) => `${l.kind} ${l.target}`));
+  const next = new Map(
+    framePlaces(frame?.menusNext, frame?.hfNext).map((p) => [p.place, targets(p.document)]),
+  );
   for (const { place, document } of framePlaces(frame?.menus, frame?.hf)) {
-    now.set(place, { links: targets(document) });
+    const isMenu = place.startsWith("menu/");
+    const hasDraft = (isMenu ? frame?.menusNext : frame?.hfNext) != null;
+    now.set(place, {
+      links: targets(document),
+      ...(hasDraft ? { next: next.get(place) ?? new Set<string>() } : {}),
+    });
   }
   // A few at a time, and only what they link to is kept: 200 heavy pages are more than a host holds.
   for (const some of await partBatches(db, organizationId, siteId, ids)) {
@@ -407,14 +436,18 @@ export async function readBrokenLinks(
       name: string | null;
       address: string | null;
       live: unknown;
+      draft: unknown;
+      removed: boolean;
     }>(sql`
-      SELECT id::text AS id, kind, live_name AS name, live_address AS address, live
+      SELECT id::text AS id, kind, live_name AS name, live_address AS address, live, draft,
+             draft_removed AS removed
       FROM public.site_page_parts
       WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
         AND live IS NOT NULL AND id = ANY (${[...some]}::uuid[])`);
     for (const p of parts) {
       now.set(storedPlace(p), {
         links: targets(p.live),
+        ...(p.removed || p.draft !== null ? { next: targets(p.removed ? null : p.draft) } : {}),
         ...(p.kind === "exhibit" ? { as: `exhibit/${p.id}` } : {}),
         ...(p.name === null ? {} : { name: p.name }),
         ...(p.address === null ? {} : { address: p.address }),
@@ -437,6 +470,9 @@ export async function readBrokenLinks(
             ...(place.address === undefined ? {} : { address: place.address }),
             since: r.since,
             checkedAt: r.checked,
+            ...(place.next?.has(`${r.kind} ${r.target}`) === false
+              ? { drafted: true as const }
+              : {}),
           }),
         ];
       }),
@@ -463,3 +499,5 @@ export async function checkLinksAgain(
     WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid 
       AND failures >= ${LINK_FAILURES_TOLD}`);
 }
+
+export { changeLink, type LinkTo } from "./link-fix.js";
