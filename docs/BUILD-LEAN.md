@@ -4,7 +4,7 @@
 
 | Run | Tasks, in order | Mockup folder | Status |
 | --- | --- | --- | --- |
-| B0 | Merge S-1450 and S-1460: `autopilot/review-all`, once its test run 52235699721 (52225443081 failed on a fault now fixed, S-1460a) has passed (if main's code moved, join and test again). Short, so the same start goes on to B1 | none | Not started. John, Dec 28, 1:19 AM CT: "Yes, but schedule it for 230am"; review run 7's chat merges it then. If it is on main at 3 AM, go to B1; if that chat is still on it, wait; otherwise do it |
+| B0 | Merge S-1450 and S-1460: `autopilot/review-all`, once its test run 52235699721 (52225443081 failed on a fault now fixed, S-1460a) has passed (if main's code moved, join and test again). Short, so the same start goes on to B1 | none | Done (Dec 28, 2:32 AM CT, 1c6a348c1) |
 | B1 | S-2890, S-2800, S-2840, S-2850, S-2860 | design-area | Not started |
 | B2 | S-2820, S-2830 | design-area, and exhibit-builder's Menu screens | Not started |
 | B3 | S-2940, S-2960 | exhibit-builder | Not started |
