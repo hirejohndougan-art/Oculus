@@ -9,6 +9,15 @@ const madeAt = new Date("2026-12-08T12:00:00Z");
 
 /** Every rectangle ("x y w h re") drawn on a page, read from its content streams. */
 async function rectangles(pdf: Uint8Array, pageIndex: number): Promise<number[][]> {
+  const text = await drawingOf(pdf, pageIndex);
+  const found: number[][] = [];
+  const re = /(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re/g;
+  for (const m of text.matchAll(re)) found.push([1, 2, 3, 4].map((i) => Number(m[i])));
+  return found;
+}
+
+/** What a page's content streams say. */
+async function drawingOf(pdf: Uint8Array, pageIndex: number): Promise<string> {
   const doc = await PDFDocument.load(pdf);
   const page = doc.getPage(pageIndex);
   const contents = page.node.get(PDFName.of("Contents"));
@@ -26,10 +35,7 @@ async function rectangles(pdf: Uint8Array, pageIndex: number): Promise<number[][
     const bytes = filter === undefined ? stream.contents : inflateSync(stream.contents);
     text += new TextDecoder("latin1").decode(bytes) + "\n";
   }
-  const found: number[][] = [];
-  const re = /(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re/g;
-  for (const m of text.matchAll(re)) found.push([1, 2, 3, 4].map((i) => Number(m[i])));
-  return found;
+  return text;
 }
 
 /** The bar and space widths, in modules, of one row of rectangles drawn left to right. */
@@ -216,5 +222,24 @@ describe("spine labels (T-149d)", () => {
     });
     expect(sheet).toMatchObject({ pages: 1, labels: 3, withoutBarcode: 0 });
     expect(await rectangles(sheet.pdf, 0)).toEqual([]);
+  });
+
+  it("prints the words of a Hebrew name in their order, from the right (S-1711)", async () => {
+    const stock = labelStock("avery-5163");
+    if (stock === undefined) throw new Error("stock");
+    // Words of four and six letters: the first is read first, so it is on the right.
+    const made = await labelSheetPdf({
+      stock,
+      start: 1,
+      labels: [{ heading: "שלום עולמות", lines: [], barcode: null }],
+      title: "Labels",
+      madeAt,
+    });
+    const runs = [
+      ...(await drawingOf(made.pdf, 0)).matchAll(/1 0 0 1 (-?[\d.]+) \S+ Tm\s*<([0-9A-Fa-f]+)>/g),
+    ]
+      .sort((a, b) => Number(a[1]) - Number(b[1]))
+      .map((m) => (m[2] ?? "").length / 4);
+    expect(runs).toEqual([6, 1, 4]);
   });
 });
