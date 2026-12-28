@@ -360,6 +360,9 @@ const COVERED = [
   "1170_deletion_keeps_beside.sql",
   // 1171 (S-1430a) adds one kind more: the same test.
   "1171_deletion_keeps_stage.sql",
+  // 1235 (S-1612) widens who may close a lapsed request to remove a system
+  // manager: its own test below keeps every kind of request through it.
+  "1235_lapsed_removals.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2710,6 +2713,49 @@ describe("upgrading a database that holds data", () => {
     await expect(keep("stage")).rejects.toMatchObject({ constraint: "deletion_parts_true" });
     await expect(keep("unknown")).rejects.toMatchObject({
       constraint: "deletion_record_parts_kind_check",
+    });
+  });
+
+  it("keeps requests to remove a system manager through 1235, open, lapsed and closed", async () => {
+    const { db, url } = await migratedTo("1173");
+    const [first, second] = [randomUUID(), randomUUID()];
+    // Rows as they were left, written by the owner with the guards off.
+    await db.transaction(async (q) => {
+      await q.execute(sql`ALTER TABLE public.users DISABLE TRIGGER USER`);
+      await q.execute(sql`ALTER TABLE public.system_manager_removals DISABLE TRIGGER USER`);
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${first}::uuid, 'first@example.org', 'Invented First', ${PLACEHOLDER_HASH}, true, true),
+               (${second}::uuid, 'second@example.org', 'Invented Second', ${PLACEHOLDER_HASH}, true, false)`);
+      await q.execute(sql`
+        INSERT INTO public.system_manager_removals
+          (id, user_id, action, requested_by, requested_at, cancelled_by, cancelled_at)
+        VALUES
+          (${randomUUID()}::uuid, ${second}::uuid, 'demote', ${first}::uuid,
+           now() - interval '9 days', NULL, NULL),
+          (${randomUUID()}::uuid, ${second}::uuid, 'disable', ${first}::uuid, now(), NULL, NULL),
+          (${randomUUID()}::uuid, ${second}::uuid, 'demote', ${second}::uuid,
+           now() - interval '20 days', ${second}::uuid, now() - interval '19 days'),
+          (${randomUUID()}::uuid, ${second}::uuid, 'disable', ${first}::uuid,
+           now() - interval '20 days', ${first}::uuid, now() - interval '19 days')`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(r) AS row FROM public.system_manager_removals r ORDER BY id`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(4);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1235_lapsed_removals.sql");
+    expect(await rows()).toEqual(before);
+    // The person it is about closes the lapsed one, never the open one.
+    const close = (action: string) =>
+      db.execute(sql`
+        UPDATE public.system_manager_removals SET cancelled_by = ${second}::uuid, cancelled_at = now()
+        WHERE action = ${action} AND cancelled_at IS NULL`);
+    expect(await close("demote")).toBe(1);
+    await expect(close("disable")).rejects.toMatchObject({
+      constraint: "system_manager_removals_own_cancel",
     });
   });
 
