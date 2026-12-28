@@ -7086,3 +7086,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1425: A picture says where it is from, and a page's sources are worked out from what is on it (S-2750 to S-2770; 2026-12-28, John: "it needs to automatically add the sources")
+- **A site's own picture keeps its citation in its row** (migration 1425), so a correction shows everywhere at once. A page may reword its line and its entry (`source` and `entry` on a picture's value); an item from the archive has both written there when it is added, from its public output only.
+- **The list of sources is an element (`page-sources`) drawn from the page's pictures and records**, never a stored copy, so an entry comes and goes with its picture and never names one visitors can't see. Rejected: writing entries into a text, which nothing could take out again.
+- **A picture nobody is sure may be shown is kept from the public reader by the database function itself** (`public_site_media` answers NULL), so no page, header or address can show it. Pictures from before were never asked about and show as before.
