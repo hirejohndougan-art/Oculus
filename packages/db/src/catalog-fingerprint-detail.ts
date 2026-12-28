@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1452_import_jobs.sql";
+export const CATALOG_DETAIL_MIGRATION = "1453_slow_records.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -348,6 +348,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "4b81f17fdda49d15",
     sitemap_days: "e7dfec665faf38a2",
     sites: "e7cd749820df0b8d",
+    slow_records: "a387098660df7615",
     spent_form_seals: "ab72996e8f988b44",
     spreadsheet_import_files: "e8cf696250497d28",
     spreadsheet_mappings: "b1b6338b00f4a3d8",
@@ -738,6 +739,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "b148147140c96eaa",
     sitemap_days: "de2cabf5bf203262",
     sites: "14e18096417ca7c1",
+    slow_records: "0c6a284cfff5cda6",
     spent_form_seals: "1c7e510299dc0bcf",
     spreadsheet_import_files: "0337e4d66a8d69f7",
     spreadsheet_mappings: "20117b913bae30c7",
@@ -1127,6 +1129,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "442be5443fcd19f0",
     sitemap_days: "582f561331b9c57b",
     sites: "0bdc18d6eda6ca07",
+    slow_records: "03d579335747fce8",
     spent_form_seals: "f77bcc1943e7b368",
     spreadsheet_import_files: "4ab6377feee8f5b5",
     spreadsheet_mappings: "dca34b343aa2fcda",
@@ -1514,6 +1517,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "9768e6a048f2eacf",
     sitemap_days: "95c97a184d1620db",
     sites: "866b33086a7fb71c",
+    slow_records: "6c344dc8b46e6f3d",
     spent_form_seals: "a0e938010268a6a6",
     spreadsheet_import_files: "39ae610ddfe934c9",
     spreadsheet_mappings: "d5582d001c168db1",

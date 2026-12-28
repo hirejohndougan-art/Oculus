@@ -1311,6 +1311,8 @@ export {
   releaseReplyClaim,
   type ReplyAcceptance,
 } from "./report-reply-acceptances.js";
+// Records too slow for a harvest, between processes (S-1469; migration 1453).
+export { readSlowRecords, writeSlowRecords, type SlowRecord } from "./slow-records.js";
 // Imports kept for the host's background job (S-1468; migration 1452).
 export {
   claimImportJob,

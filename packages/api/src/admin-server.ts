@@ -838,6 +838,23 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   });
   // Records whose public reads ran out of time, shared by both public routes (S-043b).
   const slowReads = new SlowReads();
+  // Where the process ends with its answer, a harvest's next request and the
+  // cron run are others (S-1469).
+  const keptSlow =
+    options.servingMode !== "one-request"
+      ? undefined
+      : (() => {
+          const slowDb = options.oaiDb ?? options.db;
+          const kept = (what: "loadSlowReads" | "saveSlowReads") => async (site: PublicSite) => {
+            try {
+              const store = await import("./slow-reads-kept.js");
+              await store[what](slowDb, slowReads, site);
+            } catch (error) {
+              log({ event: "service_error", operation: "slowReads", ...redactedError(error) });
+            }
+          };
+          return { load: kept("loadSlowReads"), save: kept("saveSlowReads") };
+        })();
   // Read-only API keys (T-162b1, D-350): read now and every minute by a
   // server that keeps running. In one-request mode no key is read (a query
   // per request for every visitor costs too much there): keys are ignored
@@ -1064,7 +1081,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             if (web !== undefined) clearCardCopies(web);
           },
           // Records the lists stepped past that read again get new datestamps (S-105).
-          recovered: slowReads,
+          recovered:
+            keptSlow === undefined
+              ? slowReads
+              : {
+                  pending: (site) => slowReads.pending(site),
+                  take: (site) => slowReads.take(site),
+                  putBack: (site, ids) => {
+                    slowReads.putBack(site, ids);
+                  },
+                  ...keptSlow,
+                },
         });
 
   // Public downloads at once per client address (D-182): refused here when malformed.
@@ -2464,6 +2491,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           log,
           slots: publicSlots,
           slowReads,
+          ...(keptSlow === undefined ? {} : { keptSlow }),
         })),
     ...(publicSubjects === undefined
       ? []

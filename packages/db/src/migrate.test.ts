@@ -355,6 +355,7 @@ const ALL_TABLES = [
   "site_visitor_unlocks",
   "sitemap_days",
   "sites",
+  "slow_records",
   "spent_form_seals",
   "spreadsheet_import_files",
   "spreadsheet_mappings",
