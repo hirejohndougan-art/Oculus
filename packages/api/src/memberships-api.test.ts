@@ -147,8 +147,11 @@ describe("the membership routes (T-142b)", () => {
     const seen = await call("GET", "/api/membership-levels", "donor");
     expect(seen.status).toBe(200);
     expect(seen.body).toContain("Families");
-    expect(seen.body).not.toContain("35.00");
-    expect((await call("GET", "/api/membership-levels", "root")).body).toContain("35.00");
+    // In what is said, times aside: a clock at 18:32:35.004 has the amount's figures too.
+    const said = (body: string) => body.replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"a time"');
+    expect(said(seen.body)).not.toContain("35.00");
+    const whole = await call("GET", "/api/membership-levels", "root");
+    expect(said(whole.body)).toContain("35.00");
     expect((await call("GET", "/api/membership-levels", "cataloger")).status).toBe(403);
     expect((await call("GET", "/api/membership-levels", undefined)).status).toBe(401);
   });
