@@ -266,7 +266,7 @@ export function SiteDesign() {
         ) : known.path === "redirects" ? (
           <RedirectsTab siteId={siteId} />
         ) : known.path === "media" ? (
-          <MediaTab siteId={siteId} />
+          <MediaTab siteId={siteId} publicOrigin={site?.publicOrigin} />
         ) : known.path === "news" ? (
           <NewsTab siteId={siteId} />
         ) : known.path === "broken-links" ? (

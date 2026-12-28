@@ -1,0 +1,562 @@
+/* The media browser (S-2810), after design/2026-12-27-mockups/design-area's
+   Media, Media-add and Media-phone. */
+.browser {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  container-type: inline-size;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.625rem;
+}
+.search {
+  flex: 1 1 14rem;
+}
+.views {
+  display: flex;
+}
+.views button {
+  min-height: var(--control-height);
+  padding: 0 0.875rem;
+  border: 1px solid var(--border-input);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 var(--size-small) var(--font-body);
+  cursor: pointer;
+}
+.views button + button {
+  border-left: 0;
+}
+.views button[aria-pressed="true"] {
+  background: var(--frame-dark);
+  color: #ffffff;
+}
+.shelfChoice {
+  display: none;
+}
+.shelfChoice label,
+.choice label,
+.slider {
+  color: var(--text-label);
+  font: 600 var(--size-small) var(--font-body);
+}
+.shelfChoice select,
+.choice select {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--size-body) var(--font-body);
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.body {
+  display: grid;
+  grid-template-areas: "shelves pictures beside" "tools pictures beside";
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 0.5rem 1rem;
+}
+.shelves {
+  grid-area: shelves;
+}
+.shelves ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.foldersTitle {
+  margin: 0.75rem 0 0.25rem 0.75rem;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+.shelf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 42px;
+  padding: 0.25rem 0.75rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--ink);
+  font: 600 var(--size-small) var(--font-body);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.shelf:hover {
+  background: var(--fill-soft);
+}
+.shelf[aria-current] {
+  border-color: var(--accent);
+  background: var(--pill-amber-bg);
+}
+.count {
+  color: var(--text-muted);
+}
+.folderTools {
+  grid-area: tools;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-left: 0.75rem;
+}
+.folderForm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--note-amber-border);
+  border-radius: var(--radius-card);
+  background: var(--note-amber-bg);
+  color: var(--note-amber-text);
+}
+.ask p {
+  margin: 0;
+}
+.pictures {
+  grid-area: pictures;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.pictures > * {
+  max-width: 100%;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, 45%), 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 0.625rem;
+  overflow: hidden;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 var(--size-caption) / 1.4 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.tile > :not(img, .noPicture) {
+  padding: 0 0.625rem;
+  overflow-wrap: anywhere;
+}
+.tile small,
+.list small {
+  display: block;
+  color: var(--pill-red-text);
+  font-size: var(--size-micro);
+  font-weight: 700;
+}
+.tile img,
+.noPicture {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 7rem;
+  object-fit: cover;
+  background: var(--fill-soft);
+  color: var(--text-muted);
+  font: var(--size-micro) var(--font-body);
+  text-align: center;
+}
+.tile[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.tile:focus-visible,
+.shelf:focus-visible,
+.views button:focus-visible,
+.rowName:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+.list {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  font-size: var(--size-small);
+}
+.list th,
+.list td {
+  padding: 0.5rem 0.625rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+.list thead th {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+.list img,
+.list .noPicture {
+  width: 4.5rem;
+  height: 3rem;
+  object-fit: cover;
+}
+.rowName {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: 600 var(--size-small) var(--font-body);
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.rowName[aria-pressed="true"] {
+  color: var(--ink);
+}
+.panel {
+  grid-area: beside;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 16rem;
+  padding: 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.panel h3 {
+  margin: 0;
+  font-size: var(--size-small);
+}
+.panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.panelPicture {
+  display: grid;
+  place-items: center;
+  background: #111312;
+}
+.panelPicture img {
+  display: block;
+  width: 100%;
+  max-height: 11rem;
+  object-fit: contain;
+}
+.panelWords,
+.panelMore {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+.panelMore .choice {
+  width: 100%;
+  margin-top: 0.375rem;
+}
+.panelName {
+  font-weight: 700;
+}
+.rename {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  width: 100%;
+}
+.rename > :first-child {
+  width: 100%;
+}
+.uses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.uses li + li {
+  margin-top: 0.25rem;
+}
+.held {
+  color: var(--note-amber-text);
+  font-size: var(--size-small);
+}
+.doing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.doing > button {
+  padding: 0 0.375rem;
+}
+.doing > a {
+  grid-column: 1 / -1;
+}
+.danger {
+  color: var(--pill-red-text);
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 24rem;
+  box-sizing: border-box;
+  padding: 1.375rem;
+  border: 3px dashed var(--link);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.drop[data-over] {
+  background: var(--note-blue-bg);
+}
+.drop h2,
+.drop p {
+  margin: 0;
+}
+.drop .row {
+  justify-content: center;
+}
+.hiddenFile {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.fileButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 1.125rem;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 var(--size-body) var(--font-heading);
+  cursor: pointer;
+}
+.hiddenFile:focus-visible + .fileButton {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+.adding {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adding li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.addingPicture {
+  width: 4rem;
+  height: 3rem;
+  background: var(--fill-soft);
+}
+.addingPicture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.addingWords {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+.addingWords progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--pill-green-text);
+}
+.fileName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.addingState {
+  font: 700 var(--size-caption) var(--font-body);
+}
+.addingNote {
+  align-self: flex-start;
+}
+.crop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 1rem;
+  background: #111312;
+  color: #ffffff;
+}
+.stage canvas {
+  max-width: 100%;
+  max-height: 60dvh;
+}
+.cropTools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.875rem;
+  padding: 1rem;
+}
+.cropTools p {
+  margin: 0;
+}
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.slider input {
+  width: 100%;
+  min-height: 32px;
+  accent-color: var(--accent);
+}
+.small {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.875rem 1.5rem;
+  border-top: 1px solid var(--border);
+}
+/* Choosing one, in the picker: the folders are one list to choose from. */
+.picking .shelves {
+  display: none;
+}
+.picking .shelfChoice {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-direction: column;
+  gap: 6px;
+}
+.picking .body {
+  grid-template-areas: "pictures";
+  grid-template-columns: minmax(0, 1fr);
+}
+/* No room for the details beside the pictures: they come first, across. */
+@container (max-width: 58rem) {
+  .browser:not(.picking) .body {
+    grid-template-areas: "beside beside" "shelves pictures" "tools pictures";
+    grid-template-columns: 11rem minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .panel {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    width: auto;
+  }
+  .panel > :nth-child(n + 4) {
+    grid-column: 1 / -1;
+  }
+}
+/* A phone: two across, and the chosen one's details at the foot of the screen. */
+@media (max-width: 40rem) {
+  .views,
+  .browser .shelves {
+    display: none;
+  }
+  .shelfChoice {
+    display: flex;
+    flex: 1 1 9rem;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .browser:not(.picking) .body {
+    grid-template-areas: "tools" "pictures" "beside";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .folderTools {
+    padding: 0;
+  }
+  .panel {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    max-height: 60dvh;
+    margin: 0 -0.25rem;
+    overflow-y: auto;
+    border-top: 3px solid var(--accent);
+    border-radius: 0;
+  }
+  .panel > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+  .doing {
+    order: 1;
+  }
+  .panelMore {
+    order: 2;
+  }
+  .crop {
+    display: block;
+  }
+  .foot {
+    padding: 0.75rem 1rem;
+  }
+}
