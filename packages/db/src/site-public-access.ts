@@ -47,7 +47,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { takeAttempt } from "./accounts.js";
+import { giveBack, takeAttempt } from "./accounts.js";
 import type { Database, Queryable } from "./client.js";
 import { inTransaction } from "./sessions.js";
 import { sql } from "./sql.js";
@@ -222,17 +222,29 @@ export async function unlockSiteForVisitor(
       retryAfterSeconds: attempt.retryAfterSeconds,
     });
   }
+  // In key order, as the counting locks them.
+  const counted = [...attempt.counted].sort((a, b) => (a.key < b.key ? -1 : 1));
+  // A try never checked, or a right password whose unlock wasn't recorded,
+  // was no wrong try: both counters give it back, their times too (S-091,
+  // S-114), as they do for staff (site-passwords.ts).
+  const notCounted = (): Promise<void> =>
+    inTransaction(db, async (tx) => {
+      for (const one of counted) await giveBack(tx, one);
+    });
   let check;
   try {
     check = await verifyPassword(password, site.hash);
   } catch (error) {
-    if (error instanceof PasswordWorkBusyError) return Object.freeze({ ok: false, code: "busy" });
+    if (error instanceof PasswordWorkBusyError) {
+      await notCounted();
+      return Object.freeze({ ok: false, code: "busy" });
+    }
     throw error;
   }
   if (!check.ok) return Object.freeze({ ok: false, code: "wrong_password" });
   const version = site.version;
   const token = newVisitorToken();
-  return inTransaction(db, async (tx): Promise<VisitorUnlockResult> => {
+  const unlocked = await inTransaction(db, async (tx): Promise<VisitorUnlockResult> => {
     const [current] = await tx.rows<{ version: number }>(sql`
       SELECT version FROM public.site_passwords
       WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
@@ -255,14 +267,16 @@ export async function unlockSiteForVisitor(
       -- days from it fails the table's check (the merge train's gate).
       FROM (SELECT clock_timestamp() AS at) t
       RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at`);
-    // The visitor's counter starts again; the site's gives back this try.
+    // The visitor's counter starts again; the site's gives back this try and
+    // its time, so visitors who know the password don't keep each other
+    // waiting after someone else's wrong tries.
+    for (const one of counted) await giveBack(tx, one);
     await tx.execute(sql`
       DELETE FROM public.sign_in_throttles WHERE key = ${visitorThrottleKey(address)}`);
-    await tx.execute(sql`
-      UPDATE public.sign_in_throttles SET failures = greatest(failures - 1, 0)
-      WHERE key = ${siteThrottlePublicKey(siteId)}`);
     return Object.freeze({ ok: true, token, expiresAt: made?.expires_at ?? "" });
   });
+  if (!unlocked.ok) await notCounted().catch(() => undefined);
+  return unlocked;
 }
 
 /**

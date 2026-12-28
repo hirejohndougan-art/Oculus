@@ -19,6 +19,7 @@ import {
 import { loadSecretKeyring, openSecret, sealSecret } from "./secret-key.js";
 import { openSignInProvider, writeSignInProvider } from "./sign-in-providers.js";
 import { sql } from "./sql.js";
+import { keepUnsentMail, takeUnsentMail } from "./unsent-mail.js";
 import { syncLinkKeyContext } from "./sync-links.js";
 import { visitorProviderSecretContext } from "./visitor-providers.js";
 import { openAssistantApiKey, writeAssistantSettings } from "./assistant.js";
@@ -218,6 +219,7 @@ describe("npm run reseal-secrets", () => {
       "sync links' keys",
       "Archivematica keys",
       "off-site storage secrets",
+      "emails waiting to be sent",
     ]);
     // Back under the test key for anything after.
     await resealUntilDone(
@@ -414,6 +416,40 @@ describe("npm run reseal-secrets", () => {
       expect(text).not.toContain("may now be removed");
       expect(await opens(id, FAKE_TEST_SECRET_KEY)).toBe("an-invented-secret-of-Raced");
     });
+  });
+
+  it("reseals emails waiting to be sent, so none is lost with the old key", async () => {
+    const under = (k: string) => loadSecretKeyring({ OCULUS_SECRET_KEY: k });
+    const hour = 3_600_000;
+    const soon = { attempts: 2, nextAt: Date.now() - 1000, notAfter: Date.now() + hour };
+    for (const [key, message] of [
+      [FAKE_TEST_SECRET_KEY, "an invented invitation"],
+      [FAKE_TEST_SECRET_KEY_2, "an invented receipt"],
+      [FAKE_LOST_KEY, "an invented lost letter"],
+    ] as const) {
+      expect(await keepUnsentMail(db, under(key), { message, ...soon })).toBe(true);
+    }
+    const { done, lines } = run({
+      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY_2,
+      OCULUS_SECRET_KEY_PREVIOUS: FAKE_TEST_SECRET_KEY,
+    });
+    expect(await done).toBe(0);
+    const text = lines.join("\n");
+    expect(text).toContain("Re-sealed 1 email waiting to be sent with the current key.");
+    expect(text).toMatch(
+      /1 email waiting to be sent opens with none of the keys given here \(kept \d{4}-/,
+    );
+    expect(text).not.toContain("an invented");
+    // With the old key gone, both that could be opened still go out, once each.
+    const taken = await takeUnsentMail(db, under(FAKE_TEST_SECRET_KEY_2));
+    expect(taken.map((m) => m.message).sort()).toEqual([
+      "an invented invitation",
+      "an invented receipt",
+    ]);
+    for (const mail of taken) {
+      expect(mail.attempts).toBe(2);
+      expect(Math.abs(mail.notAfter - soon.notAfter)).toBeLessThan(2);
+    }
   });
 
   it("reseals the off-site storage's secret (S-594)", async () => {

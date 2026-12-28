@@ -35,32 +35,32 @@ F01	test	packages/api/src/connector-api.test.ts	601	2026-12-26	085c0ae459
 F01	test	packages/api/src/connector-uploads.test.ts	698		
 F01	test	packages/core/src/assistant.test.ts	289		
 F01	test	packages/service/src/assistant.test.ts	444		
-F02	code	packages/core/src/accounts.ts	134		
-F02	code	packages/core/src/argon2-pool.ts	208		
-F02	code	packages/core/src/email-code.ts	48		
-F02	code	packages/core/src/password-reset.ts	121		
-F02	code	packages/core/src/passwords.ts	498		
-F02	code	packages/core/src/permissions.ts	657		
-F02	code	packages/core/src/sessions.ts	193		
-F02	code	packages/core/src/sign-in-throttle.ts	306		
-F02	code	packages/core/src/site-passwords.ts	186		
-F02	code	packages/core/src/totp.ts	281		
-F02	code	packages/db/src/accounts.ts	1634		
-F02	code	packages/db/src/custom-roles.ts	314		
-F02	code	packages/db/src/first-setup.ts	869		
-F02	code	packages/db/src/grant-cli.ts	107		
-F02	code	packages/db/src/host-writer-create.ts	91		
+F02	code	packages/core/src/accounts.ts	134	2026-12-28	2c05194c23
+F02	code	packages/core/src/argon2-pool.ts	208	2026-12-28	a1b8bdb7de
+F02	code	packages/core/src/email-code.ts	48	2026-12-28	07f91ad8e3
+F02	code	packages/core/src/password-reset.ts	121	2026-12-28	3776d13671
+F02	code	packages/core/src/passwords.ts	498	2026-12-28	12afc40818
+F02	code	packages/core/src/permissions.ts	657	2026-12-28	4cef7b03aa
+F02	code	packages/core/src/sessions.ts	193	2026-12-28	d2bf45683f
+F02	code	packages/core/src/sign-in-throttle.ts	306	2026-12-28	b7b0e1950b
+F02	code	packages/core/src/site-passwords.ts	186	2026-12-28	9af812d030
+F02	code	packages/core/src/totp.ts	281	2026-12-28	d08f7f11e2
+F02	code	packages/db/src/accounts.ts	1634	2026-12-28	b20afc5797
+F02	code	packages/db/src/custom-roles.ts	314	2026-12-28	3cb8b835c7
+F02	code	packages/db/src/first-setup.ts	869	2026-12-28	81f7b677e8
+F02	code	packages/db/src/grant-cli.ts	107	2026-12-28	0b7240c0aa
+F02	code	packages/db/src/host-writer-create.ts	91	2026-12-28	e0ecb28573
 F02	code	packages/db/src/lost-code.ts	345	2026-12-26	bd2393fa12
-F02	code	packages/db/src/organization-setup.ts	169		
-F02	code	packages/db/src/owner-check.ts	39		
-F02	code	packages/db/src/password-file.ts	113		
-F02	code	packages/db/src/password-resets.ts	909		
-F02	code	packages/db/src/permissions.ts	1060		
-F02	code	packages/db/src/require-two-step-cli.ts	69		
-F02	code	packages/db/src/reseal-more.ts	247		
-F02	code	packages/db/src/reseal-secrets-cli.ts	293		
-F02	code	packages/db/src/roles.ts	1502		
-F02	code	packages/db/src/second-factor-key-loss.ts	134		
+F02	code	packages/db/src/organization-setup.ts	169	2026-12-28	305244dc22
+F02	code	packages/db/src/owner-check.ts	39	2026-12-28	897e226cd5
+F02	code	packages/db/src/password-file.ts	113	2026-12-28	1ab0672a47
+F02	code	packages/db/src/password-resets.ts	909	2026-12-28	21d61ef196
+F02	code	packages/db/src/permissions.ts	1060	2026-12-28	f6e1981193
+F02	code	packages/db/src/require-two-step-cli.ts	69	2026-12-28	e6ca131f2c
+F02	code	packages/db/src/reseal-more.ts	247	2026-12-28	47ae335c1b
+F02	code	packages/db/src/reseal-secrets-cli.ts	293	2026-12-28	26a64af56d
+F02	code	packages/db/src/roles.ts	1502	2026-12-28	01e4dc7a24
+F02	code	packages/db/src/second-factor-key-loss.ts	134	2026-12-28	b96297f8a6
 F02	test	packages/api/src/custom-roles.test.ts	887		
 F02	test	packages/core/src/accounts.test.ts	121		
 F02	test	packages/core/src/email-code.test.ts	66		

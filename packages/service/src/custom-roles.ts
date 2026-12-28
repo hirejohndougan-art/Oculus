@@ -38,6 +38,7 @@ import {
   SENSITIVE_PERMISSIONS,
   addedSensitive,
   isBuiltInRole,
+  EXHIBIT_EDITOR,
   isCustomRoleKey,
   isCustomRolePermission,
   isPlainObject,
@@ -365,6 +366,14 @@ export function customRoleOperations(run: Runner): CustomRoleOperations {
         let before: StoredCustomRole | undefined;
         let holdings: readonly RoleHolding[] = [];
         if (expectedVersion === 0) {
+          // The change log says "one exhibit to edit" by this name (T-207f).
+          if (role.key === EXHIBIT_EDITOR) {
+            return refusal(
+              ["key"],
+              "key_taken",
+              "Oculus uses this key itself, for a person given one exhibit to edit. Choose another.",
+            );
+          }
           // The system manager read again under their row's lock, as a change
           // or a deletion does (lockRole; T-041g3): one losing the right in
           // the meantime makes nothing.
