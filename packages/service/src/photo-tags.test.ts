@@ -278,6 +278,26 @@ describe("people tagged in a photo (T-195)", () => {
     ]);
   });
 
+  it("keep the person from being merged into another until they name the kept one (S-1671)", async () => {
+    const w = await world();
+    const ctx = at(w.org, w.cataloger, w.s1);
+    const tagId = newRecordId();
+    const tag = { fileId: w.fileId, region, staffOnly: false };
+    const save = (personId: RecordId, expectedVersion: number) =>
+      service.savePhotoTag(ctx, tagId, { tag: { ...tag, personId }, expectedVersion });
+    ok(await save(w.cy, 0));
+    const merge = async () =>
+      service.mergeAuthorities(ctx, {
+        keptId: w.ada,
+        mergedId: w.cy,
+        keptVersion: ok(await service.readRecord(ctx, w.ada)).version,
+        mergedVersion: ok(await service.readRecord(ctx, w.cy)).version,
+      });
+    expect(codes(await merge())).toEqual(["named_by_id"]);
+    ok(await save(w.ada, 1));
+    expect(codes(await merge())).not.toContain("named_by_id");
+  });
+
   it("changes and removes tags by version, keeping each on its file, and logs every change", async () => {
     const w = await world();
     const ctx = at(w.org, w.cataloger, w.s1);

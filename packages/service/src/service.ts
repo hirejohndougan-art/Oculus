@@ -2033,9 +2033,9 @@ function readConfirmDropped(options: Plain): ServiceResult<ReadonlySet<string>> 
 /**
  * A record's fields with every link to `from` (a `record_link` value's or a
  * place's `recordId`, anywhere in a value) pointing at `to` instead; labels
- * are kept (T-138d1). A list that named both keeps the entry it had for `to`:
- * a moved one that now says the same, its label aside, is left out, since a
- * list may not hold a value twice (S-1670).
+ * are kept (T-138d1). A moved entry of a list that now says exactly what
+ * another one does is left out: a list may not hold a value twice, so a
+ * record naming both with one label couldn't be saved (S-1670).
  */
 function replaceLinks(
   fields: Readonly<Record<string, JsonValue>>,
@@ -2046,19 +2046,18 @@ function replaceLinks(
     if (Array.isArray(v)) {
       const list = (v as readonly JsonValue[]).map((item) => {
         const moved = walk(item);
-        return {
-          moved,
-          said: linkSaid(moved, to),
-          changed: linkSaid(item, to) !== linkSaid(moved, to),
-        };
+        const said = JSON.stringify(moved);
+        return { moved, said, changed: said !== JSON.stringify(item) };
       });
-      const kept = new Set(list.filter((x) => !x.changed).map((x) => x.said));
-      return list.flatMap((x) => {
-        if (!x.changed) return [x.moved];
-        if (kept.has(x.said)) return [];
-        kept.add(x.said);
-        return [x.moved];
-      });
+      const held = new Set(list.filter((x) => !x.changed).map((x) => x.said));
+      return list
+        .filter((x) => {
+          if (!x.changed) return true;
+          if (held.has(x.said)) return false;
+          held.add(x.said);
+          return true;
+        })
+        .map((x) => x.moved);
     }
     if (typeof v === "object" && v !== null) {
       const out: Record<string, JsonValue> = {};
@@ -2071,19 +2070,6 @@ function replaceLinks(
   const out: Record<string, JsonValue> = {};
   for (const [k, v] of Object.entries(fields)) out[k] = walk(v);
   return out;
-}
-
-/** A value as text to compare: without the labels of its links to `to`, its keys in one order. */
-function linkSaid(value: JsonValue, to: RecordId): string {
-  return JSON.stringify(value, (_key, v: JsonValue) => {
-    if (typeof v !== "object" || v === null || Array.isArray(v)) return v;
-    const o = v as Readonly<Record<string, JsonValue>>;
-    return Object.fromEntries(
-      Object.entries(o)
-        .filter(([k]) => !(k === "label" && o.recordId === to))
-        .sort(([a], [b]) => (a < b ? -1 : 1)),
-    );
-  });
 }
 
 /**
@@ -4331,7 +4317,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
    * `run` for a write of a record that the approval step may hold
    * (`heldForReview`); one that says it changed nothing is never held.
    */
-  function heldRun<T extends { readonly changed?: boolean }>(
+  function heldRun<T extends object>(
     operation: string,
     context: unknown,
     recordId: RecordId,
@@ -4339,7 +4325,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   ): Promise<ServiceResult<T>> {
     return run(operation, context, async (tx, who) => {
       const result = await work(tx, who);
-      if (!result.ok || result.value.changed === false) return result;
+      if (!result.ok || ownValue(result.value, "changed") === false) return result;
       return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
     });
   }
