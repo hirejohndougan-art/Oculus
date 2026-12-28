@@ -7086,3 +7086,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The route is kept with the page as text, drawn over the server's own map; no line is made up between stops. Directions are a link to the phone's map app, so no routing service is used.
 - The position is asked for only after a tap; the script holds no way to send it, which a test checks.
 - *Rejected:* an outside routing service (cost, and it would learn where visitors are); a moving map in the browser (D-179).
+
+## D-1445: The search index says whom each record names, from its public output only (S-2900, S-2910; 2026-12-28, John's list B10)
+- Migration 1445 adds a record's own public title and the records its public output links to. A record names someone by that link, or by a subject that is exactly their title. Every record on both sides is asked at each request whether it is public now, by Browse's rule.
+- So a link in a staff-only field is never listed or counted, and a record withdrawn since the last background pass drops out at once.
+- `/collections` is Oculus's own list; a site with its own live Collections page keeps that one, and `/collections` leads there (302).
+- *Rejected:* counting from the catalog's fields (it would count staff-only links); reading every naming record for each name in the list (hundreds of reads a page).
