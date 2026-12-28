@@ -475,6 +475,7 @@ export {
 } from "./site-page-revisions.js";
 export {
   PART_SORTS,
+  EXHIBIT_PLACES,
   PART_STATES,
   countParts,
   listParts,
@@ -483,6 +484,7 @@ export {
   type PartCounts,
   type PartListing,
   type PartSort,
+  type ExhibitPlace,
   type PartStateFilter,
   addressesTaken,
   discardParts,
@@ -1482,6 +1484,21 @@ export {
   type ShownExhibit,
   type ShownExhibits,
 } from "./public-exhibits.js";
+export {
+  TRASH_DAYS,
+  dayIsOver,
+  endedExhibits,
+  liveAddresses,
+  partInTrash,
+  putExhibitAway,
+  readExhibitAway,
+  readPublicExhibitClosed,
+  takeExhibitBack,
+  trashDue,
+  type AwayPlace,
+  type DueExhibit,
+  type ExhibitAway,
+} from "./exhibits-away.js";
 export {
   addExhibitEditor,
   endExhibitReview,

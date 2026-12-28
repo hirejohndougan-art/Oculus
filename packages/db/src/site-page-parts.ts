@@ -913,6 +913,10 @@ export type PartStateFilter = (typeof PART_STATES)[number];
 export const PART_SORTS = Object.freeze(["order", "name", "address", "changed"] as const);
 export type PartSort = (typeof PART_SORTS)[number];
 
+/** Where an exhibit is, as its staff see it (S-2940). */
+export const EXHIBIT_PLACES = Object.freeze(["site", "drafts", "past", "trash"] as const);
+export type ExhibitPlace = (typeof EXHIBIT_PLACES)[number];
+
 export interface PartListing {
   readonly kind?: PartKind;
   /** Words in its name or address, ignoring case. */
@@ -929,6 +933,11 @@ export interface PartListing {
   /** Only these, whatever else they are. */
   readonly ids?: readonly string[];
   readonly addresses?: readonly string[];
+  /**
+   * Only exhibits here (S-2940). Left out, an exhibit in the Trash and its
+   * pages are in no list.
+   */
+  readonly place?: ExhibitPlace;
   readonly sort: PartSort;
   readonly offset: number;
   readonly limit: number;
@@ -955,12 +964,24 @@ export interface ListedPart {
   readonly closesOn?: string;
   /** Its last day is over, by the organization's own days (T-207g). */
   readonly past?: true;
+  /** It is off the site and kept (S-2940): where, since when, and when it is erased. */
+  readonly away?: {
+    readonly place: "past" | "trash";
+    readonly at: string;
+    readonly eraseAt?: string;
+  };
+  /** A picture for its line in a list: its card's first, else the first on its main page. */
+  readonly picture?: { readonly recordId?: string; readonly mediaId?: string };
   /** Where a global block is placed: how many pages, and the first few by name. */
   readonly placedOn?: { readonly count: number; readonly names: readonly string[] };
 }
 
 /** `%` and `_` typed into a search, matched as themselves. */
 const likeText = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** The first picture a page's settings hold: a record's or the site's own, and no link, which has a type. */
+const PICTURE =
+  '$.** ? (@.type() == "object" && (exists(@.recordId) || exists(@.mediaId)) && !exists(@.type))';
 
 /** The parts a listing asks for, as they would be, and how many there are in all. */
 export async function listParts(
@@ -973,6 +994,16 @@ export async function listParts(
   const inExhibit = typeof asked.exhibit === "string" ? asked.exhibit : undefined;
   const where = sql`
     p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid
+    ${asked.place === undefined ? sql`` : sql`AND p.kind = 'exhibit'`}
+    ${
+      asked.place === "site"
+        ? sql`AND p.live IS NOT NULL AND a.place IS NULL`
+        : asked.place === "drafts"
+          ? sql`AND p.live IS NULL AND a.place IS NULL`
+          : asked.place === undefined
+            ? sql`AND a.place IS DISTINCT FROM 'trash'`
+            : sql`AND a.place = ${asked.place}`
+    }
     ${asked.kind === undefined ? sql`` : sql`AND p.kind = ${asked.kind}`}
     ${
       asked.within === undefined
@@ -1015,7 +1046,10 @@ export async function listParts(
     public.site_page_parts p
     LEFT JOIN public.site_exhibit_pages x
       ON x.organization_id = p.organization_id AND x.site_id = p.site_id AND NOT x.live
-     AND x.page_id = p.id`;
+     AND x.page_id = p.id
+    LEFT JOIN public.site_exhibits_put_away a
+      ON a.organization_id = p.organization_id AND a.site_id = p.site_id
+     AND a.exhibit_id = coalesce(x.exhibit_id, p.id)`;
   const order =
     inExhibit !== undefined && asked.sort === "order"
       ? sql`x.position, p.id`
@@ -1024,7 +1058,7 @@ export async function listParts(
         : asked.sort === "address"
           ? sql`p.next_address, p.id`
           : asked.sort === "changed"
-            ? sql`p.changed_at DESC, p.id`
+            ? sql`coalesce(a.put_at, p.changed_at) DESC, p.id`
             : sql`p.next_position, p.id`;
   const [count] = await db.rows<{ n: number }>(
     sql`SELECT count(*)::int AS n FROM ${from} WHERE ${where}`,
@@ -1048,6 +1082,8 @@ export async function listParts(
     opensOn: string | null;
     closesOn: string | null;
     past: boolean | null;
+    away: NonNullable<ListedPart["away"]> | null;
+    picture: NonNullable<ListedPart["picture"]> | null;
     placed: number | null;
     placedOn: string[] | null;
   }>(sql`
@@ -1069,12 +1105,31 @@ export async function listParts(
            l.words ->> 'closesOn' < to_char(now() AT TIME ZONE coalesce(
              (SELECT o.time_zone FROM public.organizations o
               WHERE o.id = ${organizationId}::uuid), 'UTC'), 'YYYY-MM-DD') AS past,
+           l.away,
+           CASE WHEN l.kind = 'exhibit' THEN (
+             SELECT jsonb_strip_nulls(jsonb_build_object('recordId', f.one -> 'recordId',
+                                                         'mediaId', f.one -> 'mediaId'))
+             FROM (SELECT coalesce(l.words #> '{card,photos,0}', (
+                     SELECT jsonb_path_query_first(coalesce(c.draft, c.live), ${PICTURE}::jsonpath)
+                     FROM public.site_exhibit_pages m
+                     JOIN public.site_page_parts c
+                       ON c.organization_id = m.organization_id AND c.site_id = m.site_id
+                      AND c.id = m.page_id
+                     WHERE m.organization_id = ${organizationId}::uuid
+                       AND m.site_id = ${siteId}::uuid AND NOT m.live AND m.exhibit_id = l.id
+                       AND m.position = 0)) AS one) f
+             WHERE f.one IS NOT NULL) END AS picture,
            u.placed, u.names AS "placedOn"
     FROM (
       SELECT p.id, p.kind, p.next_name AS name, p.next_address AS address, p.live IS NOT NULL AS live,
              p.draft IS NOT NULL OR p.draft_removed AS drafted, p.draft_removed AS removed, p.waiting,
              p.version, p.changed_at, x.exhibit_id, x.position AS at,
              CASE WHEN p.kind = 'exhibit' THEN coalesce(p.draft, p.live) END AS words,
+             CASE WHEN p.kind = 'exhibit' AND a.place IS NOT NULL THEN jsonb_strip_nulls(
+               jsonb_build_object('place', a.place,
+                 'at', to_char(a.put_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                 'eraseAt', to_char(a.erase_at AT TIME ZONE 'UTC',
+                                    'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))) END AS away,
              row_number() OVER (ORDER BY ${order}) AS n
       FROM ${from}
       WHERE ${where}
@@ -1114,6 +1169,8 @@ export async function listParts(
         ...(r.opensOn === null ? {} : { opensOn: r.opensOn }),
         ...(r.closesOn === null ? {} : { closesOn: r.closesOn }),
         ...(r.past === true ? { past: true as const } : {}),
+        ...(r.away === null ? {} : { away: Object.freeze(r.away) }),
+        ...(r.picture === null ? {} : { picture: Object.freeze(r.picture) }),
         ...(r.placed === null
           ? {}
           : { placedOn: { count: r.placed, names: Object.freeze(r.placedOn ?? []) } }),
@@ -1129,6 +1186,8 @@ export interface PartCounts {
   readonly older: number;
   readonly globals: number;
   readonly exhibits: number;
+  /** The exhibits by where they are (S-2940): `exhibits` counts all of them but the Trash's. */
+  readonly places: Readonly<Record<ExhibitPlace, number>>;
 }
 
 export async function countParts(
@@ -1137,15 +1196,37 @@ export async function countParts(
   siteId: SiteId,
 ): Promise<PartCounts> {
   const [row] = await db.rows<PartCounts & Record<string, unknown>>(sql`
-    SELECT count(*) FILTER (WHERE kind = 'page' AND NOT draft_removed)::int AS pages,
-           count(*) FILTER (WHERE live_older
-                              OR (kind = 'page' AND draft IS NOT NULL
-                                  AND NOT draft ? 'blueprint'))::int AS older,
-           count(*) FILTER (WHERE kind = 'global' AND NOT draft_removed)::int AS globals,
-           count(*) FILTER (WHERE kind = 'exhibit' AND NOT draft_removed)::int AS exhibits
-    FROM public.site_page_parts
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid`);
-  return row ?? { pages: 0, older: 0, globals: 0, exhibits: 0 };
+    SELECT count(*) FILTER (WHERE p.kind = 'page' AND NOT p.draft_removed
+                              AND NOT t.trashed)::int AS pages,
+           count(*) FILTER (WHERE p.live_older
+                              OR (p.kind = 'page' AND p.draft IS NOT NULL
+                                  AND NOT p.draft ? 'blueprint'))::int AS older,
+           count(*) FILTER (WHERE p.kind = 'global' AND NOT p.draft_removed)::int AS globals,
+           count(*) FILTER (WHERE t.listed AND NOT t.trashed)::int AS exhibits,
+           jsonb_build_object(
+             'site', count(*) FILTER (WHERE t.listed AND a.place IS NULL AND p.live IS NOT NULL),
+             'drafts', count(*) FILTER (WHERE t.listed AND a.place IS NULL AND p.live IS NULL),
+             'past', count(*) FILTER (WHERE t.listed AND a.place = 'past'),
+             'trash', count(*) FILTER (WHERE t.listed AND t.trashed)) AS places
+    FROM public.site_page_parts p
+    LEFT JOIN public.site_exhibit_pages x
+      ON x.organization_id = p.organization_id AND x.site_id = p.site_id AND NOT x.live
+     AND x.page_id = p.id
+    LEFT JOIN public.site_exhibits_put_away a
+      ON a.organization_id = p.organization_id AND a.site_id = p.site_id
+     AND a.exhibit_id = coalesce(x.exhibit_id, p.id)
+    CROSS JOIN LATERAL (SELECT p.kind = 'exhibit' AND NOT p.draft_removed AS listed,
+                               coalesce(a.place = 'trash', false) AS trashed) t
+    WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid`);
+  return (
+    row ?? {
+      pages: 0,
+      older: 0,
+      globals: 0,
+      exhibits: 0,
+      places: { site: 0, drafts: 0, past: 0, trash: 0 },
+    }
+  );
 }
 
 /**

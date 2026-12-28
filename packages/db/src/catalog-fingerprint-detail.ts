@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1410_exhibits_put_away.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -305,6 +305,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_exhibit_editors: "48efd6746e68ce9d",
     site_exhibit_pages: "b05122818e07148a",
     site_exhibit_reviews: "ac1ea28c01ec0909",
+    site_exhibits_put_away: "8c3d07a3b19f2969",
     site_field_displays: "e0a72dee0b928a09",
     site_footer_credit_events: "938179d82c423fc3",
     site_footer_credits: "415aeac0adcfa42b",
@@ -692,6 +693,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_exhibit_editors: "b35f2ee5b68de39c",
     site_exhibit_pages: "ccc24c74aac81b77",
     site_exhibit_reviews: "216b38935ac65791",
+    site_exhibits_put_away: "5b62e036f6a4fc9c",
     site_field_displays: "016191063161de0a",
     site_footer_credit_events: "aa982adeafd230a5",
     site_footer_credits: "3b54d080b3fb01ae",
@@ -1078,6 +1080,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_exhibit_editors: "bdcb3f63a2e6e24b",
     site_exhibit_pages: "4e5ba440baf45d74",
     site_exhibit_reviews: "2cdc989f175e00e9",
+    site_exhibits_put_away: "3b2c7d2059ba4e49",
     site_field_displays: "4fed12bf75f82e88",
     site_footer_credit_events: "808a2203fa2a0f89",
     site_footer_credits: "c7c9d96169841591",
@@ -1462,6 +1465,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_exhibit_editors: "1e043c730785fb65",
     site_exhibit_pages: "9bb205a00ccb624a",
     site_exhibit_reviews: "c2bd20b8ecb426c3",
+    site_exhibits_put_away: "c1c03b5502e8611d",
     site_field_displays: "004e86eed5e534af",
     site_footer_credit_events: "68985baa4b2c14b9",
     site_footer_credits: "80f058852dcc22c1",
@@ -1728,6 +1732,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_agent_functions: "b4c7b45114346896",
     public_community_records: "dd6d702049f89cf2",
     public_dublin_core_mapping: "6534d625577f34f3",
+    public_exhibit_closed: "ac28315f2537e690",
     public_exhibit_preview: "3e80c3a667ce1704",
     public_exhibit_preview_records: "f2bc2d0e348e78e9",
     public_hidden_asset_for: "8007419bfec2ac8d",

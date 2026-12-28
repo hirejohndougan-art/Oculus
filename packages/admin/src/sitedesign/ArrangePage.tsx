@@ -68,7 +68,7 @@ function whereOf(key: ArrangedPageKey): string {
 
 /** The rows to start from, and the parts left off: as stored, else as the page usually is. */
 function startOf(page: ArrangedPageKey, stored: readonly PageEntry[] | undefined) {
-  const parts: readonly PagePart[] = PAGE_PARTS[page];
+  const parts = (PAGE_PARTS[page] as readonly PagePart[]).filter((p) => p.retired !== true);
   const rows: Row[] = [];
   const off: PagePart[] = [];
   const usual = parts.map((p): PageEntry => ({ part: p.key }));

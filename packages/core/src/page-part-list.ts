@@ -16,6 +16,11 @@ export interface PagePart {
   readonly locked?: true;
   readonly words?: number;
   readonly site?: true;
+  /**
+   * It draws nothing any more and isn't offered; an arrangement that names it
+   * is still accepted.
+   */
+  readonly retired?: true;
 }
 
 /** A heading or a link's words. */
@@ -129,8 +134,11 @@ export const PAGE_PARTS = Object.freeze({
   subjects: list(),
   people: list(),
   places: list(),
-  // Those that have closed always have their place on it (T-207g).
-  exhibits: list({ after: "page_numbers", part: lock("past", HEADING) }),
+  // Those that have closed had a place on it (T-207g) until they left the site (S-2940).
+  exhibits: list({
+    after: "page_numbers",
+    part: Object.freeze({ key: "past", words: HEADING, retired: true as const }),
+  }),
   news: list(),
   events: list(),
   books: list({ after: "lead", part: free("search", HEADING) }),

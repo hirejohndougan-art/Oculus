@@ -14345,7 +14345,37 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
+    // An old link to an exhibit that has closed (S-2940): that, and nothing else of it.
+    if (address !== undefined) {
+      const closed = await exhibitClosed(site, address);
+      if (closed === "unavailable") return undefined;
+      if (closed)
+        return (await import("./public-exhibits.js")).closedPage(look, !hides(stored, "exhibits"));
+    }
     return notFoundPage(look);
+  }
+
+  /** Whether a past exhibit had a page, or its touch screen, at this address. */
+  async function exhibitClosed(
+    site: PublicSite,
+    address: string,
+  ): Promise<boolean | "unavailable"> {
+    if (!slots.take()) return "unavailable";
+    try {
+      const { readPublicExhibitClosed } = await import("@oculus/db/on-demand");
+      const at = address.replace(/\/touch(?:\/.*)?$/, "");
+      const { organizationId, siteId } = site;
+      return await readPublicExhibitClosed(options.db, organizationId, siteId, at, timeLimit);
+    } catch (error) {
+      log({
+        event: "service_error",
+        operation: "publicExhibitClosed",
+        name: error instanceof Error ? error.constructor.name.slice(0, 40) : "unknown",
+      });
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
   }
 
   /** The site's published exhibits (T-207e); `undefined`: no such page of them. */
@@ -14358,23 +14388,18 @@ export function publicPages(options: PublicPageOptions): {
     const asked = exhibitsPageAsked(url);
     if (asked === undefined) return undefined;
     if (!slots.take()) return "unavailable";
-    let found: { readonly current: ShownExhibit[]; readonly past: ShownExhibit[] };
+    const found: ShownExhibit[] = [];
     try {
       const { readPublicExhibits } = await import("@oculus/db/on-demand");
-      // Those still on view, or with no last day, and those that closed (T-207g), by one clock.
+      // Those still on view, or with no last day: one that closed leaves the site (S-2940).
       const { organizationId: org, siteId } = site;
       const today = new Date(now());
-      const listed = async (past: boolean) => {
-        const all: ShownExhibit[] = [];
-        for (let page = 1; page <= EXHIBIT_READS; page++) {
-          const which = { now: today, past, page };
-          const some = await readPublicExhibits(options.db, org, siteId, which, timeLimit);
-          all.push(...some.exhibits);
-          if (some.exhibits.length === 0 || all.length >= some.total) break;
-        }
-        return all;
-      };
-      found = { current: await listed(false), past: await listed(true) };
+      for (let page = 1; page <= EXHIBIT_READS; page++) {
+        const which = { now: today, past: false, page };
+        const some = await readPublicExhibits(options.db, org, siteId, which, timeLimit);
+        found.push(...some.exhibits);
+        if (some.exhibits.length === 0 || found.length >= some.total) break;
+      }
     } catch (error) {
       log({
         event: "service_error",

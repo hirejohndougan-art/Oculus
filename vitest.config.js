@@ -303,6 +303,10 @@ export default defineConfig({
       "@oculus/service/blueprint-move": fileURLToPath(
         new URL("./packages/service/src/site-blueprint-move.ts", import.meta.url),
       ),
+      // Closing and erasing exhibits on their days, in the background job (S-2940).
+      "@oculus/service/exhibit-dates": fileURLToPath(
+        new URL("./packages/service/src/exhibits-away.ts", import.meta.url),
+      ),
       "@oculus/service/operator-tool": fileURLToPath(
         new URL("./packages/service/src/operator-tool.ts", import.meta.url),
       ),

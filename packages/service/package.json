@@ -20,6 +20,10 @@
       "types": "./dist/site-blueprint-move.d.ts",
       "import": "./dist/site-blueprint-move.js"
     },
+    "./exhibit-dates": {
+      "types": "./dist/exhibits-away.d.ts",
+      "import": "./dist/exhibits-away.js"
+    },
     "./bag-check": {
       "types": "./dist/bag-check.d.ts",
       "import": "./dist/bag-check.js"

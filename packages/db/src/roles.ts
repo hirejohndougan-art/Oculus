@@ -721,6 +721,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // When a site's design or an exhibit is to be published by itself (T-207m, D-1081): set, then ended once.
   // Kept here, as publish-dates.ts is loaded on demand.
   site_publish_dates: ["INSERT", "UPDATE"],
+  // Past exhibits and those in the Trash (S-2940, D-1410): moved, put back, and gone with the exhibit.
+  // Kept here, as exhibits-away.ts is loaded on demand.
+  site_exhibits_put_away: ["INSERT", "UPDATE", "DELETE"],
   // The page builder's library (T-131l, D-511): saved and deleted, never changed.
   // Kept here, as site-builder-templates.ts is loaded on demand (T-131t).
   site_builder_templates: ["INSERT", "DELETE"],
@@ -1384,6 +1387,8 @@ export const PUBLIC_READER_FUNCTIONS: readonly string[] = Object.freeze([
   // T-207l (D-1080): an exhibit's draft, for whoever has an open preview link's secret.
   "public.public_exhibit_preview(uuid, uuid, text, text)",
   "public.public_exhibit_preview_records(uuid, uuid, text, uuid[])",
+  // S-2940 (D-1410): whether an exhibit that has closed had a page at an address.
+  "public.public_exhibit_closed(uuid, uuid, text)",
   // T-207k: the published exhibits that use a public record.
   "public.public_site_record_exhibits(uuid, uuid, uuid)",
   // T-208b (D-1031): where some of a site's live pages are, and the list of them for its sitemap.
