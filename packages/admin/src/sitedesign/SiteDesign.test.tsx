@@ -3021,6 +3021,7 @@ describe("every page in the Pages tab (T-205d)", () => {
       "Hide Newspapers",
       "Hide Dictionary",
       "Hide Lessons",
+      "Hide Partner collections",
       "Hide Deed of gift",
     ]);
   });

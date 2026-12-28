@@ -148,6 +148,14 @@ export const PAGE_PARTS = Object.freeze({
     { after: "page_numbers", part: free("word_lists", HEADING) },
   ),
   lessons: list({ after: "lead", part: lock("filters") }),
+  // The words saying whose records these are always stay (T-216).
+  partners: Object.freeze([
+    lock("title", HEADING),
+    lock("lead"),
+    lock("filters"),
+    lock("list"),
+    lock("page_numbers"),
+  ]),
   deed: Object.freeze([
     lock("title", HEADING),
     free("lead", SENTENCES),

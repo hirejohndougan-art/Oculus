@@ -143,6 +143,9 @@ export function SiteSettings() {
           <p>
             <Link to={`/sites/${siteId}/setup`}>{t("site_setup.site_link")}</Link>
           </p>
+          <p>
+            <Link to={`/sites/${siteId}/settings/partners`}>{t("partners.link")}</Link>
+          </p>
           <PublicAccessForm siteId={siteId} current={state.data} />
         </>
       )}

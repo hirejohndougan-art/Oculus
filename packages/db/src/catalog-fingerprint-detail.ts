@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1465_old_maps.sql";
+export const CATALOG_DETAIL_MIGRATION = "1470_partner_collections.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -200,6 +200,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organization_nagpra: "0b1dff686c4fbcce",
     organizations: "3881a5e5c099b190",
     packs: "9bd489dfd7c50603",
+    partner_events: "6fcdda2463c842b8",
+    partner_records: "bca83da01b42a740",
+    partners: "f39b6c471067fbc5",
     password_resets: "47f62d2bba156f35",
     pastperfect_import_steps: "3ac3a07db619f3ba",
     pastperfect_import_steps_seq_seq: "306468adb1d3ce1e",
@@ -594,6 +597,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organization_nagpra: "67d50a7a013ec52b",
     organizations: "2e8c384e8910451c",
     packs: "c6b630028220a2b2",
+    partner_events: "8e564c4e3d58ec2b",
+    partner_records: "6f9a57ef410cecef",
+    partners: "277edb3661a21115",
     password_resets: "3eab8f9eb80981a8",
     pastperfect_import_steps: "983efdfdb44062cf",
     pastperfect_imports: "9cd987aceead85a8",
@@ -984,6 +990,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organization_nagpra: "0c484960d8b17d0d",
     organizations: "f39595d3dd73862e",
     packs: "bb94c3ed2e515c70",
+    partner_events: "316d610e4f2405a9",
+    partner_records: "3e6b3afc0ede76e0",
+    partners: "4469e90b90ec9725",
     password_resets: "a139043a1ecc8186",
     pastperfect_import_steps: "0ee26fc999fb5607",
     pastperfect_imports: "36a41471c53594c3",
@@ -1372,6 +1381,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     organization_nagpra: "55b864802f70d029",
     organizations: "92caa7a3b4c67063",
     packs: "a731124b60511fc2",
+    partner_events: "d7fbc2aed830b00b",
+    partner_records: "b058fd936725291b",
+    partners: "8a0ad395f82a505b",
     password_resets: "4b395f3cc93efe8e",
     pastperfect_import_steps: "896da7462a40a01b",
     pastperfect_imports: "74acc2ab1f2bab47",
@@ -1757,6 +1769,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_map_tiles: "7bb7474cc9e65456",
     public_old_maps: "72ccb186bceb94aa",
     public_page_texts: "5844fd4ec81b6c7c",
+    public_partner_records: "4f0e27f608ad078a",
+    public_partners: "cef701b661827f6a",
     public_photo_tags: "ced44b798ab66a10",
     public_photos_of_person: "8918e4f99ae28df4",
     public_picture_word_hits: "71bd66feb4cf3fd1",

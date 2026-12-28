@@ -657,6 +657,10 @@ describe("what is beyond it", () => {
       ["GET", `${s}/other-sites/${awayRecord}/picture`],
       ["GET", `${s}/broken-links`],
       ["POST", `${s}/broken-links/check`, {}],
+      ["GET", `${s}/partners`],
+      ["POST", `${s}/partners`, { partner: {} }],
+      ["POST", `${s}/partners/${uuid()}/turn`, { on: true }],
+      ["DELETE", `${s}/partners/${uuid()}`, {}],
       ["GET", `/api/records/${draftRecord}/page-uses`],
       ["GET", `/api/records/${shownRecord}/page-uses`],
     ] as readonly [Call, string, object?, Record<string, string>?][]) {

@@ -155,6 +155,9 @@ const AccessionRegister = lazyScreen(() =>
 const ThankYouLetter = lazyScreen(() =>
   import("./accessions/Printouts").then((m) => m.ThankYouLetter),
 );
+const PartnerCollections = lazyScreen(() =>
+  import("./sitesettings/PartnerCollections").then((m) => m.PartnerCollections),
+);
 const LoanScreen = lazyScreen(() => import("./loans/LoanScreen").then((m) => m.LoanScreen));
 const ExhibitionList = lazyScreen(() =>
   import("./exhibitions/Exhibitions").then((m) => m.ExhibitionList),
@@ -409,6 +412,7 @@ export const ROUTES: RouteObject[] = [
           { path: "sites/:siteId/home", element: <SiteHomeScreen /> },
           { path: "sites/:siteId/review", element: <SiteReview /> },
           { path: "sites/:siteId/setup", element: <SiteSetupForSiteLazy /> },
+          { path: "sites/:siteId/settings/partners", element: <PartnerCollections /> },
           { path: "sites/:siteId/records/new", element: <SiteNewRecord /> },
           // Import a finding aid (T-059c4).
           { path: "sites/:siteId/import-ead", element: <SiteEadImport /> },

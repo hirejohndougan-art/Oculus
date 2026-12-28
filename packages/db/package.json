@@ -32,6 +32,10 @@
       "types": "./dist/lessons.d.ts",
       "import": "./dist/lessons.js"
     },
+    "./partner-collections": {
+      "types": "./dist/partner-collections.d.ts",
+      "import": "./dist/partner-collections.js"
+    },
     "./link-checks": {
       "types": "./dist/link-checks.d.ts",
       "import": "./dist/link-checks.js"

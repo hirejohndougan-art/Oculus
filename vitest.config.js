@@ -183,6 +183,9 @@ export default defineConfig({
       "@oculus/core/incidents": fileURLToPath(
         new URL("./packages/core/src/incidents.ts", import.meta.url),
       ),
+      "@oculus/core/partner-collections": fileURLToPath(
+        new URL("./packages/core/src/partner-collections.ts", import.meta.url),
+      ),
       "@oculus/core/documentation": fileURLToPath(
         new URL("./packages/core/src/documentation.ts", import.meta.url),
       ),
@@ -280,6 +283,9 @@ export default defineConfig({
       ),
       "@oculus/db/browse-filters": fileURLToPath(
         new URL("packages/db/src/browse-filters.ts", import.meta.url),
+      ),
+      "@oculus/db/partner-collections": fileURLToPath(
+        new URL("packages/db/src/partner-collections.ts", import.meta.url),
       ),
       "@oculus/db/lessons": fileURLToPath(new URL("packages/db/src/lessons.ts", import.meta.url)),
       "@oculus/db/link-checks": fileURLToPath(

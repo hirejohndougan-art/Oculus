@@ -7117,3 +7117,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A recipe's angle reaches 45 degrees each way (it was 10), which with the quarter turns is any angle. A saved angle is still cut to the largest upright rectangle inside, so no page shows empty corners; a visitor's turn cuts nothing and is forgotten with the next photo.
 - "Restore" takes the place of "Put it back" and "Back as uploaded": in the admin the photo as uploaded, on the public side as it is kept.
 - Found on the way: the angle was never stored (S-437d), so straightening a photo did nothing once saved. It is now.
+
+## D-1470: A partner's records are a kept-apart, credited copy that needs written permission (T-216; 2026-12-28, John: "Please include it")
+- They have tables of their own (1470) and one page, `/partners`. They are never records, so no list, search, count, export or feed of the site's own can hold one, and they have no page here: each leads to its owner's.
+- The database refuses a partner that is on without who gave the permission, when, and which document. Off hides at once; another address turns it off and deletes what came from the old one.
+- Text only (`oai_dc`), no pictures: a picture would be fetched from the partner by every visitor. Outgoing requests go through the guarded `publicFetch` (https, no redirect, public addresses).
+- One that doesn't keep word of what it removed is asked for everything each week, and what isn't there any more goes. Past 20,000 records nothing is kept, so a part is never shown as the whole.
+- *Rejected:* making them records marked as a partner's (every list would need to leave them out); live search at the partner (slow, and it would learn what visitors look for).

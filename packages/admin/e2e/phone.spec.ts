@@ -77,6 +77,7 @@ const SITE_ROUTES = [
   "care",
   "emergency",
   "incidents",
+  "settings/partners",
   "rights",
   "copy-requests",
 ];

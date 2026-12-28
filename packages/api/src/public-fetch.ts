@@ -58,6 +58,9 @@ export const publicFetch: typeof fetch = (input, init = {}) =>
         const headers = new Headers();
         const type = res.headers["content-type"];
         if (type !== undefined) headers.set("content-type", type);
+        // How long a busy partner asks to be left alone (T-216).
+        const later = res.headers["retry-after"];
+        if (later !== undefined) headers.set("retry-after", later);
         resolve(
           new Response(empty ? null : (Readable.toWeb(res) as ReplyBody), {
             status,

@@ -1179,6 +1179,24 @@ export const ES: MessageCatalog = Object.freeze({
   "public.subjects.not_ready":
     "La lista de temas se está preparando. Vuelva a mirar en unos minutos.",
   "public.subjects.records": "{count, plural, one {# registro} other {# registros}}",
+  "public.partners.title": "Colecciones asociadas",
+  "public.partners.title_one": "Colecciones asociadas: {partner}",
+  "public.partners.lead":
+    "Registros de otras organizaciones, mostrados con su permiso. No forman parte de las colecciones de {site}. Cada uno se abre en el sitio web de su dueño.",
+  "public.partners.lead_one":
+    "Estos registros pertenecen a {partner}. No forman parte de las colecciones de {site}. Cada uno se abre en el sitio web de su dueño.",
+  "public.partners.search": "Buscar en todas las colecciones asociadas",
+  "public.partners.search_one": "Buscar en {partner}",
+  "public.partners.search_button": "Buscar",
+  "public.partners.browse":
+    "{count, plural, one {Ver # registro de {partner}} other {Ver # registros de {partner}}}",
+  "public.partners.not_yet": "Sus registros se están recopilando. Vuelva a mirar más tarde.",
+  "public.partners.visit": "Visitar el sitio web de {partner}",
+  "public.partners.see_record": "Ver «{title}» en {partner}",
+  "public.partners.see_site": "Buscar «{title}» en {partner}",
+  "public.partners.found":
+    "{count, plural, =0 {Ningún registro coincide} one {# registro} other {# registros}}",
+  "public.partners.all": "Ver todas las colecciones asociadas",
   "public.lessons.title": "Lecciones",
   "public.lessons.lead": "Lecciones para docentes, con registros de la colección.",
   "public.lessons.any": "Todos",
