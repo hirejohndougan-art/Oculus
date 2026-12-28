@@ -37,79 +37,81 @@ export function NewsCard(props: {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   return (
-    <li className={styles.card} role="group" aria-label={props.label}>
-      {props.pictured === true ? (
-        props.image === undefined ? (
-          <span className={styles.noPicture} aria-hidden="true" />
-        ) : (
-          <img className={styles.picture} src={props.image} alt="" loading="lazy" />
-        )
-      ) : null}
-      <div className={styles.words}>
-        <strong>{title}</strong>
-        <div className={styles.when}>{props.when}</div>
-        {props.words}
-      </div>
-      <span className={`${records.pill} ${PILLS[showing]}`}>{t(`news.showing.${showing}`)}</span>
-      <div className={styles.buttons}>
-        <Button
-          variant="secondary"
-          aria-label={t("news.edit_name", { name: title })}
-          onPress={props.onEdit}
-        >
-          {t("admin.sitedesign.news_events_tabs.edit")}
-        </Button>
-        <Button
-          variant="secondary"
-          aria-label={t("page_list.more_name", { name: title })}
-          expanded={open}
-          onPress={() => {
-            setOpen(!open);
-            setAsking(false);
-          }}
-        >
-          {t("page_list.more")}
-        </Button>
-      </div>
-      {open ? (
-        <div className={styles.more}>
+    <li>
+      <div className={styles.card} role="group" aria-label={props.label}>
+        {props.pictured === true ? (
+          props.image === undefined ? (
+            <span className={styles.noPicture} aria-hidden="true" />
+          ) : (
+            <img className={styles.picture} src={props.image} alt="" loading="lazy" />
+          )
+        ) : null}
+        <div className={styles.words}>
+          <strong>{title}</strong>
+          <div className={styles.when}>{props.when}</div>
+          {props.words}
+        </div>
+        <span className={`${records.pill} ${PILLS[showing]}`}>{t(`news.showing.${showing}`)}</span>
+        <div className={styles.buttons}>
           <Button
             variant="secondary"
-            isDisabled={busy}
+            aria-label={t("news.edit_name", { name: title })}
+            onPress={props.onEdit}
+          >
+            {t("admin.sitedesign.news_events_tabs.edit")}
+          </Button>
+          <Button
+            variant="secondary"
+            aria-label={t("page_list.more_name", { name: title })}
+            expanded={open}
             onPress={() => {
-              props.onShow(showing === "draft");
+              setOpen(!open);
+              setAsking(false);
             }}
           >
-            {t(showing === "draft" ? "news.publish" : "news.to_draft")}
+            {t("page_list.more")}
           </Button>
-          {/* Delete, then confirm: two presses, so a slip doesn't lose one. */}
-          {asking ? (
-            <>
-              <Button variant="secondary" isDisabled={busy} onPress={props.onDelete}>
-                {t("admin.sitedesign.news_events_tabs.delete_props_for_good", { props: title })}
-              </Button>
-              <Button
-                variant="secondary"
-                autoFocus
-                onPress={() => {
-                  setAsking(false);
-                }}
-              >
-                {t("admin.sitedesign.news_events_tabs.keep_it")}
-              </Button>
-            </>
-          ) : (
+        </div>
+        {open ? (
+          <div className={styles.more}>
             <Button
               variant="secondary"
+              isDisabled={busy}
               onPress={() => {
-                setAsking(true);
+                props.onShow(showing === "draft");
               }}
             >
-              {t("admin.sitedesign.news_events_tabs.delete")}
+              {t(showing === "draft" ? "news.publish" : "news.to_draft")}
             </Button>
-          )}
-        </div>
-      ) : null}
+            {/* Delete, then confirm: two presses, so a slip doesn't lose one. */}
+            {asking ? (
+              <>
+                <Button variant="secondary" isDisabled={busy} onPress={props.onDelete}>
+                  {t("admin.sitedesign.news_events_tabs.delete_props_for_good", { props: title })}
+                </Button>
+                <Button
+                  variant="secondary"
+                  autoFocus
+                  onPress={() => {
+                    setAsking(false);
+                  }}
+                >
+                  {t("admin.sitedesign.news_events_tabs.keep_it")}
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setAsking(true);
+                }}
+              >
+                {t("admin.sitedesign.news_events_tabs.delete")}
+              </Button>
+            )}
+          </div>
+        ) : null}
+      </div>
     </li>
   );
 }

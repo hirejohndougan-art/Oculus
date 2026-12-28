@@ -408,6 +408,7 @@ export function EventsTab(props: { readonly siteId: string }) {
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<EventForm>(emptyEvent);
   const [saved, setSaved] = useState<string>();
+  const [showPast, setShowPast] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       const body = {
@@ -667,10 +668,20 @@ export function EventsTab(props: { readonly siteId: string }) {
         <ul className={news.cards}>{coming.map(card)}</ul>
       )}
       {past.length === 0 ? null : (
-        <details>
-          <summary>{t("events.past", { count: past.length })}</summary>
-          <ul className={news.cards}>{past.map(card)}</ul>
-        </details>
+        <>
+          <div>
+            <Button
+              variant="secondary"
+              expanded={showPast}
+              onPress={() => {
+                setShowPast(!showPast);
+              }}
+            >
+              {t("events.past", { count: past.length })}
+            </Button>
+          </div>
+          {showPast ? <ul className={news.cards}>{past.map(card)}</ul> : null}
+        </>
       )}
       <Problems error={show.error ?? remove.error} />
       <h3 className={records.sectionTitle}>
