@@ -49,6 +49,7 @@
       "@oculus/core/documentation": ["../core/src/documentation.ts"],
       "@oculus/core/treatments": ["../core/src/treatments.ts"],
       "@oculus/core/report-shares": ["../core/src/report-shares.ts"],
+      "@oculus/core/old-maps": ["../core/src/old-maps.ts"],
       "@oculus/core/photo-tags": ["../core/src/photo-tags.ts"],
       "@oculus/core/work-stages": ["../core/src/work-stages.ts"],
       "@oculus/core/transcriptions": ["../core/src/transcriptions.ts"],

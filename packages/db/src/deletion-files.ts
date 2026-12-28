@@ -100,6 +100,9 @@ export async function keepFileParts(
            (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
     FROM public.photo_tags p WHERE ${mine}
     UNION ALL
+    SELECT p.organization_id, p.file_id, 'old_map', 1, to_jsonb(p)
+    FROM public.old_maps p WHERE ${mine}
+    UNION ALL
     SELECT p.organization_id, p.file_id, 'transcription',
            (row_number() OVER (PARTITION BY p.file_id ORDER BY p.id))::integer, to_jsonb(p)
     FROM public.transcriptions p WHERE ${mine}
@@ -434,6 +437,14 @@ export async function putFilePartsBack(
     FROM public.deletion_file_parts p,
          jsonb_populate_record(NULL::public.image_adjustments, p.content) r
     WHERE ${mine("adjustment")}`);
+  await tx.execute(sql`
+    INSERT INTO public.old_maps (organization_id, file_id, georeference, shown, version, saved_by,
+                                 saved_at)
+    SELECT ${org}, ${file}, r.georeference, r.shown, r.version, u.id, r.saved_at
+    FROM public.deletion_file_parts p
+    CROSS JOIN LATERAL jsonb_populate_record(NULL::public.old_maps, p.content) r
+    LEFT JOIN public.users u ON u.id = r.saved_by
+    WHERE ${mine("old_map")}`);
   await tx.execute(sql`
     INSERT INTO public.photo_tags (organization_id, id, file_id, page, x, y, w, h, person_id, name,
                                    unidentified, note, staff_only, version, updated_by, created_at,

@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1173_site_places.sql";
+export const CATALOG_DETAIL_MIGRATION = "1465_old_maps.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -192,6 +192,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     offsite_events_id_seq: "83457545e50f0267",
     offsite_settings: "c51b9be9010d8aae",
     offsite_state: "753e70fd4543de3d",
+    old_map_events: "a5d619dc053eef7e",
+    old_maps: "f60846dfa126798b",
     organization_google_analytics: "14bd33091c768fd6",
     organization_members: "2a1168324508de6f",
     organization_nagpra: "0b1dff686c4fbcce",
@@ -582,6 +584,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     offsite_events: "dcc27055f0c333bd",
     offsite_settings: "9f68a385b3922576",
     offsite_state: "4e3c05ccb568fb08",
+    old_map_events: "1210266e952fb98f",
+    old_maps: "5e1bdb43385be483",
     organization_google_analytics: "087b9295de619b94",
     organization_members: "6ecbbc28f3011b29",
     organization_nagpra: "67d50a7a013ec52b",
@@ -856,7 +860,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     deed_template_versions: "1664adc16bdcb1bc",
     deed_templates: "b4689b45f46965da",
     definition_events: "e850654fe6f4b138",
-    deletion_file_parts: "ddf47696884f587b",
+    deletion_file_parts: "c8f1230bba9fdfbd",
     deletion_files: "e0ad9696903c7424",
     deletion_record_parts: "45de378c869ec5c5",
     deletion_sets: "e8db2e82484a874a",
@@ -968,6 +972,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     offsite_events: "fbc3860e3f6dd84a",
     offsite_settings: "470f2daf25c3524f",
     offsite_state: "0e25a5a4f88c259a",
+    old_map_events: "1898778685374c4f",
+    old_maps: "ffb65db0f0163d22",
     organization_google_analytics: "883c0dcf552bc312",
     organization_members: "59cca6617814c879",
     organization_nagpra: "0c484960d8b17d0d",
@@ -1352,6 +1358,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     offsite_events: "bf327fd33f97827b",
     offsite_settings: "234fb5c9818c8d29",
     offsite_state: "8b987fa2f10243cf",
+    old_map_events: "bb57b5f0d2002b95",
+    old_maps: "abd8b3db4517ff18",
     organization_google_analytics: "66cf5f649a885e43",
     organization_members: "895e04eabdb75fcd",
     organization_nagpra: "55b864802f70d029",
@@ -1700,6 +1708,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     nagpra_requests_kept: "812077797000eb7e",
     object_valuations_guard: "0c57246297582c1a",
     offsite_copies_guard: "94fef28b2865efae",
+    old_map_events_append_only: "cf950375bd5056ce",
+    old_map_events_check_new: "442f8c41b6c9e608",
+    old_maps_check: "70f0e6fbb58a99eb",
     organization_local_day: "54cf30cfd1eb4ede",
     organization_members_check_invitation: "63bc781c03f1e1fa",
     organization_members_end_resets: "1582e5336637cff1",
@@ -1733,6 +1744,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     public_hidden_asset_for: "8007419bfec2ac8d",
     public_hidden_assets_for: "cb99ae5c9eddc749",
     public_map_tiles: "7bb7474cc9e65456",
+    public_old_maps: "72ccb186bceb94aa",
     public_page_texts: "5844fd4ec81b6c7c",
     public_photo_tags: "ced44b798ab66a10",
     public_photos_of_person: "8918e4f99ae28df4",
@@ -2120,6 +2132,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     object_valuations: "0d48c9e8c71aaa8e",
     offsite_copies: "e11500164a950017",
     offsite_events: "7b63580f4416428d",
+    old_map_events: "de53538d4a8558ca",
+    old_maps: "ab1111760a772ed9",
     organization_members: "25d3ef167535650a",
     organizations: "3946618ad3bd5738",
     packs: "a53e47a13d40ed32",

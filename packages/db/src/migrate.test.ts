@@ -202,6 +202,8 @@ const ALL_TABLES = [
   "offsite_events",
   "offsite_settings",
   "offsite_state",
+  "old_map_events",
+  "old_maps",
   "organization_google_analytics",
   "organization_members",
   "organization_nagpra",

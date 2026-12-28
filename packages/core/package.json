@@ -92,6 +92,10 @@
       "types": "./dist/map-points.d.ts",
       "import": "./dist/map-points.js"
     },
+    "./old-maps": {
+      "types": "./dist/old-maps.d.ts",
+      "import": "./dist/old-maps.js"
+    },
     "./photo-tags": {
       "types": "./dist/photo-tags.d.ts",
       "import": "./dist/photo-tags.js"
