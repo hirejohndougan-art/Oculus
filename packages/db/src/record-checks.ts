@@ -457,7 +457,9 @@ function publicValueIssues(
       issue(
         ["fields", field.key],
         "public_field_restored",
-        `${field.label} is public now and restoring would change its value. Confirm that this value may be published (it may have been staff-only when it was stored).`,
+        hiddenNow.has(field.key)
+          ? `${field.label} is hidden from the public now and restoring would show its value. Confirm that this value may be published.`
+          : `${field.label} is public now and restoring would change its value. Confirm that this value may be published (it may have been staff-only when it was stored).`,
       ),
     );
   }
