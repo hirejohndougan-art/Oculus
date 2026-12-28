@@ -332,12 +332,20 @@ export async function publicCollections(
 }
 
 /** A name found beside others, and in how many of the same records. */
-export type RelatedName = ListedName & { readonly heading: string };
+export type RelatedName = ListedName & {
+  readonly heading: string;
+  /** Some of those records with a picture. */
+  readonly pictures: readonly string[];
+};
 
 /** What is said of a set of records: the names in them and their subjects, most found first. */
 export interface FoundWith {
   readonly names: readonly RelatedName[];
-  readonly subjects: readonly { readonly value: string; readonly records: number }[];
+  readonly subjects: readonly {
+    readonly value: string;
+    readonly records: number;
+    readonly pictures: readonly string[];
+  }[];
 }
 
 /** A record as the lists below weigh it. */
@@ -377,6 +385,11 @@ async function foundWith(
     for (const value of row.subjects) add(typed, value, row.id);
     for (const value of row.places) add(typedPlaces, value, row.id);
   }
+  const pictured = new Set(rows.filter((row) => row.image).map((row) => row.id));
+  const some = (records: ReadonlySet<string>) => ({
+    records: records.size,
+    pictures: Object.freeze([...records].filter((id) => pictured.has(id)).slice(0, 4)),
+  });
   const headings = [...new Set([...typed.keys(), ...typedPlaces.keys()])];
   if (linked.size === 0 && headings.length === 0) return { names: [], subjects: [] };
   const found = await tx.rows<{ id: string; list: NameList; heading: string }>(sql`
@@ -389,11 +402,13 @@ async function foundWith(
     .map((name) =>
       Object.freeze({
         ...name,
-        records: new Set([
-          ...(linked.get(name.id) ?? []),
-          ...(typed.get(name.heading) ?? []),
-          ...((name.list === "places" ? typedPlaces.get(name.heading) : undefined) ?? []),
-        ]).size,
+        ...some(
+          new Set([
+            ...(linked.get(name.id) ?? []),
+            ...(typed.get(name.heading) ?? []),
+            ...((name.list === "places" ? typedPlaces.get(name.heading) : undefined) ?? []),
+          ]),
+        ),
       }),
     )
     .filter((name) => name.records > 0)
@@ -401,7 +416,7 @@ async function foundWith(
   const isName = new Set(found.map((name) => name.heading));
   const subjects = [...typed]
     .filter(([value]) => !isName.has(value) && but.subject?.(value) !== true)
-    .map(([value, ids]) => Object.freeze({ value, records: ids.size }))
+    .map(([value, ids]) => Object.freeze({ value, ...some(ids) }))
     .sort((a, b) => b.records - a.records || (a.value < b.value ? -1 : 1));
   return Object.freeze({ names: Object.freeze(names), subjects: Object.freeze(subjects) });
 }
@@ -442,7 +457,15 @@ export async function publicRecordsWithName(
     const linked = rows.flatMap((row) =>
       row.list === null || row === own || row.heading === null
         ? []
-        : [Object.freeze({ id: row.id, list: row.list, heading: row.heading, records: 0 })],
+        : [
+            Object.freeze({
+              id: row.id,
+              list: row.list,
+              heading: row.heading,
+              records: 0,
+              pictures: [],
+            }),
+          ],
     );
     const beside = await foundWith(tx, organizationId, siteId, records, {
       id: recordId,

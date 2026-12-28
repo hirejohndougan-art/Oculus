@@ -141,7 +141,7 @@ afterAll(async () => {
 
 /** What a site that wants to be found still keeps robots out of (S-1427). */
 const NOT_FOR_ROBOTS =
-  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
+  "Disallow: /records/*?\nDisallow: /records/*/mods\nDisallow: /records/*/ead\nDisallow: /records/*/marc\nDisallow: /records/*/eac-cpf\nDisallow: /iiif/\nDisallow: /search?\nDisallow: /people?\nDisallow: /subjects?\nDisallow: /collections?\nDisallow: /site/messages/\nDisallow: /site/transcribe/\nDisallow: /site/account\n";
 
 describe("the page-not-found page on a public host", () => {
   it("is the same page for every path nothing answers, with the page policy", async () => {

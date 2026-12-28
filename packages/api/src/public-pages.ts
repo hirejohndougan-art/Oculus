@@ -1244,8 +1244,9 @@ const NOT_FOR_ROBOTS = [
   "Disallow: /records/*/eac-cpf",
   "Disallow: /iiif/",
   "Disallow: /search?",
-  "Disallow: /subjects?",
+  // A letter, a tab, a search or one subject of a list (S-2900, S-2920).
   "Disallow: /people?",
+  "Disallow: /subjects?",
   "Disallow: /collections?",
   "Disallow: /site/messages/",
   "Disallow: /site/transcribe/",

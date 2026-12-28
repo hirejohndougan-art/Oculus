@@ -182,7 +182,7 @@ describe("the public pass (S-178)", () => {
       expect(staff.body).toBe(readFileSync(join(dir, "index.html"), "utf8"));
       const site = await get("127.0.0.1");
       expect(site.statusCode, site.body).toBe(200);
-      expect(site.body).toContain("People, families and organizations");
+      expect(site.body).toContain("<h1>People and places</h1>");
     } finally {
       await server.close();
     }
