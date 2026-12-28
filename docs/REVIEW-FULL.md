@@ -25,10 +25,10 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F10 | Public pages (one very large file) | 1 | 13,926 | 12 | S-1590 to S-1599 | 1227 to 1229 | Dec 29, 9:40 PM | Not started |
 | F11 | Database changes 1 of 4 | 74 | 10,151 |  | S-1600 to S-1609 | 1230 to 1232 | Dec 30, 1:40 AM | Done, 2026-12-28: 5 problems fixed |
 | F12 | Database changes 2 of 4 | 84 | 9,693 |  | S-1610 to S-1619 | 1233 to 1235 | Dec 30, 6:40 AM | Done, 2026-12-28: 3 problems fixed |
-| F13 | Database changes 3 of 4 | 95 | 10,336 |  | S-1620 to S-1629 | 1236 to 1238 | Dec 30, 11:40 AM | Not started |
-| F14 | Database changes 4 of 4 | 63 | 6,088 |  | S-1630 to S-1639 | 1239 to 1241 | Dec 30, 4:40 PM | Not started |
+| F13 | Database changes 3 of 4 | 95 | 10,336 |  | S-1620 to S-1629 | 1236 to 1238 | Dec 30, 11:40 AM | Done, 2026-12-28: 3 problems fixed |
+| F14 | Database changes 4 of 4 | 63 | 6,088 |  | S-1630 to S-1639 | 1239 to 1241 | Dec 30, 4:40 PM | Done, 2026-12-28: 2 problems fixed |
 | F15 | Record rules: identifiers, dates and record types | 30 | 16,556 | 47 | S-1640 to S-1649 | 1242 to 1244 | Dec 30, 9:40 PM | Not started |
-| F16 | Record rules: templates, terms, deleting and versions | 22 | 14,597 | 30 | S-1650 to S-1659 | 1245 to 1247 | Dec 31, 1:40 AM | Not started |
+| F16 | Record rules: templates, terms, deleting and versions | 22 | 14,597 | 30 | S-1650 to S-1659 | 1245 to 1247 | Dec 31, 1:40 AM | Done, 2026-12-28: 3 problems fixed |
 | F17 | Approval steps, definitions and data cleaning | 9 | 6,448 |  | S-1660 to S-1669 | 1248 to 1250 | Dec 31, 6:40 AM | Not started |
 | F18 | Saving and publishing records, bulk changes | 2 | 10,596 | 7 | S-1670 to S-1679 | 1251 to 1253 | Dec 31, 11:40 AM | Not started |
 | F19 | Staff requests, collections and record lists | 27 | 13,124 | 45 | S-1680 to S-1689 | 1254 to 1256 | Dec 31, 4:40 PM | Not started |

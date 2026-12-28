@@ -28,7 +28,7 @@
 | B10 | S-2900, S-2930, S-2920 (with S-2890 from `list-b1`), S-2910 (with S-2880 from `list-b9`) | Public pages. **Merged 2026-12-28** | main | public-people-places-subjects | 1445 to 1449 | S-3045 to S-3049 |
 | B11 | S-1448, S-1459a, S-1463, S-1468, S-1469, S-1459b (last: it touches the Design screens, so on top of `list-b1`) | Small fixes. **Merged 2026-12-28** | main | none | 1450 to 1454 | S-3050 to S-3054 |
 | B12 | T-218, one public search for people, places, dates and events | Public pages. **Merged 2026-12-28** | `list-b10` | public-people-places-subjects, for the look | 1455 to 1459 | S-3055 to S-3059 |
-| B13 | Final check: anything unfinished above, each new screen beside its mockup, finished parent entries closed | the merge run | main | all | 1460 to 1464 | S-3060 to S-3064 |
+| B13 | Final check: anything unfinished above, each new screen beside its mockup, finished parent entries closed | the merge run. **Merged 2026-12-28** | main | all | 1460 to 1464 | S-3060 to S-3064 |
 | B14 | T-215, old maps over today's | Old maps. **Merged 2026-12-28** | main | none | 1465 to 1469 | S-3065 to S-3069 |
 | B15 | T-216, partner collections | Partners and handwriting. **Merged 2026-12-28** | main | none | 1470 to 1474 | S-3070 to S-3074 |
 | B16 | T-217, handwriting checked by a person | Partners and handwriting. **Merged 2026-12-28** | main | none | 1475 to 1479 | S-3075 to S-3079 |

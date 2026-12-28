@@ -1,4 +1,0 @@
-run	found_on	state	problem	could_have
-F16	2026-12-28	held	Changing or removing a "show only when" rule on a public field published values the rule had been hiding on items, without saying so; moving an item to another form, or going back to an older version, could do the same	Put something kept for staff only, such as an old lender's name, on the public site with nobody asked
-F16	2026-12-28	held	A deleted item could not be put back when a "show only when" rule hid a value it kept, or when a field that adds itself up had been changed since; an older version of an item could not be restored for the same reasons	Lost a deleted item for good once its days in the Deleted list ran out
-F16	2026-12-28	held	Putting back a deleted item left out the name of any place whose own page had been deleted since, not only the link to it	Lost place names typed on photos and objects

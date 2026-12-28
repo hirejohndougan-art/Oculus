@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 2:47 PM CT · Merge run · Merged: B13 and full review runs F13, F14 and F16 (John's list)
+
+- The final check of the build groups (S-1501, Claude's Confirm card) and 8 problems fixed by the review. All 16 build groups are merged. The full test passed on PostgreSQL 15 and 19 (run 52365049210): 15,138 tests and 70 in the browser. Baseline 15,118 to 15,138.
+- **Database updates 1480 to 1482** (built as 1236, 1239 and 1245). New migrations must sort above 1482.
+- A question for John from F16: nothing gives an item its next number by itself, though the code for it is finished.
+
 ## 2026-12-28 11:37 AM CT · Merge run · Merged: B1 to B12, B14 to B16 and full review runs F01 to F06, F08, F11 and F12 (John's list)
 
 - 33 tasks of John's list and 77 problems fixed by the review, joined on autopilot/merge-run. The full test passed on PostgreSQL 15 and 19 (run 52332999319): 15,118 tests and 70 in the browser. Baseline 14,640 to 15,118.
