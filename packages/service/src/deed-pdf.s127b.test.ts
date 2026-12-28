@@ -150,10 +150,10 @@ describe("Arabic and Persian digits (S-1710)", () => {
   it.each(["۱۴۰۲", "١٤٠٢"])("prints %s in its own order, from left to right", async (year) => {
     const doc = await PDFDocument.create();
     const line = `سنة ${year}`;
-    const faces = await facesFor(doc, new Set([...line].map((c) => c.codePointAt(0) ?? 0)));
+    const faces = await facesFor(doc, new Set(Array.from(line, (c) => c.codePointAt(0) ?? 0)));
     drawLine(doc.addPage(), faces.regular, line, 72, 700, 12);
     const shaper = shaperFor(woffToSfnt(notoFile("arabic", 400)));
-    const digits = [...year].map((c) => shaper.layout(c).glyphs[0]?.id ?? -1);
+    const digits = Array.from(year, (c) => shaper.layout(c).glyphs[0]?.id ?? -1);
     // Each glyph is drawn at a place of its own: read them from left to right.
     const drawn = [
       ...contentText(await PDFDocument.load(await doc.save())).matchAll(
