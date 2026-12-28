@@ -323,7 +323,11 @@ class Touch {
     }
     for (const key of LOADED) {
       if (!attrs.has(key)) continue;
-      const from = this.#loaded(attr(node, key));
+      // A picture's zoom names what its tiles are under, which is asked for only with one of them.
+      const from =
+        key === "data-zoom"
+          ? this.#loaded(`${attr(node, key)}/info.json`)?.slice(0, -"/info.json".length)
+          : this.#loaded(attr(node, key));
       if (from !== undefined) attrs.set(key, from);
       else if (key === "src") return [];
       else attrs.delete(key);

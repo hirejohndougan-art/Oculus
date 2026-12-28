@@ -47,6 +47,15 @@ const LINKS = [
     place: "arranged/item",
     problem: "no_answer",
   },
+  {
+    ...at,
+    kind: "url",
+    target: "https://example.org/y",
+    label: "Y",
+    place: `exhibit/${PAGE}`,
+    name: "Saving the depot",
+    problem: "server_error",
+  },
 ];
 
 const open = (found: object) => {
@@ -72,6 +81,10 @@ describe("the broken links", () => {
     expect(mend("Fix in Resources")).toBe(`/sites/${SITE_1}/design/pages/${PAGE}/builder`);
     expect(mend("Fix in the main menu")).toBe(`/sites/${SITE_1}/design/menus`);
     expect(mend("Fix in Item")).toBe(`/sites/${SITE_1}/design/pages/item/parts`);
+    // An exhibit's own menus are in its workspace (S-1458).
+    expect(mend("Fix in the menus and header of Saving the depot")).toBe(
+      `/sites/${SITE_1}/design/exhibits/${PAGE}/menus`,
+    );
     // Words are text, and a record is never named here.
     expect(within(list).getByText("<b>X</b>")).toBeTruthy();
     expect(within(list).getByText("A link with no words")).toBeTruthy();

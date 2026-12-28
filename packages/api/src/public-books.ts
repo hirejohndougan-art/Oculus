@@ -122,7 +122,12 @@ export function booksPage(
       }`,
       page_numbers:
         q === ""
-          ? pageNumbers(page, pages, (n) => (n === 1 ? "/books" : `/books?page=${String(n)}`))
+          ? pageNumbers(
+              page,
+              pages,
+              (n) => (n === 1 ? "/books" : `/books?page=${String(n)}`),
+              language,
+            )
           : "",
     },
   });

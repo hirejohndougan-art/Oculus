@@ -8,12 +8,15 @@
 import { createHash } from "node:crypto";
 import type { OrganizationId, SiteId } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { partBatches } from "./site-page-parts.js";
 import { sql, type Sql } from "./sql.js";
 
 /** A site is read, and each address asked, once in this many days. */
 export const LINK_CHECK_DAYS = 7;
-/** Pages and global blocks read in one go. */
+/** Pages, global blocks and exhibits read in one go. */
 export const LINK_SWEEP_PARTS = 100;
+/** And the most the database keeps of them together (S-1457): the job's memory is small. */
+export const LINK_SWEEP_BYTES = 1024 * 1024;
 /** Checks in a row that must fail before a link is told of. */
 export const LINK_FAILURES_TOLD = 2;
 /** The most broken links one list holds. */
@@ -94,6 +97,14 @@ export function framePlaces(
   ];
 }
 
+/**
+ * A part's place as `site_links` keeps it. An exhibit's own header and menus
+ * are kept as a page's place is (S-1458): no two parts have the same ID, and
+ * the reading back says which it is.
+ */
+const storedPlace = (part: { readonly kind: string; readonly id: string }): string =>
+  `${part.kind === "global" ? "global" : "page"}/${part.id}`;
+
 const hashOf = (link: Pick<FoundLink, "kind" | "target">): string =>
   createHash("sha256").update(`${link.kind} ${link.target}`).digest("hex");
 
@@ -129,7 +140,10 @@ async function writePlace(
  */
 export async function sweepSiteLinks(
   db: Database,
-  { parts = LINK_SWEEP_PARTS }: { readonly parts?: number } = {},
+  {
+    parts = LINK_SWEEP_PARTS,
+    bytes = LINK_SWEEP_BYTES,
+  }: { readonly parts?: number; readonly bytes?: number } = {},
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`
@@ -168,16 +182,24 @@ export async function sweepSiteLinks(
         await writePlace(tx, org, site, place, document);
       }
     }
-    const read = await tx.rows<{ id: string; kind: string; live: unknown }>(sql`
-      SELECT id, kind, live FROM public.site_page_parts
-      WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid
-        AND live IS NOT NULL AND kind IN ('page', 'global')
-        AND (${after}::uuid IS NULL OR id > ${after}::uuid)
-      ORDER BY id LIMIT ${parts}`);
+    // Sizes are those the database stores (packed), read without unpacking anything. The next
+    // one is always read, however heavy.
+    const read = await tx.rows<{ id: string; kind: string; live: unknown; more: boolean }>(sql`
+      SELECT p.id, p.kind, p.live, p.of > p.n AS more
+      FROM (SELECT id, kind, live, row_number() OVER w AS n, sum(pg_column_size(live)) OVER w AS size,
+                   count(*) OVER () AS of
+            FROM (SELECT id, kind, live FROM public.site_page_parts
+                  WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid
+                    AND live IS NOT NULL
+                    AND (${after}::uuid IS NULL OR id > ${after}::uuid)
+                  ORDER BY id LIMIT ${parts + 1}) next
+            WINDOW w AS (ORDER BY id)) p
+      WHERE p.n = 1 OR (p.n <= ${parts} AND p.size <= ${bytes})
+      ORDER BY p.id`);
     for (const part of read) {
-      await writePlace(tx, org, site, `${part.kind}/${part.id}`, part.live);
+      await writePlace(tx, org, site, storedPlace(part), part.live);
     }
-    if (read.length === parts) {
+    if (read.at(-1)?.more === true) {
       await tx.execute(sql`
         UPDATE public.site_link_sweeps SET after_part = ${read.at(-1)?.id ?? null}::uuid
         WHERE organization_id = ${org}::uuid AND site_id = ${site}::uuid`);
@@ -272,9 +294,12 @@ export interface BrokenLink {
   /** The web address, or the record's or page's ID. */
   readonly target: string;
   readonly label: string;
-  /** `page/<id>`, `global/<id>`, `menu/<name>`, `header`, `footer` or `arranged/<page>`. */
+  /**
+   * `page/<id>`, `global/<id>`, `exhibit/<id>` (its own header and menus), `menu/<name>`,
+   * `header`, `footer` or `arranged/<page>`.
+   */
   readonly place: string;
-  /** The page's title or the global block's name, and the page's address. */
+  /** The page's or exhibit's title or the global block's name, and the page's address. */
   readonly name?: string;
   readonly address?: string;
   readonly since: string | null;
@@ -360,33 +385,41 @@ export async function readBrokenLinks(
   const listed = rows.slice(0, MAX_BROKEN_LINKS);
   // What each place holds now: a link taken out since is mended.
   const ids = [...new Set(listed.flatMap((r) => /\/([0-9a-f-]{36})$/.exec(r.place)?.[1] ?? []))];
-  const parts = await db.rows<{
-    place: string;
-    name: string | null;
-    address: string | null;
-    live: unknown;
-  }>(sql`
-    SELECT kind || '/' || id::text AS place, live_name AS name, live_address AS address, live
-    FROM public.site_page_parts
-    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
-      AND live IS NOT NULL AND id = ANY (${ids}::uuid[])`);
   const [frame] = await db.rows<{ menus: unknown; hf: unknown }>(sql`
     SELECT (SELECT menus FROM public.site_menus
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid) AS menus,
            (SELECT document FROM public.site_header_footers
             WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid) AS hf`);
-  const now = new Map<string, { links: ReadonlySet<string>; name?: string; address?: string }>();
+  const now = new Map<
+    string,
+    { links: ReadonlySet<string>; name?: string; address?: string; as?: string }
+  >();
   const targets = (document: unknown) =>
     new Set(linksIn(document).map((l) => `${l.kind} ${l.target}`));
   for (const { place, document } of framePlaces(frame?.menus, frame?.hf)) {
     now.set(place, { links: targets(document) });
   }
-  for (const p of parts) {
-    now.set(p.place, {
-      links: targets(p.live),
-      ...(p.name === null ? {} : { name: p.name }),
-      ...(p.address === null ? {} : { address: p.address }),
-    });
+  // A few at a time, and only what they link to is kept: 200 heavy pages are more than a host holds.
+  for (const some of await partBatches(db, organizationId, siteId, ids)) {
+    const parts = await db.rows<{
+      id: string;
+      kind: string;
+      name: string | null;
+      address: string | null;
+      live: unknown;
+    }>(sql`
+      SELECT id::text AS id, kind, live_name AS name, live_address AS address, live
+      FROM public.site_page_parts
+      WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+        AND live IS NOT NULL AND id = ANY (${[...some]}::uuid[])`);
+    for (const p of parts) {
+      now.set(storedPlace(p), {
+        links: targets(p.live),
+        ...(p.kind === "exhibit" ? { as: `exhibit/${p.id}` } : {}),
+        ...(p.name === null ? {} : { name: p.name }),
+        ...(p.address === null ? {} : { address: p.address }),
+      });
+    }
   }
   return Object.freeze({
     links: Object.freeze(
@@ -399,7 +432,7 @@ export async function readBrokenLinks(
             kind: r.kind,
             target: r.target,
             label: r.label,
-            place: r.place,
+            place: place.as ?? r.place,
             ...(place.name === undefined ? {} : { name: place.name }),
             ...(place.address === undefined ? {} : { address: place.address }),
             since: r.since,

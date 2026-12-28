@@ -78,10 +78,12 @@ function Pages(props: {
           ...remove.map((id) => [id, named.names.get(id)?.version ?? 0] as const),
         ]),
       });
+      return { fresh, out };
     },
-    onSuccess: () => {
-      setFresh([]);
-      setOut(new Map());
+    onSuccess: (sent) => {
+      // What was added or taken out while it was being saved still waits (S-1456).
+      setFresh((old) => old.filter((p) => !sent.fresh.includes(p)));
+      setOut((old) => new Map([...old].filter(([id, deleted]) => sent.out.get(id) !== deleted)));
       setSaved(true);
     },
   });
@@ -299,7 +301,7 @@ function Pages(props: {
       )}
       <Saving
         error={sending.error}
-        saved={saved}
+        saved={saved && !unsaved}
         busy={sending.isPending}
         reload={reload}
         words={t("exhibit.pages.save")}

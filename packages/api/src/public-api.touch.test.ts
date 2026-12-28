@@ -306,6 +306,10 @@ describe("an exhibit's touch screen (T-207q, D-1090)", () => {
     }
     const picture = (await get(`${TOUCH}/items/${photo}`)).body;
     expect(picture).toContain("An invented photograph");
+    // Its Zoom button works here as anywhere: its tiles are under this address too (S-1450).
+    const service = `/records/${photo}/files/${png}/iiif`;
+    expect((await get(`/records/${photo}`)).body).toContain(`data-zoom="${service}"`);
+    expect(picture).toContain(`data-zoom="${TOUCH}${service}"`);
     expect(outside(picture)).toEqual([]);
     // What isn't public isn't here either, and says nothing.
     const hidden = await get(`${TOUCH}/items/${secret}`);

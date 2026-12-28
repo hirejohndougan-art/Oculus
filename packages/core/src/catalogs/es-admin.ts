@@ -8478,6 +8478,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "broken_links.no_words": "Un enlace sin texto",
   "broken_links.to_record": "Lleva a un registro de este sitio",
   "broken_links.to_page": "Lleva a una página de este sitio",
+  "broken_links.in_exhibit": "los menús y el encabezado de {name}",
   "broken_links.in_block": "el bloque {name}",
   "broken_links.in_menu": "el menú principal",
   "broken_links.in_footer_menu": "el menú del pie de página",

@@ -48,6 +48,7 @@
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import {
+  Fragment,
   Suspense,
   lazy,
   useEffect,
@@ -219,6 +220,8 @@ export function SiteDesign() {
   const live: SiteThemeView | null =
     stored !== null && !("unreadableTheme" in stored) ? stored : null;
   const drafts = useSiteDesignDraft(theme.data === undefined ? undefined : siteId);
+  /** Counts the times the changes were thrown away here. */
+  const [thrown, setThrown] = useState(0);
   const pages = usePagesSummary(siteId, { enabled: theme.data !== undefined && tab === "menus" });
   if (tab === undefined) return <Navigate to={`/sites/${siteId}/design/themes`} replace />;
   // The exhibits are at this address but aren't one of Design's tabs: the left menu has them (S-2240).
@@ -256,7 +259,13 @@ export function SiteDesign() {
       {/* An exhibit is published by itself: the site's own changes wait in Design. */}
       {theme.data === undefined || exhibits ? null : <OpenSiteButton siteId={siteId} />}
       {drafts.data === undefined || exhibits ? null : (
-        <DraftBar siteId={siteId} draft={drafts.data.draft} />
+        <DraftBar
+          siteId={siteId}
+          draft={drafts.data.draft}
+          onThrown={() => {
+            setThrown((n) => n + 1);
+          }}
+        />
       )}
       {exhibits ? null : (
         <nav aria-label={t("admin.sitedesign.site_design.design")}>
@@ -271,85 +280,92 @@ export function SiteDesign() {
           </ul>
         </nav>
       )}
-      {known === undefined && !exhibits ? (
-        <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
-      ) : theme.data === undefined || drafts.data === undefined ? (
-        theme.error === null && drafts.error === null ? (
-          <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
-        ) : (
-          <Note tone="amber" alert>
-            {problemText(theme.error ?? drafts.error)}
-          </Note>
-        )
-      ) : known === undefined ? (
-        <ExhibitsTab key={siteId} siteId={siteId} />
-      ) : known.path === "themes" ? (
-        // Keyed by the site: nothing typed or chosen for one site is ever
-        // carried to another (the route's element stays mounted).
-        <ThemesTab
-          key={siteId}
-          systemManager={me.systemAdmin}
-          unreadableTheme={unreadableTheme?.themeKey ?? null}
-          siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? live}
-          draft={drafts.data.draft.theme?.settings ?? null}
-        />
-      ) : known.path === "theme-settings" ? (
-        <ThemeSettingsTab
-          key={siteId}
-          siteId={siteId}
-          current={drafts.data.draft.theme?.settings ?? live}
-          draft={drafts.data.draft.theme?.settings ?? null}
-        />
-      ) : known.path === "menus" ? (
-        pages.data === undefined ? (
-          pages.error === null ? (
+      {/* What a tab holds is one site's, and goes with changes thrown away (S-1455): it starts again from what is left. */}
+      <Fragment key={`${siteId} ${String(thrown)}`}>
+        {known === undefined && !exhibits ? (
+          <Note tone="amber">{t("admin.sitedesign.site_design.there_is_no_such_tab")}</Note>
+        ) : theme.data === undefined || drafts.data === undefined ? (
+          theme.error === null && drafts.error === null ? (
             <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
           ) : (
             <Note tone="amber" alert>
-              {problemText(pages.error)}
+              {problemText(theme.error ?? drafts.error)}
             </Note>
           )
-        ) : (
-          <>
-            <OfExhibit siteId={siteId} tab="menus" />
-            <MenusTab siteId={siteId} draft={drafts.data.draft.menus ?? null} pages={pages.data} />
-            <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
-          </>
-        )
-      ) : known.path === "search" ? (
-        <SearchTab
-          siteId={siteId}
-          siteName={site?.siteName ?? ""}
-          publicOrigin={site?.publicOrigin}
-        />
-      ) : known.path === "pages" ? (
-        <PagesTab key={siteId} siteId={siteId} />
-      ) : known.path === "page-templates" ? (
-        <>
-          <PageTemplatesTab
+        ) : known === undefined ? (
+          <ExhibitsTab key={siteId} siteId={siteId} />
+        ) : known.path === "themes" ? (
+          // Keyed by the site: nothing typed or chosen for one site is ever
+          // carried to another (the route's element stays mounted).
+          <ThemesTab
+            key={siteId}
+            systemManager={me.systemAdmin}
+            unreadableTheme={unreadableTheme?.themeKey ?? null}
             siteId={siteId}
             current={drafts.data.draft.theme?.settings ?? live}
             draft={drafts.data.draft.theme?.settings ?? null}
           />
-          <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
-        </>
-      ) : known.path === "redirects" ? (
-        <RedirectsTab siteId={siteId} />
-      ) : known.path === "media" ? (
-        <MediaTab siteId={siteId} />
-      ) : known.path === "news" ? (
-        <NewsTab siteId={siteId} />
-      ) : known.path === "broken-links" ? (
-        <BrokenLinksTab siteId={siteId} />
-      ) : known.path === "events" ? (
-        <EventsTab siteId={siteId} />
-      ) : (
-        <>
-          <OfExhibit siteId={siteId} tab="header" />
-          <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
-        </>
-      )}
+        ) : known.path === "theme-settings" ? (
+          <ThemeSettingsTab
+            key={siteId}
+            siteId={siteId}
+            current={drafts.data.draft.theme?.settings ?? live}
+            draft={drafts.data.draft.theme?.settings ?? null}
+          />
+        ) : known.path === "menus" ? (
+          pages.data === undefined ? (
+            pages.error === null ? (
+              <p role="status">{t("admin.sitedesign.site_design.loading")}</p>
+            ) : (
+              <Note tone="amber" alert>
+                {problemText(pages.error)}
+              </Note>
+            )
+          ) : (
+            <>
+              <OfExhibit siteId={siteId} tab="menus" />
+              <MenusTab
+                siteId={siteId}
+                draft={drafts.data.draft.menus ?? null}
+                pages={pages.data}
+              />
+              <EarlierVersionsLink href={`/sites/${siteId}/design/headers-footers`} />
+            </>
+          )
+        ) : known.path === "search" ? (
+          <SearchTab
+            siteId={siteId}
+            siteName={site?.siteName ?? ""}
+            publicOrigin={site?.publicOrigin}
+          />
+        ) : known.path === "pages" ? (
+          <PagesTab key={siteId} siteId={siteId} />
+        ) : known.path === "page-templates" ? (
+          <>
+            <PageTemplatesTab
+              siteId={siteId}
+              current={drafts.data.draft.theme?.settings ?? live}
+              draft={drafts.data.draft.theme?.settings ?? null}
+            />
+            <FieldDisplay siteId={siteId} draft={drafts.data.draft.fieldDisplay ?? null} />
+          </>
+        ) : known.path === "redirects" ? (
+          <RedirectsTab siteId={siteId} />
+        ) : known.path === "media" ? (
+          <MediaTab siteId={siteId} />
+        ) : known.path === "news" ? (
+          <NewsTab siteId={siteId} />
+        ) : known.path === "broken-links" ? (
+          <BrokenLinksTab siteId={siteId} />
+        ) : known.path === "events" ? (
+          <EventsTab siteId={siteId} />
+        ) : (
+          <>
+            <OfExhibit siteId={siteId} tab="header" />
+            <HeaderAndVersions key={siteId} siteId={siteId} draft={drafts.data.draft} />
+          </>
+        )}
+      </Fragment>
     </>
   );
 }
@@ -468,7 +484,12 @@ const PART_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** Says what is waiting to be published, and publishes or discards it. */
-function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDraft }) {
+function DraftBar(props: {
+  readonly siteId: string;
+  readonly draft: SiteDesignDraft;
+  /** Called once they are thrown away and what is left has been read. */
+  readonly onThrown: () => void;
+}) {
   const queries = useQueryClient();
   const at = `/api/sites/${encodeURIComponent(props.siteId)}/design`;
   const refresh = async () => {
@@ -516,6 +537,7 @@ function DraftBar(props: { readonly siteId: string; readonly draft: SiteDesignDr
           })
         }
         refresh={refresh}
+        onDiscarded={props.onThrown}
       />
       <PublishDate
         siteId={props.siteId}

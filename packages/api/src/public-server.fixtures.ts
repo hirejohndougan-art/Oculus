@@ -7,7 +7,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newSiteId } from "@oculus/core";
-import { grantPublicReaderRole, openDatabase, sql, type Queryable } from "@oculus/db";
+import {
+  grantPublicReaderRole,
+  openDatabase,
+  sql,
+  type Database,
+  type Queryable,
+} from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -25,7 +31,11 @@ export interface PublicServer {
 }
 
 /** Serves the world's site A1 at `PUBLIC`, and the admin at `ADMIN`. */
-export async function servePublicSite(w: World): Promise<PublicServer> {
+export async function servePublicSite(
+  w: World,
+  /** The public reader's connection as the server is given it (to count what it is asked). */
+  watched: (reader: Database) => Database = (reader) => reader,
+): Promise<PublicServer> {
   const role = `oculus_exhibits_${newSiteId().slice(0, 8)}`;
   const onServer = async (statement: string) => {
     const server = openDatabase(testServerUrl(), { max: 1 });
@@ -53,7 +63,7 @@ export async function servePublicSite(w: World): Promise<PublicServer> {
   mkdirSync(join(dir, "assets"));
   const app = await buildAdminServer({
     db: w.db,
-    publicDb: reader,
+    publicDb: watched(reader),
     env: {
       NODE_ENV: "development",
       OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,

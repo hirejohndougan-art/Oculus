@@ -239,13 +239,14 @@ export function MenusForm(props: {
   const { siteId, owner } = props;
   const standard = standardChoices(props.pages);
   const [menus, setMenus] = useState(() => editedOf(props.start, owner.usual));
-  const [saved, setSaved] = useState(false);
+  /** The menus as they were last saved: anything changed since, or during the save, still waits (S-1456). */
+  const [saved, setSaved] = useState<readonly EditedMenu[]>();
   /** The secondary menu just taken out, by name. */
   const [removed, setRemoved] = useState<string>();
   const save = useMutation({ mutationFn: props.save });
 
   function change(menu: string, update: (list: readonly MenuRow[]) => readonly MenuRow[]) {
-    setSaved(false);
+    setSaved(undefined);
     setMenus((old) => old.map((m) => (m.key === menu ? { ...m, rows: update(m.rows) } : m)));
   }
 
@@ -269,10 +270,10 @@ export function MenusForm(props: {
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    setSaved(false);
+    setSaved(undefined);
     save.mutate(menusOf(menus), {
       onSuccess: () => {
-        setSaved(true);
+        setSaved(menus);
       },
     });
   }
@@ -313,7 +314,7 @@ export function MenusForm(props: {
                   isRequired
                   error={reasonsAt(save.error, [...at, "name"])[0]}
                   onChange={(name) => {
-                    setSaved(false);
+                    setSaved(undefined);
                     setMenus((old) =>
                       old.map((one) => (one.key === menu ? { ...one, name } : one)),
                     );
@@ -469,7 +470,7 @@ export function MenusForm(props: {
                   variant="secondary"
                   aria-label={t("menus.remove_menu_label", { name: title })}
                   onPress={() => {
-                    setSaved(false);
+                    setSaved(undefined);
                     setRemoved(title);
                     setMenus((old) => old.filter((one) => one.key !== menu));
                   }}
@@ -491,7 +492,7 @@ export function MenusForm(props: {
           variant="secondary"
           isDisabled={menus.length - owner.usual.length >= MAX_SECONDARY_MENUS}
           onPress={() => {
-            setSaved(false);
+            setSaved(undefined);
             setRemoved(undefined);
             setMenus((old) => [...old, { key: newMenuId(), name: newMenuName(old), rows: [] }]);
           }}
@@ -503,7 +504,7 @@ export function MenusForm(props: {
         {removed === undefined ? "" : t("menus.menu_removed", { name: removed })}
       </p>
       {props.problems === undefined ? <Problems error={save.error} /> : props.problems(save.error)}
-      {saved ? (
+      {saved === menus ? (
         <div aria-live="polite">
           <Note tone="green">{owner.saved}</Note>
         </div>
