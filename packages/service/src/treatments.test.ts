@@ -293,6 +293,19 @@ describe("conservation treatments (T-170a)", () => {
     );
   });
 
+  it("keeps the pictures it shows, until they are taken off it (S-1631)", async () => {
+    const w = await world();
+    const cat = at(w.org, w.cataloger);
+    const root = at(w.org, folks.root);
+    const save = (id: string | null, expectedVersion: number, extra: Record<string, unknown>) =>
+      service.saveTreatment(cat, id, proposal(w, extra), { expectedVersion });
+    const { treatment } = ok(await save(null, 0, { afterPhotos: [w.photo] }));
+    const remove = () => service.deleteRecord(root, w.photo, { expectedVersion: 1 });
+    expect(codes(await remove())).toEqual(["treatment_picture"]);
+    ok(await save(treatment.id, 1, {}));
+    ok(await remove());
+  });
+
   it("shows and changes the cost only with the Finances permission (D-338)", async () => {
     const w = await world();
     const mgr = at(w.org, w.manager);

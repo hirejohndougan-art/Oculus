@@ -512,6 +512,39 @@ export async function deleteRecord(
         ),
       );
     }
+    // The pictures of those (S-1631): a condition report made for an incident,
+    // and a treatment as it stands, name a picture by its ID alone, so no
+    // foreign key would refuse, and the evidence would go without a word.
+    const [pictured] = await db.rows<{ report: boolean; treatment: boolean }>(sql`
+      SELECT
+        EXISTS (SELECT 1 FROM public.incident_reports
+                WHERE organization_id = ${org}::uuid
+                  AND photos @> ARRAY[${recordId}::uuid]) AS report,
+        EXISTS (SELECT 1 FROM public.conservation_treatments t
+                WHERE t.organization_id = ${org}::uuid
+                  AND (t.definition -> 'beforePhotos' ? ${recordId}::text
+                       OR t.definition -> 'afterPhotos' ? ${recordId}::text)
+                  AND NOT EXISTS (SELECT 1 FROM public.conservation_treatments n
+                                  WHERE n.organization_id = t.organization_id AND n.id = t.id
+                                    AND n.version > t.version)) AS treatment`);
+    if (pictured?.report === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "incident_picture",
+          "A condition report made for a damage or loss incident shows this picture. The report is kept for good, so the picture is kept too.",
+        ),
+      );
+    }
+    if (pictured?.treatment === true) {
+      problems.push(
+        issue(
+          ["recordId"],
+          "treatment_picture",
+          "A conservation treatment shows this picture. Take it off the treatment first; one that is completed or cancelled is kept as it is, with its pictures.",
+        ),
+      );
+    }
     // Object valuations (T-170b, D-467): kept for good, so the record is too.
     const [valued] = await db.rows<{ found: boolean }>(sql`
       SELECT EXISTS (SELECT 1 FROM public.object_valuations

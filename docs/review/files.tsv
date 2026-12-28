@@ -1065,22 +1065,69 @@ F14	code	packages/db/migrations/0950_deletion_files.sql	204
 F14	code	packages/db/migrations/0951_snapshot_checks_its_own_records.sql	119		
 F14	code	packages/db/migrations/0960_scan_order.sql	52		
 F14	code	packages/db/migrations/0980_insights.sql	118		
+F14	code	packages/db/migrations/0683_incidents.sql	105	2026-12-28	9c975a5d96
+F14	code	packages/db/migrations/0690_documentation_reviews_audits.sql	341	2026-12-28	ef66d179e4
+F14	code	packages/db/migrations/0691_report_shares.sql	127	2026-12-28	c67b89e783
+F14	code	packages/db/migrations/0700_loan_agreements_and_reminders.sql	75	2026-12-28	abc90918c2
+F14	code	packages/db/migrations/0701_deed_form_link_accessions.sql	64	2026-12-28	1736842c31
+F14	code	packages/db/migrations/0702_invitation_roles.sql	62	2026-12-28	cc8ede0c75
+F14	code	packages/db/migrations/0810_community_records_for_members.sql	63	2026-12-28	5962105914
+F14	code	packages/db/migrations/0811_visitor_providers.sql	149	2026-12-28	16335e24a7
+F14	code	packages/db/migrations/0812_report_share_replies.sql	383	2026-12-28	a1034266df
+F14	code	packages/db/migrations/0813_public_agent_functions.sql	35	2026-12-28	6f83c967c6
+F14	code	packages/db/migrations/0815_picture_word_hits.sql	80	2026-12-28	8db2185c7a
+F14	code	packages/db/migrations/0816_usage_counts_pages.sql	12	2026-12-28	b3546baf23
+F14	code	packages/db/migrations/0817_recording_track_holds.sql	210	2026-12-28	b5852c12a9
+F14	code	packages/db/migrations/0818_rights_records.sql	86	2026-12-28	0c94c36c35
+F14	code	packages/db/migrations/0819_reproductions.sql	136	2026-12-28	5742154c4a
+F14	code	packages/db/migrations/0820_movement_signatures.sql	73	2026-12-28	fc08d5c065
+F14	code	packages/db/migrations/0821_pastperfect_imports.sql	50	2026-12-28	6749eda6a0
+F14	code	packages/db/migrations/0822_read_all_page_text.sql	53	2026-12-28	311b495531
+F14	code	packages/db/migrations/0823_kind_of_each_shown_record.sql	28	2026-12-28	7bf664bc37
+F14	code	packages/db/migrations/0824_personnel_profiles.sql	114	2026-12-28	0e215869b0
+F14	code	packages/db/migrations/0830_notifications.sql	71	2026-12-28	affc3f358f
+F14	code	packages/db/migrations/0831_public_site_page_titles.sql	115	2026-12-28	c0abdb6c6c
+F14	code	packages/db/migrations/0832_packs_removed.sql	35	2026-12-28	db84422e88
+F14	code	packages/db/migrations/0833_site_packs.sql	20	2026-12-28	360a50dfb1
+F14	code	packages/db/migrations/0834_provider_reentry.sql	178	2026-12-28	468da0aaba
+F14	code	packages/db/migrations/0835_provider_documents.sql	25	2026-12-28	8db57c0927
+F14	code	packages/db/migrations/0836_provider_untied.sql	18	2026-12-28	fbef43d25f
+F14	code	packages/db/migrations/0837_sync_reviews.sql	41	2026-12-28	1fe35578e7
+F14	code	packages/db/migrations/0838_owner_sign_in_log.sql	58	2026-12-28	6ae3dba2bd
+F14	code	packages/db/migrations/0839_archivematica_own_folders.sql	15	2026-12-28	01b007ae6a
+F14	code	packages/db/migrations/0850_write_checks_by_index.sql	145	2026-12-28	8c79f1a23d
+F14	code	packages/db/migrations/0851_site_checks.sql	46	2026-12-28	1e8b5ba2b0
+F14	code	packages/db/migrations/0852_format_risk_marks.sql	27	2026-12-28	6aa132686b
+F14	code	packages/db/migrations/0853_file_technical_metadata.sql	49	2026-12-28	409ee2e549
+F14	code	packages/db/migrations/0854_normalization_rules.sql	64	2026-12-28	1e1ef501ca
+F14	code	packages/db/migrations/0855_bag_checks.sql	38	2026-12-28	25714cad26
+F14	code	packages/db/migrations/0856_preservation_copy_validations.sql	24	2026-12-28	82581dc3d6
+F14	code	packages/db/migrations/0857_file_fixity_due.sql	58	2026-12-28	ff0ccc64eb
+F14	code	packages/db/migrations/0858_offsite_storage.sql	143	2026-12-28	fca0d0ed6f
+F14	code	packages/db/migrations/0859_fixity_alerts.sql	28	2026-12-28	63659baa1b
+F14	code	packages/db/migrations/0860_preservation_schedule.sql	20	2026-12-28	feb010043f
+F14	code	packages/db/migrations/0880_treatment_approver.sql	95	2026-12-28	d1e9bd0b72
+F14	code	packages/db/migrations/0881_server_logs_switch.sql	6	2026-12-28	9882584fb9
+F14	code	packages/db/migrations/0950_deletion_files.sql	204	2026-12-28	84a935bada
+F14	code	packages/db/migrations/0951_snapshot_checks_its_own_records.sql	119	2026-12-28	66ebee840a
+F14	code	packages/db/migrations/0960_scan_order.sql	52	2026-12-28	4f2b321787
+F14	code	packages/db/migrations/0980_insights.sql	118	2026-12-28	6360c59303
 F14	code	packages/db/migrations/1000_deletion_transcriptions.sql	150	2026-12-27	c61907fc5d
-F14	code	packages/db/migrations/1020_hidden_standard_pages.sql	61		
-F14	code	packages/db/migrations/1040_site_page_parts.sql	599		
-F14	code	packages/db/migrations/1041_public_page_reads.sql	242		
-F14	code	packages/db/migrations/1060_exhibit_pages_under_main.sql	90		
-F14	code	packages/db/migrations/1061_exhibit_publications.sql	14		
+F14	code	packages/db/migrations/1020_hidden_standard_pages.sql	61	2026-12-28	466c11e9e3
+F14	code	packages/db/migrations/1040_site_page_parts.sql	599	2026-12-28	d715fff971
+F14	code	packages/db/migrations/1041_public_page_reads.sql	242	2026-12-28	b3887d91c1
+F14	code	packages/db/migrations/1060_exhibit_pages_under_main.sql	90	2026-12-28	5b67d7d2c3
+F14	code	packages/db/migrations/1061_exhibit_publications.sql	14	2026-12-28	9f24f0c52b
 F14	code	packages/db/migrations/1062_public_exhibits.sql	173	2026-12-27	c1642f8083
-F14	code	packages/db/migrations/1070_public_exhibit_list.sql	56		
-F14	code	packages/db/migrations/1071_exhibit_editors.sql	41		
-F14	code	packages/db/migrations/1080_exhibit_borrowed_records.sql	47		
-F14	code	packages/db/migrations/1081_exhibits_of_a_record.sql	79		
+F14	code	packages/db/migrations/1070_public_exhibit_list.sql	56	2026-12-28	e272499a6a
+F14	code	packages/db/migrations/1071_exhibit_editors.sql	41	2026-12-28	c642d0ec1c
+F14	code	packages/db/migrations/1080_exhibit_borrowed_records.sql	47	2026-12-28	d5d22fd0e7
+F14	code	packages/db/migrations/1081_exhibits_of_a_record.sql	79	2026-12-28	76953ff99b
 F14	code	packages/db/migrations/1100_site_header_versions.sql	85	2026-12-27	6558ae4b5b
 F14	code	packages/db/migrations/1110_link_checks.sql	64	2026-12-27	b956e23f1e
 F14	code	packages/db/migrations/1111_lesson_pages.sql	6	2026-12-27	b5efecedcd
-F14	code	packages/db/migrations/1115_exhibit_previews.sql	261		
-F14	code	packages/db/migrations/1116_publish_dates.sql	62		
+F14	code	packages/db/migrations/1115_exhibit_previews.sql	261	2026-12-28	fd60fa1169
+F14	code	packages/db/migrations/1116_publish_dates.sql	62	2026-12-28	816fa83c2c
 F15	code	packages/core/src/all-words.ts	31		
 F15	code	packages/core/src/arrangement.ts	303		
 F15	code	packages/core/src/batch-edit.ts	365		
