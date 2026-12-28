@@ -49,6 +49,8 @@ export interface Exhibit {
   readonly closesOn?: string;
   /** Minutes its touch screen waits before it goes back to the start (T-207q); left out, 2. */
   readonly touchMinutes?: number;
+  /** The step of the wizard it is being made in (S-2950); left out once that is done. */
+  readonly setup?: number;
   /** `false`: names in its text don't link to their records by themselves (S-2450). */
   readonly linkNames?: false;
   /** The card people click to open it (S-1320); left out, one made from its words. */

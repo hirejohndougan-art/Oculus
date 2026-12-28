@@ -627,6 +627,8 @@ export function headerSettingsOf(
 export interface HeaderPicture {
   readonly kind: "icons" | "image" | "color" | "none";
   readonly mediaId?: string;
+  /** Or a record's own picture (S-2950). */
+  readonly recordId?: string;
   readonly description?: string;
   readonly decorative?: true;
   readonly color?: string;

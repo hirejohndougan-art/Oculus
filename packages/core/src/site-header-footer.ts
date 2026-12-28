@@ -127,6 +127,8 @@ export interface HeaderPicture {
   readonly kind: (typeof HEADER_PICTURE_KINDS)[number];
   /** One of the site's own images, for the kind `image`. */
   readonly mediaId?: string;
+  /** Or a record's own picture (S-2950): shown only while the record is public on the site. */
+  readonly recordId?: string;
   /** What the image shows; left out when it is only decoration (`decorative`). */
   readonly description?: string;
   readonly decorative?: true;
@@ -164,7 +166,11 @@ function checkHeaderPicture(
     return undefined;
   }
   const own =
-    kind === "image" ? ["mediaId", "description", "decorative"] : kind === "color" ? ["color"] : [];
+    kind === "image"
+      ? ["mediaId", "recordId", "description", "decorative"]
+      : kind === "color"
+        ? ["color"]
+        : [];
   const shape = kind === "none" ? [] : ["height", "phoneHeight", "width", "place"];
   onlyKeys(value, ["kind", ...own, ...shape], path, issues);
   /** A setting that is one of a few words, or left out. */
@@ -198,8 +204,15 @@ function checkHeaderPicture(
     issues.push(issue([...path, "color"], "missing", "Choose the band's color."));
   let description: string | undefined;
   if (kind === "image") {
-    if (!isRecordId(value.mediaId))
-      issues.push(issue([...path, "mediaId"], "invalid_media", "Choose one of the site's images."));
+    const id = value.recordId ?? value.mediaId;
+    if (!isRecordId(id) || (value.recordId !== undefined && value.mediaId !== undefined))
+      issues.push(
+        issue(
+          [...path, "mediaId"],
+          "invalid_media",
+          "Choose one of the site's images, or a record's picture.",
+        ),
+      );
     if (value.decorative !== undefined && value.decorative !== true)
       issues.push(
         issue([...path, "decorative"], "invalid_value", "Decorative is true, or left out."),
@@ -226,7 +239,11 @@ function checkHeaderPicture(
   if (issues.length > before) return undefined;
   return Object.freeze({
     kind,
-    ...(kind === "image" ? { mediaId: value.mediaId as string } : {}),
+    ...(kind !== "image"
+      ? {}
+      : value.recordId === undefined
+        ? { mediaId: value.mediaId as string }
+        : { recordId: value.recordId as string }),
     ...(description === undefined ? {} : { description }),
     ...(value.decorative === true ? { decorative: true as const } : {}),
     ...(color === undefined ? {} : { color }),
@@ -702,7 +719,12 @@ export function headerPictures(value: SiteHeaderFooter): {
         ...blocks.flatMap((b) => (b.type === "media" ? [b.mediaId] : [])),
       ]),
     ],
-    recordIds: [...new Set(blocks.flatMap((b) => (b.type === "image" ? [b.recordId] : [])))],
+    recordIds: [
+      ...new Set([
+        ...[picture, homePicture].flatMap((p) => (p?.recordId === undefined ? [] : [p.recordId])),
+        ...blocks.flatMap((b) => (b.type === "image" ? [b.recordId] : [])),
+      ]),
+    ],
   };
 }
 

@@ -158,6 +158,14 @@ function Workspace(props: {
       <p className={records.lead}>
         {t(work.exhibitOnly ? "exhibit.editor.lead_only" : "exhibit.editor.lead")}
       </p>
+      {exhibit.setup === undefined || work.exhibitOnly ? null : (
+        <Note tone="blue">
+          {t("exhibit.editor.not_done")}{" "}
+          <TextLink href={`${home}/${id}/setup/${String(exhibit.setup)}`}>
+            {t("exhibit.editor.carry_on")}
+          </TextLink>
+        </Note>
+      )}
       <nav aria-label={t("exhibit.editor.parts")}>
         <ul className={styles.designTabs}>
           {TABS.filter((one) => !work.exhibitOnly || one !== "editors").map((one) => (

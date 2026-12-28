@@ -198,8 +198,8 @@ const SiteSettings = lazyScreen(() =>
   import("./sitesettings/SiteSettings").then((m) => m.SiteSettings),
 );
 const PageEditor = lazyScreen(() => import("./sitedesign/PageEditor").then((m) => m.PageEditor));
-const NewExhibitPage = lazyScreen(() =>
-  import("./sitedesign/NewExhibit").then((m) => m.NewExhibitPage),
+const ExhibitWizard = lazyScreen(() =>
+  import("./sitedesign/ExhibitWizard").then((m) => m.ExhibitWizard),
 );
 const ExhibitEditor = lazyScreen(() =>
   import("./sitedesign/ExhibitEditor").then((m) => m.ExhibitEditor),
@@ -476,7 +476,12 @@ export const ROUTES: RouteObject[] = [
           // The page builder for one page (T-199, D-634).
           { path: "sites/:siteId/design/pages/:pageId/builder", element: <PageBuilderLazy /> },
           // One exhibit's own workspace, and its header in the builder (T-207d).
-          { path: "sites/:siteId/design/exhibits/new", element: <NewExhibitPage /> },
+          // Making one, step by step (S-2950).
+          { path: "sites/:siteId/design/exhibits/new", element: <ExhibitWizard /> },
+          {
+            path: "sites/:siteId/design/exhibits/:exhibitId/setup/:step",
+            element: <ExhibitWizard />,
+          },
           { path: "sites/:siteId/design/exhibits/:exhibitId", element: <ExhibitEditor /> },
           { path: "sites/:siteId/design/exhibits/:exhibitId/:tab", element: <ExhibitEditor /> },
           {
