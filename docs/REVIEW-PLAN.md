@@ -10,7 +10,21 @@ John, 2026-12-26 4:46 PM CT: "Pick up code review"; 5:36 PM CT: "Yes" to chats t
 | R4 | Search, Browse and lists; saving, publishing, withdrawing and deleting records; bulk changes; who may see and do what | S-1430 to S-1439 | 1170 to 1174, D-1170 to D-1174 | done Dec 27 |
 | R5 | Uploads, files, images and downloads; backups and restores; updates; the background job | S-1440 to S-1449 | 1175 to 1179, D-1175 to D-1179 | done Dec 27 |
 | R6 | The page builder, headers and menus, standard pages, copies and versions, touch screens, lessons, Home and Settings in the admin | S-1450 to S-1459 | 1180 to 1184, D-1180 to D-1184 | done Dec 27 |
-| R7 | What is still "MERGED, NOT REVIEWED": the riskiest first; then all review branches joined and the full gate | S-1460 to S-1469 | 1185 to 1189, D-1185 to D-1189 | Dec 27, 8:40 PM |
+| R7 | What is still "MERGED, NOT REVIEWED": the riskiest first; then all review branches joined and the full gate | S-1460 to S-1469 | 1185 to 1189, D-1185 to D-1189 | done Dec 27 |
+
+## After R7: the runs still needed
+
+863 tasks in ROADMAP.md and ROADMAP-DONE.md (and 86 in ROADMAP-LATER.md) still say "MERGED, NOT REVIEWED". Runs 1 to 7 took the riskiest. No more runs by risk are needed: what is left is covered by the full review's **56 runs, F01 to F56** in [REVIEW-FULL.md](REVIEW-FULL.md), which read every code file, and which already have their own schedule (from Dec 28). Each marks the tasks whose code it finishes.
+
+What the riskiest of it is, and the run that has it:
+
+- how a record's own page is drawn, and the public addresses behind it: F07 to F10;
+- the older sign-in screens, their database changes, and backup.ts: F04, F11 to F14, F36;
+- updates by release (update-manager.ts and what it uses): F37;
+- how pictures are decoded, scans read and copies sent elsewhere: F23, F38, F39;
+- NAGPRA's own registers, gifts of money and donors' details: F27, F29, F30, F46;
+- the Omeka, PastPerfect and newspaper imports from their files to the records: F32 to F34;
+- the page builder's canvas and controls: F40 to F42.
 
 ## Rules for every run
 

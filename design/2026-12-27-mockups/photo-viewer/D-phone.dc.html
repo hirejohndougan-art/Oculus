@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D. Pop-up, on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Work+Sans:wght@400;600;700&amp;family=Zilla+Slab:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1f4a3c}a:hover{color:#0f2a21}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; position: relative; background: #f7f4ec; color: #2b2a26; font-family: 'Work Sans', Verdana, sans-serif; font-size: 16px; line-height: 1.5; display: flex; flex-direction: column; align-items: center; justify-content: center"><div aria-hidden="true" style="position: absolute; inset: 0; background: #f7f4ec"><div style="background: #1f3d33; color: #f6e7c4; padding: 16px; font: 700 22px 'Zilla Slab', Georgia, serif">The Dickinson Depot</div><div style="padding: 24px 16px"><div style="font: 700 32px 'Zilla Slab', Georgia, serif; color: #7a2e22; margin-bottom: 20px">Life at the Depot</div><div style="background: #ffffff; border: 1px solid #c9c2ae; border-radius: 4px; height: 620px"></div></div></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(17, 19, 18, .72)"></div>
+<div style="position: relative; width: 358px; background: #ffffff; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0, 0, 0, .5)">
+<div style="height: 380px; position: relative; background: #ebe6d8; display: flex"><div style="min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; flex: 1"><img src="{{src}}" alt="{{alt}}" style="max-width: 100%; max-height: 100%; display: block; transform: {{scale}}; transition: transform .2s ease"></div>
+<div style="position: absolute; top: 10px; right: 10px"><button type="button" onClick="{{fit}}" aria-label="Close" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: #ffffff; color: #1f3d33; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 6px rgba(0, 0, 0, .35)"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+<div style="position: absolute; right: 10px; bottom: 10px; display: flex; background: #ffffff; border-radius: 26px; box-shadow: 0 1px 6px rgba(0, 0, 0, .35)"><button type="button" onClick="{{smaller}}" aria-label="Zoom out" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: transparent; color: #1f3d33; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg></button><button type="button" onClick="{{bigger}}" aria-label="Zoom in" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: transparent; color: #1f3d33; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5v14"/></svg></button></div></div>
+<div style="padding: 16px 18px; display: flex; flex-direction: column; gap: 14px"><div><div style="font: 700 22px/1.25 'Zilla Slab', Georgia, serif; color: #7a2e22">{{caption}}</div><div>Source: DHS Archives. <a href="#record">See its record</a></div></div>
+<div style="display: flex; align-items: center; justify-content: space-between"><button type="button" onClick="{{back}}" aria-label="Previous photo" style="width: 48px; height: 48px; flex: none; border: 2px solid #1f3d33; border-radius: 50%; background: #ffffff; color: #1f3d33; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button><span style="font-weight: 600">{{number}} of 3</span><button type="button" onClick="{{next}}" aria-label="Next photo" style="width: 48px; height: 48px; flex: none; border: 2px solid #1f3d33; border-radius: 50%; background: #ffffff; color: #1f3d33; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></button></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+state = { i: 0, z: 1 };
+renderVals() {
+const { i, z } = this.state;
+const all = [
+{ src: '/_blob/0b1ae1ad39a49abda810e73ecad35898', alt: 'A steam train standing at the Dickinson depot', caption: 'A train at the depot, undated' },
+{ src: '/_blob/e164f0d4a0da9f870206fdd513a38bca', alt: 'The Dickinson depot and its tower beside the tracks', caption: 'The depot and its tower, 1909' },
+{ src: '/_blob/cb914fa1848afbf858aa37c306b20ffd', alt: 'A family picking strawberries in a wide field', caption: 'A family in a strawberry field' }];
+const go = (n) => () => this.setState({ i: (i + n + 3) % 3, z: 1 });
+const zoom = (to) => () => this.setState({ z: Math.min(4, Math.max(1, to)) });
+return { ...all[i], number: String(i + 1), scale: 'scale(' + z + ')', percent: Math.round(z * 100) + '%', back: go(-1), next: go(1), bigger: zoom(z + 0.5), smaller: zoom(z - 0.5), fit: zoom(1) };
+}
+}
+</script>
+</body>
+</html>

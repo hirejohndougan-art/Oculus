@@ -390,7 +390,7 @@ F08	code	packages/api/src/collection-uses-api.ts	206
 F08	code	packages/api/src/directory-sign.ts	120		
 F08	code	packages/api/src/directory.ts	301		
 F08	code	packages/api/src/editor-bar.ts	290		
-F08	code	packages/api/src/iiif.ts	325		
+F08	code	packages/api/src/iiif.ts	325	2026-12-27	e908753e32
 F08	code	packages/api/src/insights-script.ts	285		
 F08	code	packages/api/src/logo-watermark.ts	114		
 F08	code	packages/api/src/news-api.ts	200		
@@ -404,7 +404,7 @@ F08	code	packages/api/src/public-browse-filters.ts	169
 F08	code	packages/api/src/public-dictionary.ts	184		
 F08	code	packages/api/src/public-download.ts	225	2026-12-26	21aa123746
 F08	code	packages/api/src/public-elsewhere.ts	265		
-F08	code	packages/api/src/public-embed.ts	337		
+F08	code	packages/api/src/public-embed.ts	337	2026-12-27	dd54ef25af
 F08	code	packages/api/src/public-exhibits.ts	113		
 F08	code	packages/api/src/public-fonts.ts	61		
 F08	code	packages/api/src/public-home.ts	72		
@@ -470,7 +470,7 @@ F08	test	packages/service/src/iiif-render.test.ts	145
 F09	code	packages/api/src/public-item-parts.ts	1156		
 F09	code	packages/api/src/public-lessons.ts	250	2026-12-27	c9cde0a38d
 F09	code	packages/api/src/public-newspapers.ts	238		
-F09	code	packages/api/src/public-personnel.ts	151		
+F09	code	packages/api/src/public-personnel.ts	151	2026-12-27	0013fd09ad
 F09	code	packages/api/src/public-portal.ts	96		
 F09	code	packages/api/src/public-preview.ts	130	2026-12-27	2f6422654b
 F09	code	packages/api/src/public-record-files.ts	49		
@@ -1670,7 +1670,7 @@ F33	code	packages/db/src/pastperfect-imports.ts	230
 F33	code	packages/db/src/spreadsheet-imports.ts	232		
 F33	code	packages/db/src/sync-keys.ts	123		
 F33	code	packages/db/src/sync-links.ts	837		
-F33	code	packages/service/src/ead-import-jobs.ts	250		
+F33	code	packages/service/src/ead-import-jobs.ts	250	2026-12-27	e8ebf7d8b9
 F33	code	packages/service/src/ead-import.ts	465		
 F33	code	packages/service/src/ead-offthread.ts	245		
 F33	code	packages/service/src/ead-worker.ts	115		
@@ -1707,10 +1707,10 @@ F33	test	packages/service/src/sync-keys.test.ts	248
 F34	code	packages/service/src/sync-links.ts	307		
 F34	code	packages/service/src/sync.ts	1122		
 F34	code	packages/api/src/authority-lookup-api.ts	310		
-F34	code	packages/api/src/book-import-api.ts	193		
+F34	code	packages/api/src/book-import-api.ts	193	2026-12-27	f493572063
 F34	code	packages/api/src/dbf-read.ts	212		
 F34	code	packages/api/src/eac-cpf-import-api.ts	294		
-F34	code	packages/api/src/import-lock.ts	81		
+F34	code	packages/api/src/import-lock.ts	81	2026-12-27	0337f12c98
 F34	code	packages/api/src/local-contexts-api.ts	282		
 F34	code	packages/api/src/mods-api.ts	223		
 F34	code	packages/api/src/omeka-import-api.ts	243		
@@ -1727,13 +1727,13 @@ F34	code	packages/api/src/sync-apply.ts	221
 F34	code	packages/api/src/sync-links-api.ts	380		
 F34	code	packages/api/src/sync-runner.ts	619		
 F34	code	packages/api/src/sync-transport.ts	267		
-F34	code	packages/api/src/xlsx-read.ts	351		
+F34	code	packages/api/src/xlsx-read.ts	351	2026-12-27	04f7981b81
 F34	code	packages/admin/src/authorities/EacCpfImport.tsx	250		
-F34	code	packages/admin/src/records/BookImport.tsx	246		
+F34	code	packages/admin/src/records/BookImport.tsx	246	2026-12-27	9d61d08508
 F34	code	packages/admin/src/records/BookLookup.tsx	259		
 F34	code	packages/admin/src/records/EacCpfPanel.tsx	32		
 F34	code	packages/admin/src/records/EadImport.tsx	498		
-F34	code	packages/admin/src/records/EadImportJob.tsx	176		
+F34	code	packages/admin/src/records/EadImportJob.tsx	176	2026-12-27	aed678a13a
 F34	code	packages/admin/src/records/EadPanel.tsx	59		
 F34	code	packages/admin/src/records/NomenclaturePicker.tsx	171		
 F34	code	packages/admin/src/settings/DublinCoreEditor.tsx	599		
@@ -2655,7 +2655,7 @@ F50	code	packages/db/src/notifications.ts	594
 F50	code	packages/db/src/organization-time-zone.ts	101		
 F50	code	packages/db/src/record-sets.ts	191		
 F50	code	packages/db/src/report-share-replies.ts	217		
-F50	code	packages/db/src/report-shares.ts	216		
+F50	code	packages/db/src/report-shares.ts	216	2026-12-27	6551dfa77f
 F50	code	packages/db/src/saved-reports.ts	193		
 F50	code	packages/db/src/shares.ts	467		
 F50	code	packages/service/src/code128.ts	142		
@@ -2695,10 +2695,10 @@ F51	code	packages/api/src/mail.ts	751
 F51	code	packages/api/src/notification-updates.ts	97		
 F51	code	packages/api/src/notifications-api.ts	89		
 F51	code	packages/api/src/record-sets-api.ts	240		
-F51	code	packages/api/src/report-shares-api.ts	347		
+F51	code	packages/api/src/report-shares-api.ts	347	2026-12-27	3ed521263e
 F51	code	packages/api/src/saved-reports-api.ts	107		
 F51	code	packages/api/src/send-reminders.ts	89		
-F51	code	packages/api/src/shared-report-page.ts	321		
+F51	code	packages/api/src/shared-report-page.ts	321	2026-12-27	f5bea3e2c9
 F51	code	packages/admin/src/notifications/Bell.tsx	79		
 F51	code	packages/admin/src/notifications/Page.tsx	393		
 F51	code	packages/admin/src/notifications/Panel.tsx	149		

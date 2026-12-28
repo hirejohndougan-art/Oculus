@@ -4,6 +4,17 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-27 10:39 PM CT · Review run 7 done: harvesting, imports, shared reports, loans and the other registers; all held review fixes joined
+
+- Every earlier run was done. Runs 1 to 5 are on main; only run 6's fixes (S-1450) were still held.
+- Read for bugs, security and shared-host cost: places through the years, nearby and tours; reports shared by link and their replies; harvesting by other catalogs; spreadsheet, book, MODS, name and finding aid imports as they reach the server, the Omeka snapshot's ZIP and Excel's; treatments, valuations and insurance; deaccessions, loans, exits and entries as lists; copy requests; cultural protocols and community records; sharing between sites; memberships; people's profiles; embed pages and IIIF manifests.
+- No way was found to reach a record, report, file or person that isn't theirs or isn't public.
+- Eight problems found and fixed, held as S-1460 on autopilot/review-7 (no migration). The three that mattered most: another catalog could never harvest past the first 25 records on a shared host; a spreadsheet the host stopped partway was forgotten, so a second try made its records twice; and on a shared host a very large finding aid, newspaper batch or Omeka import was said to have started and never ran.
+- Questions to the database, before and after: one page of a report with 12 photographs 174 to about 30; the lists of loans, exhibitions, deaccessions, entries and exits the same for nine as for one.
+- **Joined:** main, S-1450 and S-1460 on autopilot/review-all; the only clash was the publishing checks' version, written again. The full test passed on PostgreSQL 15 and 19 with main c8ce0e1cb (run 52214877247: 14,637 tests, 56 in the browser, 30 skipped as before), and runs once more with S-2740, merged since (run 52225443081).
+- Filed: S-1463 (a reply accepted twice), S-1468 (long imports on a shared host) and S-1469 (a harvest at a very slow record).
+- 863 tasks still say "MERGED, NOT REVIEWED" in ROADMAP.md and ROADMAP-DONE.md, and 86 more in ROADMAP-LATER.md. The full review's 56 runs read all of their code.
+
 ## 2026-12-27 10:01 PM CT · Merged: one photo viewer across the site (S-2740)
 
 - Clicking a photo on an exhibit, item page or other public page opens the same viewer: the photo with its title, words and source beside it (under it on a phone), small pictures, Previous and Next.
