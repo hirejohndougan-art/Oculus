@@ -27,6 +27,7 @@ import {
 } from "@oculus/db";
 import {
   lcTermsWithoutUri,
+  numberTextsInField,
   sheetRecordMatches,
   sheetUsedValues,
   staleLinkLabels,
@@ -34,6 +35,7 @@ import {
 } from "@oculus/db/on-demand";
 import { own } from "./admin.js";
 import { readOptions, readPage, sitesFor, type SiteRunner } from "./authorities.js";
+import { nextNumberAfter, type NextNumber } from "./number-series.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 export type DataCleaningReport =
@@ -118,6 +120,14 @@ export interface DataCleaningOperations {
    * key), `vocabulary` (optional) and `words` (optional, narrows both).
    */
   termSuggestions(context: unknown, options?: unknown): Promise<ServiceResult<TermSuggestions>>;
+  /**
+   * The next ID number for a plain text field on the working site (S-3090),
+   * from the numbers already in it: `value` to fill in, or `example` when
+   * the person must type how it starts first. `options`: `field` (a
+   * template field key) and `start` (optional, what was typed). A
+   * suggestion only: nothing is kept, and two people may be given the same.
+   */
+  nextNumber(context: unknown, options?: unknown): Promise<ServiceResult<NextNumber>>;
   /**
    * What the names in a spreadsheet's term, place and record-link columns
    * match on the working site (T-116 part), for `planSpreadsheetImport`'s
@@ -358,6 +368,41 @@ export function dataCleaningOperations(
               starters: Object.freeze([...startersFor(vocabulary, words, used)]),
             }),
           };
+        } catch (error) {
+          if (
+            typeof error === "object" &&
+            error !== null &&
+            (error as { code?: unknown }).code === "57014"
+          ) {
+            return refusal(["field"], "search_timeout", "That took too long. Try again later.");
+          }
+          throw error;
+        }
+      });
+    },
+
+    async nextNumber(context, options) {
+      return run("nextNumber", context, async (tx, who) => {
+        const opts = readOptions(options, ["field", "start"]);
+        if (!opts.ok) return opts;
+        const field = own(opts.value, "field");
+        if (typeof field !== "string" || !FIELD_KEY.test(field)) {
+          return refusal(["field"], "invalid_field", "field is a template field's key.");
+        }
+        const start = own(opts.value, "start") ?? "";
+        if (typeof start !== "string" || start.length > 200) {
+          return refusal(["start"], "invalid_start", "start is at most 200 characters.");
+        }
+        const sites = await sitesFor(tx, who);
+        if (!sites.ok) return sites;
+        // Each site has numbers of its own.
+        if (who.siteId === null) return { ok: true, value: Object.freeze({}) };
+        await tx.rows(
+          sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,
+        );
+        try {
+          const texts = await numberTextsInField(tx, who.organizationId, sites.value, field);
+          return { ok: true, value: Object.freeze(nextNumberAfter(texts, start)) };
         } catch (error) {
           if (
             typeof error === "object" &&

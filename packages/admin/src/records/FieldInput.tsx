@@ -27,6 +27,7 @@ import {
 import { RIGHTS_HELP, offeredRights, rightsOptions } from "./rightsChoices";
 import { ChosenRights, RightsGuide, useRightsChoices } from "./RightsGuide";
 import { AuthorityLookup } from "./AuthorityLookup";
+import { NextNumber, holdsItemNumber, useNextNumber, type Numbering } from "./NextNumber";
 
 /** The Nomenclature picker (S-558b): its own chunk, fetched when an Object name field shows. */
 const NomenclaturePicker = lazy(() =>
@@ -118,6 +119,8 @@ export interface FieldInputProps {
    * class and sub-class); the editor keeps only those its template has.
    */
   readonly onFill?: (fields: Readonly<Record<string, string>>) => void;
+  /** Whether an item's own number fills itself in (S-3090); left out, only its button does. */
+  readonly numbering?: Numbering | undefined;
 }
 
 function labelOf(field: FieldDefinition, stepTitled = false) {
@@ -187,6 +190,39 @@ function withStored(
     : [...options, { id: value, label: value }];
 }
 
+/** The box for an item's own number, with the next one filled in (S-3090). */
+function NumberInput(props: {
+  readonly field: FieldDefinition;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly onBlur: () => void;
+  readonly label: ReactNode;
+  readonly help: string | undefined;
+  readonly errors: readonly string[] | undefined;
+  readonly siteId: string;
+  readonly numbering: Numbering;
+}) {
+  const next = useNextNumber(props);
+  return (
+    <>
+      <TextInput
+        label={props.label}
+        value={props.value}
+        onChange={props.onChange}
+        onBlur={() => {
+          next.left();
+          props.onBlur();
+        }}
+        help={props.help}
+        errors={props.errors}
+        isRequired={props.field.required}
+        maxLength={props.field.maxLength}
+      />
+      <NextNumber next={next} value={props.value} />
+    </>
+  );
+}
+
 /** One value: a text input, a pick list, or a group of parts. */
 function OneValue(props: {
   readonly field: FieldDefinition;
@@ -199,6 +235,7 @@ function OneValue(props: {
   readonly isReadOnly: boolean;
   readonly siteId: string;
   readonly onFill?: ((fields: Readonly<Record<string, string>>) => void) | undefined;
+  readonly numbering?: Numbering | undefined;
 }) {
   const { field } = props;
   const parts = partsOf(field);
@@ -242,6 +279,21 @@ function OneValue(props: {
             { id: "", label: t("admin.records.field_input.none") },
             ...(field.options ?? []).map((o) => ({ id: o.value, label: o.label })),
           ])}
+        />
+      );
+    }
+    if (props.numbering !== undefined && !props.isReadOnly && holdsItemNumber(field)) {
+      return (
+        <NumberInput
+          field={field}
+          value={text}
+          onChange={props.onChange}
+          onBlur={props.onBlur}
+          label={props.label}
+          help={props.help}
+          errors={props.errors}
+          siteId={props.siteId}
+          numbering={props.numbering}
         />
       );
     }
@@ -527,6 +579,7 @@ export function FieldInput(props: FieldInputProps) {
           isReadOnly={props.isReadOnly}
           siteId={props.siteId}
           onFill={props.onFill}
+          numbering={props.numbering ?? "offer"}
         />
         {inherited}
       </div>
@@ -559,6 +612,8 @@ export function FieldInput(props: FieldInputProps) {
             isReadOnly={props.isReadOnly}
             siteId={props.siteId}
             onFill={props.onFill}
+            // One number to a record: a second box is for another kind of number.
+            numbering={index === 0 ? (props.numbering ?? "offer") : undefined}
           />
           {props.isReadOnly || list.length <= 1 ? null : (
             <div>

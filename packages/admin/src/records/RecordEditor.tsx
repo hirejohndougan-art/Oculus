@@ -2284,6 +2284,8 @@ function Editor(props: EditorProps) {
                         isReadOnly={readOnly}
                         errors={shownErrors(`fields.${field.key}`)}
                         inherited={inheritedFor(field.key)}
+                        // Not before something is typed: an untouched form is left without asking.
+                        numbering={creating && dirty ? "fill" : "offer"}
                         onChange={(value) => {
                           setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
                         }}

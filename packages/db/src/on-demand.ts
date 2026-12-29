@@ -69,6 +69,7 @@ export {
   sheetRecordMatches,
   sheetUsedValues,
   staleLinkLabels,
+  numberTextsInField,
   termsUsedInField,
 } from "./data-cleaning.js";
 export {
