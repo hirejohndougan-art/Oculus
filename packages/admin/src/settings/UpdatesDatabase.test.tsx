@@ -62,15 +62,18 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)>): Sent[] {
 
 /** Install update on the card, then yes to the backup question (S-365). */
 async function startInstall(user: ReturnType<typeof userEvent.setup>, backup = true) {
-  await user.click(await screen.findByRole("button", { name: "Install update" }));
+  await user.click(await screen.findByRole("button", { name: "Update" }));
   const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
   if (!backup) {
-    await user.click(within(ask).getByRole("radio", { name: /No, install without a backup/ }));
+    await user.click(within(ask).getByRole("radio", { name: /No, update without a backup/ }));
     // No backup with database changes: only with the host's own, confirmed.
-    expect(within(ask).getByRole("button", { name: "Continue" })).toHaveProperty("disabled", true);
+    expect(within(ask).getByRole("button", { name: "Update now" })).toHaveProperty(
+      "disabled",
+      true,
+    );
     await user.click(within(ask).getByRole("checkbox"));
   }
-  await user.click(within(ask).getByRole("button", { name: "Continue" }));
+  await user.click(within(ask).getByRole("button", { name: "Update now" }));
 }
 
 describe("the owner's user name saved on the server (S-263)", () => {
@@ -311,7 +314,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped at .* while building the new version/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update" })).toBeTruthy();
     cleanup();
     server({
       "GET /api/system/update": [
@@ -331,7 +334,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     expect(await screen.findByText(/stopped without finishing/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install update" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update" })).toBeTruthy();
   });
 
   it("hands the password to the server's courier and says the page may close (S-330)", async () => {
@@ -441,7 +444,7 @@ describe("installing a held database update from the tab (T-126)", () => {
         status({ request: REQUEST, progress: null, courier: holding }),
       ]);
       await user.click(screen.getByRole("button", { name: "Withdraw" }));
-      expect(await screen.findByRole("button", { name: "Install update" })).toHaveProperty(
+      expect(await screen.findByRole("button", { name: "Update" })).toHaveProperty(
         "disabled",
         false,
       );
@@ -476,11 +479,7 @@ describe("installing a held database update from the tab (T-126)", () => {
               ),
             ];
       });
-      const again = await screen.findByRole(
-        "button",
-        { name: "Install update" },
-        { timeout: 9000 },
-      );
+      const again = await screen.findByRole("button", { name: "Update" }, { timeout: 9000 });
       expect(again).toHaveProperty("disabled", false);
       expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
     }, 15_000);
@@ -511,12 +510,12 @@ describe("installing a held database update from the tab (T-126)", () => {
     const user = userEvent.setup();
     server({ "GET /api/system/update": [200, status({ request: null, progress: null })] });
     renderAt("/settings/updates");
-    await user.click(await screen.findByRole("button", { name: "Install update" }));
+    await user.click(await screen.findByRole("button", { name: "Update" }));
     const first = await screen.findByRole("dialog", { name: "Back up the database first?" });
-    await user.click(within(first).getByRole("radio", { name: /No, install without a backup/ }));
+    await user.click(within(first).getByRole("radio", { name: /No, update without a backup/ }));
     await user.click(within(first).getByRole("checkbox"));
     await user.click(within(first).getByRole("button", { name: "Cancel" }));
-    await user.click(await screen.findByRole("button", { name: "Install update" }));
+    await user.click(await screen.findByRole("button", { name: "Update" }));
     const again = await screen.findByRole("dialog", { name: "Back up the database first?" });
     expect(within(again).getByRole("radio", { name: /Yes, back up first/ })).toHaveProperty(
       "checked",
@@ -592,7 +591,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("17");
     expect(screen.getByText(/You can leave this page/)).toBeTruthy();
     expect(screen.getByText(/2 min \d+ s ago/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Installing…" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Updating…" })).toHaveProperty("disabled", true);
   });
 
   it("says the update didn't finish when the job stopped partway (T-125b)", async () => {
@@ -828,8 +827,8 @@ describe("the Updates tab while an install waits for the job (S-622)", () => {
     renderAt("/settings/updates");
     expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
     expect(screen.getByText(/The request lapses at/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Installing…" })).toHaveProperty("disabled", true);
-    expect(screen.queryByRole("button", { name: "Install update" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Updating…" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await waitFor(() => {
@@ -896,10 +895,7 @@ describe("the Updates tab while an install waits for the job (S-622)", () => {
     expect(
       await screen.findByText(/couldn't use the saved owner's sign-in.*nothing changed/),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
-      "disabled",
-      false,
-    );
+    expect(screen.getByRole("button", { name: "Update" })).toHaveProperty("disabled", false);
   });
 
   it("asks with the saved sign-in, then offers Install again when the job refuses it", async () => {
@@ -941,16 +937,13 @@ describe("the Updates tab while an install waits for the job (S-622)", () => {
     await startInstall(user);
     await user.click(await screen.findByRole("button", { name: "Update" }));
     expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Installing…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Updating…" })).toBeTruthy();
     stage = "refused";
     expect(
       await screen.findByText(/couldn't use the saved owner's sign-in/, {}, { timeout: 9000 }),
     ).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
-        "disabled",
-        false,
-      );
+      expect(screen.getByRole("button", { name: "Update" })).toHaveProperty("disabled", false);
     });
   }, 15_000);
 
@@ -975,9 +968,6 @@ describe("the Updates tab while an install waits for the job (S-622)", () => {
         { timeout: 12_000 },
       ),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Install update" })).toHaveProperty(
-      "disabled",
-      false,
-    );
+    expect(screen.getByRole("button", { name: "Update" })).toHaveProperty("disabled", false);
   }, 20_000);
 });

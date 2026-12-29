@@ -18,6 +18,11 @@ import {
   updateVersionsFrom,
   versionLabel,
   VERSIONS_FILE,
+  collectHistory,
+  readUpdateHistory,
+  updateHistoryFrom,
+  writeUpdateHistory,
+  installNotice,
 } from "./update-versions.js";
 
 const BY = "11111111-2222-4333-8444-555555555555";
@@ -47,6 +52,16 @@ describe("the words", () => {
     ).toEqual({ id: "S-188c", title: "Updates download a release built once." });
     expect(taskOf("- [ ] S-400 **Not done yet.**")).toBeNull();
     expect(taskOf("- [x] S-401 no bold title")).toBeNull();
+    // The lines written since late December have none (S-3130).
+    expect(
+      taskOf(
+        "  - [x] S-1790 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): loans due, saving a loan, and lists: read at once.",
+      ),
+    ).toEqual({ id: "S-1790", title: "Loans due, saving a loan, and lists: read at once." });
+    expect(taskOf("- [x] S-402 MERGED: a plain line.")).toEqual({
+      id: "S-402",
+      title: "A plain line.",
+    });
     const long = taskOf(`- [x] T-9 **${"word ".repeat(80)}**`);
     expect(long?.title.length).toBeLessThanOrEqual(160);
   });
@@ -178,6 +193,63 @@ describe("from a repository", () => {
       ]),
     ).toBe(2);
     expect(readFileSync(join(dir, VERSIONS_FILE), "utf8")).toContain("2026.12.07.2205");
+  });
+
+  it("tells what each of the last installs brought, from the update log (S-3130)", async () => {
+    const add = (name: string, text: string): string => {
+      mkdirSync(join(dir, name, ".."), { recursive: true });
+      writeFileSync(join(dir, name), text);
+      git("add", "-A");
+      git("commit", "-q", "-m", name);
+      return git("rev-parse", "HEAD");
+    };
+    git("init", "-q", "-b", "main");
+    const one = add("app.txt", "1");
+    writeFileSync(join(dir, "docs-later"), "x");
+    mkdirSync(join(dir, "docs"));
+    writeFileSync(join(dir, "docs/ROADMAP.md"), "- [x] S-9 MERGED (x): card pictures.\n");
+    const two = add("app.txt", "2");
+    const three = add("docs/PLAN.md", "notes");
+    const short = (commit: string) => commit.slice(0, 8);
+    const line = (at: string, to: string, from: string) =>
+      `${at} update: now running ${short(to)} (was ${short(from)}).`;
+    const log = [
+      "2026-12-29T01:00:00Z update: building something.",
+      line("2026-12-29T01:00:10Z", one, "f".repeat(40)),
+      line("2026-12-29T02:00:10Z", two, one),
+      line("2026-12-29T03:00:10Z", three, two),
+      "2026-12-29T03:00:10Z update: now running $(rm -rf x) (was y).",
+    ].join("\n");
+    const history = await collectHistory(dir, three, log);
+    // The notes alone are no update to tell of; a commit not here is passed over.
+    expect(history).toEqual({
+      running: three,
+      runningChanged: false,
+      updates: [
+        {
+          at: "2026-12-29T02:00:10Z",
+          version: "2026.12.07.1620",
+          commit: two,
+          changes: [{ id: "S-9", title: "Card pictures." }],
+          more: 0,
+        },
+      ],
+    });
+    const statusFile = join(dir, "oculus-update-status.json");
+    await writeUpdateHistory(statusFile, history);
+    expect(await readUpdateHistory(statusFile)).toEqual(history);
+    expect(updateHistoryFrom({ ...history, format: 1, extra: 1 })).toBeNull();
+    expect(
+      updateHistoryFrom({ ...history, format: 1, updates: [{ ...history.updates[0], more: "1" }] }),
+    ).toBeNull();
+    // The bell says nothing of an install that brought only notes.
+    const done = { version: 1, at: "2026-12-29T03:00:10Z", state: "updated", step: "", backup: "" };
+    const at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    const progress = join(dir, "oculus-update-db-progress.json");
+    writeFileSync(progress, JSON.stringify({ ...done, at, commit: three }));
+    expect(await installNotice(statusFile, BY)).toBeNull();
+    writeFileSync(progress, JSON.stringify({ ...done, at, commit: two }));
+    expect(await installNotice(statusFile, BY)).toMatchObject({ state: "updated" });
   });
 
   it("remembers who closed the notice of which install", async () => {

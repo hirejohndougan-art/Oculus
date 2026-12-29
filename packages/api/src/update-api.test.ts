@@ -423,6 +423,33 @@ describe("the status", () => {
     expect(asked.status).toBe(200);
     const waiting = await call("GET", "/api/system/update", { as: "root", server: offGit });
     expect(waiting.json.gitCheckRequestedAt).toBe(asked.json.gitCheckRequestedAt);
+    // Only looking, and whether updates install by themselves (S-3130).
+    expect(waiting.json).toMatchObject({ gitCheckOnly: false, gitAutomatic: true, gitHistory: [] });
+    const look = await call("POST", "/api/system/update/git-check", {
+      as: "root",
+      server: offGit,
+      body: { check: true },
+    });
+    expect(look.status).toBe(200);
+    const choice = await call("PUT", "/api/system/update/git-automatic", {
+      as: "root",
+      server: offGit,
+      body: { enabled: false },
+    });
+    expect(choice.json).toEqual({ gitAutomatic: false });
+    const chosen = await call("GET", "/api/system/update", { as: "root", server: offGit });
+    expect(chosen.json).toMatchObject({ gitCheckOnly: true, gitAutomatic: false });
+    for (const [as, body, answer] of [
+      ["cataloger", { enabled: true }, 403],
+      ["root", { enabled: "yes" }, 400],
+    ] as const) {
+      const refused = await call("PUT", "/api/system/update/git-automatic", {
+        as,
+        server: offGit,
+        body,
+      });
+      expect(refused.status).toBe(answer);
+    }
     // Install's backup choice (S-365): a yes or no, nothing else.
     const backup = await call("POST", "/api/system/update/git-check", {
       as: "root",

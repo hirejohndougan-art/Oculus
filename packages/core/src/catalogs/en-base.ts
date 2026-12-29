@@ -1804,26 +1804,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "image_rights.problem.side": "The longer side is a whole number of pixels from 200 to 30,000.",
   "image_rights.problem.watermark": "How strong is a whole percent from 10 to 100.",
   // "Update now" started at once (T-125b, D-435).
-  "updates.started_now":
-    "The update job started now. You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
   "updates.stopped":
     "The update didn't finish: the update job stopped partway (the host may have ended it), and the site stays on its version. Try again, or wait for the job's next run; ~/oculus-update.log on the server says more.",
-  "updates.check_now.button": "Ask GitHub now",
-  "updates.check_now.asking": "Asking GitHub…",
-  "updates.check_now.when": "GitHub was asked at {time}.",
-  "updates.check_now.kept": "GitHub is asked at most once a minute, so this is the last answer.",
-  "updates.check_now.newer":
-    "GitHub has a newer version on {branch} (commit {commit}) than this site runs. The update job installs it at its next run; “Check for updates now” starts that within 5 minutes.",
-  "updates.check_now.same": "This site runs the newest version on {branch} (commit {commit}).",
-  "updates.check_now.unknown":
-    "The newest version on {branch} is commit {commit}. The update job hasn't run yet, so which version this site runs isn't known.",
-  "updates.check_now.github_unreachable": "GitHub couldn't be reached. Try again in a minute.",
-  "updates.check_now.github_rate_limited":
-    "GitHub is turning away requests from this server just now. Try again later.",
-  "updates.check_now.branch_not_found": "GitHub has no branch {branch} in the update source.",
-  "updates.check_now.bad_answer": "GitHub's answer wasn't a version. Try again later.",
-  "updates.check_now.checking":
-    "Someone else is asking GitHub right now. Ask again in a moment to see the answer.",
   // Working stages (T-193b, D-470).
   "frame.nav.work_stages": "Working stages",
   "stages.none": "no stage",
@@ -2778,7 +2760,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.",
   "mail.job_stopped.subject": "Oculus is no longer updating itself",
   "mail.job_stopped.fix":
-    "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.",
+    "Check your host's scheduled jobs (cron) for the one that runs update.sh --when-due every 5 minutes, and read ~/oculus-update.log.",
   "mail.job_stopped.daily":
     "The Problems screen shows the same check. This email comes once a day while it fails.",
   "mail.changed.subject": "Your Oculus password was changed",

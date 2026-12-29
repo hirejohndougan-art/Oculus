@@ -212,13 +212,9 @@ describe.skipIf(!has("git") || !has("bash"))("update.sh and the web folder (S-18
     writeFileSync(progress, failed);
     commit(join(home, "origin"), "six");
     expect(runUpdate().stdout).toContain("now running");
-    expect(existsSync(progress)).toBe(false);
-    // Anything but a failure (a run in progress from the Updates tab) is left alone.
-    const working = failed.replace('"state":"failed"', '"state":"updated"');
-    writeFileSync(progress, working);
-    commit(join(home, "origin"), "seven");
-    expect(runUpdate().stdout).toContain("now running");
-    expect(readFileSync(progress, "utf8")).toBe(working);
+    // Its own word stands there instead (S-3130).
+    expect(readFileSync(progress, "utf8")).toContain('"state":"updated"');
+    expect(readFileSync(progress, "utf8")).not.toContain("ba16ea4b");
   });
 
   it("leaves the web folder readable by the web server under umask 077 (S-623)", () => {

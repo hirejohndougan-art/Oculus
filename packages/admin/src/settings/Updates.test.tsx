@@ -100,54 +100,52 @@ describe("the Updates screen", () => {
       migrations: 0,
     };
 
-    it("shows the version, the branch, the last check and that it is up to date", async () => {
-      server(status({ ...checked, state: "up_to_date" }));
+    const VERSIONS = {
+      at: "2026-12-07T22:00:00Z",
+      running: { commit: A, version: "2026.12.07.1620", database: 351 },
+      latest: { commit: B, version: "2026.12.07.2205", database: 351 },
+      databaseChanges: 0,
+      changes: ["One", "Two", "Three", "Four", "Five", "Six"].map((title, i) => ({
+        id: `S-${String(i + 1)}`,
+        title: `${title} is better.`,
+      })),
+      more: 3,
+    };
+    const routes = {
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+      "GET /api/people": [403, { error: "not_permitted" }],
+      "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+    } as const satisfies Record<string, Reply>;
+
+    it("says it is up to date in one short card, the rest folded away (S-3130)", async () => {
+      server({
+        ...status({ ...checked, state: "up_to_date" }),
+        gitVersions: { ...VERSIONS, latest: VERSIONS.running, changes: [], more: 0 },
+        gitAutomatic: true,
+      });
       renderAt("/settings/updates");
-      expect(await screen.findByText(/Up to date with GitHub/)).toBeTruthy();
-      expect(screen.getByText(/This server is running Oculus 0\.1\.0/)).toBeTruthy();
-      expect(screen.getByText("aaaaaaaa")).toBeTruthy();
-      expect(screen.getByText("main")).toBeTruthy();
-      expect(screen.getByText(/Last checked:/)).toBeTruthy();
-      expect(screen.queryByText(/Updates aren't set up/)).toBeNull();
+      expect(await screen.findByRole("heading", { name: "Oculus is up to date" })).toBeTruthy();
+      expect(screen.getByText(/Version 2026\.12\.07\.1620 · checked/)).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /Check for updates|Ask GitHub/ })).toHaveLength(
+        1,
+      );
+      const more = screen.getByText("Update settings").closest("details");
+      expect(more?.open).toBe(false);
+      expect(within(more as HTMLElement).getByText("aaaaaaaa")).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/SiteGround/i);
     });
 
-    it("asks the update job to check now, then says it is waiting (T-129)", async () => {
+    it("checks without installing, and says so while it does (S-3130)", async () => {
       const user = userEvent.setup();
       let asked = false;
       const sent = fakeServer({
-        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
-        "GET /api/people": [403, { error: "not_permitted" }],
-        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        ...routes,
         "GET /api/system/update": () => [
           200,
           {
             ...status({ ...checked, state: "up_to_date" }),
             gitCheckRequestedAt: asked ? "2026-12-03T20:40:00Z" : null,
-          },
-        ],
-        "POST /api/system/update/git-check": () => {
-          asked = true;
-          return [200, { gitCheckRequestedAt: "2026-12-03T20:40:00Z" }];
-        },
-      });
-      renderAt("/settings/updates");
-      await user.click(await screen.findByRole("button", { name: "Check for updates now" }));
-      expect(await screen.findByText(/Checking for updates: you asked at/)).toBeTruthy();
-      expect(sent.some((s) => s.path === "/api/system/update/git-check")).toBe(true);
-    });
-
-    it("says the job started at once when the server started it (T-125b)", async () => {
-      const user = userEvent.setup();
-      let asked = false;
-      fakeServer({
-        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
-        "GET /api/people": [403, { error: "not_permitted" }],
-        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
-        "GET /api/system/update": () => [
-          200,
-          {
-            ...status({ ...checked, state: "up_to_date" }),
-            gitCheckRequestedAt: asked ? "2026-12-03T20:40:00Z" : null,
+            gitCheckOnly: asked,
           },
         ],
         "POST /api/system/update/git-check": () => {
@@ -156,76 +154,15 @@ describe("the Updates screen", () => {
         },
       });
       renderAt("/settings/updates");
-      await user.click(await screen.findByRole("button", { name: "Check for updates now" }));
-      expect(await screen.findByText(/The update job started now/)).toBeTruthy();
-      expect(screen.queryByText(/starts within 5 minutes/)).toBeNull();
-    });
-
-    it("asks GitHub at once and says a newer version is there (T-125a)", async () => {
-      const user = userEvent.setup();
-      const answer = {
-        checkedAt: "2026-12-14T09:00:00Z",
-        branch: "main",
-        latest: B,
-        running: A,
-        newer: true,
-        problem: null,
-      };
-      let asked = 0;
-      const sent = fakeServer({
-        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
-        "GET /api/people": [403, { error: "not_permitted" }],
-        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
-        "GET /api/system/update": () => [
-          200,
-          {
-            ...status({ ...checked, state: "up_to_date" }),
-            gitCheckNow: asked > 0 ? answer : null,
-          },
-        ],
-        "POST /api/system/update/git-check-now": () => {
-          asked++;
-          return [200, { gitCheckNow: answer, fresh: asked === 1 }];
-        },
+      await user.click(await screen.findByRole("button", { name: "Check for updates" }));
+      expect(await screen.findByRole("button", { name: "Checking…" })).toHaveProperty(
+        "disabled",
+        true,
+      );
+      expect(sent.find((x) => x.path === "/api/system/update/git-check")?.body).toEqual({
+        check: true,
       });
-      renderAt("/settings/updates");
-      await user.click(await screen.findByRole("button", { name: "Ask GitHub now" }));
-      expect(
-        await screen.findByText(/GitHub has a newer version on main \(commit 01234567\)/),
-      ).toBeTruthy();
-      expect(screen.queryByText(/at most once a minute/)).toBeNull();
-      // A second press within the minute: the kept answer, said so.
-      await user.click(screen.getByRole("button", { name: "Ask GitHub now" }));
-      expect(await screen.findByText(/at most once a minute/)).toBeTruthy();
-      expect(sent.filter((r) => r.path === "/api/system/update/git-check-now")).toHaveLength(2);
-    });
-
-    it("shows the last answer, or why GitHub gave none (T-125a)", async () => {
-      server({
-        ...status({ ...checked, state: "up_to_date" }),
-        gitCheckNow: {
-          checkedAt: "2026-12-14T09:00:00Z",
-          branch: "main",
-          latest: null,
-          running: A,
-          newer: null,
-          problem: "github_rate_limited",
-        },
-      });
-      renderAt("/settings/updates");
-      expect(await screen.findByText(/GitHub is turning away requests/)).toBeTruthy();
-    });
-
-    it("says what to run when an update waits for its database changes", async () => {
-      server(status({ ...checked, state: "held", latest: B, migrations: 2 }));
-      renderAt("/settings/updates");
-      expect(await screen.findByText(/changes the database \(2 changes\)/)).toBeTruthy();
-      expect(screen.getByText("01234567")).toBeTruthy();
-      expect(
-        screen.getByText(
-          "bash ~/oculus-app/deploy/siteground/update.sh --migrate ~/oculus-owner.env",
-        ),
-      ).toBeTruthy();
+      expect(screen.queryByText(/Starting the update/)).toBeNull();
     });
 
     it("warns when the job hasn't run, can't be read, failed, or GitHub was out of reach", async () => {
@@ -235,7 +172,7 @@ describe("the Updates screen", () => {
         [{ ...checked, state: "failed", latest: B }, /failed, so the site stays on its version/],
         [{ ...checked, state: "unreachable" }, /GitHub couldn't be reached/],
         [{ ...checked, state: "not_fast_forward", latest: B }, /history was rewritten/],
-        [{ ...checked, state: "up_to_date", stale: true }, /hasn't run since then/],
+        [{ ...checked, state: "up_to_date", stale: true }, /The update job has stopped/],
       ];
       for (const [git, text] of cases) {
         server(status(git));
@@ -245,29 +182,17 @@ describe("the Updates screen", () => {
       }
     });
 
-    it("shows the versions in words, what the update brings, and one Update button (S-330)", async () => {
+    it("says an update is ready, what it brings, and installs it with one Update button (S-3130)", async () => {
       const user = userEvent.setup();
       let asked = false;
       const sent = fakeServer({
-        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
-        "GET /api/people": [403, { error: "not_permitted" }],
-        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        ...routes,
         "GET /api/system/update": () => [
           200,
           {
-            ...status({ ...checked, state: "waiting_for_build", latest: B }),
+            ...status({ ...checked, state: "held", latest: B }),
             gitCheckRequestedAt: asked ? "2026-12-07T22:40:00Z" : null,
-            gitVersions: {
-              at: "2026-12-07T22:00:00Z",
-              running: { commit: A, version: "2026.12.07.1620", database: 351 },
-              latest: { commit: B, version: "2026.12.07.2205", database: 351 },
-              databaseChanges: 0,
-              changes: [
-                { id: "S-327", title: "Backups without any XML function" },
-                { id: "S-328", title: "A person's update run doesn't wait 30 minutes" },
-              ],
-              more: 3,
-            },
+            gitVersions: VERSIONS,
           },
         ],
         "POST /api/system/update/git-check": () => {
@@ -276,60 +201,134 @@ describe("the Updates screen", () => {
         },
       });
       renderAt("/settings/updates");
-      // The card (S-365): a new version is ready, with what it brings in a dialog.
-      expect(await screen.findByRole("heading", { name: "A new version is ready" })).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "An update is ready" })).toBeTruthy();
       expect(screen.getByText(/Version 2026\.12\.07\.2205/)).toBeTruthy();
-      expect(screen.getByText(/5 improvements and fixes/)).toBeTruthy();
-      expect(screen.getByText(/no database changes/)).toBeTruthy();
-      expect(screen.queryByText(/Backups without any XML function/)).toBeNull();
-      await user.click(screen.getByRole("button", { name: "See what's new" }));
+      expect(screen.getByText("Five is better.")).toBeTruthy();
+      expect(screen.queryByText("Six is better.")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "See all 9 changes" }));
       const news = await screen.findByRole("dialog", { name: "What this update brings" });
-      expect(within(news).getByText(/Backups without any XML function/)).toBeTruthy();
+      expect(within(news).getByText("Six is better.")).toBeTruthy();
       expect(within(news).getByText(/And 3 more/)).toBeTruthy();
-      const closers = within(news).getAllByRole("button", { name: "Close" });
-      const close = closers.at(-1);
+      const close = within(news).getAllByRole("button", { name: "Close" }).at(-1);
       if (close === undefined) throw new Error("no Close button");
       await user.click(close);
       await waitFor(() => {
         expect(screen.queryByRole("dialog")).toBeNull();
       });
-      // Install asks about a backup first; yes is chosen already.
-      await user.click(screen.getByRole("button", { name: "Install update" }));
+      // Update asks about a backup first; yes is chosen already.
+      await user.click(screen.getByRole("button", { name: "Update" }));
       const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
       expect(
         within(ask).getByRole<HTMLInputElement>("radio", { name: /Yes, back up first/ }).checked,
       ).toBe(true);
-      await user.click(within(ask).getByRole("button", { name: "Continue" }));
-      expect(await screen.findByText(/You can leave this page/)).toBeTruthy();
-      const asked_ = sent.find((x) => x.path === "/api/system/update/git-check");
-      expect(asked_?.body).toEqual({ backup: true });
-      expect(screen.getByRole("button", { name: "Installing…" })).toBeTruthy();
+      await user.click(within(ask).getByRole("button", { name: "Update now" }));
+      expect(await screen.findByText(/Starting the update/)).toBeTruthy();
+      expect(sent.find((x) => x.path === "/api/system/update/git-check")?.body).toEqual({
+        backup: true,
+      });
+      expect(screen.getByRole("button", { name: "Updating…" })).toBeTruthy();
     });
 
     it("installs without a backup when asked not to (S-365)", async () => {
       const user = userEvent.setup();
       const sent = fakeServer({
-        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
-        "GET /api/people": [403, { error: "not_permitted" }],
-        "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+        ...routes,
         "GET /api/system/update": [
           200,
-          {
-            ...status({ ...checked, state: "waiting_for_build", latest: B }),
-            gitCheckRequestedAt: null,
-          },
+          status({ ...checked, state: "waiting_for_build", latest: B }),
         ],
         "POST /api/system/update/git-check": [200, { gitCheckRequestedAt: "2026-12-07T22:40:00Z" }],
       });
       renderAt("/settings/updates");
-      await user.click(await screen.findByRole("button", { name: "Install update" }));
+      await user.click(await screen.findByRole("button", { name: "Update" }));
       const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
-      await user.click(within(ask).getByRole("radio", { name: /No, install without a backup/ }));
-      await user.click(within(ask).getByRole("button", { name: "Continue" }));
+      await user.click(within(ask).getByRole("radio", { name: /No, update without a backup/ }));
+      await user.click(within(ask).getByRole("button", { name: "Update now" }));
       await waitFor(() => {
         expect(sent.find((x) => x.path === "/api/system/update/git-check")?.body).toEqual({
           backup: false,
         });
+      });
+    });
+
+    it("shows an update that started by itself while the page is open (S-3130)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        let began = false;
+        fakeServer({
+          ...routes,
+          "GET /api/system/update": () => [
+            200,
+            {
+              ...status({ ...checked, state: "up_to_date" }),
+              dbUpdate: {
+                request: null,
+                progress: began
+                  ? {
+                      at: "2026-12-29T20:25:12Z",
+                      state: "switching",
+                      commit: B,
+                      step: "placing",
+                      backup: null,
+                      kind: "code",
+                      startedAt: "2026-12-29T20:25:02Z",
+                      steps: [
+                        { step: "building", at: "2026-12-29T20:25:02Z" },
+                        { step: "placing", at: "2026-12-29T20:25:12Z" },
+                      ],
+                    }
+                  : null,
+              },
+            },
+          ],
+        });
+        renderAt("/settings/updates");
+        expect(await screen.findByRole("heading", { name: "Oculus is up to date" })).toBeTruthy();
+        began = true;
+        await vi.advanceTimersByTimeAsync(5500);
+        const live = await screen.findByRole("region", { name: "Update progress" });
+        expect(within(live).getAllByRole("listitem")).toHaveLength(2);
+        expect(within(live).getByText("Switching to the new version")).toBeTruthy();
+        expect(screen.queryByRole("heading", { name: "Oculus is up to date" })).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("lists the last updates and what each brought (S-3130)", async () => {
+      const user = userEvent.setup();
+      const past = Array.from({ length: 6 }, (_, i) => ({
+        at: `2026-12-2${String(9 - i)}T19:25:14Z`,
+        version: "2026.12.29.1858",
+        commit: B,
+        changes: i === 0 ? [{ id: "S-1", title: "Dates read right." }] : [],
+        more: 0,
+      }));
+      server({ ...status({ ...checked, state: "up_to_date" }), gitHistory: past });
+      renderAt("/settings/updates");
+      const list = await screen.findByRole("region", { name: "Recent updates" });
+      expect(within(list).getByText("1 change")).toBeTruthy();
+      expect(within(list).getByText("Dates read right.")).toBeTruthy();
+      expect(within(list).getAllByRole("group")).toHaveLength(4);
+      await user.click(within(list).getByRole("button", { name: "Show older updates" }));
+      expect(within(list).getAllByRole("group")).toHaveLength(6);
+    });
+
+    it("turns installing by itself off and on, asking for the password when the server does (S-3130)", async () => {
+      const user = userEvent.setup();
+      const sent = server(
+        { ...status({ ...checked, state: "up_to_date" }), gitAutomatic: true },
+        {
+          "PUT /api/system/update/git-automatic": [403, { error: "reauthentication_required" }],
+          "GET /api/reauthenticate/provider": [200, { provider: null }],
+        },
+      );
+      renderAt("/settings/updates");
+      await user.click(await screen.findByText("Update settings"));
+      await user.click(screen.getByRole("checkbox", { name: "Install updates by itself" }));
+      expect(await screen.findByLabelText(/Your password|Password/)).toBeTruthy();
+      expect(sent.find((x) => x.path === "/api/system/update/git-automatic")?.body).toEqual({
+        enabled: false,
       });
     });
 

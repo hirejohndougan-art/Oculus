@@ -13,6 +13,8 @@ import {
   readGitUpdateRequest,
   readGitUpdateStatus,
   requestGitUpdateCheck,
+  setUpdatesInstallThemselves,
+  updatesInstallThemselves,
 } from "./update-git-status.js";
 
 const A = "a".repeat(40);
@@ -77,7 +79,10 @@ describe("the update script's status (D-229)", () => {
     await expect(
       Promise.all([requestGitUpdateCheck(file, AT), requestGitUpdateCheck(file, AT)]),
     ).resolves.toEqual([GOOD.checkedAt, GOOD.checkedAt]);
-    expect(await readGitUpdateRequest(file, AT)).toBe(GOOD.checkedAt);
+    expect(await readGitUpdateRequest(file, AT)).toEqual({
+      at: GOOD.checkedAt,
+      check: false,
+    });
   });
 
   it("reads the file: never run when it isn't there, unreadable when it's broken or too big", async () => {
@@ -102,7 +107,7 @@ describe("Check for updates now (T-129)", () => {
     expect(await readGitUpdateRequest(file, AT)).toBeNull();
     const at = await requestGitUpdateCheck(file, AT);
     expect(at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-    expect(await readGitUpdateRequest(file, AT)).toBe(at);
+    expect(await readGitUpdateRequest(file, AT)).toEqual({ at, check: false });
     // An hour on, the job has clearly not taken it: no longer shown as waiting.
     expect(await readGitUpdateRequest(file, AT + 61 * 60 * 1000)).toBeNull();
     writeFileSync(gitUpdateRequestFile(file), "not a time");
@@ -110,7 +115,21 @@ describe("Check for updates now (T-129)", () => {
     // Install's backup first (S-365): a second line for the job; the time still reads.
     const backed = await requestGitUpdateCheck(file, AT, { backup: true });
     expect(readFileSync(gitUpdateRequestFile(file), "utf8")).toBe(`${backed}\nbackup\n`);
-    expect(await readGitUpdateRequest(file, AT)).toBe(backed);
+    expect(await readGitUpdateRequest(file, AT)).toEqual({ at: backed, check: false });
+    // "Check for updates" only looks (S-3130): said to the job and the tab.
+    const looked = await requestGitUpdateCheck(file, AT, { check: true });
+    expect(readFileSync(gitUpdateRequestFile(file), "utf8")).toBe(`${looked}\ncheck\n`);
+    expect(await readGitUpdateRequest(file, AT)).toEqual({ at: looked, check: true });
+  });
+
+  it("keeps whether updates install by themselves beside the status file (S-3130)", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "oculus-git-choice-")), "status.json");
+    expect(await updatesInstallThemselves(file)).toBe(true);
+    await setUpdatesInstallThemselves(file, false);
+    expect(await updatesInstallThemselves(file)).toBe(false);
+    await setUpdatesInstallThemselves(file, true);
+    await setUpdatesInstallThemselves(file, true);
+    expect(await updatesInstallThemselves(file)).toBe(true);
   });
 });
 
@@ -141,7 +160,7 @@ describe("the update job on the Problems screen (T-127)", () => {
       const check = gitUpdateSelfCheck(run(state, "2026-12-02T06:06:00Z"));
       expect([state, check.ok]).toEqual([state, false]);
       expect(check.detail).toContain("hasn't run since 2026-12-02T06:06:00Z");
-      expect(check.detail).toContain("Cron Jobs");
+      expect(check.detail).toContain("scheduled jobs (cron)");
     }
   });
 
@@ -150,11 +169,12 @@ describe("the update job on the Problems screen (T-127)", () => {
     expect(gitUpdateSelfCheck({ state: "unreadable" }).detail).toContain(GIT_UPDATES_STATUS_ENV);
   });
 
-  it("names a waiting database update and how to install it", () => {
+  it("names a waiting update and where to install it", () => {
     const check = gitUpdateSelfCheck(run("held", "2026-12-03T11:45:00Z", 2));
     expect(check.ok).toBe(false);
-    expect(check.detail).toContain("2 new migrations");
-    expect(check.detail).toContain("update.sh --migrate");
+    expect(check.detail).toContain("System settings > Updates");
+    // One that only waits to be chosen is no fault (S-3130).
+    expect(gitUpdateSelfCheck(run("held", "2026-12-03T11:45:00Z")).ok).toBe(true);
   });
 
   it("fails on a failed build, an unreachable GitHub and a rewritten branch", () => {

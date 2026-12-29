@@ -219,6 +219,72 @@ describe.skipIf(!has("git") || !has("bash"))(
       expect(p?.steps.map((s) => s.step)).toEqual(["building", "placing", "switching"]);
     });
 
+    it("shows an update cron installs by itself, step by step (S-3130)", () => {
+      rmSync(join(home, "oculus-update-db-request"));
+      git(origin, "reset", "-q", "--hard", head("oculus-src"));
+      const newer = commit({ "app.txt": "new\n" }, "code");
+      expect(runUpdate(["--when-due"]).stdout).toContain("now running");
+      const p = progress();
+      expect(p).toMatchObject({ state: "updated", commit: newer, kind: "code" });
+      expect(p?.steps.map((step) => step.step)).toEqual(["building", "placing", "switching"]);
+    });
+
+    it("tells a failure cron meets again only once, and nothing of a build still to come (S-3130)", () => {
+      rmSync(join(home, "oculus-update-db-request"));
+      git(origin, "reset", "-q", "--hard", head("oculus-src"));
+      const newer = commit({ "app.txt": "new\n" }, "code");
+      const file = join(home, "oculus-update-db-progress.json");
+      const again = { OCULUS_UPDATE_BUILD: "false" };
+      // Not published yet: no progress is left behind.
+      runUpdate(["--when-due"], { ...again, OCULUS_BUILD_DOWNLOAD: `file://${home}/none` });
+      expect(readFileSync(join(home, "oculus-update-status.json"), "utf8")).toContain(
+        '"waiting_for_build"',
+      );
+      expect(existsSync(file)).toBe(false);
+      rmSync(join(home, "oculus-update-status.json"));
+      runUpdate(["--when-due"], again);
+      expect(progress()).toMatchObject({ state: "failed", commit: newer, step: "building" });
+      const first = readFileSync(file, "utf8").replace(
+        /"at":"[^"]*","state"/,
+        '"at":"2026-01-01T00:00:00Z","state"',
+      );
+      writeFileSync(file, first);
+      rmSync(join(home, "oculus-update-status.json"));
+      runUpdate(["--when-due"], again);
+      expect(readFileSync(file, "utf8")).toBe(first);
+    });
+
+    it("Check for updates only looks; Update installs (S-3130)", () => {
+      rmSync(join(home, "oculus-update-db-request"));
+      const before = head("oculus-src");
+      git(origin, "reset", "-q", "--hard", before);
+      const newer = commit({ "app.txt": "new\n" }, "code");
+      const request = join(home, "oculus-update-request");
+      const status = () => readFileSync(join(home, "oculus-update-status.json"), "utf8");
+      writeFileSync(request, "2026-12-29T21:33:00Z\ncheck\n");
+      expect(runUpdate(["--when-due"]).stdout).not.toContain("now running");
+      expect(status()).toContain(
+        `"state":"held","branch":"main","running":"${before}","latest":"${newer}","migrations":0`,
+      );
+      expect(existsSync(request)).toBe(false);
+      expect(running()).toBe(join(home, "oculus-src"));
+      writeFileSync(request, "2026-12-29T21:34:00Z\n");
+      expect(runUpdate(["--when-due"]).stdout).toContain("now running");
+      expect(status()).toContain('"state":"updated"');
+    });
+
+    it("waits for a person when every update should, but not over the project's own notes (S-3130)", () => {
+      rmSync(join(home, "oculus-update-db-request"));
+      git(origin, "reset", "-q", "--hard", head("oculus-src"));
+      writeFileSync(join(home, "oculus-update-ask-first"), "");
+      commit({ "docs/PLAN.md": "notes\n" }, "docs");
+      expect(runUpdate(["--when-due"]).stdout).toContain("now running");
+      rmSync(join(home, "oculus-update-status.json"));
+      commit({ "app.txt": "new\n" }, "code");
+      expect(runUpdate(["--when-due"]).stdout).not.toContain("now running");
+      expect(readFileSync(join(home, "oculus-update-status.json"), "utf8")).toContain('"held"');
+    });
+
     it("stays held when the password never comes", () => {
       rmSync(join(home, "fake-owner-env"));
       const r = runUpdate(["--when-due"], { FAKE_BACKUP: "ok" });
