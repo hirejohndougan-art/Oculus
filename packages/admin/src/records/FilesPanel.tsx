@@ -45,6 +45,8 @@ import { whenText } from "./model";
 import { filesKey, hasPages } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { RecordingNote, UploadGuide } from "./UploadGuide";
+import { sizeText } from "./sizeText";
 
 /** A file's virus scan, as the server lists it (D-113). */
 export type ScanState =
@@ -289,6 +291,8 @@ interface Upload {
   sent: number;
   status: "waiting" | "sending" | "done" | "failed" | "cancelled";
   message?: string;
+  /** The chosen file, read to say whether a recording will play (S-3100). */
+  file: File;
 }
 
 /** Types the viewer shows and the server makes thumbnails of (D-086, D-097). */
@@ -315,6 +319,7 @@ const previewId = (fileId: string) => `preview-${fileId}`;
 const textButtonId = (fileId: string) => `text-of-${fileId}`;
 const historyButtonId = (fileId: string) => `history-of-${fileId}`;
 
+export { sizeText };
 // In queries.ts so the record editor can choose its tabs without this chunk (S-624).
 export { filesKey, hasPages };
 
@@ -412,19 +417,6 @@ export function Thumbnail(props: {
       }}
     />
   );
-}
-
-/** "512 bytes", "14.2 KB", "3.1 MB", "1.2 GB" (1 KB = 1,024 bytes). */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return t("admin.records.files_panel.n_bytes", { bytes });
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? "TB"}`;
 }
 
 export function failureText(error: unknown): string {
@@ -552,6 +544,7 @@ export function FilesPanel(props: Props) {
       size: f.size,
       sent: 0,
       status: "waiting",
+      file: f,
     }));
     setUploads((all) => [
       ...all.filter((u) => u.status === "sending" || u.status === "waiting"),
@@ -769,6 +762,7 @@ export function FilesPanel(props: Props) {
           )}
         </div>
       ) : null}
+      {props.canUpload ? <UploadGuide withoutSize /> : null}
       {uploads.length === 0 ? null : (
         <ul className={styles.uploads} aria-label={t("admin.records.files_panel.uploads")}>
           {uploads.map((u) => (
@@ -800,6 +794,7 @@ export function FilesPanel(props: Props) {
                   {t("admin.records.files_panel.cancel_name", { name: u.name })}
                 </Button>
               ) : null}
+              <RecordingNote file={u.file} />
             </li>
           ))}
         </ul>

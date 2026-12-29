@@ -112,6 +112,7 @@ declare const styles: {
   readonly unsavedDot: string;
   readonly upload: string;
   readonly uploadName: string;
+  readonly uploadNote: string;
   readonly uploads: string;
   readonly version: string;
   readonly versionTitle: string;

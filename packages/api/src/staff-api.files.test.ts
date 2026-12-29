@@ -555,6 +555,13 @@ describe("uploads: what is stored", () => {
     expect((await upload(asset, { as: "cataloger", body: exact })).status).toBe(201);
   });
 
+  it("says the largest file to someone signed in, and to nobody else (S-3100)", async () => {
+    const said = await send("/api/upload-limit", { method: "GET", as: "cataloger" });
+    expect(said.status).toBe(200);
+    expect(said.json).toEqual({ maxFileBytes: MAX_FILE });
+    expect((await send("/api/upload-limit", { method: "GET" })).status).toBe(401);
+  });
+
   it("refuses cleanly past the organization's total, counting each content once", async () => {
     const asset = await makeAs(w, w.b, w.b1, assetDraft("An invented quota scan"));
     const twin = await makeAs(w, w.b, w.b1, assetDraft("An invented quota twin"));

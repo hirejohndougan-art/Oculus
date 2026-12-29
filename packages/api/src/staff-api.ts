@@ -3388,6 +3388,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The largest file this server takes (S-3100), for the screens that add
+      // files before there is a record to ask about; as the lists below say it.
+      method: "GET",
+      path: "/api/upload-limit",
+      handler: signedIn("read", false, () =>
+        Promise.resolve({ maxFileBytes: service.fileUploadLimit() ?? null }),
+      ),
+    },
+    {
       // The asset's files: name, size, sniffed type, who and when. Never
       // the bytes (the routes above send those).
       method: "GET",

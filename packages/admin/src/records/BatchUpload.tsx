@@ -33,6 +33,7 @@ import {
 } from "./photoMetadata";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "./queries";
 import styles from "./Records.module.css";
+import { UploadGuide } from "./UploadGuide";
 import { t } from "../i18n";
 import { tx } from "../tx";
 
@@ -490,6 +491,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
               </Button>
             </FileTrigger>
           </div>
+          <UploadGuide />
           {reading ? (
             <p role="status">{t("admin.records.batch_upload.reading_the_files_names")}</p>
           ) : null}
@@ -655,6 +657,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
                         {/* T-141b: said of every planned recording a browser can't play. */}
                         {r.status === "planned" && r.details?.media?.playable === false ? (
                           <> {NEEDS_CONVERTING()}</>
+                        ) : null}
+                        {r.status === "planned" && r.details?.media?.videoCodec === "AV1" ? (
+                          <> {t("admin.records.upload_guide.av1_file")}</>
                         ) : null}
                         {path === undefined ? null : (
                           <>

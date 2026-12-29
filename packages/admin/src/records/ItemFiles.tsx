@@ -32,6 +32,7 @@ import {
 } from "./FilesPanel";
 import { ExistingScans } from "./ExistingScans";
 import { OmekaFiles } from "./OmekaFiles";
+import { RecordingNote, UploadGuide, useUploadLimit } from "./UploadGuide";
 import { t } from "../i18n";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
@@ -102,6 +103,8 @@ interface Adding {
   readonly sent: number;
   readonly status: "waiting" | "sending" | "done" | "failed";
   readonly message?: string;
+  /** The chosen file, read to say whether a recording will play (S-3100). */
+  readonly file: File;
 }
 
 export function ItemFiles(props: Props) {
@@ -116,6 +119,7 @@ export function ItemFiles(props: Props) {
       }),
     refetchOnWindowFocus: false,
   });
+  const maxFileBytes = useUploadLimit(props.canAdd);
   const [adding, setAdding] = useState<readonly Adding[]>([]);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -149,6 +153,7 @@ export function ItemFiles(props: Props) {
       size: f.size,
       sent: 0,
       status: "waiting",
+      file: f,
     }));
     setAdding((all) => [...all.filter((a) => a.status !== "done"), ...batch]);
     setBusy(true);
@@ -159,6 +164,16 @@ export function ItemFiles(props: Props) {
         update(entry.key, {
           status: "failed",
           message: t("admin.records.item_files.the_file_is_empty"),
+        });
+        continue;
+      }
+      // Refused before its record is made, so none is left without a file (S-3100).
+      if (maxFileBytes !== undefined && file.size > maxFileBytes) {
+        update(entry.key, {
+          status: "failed",
+          message: t("admin.records.files_panel.it_is_larger_than_this_server_2", {
+            max: sizeText(maxFileBytes),
+          }),
         });
         continue;
       }
@@ -309,6 +324,7 @@ export function ItemFiles(props: Props) {
           </div>
         )
       ) : null}
+      {props.canAdd && template !== undefined ? <UploadGuide /> : null}
       {props.canAdd && choosing ? (
         <ExistingScans
           siteId={siteId}
@@ -346,6 +362,7 @@ export function ItemFiles(props: Props) {
                       })
                     : a.message}
               </span>
+              <RecordingNote file={a.file} />
             </li>
           ))}
         </ul>

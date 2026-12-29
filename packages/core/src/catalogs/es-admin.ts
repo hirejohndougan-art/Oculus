@@ -4247,6 +4247,21 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
   "admin.records.photo_metadata.a_browser_can_t_play_this":
     "Un navegador no puede reproducir este archivo tal como está: conviértalo primero (a MP4 con video H.264 y sonido AAC, o a MP3 si es solo sonido). Igual se almacena tal como está.",
+  "admin.records.upload_guide.which_play": "¿Qué archivos de video y sonido se reproducen?",
+  "admin.records.upload_guide.best":
+    "Lo mejor para todos: MP4 con video H.264 y sonido AAC, o MP3 si es solo sonido.",
+  "admin.records.upload_guide.also":
+    "También se reproducen en los navegadores actuales: WebM con video VP9 o VP8, y sonido M4A, WAV o FLAC.",
+  "admin.records.upload_guide.av1":
+    "AV1, en MP4 o WebM, es el más moderno y crea los archivos más pequeños, pero los iPhone, iPad y Mac más antiguos no pueden reproducirlo.",
+  "admin.records.upload_guide.some":
+    "H.265 (HEVC) y MKV se reproducen solo en algunos navegadores. Conviértalos primero a MP4 con H.264.",
+  "admin.records.upload_guide.download_only":
+    "MOV (lo que suelen grabar los iPhone), AVI y OGG se guardan y se pueden descargar, pero no se reproducen aquí.",
+  "admin.records.upload_guide.never_converts":
+    "Oculus nunca convierte una grabación. Conserve su original y agregue una copia en MP4 para que la gente la vea.",
+  "admin.records.upload_guide.av1_file":
+    "Este video es AV1. Los iPhone, iPad y Mac más antiguos no pueden reproducirlo; MP4 con video H.264 se reproduce para todos.",
   "admin.records.ead_import.level.fonds": "{count, plural, one {# fondo} other {# fondos}}",
   "admin.records.ead_import.level.series": "{count, plural, one {# serie} other {# series}}",
   "admin.records.ead_import.level.collection":
