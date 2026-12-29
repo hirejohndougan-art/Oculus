@@ -192,11 +192,30 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const me = useMe().data?.userId ?? "";
-  const view = props.view;
+  // The version the form was filled from. A newer one read later (the screen
+  // opens on the last copy it had, then reads it again) fills the form only
+  // while nothing is changed in it; else saving says someone else saved it,
+  // never goes over what they did (S-1796).
+  const [base, setBase] = useState(props.view);
+  const [text, setText] = useState<Text>(textOf(base?.deaccession));
+  const [recordIds, setRecordIds] = useState<string[]>([...(base?.deaccession.recordIds ?? [])]);
+  const [names, setNames] = useState<Record<string, string>>({ ...(base?.titles ?? {}) });
+  const read = props.view;
+  if (
+    read !== undefined &&
+    base !== undefined &&
+    read.version > base.version &&
+    JSON.stringify([text, recordIds]) ===
+      JSON.stringify([textOf(base.deaccession), base.deaccession.recordIds])
+  ) {
+    setBase(read);
+    setText(textOf(read.deaccession));
+    setRecordIds([...read.deaccession.recordIds]);
+    setNames({ ...names, ...(read.titles ?? {}) });
+  }
+  // Read again at the same version: its checks and parts are the newer ones.
+  const view = read !== undefined && read.version === base?.version ? read : base;
   const stored = view?.deaccession;
-  const [text, setText] = useState<Text>(textOf(stored));
-  const [recordIds, setRecordIds] = useState<string[]>([...(stored?.recordIds ?? [])]);
-  const [names, setNames] = useState<Record<string, string>>({ ...(view?.titles ?? {}) });
   const [status, setStatus] = useState<{
     tone: "green" | "amber";
     text: string;
@@ -227,6 +246,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         await navigate(`/deaccessions/${saved.deaccession.id}`, { replace: true });
         return;
       }
+      setBase(saved);
       setStatus({ tone: "green", text: t("admin.deaccessions.deaccession_screen.saved") });
     } catch (error) {
       const issues =

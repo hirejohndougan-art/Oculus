@@ -1786,7 +1786,11 @@ describe("a condition check on its own (S-1791)", () => {
       await lockStorage(tx, w.org, "exclusive");
       const first = await Promise.race([
         check(w.print.id),
-        new Promise<undefined>((r) => setTimeout(r, 5_000)),
+        new Promise<undefined>((r) => {
+          setTimeout(() => {
+            r(undefined);
+          }, 5_000);
+        }),
       ]);
       expect(first?.ok).toBe(true);
     });

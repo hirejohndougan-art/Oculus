@@ -103,7 +103,7 @@ describe("Add a team member (T-187)", () => {
         return tries === 1 ? [403, { error: "reauthentication_required" }] : [201, { id: "g1" }];
       },
       "POST /api/reauthenticate": () => [200, {}],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         {
           records: [{ recordId: SERIES, title: "Invented series", kind: "collection" }],

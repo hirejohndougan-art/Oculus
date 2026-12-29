@@ -22,7 +22,7 @@ import { moneyText } from "./Giving";
 import { dayText } from "./model";
 import print from "./Printouts.module.css";
 import { paragraphs, type LetterDraft } from "./printoutData";
-import { readContact, useDonors } from "./queries";
+import { readContact, useDonorName } from "./queries";
 import { t } from "../i18n";
 
 interface GiftRow {
@@ -32,6 +32,7 @@ interface GiftRow {
     readonly amount?: { readonly amount: string; readonly currency: string };
     readonly method: string;
     readonly chequeNumber?: string;
+    readonly voided?: true;
   };
 }
 
@@ -97,7 +98,8 @@ export function GiftLetter() {
   const { agentId = "", giftId = "" } = useParams();
   const { me } = useOutletContext<FrameContext>();
   const gifts = useQuery({
-    queryKey: ["giving", agentId, "gifts"],
+    // Not the donor's page's own key: that one answers null when it may not be read (S-1797).
+    queryKey: ["giving", agentId, "gifts", "letter"],
     queryFn: () => api<{ gifts: GiftRow[] }>(`/api/records/${encodeURIComponent(agentId)}/gifts`),
     retry: false,
   });
@@ -114,9 +116,8 @@ export function GiftLetter() {
     },
     retry: false,
   });
-  const donor =
-    useDonors().data?.donors.find((d) => d.agentId === agentId)?.label ??
-    t("admin.accessions.gift_letter.friend");
+  const known = useDonorName(agentId);
+  const donor = known.name ?? t("admin.accessions.gift_letter.friend");
   const [draft, setDraft] = useState<LetterDraft>();
   const back = (
     <TextLink href={`/donors/${agentId}`}>
@@ -137,9 +138,10 @@ export function GiftLetter() {
       </>
     );
   }
-  if (gifts.data === undefined || contact.data === undefined)
+  if (gifts.data === undefined || (contact.data === undefined && !contact.isError) || known.pending)
     return <p role="status">{t("admin.accessions.gift_letter.loading")}</p>;
-  const gift = gifts.data.gifts.find((g) => g.gift.id === giftId)?.gift;
+  // A voided gift gets no receipt.
+  const gift = gifts.data.gifts.find((g) => g.gift.id === giftId && g.gift.voided !== true)?.gift;
   if (gift === undefined) {
     return (
       <>

@@ -19,6 +19,8 @@ import { t } from "../i18n";
 /** The most results shown for one search. */
 export const PICKER_LIMIT = 10;
 
+const RECORDS = ["object", "archival_unit", "digital_asset", "place", "event"] as const;
+
 export function CatalogPicker(props: {
   /** The search box's label, e.g. "Find the donor in the catalog". */
   readonly label: string;
@@ -49,13 +51,9 @@ export function CatalogPicker(props: {
     setBusy(true);
     setMessage(t("admin.accessions.catalog_picker.searching"));
     try {
-      const found = (await searchCatalog(q)).filter((hit) =>
-        props.kinds !== undefined
-          ? props.kinds.includes(hit.kind)
-          : props.want === "agent"
-            ? hit.kind === "agent"
-            : hit.kind !== "agent",
-      );
+      const wanted = props.kinds ?? [];
+      const kinds = wanted.length > 0 ? wanted : props.want === "agent" ? ["agent"] : RECORDS;
+      const found = (await searchCatalog(q, kinds)).filter((hit) => kinds.includes(hit.kind));
       const shown = found.slice(0, PICKER_LIMIT);
       setHits(shown);
       setMessage(

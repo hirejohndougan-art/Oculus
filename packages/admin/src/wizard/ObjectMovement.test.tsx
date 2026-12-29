@@ -33,7 +33,7 @@ describe("Object entry (T-191)", () => {
     const user = userEvent.setup();
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         { records: [{ recordId: OWNER, title: "Invented Owner", kind: "agent" }], next: null },
       ],
@@ -213,7 +213,7 @@ describe("the condition check on entry and exit (S-475)", () => {
     const EXIT = "c3333333-3333-4333-8333-333333333333";
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         { records: [{ recordId: RECORD_2, title: "Invented Frame", kind: "object" }], next: null },
       ],

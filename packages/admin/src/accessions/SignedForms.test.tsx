@@ -266,6 +266,44 @@ describe("signed forms (T-067f3)", () => {
     });
   });
 
+  it("are filed on the link's accession when it is older than those listed (S-1794)", async () => {
+    const OLD = "00000000-0000-4000-8000-0000000000c9";
+    const old = { ...REGISTER.accessions[0], accession: { ...REGISTER.accessions[0]?.accession } };
+    const sent = server({
+      "GET /api/accessions": [200, { ...REGISTER, next: ACC_1 }],
+      [`GET /api/accessions/${OLD}`]: [
+        200,
+        {
+          ...old,
+          accession: {
+            ...old.accession,
+            id: OLD,
+            number: { type: "accession_number", value: "1988.003" },
+          },
+        },
+      ],
+      [`GET /api/deed-submissions/${FORM_1}`]: [
+        200,
+        { submission: view(FORM_1, { linkAccessionId: OLD }) },
+      ],
+      [`POST /api/deed-submissions/${FORM_1}/review`]: [
+        200,
+        { submission: view(FORM_1, { state: "reviewed", accessionId: OLD }) },
+      ],
+    });
+    renderAt(`/signed-forms/${FORM_1}`);
+    expect(await screen.findByText(/the donor's link was made for it/)).toBeTruthy();
+    // Any other older one can be reached too.
+    expect(screen.getByRole("button", { name: "Show more accessions" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Mark reviewed" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "POST")?.body).toEqual({
+        state: "reviewed",
+        accessionId: OLD,
+      });
+    });
+  });
+
   it("are rejected, and a review someone else made first is explained", async () => {
     server({
       [`POST /api/deed-submissions/${FORM_1}/review`]: [409, { error: "already_reviewed" }],

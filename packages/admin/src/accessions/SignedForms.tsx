@@ -14,6 +14,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import { useAccessionRows } from "./AccessionList";
+import { useAccession } from "./queries";
 import { Loading, Refused } from "./Refusal";
 import {
   STATE_LABELS,
@@ -191,8 +192,14 @@ function Review(props: {
     }
   }
 
-  const accessions = register.rows;
   const asked = props.view.linkAccessionId ?? "";
+  // The accession the link was made for may be older than the ones listed so
+  // far: it is read by itself, or the form couldn't be filed on it (S-1794).
+  const linked = useAccession(asked === "" ? undefined : asked).data;
+  const accessions =
+    linked === undefined || register.rows.some((v) => v.accession.id === asked)
+      ? register.rows
+      : [linked, ...register.rows];
   const accessionId = chosen ?? (accessions.some((v) => v.accession.id === asked) ? asked : "");
   return (
     <section className={styles.panel} aria-labelledby="review-title">
@@ -226,6 +233,7 @@ function Review(props: {
           {t("admin.accessions.signed_forms.the_accessions_can_t_be")}
         </span>
       )}
+      {register.more}
       <div className={styles.actions}>
         <Button
           isDisabled={busy || accessionId === ""}
@@ -349,12 +357,13 @@ export function SignedForm() {
           )}
         </p>
       ) : null}
-      {sections.map((s) => (
-        <section key={s.title} className={styles.panel}>
+      {sections.map((s, n) => (
+        <section key={n} className={styles.panel}>
           <h2 className={styles.panelTitle}>{s.title}</h2>
           <dl className={styles.list}>
-            {s.rows.map((r) => (
-              <div key={r.label} className={styles.listItem}>
+            {s.rows.map((r, i) => (
+              // By place: two questions of a form may read alike.
+              <div key={i} className={styles.listItem}>
                 <dt>{r.label}</dt>
                 <dd className={styles.answer}>{r.answer === "" ? "—" : r.answer}</dd>
               </div>

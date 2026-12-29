@@ -247,7 +247,7 @@ describe("a research request made into reading-room requests (T-198f)", () => {
         added = true;
         return [201, { researcher: { id: RESEARCHER, name: "Invented Researcher" }, version: 1 }];
       },
-      "GET /api/records?q=mill&limit=25": [
+      "GET /api/records?q=mill&*": [
         200,
         { records: [{ recordId: REC, title: "Invented mill race photographs" }], next: null },
       ],

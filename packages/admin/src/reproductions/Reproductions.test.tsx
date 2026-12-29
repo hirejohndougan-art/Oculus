@@ -136,7 +136,7 @@ describe("the list", () => {
           mayAdd: true,
         },
       ],
-      "GET /api/records?q=map&limit=25": [
+      "GET /api/records?q=map&*": [
         200,
         { records: [{ recordId: MAP, title: "Invented map", kind: "object" }] },
       ],

@@ -105,7 +105,7 @@ describe("the list", () => {
   it("shows each incident as text, and records a new one", async () => {
     const sent = fakeServer({
       [`GET /api/incidents?siteId=${SITE_1}`]: [200, { incidents: [summary], mayAdd: true }],
-      "GET /api/records?q=cup&limit=25": [
+      "GET /api/records?q=cup&*": [
         200,
         { records: [{ recordId: CUP, title: "Invented cup", kind: "object" }] },
       ],

@@ -319,7 +319,7 @@ export function GenerateDeed(props: { readonly view: AccessionView }) {
                 name="days"
                 type="number"
                 min={1}
-                max={60}
+                max={30}
                 value={days}
                 onChange={(event) => {
                   setDays(event.target.value);

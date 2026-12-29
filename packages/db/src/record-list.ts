@@ -27,11 +27,13 @@ import {
   issue,
   type OrganizationId,
   type RecordId,
+  type RecordKind,
   type SiteId,
   type Validated,
   type WorkflowState,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { isKindList } from "./search.js";
 import { sql } from "./sql.js";
 
 /** One record as the items list shows it. */
@@ -59,6 +61,8 @@ export interface RecordListOptions {
   readonly sites: "all" | readonly SiteId[];
   readonly state?: WorkflowState;
   readonly recordType?: string;
+  /** Only records of these kinds (S-1793). */
+  readonly kinds?: readonly RecordKind[];
   /** `updated` (default): last changed first; `title`: A to Z. */
   readonly sort?: RecordListSort;
   /** Rows to skip (0 to `MAX_LIST_OFFSET`). */
@@ -89,7 +93,7 @@ export async function listRecords(
   if (!isOrganizationId(organizationId)) {
     return refused(["organizationId"], "invalid_organization", "Not an organization ID.");
   }
-  const { sites, state, recordType } = options;
+  const { sites, state, recordType, kinds } = options;
   const sort: unknown = options.sort ?? "updated";
   const offset = options.offset ?? 0;
   const limit = options.limit ?? 50;
@@ -101,6 +105,9 @@ export async function listRecords(
   }
   if (recordType !== undefined && !isRecordTypeKey(recordType)) {
     return refused(["recordType"], "invalid_record_type", "recordType is a record type key.");
+  }
+  if (kinds !== undefined && !isKindList(kinds)) {
+    return refused(["kinds"], "invalid_kinds", "kinds is a list of record kinds.");
   }
   if (sort !== "updated" && sort !== "title") {
     return refused(["sort"], "invalid_sort", "sort is updated or title.");
@@ -142,6 +149,7 @@ export async function listRecords(
       AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
       AND (${state ?? null}::text IS NULL OR r.workflow_state = ${state ?? null}::text)
       AND (${recordType ?? null}::text IS NULL OR r.record_type_key = ${recordType ?? null}::text)
+      AND (${kinds === undefined}::boolean OR r.kind = ANY(${kinds ?? []}::text[]))
     ${order}
     OFFSET ${offset}::integer
     LIMIT ${limit + 1}::integer`);

@@ -139,7 +139,7 @@ describe("the list", () => {
   it("records a permission with its fee, then opens it", async () => {
     const sent = fakeServer({
       [LIST]: [200, { rights: [], mayAdd: true }],
-      "GET /api/records?q=print&limit=25": [
+      "GET /api/records?q=print&*": [
         200,
         { records: [{ recordId: PRINT, title: "Invented print", kind: "object" }] },
       ],

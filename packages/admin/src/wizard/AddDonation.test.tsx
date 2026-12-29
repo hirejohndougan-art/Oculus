@@ -89,7 +89,7 @@ describe("Log a donation (T-182)", () => {
         200,
         { identifierTypes: [{ type: { key: "accession_number", label: "Accession number" } }] },
       ],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         { records: [{ recordId: DONOR, title: "Invented Donor", kind: "agent" }], next: null },
       ],

@@ -183,14 +183,19 @@ export async function listAccessions(
     readonly before?: string;
     readonly limit?: number;
     readonly sites?: readonly string[];
+    /** Only the accessions this agent is the source of (S-1795). */
+    readonly donor?: string;
+    /** Only those whose deed of gift is still missing or out for signing (S-1795). */
+    readonly deedWaiting?: boolean;
   } = {},
 ): Promise<readonly StoredAccession[]> {
   if (!isOrganizationId(organizationId)) return [];
   const limit = Math.min(Math.max(1, Math.trunc(options.limit ?? MAX_ACCESSION_PAGE)), 1000);
   const sites = options.sites?.filter((site) => isSiteId(site));
   if (sites?.length === 0) return [];
-  const before = options.before;
+  const { before, donor } = options;
   if (before !== undefined && !isRecordId(before)) return [];
+  if (donor !== undefined && !isRecordId(donor)) return [];
   const scoped = sites !== undefined;
   const mine = scoped ? sql`WITH RECURSIVE ${connectedTo(organizationId, sites)}` : sql``;
   const after =
@@ -205,6 +210,8 @@ export async function listAccessions(
     SELECT ${COLUMNS} FROM public.accessions a
     ${scoped ? sql`JOIN mine ON mine.id = a.id` : sql``}
     WHERE a.organization_id = ${organizationId}::uuid ${after}
+      ${donor === undefined ? sql`` : sql`AND a.source_agent_id = ${donor}::uuid`}
+      ${options.deedWaiting === true ? sql`AND a.definition ->> 'deedStatus' IN ('missing', 'sent')` : sql``}
     ORDER BY a.created_at DESC, a.id DESC
     LIMIT ${limit}`);
   return Object.freeze(rows.map(stored));

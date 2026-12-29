@@ -538,8 +538,20 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
       return run("listAccessions", context, async (tx, who) => {
         const may = await allowed(tx, who, "donors.view");
         if (!may.ok) return may;
-        if (page !== undefined && !hasOnly(page, ["before"])) {
-          return refusal(["page"], "invalid_request", "A page is { before } (an accession ID).");
+        if (page !== undefined && !hasOnly(page, ["before", "donor", "deed"])) {
+          return refusal(
+            ["page"],
+            "invalid_request",
+            "A page is { before, donor, deed } (an accession's ID, an agent's, \"waiting\").",
+          );
+        }
+        const donor = own(page, "donor");
+        if (donor !== undefined && !isRecordId(donor)) {
+          return refusal(["page", "donor"], "invalid_id", "donor is an agent record's ID.");
+        }
+        const deed = own(page, "deed");
+        if (deed !== undefined && deed !== "waiting") {
+          return refusal(["page", "deed"], "invalid_deed", 'deed is "waiting" or left out.');
         }
         const before = own(page, "before");
         if (before !== undefined && !isRecordId(before)) {
@@ -558,6 +570,8 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
         try {
           rows = await listAccessions(tx, who.organizationId, {
             ...(before === undefined ? {} : { before }),
+            ...(donor === undefined ? {} : { donor }),
+            ...(deed === undefined ? {} : { deedWaiting: true }),
             ...(sites === "all" ? {} : { sites: [...sites].sort() }),
           });
         } catch (error) {

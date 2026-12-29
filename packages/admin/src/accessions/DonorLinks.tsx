@@ -14,6 +14,7 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { Loading, Refused } from "./Refusal";
 import styles from "./Links.module.css";
+import { localDay } from "./printoutData";
 import { t } from "../i18n";
 
 export interface DeedFormLink {
@@ -74,8 +75,10 @@ const STATE_LABELS = {
   },
 } as const;
 
+/** The day it is here, not in Greenwich: a link's last evening is on the day before there (S-1798). */
 function day(iso: string): string {
-  return iso.slice(0, 10);
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : localDay(at);
 }
 
 /** Plain words for what the server refused. */
@@ -198,7 +201,15 @@ export function DonorLinks() {
         <h2 className={styles.panelTitle} id="new-link">
           {t("admin.accessions.donor_links.make_a_link")}
         </h2>
-        {approved.length === 0 ? (
+        {templates.isPending ? (
+          <p role="status">{t("admin.accessions.generate_deed.loading_the_deed_templates")}</p>
+        ) : templates.isError ? (
+          <Note tone="amber">
+            {t("admin.accessions.generate_deed.the_deed_templates_couldn_t_be", {
+              problem: problemText(templates.error),
+            })}
+          </Note>
+        ) : approved.length === 0 ? (
           <Note tone="blue">{t("admin.accessions.donor_links.there_is_no_approved_deed")}</Note>
         ) : (
           <>

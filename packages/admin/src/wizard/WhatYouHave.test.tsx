@@ -294,7 +294,7 @@ describe("Catalog an item starts with “What do you have?” (S-931d)", () => {
   it("files a folder in the collection it is part of, when one is chosen", async () => {
     const user = userEvent.setup();
     const sent = server(EVERY, ALL_KINDS, {
-      "GET /api/records?q=Papers&limit=25": () => [
+      "GET /api/records?q=Papers&*": () => [
         200,
         {
           records: [

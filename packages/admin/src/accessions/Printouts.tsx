@@ -32,6 +32,7 @@ import {
   defaultLetter,
   localDay,
   paragraphs,
+  rangeEnd,
   receivedBetween,
   registerCsv,
   registerFileName,
@@ -106,15 +107,15 @@ export function AccessionRegister() {
   const [to, setTo] = useState("");
   const today = localDay();
   const rows = receivedBetween(registerOrder(whole.data?.accessions ?? []), from, to);
+  // Only an end that narrows the rows is said (S-1799): "from 2026" printed over every one of them.
+  const lo = rangeEnd(from);
+  const hi = rangeEnd(to);
   const range =
-    from.trim() === "" && to.trim() === ""
+    lo === "" && hi === ""
       ? t("admin.accessions.printouts.all_accessions")
       : t("admin.accessions.printouts.received_what_what2", {
-          what:
-            from.trim() === ""
-              ? ""
-              : `${t("admin.accessions.printouts.from_from", { from: from.trim() })} `,
-          what2: to.trim() === "" ? "" : t("admin.accessions.printouts.to_to", { to: to.trim() }),
+          what: lo === "" ? "" : `${t("admin.accessions.printouts.from_from", { from: lo })} `,
+          what2: hi === "" ? "" : t("admin.accessions.printouts.to_to", { to: hi }),
         }).trim();
 
   return (

@@ -452,6 +452,61 @@ describe("a donor's contact details", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("");
   });
 
+  it("lists a donor's accessions however old, with their letters (S-1795)", async () => {
+    server({
+      // The newest accessions are other people's.
+      "GET /api/accessions": [
+        200,
+        {
+          accessions: [
+            view(
+              accession(ACC_1, "2026.014", {
+                sourceAgent: { recordId: DONOR_2, label: "Invented Estate" },
+              }),
+            ),
+          ],
+          next: ACC_1,
+        },
+      ],
+      [`GET /api/accessions?donor=${DONOR}`]: [
+        200,
+        { accessions: [view(accession(ACC_2, "1988.003"))], next: null },
+      ],
+      [`GET /api/donors/${DONOR}/contact`]: [404, { error: "not_found" }],
+    });
+    renderAt(`/donors/${DONOR}`);
+    expect(await screen.findByRole("link", { name: "1988.003" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Thank-you letter for 1988.003" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "2026.014" })).toBeNull();
+  });
+
+  it("never saves over details someone else saved while they were being typed (S-1796)", async () => {
+    let served = 0;
+    const theirs = {
+      contact: { agentId: DONOR, email: "new@example.org" },
+      version: 2,
+      updatedAt: "2026-11-30T12:00:00.000Z",
+    };
+    const sent = server({
+      "GET /api/accessions": FIRST_PAGE,
+      [`GET /api/donors/${DONOR}/contact`]: () => {
+        served += 1;
+        return served === 1
+          ? [200, { ...theirs, contact: { agentId: DONOR, email: "old@example.org" }, version: 1 }]
+          : [200, theirs];
+      },
+      [`PUT /api/donors/${DONOR}/contact`]: [412, { error: "version_conflict" }],
+    });
+    const { queries } = renderAt(`/donors/${DONOR}`);
+    await userEvent.type(await screen.findByLabelText("Phone"), "555-0100");
+    // The screen's own copy is read again (another screen of it opened).
+    await queries.invalidateQueries({ queryKey: ["donor-contact", DONOR] });
+    expect(served).toBe(2);
+    await userEvent.click(screen.getByRole("button", { name: "Save contact details" }));
+    expect(await screen.findByText(/Someone else changed these contact details/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.headers["if-match"]).toBe('"v1"');
+  });
+
   it("lists donors from the donor list route, not only the accessions loaded (T-073c1)", async () => {
     const sent = server({
       "GET /api/accessions": FIRST_PAGE,
@@ -566,6 +621,29 @@ describe("deeds of gift", () => {
   });
 });
 
+describe("deeds still waiting (S-1795)", () => {
+  it("are listed however old the accession is", async () => {
+    server({
+      "GET /api/accessions": FIRST_PAGE,
+      "GET /api/accessions?deed=waiting": [
+        200,
+        {
+          accessions: [view(accession(ACC_2, "1988.003", { deedStatus: "missing" }))],
+          next: null,
+        },
+      ],
+    });
+    renderAt("/deeds");
+    expect(await screen.findByText(/1 accession is missing a signed deed/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Deeds, those still waiting first" });
+    expect(
+      within(table)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["1988.003", "2026.014"]);
+  });
+});
+
 describe("finding the donor and records in the catalog (T-073c1)", () => {
   const AGENT = "c1111111-1111-4111-8111-111111111111";
   const hit = (recordId: string, title: string, kind: string) => ({
@@ -589,18 +667,23 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
     const sent = server({
       "GET /api/accessions": FIRST_PAGE,
       "GET /api/identifier-types": [200, { identifierTypes: [] }],
-      "GET /api/records?q=Invented&limit=25": [
+      // Each search asks the server for its own kinds (S-1793).
+      "GET /api/records?q=Invented&kind=agent&limit=25": [
         200,
-        {
-          records: [
-            hit(AGENT, "Invented Wexley family", "agent"),
-            hit(REC_1, "Invented lantern", "object"),
-            hit(REC_2, "Invented kettle", "object"),
-          ],
-          next: null,
-        },
+        { records: [hit(AGENT, "Invented Wexley family", "agent")], next: null },
       ],
-      "GET /api/records?q=Nothing&limit=25": [200, { records: [], next: null }],
+      "GET /api/records?q=Invented&kind=object%2Carchival_unit%2Cdigital_asset%2Cplace%2Cevent&limit=25":
+        [
+          200,
+          {
+            records: [
+              hit(REC_1, "Invented lantern", "object"),
+              hit(REC_2, "Invented kettle", "object"),
+            ],
+            next: null,
+          },
+        ],
+      "GET /api/records?q=Nothing&*": [200, { records: [], next: null }],
     });
     renderAt("/accessions/new");
     const donorSearch = await screen.findByLabelText("Find the donor in the catalog");

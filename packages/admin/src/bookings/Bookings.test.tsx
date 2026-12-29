@@ -101,7 +101,7 @@ describe("a loan request's assessment (S-634)", () => {
           ],
         },
       ],
-      "GET /api/records?q=hall&limit=25": () => [
+      "GET /api/records?q=hall&*": () => [
         200,
         {
           records: [

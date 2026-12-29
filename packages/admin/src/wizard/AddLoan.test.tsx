@@ -25,7 +25,7 @@ describe("Lend an item (T-184)", () => {
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
       "GET /api/working-site": () => [200, { createKinds: ["object"], review: false }],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         {
           records: [

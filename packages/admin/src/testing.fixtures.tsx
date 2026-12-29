@@ -90,12 +90,13 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
 export function renderAt(path: string, how: { readonly lines?: boolean } = {}) {
   keepEveryFieldOpen(how.lines !== true);
   const router = createMemoryRouter(ROUTES, { initialEntries: [path] });
+  const queries = makeQueryClient();
   const utils = render(
-    <QueryClientProvider client={makeQueryClient()}>
+    <QueryClientProvider client={queries}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { router, ...utils };
+  return { router, queries, ...utils };
 }
 
 export const CSRF = "c".repeat(43);

@@ -163,7 +163,7 @@ describe("Deaccession an item (S-475)", () => {
     let puts = 0;
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
-      "GET /api/records?q=Invented&limit=25": () => [
+      "GET /api/records?q=Invented&*": () => [
         200,
         { records: [{ recordId: ITEM, title: "Invented Chair", kind: "object" }], next: null },
       ],

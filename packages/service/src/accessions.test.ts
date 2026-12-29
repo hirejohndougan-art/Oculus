@@ -1318,6 +1318,55 @@ describe("the accession list for someone on some sites only (S-083, D-148)", () 
     expect(codes(await service.listAccessions(ctx(w, w.cataloger)))).toEqual(["not_permitted"]);
   }, 180_000);
 
+  it("lists one donor's accessions, or those whose deed still waits, as far as the person sees (S-1795)", async () => {
+    await ready();
+    const { w, managerB, everywhere, a, b } = await twoSites(1, 2, 1);
+    const list = async (who: UserId, page: unknown) =>
+      ok(await service.listAccessions(ctx(w, who), page)).accessions.map((x) => x.accession.id);
+    const all = ok(await service.listAccessions(ctx(w, everywhere))).accessions;
+    const donorOf = (id: string | undefined) =>
+      all.find((x) => x.accession.id === id)?.accession.sourceAgent.recordId;
+    expect(await list(everywhere, { donor: donorOf(b[0]) })).toEqual([b[1], b[0]]);
+    expect(await list(everywhere, { donor: donorOf(b[0]), before: b[1] })).toEqual([b[0]]);
+    expect(await list(managerB, { donor: donorOf(b[0]) })).toEqual([b[1], b[0]]);
+    // Another site's donor reads as one who gave nothing.
+    expect(await list(w.donorStaff, { donor: donorOf(b[0]) })).toEqual([]);
+    expect(await list(w.donorStaff, { donor: donorOf(a[0]) })).toEqual([a[1], a[0]]);
+
+    const oldest = ok(await service.readAccession(ctx(w, w.root), a[0]));
+    const deed = async (status: string, version: number) => {
+      const {
+        id: _,
+        organizationId: __,
+        ...rest
+      } = oldest.accession as unknown as Record<string, unknown>;
+      ok(
+        await service.updateAccession(
+          ctx(w, w.root),
+          a[0],
+          { ...rest, deedStatus: status },
+          { expectedVersion: version },
+        ),
+      );
+    };
+    const waiting = async () => (await list(everywhere, { deed: "waiting" })).includes(a[0] ?? "");
+    await deed("not_needed", 1);
+    expect(await waiting()).toBe(false);
+    await deed("sent", 2);
+    expect(await waiting()).toBe(true);
+    expect(await list(managerB, { deed: "waiting" })).not.toContain(a[0]);
+    await deed("signed", 3);
+    expect(await waiting()).toBe(false);
+
+    for (const [page, code] of [
+      [{ donor: "x" }, "invalid_id"],
+      [{ deed: "signed" }, "invalid_deed"],
+      [{ site: "x" }, "invalid_request"],
+    ] as const) {
+      expect(codes(await service.listAccessions(ctx(w, everywhere), page))).toEqual([code]);
+    }
+  });
+
   it("chooses the same accessions as reading each one does, below a named record too", async () => {
     await ready();
     const { w, site2, managerB, a, b } = await twoSites(2, 2, 0);

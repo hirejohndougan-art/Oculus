@@ -49,6 +49,48 @@ describe("a gift's letter", () => {
     expect(within(sheet).getByText(/keep this letter as your receipt/)).toBeTruthy();
   });
 
+  const gifts = (extra: Record<string, unknown> = {}) => ({
+    [`GET /api/records/${AGENT}/gifts`]: [
+      200,
+      {
+        gifts: [
+          {
+            gift: {
+              id: GIFT,
+              receivedOn: "2026-03-01",
+              amount: { amount: "250.00", currency: "USD" },
+              method: "card",
+              ...extra,
+            },
+          },
+        ],
+      },
+    ] as const,
+  });
+
+  it("names someone who has given only money, from their own record (S-1797)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      ...gifts(),
+      "GET /api/donors": [200, { donors: [], complete: true }],
+      [`GET /api/records/${AGENT}`]: [200, { record: { id: AGENT, title: "Bea Invented" } }],
+    });
+    renderAt(`/donors/${AGENT}/gifts/${GIFT}/letter`);
+    const sheet = await screen.findByRole("region", { name: "The letter as it prints" });
+    expect(within(sheet).getByText("Dear Bea Invented,")).toBeTruthy();
+    expect(within(sheet).queryByText(/friend/i)).toBeNull();
+  });
+
+  it("makes no receipt for a voided gift (S-1797)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      ...gifts({ voided: true }),
+      "GET /api/donors": [200, { donors: [{ agentId: AGENT, label: "Ada Invented" }] }],
+    });
+    renderAt(`/donors/${AGENT}/gifts/${GIFT}/letter`);
+    expect(await screen.findByRole("heading", { name: "No such gift" })).toBeTruthy();
+  });
+
   it("leaves the amount out when the server does", () => {
     const letter = giftLetter({
       gift: { id: GIFT, receivedOn: "2026-03-01", method: "card" },

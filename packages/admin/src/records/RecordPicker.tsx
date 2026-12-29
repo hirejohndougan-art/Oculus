@@ -44,8 +44,10 @@ export function RecordPicker(props: {
   const [words, setWords] = useState("");
   const [asked, setAsked] = useState("");
   const source = props.source ?? "records";
+  // Asked of the server, so 25 of another kind can't crowd out the one looked for (S-1793).
+  const kinds = (props.kinds ?? []).join(",");
   const found = useQuery({
-    queryKey: ["picker", source, props.siteId, asked],
+    queryKey: ["picker", source, props.siteId, asked, kinds],
     enabled: asked !== "",
     queryFn: async (): Promise<readonly Found[]> => {
       const q = encodeURIComponent(asked);
@@ -69,7 +71,7 @@ export function RecordPicker(props: {
       const reply = await api<{ records: Found[] }>(
         source === "shown"
           ? `/api/sites/${encodeURIComponent(props.siteId)}/shown-records?q=${q}`
-          : `/api/records?q=${q}&limit=25`,
+          : `/api/records?q=${q}${kinds === "" ? "" : `&kind=${kinds}`}&limit=25`,
         { site: props.siteId },
       );
       return reply.records;
