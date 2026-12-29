@@ -280,4 +280,14 @@ describe("panels, prices, ratings and networks (T-200)", () => {
       expect(contrastRatio(heading, mix(highlight, page, 0.24)), theme.name).toBeGreaterThan(4.5);
     }
   });
+
+  it("raises cents, never the thousands of a price (S-1891)", () => {
+    const price = (typed: string) => draw("price-table", { price: typed, currency: "dollar" });
+    expect(price("39.99")).toContain('__fraction">99<');
+    expect(price("1,200")).toContain('__integer">1,200<');
+    expect(price("1,200")).not.toContain("__fraction");
+    expect(price("1,200.50")).toContain(
+      '__integer">1,200</span><span class="bpb-price-table__fraction">50<',
+    );
+  });
 });

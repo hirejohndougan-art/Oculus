@@ -290,4 +290,13 @@ describe("words on a curve, and the link back to the top (T-200e)", () => {
     ]);
     expect(found("back-to-top", { color: "#1f4d3f" })).toEqual(["builder_text_contrast: words"]);
   });
+
+  it("reads thousands with commas between them, as a spreadsheet writes them (S-1890)", () => {
+    const csv =
+      'Year,Visitors,Change\n1900,"12,500",\u2212300\n1910,"1,204,000.5","-1,250"\n1920,"$9,000","1,2"';
+    expect(chartData({ source: "csv", csv_text: csv }).sets.map((s) => s.values)).toEqual([
+      [12500, 1204000.5, 9000],
+      [-300, -1250, undefined],
+    ]);
+  });
 });

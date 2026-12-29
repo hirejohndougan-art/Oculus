@@ -2003,47 +2003,47 @@ F39	test	packages/api/src/offsite-pass.test.ts	540
 F39	test	packages/api/src/second-copy-pass.test.ts	697		
 F39	test	packages/api/src/second-location.test.ts	143		
 F39	test	packages/api/src/technical-pass.test.ts	418		
-F40	code	packages/core/src/blueprint/accessibility.ts	1646		
-F40	code	packages/core/src/blueprint/blocks.ts	374	2026-12-27	44f24a3c7a
-F40	code	packages/core/src/blueprint/check.ts	535		
-F40	code	packages/core/src/blueprint/convert.ts	661		
-F40	code	packages/core/src/blueprint/css.ts	645		
-F40	code	packages/core/src/blueprint/draw-chart.ts	453		
-F40	code	packages/core/src/blueprint/draw-chosen.ts	289		
-F40	code	packages/core/src/blueprint/draw-content.ts	353		
-F40	code	packages/core/src/blueprint/draw-credits.ts	69		
-F40	code	packages/core/src/blueprint/draw-parts.ts	218		
-F40	code	packages/core/src/blueprint/draw-paths.ts	100		
-F40	code	packages/core/src/blueprint/draw-pressed.ts	311		
-F40	code	packages/core/src/blueprint/draw-promotion.ts	325		
-F40	code	packages/core/src/blueprint/draw-scroll.ts	324		
-F40	code	packages/core/src/blueprint/draw-shown.ts	187		
-F40	code	packages/core/src/blueprint/draw-site.ts	133		
-F40	code	packages/core/src/blueprint/draw-still.ts	249		
-F40	code	packages/core/src/blueprint/draw-tables.ts	342		
-F40	code	packages/core/src/blueprint/draw.ts	360		
-F40	code	packages/core/src/blueprint/index.ts	70		
-F40	code	packages/core/src/blueprint/lock.ts	57		
+F40	code	packages/core/src/blueprint/accessibility.ts	1646	2026-12-29	3e92289c83
+F40	code	packages/core/src/blueprint/blocks.ts	374	2026-12-29	eb4d40c95d
+F40	code	packages/core/src/blueprint/check.ts	535	2026-12-29	c42939e3c3
+F40	code	packages/core/src/blueprint/convert.ts	661	2026-12-29	a7b94180c8
+F40	code	packages/core/src/blueprint/css.ts	645	2026-12-29	bcc6043f61
+F40	code	packages/core/src/blueprint/draw-chart.ts	453	2026-12-29	12d5e0e008
+F40	code	packages/core/src/blueprint/draw-chosen.ts	289	2026-12-29	148ccd4c7e
+F40	code	packages/core/src/blueprint/draw-content.ts	353	2026-12-29	7644e0def8
+F40	code	packages/core/src/blueprint/draw-credits.ts	69	2026-12-29	4d59f07416
+F40	code	packages/core/src/blueprint/draw-parts.ts	218	2026-12-29	9d0573c68f
+F40	code	packages/core/src/blueprint/draw-paths.ts	100	2026-12-29	8e5233c225
+F40	code	packages/core/src/blueprint/draw-pressed.ts	311	2026-12-29	bc299deade
+F40	code	packages/core/src/blueprint/draw-promotion.ts	325	2026-12-29	c739d84f34
+F40	code	packages/core/src/blueprint/draw-scroll.ts	324	2026-12-29	382354bbbc
+F40	code	packages/core/src/blueprint/draw-shown.ts	187	2026-12-29	5d8b802313
+F40	code	packages/core/src/blueprint/draw-site.ts	133	2026-12-29	64ba186e89
+F40	code	packages/core/src/blueprint/draw-still.ts	249	2026-12-29	2a8827c8ca
+F40	code	packages/core/src/blueprint/draw-tables.ts	342	2026-12-29	448012f292
+F40	code	packages/core/src/blueprint/draw.ts	360	2026-12-29	80cf8e9b8b
+F40	code	packages/core/src/blueprint/index.ts	70	2026-12-29	7e2fbafb83
+F40	code	packages/core/src/blueprint/lock.ts	57	2026-12-29	f169152d72
 F40	code	packages/core/src/blueprint/main-menu.ts	246	2026-12-27	7f6ed1fa9d
-F40	code	packages/core/src/blueprint/move.ts	77		
-F40	code	packages/core/src/blueprint/oculus-widgets.ts	582		
-F40	code	packages/core/src/blueprint/presets.ts	215		
-F40	code	packages/core/src/blueprint/settings.ts	116		
-F40	code	packages/core/src/blueprint/site-css.ts	299		
-F40	code	packages/core/src/blueprint/starting-exhibit.ts	300		
-F40	code	packages/core/src/blueprint/types.ts	141		
-F40	code	packages/core/src/blueprint/walk.ts	11		
-F40	code	packages/core/src/builder-accessibility.ts	267		
-F40	code	packages/core/src/builder-block-check.ts	339		
-F40	code	packages/core/src/builder-blocks.ts	146		
-F40	code	packages/core/src/builder-layout.ts	1349		
-F40	code	packages/core/src/builder-revisions.ts	212		
-F40	code	packages/core/src/builder-styles.ts	284		
-F40	code	packages/core/src/rich-text.ts	258		
-F40	code	packages/db/src/site-builder-templates.ts	114		
-F40	code	packages/service/src/site-blueprint-move.ts	393		
-F40	code	packages/service/src/site-builder-templates.ts	216		
-F40	code	packages/api/src/public-blueprint.ts	247	2026-12-27	c4b3061b1e
+F40	code	packages/core/src/blueprint/move.ts	77	2026-12-29	78fa9bec13
+F40	code	packages/core/src/blueprint/oculus-widgets.ts	582	2026-12-29	ccff992126
+F40	code	packages/core/src/blueprint/presets.ts	215	2026-12-29	183ceb4c90
+F40	code	packages/core/src/blueprint/settings.ts	116	2026-12-29	ea3589375f
+F40	code	packages/core/src/blueprint/site-css.ts	299	2026-12-29	da25029e49
+F40	code	packages/core/src/blueprint/starting-exhibit.ts	300	2026-12-29	e9aca9ccf5
+F40	code	packages/core/src/blueprint/types.ts	141	2026-12-29	2b3b9f232a
+F40	code	packages/core/src/blueprint/walk.ts	11	2026-12-29	04e3d6bc10
+F40	code	packages/core/src/builder-accessibility.ts	267	2026-12-29	7ddd3ea16e
+F40	code	packages/core/src/builder-block-check.ts	339	2026-12-29	66a28aa3e2
+F40	code	packages/core/src/builder-blocks.ts	146	2026-12-29	90c349b6d8
+F40	code	packages/core/src/builder-layout.ts	1349	2026-12-29	e262ff6421
+F40	code	packages/core/src/builder-revisions.ts	212	2026-12-29	2235ea09eb
+F40	code	packages/core/src/builder-styles.ts	284	2026-12-29	c1df8c28a4
+F40	code	packages/core/src/rich-text.ts	258	2026-12-29	29d4c93c0e
+F40	code	packages/db/src/site-builder-templates.ts	114	2026-12-29	9181ff7ce8
+F40	code	packages/service/src/site-blueprint-move.ts	393	2026-12-29	0f0b0cc3b1
+F40	code	packages/service/src/site-builder-templates.ts	216	2026-12-29	2adfe78bd7
+F40	code	packages/api/src/public-blueprint.ts	247	2026-12-29	b14f0eceec
 F40	test	packages/admin/e2e/settings.spec.ts	188		
 F40	test	packages/admin/src/builder/blueprint/adapter/check.test.ts	47		
 F40	test	packages/admin/src/builder/blueprint/tests/lock.test.ts	36		

@@ -107,4 +107,30 @@ describe("formatted text", () => {
       }),
     ]);
   });
+
+  it("reads a link by all its words, whatever is bold in it (S-1896)", () => {
+    const link = { type: "home" };
+    const runs = [
+      { text: "Opening", bold: true, link },
+      { text: " ", link },
+      { text: "hours", bold: true, link },
+      { text: ".", link },
+    ];
+    const { content, codes } = check([{ type: "paragraph", runs }]);
+    expect(codes).toEqual([]);
+    expect(richTextLinks(content ?? []).map((l) => l.text)).toEqual(["Opening hours."]);
+    const unread = check([{ type: "paragraph", runs: [{ text: "Go " }, { text: ". ", link }] }]);
+    expect(unread.codes).toEqual(["link_unnamed"]);
+    // Two paragraphs with the same link are two links.
+    const twice = [runs, runs].map((own) => ({ type: "paragraph", runs: own }));
+    expect(richTextLinks(check(twice).content ?? [])).toHaveLength(2);
+  });
+
+  it("keeps the joiners emoji and several scripts are written with (S-1896)", () => {
+    const text = "Our \u{1F469}\u200D\u{1F3EB} teaches \u0645\u06CC\u200C\u062E";
+    expect(check([{ type: "paragraph", runs: [{ text }] }]).codes).toEqual([]);
+    expect(check([{ type: "paragraph", runs: [{ text: "a\u00ADb" }] }]).codes).toEqual([
+      "invalid_text",
+    ]);
+  });
 });

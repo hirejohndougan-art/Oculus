@@ -146,8 +146,9 @@ function drawElement(element: PageElement, site: DrawSite): string {
     return `<${tag}${attributes(wrapper(element, s, ["bpb-column"], site))}><div class="bpb-column__wrap">${overlay}${children}</div></${tag}>`;
   }
   const grid = s.display === "grid";
-  // A link round another link isn't a page a browser can make sense of.
-  const link = /<(?:a|button|input|select|textarea)\b/.test(children)
+  // A link round another link, or round anything else that is pressed or played,
+  // isn't a page a browser can make sense of.
+  const link = /<(?:a|button|input|select|textarea|summary|iframe|audio|video)\b/.test(children)
     ? undefined
     : linkAttributes(s.link, site);
   const tag = link ? "a" : oneOf(s.html_tag, TAGS, "div");

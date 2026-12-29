@@ -114,6 +114,12 @@ describe("typed text", () => {
     ]);
   });
 
+  it("leaves out marks nobody sees that came with pasted words, but for joiners (S-1896)", () => {
+    const teacher = "\u{1F469}\u200D\u{1F3EB}";
+    const rich = htmlRich(`<p>Dickin\u00ADson\u200E ${teacher} \u00AD</p>`, pages);
+    expect(rich).toEqual([{ type: "paragraph", runs: [{ text: `Dickinson ${teacher}` }] }]);
+  });
+
   it("escapes what it shows", () => {
     expect(richHtml([{ type: "paragraph", runs: [{ text: '<img src="x">' }] }], pages)).toBe(
       "<p>&lt;img src=&quot;x&quot;&gt;</p>",
