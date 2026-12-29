@@ -53,7 +53,7 @@ describe("Get a deed of gift signed (T-183)", () => {
     const user = userEvent.setup();
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
-      "GET /api/accessions": () => [
+      "GET /api/accessions?deed=waiting": () => [
         200,
         { accessions: [{ accession: accession("missing"), version: 3 }], next: null },
       ],
@@ -153,7 +153,7 @@ describe("Get a deed of gift signed (T-183)", () => {
     let tries = 0;
     const sent = fakeServer({
       "GET /api/me": () => [200, me([A1])],
-      "GET /api/accessions": () => [200, { accessions: [], next: null }],
+      "GET /api/accessions?deed=waiting": () => [200, { accessions: [], next: null }],
       [`GET /api/accessions/${ACCESSION}`]: () => [
         200,
         {

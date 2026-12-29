@@ -106,7 +106,7 @@ describe("Add a team member (T-187)", () => {
       "GET /api/records?q=Invented&*": () => [
         200,
         {
-          records: [{ recordId: SERIES, title: "Invented series", kind: "collection" }],
+          records: [{ recordId: SERIES, title: "Invented series", kind: "archival_unit" }],
           next: null,
         },
       ],

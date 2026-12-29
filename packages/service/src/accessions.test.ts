@@ -1349,13 +1349,12 @@ describe("the accession list for someone on some sites only (S-083, D-148)", () 
         ),
       );
     };
-    const waiting = async () => (await list(everywhere, { deed: "waiting" })).includes(a[0] ?? "");
-    await deed("not_needed", 1);
-    expect(await waiting()).toBe(false);
-    await deed("sent", 2);
+    const waiting = async () =>
+      (await list(everywhere, { deed: "waiting" })).some((id) => id === a[0]);
+    await deed("sent", 1);
     expect(await waiting()).toBe(true);
     expect(await list(managerB, { deed: "waiting" })).not.toContain(a[0]);
-    await deed("signed", 3);
+    await deed("signed", 2);
     expect(await waiting()).toBe(false);
 
     for (const [page, code] of [

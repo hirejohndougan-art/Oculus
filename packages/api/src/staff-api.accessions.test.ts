@@ -301,6 +301,11 @@ describe("accessions over the staff API (T-073a)", () => {
     expect(list.status).toBe(200);
     expect(list.json.accessions).toEqual([]);
     expect((await send("/api/accessions?before=x&before=y", { as: "donor" })).status).toBe(400);
+    expect((await send("/api/accessions?donor=x&donor=y", { as: "donor" })).status).toBe(400);
+    // One donor's, and those whose deed still waits (S-1795).
+    expect((await send("/api/accessions?donor=x", { as: "donor" })).status).toBe(422);
+    expect((await send("/api/accessions?deed=signed", { as: "donor" })).status).toBe(422);
+    expect((await send("/api/accessions?deed=waiting", { as: "donor" })).status).toBe(200);
   });
 });
 
