@@ -38,6 +38,8 @@ export function DraftRecordForm(props: {
   readonly siteId: string;
   readonly submissionId: string;
   readonly answers: Readonly<Record<string, string>>;
+  /** Whether records were made from it already: only then are they asked for (S-1756). */
+  readonly hasRecords?: boolean;
   /** The answers' labels, as the card shows them. */
   readonly labelOf: (key: string) => string;
 }) {
@@ -45,10 +47,12 @@ export function DraftRecordForm(props: {
   const base = `/api/sites/${encodeURIComponent(siteId)}/submissions/${encodeURIComponent(submissionId)}`;
   const queries = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [madeHere, setMadeHere] = useState(false);
   const made = useQuery({
     queryKey: submissionRecordsKey(siteId, submissionId),
     queryFn: async () =>
       (await api<{ records: MadeRecord[] }>(`${base}/records`, { site: siteId })).records,
+    enabled: props.hasRecords !== false || madeHere,
     retry: false,
   });
   const templates = useQuery({
@@ -81,6 +85,7 @@ export function DraftRecordForm(props: {
         site: siteId,
       }),
     onSuccess: async () => {
+      setMadeHere(true);
       await queries.invalidateQueries({ queryKey: submissionRecordsKey(siteId, submissionId) });
       setDone(t("submissions.draft.made"));
       setOpen(false);

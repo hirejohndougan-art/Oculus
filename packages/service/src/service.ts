@@ -7874,6 +7874,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "receiveTranscription",
         "eraseTranscriptionEmail",
         "listTranscriptions",
+        "transcriptionQueue",
         "approveTranscription",
         "rejectTranscription",
         "transcriptionCredits",

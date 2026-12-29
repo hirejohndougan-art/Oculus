@@ -1,7 +1,7 @@
 /**
  * Sites › Transcriptions (T-140d2, D-504, D-509): the pages volunteers typed
  * up on the site's public pages, waiting, approved or rejected, newest
- * first. A waiting one shows the volunteer's text (or their rows as a
+ * first, 25 at a time with "Show more" (S-1755). A waiting one shows the volunteer's text (or their rows as a
  * table, T-140b) and is approved, its text then the page's text (shown on
  * the public site or not), or rejected, each with an optional note. The
  * server decides who reviews (anyone else's list is 404, and the screen
@@ -28,6 +28,8 @@ import { t } from "../i18n";
 import records from "../records/Records.module.css";
 import { fileUrl } from "../records/FileViewer";
 import { whenText } from "../records/model";
+import { useMorePages } from "../shares/paging";
+import { ShowMore } from "../shares/ShowMore";
 import styles from "../submissions/Submissions.module.css";
 
 type State = "pending" | "approved" | "rejected";
@@ -65,6 +67,11 @@ export interface Credit {
 /** The images the browser shows itself; others (TIFF) as their preview. */
 const SHOWN = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
+interface TranscriptionPage {
+  readonly transcriptions: readonly Transcription[];
+  readonly next?: string | null;
+}
+
 export const transcriptionsKey = (siteId: string, state: State) =>
   ["site", siteId, "transcriptions", state] as const;
 
@@ -74,15 +81,26 @@ export function SiteTranscriptions() {
   const site = me.sites.find((s) => s.siteId === siteId);
   const [state, setState] = useState<State>("pending");
   const [announced, setAnnounced] = useState<string>();
+  const path = `/api/sites/${encodeURIComponent(siteId)}/transcriptions?state=${state}`;
+  const page = (reply: TranscriptionPage) => ({
+    shares: reply.transcriptions,
+    next: reply.next ?? null,
+  });
   const list = useQuery({
     queryKey: transcriptionsKey(siteId, state),
-    queryFn: () =>
-      api<{ transcriptions: Transcription[] }>(
-        `/api/sites/${encodeURIComponent(siteId)}/transcriptions?state=${state}`,
-        { site: siteId },
-      ),
+    queryFn: () => api<TranscriptionPage>(path, { site: siteId }),
     retry: false,
   });
+  const pages = useMorePages(
+    list.data === undefined ? undefined : page(list.data),
+    list.dataUpdatedAt,
+    async (after) =>
+      page(
+        await api<TranscriptionPage>(`${path}&after=${encodeURIComponent(after)}`, {
+          site: siteId,
+        }),
+      ),
+  );
   const heading = (
     <div>
       <h1 className={records.pageTitle}>
@@ -136,19 +154,26 @@ export function SiteTranscriptions() {
             {problemText(list.error)}
           </Note>
         )
-      ) : list.data.transcriptions.length === 0 ? (
-        <p className={records.meta}>{t("transcribe.queue.none")}</p>
       ) : (
-        <ul className={styles.list}>
-          {list.data.transcriptions.map((one) => (
-            <TranscriptionCard
-              key={one.id}
-              siteId={siteId}
-              transcription={one}
-              onDone={setAnnounced}
-            />
-          ))}
-        </ul>
+        <>
+          {pages.rows.length === 0 ? (
+            pages.next === null ? (
+              <p className={records.meta}>{t("transcribe.queue.none")}</p>
+            ) : null
+          ) : (
+            <ul className={styles.list}>
+              {pages.rows.map((one) => (
+                <TranscriptionCard
+                  key={one.id}
+                  siteId={siteId}
+                  transcription={one}
+                  onDone={setAnnounced}
+                />
+              ))}
+            </ul>
+          )}
+          <ShowMore key={state} pages={pages} what={t("transcribe.queue.what")} />
+        </>
       )}
       <Credits siteId={siteId} />
       <EraseEmail siteId={siteId} />
@@ -436,7 +461,7 @@ function TranscriptionCard(props: {
             <input
               name="note"
               value={note}
-              maxLength={2000}
+              maxLength={1000}
               disabled={review.isPending}
               onChange={(event) => {
                 setNote(event.currentTarget.value);

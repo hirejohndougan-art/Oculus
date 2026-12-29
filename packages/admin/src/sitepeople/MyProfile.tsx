@@ -18,6 +18,8 @@ function One(props: { readonly own: OwnProfile }) {
   const queries = useQueryClient();
   const [form, setForm] = useState(() => formOf(own.profile));
   const [listed, setListed] = useState(own.listed);
+  // The version the words above came from, not one read since (S-1759).
+  const [version, setVersion] = useState(own.version);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -27,11 +29,15 @@ function One(props: { readonly own: OwnProfile }) {
     setSaved(false);
     setProblem(undefined);
     try {
-      await api(`/api/me/profiles/${encodeURIComponent(own.siteId)}`, {
-        method: "PUT",
-        body: { listed, profile: bodyOf(form) },
-        ifMatch: own.version,
-      });
+      const reply = await api<{ readonly version: number }>(
+        `/api/me/profiles/${encodeURIComponent(own.siteId)}`,
+        {
+          method: "PUT",
+          body: { listed, profile: bodyOf(form) },
+          ifMatch: version,
+        },
+      );
+      setVersion(reply.version);
       await queries.invalidateQueries({ queryKey: OWN_PROFILES_KEY });
       setSaved(true);
     } catch (error) {

@@ -116,6 +116,8 @@ export const MAX_TRANSCRIPTIONS_PER_SITE_PER_DAY = 500;
 export const MAX_TRANSCRIPTIONS_PER_SENDER_PER_DAY = 100;
 /** The most transcriptions listed at once. */
 export const MAX_TRANSCRIPTIONS_LISTED = 100;
+/** The transcriptions the review screen reads at a time (S-1755). */
+export const TRANSCRIPTIONS_PER_PAGE = 25;
 /** The most approved tables read for one record at once. */
 export const MAX_TABLES_LISTED = 500;
 
@@ -135,6 +137,13 @@ export interface TranscriptionOpeningView {
 export type TranscriptionView = Omit<StoredTranscription, "volunteerEmail"> & {
   readonly volunteerEmail: string | null;
 };
+
+/** A page of a site's transcriptions, and where the next one goes on from (S-1755). */
+export interface TranscriptionQueue {
+  readonly transcriptions: readonly TranscriptionView[];
+  /** Pass as `after` for the next ones; `null` when there are no more. */
+  readonly next: string | null;
+}
 
 /** One page a volunteer may type up (T-140c). */
 export interface TranscriptionTargetPage {
@@ -225,6 +234,15 @@ export interface TranscriptionOperations {
     siteId: unknown,
     options?: { readonly state?: unknown },
   ): Promise<ServiceResult<readonly TranscriptionView[]>>;
+  /**
+   * The same, `TRANSCRIPTIONS_PER_PAGE` at a time (S-1755): `after` is the
+   * `next` given, so the oldest waiting are reached however many there are.
+   */
+  transcriptionQueue(
+    context: unknown,
+    siteId: unknown,
+    options?: { readonly state?: unknown; readonly after?: unknown },
+  ): Promise<ServiceResult<TranscriptionQueue>>;
   /** Approves one: its text becomes the page's text (`{ public, note? }`). */
   approveTranscription(
     context: unknown,
@@ -423,6 +441,59 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
 
   function shown(t: StoredTranscription, manages: boolean): TranscriptionView {
     return Object.freeze({ ...t, volunteerEmail: manages ? t.volunteerEmail : null });
+  }
+
+  /** A site's transcriptions in one state, newest first, at most `limit` after `options.after`. */
+  async function queueOf(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    siteId: unknown,
+    options: { readonly state?: unknown; readonly after?: unknown },
+    limit: number,
+  ): Promise<ServiceResult<TranscriptionQueue>> {
+    const reviewer = await reviewerOf(tx, who, siteId);
+    if (!reviewer.ok) return reviewer;
+    const state = options.state ?? "pending";
+    if (state !== "pending" && state !== "approved" && state !== "rejected") {
+      return refusal(["state"], "invalid_state", "A state is pending, approved or rejected.");
+    }
+    const after = options.after;
+    if (after !== undefined && !isRecordId(after)) {
+      return refusal(["after"], "invalid_cursor", "This isn't where a list goes on from.");
+    }
+    // One more than fits says whether there are more.
+    const found = await listTranscriptions(
+      tx,
+      who.organizationId,
+      reviewer.siteId,
+      state,
+      limit + 1,
+      after,
+    );
+    const rows = found.slice(0, limit);
+    // A marked record's pages are left out for a reviewer without
+    // `nagpra.view` (T-171b3b, D-605): text is the page's content.
+    const kept = reviewer.nagpraViews
+      ? new Set<string>()
+      : await nagpraMarkedAmong(
+          tx,
+          who.organizationId,
+          rows.flatMap((t) => [t.recordId, ...(t.fileRecordId === null ? [] : [t.fileRecordId])]),
+        );
+    return {
+      ok: true,
+      value: Object.freeze({
+        transcriptions: Object.freeze(
+          rows
+            .filter(
+              (t) =>
+                !kept.has(t.recordId) && (t.fileRecordId === null || !kept.has(t.fileRecordId)),
+            )
+            .map((t) => shown(t, reviewer.manages)),
+        ),
+        next: found.length > limit ? (rows.at(-1)?.id ?? null) : null,
+      }),
+    };
   }
 
   /** The transcription under its lock, if the person may review it. */
@@ -666,43 +737,15 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
 
     listTranscriptions(context, siteId, options = {}) {
       return run("listTranscriptions", context, async (tx, who) => {
-        const reviewer = await reviewerOf(tx, who, siteId);
-        if (!reviewer.ok) return reviewer;
-        const state = options.state ?? "pending";
-        if (state !== "pending" && state !== "approved" && state !== "rejected") {
-          return refusal(["state"], "invalid_state", "A state is pending, approved or rejected.");
-        }
-        const rows = await listTranscriptions(
-          tx,
-          who.organizationId,
-          reviewer.siteId,
-          state,
-          MAX_TRANSCRIPTIONS_LISTED,
-        );
-        // A marked record's pages are left out for a reviewer without
-        // `nagpra.view` (T-171b3b, D-605): text is the page's content.
-        const kept = reviewer.nagpraViews
-          ? new Set<string>()
-          : await nagpraMarkedAmong(
-              tx,
-              who.organizationId,
-              rows.flatMap((t) => [
-                t.recordId,
-                ...(t.fileRecordId === null ? [] : [t.fileRecordId]),
-              ]),
-            );
-        return {
-          ok: true,
-          value: Object.freeze(
-            rows
-              .filter(
-                (t) =>
-                  !kept.has(t.recordId) && (t.fileRecordId === null || !kept.has(t.fileRecordId)),
-              )
-              .map((t) => shown(t, reviewer.manages)),
-          ),
-        };
+        const read = await queueOf(tx, who, siteId, options, MAX_TRANSCRIPTIONS_LISTED);
+        return read.ok ? { ok: true, value: read.value.transcriptions } : read;
       });
+    },
+
+    transcriptionQueue(context, siteId, options = {}) {
+      return run("transcriptionQueue", context, (tx, who) =>
+        queueOf(tx, who, siteId, options, TRANSCRIPTIONS_PER_PAGE),
+      );
     },
 
     approveTranscription(context, transcriptionId, request) {

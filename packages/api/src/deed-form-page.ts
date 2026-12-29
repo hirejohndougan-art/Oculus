@@ -208,6 +208,11 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
   const words = wordsOf(state);
   const mark = marked ? html` <span class="muted" ${own(state)}>${words.required}</span>` : "";
   const described = (state.problems?.[block.id]?.length ?? 0) > 0 ? `p-${block.id}` : undefined;
+  // Every control says when its answer has a problem, not only the one-line ones (S-1753).
+  const wrong =
+    described === undefined ? "" : html`aria-describedby="${described}" aria-invalid="true"`;
+  // A group can't be marked invalid itself; its words are tied to it.
+  const wrongGroup = described === undefined ? "" : html`aria-describedby="${described}"`;
   const input = (type: string, autocomplete: string, max: number) =>
     html`<input
       id="${name}"
@@ -217,7 +222,7 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
       maxlength="${max}"
       ${autocomplete === "" ? "" : html`autocomplete="${autocomplete}"`}
       ${required ? html`required` : ""}
-      ${described === undefined ? "" : html`aria-describedby="${described}" aria-invalid="true"`}
+      ${wrong}
     />`;
   const field = (control: SafeHtml) =>
     html`<div class="field">
@@ -252,6 +257,7 @@ function blockHtml(state: DeedFormState, block: DeedBlock, today: string): SafeH
           maxlength="${block.maxLength ?? (block.type === "address" ? 1000 : 5000)}"
           ${block.type === "address" ? html`autocomplete="street-address"` : ""}
           ${required ? html`required` : ""}
+          ${wrong}
         >
 ${value(state, name)}</textarea>`,
       );
@@ -281,6 +287,7 @@ ${value(state, name)}</textarea>`,
           value="yes"
           ${value(state, name) === "yes" ? html`checked` : ""}
           ${required ? html`required` : ""}
+          ${wrong}
         />
         <label for="${name}">${fill(block.text ?? block.label ?? "", state, today)}${mark}</label>
         ${problemsHtml(state, block.id)}
@@ -288,7 +295,7 @@ ${value(state, name)}</textarea>`,
     case "singleChoice":
     case "multipleChoice": {
       const multiple = block.type === "multipleChoice";
-      return html`<fieldset class="field">
+      return html`<fieldset class="field" ${wrongGroup}>
         <legend>${label}${mark}</legend>
         ${conditionNote(state, block)}
         ${(block.options ?? []).map((o) => {
@@ -310,7 +317,7 @@ ${value(state, name)}</textarea>`,
     }
     case "itemList": {
       const columns = block.columns ?? ["description"];
-      return html`<fieldset class="field">
+      return html`<fieldset class="field" ${wrongGroup}>
         <legend>${label}${mark}</legend>
         ${conditionNote(state, block)}
         <table class="items">
@@ -506,7 +513,10 @@ export function deedFormPage(
                 ${step.blocks.map((b) => blockHtml(state, b, today))}
               </section>`,
           )}
-          <p class="send"><button type="submit">${words.send}</button></p>
+          <div class="send">
+            <p><button type="submit">${words.send}</button></p>
+            <p class="send-status" role="status" aria-live="polite" ${own(state)}></p>
+          </div>
         </form>
         <script src="${signScriptPath(words.language)}"></script>`,
     }),

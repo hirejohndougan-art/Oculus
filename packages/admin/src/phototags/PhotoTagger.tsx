@@ -403,6 +403,11 @@ export function PhotoTagger(props: Props) {
             const p = point(event);
             if (p !== undefined) setDrag(boxFromCorners(start.current, p));
           }}
+          onPointerCancel={() => {
+            // Taken over by the browser or the system: no box, and none follows the pointer.
+            start.current = undefined;
+            setDrag(undefined);
+          }}
           onPointerUp={(event) => {
             const from = start.current;
             start.current = undefined;

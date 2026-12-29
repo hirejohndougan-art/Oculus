@@ -7536,6 +7536,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.submissions.submissions.research_request": "Solicitud de investigación",
   "admin.submissions.submissions.donation_offer": "Ofrecimiento de donación",
   "admin.submissions.submissions.message": "Mensaje",
+  "admin.submissions.submissions.what": "envíos",
   "admin.submissions.submissions.what_they_are_researching": "Qué están investigando",
   "admin.submissions.submissions.what_they_would_like_to_know": "Qué les gustaría saber o ver",
   "admin.submissions.submissions.records_or_collections_they_already_know":
@@ -9940,6 +9941,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "transcribe.panel.do_open": "Abrir a la transcripción",
   "transcribe.panel.save_columns": "Guardar las columnas",
   "transcribe.panel.do_close": "Cerrar",
+  "transcribe.queue.what": "transcripciones",
   "transcribe.queue.title": "Transcripciones",
   "transcribe.queue.lead":
     "Páginas que transcribieron los voluntarios. Al aprobar una, su texto pasa a ser el texto de la página.",

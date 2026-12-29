@@ -434,21 +434,34 @@ function stored(row: Row): StoredTranscription {
   });
 }
 
-/** A site's transcriptions in one state, newest first (at most `limit`). */
+/**
+ * A site's transcriptions in one state, newest first (at most `limit`);
+ * `after`: those that come after that one, whatever its state is now (S-1755).
+ */
 export async function listTranscriptions(
   db: Queryable,
   organizationId: OrganizationId,
   siteId: SiteId,
   state: "pending" | "approved" | "rejected",
   limit: number,
+  after?: string,
 ): Promise<readonly StoredTranscription[]> {
   org(organizationId);
   if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  if (after !== undefined && !isRecordId(after)) throw new TypeError("not an ID");
+  const following =
+    after === undefined
+      ? sql``
+      : sql`AND EXISTS (
+          SELECT 1 FROM public.transcriptions a
+          WHERE a.organization_id = t.organization_id AND a.site_id = t.site_id
+            AND a.id = ${after}::uuid
+            AND (t.received_at < a.received_at OR (t.received_at = a.received_at AND t.id > a.id)))`;
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS}
     FROM public.transcriptions t ${JOINS}
     WHERE t.organization_id = ${organizationId}::uuid AND t.site_id = ${siteId}::uuid
-      AND t.state = ${state}
+      AND t.state = ${state} ${following}
     ORDER BY t.received_at DESC, t.id
     LIMIT ${Math.max(1, Math.min(limit, 500))}`);
   return Object.freeze(rows.map(stored));

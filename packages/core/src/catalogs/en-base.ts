@@ -3014,6 +3014,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.message.problem.file_size": "This file is too large. A file can be at most 10 MB.",
   "public.message.problem.file":
     "This file couldn't be taken. Rename it or try another, or send it another way.",
+  "public.message.problem.file_again":
+    "Choose your photo or document again: it wasn't kept with this message.",
   "public.message.problem.name": "Give your name, on one line.",
   "public.message.problem.email": "Give an email address such as name@example.org.",
   "public.message.problem.phone": "A phone number is digits, spaces and + ( ) - . only.",
@@ -3057,6 +3059,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.transcribe.rows_hint":
     "One line of the page in each row, in the columns shown. Leave rows you don't need empty.",
   "public.transcribe.cell": "Row {row}, {column}",
+  "public.transcribe.more_rows": "Add more rows",
+  "public.transcribe.kept": "What you typed before the columns changed",
   "public.transcribe.name": "Your name",
   "public.transcribe.email": "Your email address",
   "public.transcribe.credit": "List my name with the volunteers",
@@ -3070,6 +3074,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.transcribe.problem.email": "Give an email address such as name@example.org.",
   "public.transcribe.problem.text":
     "Type what the page says (at most 100,000 characters), or fill in at least one row.",
+  "public.transcribe.problem.columns":
+    "The way this page is filled in has changed since you opened it. Check that your words are in the right places, then send it again.",
   "public.transcribe.problem.taken":
     "Someone has just sent this page. Please choose another from all the pages.",
   "public.transcribe.volunteers_link": "Our volunteers",

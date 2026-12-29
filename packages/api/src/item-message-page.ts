@@ -26,7 +26,8 @@
  *   file, read by `multipart-form.ts` (loaded here only) from a body the
  *   route limits to `MESSAGE_POST_MAX_BYTES`, received into the store and
  *   handed to the service, which checks its bytes, size and name; a refused
- *   file is said beside the field and nothing is kept.
+ *   file is said beside the field and nothing is kept. A form shown again
+ *   for any other reason asks for the file again (S-1750).
  */
 import { PUBLIC_ITEM_MESSAGE_ACTOR, ITEM_MESSAGE_KINDS } from "@oculus/core/item-messages";
 import type { FileStore, RecordService } from "@oculus/service";
@@ -144,7 +145,9 @@ ${value}</textarea>`
 function fileHtml(language: string | undefined, state: FormState): SafeHtml {
   const problem = state.problems?.file;
   const invalid =
-    problem === undefined ? "" : html` aria-invalid="true" aria-describedby="m-file-problem"`;
+    problem === undefined
+      ? html` aria-describedby="m-file-hint"`
+      : html` aria-invalid="true" aria-describedby="m-file-hint m-file-problem"`;
   return html`<div class="form-field">
     <label for="m-file"
       >${pt(language, "public.message.file")}
@@ -424,7 +427,16 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
       r.look,
       r.recordId,
       title,
-      { token: seal.seal(r.site.siteId, r.recordId, now), fields, problems, files },
+      {
+        token: seal.seal(r.site.siteId, r.recordId, now),
+        fields,
+        // A browser never puts a chosen file back: said, or the message goes without it (S-1750).
+        problems:
+          file === undefined || problems.file !== undefined
+            ? problems
+            : { ...problems, file: pt(language, "public.message.problem.file_again") },
+        files,
+      },
       status,
     );
   if (unreadable) return again({ "": pt(language, "public.message.problem.again") });

@@ -18,12 +18,18 @@
  *   one-request mode), then the service's own caps (D-504, S-507). A
  *   refused post stores nothing. Once taken, a thank-you page with the next
  *   page that needs text.
+ *   A form drawn before the record's columns changed is shown again with
+ *   what was typed under the columns of the same names (S-1751), and "Add
+ *   more rows" shows it again with more, storing nothing (S-1752).
  * - `GET /site/volunteers`: the names of the volunteers who agreed to be
  *   credited, with their approved pages; never an email address.
  * - A record that isn't open on the site (closed, a draft, another site's,
  *   a missing one) answers as any missing page (D-133).
  */
-import { PUBLIC_TRANSCRIPTION_ACTOR } from "@oculus/core/transcriptions";
+import {
+  PUBLIC_TRANSCRIPTION_ACTOR,
+  validateTranscriptionColumns,
+} from "@oculus/core/transcriptions";
 import type { RecordService } from "@oculus/service";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
 import { layout, type Look } from "./public-pages.js";
@@ -39,6 +45,71 @@ export const TRANSCRIBE_LIMITS = Object.freeze({
 
 /** Empty rows offered for a record opened with columns (T-140b). */
 const TABLE_ROWS = 15;
+/** The most rows the page draws: "Add more rows" gives `TABLE_ROWS` more each time (S-1752). */
+export const MOST_TABLE_ROWS = 150;
+
+/** How many rows a posted form had (its `rows` field); `TABLE_ROWS` when it doesn't say. */
+function rowsOf(fields: Readonly<Record<string, string>> | undefined): number {
+  const said = fields?.rows ?? "";
+  const n = /^[1-9][0-9]{0,2}$/.test(said) ? Number(said) : TABLE_ROWS;
+  return Math.min(MOST_TABLE_ROWS, Math.max(TABLE_ROWS, n));
+}
+
+/** The columns a form was drawn with, as its hidden field carries them. */
+const columnsField = (columns: readonly string[] | null): string => JSON.stringify(columns ?? []);
+
+/** The columns a posted form was drawn with; none for free text or a field that can't be read. */
+function columnsSent(text: string): readonly string[] {
+  try {
+    const read = validateTranscriptionColumns(JSON.parse(text));
+    return read.ok ? read.value : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What was typed, moved to the form's columns as they are now (S-1751): a
+ * cell goes to the column of the same name; free text, and the rows when a
+ * column is gone, are kept whole beside the form (`kept`), so nothing typed
+ * is lost and nothing lands under another column's name.
+ */
+export function movedFields(
+  fields: Readonly<Record<string, string>>,
+  now: readonly string[] | null,
+): Record<string, string> {
+  const before = columnsSent(fields.columns ?? "");
+  const after = now ?? [];
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(fields)) {
+    if (!name.startsWith("cell_") && name !== "text" && name !== "columns") out[name] = value;
+  }
+  const kept: string[] = [];
+  if ((fields.kept ?? "").trim() !== "") kept.push(fields.kept ?? "");
+  if (before.length === 0) {
+    const text = fields.text ?? "";
+    if (after.length === 0) out.text = text;
+    else if (text.trim() !== "") kept.push(text);
+  } else {
+    const rows: string[][] = [];
+    for (let r = 0; r < rowsOf(fields); r++) {
+      const row = before.map((_, k) => fields[`cell_${String(r)}_${String(k)}`] ?? "");
+      if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      after.forEach((column, k) => {
+        const from = before.indexOf(column);
+        if (from !== -1) out[`cell_${String(r)}_${String(k)}`] = row[from] ?? "";
+      });
+    }
+    const typed = rows.map((row) => row.join("\t")).join("\n");
+    if (after.length === 0) out.text = typed;
+    else if (before.some((c, k) => !after.includes(c) && rows.some((r) => r[k]?.trim() !== ""))) {
+      kept.push([before.join("\t"), typed].join("\n"));
+    }
+  }
+  if (kept.length === 0) delete out.kept;
+  else out.kept = kept.join("\n\n");
+  return out;
+}
 
 type Target = Extract<
   Awaited<ReturnType<RecordService["transcriptionTarget"]>>,
@@ -196,6 +267,7 @@ function textHtml(
 ${state.fields?.text ?? ""}</textarea>
     </div>`;
   }
+  const rows = rowsOf(state.fields);
   return html`<fieldset
     class="form-field"
     aria-describedby="t-rows-hint${problem === undefined ? "" : " t-text-problem"}"
@@ -212,7 +284,7 @@ ${state.fields?.text ?? ""}</textarea>
         </thead>
         <tbody>
           ${Array.from(
-            { length: TABLE_ROWS },
+            { length: rows },
             (_, r) =>
               html`<tr>
                 ${columns.map((c, k) => {
@@ -232,7 +304,18 @@ ${state.fields?.text ?? ""}</textarea>
         </tbody>
       </table>
     </div>
+    <input type="hidden" name="rows" value="${String(rows)}" />
   </fieldset>`;
+}
+
+/** What was typed before the columns changed, to copy from (S-1751); sent back with the form. */
+function keptHtml(language: string | undefined, state: FormState): SafeHtml {
+  const kept = state.fields?.kept ?? "";
+  if (kept.trim() === "") return html``;
+  return html`<div class="form-field">
+    <label for="t-kept">${pt(language, "public.transcribe.kept")}</label>
+    <textarea id="t-kept" name="kept" rows="8" readonly>${kept}</textarea>
+  </div>`;
 }
 
 /** The overview, or one page beside its form. */
@@ -319,8 +402,9 @@ export function transcribePage(
             <input type="hidden" name="t" value="${state.token}" />
             <input type="hidden" name="file" value="${shown.fileId}" />
             <input type="hidden" name="page" value="${String(shown.page)}" />
-            ${textHtml(language, target.columns, state)} ${inputHtml(language, "name", state)}
-            ${inputHtml(language, "email", state)}
+            <input type="hidden" name="columns" value="${columnsField(target.columns)}" />
+            ${keptHtml(language, state)} ${textHtml(language, target.columns, state)}
+            ${inputHtml(language, "name", state)} ${inputHtml(language, "email", state)}
             <div class="form-field">
               <label class="choice"
                 ><input
@@ -336,7 +420,17 @@ export function transcribePage(
               <label for="t-website">Leave this empty</label>
               <input id="t-website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
-            <p><button type="submit">${pt(language, "public.transcribe.send")}</button></p>
+            <p>
+              <button type="submit">${pt(language, "public.transcribe.send")}</button>
+              ${
+                // After Send, so the Enter key still sends the page.
+                target.columns === null || rowsOf(state.fields) >= MOST_TABLE_ROWS
+                  ? ""
+                  : html`<button type="submit" name="more" value="yes" formnovalidate>
+                      ${pt(language, "public.transcribe.more_rows")}
+                    </button>`
+              }
+            </p>
           </form>
         </div>`,
     }),
@@ -403,7 +497,7 @@ export function transcriptionFromPost(
     return out;
   }
   const rows: string[][] = [];
-  for (let r = 0; r < TABLE_ROWS; r++) {
+  for (let r = 0; r < rowsOf(fields); r++) {
     const row = columns.map((_, k) => fields[`cell_${String(r)}_${String(k)}`] ?? "");
     if (row.some((cell) => cell.trim() !== "")) rows.push(row);
   }
@@ -469,14 +563,26 @@ export async function takeTranscribe(r: TranscribeRequest): Promise<PageReply> {
   const language = r.look.language;
   const { counts, shared, now } = r;
   const seal = r.transcriptions.seal;
+  // The columns changed after the form was drawn (S-1751): what was typed goes
+  // to the columns of the same names, and is looked at again before it is sent.
+  const moved = fields.columns !== undefined && fields.columns !== columnsField(target.columns);
+  const typed = moved ? movedFields(fields, target.columns) : fields;
   const again = (problems: Record<string, string>, status: 422 | 429 = 422): PageReply =>
     transcribePage(
       r.look,
       target,
       shown,
-      { token: seal.seal(r.site.siteId, r.recordId, now), fields, problems },
+      { token: seal.seal(r.site.siteId, r.recordId, now), fields: typed, problems },
       status,
     );
+  // "Add more rows": the same form, longer, its seal as it was; nothing is sent (S-1752).
+  if (fields.more !== undefined && target.columns !== null && shown.state === "open") {
+    return transcribePage(r.look, target, shown, {
+      token: fields.t ?? "",
+      fields: { ...typed, rows: String(Math.min(MOST_TABLE_ROWS, rowsOf(fields) + TABLE_ROWS)) },
+      ...(moved ? { problems: { "": pt(language, "public.transcribe.problem.columns") } } : {}),
+    });
+  }
   // The honeypot: a person never fills it in.
   if ((fields.website ?? "") !== "") {
     return again({ "": pt(language, "public.message.problem.again") });
@@ -492,6 +598,7 @@ export async function takeTranscribe(r: TranscribeRequest): Promise<PageReply> {
   if (shown.state !== "open") {
     return again({ "": pt(language, "public.transcribe.problem.taken") });
   }
+  if (moved) return again({ "": pt(language, "public.transcribe.problem.columns") });
   const client = `client:${r.client}`;
   const whole = `site:${r.site.siteId}`;
   const allowed =

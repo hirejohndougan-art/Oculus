@@ -1358,6 +1358,8 @@ export const ES: MessageCatalog = Object.freeze({
     "Este archivo es demasiado grande. Un archivo puede tener como máximo 10 MB.",
   "public.message.problem.file":
     "No se pudo recibir este archivo. Cámbiele el nombre o pruebe con otro, o envíelo de otra manera.",
+  "public.message.problem.file_again":
+    "Elija de nuevo su foto o documento: no se guardó con este mensaje.",
   "public.message.problem.name": "Escriba su nombre en una sola línea.",
   "public.message.problem.email": "Escriba un correo electrónico como nombre@ejemplo.org.",
   "public.message.problem.phone": "Un teléfono solo lleva cifras, espacios y + ( ) - .",
@@ -1401,6 +1403,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.transcribe.rows_hint":
     "Una línea de la página en cada fila, en las columnas indicadas. Deje vacías las filas que no necesite.",
   "public.transcribe.cell": "Fila {row}, {column}",
+  "public.transcribe.more_rows": "Añadir más filas",
+  "public.transcribe.kept": "Lo que escribió antes de que cambiaran las columnas",
   "public.transcribe.name": "Su nombre",
   "public.transcribe.email": "Su correo electrónico",
   "public.transcribe.credit": "Incluir mi nombre con los voluntarios",
@@ -1414,6 +1418,8 @@ export const ES: MessageCatalog = Object.freeze({
   "public.transcribe.problem.email": "Escriba un correo electrónico como nombre@ejemplo.org.",
   "public.transcribe.problem.text":
     "Escriba lo que dice la página (como máximo 100.000 caracteres) o rellene al menos una fila.",
+  "public.transcribe.problem.columns":
+    "La forma de rellenar esta página ha cambiado desde que la abrió. Compruebe que sus palabras están en su sitio y envíela de nuevo.",
   "public.transcribe.problem.taken":
     "Alguien acaba de enviar esta página. Elija otra de entre todas las páginas.",
   "public.transcribe.volunteers_link": "Nuestros voluntarios",

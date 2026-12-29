@@ -270,6 +270,25 @@ export async function insertSubmissionRecord(
     VALUES (${organizationId}::uuid, ${submissionId}::uuid, ${recordId}::uuid, ${madeBy}::uuid)`);
 }
 
+/**
+ * Which of these submissions a record was made from (S-1756): one question
+ * for a whole page of them, so a screen asks for a card's records only when
+ * there are some.
+ */
+export async function submissionsWithRecords(
+  db: Queryable,
+  organizationId: OrganizationId,
+  submissionIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  if (!isOrganizationId(organizationId) || submissionIds.length === 0) return new Set();
+  if (!submissionIds.every((id) => isRecordId(id))) throw new TypeError("not an ID");
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT DISTINCT submission_id::text AS id FROM public.submission_records
+    WHERE organization_id = ${organizationId}::uuid
+      AND submission_id = ANY (${[...submissionIds]}::uuid[])`);
+  return new Set(rows.map((r) => r.id));
+}
+
 /** The records made from a submission (those not since deleted), oldest first. */
 export async function listSubmissionRecords(
   db: Queryable,
