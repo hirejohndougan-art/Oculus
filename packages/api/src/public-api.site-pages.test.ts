@@ -2078,7 +2078,7 @@ describe("records maps on the public host (S-494)", () => {
     const page = await get("/everything", BROWSER);
     expect(page.statusCode).toBe(200);
     const body = page.body;
-    const section = body.slice(body.indexOf('<section class="page-map page-records-map">'));
+    const section = body.slice(body.indexOf('class="page-map page-records-map"'));
     expect(section).toContain("All of &lt;it&gt;");
     expect(section).toMatch(
       /<image\s+href="https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png"/,
@@ -2091,6 +2091,14 @@ describe("records maps on the public host (S-494)", () => {
     for (const text of [hidden, draft, "hidden find", "unpublished map draft"]) {
       expect([text, body.includes(text)]).toEqual([text, false]);
     }
+    // Its pins for the map that moves (S-3121): the two public ones, no more than the page says.
+    if (liveMapAssets() !== null) {
+      const facts = JSON.parse(
+        (/data-live-map="([^"]*)"/.exec(section)?.[1] ?? "").replaceAll("&quot;", '"'),
+      ) as { records: [number, number, string, number, string?][] };
+      expect(facts.records.map((r) => r[2]).sort()).toEqual([depot, grave].sort());
+      expect(section).toContain('<a href="/map" data-live-from>');
+    }
     // Filters as links; images from the provider only.
     expect(section).toContain('href="/everything?map-type=StillImage"');
     expect(section).toContain('href="/everything?map-decade=1920"');
@@ -2098,9 +2106,7 @@ describe("records maps on the public host (S-494)", () => {
       "img-src 'self' https://tile.openstreetmap.org;",
     );
     const stills = await get("/everything?map-type=StillImage", BROWSER);
-    const narrowed = stills.body.slice(
-      stills.body.indexOf('<section class="page-map page-records-map">'),
-    );
+    const narrowed = stills.body.slice(stills.body.indexOf('class="page-map page-records-map"'));
     expect(narrowed).toContain("1 record on the map.");
     expect(narrowed).toContain(`href="/records/${depot}"`);
     expect(narrowed).not.toContain(`href="/records/${grave}"`);

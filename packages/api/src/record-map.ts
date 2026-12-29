@@ -34,6 +34,7 @@ import {
   type MapLayout,
   type MapTiles,
 } from "@oculus/core";
+import { liveMapHtml, type LiveRecord } from "./live-map.js";
 import { html, type SafeHtml } from "./pages.js";
 import { pt, typeWords } from "./public-words.js";
 
@@ -98,6 +99,8 @@ export interface RecordMapView {
     /** One record whose position is an estimate or blurred (T-210b). */
     readonly approximate?: true;
   }[];
+  /** Every record on it, by its position: the pins of the map that moves (S-3121). */
+  readonly records: readonly LiveRecord[];
   readonly list: readonly {
     readonly id: string;
     readonly title: string;
@@ -254,6 +257,16 @@ export async function readRecordMap(
     tiles: options.tiles,
     ...(layout === undefined ? {} : { layout }),
     pins,
+    records: ordered.map((p) => {
+      const title = titles.get(p.recordId);
+      return {
+        id: p.recordId,
+        lat: p.lat,
+        lng: p.lng,
+        ...(p.approximate === true || approximate.has(p.recordId) ? { approximate: true } : {}),
+        ...(title === undefined ? {} : { title }),
+      };
+    }),
     list,
     total: shown.length,
     page,
@@ -279,6 +292,8 @@ export function recordMapHtml(
     readonly index: number;
     readonly address: string;
     readonly language?: string;
+    /** Whether the site has its full map, which says what is at a pin. */
+    readonly fullMap?: boolean;
   },
 ): SafeHtml {
   const { language, address } = options;
@@ -408,9 +423,10 @@ export function recordMapHtml(
               : ""
           }
         </p>`;
-  return html`<section class="page-map page-records-map">
-    <h2 id="${id}">${options.heading ?? pt(language, "public.recordmap.heading")}</h2>
-    ${filters} ${picture}
+  const heading = options.heading ?? pt(language, "public.recordmap.heading");
+  const intro = html`<h2 id="${id}">${heading}</h2>
+    ${filters}`;
+  const still = html`${picture}
     ${view.tooMany ? html`<p class="muted">${pt(language, "public.recordmap.too_many")}</p>` : ""}
     <p class="muted">${pt(language, "public.recordmap.count", { count: view.total })}</p>
     ${
@@ -447,6 +463,14 @@ export function recordMapHtml(
                 : html`<a href="${tiles.attributionUrl}">${tiles.attribution}</a>`
             }
           </p>`
-    }
-  </section>`;
+    }`;
+  return liveMapHtml(intro, still, {
+    tiles: picture === "" ? null : tiles,
+    kind: "page-records-map",
+    label: heading,
+    id,
+    records: view.records,
+    fullMap: options.fullMap === true && picture !== "",
+    ...(language === undefined ? {} : { language }),
+  });
 }

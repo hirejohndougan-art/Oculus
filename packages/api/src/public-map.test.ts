@@ -18,6 +18,7 @@ let pump = "";
 let grove = "";
 let grotto = "";
 let draft = "";
+let kept = "";
 const root = () => ({ organizationId: h.w.a, actor: actorOf(h.w.root) });
 const field = (key: string, kind: string, extra: object = {}) => ({
   key,
@@ -128,7 +129,7 @@ beforeAll(async () => {
   draft = await place("Unpublished parlor", [29.4604, -95.05]);
   const there = { recordId: depot, label: "there" };
   photo = await picture("Crowd at the depot", { place_link: there });
-  await picture("Kept to staff", { staff_place: there });
+  kept = await picture("Kept to staff", { staff_place: there });
   pump = await picture("A plain pump");
   grove = await picture("A blurred grove");
   grotto = await picture("A hidden grotto");
@@ -193,6 +194,29 @@ describe("the full map (S-3120)", () => {
     expect(other.statusCode).toBe(200);
     expect(other.body).toContain("Nothing here has a place on the map yet.");
     expect(other.body).not.toContain("Invented depot");
+  });
+
+  it("names some records of a records map, by public positions and links only (S-3121)", async () => {
+    const staffOnly = kept;
+    const page = await body(`/map?here=${photo},${pump},${grotto},${staffOnly},${draft}`);
+    const at = /<div data-at-pin>.*?<\/ul>/.exec(page)?.[0] ?? "";
+    expect(at).toContain("Crowd at the depot");
+    expect(at).toContain("A plain pump");
+    for (const secret of ["hidden grotto", "Kept to staff", "Unpublished parlor"]) {
+      expect(page).not.toContain(secret);
+    }
+    for (const bad of [
+      grotto,
+      staffOnly,
+      "x",
+      "",
+      `${pump}&here=${photo}`,
+      `${pump}&at=${pump}`,
+      Array.from({ length: 13 }, () => pump).join(","),
+    ]) {
+      expect((await h.get("a1", `/map?here=${bad}`)).statusCode, bad).toBe(404);
+    }
+    expect((await h.get("a2", `/map?here=${pump}`)).statusCode).toBe(404);
   });
 
   it("moves where the build made its script, and leads there from the smaller maps", async () => {

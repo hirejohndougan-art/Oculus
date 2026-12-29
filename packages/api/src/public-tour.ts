@@ -20,6 +20,7 @@ import {
   type MapPoint,
   type TourWay,
 } from "@oculus/core";
+import { liveMapHtml, livePoint } from "./live-map.js";
 import { html, type SafeHtml } from "./pages.js";
 import type { PageMap } from "./public-pages.js";
 import { distanceWords, metersBetween } from "./public-places.js";
@@ -124,20 +125,10 @@ export function tourHtml(
             >`;
           })}
         </svg>`;
-  return html`<section
-    class="page-map page-tour"
-    data-tour="${by}"
-    data-found="${say("public.tour.found", { distance: "{distance}", stop: "{stop}" })}"
-    data-off="${say("public.tour.off")}"
-    data-refused="${say("public.tour.refused")}"
-    data-looking="${say("public.tour.looking")}"
-    data-stop="${say("public.tour.hide_me")}"
-    data-short="${say("public.place.distance_short", { feet: "{feet}", meters: "{meters}" })}"
-    data-long="${say("public.place.distance_long", { miles: "{miles}", km: "{km}" })}"
-  >
-    <h2 id="${id}">${block.heading ?? say("public.tour.heading")}</h2>
-    <p class="muted">${facts}</p>
-    ${picture}
+  const heading = block.heading ?? say("public.tour.heading");
+  const intro = html`<h2 id="${id}">${heading}</h2>
+    <p class="muted">${facts}</p>`;
+  const still = html`${picture}
     ${
       pinned.length === 0
         ? ""
@@ -153,6 +144,7 @@ export function tourHtml(
           html`<li
             id="${id}-stop-${s.number}"
             ${s.point === undefined ? "" : html`data-lat="${s.point.lat}" data-lng="${s.point.lng}"`}
+            ${s.point === undefined ? "" : livePoint(s.point, { number: s.number, approximate: s.point.approximate === true })}
           >
             <a href="/records/${s.id}">${s.title}</a>
             ${
@@ -185,6 +177,23 @@ export function tourHtml(
             }
           </p>`
     }
-    <script src="/site/tour.js?v=${options.script}"></script>
-  </section>`;
+    <script src="/site/tour.js?v=${options.script}"></script>`;
+  return liveMapHtml(intro, still, {
+    tiles: picture === "" ? null : tiles,
+    kind: "page-tour",
+    label: heading,
+    id,
+    route: line,
+    attributes: {
+      "data-tour": by,
+      "data-found": say("public.tour.found", { distance: "{distance}", stop: "{stop}" }),
+      "data-off": say("public.tour.off"),
+      "data-refused": say("public.tour.refused"),
+      "data-looking": say("public.tour.looking"),
+      "data-stop": say("public.tour.hide_me"),
+      "data-short": say("public.place.distance_short", { feet: "{feet}", meters: "{meters}" }),
+      "data-long": say("public.place.distance_long", { miles: "{miles}", km: "{km}" }),
+    },
+    ...(language === undefined ? {} : { language }),
+  });
 }

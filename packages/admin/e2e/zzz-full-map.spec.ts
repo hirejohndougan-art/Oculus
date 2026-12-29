@@ -167,6 +167,39 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
   await photo("Crowd at the invented depot", "#7a3b2e", there);
   await photo("The invented depot in winter", "#4a5b6e", there);
   await photo("The depot's invented baggage cart", "#5e6e3a", there);
+  for (let n = 1; n <= 12; n++) await photo(`Invented view ${String(n)}`, "#446688", there);
+  await ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, {
+    pages: [
+      {
+        id: "7c1e0f00-0000-4000-8000-000000000311",
+        title: "Everything on a map",
+        address: "/exhibits/invented-map",
+        blocks: [{ type: "recordmap", heading: "The invented collection", linkedPlaces: true }],
+      },
+      {
+        id: "7c1e0f00-0000-4000-8000-000000000312",
+        title: "More of the map",
+        address: "/exhibits/invented-map/more",
+        blocks: [{ type: "text", paragraphs: ["More."] }],
+      },
+    ],
+    exhibits: [
+      {
+        id: "7c1e0f00-0000-4000-8000-000000000318",
+        title: "An invented map",
+        coverPageId: "7c1e0f00-0000-4000-8000-000000000311",
+        pageIds: ["7c1e0f00-0000-4000-8000-000000000312"],
+      },
+    ],
+    versions: {
+      "7c1e0f00-0000-4000-8000-000000000311": 0,
+      "7c1e0f00-0000-4000-8000-000000000312": 0,
+      "7c1e0f00-0000-4000-8000-000000000318": 0,
+    },
+  });
+  await page.goto(`/sites/${siteId}/design/exhibits/7c1e0f00-0000-4000-8000-000000000318/publish`);
+  await page.getByRole("button", { name: "Publish the exhibit" }).click();
+  await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
 
   for (const [size, width] of [
     ["phone", 375],
@@ -209,8 +242,8 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
       "href",
       new RegExp(`/records/${depot}$`),
     );
-    await expect(bubble.getByText("Crowd at the invented depot")).toBeVisible();
-    await expect(bubble.locator("img")).toHaveCount(3);
+    await expect(bubble.locator("img").first()).toBeVisible();
+    await expect(bubble.locator("img")).toHaveCount(12);
     await visitor.waitForTimeout(600);
     await accessible(visitor, `A pin's bubble (${size})`);
     await visitor.screenshot({ path: join(SHOTS, `pin-${size}.png`) });
@@ -261,6 +294,21 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
     await expect(visitor.getByRole("application", { name: "On the map" })).toBeVisible();
     await visitor.getByRole("link", { name: "Open the full map" }).click();
     await expect(visitor).toHaveURL(/\/map$/);
+
+    // A records map (S-3121): the fifteen photos at one spot, a few at a time.
+    await visitor.goto(`${site}/exhibits/invented-map`);
+    const all = visitor.getByRole("application", { name: "The invented collection" });
+    const spot = all.getByRole("button", { name: "15 at this spot: see the list" });
+    await spot.focus();
+    await visitor.keyboard.press("Enter");
+    const cards = all.locator(".leaflet-popup .home-cards li");
+    await expect(cards).toHaveCount(12);
+    await visitor.waitForTimeout(400);
+    await accessible(visitor, `A records map's bubble (${size})`);
+    await visitor.screenshot({ path: join(SHOTS, `records-${size}.png`) });
+    await all.getByRole("button", { name: "Show more (3 left)" }).click();
+    await expect(cards).toHaveCount(15);
+    expect(await fits(visitor), `records, ${size}`).toBe(true);
     expect(said).toEqual([]);
     await context.close();
   }
@@ -273,7 +321,7 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
   await expect(reader.locator("svg.map")).toBeVisible();
   await expect(reader.locator("[data-live-frame]")).toBeHidden();
   await reader.goto(`${site}/map?at=${depot}`);
-  await expect(reader.getByText("Crowd at the invented depot")).toBeVisible();
+  await expect(reader.locator("[data-at-pin] img").first()).toBeVisible();
   await plain.close();
   expect(errors).toEqual([]);
 });

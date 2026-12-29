@@ -34,6 +34,8 @@ import { pt } from "./public-words.js";
 export const MAX_FULL_MAP = 1_000;
 /** The most pictures shown at one pin; its own page has the rest. */
 export const MAX_AT_PIN = 12;
+/** The most records asked about at once by a group of pins (S-3121). */
+export const MAX_HERE = 12;
 
 export interface MapPage {
   readonly body: SafeHtml;
@@ -216,5 +218,35 @@ export function fullMapPages(deps: PlaceDeps, places: ReturnType<typeof placePag
     };
   };
 
-  return { map, at };
+  /**
+   * Some records of a records map by their IDs, as cards (S-3121): those with a
+   * public position, of their own or by a link their own public output shows.
+   * Undefined when there is none.
+   */
+  const here = async (
+    site: PublicSite,
+    ids: readonly string[],
+    language: string | undefined,
+  ): Promise<MapPage | undefined> => {
+    const points = new Map((await places.pointsOf(site)).map((p) => [p.id, p]));
+    const asked = ids.filter((id) => points.has(id));
+    const outputs = await outputsOf(site, asked);
+    const entries = asked.flatMap((id) => {
+      const output = outputs.get(id);
+      const placeId = points.get(id)?.placeId;
+      if (output === undefined) return [];
+      if (placeId !== undefined && !linksOf(site.origin, output).has(placeId)) return [];
+      return [deps.entry(site, id, output)];
+    });
+    if (entries.length === 0) return undefined;
+    return {
+      body: html`<section class="page-map" aria-labelledby="at-pin">
+        <h2 id="at-pin">${pt(language, "public.fullmap.here")}</h2>
+        <div data-at-pin>${deps.drawCards(await deps.cards(site, entries), language)}</div>
+        <p><a href="/map">${pt(language, "public.fullmap.back")}</a></p>
+      </section>`,
+    };
+  };
+
+  return { map, at, here };
 }

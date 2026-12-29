@@ -41,6 +41,8 @@ const OWN_CSS = `.live-map{height:min(60vh,32rem);min-height:20rem;width:100%;z-
 .live-popup .home-cards li{flex:0 0 9rem}
 .live-popup-list{margin:0;padding:0 2rem 0 0;list-style:none}
 .live-popup-list li{margin:0 0 .5rem}
+.live-popup button{font:inherit;min-height:2.75rem;padding:.25rem .75rem}
+.live-me{box-sizing:border-box;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none}
 .live-tools{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.5rem 0}
 .live-tools label{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem}
 .live-tools input[type=search],.live-tools button{font:inherit;min-height:2.75rem;padding:.25rem .75rem;box-sizing:border-box}
@@ -82,6 +84,8 @@ export function livePoint(
     readonly kind?: "place" | "item";
     readonly approximate?: boolean;
     readonly here?: boolean;
+    /** A tour's stop: its number, shown on its pin, which is never drawn as one with another. */
+    readonly number?: number;
   } = {},
 ): SafeHtml {
   const pairs = {
@@ -89,13 +93,36 @@ export function livePoint(
     ...(what.id === undefined ? {} : { "data-id": what.id }),
     ...(what.kind === undefined ? {} : { "data-kind": what.kind }),
     ...(what.approximate === true ? { "data-approximate": "" } : {}),
+    ...(what.number === undefined ? {} : { "data-number": String(what.number) }),
     ...(what.here === true ? { "data-here-pin": "" } : {}),
   };
   return html`${Object.entries(pairs).map(([name, value]) => html`${name}="${value}" `)}`;
 }
 
 /** The words the script says. */
-const WORDS = ["zoom_in", "zoom_out", "close", "loading", "failed", "full", "full_off"] as const;
+const WORDS = [
+  "zoom_in",
+  "zoom_out",
+  "close",
+  "loading",
+  "failed",
+  "full",
+  "full_off",
+  "one",
+  "me",
+] as const;
+
+/** A public record on a map whose list doesn't name them all (a records map's, S-3121). */
+export interface LiveRecord {
+  readonly id: string;
+  readonly lat: number;
+  readonly lng: number;
+  readonly approximate?: boolean;
+  /** Its public title, where the page read it. */
+  readonly title?: string;
+}
+/** The most of them a page carries; with more its map stays the server's drawing. */
+export const MAX_LIVE_RECORDS = 2_000;
 
 /**
  * A map's section: `intro`, the moving map's place with its tools, then
@@ -119,6 +146,12 @@ export function liveMapHtml(
     readonly fullMap?: boolean;
     /** The full map's own tools: find, and the kinds when it has both. */
     readonly tools?: { readonly kinds: boolean };
+    /** Its pins, when the list isn't them (S-3121). */
+    readonly records?: readonly LiveRecord[];
+    /** A tour's line, corner by corner. */
+    readonly route?: readonly { readonly lat: number; readonly lng: number }[];
+    /** The section's other attributes. */
+    readonly attributes?: Readonly<Record<string, string>>;
   },
 ): SafeHtml {
   const { tiles, language, tools } = options;
@@ -126,9 +159,11 @@ export function liveMapHtml(
     pt(language, `public.fullmap.${key}`, values);
   const link =
     options.fullMap === true ? html`<p><a href="/map" data-live-from>${say("open")}</a></p>` : "";
-  const built = tiles === null ? null : liveMapAssets();
+  const more = html`${Object.entries(options.attributes ?? {}).map(([name, value]) => html`${name}="${value}" `)}`;
+  const tooMany = (options.records?.length ?? 0) > MAX_LIVE_RECORDS;
+  const built = tiles === null || tooMany ? null : liveMapAssets();
   if (tiles === null || built === null) {
-    return html`<section class="page-map ${options.kind}" aria-label="${options.label}">
+    return html`<section class="page-map ${options.kind}" aria-label="${options.label}" ${more}>
       ${intro} ${still} ${link}
     </section>`;
   }
@@ -136,10 +171,28 @@ export function liveMapHtml(
     template: tiles.template,
     maxZoom: tiles.maxZoom,
     ...(options.zoom === undefined ? {} : { zoom: options.zoom }),
+    ...(options.records === undefined
+      ? {}
+      : {
+          records: options.records.map((r) => [
+            r.lat,
+            r.lng,
+            r.id,
+            r.approximate === true ? 1 : 0,
+            ...(r.title === undefined ? [] : [r.title]),
+          ]),
+          approximate: pt(language, "public.map.approximate"),
+        }),
+    ...(options.route === undefined || options.route.length < 2
+      ? {}
+      : { route: options.route.map((p) => [p.lat, p.lng]) }),
     words: {
       ...Object.fromEntries(WORDS.map((key) => [key, say(key)])),
       ...Object.fromEntries(
-        ["shown", "cluster", "cluster_same"].map((key) => [key, say(key, { n: "{n}" })]),
+        ["shown", "cluster", "cluster_same", "more_here"].map((key) => [
+          key,
+          say(key, { n: "{n}" }),
+        ]),
       ),
     },
   });
@@ -148,6 +201,7 @@ export function liveMapHtml(
     class="page-map ${options.kind}"
     aria-label="${options.label}"
     data-live-map="${facts}"
+    ${more}
   >
     <link rel="stylesheet" href="/site/live-map.css?v=${built.cssVersion}" />
     ${intro}
