@@ -118,3 +118,27 @@ describe("the insurance screen", () => {
     });
   });
 });
+
+describe("changing a policy (S-1989)", () => {
+  it("names the records it covers, never by their IDs", async () => {
+    const REC = "77777777-7777-4777-8777-777777777777";
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/value-at-risk?by=location": [
+        200,
+        { by: "location", groups: [], totals: {}, sitesCounted: 1, more: false },
+      ],
+      "GET /api/insurance-policies": [
+        200,
+        { policies: [{ policy: { ...POLICY, recordIds: [REC] }, version: 1 }] },
+      ],
+      "GET /api/loans": [200, { loans: [] }],
+      [`GET /api/record-titles?ids=${REC}`]: [200, { titles: { [REC]: "Invented lantern" } }],
+    });
+    const user = userEvent.setup();
+    renderAt("/donors/insurance");
+    await user.click(await screen.findByRole("button", { name: /^Change/ }));
+    expect(await screen.findByRole("button", { name: "Remove Invented lantern" })).toBeTruthy();
+    expect(screen.queryByText(new RegExp(REC))).toBeNull();
+  });
+});

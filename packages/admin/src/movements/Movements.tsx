@@ -1005,7 +1005,10 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
     );
   }
   // Never offered to print before its terms and signature are there (S-1983).
-  if (signed.isPending) return <p role="status">{t("admin.movements.movements.loading")}</p>;
+  // Once a reading has failed the receipt stays up and says so: waiting again
+  // would take the panel below away and bring it back, asking for ever.
+  if (signed.isPending && signed.errorUpdateCount === 0)
+    return <p role="status">{t("admin.movements.movements.loading")}</p>;
   const m = read.data.movement;
   const person = (key: string) => {
     const party = m[key] as Party | undefined;

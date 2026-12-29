@@ -323,3 +323,34 @@ describe("audits", () => {
     );
   });
 });
+
+describe("a review being changed while results are added (S-1986)", () => {
+  it("keeps what was typed when a result is saved", async () => {
+    fakeServer({
+      ...LISTS,
+      [`GET /api/records?q=lamp&*`]: [
+        200,
+        { records: [{ recordId: LAMP, title: "Lamp", kind: "object" }] },
+      ],
+      [`POST /api/collection-reviews/${REVIEW}/results`]: [201, review],
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Collections reviews" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Metalwork" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Change|finish/ }));
+    const advice = screen.getByRole<HTMLTextAreaElement>("textbox", {
+      name: /recommendations/i,
+    });
+    await userEvent.type(advice, "Rehouse the silver");
+    await userEvent.type(screen.getByRole("textbox", { name: /The object or unit/ }), "lamp");
+    await userEvent.click(screen.getByRole("button", { name: /Find|Search/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Lamp$/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Relevance/ }), "5");
+    await userEvent.type(screen.getByRole("textbox", { name: /Condition \(0 to 3\)/ }), "2");
+    await userEvent.click(screen.getByRole("button", { name: "Save the result" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: /recommendations/i }).value,
+    ).toBe("Rehouse the silver");
+  });
+});

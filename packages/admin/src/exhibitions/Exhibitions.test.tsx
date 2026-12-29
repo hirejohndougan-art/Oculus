@@ -3,7 +3,7 @@
 // exhibition's form sent whole with If-Match and empty boxes left out, a
 // new one made with POST, a missing one answered plainly, an object's
 // exhibition history on its record page, and names shown as text.
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
@@ -202,5 +202,58 @@ describe("exhibitionBody", () => {
       curatorIds: [],
       objects: [{ recordId: LANTERN, case: "Case 1" }],
     });
+  });
+});
+
+describe("an exhibition's form (S-1980, S-1981)", () => {
+  const PLACE = "55555555-5555-4555-8555-555555555555";
+  const planned = {
+    ...VIEW,
+    exhibition: { ...VIEW.exhibition, status: "planned", locationId: PLACE },
+  };
+
+  it("moves nothing while something typed isn't saved, and keeps it", async () => {
+    const sent = server({ [`GET /api/exhibitions/${EX}`]: [200, planned] });
+    const user = userEvent.setup();
+    renderAt(`/exhibitions/${EX}`);
+    const notes = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
+    await user.type(notes, "Lights at 50 lux");
+    await user.click(screen.getByRole("button", { name: "Install: move the objects there" }));
+    expect(await screen.findByText(/Save your changes first/)).toBeTruthy();
+    expect(notes.value).toBe("Lights at 50 lux");
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+  });
+
+  it("takes a newer version while untouched, and never saves over one once changed", async () => {
+    let now = VIEW;
+    const sent = server({
+      [`GET /api/exhibitions/${EX}`]: () => [200, now],
+      [`PUT /api/exhibitions/${EX}`]: [412, { error: "version_conflict" }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/exhibitions/${EX}`);
+    await screen.findByRole("textbox", { name: "Notes" });
+    // Someone else saves; the person looks at the list and comes back.
+    now = { ...VIEW, version: 5, exhibition: { ...VIEW.exhibition, title: "Theirs" } };
+    await user.click(screen.getByRole("link", { name: /Back to exhibitions/ }));
+    await user.click(await screen.findByRole("link", { name: VIEW.exhibition.title }));
+    const title = await screen.findByRole<HTMLInputElement>("textbox", { name: /^Title/ });
+    await waitFor(() => {
+      expect(title.value).toBe("Theirs");
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v5"');
+    expect(put?.body).toMatchObject({ exhibition: { title: "Theirs" } });
+  });
+
+  it("says the server couldn't be reached, not that there is no such exhibition", async () => {
+    server({ [`GET /api/exhibitions/${EX}`]: [429, { error: "rate_limited" }] });
+    renderAt(`/exhibitions/${EX}`);
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+    expect(screen.queryByText(/There is no such exhibition/)).toBeNull();
   });
 });

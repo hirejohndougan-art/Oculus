@@ -220,3 +220,24 @@ describe("what is due back", () => {
     });
   });
 });
+
+describe("a day signed in the evening (S-1983)", () => {
+  it("is the day where the reader is, not the next one", async () => {
+    const before = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      fakeServer({
+        [`GET ${URL}`]: [
+          200,
+          view({ signatures: [signature({ signedAt: "2026-12-21T01:30:00.000Z" })] }),
+        ],
+      });
+      show(<SignaturePanel kind="intake" id={IN1} receipt />);
+      expect(await screen.findByText(/2026-12-20/)).toBeTruthy();
+      expect(screen.queryByText(/2026-12-21/)).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+});
