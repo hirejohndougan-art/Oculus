@@ -77,7 +77,7 @@ describe("an item's citations (S-625)", () => {
     ["1912?", "(ca. 1912).", " circa 1912. "],
     ["1950/1955", "(1950–1955).", " 1950–1955. "],
     ["188X", "(1880s).", " 1880s. "],
-    ["1912-21", "(1912-21).", " 1912-21. "],
+    ["1912-21", "(Spring 1912).", " Spring 1912. "],
     ["before the flood", "(before the flood).", " before the flood. "],
   ])("write the date %s", (date, inApa, inMla) => {
     expect(apa({ date })).toContain(inApa);

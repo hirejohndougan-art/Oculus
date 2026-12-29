@@ -1,0 +1,12 @@
+run	found_on	state	problem	could_have
+F09	2026-12-29	held	A date such as "summer 1920", which staff may type, showed visitors as 1920-22, one with the day not known as 1920-07-XX, and years before Christ were one year out	Left visitors, and anyone copying a citation, with a date that reads as nonsense or is wrong
+F09	2026-12-29	held	On the public search, a From year later than the To year, or words such as 1950s in a year box, was answered with a page not found	Lost a visitor's search and made the site look broken over a small typing slip
+F09	2026-12-29	held	With three number or date limits in use, the search still offered a box for a fourth, which led to a page not found	Lost a visitor's search for using the page as it was drawn
+F09	2026-12-29	held	The Cite link in the search's Research view opened Technical details instead of the citations	Left students and researchers looking for a citation that wasn't there
+F09	2026-12-29	held	The search's spreadsheet download didn't say how its letters were written, so Excel could show accented names as wrong letters	Put garbled names, such as José, in researchers' lists
+F09	2026-12-29	held	The spelling suggestion for a search of more than 12 words dropped every word past the twelfth, and a search with limits but no words offered to search "the words alone"	Sent visitors to a different search from the one they made, or to an empty one
+F09	2026-12-29	held	The map of the collection offered its types as long web addresses instead of words such as Still image	Left visitors unable to tell what the map's choices were
+F09	2026-12-29	held	A description brought from another system, whose lines end the way Windows ends them, ran together as one block on an item's page	Made long descriptions hard to read, with their dates and sizes lost in the text
+F09	2026-12-29	held	A creator both typed and linked was named twice beside an item's picture, and a name written J.A. was cited with one initial	Shown the same person twice, and given students a wrong citation
+F09	2026-12-29	held	When the public search's list couldn't be saved at the end of a background count, it wasn't tried again for an hour	Kept a newly published item out of the public search and harvesting for up to an hour after a short hiccup on the host
+F09	2026-12-29	held	The last page of the shared portal offered a next page that doesn't exist, and a search choice list a busy server didn't answer stayed empty until the page was opened again	Led visitors to a page not found, or left them without a list to choose from

@@ -468,6 +468,7 @@ import {
   filtersWithout,
   isSearch,
   parseSearchState,
+  tidyLimits,
   resultHref,
   resultsCsv,
   searchResultsPage,
@@ -13393,7 +13394,8 @@ export function publicPages(options: PublicPageOptions): {
             typed === "" && Object.keys(advanced).length > 0 ? advancedQueryText(advanced) : typed;
           // eslint-disable-next-line no-control-regex
           if (/[\u0000-\u001f\u007f]/.test(baseQuery)) throw new Refusal(404, "not_found");
-          const parsed = parseSearchState(request.query, baseQuery, MAX_RESULTS_PAGE);
+          const limits = tidyLimits(request.query);
+          const parsed = parseSearchState(limits.query, baseQuery, MAX_RESULTS_PAGE);
           if (parsed === "bad") throw new Refusal(404, "not_found");
           let state: SearchState = parsed;
           const stored = await read(site);
@@ -13416,6 +13418,7 @@ export function publicPages(options: PublicPageOptions): {
             cards: (cards) => homeCards(cards, look.search, look.language),
             pageNumbers: (page, pages, href) => pageNumbers(page, pages, href, look.language),
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
+            leftOut: limits.leftOut,
             // The whole advanced search (S-2103): open until something is searched for.
             advanced: (open, siteFacets) =>
               advancedPanel(

@@ -174,3 +174,47 @@ describe("a long list's box and its plain list (S-2490)", () => {
     expect(document.querySelector("ul")?.className).toBe("");
   });
 });
+
+describe("the advanced search's lists (S-1586)", () => {
+  it("are asked for again when the server was too busy the first time", () => {
+    const asked: { onload?: () => void; status: number; responseText: string }[] = [];
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        status = 0;
+        responseText = "";
+        onload?: () => void;
+        open(): void {
+          asked.push(this);
+        }
+        setRequestHeader(): void {
+          return undefined;
+        }
+        send(): void {
+          return undefined;
+        }
+      },
+    );
+    load(
+      `<details class="advanced-search" open><summary>More</summary>
+       <form data-choices="/search/choices"><select data-facet="types"><option value="">Any</option></select></form></details>`,
+    );
+    const answer = (status: number, text: string) => {
+      const x = asked.at(-1);
+      if (x === undefined) throw new Error("nothing asked");
+      x.status = status;
+      x.responseText = text;
+      x.onload?.();
+    };
+    const panel = document.querySelector("details");
+    const list = document.querySelector("select");
+    expect(asked.length).toBe(1);
+    answer(503, "");
+    panel?.dispatchEvent(new Event("toggle"));
+    expect(asked.length).toBe(2);
+    answer(200, JSON.stringify({ choices: [{ value: "Text", label: "Text" }] }));
+    expect(list?.options.length).toBe(2);
+    panel?.dispatchEvent(new Event("toggle"));
+    expect(asked.length).toBe(2);
+  });
+});
