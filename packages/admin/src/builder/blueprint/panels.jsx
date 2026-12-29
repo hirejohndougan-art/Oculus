@@ -19,6 +19,10 @@ import { refreshHoverPreview, setHoverPreview } from "./force-state";
 import { Icon, PanelSection, Button } from "./ui";
 import * as tree from "./tree";
 
+/** Whether a stored setting is this control's, on any device ("title_color" is not "title"'s). */
+export const isOf = (c, key) =>
+  key === c.name || (config.devices || []).some((d) => key === c.name + "_" + d);
+
 /**
  * Whether a control shows in the panel. "ui_condition" only hides a control
  * (the value still applies to the page), and a control that already has a value
@@ -34,7 +38,7 @@ function shown(c, settings, el) {
   const own = (el && el.settings) || {};
   return Object.keys(own).some(
     (k) =>
-      (k === c.name || 0 === k.indexOf(c.name + "_")) &&
+      isOf(c, k) &&
       "" !== own[k] &&
       null !== own[k] &&
       !(own[k] && "object" === typeof own[k] && "" === (own[k].size ?? "")),
@@ -204,7 +208,7 @@ export function WidgetsPanel({ onAdd }) {
           </div>
         </section>
       )}
-      {favs.length > 0 && !query && (
+      {!query && widgets.some((w) => favs.includes(w.name)) && (
         <section className="bpb-widgets__cat">
           <h2 className="bpb-widgets__cat-title">{__("Favorites", "blueprint-builder")}</h2>
           <div className="bpb-widgets__grid">
@@ -555,7 +559,7 @@ export function ElementPanel({ plain = false } = {}) {
             const query = q.trim().toLowerCase();
             const own = el.settings || {};
             const isChanged = (c) =>
-              Object.keys(own).some((k) => k === c.name || 0 === k.indexOf(c.name + "_"));
+              Object.keys(own).some((k) => isOf(c, k));
             const tabLabel = {
               content: __("Content", "blueprint-builder"),
               style: __("Style", "blueprint-builder"),
@@ -937,7 +941,12 @@ export function PagePanel() {
           />
         </div>
         <p className="bpb-field__help">
-          {__("Status:", "blueprint-builder")} <strong>{state.status}</strong>
+          {__("Status:", "blueprint-builder")}{" "}
+          <strong>
+            {"publish" === state.status
+              ? __("Published", "blueprint-builder")
+              : __("Draft", "blueprint-builder")}
+          </strong>
         </p>
       </div>
       {type &&

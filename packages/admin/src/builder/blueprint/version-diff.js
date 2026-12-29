@@ -20,12 +20,58 @@ function indexTree(elements) {
   return { map, order };
 }
 
+/** A value as text, its keys in one order: the server gives them back in an order of its own (Oculus). */
+const sorted = (v) =>
+  JSON.stringify(v, (_key, x) =>
+    x && "object" === typeof x && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.keys(x)
+            .sort()
+            .map((k) => [k, x[k]]),
+        )
+      : x,
+  );
+
+/**
+ * The elements that changed places among the neighbours they have in both
+ * versions: the fewest that explain the new order.
+ */
+function reordered(A, B) {
+  const groups = {};
+  B.order.forEach((id) => {
+    const a = A.map[id];
+    const parent = B.map[id].parent;
+    if (a && a.parent === parent) {
+      (groups[parent || ""] = groups[parent || ""] || []).push({ id, was: a.pos });
+    }
+  });
+  const out = new Set();
+  Object.values(groups).forEach((list) => {
+    // The longest run that kept its order; the others moved.
+    const best = list.map(() => ({ length: 1, before: -1 }));
+    list.forEach((x, i) => {
+      for (let j = 0; j < i; j++) {
+        if (list[j].was < x.was && best[j].length + 1 > best[i].length) {
+          best[i] = { length: best[j].length + 1, before: j };
+        }
+      }
+    });
+    let at = best.reduce((top, b, i) => (b.length > best[top].length ? i : top), 0);
+    const kept = new Set();
+    for (; at >= 0; at = best[at].before) {
+      kept.add(at);
+    }
+    list.forEach((x, i) => !kept.has(i) && out.add(x.id));
+  });
+  return out;
+}
+
 function same(a, b) {
   const scalar = (v) => null === v || undefined === v || "object" !== typeof v;
   if (scalar(a) && scalar(b)) {
     return String(a ?? "") === String(b ?? "");
   }
-  return JSON.stringify(a) === JSON.stringify(b);
+  return sorted(a) === sorted(b);
 }
 
 /** Setting keys whose values differ between two settings objects. */
@@ -63,6 +109,7 @@ export function diffVersions(before, after, opts) {
   const B = indexTree(after);
   const status = {};
   const changes = [];
+  const swapped = reordered(A, B);
   const isTopOf = (idx, id, kind) => {
     const p = idx.map[id].parent;
     return !p || status[p] !== kind;
@@ -98,8 +145,8 @@ export function diffVersions(before, after, opts) {
         fields.push(label);
       }
     });
-    // A move is reported when the parent changed (a sibling added before it is not a move).
-    if (a.parent !== b.parent) {
+    // A move is another parent, or another place among the same neighbours (a sibling added before it is not a move).
+    if (a.parent !== b.parent || swapped.has(id)) {
       fields.push(words.moved);
     }
     if (fields.length) {

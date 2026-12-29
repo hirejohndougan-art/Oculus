@@ -31,11 +31,14 @@ function resolve(name) {
   }
   const w = config.widgets || {};
   const key = ALIASES[n] || n;
-  if (w[key] && "widget" === w[key].type) {
+  // Oculus: only what goes in the page, header or footer that is open, as the widget list has it.
+  const place = (config.post || {}).templateType || "page";
+  const offered = (x) => !!x && "widget" === x.type && false !== x.show && (!x.on || x.on[place]);
+  if (offered(w[key])) {
     return { widget: key };
   }
   const byTitle = Object.values(w).find(
-    (x) => "widget" === x.type && x.title.toLowerCase().replace(/\s+/g, "-") === n,
+    (x) => offered(x) && x.title.toLowerCase().replace(/\s+/g, "-") === n,
   );
   return byTitle ? { widget: byTitle.name } : null;
 }
@@ -73,7 +76,12 @@ export function parse(s) {
       if (t[i] && "*" === t[i][0]) {
         const n = Math.min(12, parseInt(t[i].slice(1), 10) || 1);
         i++;
-        nodes = nodes.map((x) => ({ ...x, count: n }));
+        if (1 === nodes.length) {
+          nodes = [{ ...nodes[0], count: Math.min(12, nodes[0].count * n) }];
+        } else {
+          // A group is repeated whole: (a + b)*2 is a, b, a, b.
+          nodes = Array.from({ length: n }, () => nodes).flat();
+        }
       }
       if (">" === t[i]) {
         i++;

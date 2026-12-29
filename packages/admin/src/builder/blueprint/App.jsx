@@ -39,6 +39,7 @@ import { PublishCheckDialog, runPublishCheck } from "./publish-check";
 import { checkMode } from "./publish-gate";
 import { useSaveSafety } from "./save-safety";
 import { createPreview } from "./live-preview";
+import { redrawHoverPreview } from "./force-state";
 import { applyKit } from "./kit-live";
 import { breakpointsChanged } from "./kit-css";
 import { applyEditorHidden } from "./editor-hidden";
@@ -1276,6 +1277,7 @@ export default function App() {
       postId: () => config.post.id,
       stylebook: () => stylebookRef.current,
       busy: setRendering,
+      drawn: redrawHoverPreview,
       error: (e) =>
         toast((e && e.message) || __("Preview failed to update.", "blueprint-builder"), "error"),
     });
@@ -1536,6 +1538,7 @@ export default function App() {
   // Open a header or footer in this editor. The page is kept in memory and shown as static content.
   const openDoc = (id) => {
     apiFetch({ path: "/bpb/v1/document/" + encodeURIComponent(id) })
+      .then((doc) => afterSave().then(() => doc))
       .then((doc) => {
         if (!docModeRef.current) {
           safety.beforeDoc();
@@ -1572,7 +1575,17 @@ export default function App() {
       );
   };
 
+  // Oculus: a save on its way is let finish, or its answer would be taken for the next thing opened.
+  const afterSave = () =>
+    savingRef.current
+      ? new Promise((resolve) => setTimeout(resolve, 100)).then(afterSave)
+      : Promise.resolve();
+
   const returnToPage = () => {
+    if (savingRef.current) {
+      afterSave().then(returnToPage);
+      return;
+    }
     const page = pageStash.current;
     if (!page) {
       return;

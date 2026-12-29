@@ -166,6 +166,7 @@ function locate(list, id, parentKind = "root") {
  * @param {Function} o.stylebook  True while the style book is shown.
  * @param {Function} o.busy       Called with true/false around requests.
  * @param {Function} o.error      Called with a message when a render fails.
+ * @param {Function} [o.drawn]    Called when the canvas shows an answer (Oculus).
  */
 export function createPreview(o) {
   let inflight = false;
@@ -210,6 +211,9 @@ export function createPreview(o) {
         }
         c.render(res.html, res.css, res.fonts, res.css_parts || null);
         c.select(o.state().selectedId);
+        if (o.drawn) {
+          o.drawn();
+        }
       })
       .catch((e) => {
         if (my === gen) {
@@ -253,6 +257,9 @@ export function createPreview(o) {
           // A heading or the table of contents may have changed. It is written with the
           // page, and this canvas can't list the headings again by itself: render the page (S-2220).
           want = "full";
+        }
+        if (o.drawn) {
+          o.drawn();
         }
       })
       .catch(() => {
