@@ -77,7 +77,8 @@ def section(run, kind):
     if kind != "code":
         return kind
     n = int(run[1:])
-    return next(str(i) for i, (_, a, b) in enumerate(SECTIONS) if a <= n <= b)
+    # A new file given to F55 or F56, which have no section, is shown with the light check (S-2043).
+    return next((str(i) for i, (_, a, b) in enumerate(SECTIONS) if a <= n <= b), "light")
 
 
 def reviewed(at):

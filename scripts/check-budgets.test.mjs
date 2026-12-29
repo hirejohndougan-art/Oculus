@@ -63,6 +63,20 @@ describe("the shared-hosting budgets (S-188b)", () => {
     expect([...eager.packages].sort()).toEqual(["@pdf-lib/fontkit", "fastify", "pdf-lib"]);
   });
 
+  it("looks into a package's other entry points too (S-2040)", () => {
+    build();
+    file(
+      "packages/core/package.json",
+      JSON.stringify({ exports: { "./site-checks": { import: "./dist/site-checks.js" } } }),
+    );
+    file("packages/core/dist/site-checks.js", 'import "saxes";\n');
+    file("packages/api/dist/a.js", 'import { check } from "@oculus/core/site-checks";\n');
+    const { problems, facts } = checkBudgets(root, budgets);
+    expect(facts.join("\n")).toContain("one-request start-up: 3 of Oculus's modules");
+    expect(problems.join("\n")).toContain("site-checks.js is loaded by every request");
+    expect(problems.join("\n")).toContain("saxes is loaded by every request");
+  });
+
   it("passes a build within its budgets", () => {
     build();
     expect(checkBudgets(root, budgets).problems).toEqual([]);

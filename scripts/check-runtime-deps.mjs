@@ -4,13 +4,17 @@
 // package they load later with import("…"), and fails if any can't be
 // found: a devDependency used at run time would otherwise break only on the
 // hosts that install the download. Importing runs no command: each CLI's
-// main is guarded by "run as the script itself".
+// main is guarded by "run as the script itself". A module that can't load for
+// any other reason (a file it reads that isn't there) fails it too: a host
+// would find that out by not starting (S-2041).
+//
+//   node scripts/check-runtime-deps.mjs [folder]   (the repository's own by itself)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(process.argv[2] ?? join(import.meta.dirname, ".."));
 const packages = ["core", "db", "service", "api"];
 
 function files(dir) {
@@ -47,12 +51,7 @@ for (const pkg of packages) {
     try {
       await import(pathToFileURL(file).href);
     } catch (error) {
-      if (
-        error?.code === "ERR_MODULE_NOT_FOUND" ||
-        error?.code === "ERR_PACKAGE_PATH_NOT_EXPORTED"
-      ) {
-        failures.push(`${file}: ${error.message}`);
-      }
+      failures.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
@@ -64,14 +63,14 @@ for (const entry of later) {
     ["--input-type=module", "-e", `await import(${JSON.stringify(spec)});`],
     { cwd: dirname(file), encoding: "utf8" },
   );
-  if (r.status !== 0 && /ERR_MODULE_NOT_FOUND|ERR_PACKAGE_PATH_NOT_EXPORTED/.test(r.stderr)) {
+  if (r.status !== 0) {
     failures.push(
       `${file} loads ${spec} later: ${r.stderr.split("\n").find((l) => l.includes("Error")) ?? ""}`,
     );
   }
 }
 if (failures.length > 0) {
-  console.error("Modules the server loads that can't be found without dev dependencies:");
+  console.error("Modules the server loads that don't load without dev dependencies:");
   for (const f of failures) console.error(`  ${f}`);
   process.exit(1);
 }
