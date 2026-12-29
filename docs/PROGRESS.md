@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 7:12 PM CT · Merge run · Merged: full review runs F15, F17 to F19, F21 to F23 and F25 (John's list)
+
+- 65 problems fixed by the review, under S-1640 to S-1745. The full test passed on PostgreSQL 15 and 19 (run 52409689764): 15,236 tests and 70 in the browser. Baseline 15,138 to 15,236. 20 of the 56 review runs are merged.
+- **Database update 1483** (built as 1266). New migrations must sort above 1483.
+- The first full test failed on one test only: the site checks' version, which a merge run must write again (`npm run site-checks:version`) when branches that change core's rules are joined.
+- docs/review/files.tsv held 300 files twice, from earlier joins that kept both sides; each is there once now, with its mark. The background job reads every stored file's format and technical details once more (F21).
+
 ## 2026-12-28 2:47 PM CT · Merge run · Merged: B13 and full review runs F13, F14 and F16 (John's list)
 
 - The final check of the build groups (S-1501, Claude's Confirm card) and 8 problems fixed by the review. All 16 build groups are merged. The full test passed on PostgreSQL 15 and 19 (run 52365049210): 15,138 tests and 70 in the browser. Baseline 15,118 to 15,138.
