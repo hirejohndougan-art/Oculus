@@ -1119,6 +1119,7 @@ export {
   isSealKey,
   isSubmissionStatus,
   listSubmissions,
+  submissionsWithRecords,
   lockSiteSubmissions,
   readSubmission,
   setSubmissionStatus,

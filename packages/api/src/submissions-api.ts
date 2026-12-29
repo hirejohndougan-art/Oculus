@@ -20,7 +20,8 @@
  *   the records made from it (`{ recordId, madeAt }`).
  *
  * Each submission is `{ id, pageId, kind, answers, receivedAt, status,
- * statusChangedAt }`; `answers` is absent when the stored ones no longer
+ * statusChangedAt }` (in the list, `hasRecords` too: whether a record was
+ * made from it, S-1756); `answers` is absent when the stored ones no longer
  * pass core's check. Every value is data, drawn as text by the admin.
  */
 import type { RecordService } from "@oculus/service";

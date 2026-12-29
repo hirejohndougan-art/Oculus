@@ -4,7 +4,7 @@
 // forms' labels; the status filter; "Show more"; marking read, archived and
 // new again; a screen that says who may read them. Every name, address and
 // message is invented.
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +16,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { likelyResearcher } from "./ResearchRequest";
 
 afterEach(() => {
   cleanup();
@@ -122,6 +123,30 @@ describe("Public submissions (T-088h3a)", () => {
     );
   });
 
+  it("asks for a submission's records only where some were made (S-1756)", async () => {
+    const sent = server({
+      [`GET ${BASE}?limit=25&status=new`]: [
+        200,
+        {
+          submissions: [
+            { ...CONTACT, hasRecords: false },
+            { ...RESEARCH, hasRecords: true },
+          ],
+          next: null,
+        },
+      ],
+      [`GET ${BASE}/${RESEARCH.id}/records`]: [
+        200,
+        { records: [{ recordId: CONTACT.pageId, madeAt: "2026-12-14T15:00:00.000Z" }] },
+      ],
+    });
+    renderAt(PAGE);
+    expect(await screen.findByRole("link", { name: "draft 1" })).toBeTruthy();
+    expect(sent.map((s) => s.path).filter((p) => p.endsWith("/records"))).toEqual([
+      `${BASE}/${RESEARCH.id}/records`,
+    ]);
+  });
+
   it("marks one read or archived, and says so", async () => {
     let status = "new";
     const sent = server({
@@ -156,6 +181,48 @@ describe("Public submissions (T-088h3a)", () => {
       await screen.findByText(/Only this site's managers and system managers can read/),
     ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Public submissions" })).toBeNull();
+  });
+});
+
+describe("the researcher a request is most likely from (S-1757)", () => {
+  const row = (id: string, name: string, email?: string) => ({
+    researcher: { id, name, ...(email === undefined ? {} : { email }) },
+  });
+  it("is the same email, or the same name unless the emails differ", () => {
+    const ann = { name: "Invented Ann", email: "ann@example.org" };
+    const other = row("1", "Invented Ann", "another-ann@example.org");
+    expect(likelyResearcher([other], ann)).toBeUndefined();
+    expect(likelyResearcher([other, row("2", "invented ann ")], ann)?.researcher.id).toBe("2");
+    expect(likelyResearcher([other], { name: "Invented Ann" })?.researcher.id).toBe("1");
+    expect(
+      likelyResearcher([other, row("3", "A. Example", "ANN@example.org")], ann)?.researcher.id,
+    ).toBe("3");
+  });
+
+  it("isn't added as a new one before the register is read", async () => {
+    let read: () => void = () => undefined;
+    server({
+      [`GET ${BASE}?limit=25&status=new`]: [200, { submissions: [RESEARCH], next: null }],
+      [`GET /api/researchers?siteId=${SITE_1}`]: [200, { researchers: [], more: false }],
+    });
+    const answer = globalThis.fetch;
+    const waited = new Promise<void>((done) => (read = done));
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      if (path.startsWith("/api/researchers")) await waited;
+      return answer(path, init);
+    });
+    renderAt(PAGE);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Make reading-room requests" }),
+    );
+    const add = await screen.findByRole("button", {
+      name: "Add Invented Researcher as a new researcher",
+    });
+    expect(add.hasAttribute("disabled")).toBe(true);
+    read();
+    await waitFor(() => {
+      expect(add.hasAttribute("disabled")).toBe(false);
+    });
   });
 });
 

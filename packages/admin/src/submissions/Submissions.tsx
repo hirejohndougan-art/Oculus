@@ -47,6 +47,8 @@ export interface Submission {
   readonly receivedAt: string;
   readonly status: SubmissionStatus;
   readonly statusChangedAt: string | null;
+  /** Whether a record was made from it (in a list, S-1756). */
+  readonly hasRecords?: boolean;
 }
 
 interface SubmissionPage {
@@ -225,7 +227,7 @@ export function SiteSubmissions() {
               <SubmissionCard key={s.id} siteId={siteId} submission={s} onDone={setAnnounced} />
             ))}
           </ul>
-          <ShowMore pages={pages} what="submissions" />
+          <ShowMore pages={pages} what={t("admin.submissions.submissions.what")} />
         </>
       )}
     </>
@@ -402,6 +404,7 @@ function SubmissionCard(props: {
             siteId={siteId}
             submissionId={submission.id}
             answers={answers}
+            {...(submission.hasRecords === undefined ? {} : { hasRecords: submission.hasRecords })}
             labelOf={(key) =>
               key === "name"
                 ? t("admin.submissions.submissions.name")

@@ -33,6 +33,9 @@ function Editor(props: {
   const { person, siteId, view } = props;
   const queries = useQueryClient();
   const [form, setForm] = useState(() => formOf(person?.profile));
+  // The version the words above came from: the list may be read again while
+  // this is open, and a save must not go over what someone changed since (S-1759).
+  const [version] = useState(person?.version);
   const [type, setType] = useState(person?.type ?? view.types[0]?.key ?? "");
   const [listed, setListed] = useState(person?.listed ?? true);
   const [linked, setLinked] = useState(true);
@@ -54,7 +57,7 @@ function Editor(props: {
         await api(`${sitePeoplePath(siteId)}/${person.id}`, {
           method: "PUT",
           body,
-          ifMatch: person.version,
+          ifMatch: version ?? person.version,
         });
       }
       await queries.invalidateQueries({ queryKey: sitePeopleKey(siteId) });
@@ -114,6 +117,7 @@ function Groups(props: {
   const { siteId, view } = props;
   const queries = useQueryClient();
   const [groups, setGroups] = useState<readonly Group[]>(view.types);
+  const [typesVersion] = useState(view.typesVersion);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const put = (i: number, change: Partial<Group>) => {
@@ -126,7 +130,7 @@ function Groups(props: {
     try {
       await api(`${sitePeoplePath(siteId)}-types`, {
         method: "PUT",
-        body: { types: groups, expectedVersion: view.typesVersion },
+        body: { types: groups, expectedVersion: typesVersion },
       });
       await queries.invalidateQueries({ queryKey: sitePeopleKey(siteId) });
       props.onDone(t("site_people.groups_saved"));

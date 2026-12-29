@@ -260,6 +260,21 @@ describe("a photo or document with the message (T-196c2b)", () => {
     expect(await stored()).toBe(before + 1);
   });
 
+  it("asks for the file again when the form comes back for another reason (S-1750)", async () => {
+    const t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    const photo = { name: "aunt.txt", type: "text/plain", bytes: Buffer.from("Invented.") };
+    const wrong = { ...GOOD, email: "not an address", t, website: "" };
+    const back = await postWithFile(unit, wrong, photo, "198.51.100.45");
+    expect(back.statusCode).toBe(422);
+    expect(back.body).toContain('id="m-email-problem"');
+    expect(back.body).toContain("Choose your photo or document again");
+    expect(back.body).toContain('aria-describedby="m-file-hint m-file-problem"');
+    const without = await postWithFile(unit, wrong, undefined, "198.51.100.45");
+    expect(without.statusCode).toBe(422);
+    expect(without.body).not.toContain("Choose your photo or document again");
+  });
+
   // Found by R1 (2026-12-16): a post refused for its seal counted nothing,
   // so one address could have the server read 10 MiB bodies without end.
   it("counts every multipart post per address before reading it, refused ones too", async () => {

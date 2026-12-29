@@ -7347,6 +7347,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.submissions.submissions.research_request": "Research request",
   "admin.submissions.submissions.donation_offer": "Donation offer",
   "admin.submissions.submissions.message": "Message",
+  "admin.submissions.submissions.what": "submissions",
   "admin.submissions.submissions.what_they_are_researching": "What they are researching",
   "admin.submissions.submissions.what_they_would_like_to_know":
     "What they would like to know or see",
@@ -9752,6 +9753,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "transcribe.panel.do_open": "Open for transcription",
   "transcribe.panel.save_columns": "Save the columns",
   "transcribe.panel.do_close": "Close",
+  "transcribe.queue.what": "transcriptions",
   "transcribe.queue.title": "Transcriptions",
   "transcribe.queue.lead":
     "Pages volunteers typed up. Approving one makes its text the page's text.",

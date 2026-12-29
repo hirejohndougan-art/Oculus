@@ -463,7 +463,8 @@ function MessageCard(props: {
             isDisabled={busy}
             onPress={() => {
               setDone(undefined);
-              change.mutate({ state: s });
+              // A note typed and not saved goes with it: the card may leave the list (S-1758).
+              change.mutate(note === (message.note ?? "") ? { state: s } : { state: s, note });
             }}
           >
             {t(`itemmessages.mark.${s}`)}

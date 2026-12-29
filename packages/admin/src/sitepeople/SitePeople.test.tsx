@@ -199,6 +199,35 @@ describe("marking someone from Users", () => {
   });
 });
 
+describe("a change someone else made meanwhile (S-1759)", () => {
+  it("isn't gone over by a form opened before it", async () => {
+    const user = userEvent.setup();
+    let now = view;
+    const server = fakeServer({
+      [`GET ${PATH}`]: () => [200, now],
+      [`PUT ${PATH}-order`]: [200, {}],
+      [`PUT ${PATH}/${VIC}`]: [409, { error: "version_conflict" }],
+      ...media,
+    });
+    open();
+    await user.click(await screen.findByRole("button", { name: "Change Vic" }));
+    // Another manager changes Vic; the list is read again when someone is moved.
+    now = {
+      ...view,
+      people: view.people.map((p) => (p.id === VIC ? { ...p, listed: false, version: 4 } : p)),
+    };
+    await user.click(screen.getByRole("button", { name: /Move Rita up/ }));
+    await waitFor(() => {
+      expect(server.filter((c) => c.path === PATH)).toHaveLength(2);
+    });
+    const form = screen.getByRole("region", { name: "Change Vic" });
+    await user.click(within(form).getByRole("button", { name: "Save the profile" }));
+    await waitFor(() => {
+      expect(server.find((c) => c.path === `${PATH}/${VIC}`)?.headers["if-match"]).toBe('"v3"');
+    });
+  });
+});
+
 describe("one's own profile", () => {
   const own = {
     ...person(VIC, "Vic"),

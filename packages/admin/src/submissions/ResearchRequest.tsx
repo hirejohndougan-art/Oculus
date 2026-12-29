@@ -42,7 +42,11 @@ function folded(text: string | undefined): string {
   return (text ?? "").trim().toLowerCase();
 }
 
-/** The researcher in the register this request most likely is: the same email, else the same name. */
+/**
+ * The researcher in the register this request most likely is: the same
+ * email, else the same name, but never someone of that name whose email is
+ * another one (S-1757): two people can share a name.
+ */
 export function likelyResearcher(
   rows: readonly ResearcherRow[],
   answers: ResearchAnswers,
@@ -51,7 +55,15 @@ export function likelyResearcher(
   const name = folded(answers.name);
   return (
     (email === "" ? undefined : rows.find((r) => folded(r.researcher.email) === email)) ??
-    (name === "" ? undefined : rows.find((r) => folded(r.researcher.name) === name))
+    (name === ""
+      ? undefined
+      : rows.find((r) => {
+          const theirs = folded(r.researcher.email);
+          return (
+            folded(r.researcher.name) === name &&
+            (email === "" || theirs === "" || theirs === email)
+          );
+        }))
   );
 }
 
@@ -126,7 +138,10 @@ export default function ResearchRequest(props: {
         <div className={settings.row}>
           <Button
             variant="secondary"
-            isDisabled={add.isPending || (answers.name ?? "").trim() === ""}
+            isDisabled={
+              // Not before the register is read: they may be in it already (S-1757).
+              register.data === undefined || add.isPending || (answers.name ?? "").trim() === ""
+            }
             onPress={() => {
               add.mutate();
             }}

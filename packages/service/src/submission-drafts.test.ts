@@ -226,6 +226,12 @@ describe("a public submission becomes a draft record (T-165, D-505)", () => {
     });
     const sources = ok(await service.submissionRecords(in_(w, w.manager), w.site, w.submission));
     expect(sources.map((r) => r.recordId)).toEqual([made.recordId]);
+    // The list says so at once (S-1756), so its screen asks only where there are some.
+    const listed = ok(await service.listPublicSubmissions(in_(w, w.manager), w.site));
+    expect(listed.submissions.map((x) => [x.id, x.hasRecords])).toEqual([[w.submission, true]]);
+    const fresh = await world();
+    const none = ok(await service.listPublicSubmissions(in_(fresh, fresh.manager), fresh.site));
+    expect(none.submissions.map((x) => x.hasRecords)).toEqual([false]);
   });
 
   it("never puts who sent it into a public field, and checks every mapping", async () => {

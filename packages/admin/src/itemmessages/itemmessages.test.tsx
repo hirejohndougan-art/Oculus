@@ -179,6 +179,26 @@ describe("ItemMessages", () => {
     });
   });
 
+  it("keeps a note typed but not saved when the message is marked (S-1758)", async () => {
+    const user = userEvent.setup();
+    const sent = show({
+      [`GET ${LIST}`]: [200, { messages: [message({})], next: null }],
+      [`GET ${ACCESS}`]: MANAGER,
+      [`PUT /api/sites/${SITE_1}/item-messages/${M1}`]: (s) => [
+        200,
+        { message: message({ ...(s.body as object) }) },
+      ],
+    });
+    await user.type(await screen.findByLabelText("Note for staff"), "Phoned back.");
+    await user.click(screen.getByRole("button", { name: "Mark as answered" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toEqual({
+        state: "answered",
+        note: "Phoned back.",
+      });
+    });
+  });
+
   it("takes the item of an urgent report off the public sites in one step, after asking", async () => {
     const user = userEvent.setup();
     const sent = show({

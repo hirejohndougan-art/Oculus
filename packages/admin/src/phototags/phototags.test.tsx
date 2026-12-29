@@ -6,7 +6,7 @@
 // removed after asking; nothing drawn for a record with no pictures and no
 // tags; values shown as text. Every name is invented.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -180,6 +180,26 @@ describe("PhotoTagger", () => {
     );
   });
 
+  it("lets go of a box being drawn when the system takes the pointer over", async () => {
+    Element.prototype.setPointerCapture = () => undefined;
+    show({ [`GET /api/records/${ASSET}/photo-tags`]: [200, { tags: [], history: [] }] });
+    await userEvent.click(await screen.findByRole("button", { name: "Tag a person" }));
+    const stage = screen.getByRole("img").parentElement ?? document.body;
+    vi.spyOn(stage, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 100,
+      height: 100,
+    } as DOMRect);
+    const drawn = () => stage.querySelectorAll("span").length;
+    fireEvent.pointerDown(stage, { clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(stage, { clientX: 50, clientY: 50 });
+    expect(drawn()).toBe(1);
+    fireEvent.pointerCancel(stage);
+    fireEvent.pointerMove(stage, { clientX: 90, clientY: 90 });
+    expect(drawn()).toBe(0);
+  });
+
   it("saves a new tag typed in, with expectedVersion 0", async () => {
     vi.stubGlobal("crypto", { randomUUID: () => NEW });
     const sent = show({
@@ -283,6 +303,48 @@ describe("PhotoTagger", () => {
 });
 
 describe("TaggingLists", () => {
+  it("asks for the next ones once, however often it is pressed (S-1755)", async () => {
+    const photo = (id: string, title: string) => ({
+      id,
+      title,
+      workflowState: "draft",
+      itemId: null,
+      unidentified: 1,
+    });
+    const sent = fakeServer({
+      "GET /api/photo-tags/unidentified?limit=50": [
+        200,
+        { records: [photo(ASSET, "First")], next: "50" },
+      ],
+      "GET /api/photo-tags/unidentified?limit=50&after=50": [
+        200,
+        { records: [photo(ADA, "Second")] },
+      ],
+      "GET /api/photo-tags/people-without-photos?limit=50": [200, { records: [] }],
+    });
+    // An answer that takes a moment, as a real one does.
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+      const reply = answer(path, init);
+      if (path.endsWith("after=50")) await new Promise((done) => setTimeout(done, 50));
+      return reply;
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TaggingLists siteId={SITE} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.dblClick(await screen.findByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("link", { name: "Second" })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    });
+    expect(sent.filter((s) => s.path.endsWith("after=50"))).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Second" })).toHaveLength(1);
+  });
+
   it("lists photos with unidentified people linked to their item, and people with no photo", async () => {
     const ITEM = "77777777-7777-4777-8777-777777777777";
     const sent = fakeServer({

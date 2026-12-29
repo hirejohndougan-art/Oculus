@@ -12,12 +12,14 @@
  * strokes, 2,000 points a stroke, 10,000 in all; a tap of one point isn't a
  * stroke). While something is drawn the typed name isn't required (it is
  * again once the drawing is cleared), and a drawing sent back with a form
- * shown again is drawn again.
+ * shown again is drawn again. One finger or pen draws at a time: a palm or
+ * a second finger on the pad adds nothing (S-1754).
  *
  * On a small screen (40em or narrower) it shows the form's steps
  * (`.step`) one at a time, with "Step n of N", Back, and Next (which first
  * asks the browser to check that step's fields); the send button is on the
- * last step, a form shown again opens at the first step with a problem, and
+ * last step, a form shown again opens at the first step with a problem (its
+ * words, whatever kind of question they are beside, S-1753), and
  * a field the browser finds wrong on sending brings its step back. Wider,
  * or without script, the whole form shows.
  *
@@ -26,7 +28,8 @@
  * `<form action>/files` (the page's own origin, `connect-src 'self'`) with
  * the page's seal, lists what was sent with a Remove button each, and keeps
  * their IDs in the hidden `f.<block>` field; the form waits for files still
- * being sent.
+ * being sent. That it waits, and a file that couldn't be sent, are also said
+ * beside the send button, since the file's own step may be out of sight (S-1753).
  *
  * Its words (T-089) are one language's table from `deed-form-words.ts`,
  * written into the script as JSON by the server (`signScript`): one script
@@ -79,7 +82,7 @@ export function signScript(words: DeedScriptWords): string {
     box.appendChild(canvas);
     box.appendChild(clear);
     var ctx = canvas.getContext("2d");
-    var strokes = [], current = null, points = 0;
+    var strokes = [], current = null, points = 0, finger = null;
     // The typed name: needed only while nothing is drawn.
     var typed = document.getElementById("a." + block);
     var needed = typed !== null && typed.required;
@@ -131,15 +134,17 @@ export function signScript(words: DeedScriptWords): string {
     draw();
     save();
     canvas.addEventListener("pointerdown", function (event) {
-      if (strokes.length >= MAX_STROKES || points >= MAX_POINTS) return;
+      if (current !== null || strokes.length >= MAX_STROKES || points >= MAX_POINTS) return;
       event.preventDefault();
       canvas.setPointerCapture(event.pointerId);
+      finger = event.pointerId;
       current = at(event);
       strokes.push(current);
       points += 1;
     });
     canvas.addEventListener("pointermove", function (event) {
-      if (current === null || current.length / 2 >= MAX_STROKE || points >= MAX_POINTS) return;
+      if (current === null || event.pointerId !== finger) return;
+      if (current.length / 2 >= MAX_STROKE || points >= MAX_POINTS) return;
       var p = at(event);
       var n = current.length;
       if (current[n - 2] === p[0] && current[n - 1] === p[1]) return;
@@ -147,8 +152,8 @@ export function signScript(words: DeedScriptWords): string {
       points += 1;
       draw();
     });
-    function end() {
-      if (current === null) return;
+    function end(event) {
+      if (current === null || event.pointerId !== finger) return;
       current = null;
       save();
     }
@@ -224,7 +229,7 @@ export function signScript(words: DeedScriptWords): string {
     // A form shown again with problems opens at the first step that has one.
     var start = 0;
     for (var p = 0; p < parts.length; p++) {
-      if (parts[p].querySelector("[aria-invalid=true]")) {
+      if (parts[p].querySelector(".problem")) {
         start = p;
         break;
       }
@@ -246,6 +251,7 @@ export function signScript(words: DeedScriptWords): string {
   function files(form, box) {
     var block = box.getAttribute("data-block");
     var field = document.getElementById("f." + block);
+    var beside = form.querySelector(".send-status");
     var sealInput = form.querySelector("input[name=seal]");
     if (!block || !field || !sealInput) return;
     // The form's address, and its query (a donor's link's secret, T-067d1), kept apart.
@@ -276,6 +282,11 @@ export function signScript(words: DeedScriptWords): string {
     }
     function say(text) {
       if (status) status.textContent = text;
+    }
+    // A file that couldn't be sent: said here and beside the send button.
+    function failed(text) {
+      say(text);
+      if (beside) beside.textContent = text;
     }
     function removable(item) {
       var off = document.createElement("button");
@@ -313,7 +324,7 @@ export function signScript(words: DeedScriptWords): string {
     }
     function send(file) {
       if (file.size > MAX_FILE) {
-        say(say2(W.tooLarge, { name: file.name }));
+        failed(say2(W.tooLarge, { name: file.name }));
         return;
       }
       sending++;
@@ -331,7 +342,7 @@ export function signScript(words: DeedScriptWords): string {
       }).then(function (r) {
         return r.json().then(function (j) {
           if (!r.ok || !j.file) {
-            say(file.name + ": " + (j.message || W.notSentWhy));
+            failed(file.name + ": " + (j.message || W.notSentWhy));
             return;
           }
           if (!list.querySelector('li[data-file-id="' + j.file.id + '"]')) {
@@ -346,9 +357,11 @@ export function signScript(words: DeedScriptWords): string {
           say(say2(W.sent, { name: j.file.name }));
         });
       }).catch(function () {
-        say(say2(W.notSentConnection, { name: file.name }));
+        failed(say2(W.notSentConnection, { name: file.name }));
       }).then(function () {
         sending--;
+        // Nothing left to wait for.
+        if (sending === 0 && beside && beside.textContent === W.wait) beside.textContent = "";
       });
     }
     input.addEventListener("change", function () {
@@ -362,7 +375,7 @@ export function signScript(words: DeedScriptWords): string {
     forms[g].addEventListener("submit", function (event) {
       if (sending > 0) {
         event.preventDefault();
-        var note = document.querySelector(".file-status");
+        var note = event.currentTarget.querySelector(".send-status");
         if (note) note.textContent = W.wait;
       }
     });

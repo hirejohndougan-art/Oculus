@@ -58,6 +58,7 @@ function WorkList(props: {
   const [more, setMore] = useState<readonly Row[]>([]);
   const [next, setNext] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const after = next ?? first.data?.next;
   const rows = [...(first.data?.records ?? []), ...more];
   const id = `work-${props.path.split("/").pop() ?? ""}`;
@@ -65,6 +66,7 @@ function WorkList(props: {
   async function load() {
     if (after === undefined || after === "") return;
     setProblem(undefined);
+    setBusy(true);
     try {
       const reply = await api<Page<Row>>(
         `${props.path}?limit=50&after=${encodeURIComponent(after)}`,
@@ -74,6 +76,8 @@ function WorkList(props: {
       setNext(reply.next ?? "");
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -98,7 +102,7 @@ function WorkList(props: {
       )}
       {after !== undefined && after !== "" ? (
         <div className={styles.actions}>
-          <Button variant="secondary" onPress={() => void load()}>
+          <Button variant="secondary" isDisabled={busy} onPress={() => void load()}>
             {t("stages.queue_more")}
           </Button>
         </div>

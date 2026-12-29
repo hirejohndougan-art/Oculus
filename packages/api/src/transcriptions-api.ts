@@ -13,9 +13,10 @@
  *   `canChange`.
  * - `PUT` there `{ open: true, columns? }` opens it on its home site (or
  *   changes its columns); `{ open: false }` closes it. The same reply.
- * - `GET /api/sites/:id/transcriptions?state=pending|approved|rejected`:
- *   `{ transcriptions }`, newest first (a volunteer's email address only
- *   for the site's managers).
+ * - `GET /api/sites/:id/transcriptions?state=pending|approved|rejected&after=`:
+ *   `{ transcriptions, next }`, newest first, 25 at a time (`after` is the
+ *   `next` given, S-1755; a volunteer's email address only for the site's
+ *   managers).
  * - `POST /api/transcriptions/:id/approve` `{ public, note? }`: its text
  *   becomes the page's text; `POST /api/transcriptions/:id/reject`
  *   `{ note? }`. Both answer `{ transcription }`.
@@ -87,17 +88,16 @@ export function transcriptionApiRoutes(shared: Shared): OculusRoute[] {
       method: "GET",
       path: "/api/sites/:id/transcriptions",
       handler: signedIn("read", false, async (request, reply, { context }) => {
-        const state = request.query.state;
-        const result = await service.listTranscriptions(
-          context,
-          id(request),
-          state === undefined ? {} : { state },
-        );
+        const { after, state } = request.query;
+        const result = await service.transcriptionQueue(context, id(request), {
+          ...(state === undefined ? {} : { state }),
+          ...(after === undefined ? {} : { after }),
+        });
         if (!result.ok) {
           notThere(result, SITE);
           return refused(result, reply, log);
         }
-        return { transcriptions: result.value };
+        return result.value;
       }),
     },
     {

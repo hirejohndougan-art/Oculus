@@ -43,6 +43,7 @@ import {
   readSubmission,
   setSubmissionStatus,
   siteOfOrganization,
+  submissionsWithRecords,
   type Queryable,
   type StoredSubmission,
   type SubmissionStatus,
@@ -71,7 +72,8 @@ export interface SubmissionView {
 }
 
 export interface SubmissionList {
-  readonly submissions: readonly SubmissionView[];
+  /** Each with whether a record was made from it (S-1756). */
+  readonly submissions: readonly (SubmissionView & { readonly hasRecords: boolean })[];
   /** Pass as `before` for the next ones; `null` when there are no more. */
   readonly next: { readonly receivedAt: string; readonly id: string } | null;
 }
@@ -258,9 +260,14 @@ export function submissionOperations(run: Runner, clock: () => Date): Submission
           limit: limit + 1,
         });
         const shown = rows.slice(0, limit);
+        const made = await submissionsWithRecords(
+          tx,
+          who.organizationId,
+          shown.map((row) => row.id),
+        );
         const submissions = shown.flatMap((row) => {
           const v = view(row);
-          return v === undefined ? [] : [v];
+          return v === undefined ? [] : [Object.freeze({ ...v, hasRecords: made.has(row.id) })];
         });
         const last = shown.at(-1);
         return {
