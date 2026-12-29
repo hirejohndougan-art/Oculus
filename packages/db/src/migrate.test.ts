@@ -372,6 +372,8 @@ const ALL_TABLES = [
   "spreadsheet_mappings",
   "spreadsheet_updates",
   "stage_sets",
+  "staff_profile_events",
+  "staff_profiles",
   "storage_container_profiles",
   "storage_levels",
   "storage_locations",

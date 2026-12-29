@@ -545,6 +545,15 @@ export const MOVEMENT_SIGNATURE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/return-reminders" },
 ] as const);
 
+/** The people who sign in, for each other (S-3170, D-1500), their module loaded on first use. */
+export const STAFF_DIRECTORY_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/staff-directory" },
+  { method: "GET", path: "/api/staff-directory/:userId" },
+  { method: "GET", path: "/api/staff-directory/:userId/photo" },
+  { method: "GET", path: "/api/staff-directory/:userId/profile" },
+  { method: "PUT", path: "/api/staff-directory/:userId/profile" },
+  { method: "PUT", path: "/api/staff-directory/:userId/photo" },
+] as const);
 /** The people a site names in public (T-201, D-730), their module loaded on first use. */
 export const PERSONNEL_ROUTES = Object.freeze([
   { method: "GET", path: "/api/sites/:id/personnel" },
@@ -4534,6 +4543,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // The people a site names in public (T-201, D-730).
     ...lazyRoutes(PERSONNEL_ROUTES, async () =>
       (await import("./personnel-api.js")).personnelApiRoutes({ service, log, signedIn }),
+    ),
+    // The people who sign in, for each other (S-3170, D-1500).
+    ...lazyRoutes(STAFF_DIRECTORY_ROUTES, async () =>
+      (await import("./staff-directory-api.js")).staffDirectoryApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
     ),
     // The media browser (S-2810).
     ...lazyRoutes(SITE_PICTURE_ROUTES, async () =>

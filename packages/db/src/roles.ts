@@ -441,6 +441,9 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   personnel_types: ["INSERT", "UPDATE"],
   personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
   personnel_events: ["INSERT"],
+  // Each person's profile for the people they work with (S-3170, D-1500, 1500), and its change log.
+  staff_profiles: ["INSERT", "UPDATE"],
+  staff_profile_events: ["INSERT"],
   // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],

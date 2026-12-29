@@ -254,6 +254,7 @@ import type { CareNeedsOperations } from "./care-needs.js";
 import type { CareTaskOperations } from "./care-tasks.js";
 import type { EmergencyOperations } from "./emergency.js";
 import type { PersonnelOperations } from "./personnel.js";
+import type { StaffDirectoryOperations } from "./staff-directory.js";
 import type { SitePictureOperations } from "./site-pictures.js";
 import type { IncidentOperations } from "./incidents.js";
 import type { RightsRecordOperations } from "./rights-records.js";
@@ -1182,6 +1183,7 @@ export interface RecordService
     CareTaskOperations,
     EmergencyOperations,
     PersonnelOperations,
+    StaffDirectoryOperations,
     SitePictureOperations,
     IncidentOperations,
     RightsRecordOperations,
@@ -8344,6 +8346,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "orderPersonnel",
         "myPersonnelProfiles",
         "saveMyPersonnelProfile",
+      ],
+    ),
+    // The people who sign in, for each other (S-3170, D-1500).
+    ...onDemand<StaffDirectoryOperations>(
+      async () => (await import("./staff-directory.js")).staffDirectoryOperations(run),
+      [
+        "staffDirectory",
+        "staffPerson",
+        "staffPhoto",
+        "staffProfileToEdit",
+        "saveStaffProfileOf",
+        "saveStaffPhotoOf",
       ],
     ),
     // Emergency plans and what is saved first (S-627, D-672).

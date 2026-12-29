@@ -468,6 +468,17 @@ export type AuditEntry =
       readonly title: string | null;
     }
   | {
+      /** Someone's profile for the people they work with changed (S-3170). */
+      readonly type: "staff_profile";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action: "changed" | "renamed" | "photo" | "photo_removed";
+      readonly name: string;
+      readonly formerName: string;
+    }
+  | {
       /**
        * A site's public people changed (T-201, D-730; 0824's log): someone
        * marked, changed, shown, hidden or unmarked, by the name their

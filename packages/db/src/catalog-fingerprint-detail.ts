@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1484_inventory_found_unlisted.sql";
+export const CATALOG_DETAIL_MIGRATION = "1500_staff_profiles.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -364,6 +364,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "e8cf696250497d28",
     spreadsheet_mappings: "b1b6338b00f4a3d8",
     spreadsheet_updates: "214c08900ebb395a",
+    staff_profile_events: "b44dd90621cfaaed",
+    staff_profiles: "9a12207480ad6d8a",
     stage_sets: "1a531a71233c620f",
     storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
@@ -766,6 +768,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "0337e4d66a8d69f7",
     spreadsheet_mappings: "20117b913bae30c7",
     spreadsheet_updates: "451e09e54a321a70",
+    staff_profile_events: "fa2f15b337e2e135",
+    staff_profiles: "85e1abe49cc871df",
     stage_sets: "6f8412491140667d",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
@@ -1167,6 +1171,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "4ab6377feee8f5b5",
     spreadsheet_mappings: "dca34b343aa2fcda",
     spreadsheet_updates: "2d926062dc26e1ef",
+    staff_profile_events: "0008f3773ca570e7",
+    staff_profiles: "24c311da2504bc1f",
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
@@ -1566,6 +1572,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "39ae610ddfe934c9",
     spreadsheet_mappings: "d5582d001c168db1",
     spreadsheet_updates: "6b9855553a408674",
+    staff_profile_events: "616a8f53d658cbaf",
+    staff_profiles: "31aad493b25248e3",
     stage_sets: "a80da1d6e86754b5",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",
@@ -2303,6 +2311,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "35dc792e7209bb84",
     sites: "e0c63a73d7d6ad84",
     spent_form_seals: "3e4e637c576a23c7",
+    staff_profile_events: "677e02224244912a",
     stage_sets: "cf2125cc4b29b66c",
     storage_container_profiles: "c59ec715704b3232",
     storage_levels: "6e17969e8a6789e3",

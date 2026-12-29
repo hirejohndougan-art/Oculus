@@ -1611,3 +1611,16 @@ export {
 } from "./publish-dates.js";
 export { readPublicDay, type PublicDay } from "./public-day.js";
 export { MAX_UNSENT_MAIL, keepUnsentMail, takeUnsentMail, type UnsentMail } from "./unsent-mail.js";
+export {
+  insertStaffProfileEvent,
+  listStaffDirectory,
+  lockStaffProfile,
+  readStaffPhoto,
+  readStaffProfile,
+  renamePerson,
+  saveStaffPhoto,
+  saveStaffProfile,
+  type DirectoryRow,
+  type StaffProfileAction,
+  type StoredStaffProfile,
+} from "./staff-profiles.js";

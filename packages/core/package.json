@@ -56,6 +56,10 @@
       "types": "./dist/personnel.d.ts",
       "import": "./dist/personnel.js"
     },
+    "./staff-profile": {
+      "types": "./dist/staff-profile.d.ts",
+      "import": "./dist/staff-profile.js"
+    },
     "./emergency": {
       "types": "./dist/emergency.d.ts",
       "import": "./dist/emergency.js"

@@ -174,6 +174,9 @@ export default defineConfig({
       "@oculus/core/personnel": fileURLToPath(
         new URL("./packages/core/src/personnel.ts", import.meta.url),
       ),
+      "@oculus/core/staff-profile": fileURLToPath(
+        new URL("./packages/core/src/staff-profile.ts", import.meta.url),
+      ),
       "@oculus/core/emergency": fileURLToPath(
         new URL("./packages/core/src/emergency.ts", import.meta.url),
       ),
