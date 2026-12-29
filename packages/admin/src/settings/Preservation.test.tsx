@@ -3,7 +3,7 @@
 // by format and risk, the files at risk by name (linked to their record),
 // "Identify all again", and a plain refusal for people who aren't system
 // managers. Everything is invented.
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

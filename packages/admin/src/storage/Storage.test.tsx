@@ -185,7 +185,7 @@ describe("the Storage screen", () => {
     }
     now = theirs;
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    await screen.findByText("Their carton");
+    await screen.findAllByText("Their carton");
     const box = screen.getByRole("group", { name: "Change Box 12" });
     await userEvent.click(within(box).getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/Someone else saved this/)).toBeTruthy();

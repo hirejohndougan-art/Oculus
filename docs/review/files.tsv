@@ -1942,47 +1942,47 @@ F38	test	packages/core/src/premis.schema.fixtures.ts	28
 F38	test	packages/core/src/premis.test.ts	179		
 F38	test	packages/service/src/bag-check.test.ts	286		
 F38	test	packages/service/src/exits.test.ts	895		
-F39	code	packages/api/src/archivematica-transport.ts	371		
-F39	code	packages/api/src/bag-check-cli.ts	101		
+F39	code	packages/api/src/archivematica-transport.ts	371	2026-12-29	8e6471cef6
+F39	code	packages/api/src/bag-check-cli.ts	101	2026-12-29	f76b0006ba
 F39	code	packages/api/src/bag-download.ts	64	2026-12-27	b484bda096
-F39	code	packages/api/src/copy-validation-pass.ts	219		
-F39	code	packages/api/src/exits-api.ts	150		
-F39	code	packages/api/src/fixity-alerts.ts	112		
-F39	code	packages/api/src/fixity-pass.ts	603		
-F39	code	packages/api/src/fixity-sha256.ts	183		
-F39	code	packages/api/src/format-pass.ts	300		
-F39	code	packages/api/src/offsite-pass.ts	723		
-F39	code	packages/api/src/preservation-jobs.ts	120		
-F39	code	packages/api/src/second-copy-pass.ts	725		
-F39	code	packages/api/src/second-location.ts	330		
-F39	code	packages/api/src/technical-pass.ts	359		
-F39	code	packages/admin/src/records/PreservationPanel.tsx	295		
-F39	code	packages/admin/src/records/RecordBag.tsx	128		
-F39	code	packages/admin/src/records/RecordBagLazy.tsx	16		
-F39	code	packages/admin/src/settings/Archivematica.tsx	440		
-F39	code	packages/admin/src/settings/ArchivematicaLazy.tsx	15		
-F39	code	packages/admin/src/settings/Bags.tsx	405		
-F39	code	packages/admin/src/settings/BagsLazy.tsx	13		
-F39	code	packages/admin/src/settings/Fixity.tsx	375		
-F39	code	packages/admin/src/settings/FormatRisk.tsx	594		
-F39	code	packages/admin/src/settings/FormatRiskLazy.tsx	13		
-F39	code	packages/admin/src/settings/Offsite.tsx	437		
-F39	code	packages/admin/src/settings/OffsiteLazy.tsx	13		
-F39	code	packages/admin/src/settings/Preservation.tsx	223		
-F39	code	packages/admin/src/settings/PreservationSettings.tsx	272		
-F39	code	packages/admin/src/settings/PreservationSettingsLazy.tsx	15		
-F39	code	packages/admin/src/settings/StorageHealth.tsx	336		
-F39	code	packages/admin/src/settings/StorageHealthLazy.tsx	15		
-F39	code	packages/admin/src/storage/Boxes.tsx	355		
-F39	code	packages/admin/src/storage/Container.tsx	255		
-F39	code	packages/admin/src/storage/Labels.tsx	286		
-F39	code	packages/admin/src/storage/ShelfReport.tsx	78		
-F39	code	packages/admin/src/storage/Storage.tsx	689		
-F39	code	packages/admin/src/storage/StorageNav.tsx	33		
-F39	code	packages/admin/src/storage/StoragePanel.tsx	276		
-F39	code	packages/admin/src/storage/boxList.ts	73		
-F39	code	packages/admin/src/storage/queries.ts	202		
-F39	code	packages/admin/src/storage/shelfSums.ts	74		
+F39	code	packages/api/src/copy-validation-pass.ts	219	2026-12-29	96143819c1
+F39	code	packages/api/src/exits-api.ts	150	2026-12-29	4a17c2d72c
+F39	code	packages/api/src/fixity-alerts.ts	112	2026-12-29	6d28c957e2
+F39	code	packages/api/src/fixity-pass.ts	603	2026-12-29	05329768d8
+F39	code	packages/api/src/fixity-sha256.ts	183	2026-12-29	efc195ea8c
+F39	code	packages/api/src/format-pass.ts	300	2026-12-29	5a064c4ab0
+F39	code	packages/api/src/offsite-pass.ts	723	2026-12-29	66aa87dc91
+F39	code	packages/api/src/preservation-jobs.ts	120	2026-12-29	4bd77048ad
+F39	code	packages/api/src/second-copy-pass.ts	725	2026-12-29	4970315d26
+F39	code	packages/api/src/second-location.ts	330	2026-12-29	728891bb08
+F39	code	packages/api/src/technical-pass.ts	359	2026-12-29	907ae487eb
+F39	code	packages/admin/src/records/PreservationPanel.tsx	295	2026-12-29	3af10cfc39
+F39	code	packages/admin/src/records/RecordBag.tsx	128	2026-12-29	9e8da2a6ad
+F39	code	packages/admin/src/records/RecordBagLazy.tsx	16	2026-12-29	7112d7a006
+F39	code	packages/admin/src/settings/Archivematica.tsx	440	2026-12-29	2177285636
+F39	code	packages/admin/src/settings/ArchivematicaLazy.tsx	15	2026-12-29	65ac2d1739
+F39	code	packages/admin/src/settings/Bags.tsx	405	2026-12-29	3ca281e2c1
+F39	code	packages/admin/src/settings/BagsLazy.tsx	13	2026-12-29	bf08cecc62
+F39	code	packages/admin/src/settings/Fixity.tsx	375	2026-12-29	0d5c883e44
+F39	code	packages/admin/src/settings/FormatRisk.tsx	594	2026-12-29	fdad53fe7f
+F39	code	packages/admin/src/settings/FormatRiskLazy.tsx	13	2026-12-29	f534668c51
+F39	code	packages/admin/src/settings/Offsite.tsx	437	2026-12-29	86bf9fbaca
+F39	code	packages/admin/src/settings/OffsiteLazy.tsx	13	2026-12-29	62fd11d100
+F39	code	packages/admin/src/settings/Preservation.tsx	223	2026-12-29	8f9498ad11
+F39	code	packages/admin/src/settings/PreservationSettings.tsx	272	2026-12-29	06beea96c7
+F39	code	packages/admin/src/settings/PreservationSettingsLazy.tsx	15	2026-12-29	c85bf492cc
+F39	code	packages/admin/src/settings/StorageHealth.tsx	336	2026-12-29	2232307a4b
+F39	code	packages/admin/src/settings/StorageHealthLazy.tsx	15	2026-12-29	6a57a066e6
+F39	code	packages/admin/src/storage/Boxes.tsx	355	2026-12-29	4ac92056a0
+F39	code	packages/admin/src/storage/Container.tsx	255	2026-12-29	b35bca1f7b
+F39	code	packages/admin/src/storage/Labels.tsx	286	2026-12-29	cecd853b26
+F39	code	packages/admin/src/storage/ShelfReport.tsx	78	2026-12-29	959401c930
+F39	code	packages/admin/src/storage/Storage.tsx	689	2026-12-29	aaef80bb62
+F39	code	packages/admin/src/storage/StorageNav.tsx	33	2026-12-29	fb1953639e
+F39	code	packages/admin/src/storage/StoragePanel.tsx	276	2026-12-29	ca23549dc8
+F39	code	packages/admin/src/storage/boxList.ts	73	2026-12-29	337892c815
+F39	code	packages/admin/src/storage/queries.ts	202	2026-12-29	bc013c63e3
+F39	code	packages/admin/src/storage/shelfSums.ts	74	2026-12-29	3c88f02387
 F39	test	packages/admin/src/records/PreservationPanel.test.tsx	327		
 F39	test	packages/admin/src/records/RecordBag.test.tsx	134		
 F39	test	packages/admin/src/settings/Fixity.test.tsx	267		
