@@ -87,6 +87,8 @@ export const MAX_QUEUED_TEXT = 5_000;
 export interface ConnectorUploadDeps {
   readonly db: Queryable;
   readonly files?: FileStore;
+  /** The largest body one request can carry here (S-3110): an upload address takes no more. */
+  readonly requestMaxBytes?: number | undefined;
   readonly keyring?: SecretKeyring;
   /** The admin's origin, for the address handed out. */
   readonly adminOrigin?: string;
@@ -580,7 +582,7 @@ export function connectorUploadTools(deps: ConnectorUploadDeps): readonly Assist
       value: {
         url: site ? base : url,
         expiresAt: new Date(expiresAt).toISOString(),
-        maxFileBytes: may.maxFileBytes,
+        maxFileBytes: Math.min(may.maxFileBytes, deps.requestMaxBytes ?? Number.POSITIVE_INFINITY),
         howTo: site
           ? "POST one image's bytes per request, with no Origin header (as curl sends), its text description percent-encoded in ?description=."
           : "POST one file's bytes per request, with no Origin header (as curl sends). The name goes percent-encoded in X-Oculus-File-Name.",

@@ -5,7 +5,8 @@
  * call the server checks; a refusal for going too fast (429) waits and
  * tries again.
  */
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, problemText } from "../api";
+import { uploadToRecord } from "../uploadInPieces";
 import { localToday } from "../events/RecordEvents";
 import { failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
@@ -98,7 +99,7 @@ export async function addFileTo(
   const { id, version } = scan;
   try {
     await patiently(() =>
-      uploadFile(`/api/records/${encodeURIComponent(id)}/files`, file, {
+      uploadToRecord(id, file, {
         ifMatch: version,
         site: siteId,
         ...(onProgress === undefined ? {} : { onProgress }),

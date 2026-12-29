@@ -77,6 +77,7 @@ export function UploadGuide(props: {
           <li>{t("admin.records.upload_guide.some")}</li>
           <li>{t("admin.records.upload_guide.download_only")}</li>
           <li>{t("admin.records.upload_guide.never_converts")}</li>
+          <li>{t("admin.records.upload_guide.in_pieces")}</li>
         </ul>
       </details>
     </>

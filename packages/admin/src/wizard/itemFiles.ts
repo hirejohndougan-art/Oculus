@@ -4,7 +4,8 @@
  * represents the item, then the file uploaded to it, both through the
  * ordinary routes the server checks as always.
  */
-import { api, uploadFile } from "../api";
+import { api } from "../api";
+import { uploadToRecord } from "../uploadInPieces";
 import { scanMediaType, scanTemplateFor } from "../records/ItemFiles";
 import { t } from "../i18n";
 
@@ -34,7 +35,7 @@ export async function addFileToItem(
     },
     site: siteId,
   });
-  await uploadFile(`/api/records/${encodeURIComponent(scan.record.id)}/files`, file, {
+  await uploadToRecord(scan.record.id, file, {
     ifMatch: scan.version,
     site: siteId,
   });

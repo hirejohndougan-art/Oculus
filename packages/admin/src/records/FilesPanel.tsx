@@ -35,7 +35,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, problemText } from "../api";
+import { uploadToRecord } from "../uploadInPieces";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { ConfirmPanel } from "./controls";
@@ -432,6 +433,8 @@ export function failureText(error: unknown): string {
       return t("admin.records.files_panel.your_organization_has_used_all_its");
     case "too_many_files":
       return t("admin.records.files_panel.it_has_all_the_files_it_can");
+    case "too_many_uploads":
+      return t("admin.records.upload_guide.too_many_uploads");
     case "disk_full":
       return t("admin.records.files_panel.the_server_is_running_out_of");
     case "empty_file":
@@ -582,9 +585,9 @@ export function FilesPanel(props: Props) {
       cancel.current = controller;
       update(entry.key, { status: "sending" });
       try {
-        const added = await uploadFile<{
+        const added = await uploadToRecord<{
           held?: boolean;
-        }>(`/api/records/${encodeURIComponent(recordId)}/files`, file, {
+        }>(recordId, file, {
           ifMatch: props.version,
           site: siteId,
           signal: controller.signal,

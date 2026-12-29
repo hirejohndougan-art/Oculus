@@ -555,6 +555,70 @@ describe("uploads: what is stored", () => {
     expect((await upload(asset, { as: "cataloger", body: exact })).status).toBe(201);
   });
 
+  it("takes a file in pieces no larger than the host lets through, joined as any upload (S-3110)", async () => {
+    const asset = await makeAs(w, w.b, w.b1, assetDraft("An invented film in pieces"));
+    const file = fakePng(9_000);
+    const json = { "content-type": "application/json" };
+    const start = (as: string, size: number) =>
+      send(`/api/records/${asset}/files/pieces`, {
+        as,
+        contentType: null,
+        name: null,
+        headers: json,
+        body: Buffer.from(JSON.stringify({ size })),
+      });
+    expect((await start("stranger", 0)).json.error).toBe("empty_file");
+    expect((await start("stranger", MAX_FILE + 1)).status).toBe(413);
+    // The other organization's cataloger can't start one on this record.
+    expect([403, 404]).toContain((await start("cataloger", 10)).status);
+    const begun = await start("stranger", file.length);
+    expect(begun.status).toBe(201);
+    const id = String(begun.json.uploadId);
+    const piece = (at: number, body: Buffer, as = "stranger") =>
+      send(`/api/file-pieces/${id}?at=${String(at)}`, {
+        as,
+        ifMatch: null,
+        name: null,
+        body,
+      });
+    expect((await piece(0, file.subarray(0, 4_000))).json).toEqual({ received: 4_000 });
+    const gap = await piece(5_000, file.subarray(5_000));
+    expect(gap.status).toBe(409);
+    expect(gap.json).toEqual({ error: "piece_out_of_order", received: 4_000 });
+    // Nobody else can see it, add to it or finish it, and a change needs its token.
+    expect((await piece(4_000, file.subarray(4_000), "cataloger")).status).toBe(404);
+    expect((await send(`/api/file-pieces/${id}`, { method: "GET", as: "cataloger" })).status).toBe(
+      404,
+    );
+    expect(
+      (await send(`/api/file-pieces/${id}?at=0`, { as: "stranger", csrf: false, body: file }))
+        .status,
+    ).toBe(403);
+    const finish = () =>
+      send(`/api/records/${asset}/files/pieces/${id}`, {
+        as: "stranger",
+        name: "parade.png",
+        body: Buffer.from("1"),
+      });
+    const early = await finish();
+    expect(early.status).toBe(409);
+    expect(early.json).toEqual({ error: "pieces_missing", received: 4_000 });
+    expect(
+      (await send(`/api/file-pieces/${id}`, { method: "GET", as: "stranger" })).json,
+    ).toMatchObject({ received: 4_000, size: file.length });
+    expect((await piece(4_000, file.subarray(4_000))).json).toEqual({ received: file.length });
+    const done = await finish();
+    expect(done.status).toBe(201);
+    expect(done.json.file).toMatchObject({
+      name: "parade.png",
+      size: file.length,
+      mediaType: "image/png",
+    });
+    expect(filesUnder(filesDir).some((f) => f.endsWith(sha(file)))).toBe(true);
+    // Joined once: it isn't there to join again.
+    expect((await finish()).status).toBe(404);
+  });
+
   it("says the largest file to someone signed in, and to nobody else (S-3100)", async () => {
     const said = await send("/api/upload-limit", { method: "GET", as: "cataloger" });
     expect(said.status).toBe(200);

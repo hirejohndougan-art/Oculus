@@ -279,9 +279,14 @@ If an upload is refused, the message says why: the file is larger than the serve
 
 ### The largest file you can add
 
-Every screen where you add files to a record says it: "Files up to … each". Oculus itself takes files up to 500 MB, unless whoever runs the server changed that. The number you see may be smaller, because the web host or the virus scanner can set a lower limit. A file over the limit is refused, and Oculus says so beside its name.
+Every screen where you add files to a record says it: "Files up to … each". Oculus takes files up to 2 GB, unless whoever runs the server changed that or the virus scanner takes less. A file over the limit is refused, and Oculus says so beside its name.
 
-A long video can easily be larger. Make a smaller MP4 copy to add here, and keep the full-size original safe somewhere else. Or put the film on YouTube or Vimeo and show it on a page with the **Video** element ([The page builder](the-page-builder.md)).
+**A large file is sent in pieces**, one after another, so the web host's own limit doesn't stop it. Keep the page open until it says the file was added; the last step, joining a very large file, can take a minute.
+
+- **If the connection drops,** leave the page open. Oculus waits and carries on from where it stopped, for about ten minutes.
+- **If the page was closed,** choose the same file again in the same browser within two days, and it carries on from there.
+
+Large films fill your storage and your backups, and everyone who watches one uses your hosting. For a long film, think about a smaller MP4 copy here with the original kept somewhere safe, or put it on YouTube or Vimeo and show it on a page with the **Video** element ([The page builder](the-page-builder.md)).
 
 ### Video and sound: which files play
 

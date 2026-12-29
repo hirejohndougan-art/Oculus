@@ -4162,6 +4162,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
   "admin.records.photo_metadata.a_browser_can_t_play_this":
     "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.",
+  "admin.records.upload_guide.too_many_uploads":
+    "You have 20 large uploads that were never finished. They clear by themselves after two days; then add this file again.",
+  "admin.records.upload_guide.in_pieces":
+    "Large files are sent in pieces. If the connection drops, keep this page open and it carries on by itself.",
   "admin.records.upload_guide.which_play": "Which video and sound files play?",
   "admin.records.upload_guide.best":
     "Best for everyone: MP4 with H.264 video and AAC sound, or MP3 for sound only.",

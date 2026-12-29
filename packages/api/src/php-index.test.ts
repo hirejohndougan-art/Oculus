@@ -175,26 +175,16 @@ describe("PHP's limits as Oculus reads them (T-111g)", () => {
   });
 });
 
-describe("the files cap under PHP's limits (T-111g)", () => {
-  it("takes the smaller of Oculus's own cap and the host's, never a larger one", async () => {
+describe("the files cap (T-111g, S-3110)", () => {
+  it("is Oculus's own, 2 GiB unless set", async () => {
     const { fileStoreFromEnv } = await import("./admin-server.js");
     const dir = mkdtempSync(join(tmpdir(), "oculus-php-files-"));
     try {
       const own = await fileStoreFromEnv({ OCULUS_FILES_DIR: dir, OCULUS_FILE_MAX_MIB: "100" });
       expect(own.maxFileBytes).toBe(100 * 1024 * 1024);
-      const host = await fileStoreFromEnv(
-        { OCULUS_FILES_DIR: dir, OCULUS_FILE_MAX_MIB: "100" },
-        8 * 1024 * 1024,
-      );
-      expect(host.maxFileBytes).toBe(8 * 1024 * 1024);
-      const larger = await fileStoreFromEnv(
-        { OCULUS_FILES_DIR: dir, OCULUS_FILE_MAX_MIB: "100" },
-        900 * 1024 * 1024,
-      );
-      expect(larger.maxFileBytes).toBe(100 * 1024 * 1024);
-      // No cap of its own: the file store's default, still lowered by the host's.
-      const fallback = await fileStoreFromEnv({ OCULUS_FILES_DIR: dir }, 3 * 1024 * 1024);
-      expect(fallback.maxFileBytes).toBe(3 * 1024 * 1024);
+      // PHP's limit is no longer the store's (S-3110): larger files arrive in pieces.
+      const unset = await fileStoreFromEnv({ OCULUS_FILES_DIR: dir });
+      expect(unset.maxFileBytes).toBe(2 * 1024 ** 3);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

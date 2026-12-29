@@ -4247,6 +4247,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
   "admin.records.photo_metadata.a_browser_can_t_play_this":
     "Un navegador no puede reproducir este archivo tal como está: conviértalo primero (a MP4 con video H.264 y sonido AAC, o a MP3 si es solo sonido). Igual se almacena tal como está.",
+  "admin.records.upload_guide.too_many_uploads":
+    "Tiene 20 cargas grandes sin terminar. Se borran solas a los dos días; después agregue este archivo de nuevo.",
+  "admin.records.upload_guide.in_pieces":
+    "Los archivos grandes se envían por partes. Si se corta la conexión, deje esta página abierta y la carga sigue sola.",
   "admin.records.upload_guide.which_play": "¿Qué archivos de video y sonido se reproducen?",
   "admin.records.upload_guide.best":
     "Lo mejor para todos: MP4 con video H.264 y sonido AAC, o MP3 si es solo sonido.",

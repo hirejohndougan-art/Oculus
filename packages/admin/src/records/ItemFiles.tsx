@@ -19,7 +19,8 @@ import { useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, problemText } from "../api";
+import { uploadToRecord } from "../uploadInPieces";
 import { Button, Note, TextLink } from "../components/ui";
 import { fileUrl } from "./FileViewer";
 import {
@@ -208,7 +209,7 @@ export function ItemFiles(props: Props) {
         continue;
       }
       try {
-        await uploadFile(`/api/records/${encodeURIComponent(created.record.id)}/files`, file, {
+        await uploadToRecord(created.record.id, file, {
           ifMatch: created.version,
           site: siteId,
           onProgress: (sent) => {
