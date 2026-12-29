@@ -13,6 +13,7 @@
  * virus-scanned as any upload. What is still missing is answered, so a
  * pushing install sends those bytes next (`PUT …/files/:sha256`).
  */
+import { Readable } from "node:stream";
 import { cleanFileName, issue, type OrganizationId, type RecordId } from "@oculus/core";
 import type {
   FileStore,
@@ -159,6 +160,8 @@ export async function applySyncCopyHere(
         if (signal.aborted) break;
         const chunks = await files.source(file).catch(() => undefined);
         if (chunks === undefined) continue;
+        // Bytes that stop half-way are a file that didn't arrive, never the
+        // end of the whole run (S-1830).
         const attached = await attachSyncFile(
           service,
           files.store,
@@ -168,8 +171,10 @@ export async function applySyncCopyHere(
           file,
           chunks,
           signal,
-        );
-        if (!attached.ok) continue;
+        ).catch(() => undefined);
+        // Refused before it was read: the other install stops sending.
+        if (chunks instanceof Readable) chunks.destroy();
+        if (attached?.ok !== true) continue;
         touched = true;
         missing = missing.filter((m) => m.sha256 !== file.sha256);
         ({ version, hash } = attached.value);

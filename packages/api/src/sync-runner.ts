@@ -22,7 +22,9 @@
  * pushed copy's are sent to it, one request each. A copy whose files didn't
  * all arrive is left part-way (`sync_partial_copies`): not a conflict, but
  * finished by the next run while the receiver still holds just what it
- * left, a failure counted meanwhile.
+ * left, a failure counted meanwhile. A run that stops half-way (the line
+ * drops, the server stops) still keeps what it did: what landed, what was
+ * left part-way, and which copy it stopped at (S-1830).
  *
  * A copy the receiving organization reviews before the public sees it is
  * proposed there and waits (S-497, D-750, `sync_reviews`): not a failure, and
@@ -162,7 +164,7 @@ export async function runDueSync(
   try {
     const done = await runSyncLink(deps, link);
     report = done.report;
-    outcome = done.more ? "more" : "done";
+    outcome = report.stopped !== undefined ? "failed" : done.more ? "more" : "done";
   } catch (error) {
     const code =
       error instanceof Stop || error instanceof SyncTransportError ? error.code : "failed";
@@ -178,13 +180,14 @@ export async function runDueSync(
     };
     outcome = "failed";
   }
-  // No request made these changes, so the saved public pages go here (S-1004).
-  clearCardCopiesFromEnv(deps.env);
   await finishSyncRun(deps.db, link.organizationId, link.id, outcome, { ...report });
   return { linkId: link.id, report };
 }
 
-/** One run of one link: one planned batch each way. */
+/**
+ * One run of one link: one planned batch each way. Stopped before any copy it
+ * throws; stopped among the copies, it answers what was done, with `stopped`.
+ */
 export async function runSyncLink(
   deps: SyncRunDeps,
   link: ClaimedSyncLink,
@@ -387,10 +390,12 @@ export async function runSyncLink(
     hash: string,
     missing: readonly unknown[],
     here: boolean,
+    paused = false,
   ): Promise<boolean> => {
     if (hash === copy.hash || missing.length === 0 || !/^[0-9a-f]{64}$/.test(hash)) return false;
     partialsNoted.push({ id: copy.id, side: here ? "here" : "there", hash });
-    await fail(copy.id, "files_missing");
+    if (paused) reviewsGone.push(copy.id);
+    else await fail(copy.id, "files_missing");
     return true;
   };
   /** After a copy: agree only on what the receiver now holds (D-359). */
@@ -404,7 +409,7 @@ export async function runSyncLink(
     }
     conflicts.push({
       id: copy.id,
-      localVersion: here ? version : (copy.overVersion ?? copy.fromVersion),
+      localVersion: here ? version : copy.fromVersion,
       localHash: here ? hash : copy.hash,
       remoteVersion: here ? copy.fromVersion : version,
       remoteHash: here ? copy.hash : hash,
@@ -412,82 +417,118 @@ export async function runSyncLink(
     });
   };
 
+  /**
+   * The contents of these records there. A reply too large to read is asked
+   * for in halves, and a single record's counted against it, so a few heavy
+   * records never stop the rest (S-1830).
+   */
+  const contentsThere = async (ids: readonly string[]): Promise<unknown[]> => {
+    let got: { status: number; json: unknown };
+    try {
+      got = await remote("GET", `api/sync/contents?ids=${ids.join(",")}`);
+    } catch (error) {
+      if (!(error instanceof SyncTransportError) || error.code !== "reply_too_large") throw error;
+      const [only] = ids;
+      if (ids.length === 1 && only !== undefined) {
+        await fail(only, error.code);
+        return [];
+      }
+      const half = Math.ceil(ids.length / 2);
+      return [
+        ...(await contentsThere(ids.slice(0, half))),
+        ...(await contentsThere(ids.slice(half))),
+      ];
+    }
+    if (got.status === 401) throw new Stop("remote_key_refused");
+    if (got.status !== 200 || !plain(got.json) || !Array.isArray(got.json.records)) {
+      throw new Stop("remote_contents");
+    }
+    return got.json.records as unknown[];
+  };
+
   // 3. Pulled: remote → here.
   let pulled = 0;
-  for (let i = 0; i < plan.pull.length; i += CONTENT_BATCH) {
-    const batch = plan.pull.slice(i, i + CONTENT_BATCH);
-    const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
-    const contents = new Map<
-      string,
-      { version: number; hash: string; content: unknown; terms?: unknown }
-    >();
-    if (wanted.length > 0) {
-      const got = await remote("GET", `api/sync/contents?ids=${wanted.join(",")}`);
-      if (got.status === 401) throw new Stop("remote_key_refused");
-      if (got.status !== 200 || !plain(got.json) || !Array.isArray(got.json.records)) {
-        throw new Stop("remote_contents");
-      }
-      for (const r of got.json.records as unknown[]) {
-        if (plain(r) && typeof r.id === "string" && typeof r.version === "number") {
-          contents.set(r.id, {
-            version: r.version,
-            hash: typeof r.hash === "string" ? r.hash : "",
-            content: r.content,
-            // The stored terms it uses there, by ID (T-162c4b): checked when applied.
-            ...(r.terms === undefined ? {} : { terms: r.terms }),
-          });
+  let touchedHere = false;
+  const pullAll = async (): Promise<void> => {
+    for (let i = 0; i < plan.pull.length; i += CONTENT_BATCH) {
+      const batch = plan.pull.slice(i, i + CONTENT_BATCH);
+      const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
+      const contents = new Map<
+        string,
+        { version: number; hash: string; content: unknown; terms?: unknown }
+      >();
+      if (wanted.length > 0) {
+        for (const r of await contentsThere(wanted)) {
+          if (plain(r) && typeof r.id === "string" && typeof r.version === "number") {
+            contents.set(r.id, {
+              version: r.version,
+              hash: typeof r.hash === "string" ? r.hash : "",
+              content: r.content,
+              // The stored terms it uses there, by ID (T-162c4b): checked when applied.
+              ...(r.terms === undefined ? {} : { terms: r.terms }),
+            });
+          }
         }
       }
-    }
-    for (const copy of batch) {
-      let input: Record<string, unknown>;
-      if (copy.action === "delete") {
-        if (copy.overVersion === undefined) continue;
-        input = { version: copy.overVersion, content: null };
-      } else {
-        const r = contents.get(copy.id);
-        // Changed there since it was listed: planned again next run.
-        if (r?.version !== copy.fromVersion || r.hash !== copy.hash) continue;
-        input = copy.create
-          ? { create: true, content: r.content }
-          : { version: copy.overVersion, content: r.content };
-        if (r.terms !== undefined) input.terms = r.terms;
-      }
-      const applied = await applySyncCopyHere(service, context, setId, link.name, copy.id, input, {
-        store: deps.files,
-        signal,
-        // A file this side lacks, from the other install (T-162c4a).
-        source: async (file) => {
-          const got = await fileTransport.get(
-            fileUrl(copy.id, file.sha256),
-            { "x-oculus-sync-key": remoteKey },
+      for (const copy of batch) {
+        let input: Record<string, unknown>;
+        if (copy.action === "delete") {
+          if (copy.overVersion === undefined) continue;
+          input = { version: copy.overVersion, content: null };
+        } else {
+          const r = contents.get(copy.id);
+          // Changed there since it was listed: planned again next run.
+          if (r?.version !== copy.fromVersion || r.hash !== copy.hash) continue;
+          input = copy.create
+            ? { create: true, content: r.content }
+            : { version: copy.overVersion, content: r.content };
+          if (r.terms !== undefined) input.terms = r.terms;
+        }
+        touchedHere = true;
+        const applied = await applySyncCopyHere(
+          service,
+          context,
+          setId,
+          link.name,
+          copy.id,
+          input,
+          {
+            store: deps.files,
             signal,
-          );
-          return got.status === 200 ? got.chunks : undefined;
-        },
-      });
-      if (!applied.ok) {
-        const code = applied.issues[0]?.code ?? "refused";
-        if (code === "not_permitted") throw new Stop("local_key_not_permitted");
-        // Changed here meanwhile: planned again next run, not a failure.
-        if (code !== "version_conflict") await fail(copy.id, code);
-        continue;
+            // A file this side lacks, from the other install (T-162c4a).
+            source: async (file) => {
+              const got = await fileTransport.get(
+                fileUrl(copy.id, file.sha256),
+                { "x-oculus-sync-key": remoteKey },
+                signal,
+              );
+              return got.status === 200 ? got.chunks : undefined;
+            },
+          },
+        );
+        if (!applied.ok) {
+          const code = applied.issues[0]?.code ?? "refused";
+          if (code === "not_permitted") throw new Stop("local_key_not_permitted");
+          // Changed here meanwhile: planned again next run, not a failure.
+          if (code !== "version_conflict") await fail(copy.id, code);
+          continue;
+        }
+        if (applied.value.applied === "review") {
+          await heldThere(copy, applied.value.review ?? "waiting", true);
+          continue;
+        }
+        pulled++;
+        if (await partWay(copy, applied.value.hash, applied.value.missingFiles, true)) continue;
+        landed(copy, applied.value.hash, applied.value.version, true);
       }
-      if (applied.value.applied === "review") {
-        await heldThere(copy, applied.value.review ?? "waiting", true);
-        continue;
-      }
-      pulled++;
-      if (await partWay(copy, applied.value.hash, applied.value.missingFiles, true)) continue;
-      landed(copy, applied.value.hash, applied.value.version, true);
     }
-  }
+  };
 
   /** Sends one file's bytes to the other install; its record's hash and version there after. */
   const sendFile = async (
     id: string,
     file: SyncFileEntry,
-  ): Promise<{ hash: string; version: number } | undefined> => {
+  ): Promise<{ hash: string; version: number } | "rate_limited" | undefined> => {
     const place = await service.syncFilePlace(context, setId, id, file.sha256);
     if (!place.ok || place.value.fileId === null) return undefined;
     const read = await service.fileContent(context, place.value.id, place.value.fileId, "download");
@@ -501,6 +542,7 @@ export async function runSyncLink(
       signal,
     );
     if (got.status === 401) throw new Stop("remote_key_refused");
+    if (got.status === 429) return "rate_limited";
     if (got.status !== 200 || !plain(got.json)) return undefined;
     const { hash, version } = got.json;
     return typeof hash === "string" && typeof version === "number" ? { hash, version } : undefined;
@@ -508,73 +550,124 @@ export async function runSyncLink(
 
   // 4. Pushed: here → remote.
   let pushed = 0;
-  for (let i = 0; i < plan.push.length; i += CONTENT_BATCH) {
-    const batch = plan.push.slice(i, i + CONTENT_BATCH);
-    const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
-    const contents = new Map<
-      string,
-      { version: number; hash: string; content: unknown; terms?: readonly unknown[] }
-    >();
-    if (wanted.length > 0) {
-      const got = await service.syncRecordContents(context, setId, wanted);
-      if (!got.ok) {
-        throw new Stop(
-          got.issues.some((x) => x.code === "not_permitted")
-            ? "local_key_not_permitted"
-            : "local_contents",
-        );
+  /** The other install asked for a pause (S-1830): the rest goes next run, no failure. */
+  let paused = false;
+  const pushAll = async (): Promise<void> => {
+    for (let i = 0; i < plan.push.length && !paused; i += CONTENT_BATCH) {
+      const batch = plan.push.slice(i, i + CONTENT_BATCH);
+      const wanted = batch.filter((c) => c.action === "copy").map((c) => c.id);
+      const contents = new Map<
+        string,
+        { version: number; hash: string; content: unknown; terms?: readonly unknown[] }
+      >();
+      if (wanted.length > 0) {
+        const got = await service.syncRecordContents(context, setId, wanted);
+        if (!got.ok) {
+          throw new Stop(
+            got.issues.some((x) => x.code === "not_permitted")
+              ? "local_key_not_permitted"
+              : "local_contents",
+          );
+        }
+        for (const r of got.value.records) contents.set(r.id, r);
       }
-      for (const r of got.value.records) contents.set(r.id, r);
-    }
-    for (const copy of batch) {
-      let input: Record<string, unknown>;
-      if (copy.action === "delete") {
-        if (copy.overVersion === undefined) continue;
-        input = { version: copy.overVersion, content: null };
-      } else {
-        const r = contents.get(copy.id);
-        if (r?.version !== copy.fromVersion || r.hash !== copy.hash) continue;
-        input = copy.create
-          ? { create: true, content: r.content }
-          : { version: copy.overVersion, content: r.content };
-        // The stored terms it uses here, by ID (T-162c4b, D-491).
-        if (r.terms !== undefined && r.terms.length > 0) input.terms = r.terms;
-      }
-      const got = await remote("PUT", `api/sync/records/${copy.id}`, { copy: input });
-      if (got.status === 401) throw new Stop("remote_key_refused");
-      if (got.status !== 200 || !plain(got.json)) {
-        const code = replyCode(got.status, got.json);
-        const review = code === "review_required" && plain(got.json) ? got.json.review : undefined;
-        if (review === "waiting" || review === "rejected" || review === "busy") {
-          await heldThere(copy, review, false);
+      for (const copy of batch) {
+        let input: Record<string, unknown>;
+        if (copy.action === "delete") {
+          if (copy.overVersion === undefined) continue;
+          input = { version: copy.overVersion, content: null };
+        } else {
+          const r = contents.get(copy.id);
+          if (r?.version !== copy.fromVersion || r.hash !== copy.hash) continue;
+          input = copy.create
+            ? { create: true, content: r.content }
+            : { version: copy.overVersion, content: r.content };
+          // The stored terms it uses here, by ID (T-162c4b, D-491).
+          if (r.terms !== undefined && r.terms.length > 0) input.terms = r.terms;
+        }
+        let got: { status: number; json: unknown };
+        try {
+          got = await remote("PUT", `api/sync/records/${copy.id}`, { copy: input });
+        } catch (error) {
+          if (!(error instanceof SyncTransportError)) throw error;
+          // Counted against this copy, so one that can never be sent is left
+          // out after three runs and the rest move on (D-359, S-1830).
+          await fail(copy.id, error.code);
+          if (error.code === "too_large_to_send") continue;
+          throw error;
+        }
+        if (got.status === 401) throw new Stop("remote_key_refused");
+        if (got.status === 429) {
+          paused = true;
+          return;
+        }
+        if (got.status !== 200 || !plain(got.json)) {
+          const code = replyCode(got.status, got.json);
+          const review =
+            code === "review_required" && plain(got.json) ? got.json.review : undefined;
+          if (review === "waiting" || review === "rejected" || review === "busy") {
+            await heldThere(copy, review, false);
+            continue;
+          }
+          if (code !== "version_conflict") await fail(copy.id, code);
           continue;
         }
-        if (code !== "version_conflict") await fail(copy.id, code);
-        continue;
+        const replied = { hash: got.json.hash, version: got.json.version };
+        if (typeof replied.hash !== "string" || typeof replied.version !== "number") {
+          await fail(copy.id, "remote_reply");
+          continue;
+        }
+        let hash: string = replied.hash;
+        let version: number = replied.version;
+        // The files the other install lacks (T-162c4a): only ones this copy
+        // lists, each sent from the store here.
+        const sentContent = contents.get(copy.id)?.content;
+        const ours = readSyncFiles(plain(sentContent) ? sentContent.files : undefined) ?? [];
+        const asked = readSyncFiles(got.json.missingFiles) ?? [];
+        const missing: SyncFileEntry[] = ours.filter((f) =>
+          asked.some((a) => a.sha256 === f.sha256),
+        );
+        let stopped: Stop | undefined;
+        for (const file of [...missing]) {
+          let sent: Awaited<ReturnType<typeof sendFile>>;
+          try {
+            sent = await sendFile(copy.id, file);
+          } catch (error) {
+            // Not sent this time: left part-way, as one the other side refused.
+            if (error instanceof SyncTransportError) continue;
+            if (!(error instanceof Stop)) throw error;
+            stopped = error;
+            break;
+          }
+          if (sent === "rate_limited") {
+            paused = true;
+            break;
+          }
+          if (sent === undefined) continue;
+          missing.splice(missing.indexOf(file), 1);
+          ({ hash, version } = sent);
+        }
+        pushed++;
+        if (!(await partWay(copy, hash, missing, false, paused)))
+          landed(copy, hash, version, false);
+        if (stopped !== undefined) throw stopped;
+        if (paused) return;
       }
-      const replied = { hash: got.json.hash, version: got.json.version };
-      if (typeof replied.hash !== "string" || typeof replied.version !== "number") {
-        await fail(copy.id, "remote_reply");
-        continue;
-      }
-      let hash: string = replied.hash;
-      let version: number = replied.version;
-      // The files the other install lacks (T-162c4a): only ones this copy
-      // lists, each sent from the store here.
-      const sentContent = contents.get(copy.id)?.content;
-      const ours = readSyncFiles(plain(sentContent) ? sentContent.files : undefined) ?? [];
-      const asked = readSyncFiles(got.json.missingFiles) ?? [];
-      const missing: SyncFileEntry[] = ours.filter((f) => asked.some((a) => a.sha256 === f.sha256));
-      for (const file of [...missing]) {
-        const sent = await sendFile(copy.id, file);
-        if (sent === undefined) continue;
-        missing.splice(missing.indexOf(file), 1);
-        ({ hash, version } = sent);
-      }
-      pushed++;
-      if (await partWay(copy, hash, missing, false)) continue;
-      landed(copy, hash, version, false);
     }
+  };
+
+  // What was done is kept whatever stops the copies (S-1830): without it, a
+  // copy left part-way would come back as a change on both sides.
+  let stopped: string | undefined;
+  try {
+    await pullAll();
+    await pushAll();
+  } catch (error) {
+    stopped = error instanceof Stop || error instanceof SyncTransportError ? error.code : "failed";
+  } finally {
+    // No request made these changes, so the saved public pages go here
+    // (S-1004); a run that changed nothing here leaves them (S-1830).
+    if (touchedHere) clearCardCopiesFromEnv(deps.env);
   }
 
   // What is held for review once this run is done; a copy rejected there
@@ -613,7 +706,8 @@ export async function runSyncLink(
       failed,
       ...(chosen > 0 ? { chosen } : {}),
       ...(reviewing > 0 ? { reviewing } : {}),
+      ...(stopped === undefined ? {} : { stopped }),
     },
-    more: plan.more,
+    more: plan.more || paused,
   };
 }
