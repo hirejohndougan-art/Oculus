@@ -20,10 +20,18 @@ function Loading(props: { readonly children: ReactNode }) {
 }
 
 export function LoanStepsLazy(props: { readonly detail: LoanDetail; readonly onSaid: OnSaid }) {
+  const { loan, version } = props.detail;
   return (
     <Suspense fallback={null}>
-      {props.detail.loan.direction === "out" ? <Assess detail={props.detail} /> : null}
-      <Steps detail={props.detail} onSaid={props.onSaid} />
+      {/* Drawn afresh only when what it changes was saved, so an assessment being
+          written survives another change to the loan on this page (S-1808). */}
+      {loan.direction === "out" ? (
+        <Assess
+          key={JSON.stringify([loan.id, loan.venueId, loan.assessment])}
+          detail={props.detail}
+        />
+      ) : null}
+      <Steps key={`${loan.id} ${String(version)}`} detail={props.detail} onSaid={props.onSaid} />
     </Suspense>
   );
 }

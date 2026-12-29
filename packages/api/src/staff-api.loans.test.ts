@@ -524,3 +524,37 @@ describe("condition checks over the staff API (T-076a)", () => {
     }
   });
 });
+
+describe("what records are called, for a whole screen at once (S-1802)", () => {
+  const NOBODY = "0b8f0000-0000-4000-8000-00000000abcd";
+
+  it("names those the person may view and leaves out the rest alike", async () => {
+    const asked = [ids.lantern, ids.print, ids.far, ids.bItem, NOBODY].join(",");
+    const near = await send(`/api/record-titles?ids=${asked}`, { as: "reader" });
+    expect(near.status, JSON.stringify(near.json)).toBe(200);
+    expect(near.json).toEqual({
+      titles: {
+        [ids.lantern ?? ""]: "An invented brass lantern",
+        [ids.print ?? ""]: "An invented depot print",
+      },
+    });
+    const all = await send(`/api/record-titles?ids=${asked}`, { as: "root" });
+    expect(Object.keys(all.json.titles as object).sort()).toEqual(
+      [ids.lantern, ids.print, ids.far].sort(),
+    );
+    const theirs = await send(`/api/record-titles?ids=${asked}`, { as: "bRoot" });
+    expect(Object.keys(theirs.json.titles as object)).toEqual([ids.bItem]);
+  });
+
+  it("takes 1 to 50 record IDs, from someone signed in", async () => {
+    const id = ids.lantern ?? "";
+    expect((await send(`/api/record-titles?ids=${id}`)).status).toBe(401);
+    for (const bad of ["", "?ids=", "?ids=x", `?ids=${id}&ids=${id}`]) {
+      const refused = await send(`/api/record-titles${bad}`, { as: "root" });
+      expect([400, 422], bad).toContain(refused.status);
+    }
+    const many = (n: number) => Array.from({ length: n }, () => id).join(",");
+    expect((await send(`/api/record-titles?ids=${many(51)}`, { as: "root" })).status).toBe(422);
+    expect((await send(`/api/record-titles?ids=${many(50)}`, { as: "root" })).status).toBe(200);
+  });
+});

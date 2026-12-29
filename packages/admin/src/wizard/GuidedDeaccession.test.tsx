@@ -10,10 +10,12 @@ import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import type { DeaccessionView } from "../deaccessions/queries";
 import {
+  DEACCESSION_STEPS,
   approvedBody,
   boardDecided,
   canComplete,
   checkLines,
+  deaccessionAnswerText,
   decodeDeaccession,
   disposalOf,
   proposalBody,
@@ -288,10 +290,79 @@ describe("Deaccession an item (S-475)", () => {
     expect(
       await screen.findByText(/Saved deaccession 2026-D-2 as a proposed deaccession/),
     ).toBeTruthy();
-    expect(screen.getByText(/the next step wasn't taken/)).toBeTruthy();
+    // Why, in the server's own words (S-1804).
+    expect(screen.getByText(/the next step wasn't taken: On a loan\./)).toBeTruthy();
     expect(screen.getByText(/Invented Chair is on an agreed loan/)).toBeTruthy();
     expect(sent.filter((s) => s.method === "POST" && s.path === "/api/deaccessions")).toHaveLength(
       1,
     );
+  });
+});
+
+describe("what the deaccession wizard keeps of the disposal (S-1804)", () => {
+  const PLAN = {
+    ...BASE,
+    method: "transfer",
+    recipient: "Invented Museum",
+    disposedOn: "2026-12-20",
+    disposalNote: "By van",
+  };
+
+  it("keeps a planned disposal in the proposal's notes until someone approves it", () => {
+    expect(proposalBody(decoded(PLAN), "2026-12-22").notes).toBe(
+      "Planned, once it is approved: Transfer to another institution to Invented Museum on 2026-12-20\nBy van",
+    );
+    // Not sure, or recorded in its own place with the board's decision: no note.
+    expect(proposalBody(decoded(PLAN), "2026-12-22", ["disposal"])).not.toHaveProperty("notes");
+    const board = decoded({ ...PLAN, approval: "board", decidedOn: "2026-12-10", minute: "M4" });
+    expect(proposalBody(board, "2026-12-22")).not.toHaveProperty("notes");
+  });
+
+  it("names no recipient for a method that has none", () => {
+    const changed = decoded({ ...PLAN, method: "destruction" });
+    expect(disposalOf(changed, [])).toEqual({
+      method: "destruction",
+      disposedOn: "2026-12-20",
+      note: "By van",
+    });
+    const step = DEACCESSION_STEPS.find((s) => s.key === "disposal");
+    if (step === undefined) throw new Error("no step");
+    expect(deaccessionAnswerText(step, changed)).not.toContain("Invented Museum");
+  });
+
+  it("says why it wasn't completed when the person said it is finished", async () => {
+    const user = userEvent.setup();
+    const DRAFT = "77777777-7777-4777-8777-777777777777";
+    fakeServer({
+      [`GET /api/wizard-drafts/${DRAFT}`]: () => [
+        200,
+        {
+          draft: {
+            id: DRAFT,
+            wizard: "deaccession",
+            label: "2026-D-3",
+            version: 1,
+            createdAt: "",
+            updatedAt: "",
+            contents: { answers: { ...PLAN, complete: "yes" }, step: "number", notSure: [] },
+          },
+        },
+      ],
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/deaccessions": () => [200, { deaccessions: [] }],
+      "POST /api/deaccessions": () => [
+        201,
+        {
+          deaccession: { id: DEAC, number: "2026-D-3", status: "proposed", recordIds: [ITEM] },
+          version: 1,
+          updatedAt: "",
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/deaccession?draft=${DRAFT}`);
+    await screen.findByRole("heading", { name: "What is the deaccession number? (required)" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: "Save the deaccession" }));
+    expect(await screen.findByText(/it isn't marked completed/)).toBeTruthy();
   });
 });

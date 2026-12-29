@@ -6,7 +6,6 @@
  */
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import type { ReadRecordReply } from "../records/model";
 import type {
   KeepChoice,
   LoanDetail,
@@ -117,27 +116,33 @@ export function useRefreshLoans(): (id: string) => Promise<unknown> {
     );
 }
 
-/** What a record is called: its title, or null when the person may not open it. */
+/** The most records asked about at once (the server's own limit). */
+const TITLES_AT_ONCE = 50;
+
+/**
+ * What each record is called: its title, or null when the person may not open
+ * it. Asked for 50 at a time, never one request a record (S-1802).
+ */
 export function useRecordTitles(ids: readonly string[]): ReadonlyMap<string, string | null> {
-  const unique = [...new Set(ids)];
+  const unique = [...new Set(ids)].sort();
+  const lots: string[][] = [];
+  for (let i = 0; i < unique.length; i += TITLES_AT_ONCE) {
+    lots.push(unique.slice(i, i + TITLES_AT_ONCE));
+  }
   const results = useQueries({
-    queries: unique.map((id) => ({
-      queryKey: ["record-title", id] as const,
-      queryFn: async (): Promise<string | null> => {
-        try {
-          const reply = await api<ReadRecordReply>(`/api/records/${enc(id)}`);
-          return reply.record.title;
-        } catch {
-          return null;
-        }
-      },
+    queries: lots.map((lot) => ({
+      queryKey: ["record-titles", ...lot] as const,
+      queryFn: () =>
+        api<{ titles: Readonly<Record<string, string>> }>(
+          `/api/record-titles?ids=${lot.map(enc).join(",")}`,
+        ),
       staleTime: 60_000,
     })),
   });
   const titles = new Map<string, string | null>();
-  unique.forEach((id, i) => {
+  lots.forEach((lot, i) => {
     const data = results[i]?.data;
-    if (data !== undefined) titles.set(id, data);
+    if (data !== undefined) for (const id of lot) titles.set(id, data.titles[id] ?? null);
   });
   return titles;
 }

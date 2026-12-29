@@ -163,6 +163,16 @@ describe("Log a donation (T-182)", () => {
       restrictions: "Family only",
       deedStatus: "missing",
     });
+    // S-1800: the next donation starts without this one's photos.
+    await user.click(screen.getByRole("button", { name: "Start another" }));
+    await screen.findByRole("heading", { name: "Who brought it? (required)" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("button", { name: /What is it\?/ }));
+    await user.click(await screen.findByRole("option", { name: "A gift to the collection" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Any photos of it?" });
+    expect(screen.queryByText(/lantern\.jpg/)).toBeNull();
   });
 
   it("makes an accession for a gift, with the deed and restrictions as answered", () => {

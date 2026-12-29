@@ -15,6 +15,8 @@
  *   end with items not settled.
  * - `GET /api/loans/unexplained-moves`: `{ departures, loanOutMoves,
  *   arrivals }`, the moves no loan explains.
+ * - `GET /api/record-titles?ids=<ID>,<ID>`: `{ titles }`, what 1 to 50
+ *   records are called, by ID; one the person may not view is left out (S-1802).
  * - `GET /api/loans/:id`: one loan with its fit-to-move warnings,
  *   `ETag: "v<version>"`.
  * - `PUT /api/loans/:id` `{ loan }` with `If-Match: "v<version>"`: the
@@ -118,6 +120,16 @@ export function loanApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (_request, reply, { context }) => {
         const result = await service.unexplainedLoanMoves(context);
         return result.ok ? result.value : refused(result, reply, log);
+      }),
+    },
+    {
+      // Asked for a whole screen at once, not a request for each record (S-1802).
+      method: "GET",
+      path: "/api/record-titles",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const ids = (queryText(request, "ids") ?? "").split(",");
+        const result = await service.titlesOfRecords(context, ids);
+        return result.ok ? { titles: result.value } : refused(result, reply, log);
       }),
     },
     {

@@ -261,12 +261,8 @@ export function OverdueLoans() {
   const unexplained = useUnexplained();
   const states = overdue.data?.loans ?? [];
   const moves = unexplained.data;
-  const titles = useRecordTitles([
-    ...states.flatMap((s) => s.unsettled),
-    ...(moves === undefined
-      ? []
-      : [...moves.departures, ...moves.loanOutMoves, ...moves.arrivals].map((m) => m.recordId)),
-  ]);
+  // Only what this screen names: the unexplained moves are only counted here (S-1802).
+  const titles = useRecordTitles(states.flatMap((s) => s.unsettled));
   const count =
     moves === undefined
       ? 0
@@ -307,7 +303,14 @@ export function OverdueLoans() {
         </div>
       )}
       <h2 className={styles.sectionTitle}>{t("admin.loans.loans.moves_no_loan_explains")}</h2>
-      {count === 0 && moves !== undefined ? (
+      {moves === undefined ? (
+        // Not read is never said as none (S-1802).
+        unexplained.error === null ? (
+          <p role="status">{t("admin.loans.loans.loading")}</p>
+        ) : (
+          failure(unexplained.error)
+        )
+      ) : count === 0 ? (
         <p className={styles.empty}>{t("admin.loans.loans.every_departure_arrival_and_loan")}</p>
       ) : (
         <p className={styles.meta}>

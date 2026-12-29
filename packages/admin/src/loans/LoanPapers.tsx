@@ -19,6 +19,8 @@ import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { checkForLoan, conditionLabel, type SavedCheck } from "../wizard/loanMoveRules";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
+import { Said } from "./focus";
 import type { AgreementWordings, FilledAgreement } from "./model";
 import { useLoan } from "./queries";
 
@@ -163,6 +165,7 @@ function useLoanChecks(loanId: string, recordIds: readonly string[]) {
       ? ""
       : `${conditionLabel(check.condition)}${check.note === undefined ? "" : `. ${check.note}`} (${check.checkedBy}, ${dayText(check.checkedOn)})`;
   return {
+    pending: reads.some((r) => r.isPending),
     failed: reads.some((r) => r.error !== null),
     of: (i: number) => {
       const checks = reads[i]?.data?.checks ?? [];
@@ -179,7 +182,10 @@ export function LoanReceipt() {
   const { loanId = "" } = useParams();
   const loan = useLoan(loanId);
   const paper = usePaper(loanId);
-  const items = loan.data?.state.items ?? [];
+  // Only what the receipt lists: what moved on this loan, or was here before it.
+  const items = (loan.data?.state.items ?? []).filter(
+    (item) => item.started !== null || item.ended !== null,
+  );
   const checks = useLoanChecks(
     loanId,
     items.map((i) => i.recordId),
@@ -196,6 +202,8 @@ export function LoanReceipt() {
       </>
     );
   }
+  // Never offered to print with its conditions still blank (S-1806).
+  if (checks.pending) return <p role="status">{t("common.loading")}</p>;
   const p = paper.data;
   const titles = new Map(
     p.items.map((i) => [
@@ -203,9 +211,7 @@ export function LoanReceipt() {
       i.lenderNumber === undefined ? i.title : `${i.title} (${i.lenderNumber})`,
     ]),
   );
-  const moved = items
-    .map((item, i) => ({ item, checks: checks.of(i) }))
-    .filter(({ item }) => item.started !== null || item.ended !== null);
+  const moved = items.map((item, i) => ({ item, checks: checks.of(i) }));
   return (
     <>
       <PrintBar loanId={loanId} label={t("admin.loans.papers.print_receipt")} />
@@ -283,6 +289,9 @@ export function LoanReceipt() {
 function WordingForm(props: {
   readonly wording: AgreementWordings["wordings"][number];
   readonly mayChange: boolean;
+  /** Said once this wording was saved, until it is changed again. */
+  readonly saved: boolean;
+  readonly onSaved: (saved: boolean) => void;
 }) {
   const { wording } = props;
   const queries = useQueryClient();
@@ -301,6 +310,8 @@ function WordingForm(props: {
     onSuccess: async () => {
       await queries.invalidateQueries({ queryKey: WORDINGS_KEY });
       await queries.invalidateQueries({ queryKey: ["loan-paper"] });
+      // Said by the screen: this form is drawn again for the new version (S-1806).
+      props.onSaved(true);
     },
   });
   return (
@@ -312,20 +323,28 @@ function WordingForm(props: {
           : t("admin.loans.papers.version", {
               version: wording.version,
               name: wording.savedBy ?? "",
-              day: dayText(wording.savedAt?.slice(0, 10)),
+              day: wording.savedAt === undefined ? "" : dayText(localDayOf(wording.savedAt)),
             })}
       </p>
-      {save.error === null ? null : failure(save.error)}
-      {save.isSuccess && body.trim() === wording.body ? (
-        <Note tone="green">{t("admin.loans.papers.wording_saved")}</Note>
-      ) : null}
+      {save.error === null ? null : save.error instanceof ApiError &&
+        save.error.code === "version_conflict" ? (
+        <Note tone="amber" alert>
+          {t("admin.loans.papers.wording_stale")}
+        </Note>
+      ) : (
+        failure(save.error)
+      )}
+      <Said>{props.saved ? t("admin.loans.papers.wording_saved") : ""}</Said>
       <TextInput
         label={t("admin.loans.papers.wording_label", { title })}
         value={body}
         multiline
         maxLength={20_000}
         isReadOnly={!props.mayChange}
-        onChange={setBody}
+        onChange={(words) => {
+          setBody(words);
+          props.onSaved(false);
+        }}
       />
       {props.mayChange ? (
         <div className={styles.actions}>
@@ -347,6 +366,7 @@ function WordingForm(props: {
 /** `/loans/agreement-wording`: the organization's own wording for loans out and loans in. */
 export function AgreementWording() {
   const me = useMe();
+  const [saved, setSaved] = useState<string>();
   const read = useQuery({
     queryKey: WORDINGS_KEY,
     queryFn: () => api<AgreementWordings>("/api/loan-agreement-wordings"),
@@ -389,6 +409,10 @@ export function AgreementWording() {
               key={`${w.direction}-${String(w.version)}`}
               wording={w}
               mayChange={read.data.mayChange}
+              saved={saved === w.direction}
+              onSaved={(is) => {
+                setSaved((now) => (is ? w.direction : now === w.direction ? undefined : now));
+              }}
             />
           ))}
         </>

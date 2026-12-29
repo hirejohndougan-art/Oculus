@@ -17,8 +17,8 @@
  *
  * Everything a template says is shown as text, never as markup.
  */
-import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { useBlocker, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
@@ -28,12 +28,13 @@ import {
   GridListItem,
   useDragAndDrop,
 } from "react-aria-components";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
+import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
-import { Choice, TextInput } from "../records/controls";
+import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import {
   ANSWER_TYPES,
   BLOCK_LABELS,
@@ -51,6 +52,7 @@ import {
   moved,
   newBlock,
   problemPlace,
+  withoutChoice,
   type BlockType,
   type DeedBlock,
   type DeedSection,
@@ -214,7 +216,7 @@ export function DeedTemplateList() {
         </div>
         {create.error === null ? null : (
           <Note tone="amber" alert>
-            {problemText(create.error)}
+            {serverWords(create.error)}
           </Note>
         )}
       </div>
@@ -302,6 +304,22 @@ function Builder(props: { readonly view: DeedTemplateView }) {
     t("admin.deeds.deed_templates.to_approve_or_retire_a_template"),
   );
   const readOnly = view.status === "retired";
+  // Leaving with unsaved changes asks first, as every other editor does (S-1803).
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      edited && !isSessionEnding() && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useUnsavedChanges(edited);
+  useEffect(() => {
+    if (!edited) return undefined;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [edited]);
 
   function change(next: DeedTemplate) {
     setDraft(next);
@@ -365,7 +383,11 @@ function Builder(props: { readonly view: DeedTemplateView }) {
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setSaveIssues(issuesOf(error));
-          setProblem(problemText(error));
+          setProblem(
+            error instanceof ApiError && error.code === "version_conflict"
+              ? t("admin.deeds.deed_templates.someone_else_saved_this_template_since")
+              : problemText(error),
+          );
         }
       });
     } finally {
@@ -377,6 +399,21 @@ function Builder(props: { readonly view: DeedTemplateView }) {
   return (
     <div className={records.layout}>
       <div>
+        <ConfirmPanel
+          isOpen={blocker.state === "blocked"}
+          title={t("admin.settings.template_editor.leave_without_saving")}
+          confirmLabel={t("admin.settings.template_editor.leave_and_discard_my_changes")}
+          cancelLabel={t("admin.settings.template_editor.stay_on_this_template")}
+          danger
+          onCancel={() => {
+            blocker.reset?.();
+          }}
+          onConfirm={() => {
+            blocker.proceed?.();
+          }}
+        >
+          <p>{t("admin.settings.template_editor.you_have_changes_to_this")}</p>
+        </ConfirmPanel>
         <div className={records.header}>
           <div>
             <h1 className={records.pageTitle}>
@@ -442,6 +479,9 @@ function Builder(props: { readonly view: DeedTemplateView }) {
             }}
             onChangeBlock={(blockId, next) => {
               changeBlock(index, blockId, next);
+            }}
+            onRemoveChoice={(blockId, optionId) => {
+              change(withoutChoice(draft, blockId, optionId));
             }}
             onMove={(to) => {
               change({ ...draft, sections: moved(draft.sections, index, to) });
@@ -553,6 +593,7 @@ function SectionEditor(props: {
   readonly onSelect: (id: string | undefined) => void;
   readonly onChange: (next: Edit<DeedSection>) => void;
   readonly onChangeBlock: (blockId: string, next: DeedBlock) => void;
+  readonly onRemoveChoice: (blockId: string, optionId: string) => void;
   readonly onMove: (to: number) => void;
   readonly onRemove: () => void;
   readonly onAddBlock: (type: BlockType) => void;
@@ -697,6 +738,9 @@ function SectionEditor(props: {
           onChange={(next) => {
             props.onChangeBlock(block.id, next);
           }}
+          onRemoveChoice={(optionId) => {
+            props.onRemoveChoice(block.id, optionId);
+          }}
         />
       )}
       {readOnly ? null : (
@@ -739,6 +783,7 @@ function BlockEditor(props: {
   readonly block: DeedBlock;
   readonly readOnly: boolean;
   readonly onChange: (next: DeedBlock) => void;
+  readonly onRemoveChoice: (optionId: string) => void;
 }) {
   const { block, readOnly } = props;
   const [merge, setMerge] = useState("");
@@ -831,7 +876,7 @@ function BlockEditor(props: {
                 <Button
                   variant="link"
                   onPress={() => {
-                    set({ options: (block.options ?? []).filter((o) => o.id !== option.id) });
+                    props.onRemoveChoice(option.id);
                   }}
                 >
                   {t("admin.deeds.deed_templates.remove_choice_value", { value: i + 1 })}
@@ -914,8 +959,13 @@ function BlockEditor(props: {
           }}
         />
       ) : null}
-      {choices.length > 0 ? (
+      {choices.length > 0 || condition !== undefined ? (
         <div>
+          {/* Its question was removed, or moved below it: said here, where it can
+              be put right, not only as a refusal to save (S-1803). */}
+          {condition !== undefined && conditionBlock === undefined ? (
+            <Note tone="amber">{t("admin.deeds.deed_templates.condition_lost")}</Note>
+          ) : null}
           <Choice
             label={t("admin.deeds.deed_templates.show_only_if_an_earlier")}
             value={condition?.block ?? ""}

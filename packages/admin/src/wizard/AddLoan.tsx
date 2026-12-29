@@ -243,8 +243,10 @@ export function loanBody(
     }
     if (a.insurance.trim() !== "") loan.insurance = a.insurance.trim();
   }
-  if (asked("terms") && a.terms.trim() !== "") loan.terms = a.terms.trim();
-  if (a.authorisedBy.trim() !== "") loan.authorisedBy = a.authorisedBy.trim();
+  if (asked("terms")) {
+    if (a.terms.trim() !== "") loan.terms = a.terms.trim();
+    if (a.authorisedBy.trim() !== "") loan.authorisedBy = a.authorisedBy.trim();
+  }
   return loan;
 }
 
@@ -285,10 +287,10 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
     case "value":
       return [
         a.amount.trim() === "" ? "" : `${a.amount.trim()} ${a.currency.trim().toUpperCase()}`,
-        a.insurance.trim(),
+        a.insurance.trim() === "" ? "" : `${t("wizard.add_loan.insurance")}: ${a.insurance.trim()}`,
       ]
         .filter((s) => s !== "")
-        .join("; insurance: ");
+        .join("; ");
     case "condition":
       return a.condition === "" || a.checkedBy.trim() === ""
         ? ""
@@ -297,7 +299,14 @@ export function loanAnswerText(step: WizardStep, a: LoanAnswers): string {
             checkedBy: a.checkedBy.trim(),
           });
     case "terms":
-      return a.terms.trim();
+      return [
+        a.terms.trim(),
+        a.authorisedBy.trim() === ""
+          ? ""
+          : `${t("wizard.add_loan.authorised_by")}: ${a.authorisedBy.trim()}`,
+      ]
+        .filter((s) => s !== "")
+        .join("; ");
     case "number":
       return a.number.trim();
     default:
@@ -477,6 +486,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   onChange={(v) => {
                     set({ ...a, conditionNote: v });
                   }}
+                  maxLength={2000}
                   multiline
                 />
               </>
@@ -509,6 +519,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   onChange={(v) => {
                     set({ ...a, insurance: v });
                   }}
+                  maxLength={2000}
                   multiline
                 />
               </>
@@ -522,6 +533,7 @@ export function AddLoan(props: { readonly siteId: string; readonly draftId?: str
                   onChange={(v) => {
                     set({ ...a, terms: v });
                   }}
+                  maxLength={2000}
                   multiline
                 />
                 <TextInput

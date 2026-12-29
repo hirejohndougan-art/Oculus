@@ -13,7 +13,6 @@ import { dayText } from "../accessions/model";
 import { useAccessionPages } from "../accessions/queries";
 import { ApiError, problemText, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
-import { useMe } from "../frame/useMe";
 import { Choice } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { movableItems, type LoanStage } from "../wizard/loanMoveRules";
@@ -23,6 +22,7 @@ import { loanForSave, type LoanBody, type LoanDetail, type LoanItemState } from 
 import { focusFirst, useReturnFocus } from "./focus";
 import type { LoanItem, OnSaid } from "./model";
 import { saveLoan, useKeepChoices, useRefreshLoans } from "./queries";
+import { useLoanSite } from "./useLoanSite";
 
 const WIZARDS: Readonly<Record<LoanStage, string>> = {
   send: "loan-send",
@@ -131,14 +131,13 @@ export function LoanItemActions(props: {
   readonly onSaid: OnSaid;
 }) {
   const { detail, item, name } = props;
-  const me = useMe();
   // The server lists accessions only for people with Donor relations (T-073b).
   const donorRelations = useAccessionPages().data !== undefined;
   const [keeping, setKeeping] = useState(false);
   const keepId = `keep-${item.recordId}`;
   useReturnFocus(keeping, keepId);
   const stage = nextStage(detail, item.recordId);
-  const siteId = me.data?.sites[0]?.siteId;
+  const siteId = useLoanSite();
   const path =
     stage === undefined || siteId === undefined
       ? undefined

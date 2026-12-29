@@ -506,6 +506,7 @@ export function AddBorrow(props: { readonly siteId: string; readonly draftId?: s
                   onChange={(v) => {
                     set({ ...a, conditionNote: v });
                   }}
+                  maxLength={2000}
                   multiline
                 />
               </>

@@ -164,6 +164,13 @@ export const PHASE_LABELS: Readonly<Record<string, string>> = {
   },
 };
 
+/** The loan's own status (core's `LoanStatus`) in words; where it stands is `PHASE_LABELS`. */
+export function statusText(status: string): string {
+  return status === "agreed"
+    ? t("admin.loans.model.status_agreed")
+    : (PHASE_LABELS[status] ?? status);
+}
+
 /** DESIGN.md's pill tones: amber waits on someone, green is done, red needs checking. */
 export const PHASE_TONES: Readonly<Record<string, "amber" | "blue" | "green" | "gray" | "red">> = {
   requested: "blue",

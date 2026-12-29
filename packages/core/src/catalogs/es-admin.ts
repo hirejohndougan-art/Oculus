@@ -2225,6 +2225,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.deeds.deed_templates.add_a_choice": "Agregar una opción",
   "admin.deeds.deed_templates.none": "Ninguno",
   "admin.deeds.deed_templates.always_show": "Mostrar siempre",
+  "admin.deeds.deed_templates.condition_lost":
+    "La pregunta de la que esto dependía se quitó o ahora viene después. Elija otra abajo, o elija Mostrar siempre.",
   "admin.deeds.model.heading": "Encabezado",
   "admin.deeds.model.text": "Texto",
   "admin.deeds.model.short_answer": "Respuesta corta",
@@ -2579,6 +2581,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.loans.due.note": "Una nota para agregar (opcional)",
   "admin.loans.due.send":
     "{count, plural, =0 {Enviar recordatorios} one {Enviar recordatorio de # préstamo} other {Enviar recordatorios de # préstamos}}",
+  "admin.loans.due.at_once":
+    "Se envían como máximo {most} a la vez. {rest, plural, one {El otro préstamo queda marcado} other {Los otros # préstamos quedan marcados}} para la próxima vez.",
   "admin.loans.due.no_mail":
     "Oculus no puede enviar recordatorios hasta que se configure el correo electrónico en Configuración del sistema.",
   "admin.loans.steps.title": "Siguientes pasos",
@@ -2688,6 +2692,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.loans.papers.wording_in": "Préstamos recibidos",
   "admin.loans.papers.starter_in_use": "Se usa el texto inicial.",
   "admin.loans.papers.wording_saved": "Guardado.",
+  "admin.loans.papers.wording_stale":
+    "Otra persona guardó este texto después de que usted lo abrió. Copie el suyo, vuelva a cargar la página y haga sus cambios de nuevo.",
   "admin.loans.papers.wording_label": "{title}: texto",
   "admin.loans.papers.save_wording": "Guardar el texto de {title}",
   "admin.loans.papers.not_legal_advice":
@@ -2697,6 +2703,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.loans.papers.blanks": "Espacios en blanco que puede usar",
   "admin.loans.model.requested": "Solicitado",
   "admin.loans.model.agreed_nothing_moved_yet": "Acordado, nada se ha movido aún",
+  "admin.loans.model.status_agreed": "Acordado",
   "admin.loans.model.on_loan": "En préstamo",
   "admin.loans.model.partly_returned_something_is_still_owed":
     "Devuelto en parte: aún hay algo pendiente",
@@ -10778,6 +10785,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.deed_gift.chosen": "Elegido:",
   "admin.wizard.deed_gift.find_accession": "Buscar un ingreso por número o donante",
   "admin.wizard.deed_gift.none_waiting": "Ningún ingreso pendiente de escritura coincide.",
+  "admin.wizard.deed_gift.none_so_far":
+    "Ninguno entre {count, plural, one {el ingreso pendiente de escritura más reciente} other {los # ingresos pendientes de escritura más recientes}}. Busque abajo en los más antiguos.",
+  "admin.wizard.deed_gift.look_older": "Buscar en ingresos más antiguos",
   "admin.wizard.deed_gift.choose": "Elegir",
   "admin.wizard.deed_gift.log_first":
     "La donación aún no es un ingreso: registre primero la donación",
@@ -11236,7 +11246,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.deaccession.reviewed":
     "He leído las restricciones de la escritura de donación de estos objetos (o no hay ninguna)",
   "admin.wizard.deaccession.disposal_later":
-    "Esto se conserva con las respuestas y se registra en su página cuando alguien lo aprueba; el asistente lo registra ahora solo con la decisión de la junta.",
+    "Esto se conserva en sus notas hasta que alguien lo apruebe, y después se registra en su página; el asistente lo registra ahora solo con la decisión de la junta.",
   "admin.wizard.deaccession.method": "¿Cómo saldrá?",
   "admin.wizard.deaccession.recipient": "Quién lo recibe",
   "admin.wizard.deaccession.disposed_on": "El día en que salió",
@@ -11259,6 +11269,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Nada lo impide: no hay préstamo acordado, exposición abierta, restricción de escritura ni registro publicado.",
   "admin.wizard.deaccession.step_refused":
     "Se guardó, pero no se dio el siguiente paso: {problem} Termínelo en su página.",
+  "admin.wizard.deaccession.not_completed":
+    "Usted indicó que está terminada, pero no se marcó como completada. Para eso hacen falta la aprobación, cómo y qué día salió, quién la recibió si alguien lo hizo, y el donante avisado (o que no haga falta). Termínela en su página.",
   "admin.wizard.deaccession.done_approved": "La aprobación de la junta quedó registrada.",
   "admin.wizard.deaccession.done_disposal": "La disposición final quedó registrada.",
   "admin.wizard.deaccession.done_completed": "Quedó completada.",
@@ -11538,6 +11550,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.guided_deaccession.someone_else_approves_it_on_its":
     "Otra persona la aprueba en su página",
   "admin.wizard.guided_deaccession.to_recipient": "a {recipient}",
+  "admin.wizard.guided_deaccession.planned_disposal": "Previsto, cuando se apruebe: {how}",
   "admin.wizard.guided_deaccession.on_disposed_on": "el {disposedOn}",
   "admin.wizard.guided_deaccession.yes_complete_it_now": "Sí, completarla ahora",
   "admin.wizard.guided_deaccession.not_yet": "Todavía no",
@@ -11802,6 +11815,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.loan_moves.how_did_it_travel": "¿Cómo viajó?",
   "admin.wizard.loan_moves.sent_out": "enviado",
   "admin.wizard.loan_moves.gone_back": "devuelto",
+  "admin.wizard.loan_moves.arrived": "recibido",
+  "admin.wizard.loan_moves.the_other_party": "quien lo recibe o lo presta",
   "admin.wizard.loan_moves.a_loan": "Un préstamo",
   "admin.wizard.loan_moves.loan_loan_number": "Préstamo {loanNumber}",
   "admin.wizard.loan_moves.loan_loan_number_2": "préstamo {loanNumber}",

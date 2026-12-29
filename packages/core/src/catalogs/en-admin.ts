@@ -1470,6 +1470,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deeds.deed_templates.add_a_choice": "Add a choice",
   "admin.deeds.deed_templates.none": "None",
   "admin.deeds.deed_templates.always_show": "Always show",
+  "admin.deeds.deed_templates.condition_lost":
+    "The question this depended on was removed, or now comes after it. Choose another below, or choose Always show.",
   "admin.deeds.model.heading": "Heading",
   "admin.deeds.model.text": "Text",
   "admin.deeds.model.short_answer": "Short answer",
@@ -1941,6 +1943,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.due.note": "A note to add (optional)",
   "admin.loans.due.send":
     "{count, plural, =0 {Send reminders} one {Send a reminder for # loan} other {Send reminders for # loans}}",
+  "admin.loans.due.at_once":
+    "At most {most} are sent at once. The other {rest, plural, one {# loan stays} other {# loans stay}} ticked for the next time.",
   "admin.loans.due.no_mail":
     "Oculus can't send reminders until email is set up in System settings.",
   "admin.loans.assess.title": "Venue and assessment",
@@ -2064,6 +2068,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.wording_in": "Loans in",
   "admin.loans.papers.starter_in_use": "The starter wording is in use.",
   "admin.loans.papers.wording_saved": "Saved.",
+  "admin.loans.papers.wording_stale":
+    "Someone else saved this wording since you opened it. Copy yours, reload the page and make your changes again.",
   "admin.loans.papers.wording_label": "{title}: wording",
   "admin.loans.papers.save_wording": "Save the wording for {title}",
   "admin.loans.papers.not_legal_advice":
@@ -2073,6 +2079,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.papers.blanks": "Blanks you can use",
   "admin.loans.model.requested": "Requested",
   "admin.loans.model.agreed_nothing_moved_yet": "Agreed, nothing moved yet",
+  "admin.loans.model.status_agreed": "Agreed",
   "admin.loans.model.on_loan": "On loan",
   "admin.loans.model.partly_returned_something_is_still_owed":
     "Partly returned: something is still owed",
@@ -10749,6 +10756,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_gift.chosen": "Chosen:",
   "admin.wizard.deed_gift.find_accession": "Find an accession by number or donor",
   "admin.wizard.deed_gift.none_waiting": "No accession waiting for a deed matches.",
+  "admin.wizard.deed_gift.none_so_far":
+    "None in the newest {count, plural, one {# accession} other {# accessions}} waiting for a deed. Look in older ones below.",
+  "admin.wizard.deed_gift.look_older": "Look in older accessions",
   "admin.wizard.deed_gift.choose": "Choose",
   "admin.wizard.deed_gift.log_first": "The gift isn't an accession yet: log the donation first",
   "admin.wizard.deed_gift.no_approved_form":
@@ -11194,7 +11204,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deaccession.reviewed":
     "I have read the deed of gift's restrictions for these items (or there are none)",
   "admin.wizard.deaccession.disposal_later":
-    "This is kept with the answers and recorded on its page once someone approves it; the wizard records it now only with the board's decision.",
+    "This is kept in its notes until someone approves it, and recorded on its page after that; the wizard records it now only with the board's decision.",
   "admin.wizard.deaccession.method": "How will it leave?",
   "admin.wizard.deaccession.recipient": "Who receives it",
   "admin.wizard.deaccession.disposed_on": "The day it left",
@@ -11216,6 +11226,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Nothing stands in the way: no agreed loan, open exhibition, deed restriction or published record.",
   "admin.wizard.deaccession.step_refused":
     "It was saved, but the next step wasn't taken: {problem} Finish it on its page.",
+  "admin.wizard.deaccession.not_completed":
+    "You said it is finished, but it isn't marked completed. That needs the approval, how and on what day it left, who received it if someone did, and the donor told (or no need to). Finish it on its page.",
   "admin.wizard.deaccession.done_approved": "The board's approval is recorded.",
   "admin.wizard.deaccession.done_disposal": "The disposal is recorded.",
   "admin.wizard.deaccession.done_completed": "It is completed.",
@@ -11495,6 +11507,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.guided_deaccession.someone_else_approves_it_on_its":
     "Someone else approves it on its page",
   "admin.wizard.guided_deaccession.to_recipient": "to {recipient}",
+  "admin.wizard.guided_deaccession.planned_disposal": "Planned, once it is approved: {how}",
   "admin.wizard.guided_deaccession.on_disposed_on": "on {disposedOn}",
   "admin.wizard.guided_deaccession.yes_complete_it_now": "Yes, complete it now",
   "admin.wizard.guided_deaccession.not_yet": "Not yet",
@@ -11749,6 +11762,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.loan_moves.how_did_it_travel": "How did it travel?",
   "admin.wizard.loan_moves.sent_out": "sent out",
   "admin.wizard.loan_moves.gone_back": "gone back",
+  "admin.wizard.loan_moves.arrived": "arrived",
+  "admin.wizard.loan_moves.the_other_party": "the borrower or lender",
   "admin.wizard.loan_moves.a_loan": "A loan",
   "admin.wizard.loan_moves.loan_loan_number": "Loan {loanNumber}",
   "admin.wizard.loan_moves.loan_loan_number_2": "loan {loanNumber}",

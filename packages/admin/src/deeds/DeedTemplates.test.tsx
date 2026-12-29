@@ -5,12 +5,12 @@
 // blocks, a condition on an earlier choice, the server's approval problems
 // shown and approval held back while there are any, approving with
 // If-Match, a retired template read-only, and template text as text.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
-import type { DeedTemplate, DeedTemplateView } from "./model";
+import { idsOf, withoutChoice, type DeedTemplate, type DeedTemplateView } from "./model";
 
 afterEach(() => {
   cleanup();
@@ -270,5 +270,83 @@ describe("Deed of gift templates", () => {
     expect(await screen.findByText(/This template is retired/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
     expect(screen.queryByRole("button", { name: "+ Add a section" })).toBeNull();
+  });
+});
+
+describe("the deed form builder keeps its conditions right (S-1803)", () => {
+  const [first] = TEMPLATE.sections;
+  if (first === undefined) throw new Error("no section");
+  const conditional: DeedTemplate = {
+    ...TEMPLATE,
+    sections: [
+      {
+        ...first,
+        blocks: first.blocks.map((b) =>
+          b.id === "closed-until" ? { ...b, showIf: { block: "restriction", is: ["closed"] } } : b,
+        ),
+      },
+    ],
+  };
+
+  it("takes a removed choice out of the conditions on it, and never reuses a removed question's ID", () => {
+    const less = withoutChoice(conditional, "restriction", "closed");
+    expect(less.sections[0]?.blocks[1]?.options?.map((o) => o.id)).not.toContain("closed");
+    expect(less.sections[0]?.blocks[2]?.showIf).toEqual({ block: "restriction", is: [] });
+    const gone = {
+      ...conditional,
+      sections: [{ ...first, blocks: conditional.sections[0]?.blocks.slice(2) ?? [] }],
+    };
+    expect(idsOf(gone).has("restriction")).toBe(true);
+  });
+
+  it("lets a condition on a removed question be put right", async () => {
+    let saved: DeedTemplate | undefined;
+    server({
+      [`GET /api/deed-templates/${ID}`]: [200, { template: view({ template: conditional }) }],
+      [`PUT /api/deed-templates/${ID}`]: (req: { body: unknown }) => {
+        saved = (req.body as { template: DeedTemplate }).template;
+        return [200, { template: view({ template: saved, version: 4 }) }];
+      },
+    });
+    renderAt(`/deed-templates/${ID}`);
+    const section = await screen.findByRole("region", { name: "About you" });
+    const row = within(section).getByRole("row", { name: /Restrictions/ });
+    await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await userEvent.click(within(section).getByRole("row", { name: /Date: Closed until/ }));
+    expect(await screen.findByText(/The question this depended on was removed/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Show only if/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Always show" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => {
+      expect(saved).toBeDefined();
+    });
+    expect(saved?.sections[0]?.blocks.find((b) => b.id === "closed-until")).not.toHaveProperty(
+      "showIf",
+    );
+  });
+
+  it("asks before leaving with changes that aren't saved", async () => {
+    server();
+    const { router } = renderAt(`/deed-templates/${ID}`);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), {
+      target: { value: "Changed" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: "All templates" }));
+    expect(await screen.findByRole("heading", { name: "Leave without saving?" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/deed-templates/${ID}`);
+    await userEvent.click(screen.getByRole("button", { name: "Leave and discard my changes" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/deed-templates");
+    });
+  });
+
+  it("says someone else saved it when it can't be approved for that", async () => {
+    server({
+      [`GET /api/deed-templates/${ID}`]: [200, { template: view({ problems: [] }) }],
+      [`POST /api/deed-templates/${ID}/approve`]: [412, { error: "version_conflict" }],
+    });
+    renderAt(`/deed-templates/${ID}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve this version" }));
+    expect(await screen.findByText(/Someone else saved this template/)).toBeTruthy();
   });
 });

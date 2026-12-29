@@ -23,13 +23,14 @@
  * so "show the QR code again" makes a new link and withdraws the old one.
  */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
 import { ApiError, api, apiFile } from "../api";
 import { QrCode } from "../components/QrCode";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
+import { localDayOf } from "../localDay";
 import { Choice, TextInput } from "../records/controls";
 import { AccessionScans } from "../accessions/DeedScans";
 import {
@@ -228,16 +229,20 @@ function PickAccession(props: {
 }) {
   const { answers: a, set } = props;
   const [text, setText] = useState("");
-  const list = useQuery({
+  // Only those still waiting for a deed (S-1795), a page at a time, newest
+  // first: older ones are read when asked (S-1805).
+  const list = useInfiniteQuery({
     queryKey: ["wizard", "deed-of-gift", "accessions"],
-    // Only those still waiting, so an old one is found too (S-1795).
-    queryFn: () => listAccessions(null, { deed: "waiting" }),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => listAccessions(pageParam, { deed: "waiting" }),
+    getNextPageParam: (last) => last.next,
   });
   if (list.isPending) return <p role="status">{t("common.loading")}</p>;
-  if (list.isError)
+  if (list.data === undefined)
     return <Note tone="amber">{t("admin.wizard.deed_gift.accessions_failed")}</Note>;
   const q = text.trim().toLowerCase();
-  const open = list.data.accessions.filter(
+  const read = list.data.pages.flatMap((page) => page.accessions);
+  const open = read.filter(
     (v) => v.accession.deedStatus === "missing" || v.accession.deedStatus === "sent",
   );
   const shown = open
@@ -262,7 +267,11 @@ function PickAccession(props: {
         onChange={setText}
       />
       {shown.length === 0 ? (
-        <p>{t("admin.wizard.deed_gift.none_waiting")}</p>
+        <p role="status">
+          {list.hasNextPage
+            ? t("admin.wizard.deed_gift.none_so_far", { count: read.length })
+            : t("admin.wizard.deed_gift.none_waiting")}
+        </p>
       ) : (
         <ul>
           {shown.map((v) => (
@@ -285,6 +294,24 @@ function PickAccession(props: {
           ))}
         </ul>
       )}
+      {list.isFetchNextPageError ? (
+        <Note tone="amber" alert>
+          {t("admin.wizard.deed_gift.accessions_failed")}
+        </Note>
+      ) : null}
+      {list.hasNextPage ? (
+        <p>
+          <Button
+            variant="secondary"
+            isDisabled={list.isFetchingNextPage}
+            onPress={() => {
+              void list.fetchNextPage();
+            }}
+          >
+            {t("admin.wizard.deed_gift.look_older")}
+          </Button>
+        </p>
+      ) : null}
       <p>
         <TextLink href={`/sites/${props.siteId}/wizards/add-donation`}>
           {t("admin.wizard.deed_gift.log_first")}
@@ -435,9 +462,15 @@ function Items(props: { readonly accessionId: string }) {
   );
 }
 
+/** The site whose pages open the form until another is chosen: the one the wizard is in (S-1805). */
+export function formSiteId(sites: readonly { readonly siteId: string }[], here: string): string {
+  return sites.some((s) => s.siteId === here) ? here : (sites[0]?.siteId ?? here);
+}
+
 function PickHow(props: {
   readonly answers: DeedGiftAnswers;
   readonly set: (a: DeedGiftAnswers) => void;
+  readonly siteId: string;
 }) {
   const { answers: a, set } = props;
   const me = useMe();
@@ -456,7 +489,7 @@ function PickHow(props: {
       {linked && sites.length > 1 ? (
         <Choice
           label={t("admin.wizard.deed_gift.site")}
-          value={a.siteId === "" ? (sites[0]?.siteId ?? "") : a.siteId}
+          value={a.siteId === "" ? formSiteId(sites, props.siteId) : a.siteId}
           options={sites.map((s) => ({ id: s.siteId, label: s.siteName }))}
           onChange={(v) => {
             set({ ...a, siteId: v });
@@ -649,11 +682,11 @@ export function DeedStanding(props: {
                 const state = linkState(l);
                 return (
                   <li key={l.id}>
-                    {l.createdAt.slice(0, 10)}: {stateWords[state]}
+                    {localDayOf(l.createdAt)}: {stateWords[state]}
                     {typeof l.openedAt === "string"
-                      ? `, ${t("admin.wizard.deed_gift.opened", { day: l.openedAt.slice(0, 10) })}`
+                      ? `, ${t("admin.wizard.deed_gift.opened", { day: localDayOf(l.openedAt) })}`
                       : ""}{" "}
-                    ({t("admin.wizard.deed_gift.until")} {l.expiresAt.slice(0, 10)}){" "}
+                    ({t("admin.wizard.deed_gift.until")} {localDayOf(l.expiresAt)}){" "}
                     {state === "open" ? (
                       <Button
                         variant="link"
@@ -710,7 +743,7 @@ export function DeedOfGift(props: {
       </>
     );
   }
-  const fallbackSiteId = me.data.sites[0]?.siteId ?? siteId;
+  const fallbackSiteId = formSiteId(me.data.sites, siteId);
   return (
     <Wizard<DeedGiftAnswers>
       siteId={siteId}
@@ -719,6 +752,8 @@ export function DeedOfGift(props: {
       lead={t("admin.wizard.deed_gift.lead")}
       steps={DEED_GIFT_STEPS}
       initial={startingAnswers(props.accessionId, props.accessionNumber)}
+      // The accession it was opened for is done: another starts blank (S-1805).
+      again={EMPTY}
       draftId={props.draftId ?? undefined}
       decode={decodeDeedGift}
       encode={(a) => ({ ...a })}
@@ -738,7 +773,7 @@ export function DeedOfGift(props: {
           case "items":
             return <Items accessionId={a.accessionId} />;
           default:
-            return <PickHow answers={a} set={set} />;
+            return <PickHow answers={a} set={set} siteId={siteId} />;
         }
       }}
       answerText={deedGiftAnswerText}

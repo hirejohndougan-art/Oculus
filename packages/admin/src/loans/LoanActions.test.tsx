@@ -7,7 +7,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { ORG_A, SITE_1, SITE_2, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { dayAfterText, renewalBody, renewalStart } from "./LoanRenewal";
 
 afterEach(() => {
@@ -509,5 +509,24 @@ describe("the focus on a loan's page (S-129)", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Keep Brass lantern for good" }),
     );
+  });
+});
+
+describe("where a loan's wizards open (S-1801)", () => {
+  it("is the site last worked in, not whichever is listed first", async () => {
+    const other = { ...A1, siteId: SITE_2, siteName: "Invented museum site" };
+    window.sessionStorage.setItem("oculus.site.00000000-0000-4000-8000-0000000000ff", SITE_2);
+    try {
+      server({ "GET /api/me": () => [200, me([A1, other])] });
+      renderAt(`/loans/${LOAN}`);
+      const arrive = await screen.findByRole("link", { name: "Record Depot print arriving" });
+      expect(arrive.getAttribute("href")).toContain(`/sites/${SITE_2}/wizards/loan-receive`);
+      expect(
+        screen.getByRole("link", { name: "Record the items arriving" }).getAttribute("href"),
+      ).toContain(`/sites/${SITE_2}/`);
+    } finally {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+    }
   });
 });

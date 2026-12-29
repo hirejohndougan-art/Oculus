@@ -192,6 +192,9 @@ export interface UnexplainedLoanMoves {
   readonly arrivals: readonly StorageMove[];
 }
 
+/** The most records `titlesOfRecords` names at once: their IDs fit one address. */
+export const MAX_TITLES_ASKED = 50;
+
 export interface LoanOperations {
   listLoans(context: unknown): Promise<ServiceResult<readonly LoanView[]>>;
   readLoan(context: unknown, loanId: unknown): Promise<ServiceResult<LoanDetail>>;
@@ -263,6 +266,15 @@ export interface LoanOperations {
     context: unknown,
   ): Promise<ServiceResult<readonly (LoanState | RestrictedLoanState)[]>>;
   unexplainedLoanMoves(context: unknown): Promise<ServiceResult<UnexplainedLoanMoves>>;
+  /**
+   * What records are called (S-1802): the titles, by ID, of those of `recordIds`
+   * (1 to `MAX_TITLES_ASKED`) the person may view. One they may not view, one
+   * of another organization and a missing one are all left out alike.
+   */
+  titlesOfRecords(
+    context: unknown,
+    recordIds: unknown,
+  ): Promise<ServiceResult<Readonly<Record<string, string>>>>;
   /** `newId`: the check's ID, kept beforehand by the server for a save it may try again (S-1463). */
   recordConditionCheck(
     context: unknown,
@@ -1671,6 +1683,30 @@ export function loanOperations(run: Runner): LoanOperations {
             arrivals: Object.freeze(await visible(came.value)),
           }),
         };
+      });
+    },
+
+    titlesOfRecords(context, recordIds) {
+      return run("titlesOfRecords", context, async (tx, who) => {
+        const may = await accessOf(tx, who);
+        if (!may.ok) return may;
+        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        if (
+          !Array.isArray(recordIds) ||
+          recordIds.length < 1 ||
+          recordIds.length > MAX_TITLES_ASKED ||
+          !recordIds.every((id): id is RecordId => isRecordId(id))
+        ) {
+          return refusal(
+            ["recordIds"],
+            "invalid_list",
+            `Give 1 to ${String(MAX_TITLES_ASKED)} record IDs.`,
+          );
+        }
+        // Loaded when asked: the loan book itself never needs it.
+        const { visibleTitles } = await import("./date-reminders.js");
+        const titles = await visibleTitles(tx, who.organizationId, may.access, recordIds);
+        return { ok: true, value: Object.freeze(Object.fromEntries(titles)) };
       });
     },
 

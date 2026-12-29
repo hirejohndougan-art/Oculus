@@ -1554,34 +1554,34 @@ F30	test	packages/admin/src/accessions/Printouts.test.tsx	315	2026-12-28	43375ed
 F30	test	packages/admin/src/accessions/SignedForms.test.tsx	296	2026-12-28	64c89b24d5
 F30	test	packages/admin/src/accessions/printoutData.test.ts	224	2026-12-28	f4e2906b83
 F30	test	packages/api/src/loan-papers-api.test.ts	210	2026-12-28	b1f3039c54
-F31	code	packages/admin/src/deaccessions/queries.ts	206		
-F31	code	packages/admin/src/deeds/DeedTemplates.tsx	972		
-F31	code	packages/admin/src/deeds/model.ts	507		
-F31	code	packages/admin/src/loans/DueLoans.tsx	234		
-F31	code	packages/admin/src/loans/LoanAssessment.tsx	230		
-F31	code	packages/admin/src/loans/LoanExtension.tsx	82		
-F31	code	packages/admin/src/loans/LoanItemActions.tsx	188		
-F31	code	packages/admin/src/loans/LoanNav.tsx	24		
-F31	code	packages/admin/src/loans/LoanPapers.tsx	398		
-F31	code	packages/admin/src/loans/LoanRenewal.tsx	224		
-F31	code	packages/admin/src/loans/LoanScreen.tsx	450		
-F31	code	packages/admin/src/loans/LoanSteps.tsx	247		
-F31	code	packages/admin/src/loans/Loans.tsx	390		
-F31	code	packages/admin/src/loans/focus.tsx	48		
-F31	code	packages/admin/src/loans/lazy.tsx	70		
-F31	code	packages/admin/src/loans/model.ts	282		
-F31	code	packages/admin/src/loans/queries.ts	143		
-F31	code	packages/admin/src/wizard/AddBorrow.tsx	683		
-F31	code	packages/admin/src/wizard/AddDeedForm.tsx	473		
-F31	code	packages/admin/src/wizard/AddDonation.tsx	708		
-F31	code	packages/admin/src/wizard/AddLoan.tsx	618		
-F31	code	packages/admin/src/wizard/DeedOfGift.tsx	812		
-F31	code	packages/admin/src/wizard/DeedPreview.module.css	60		
-F31	code	packages/admin/src/wizard/DeedPreview.tsx	146		
-F31	code	packages/admin/src/wizard/GuidedDeaccession.tsx	734		
-F31	code	packages/admin/src/wizard/LoanMoves.tsx	762		
-F31	code	packages/admin/src/wizard/loanCover.tsx	210		
-F31	code	packages/admin/src/wizard/loanMoveRules.ts	443		
+F31	code	packages/admin/src/deaccessions/queries.ts	206	2026-12-28	1df2fa24b7
+F31	code	packages/admin/src/deeds/DeedTemplates.tsx	972	2026-12-28	79f83dc1d0
+F31	code	packages/admin/src/deeds/model.ts	507	2026-12-28	9ba044f47a
+F31	code	packages/admin/src/loans/DueLoans.tsx	234	2026-12-28	8d2bdc0184
+F31	code	packages/admin/src/loans/LoanAssessment.tsx	230	2026-12-28	38bcbf85e9
+F31	code	packages/admin/src/loans/LoanExtension.tsx	82	2026-12-28	d1a82a8313
+F31	code	packages/admin/src/loans/LoanItemActions.tsx	188	2026-12-28	994b47dcc6
+F31	code	packages/admin/src/loans/LoanNav.tsx	24	2026-12-28	115a20eec6
+F31	code	packages/admin/src/loans/LoanPapers.tsx	398	2026-12-28	f261739d36
+F31	code	packages/admin/src/loans/LoanRenewal.tsx	224	2026-12-28	1b7fc13019
+F31	code	packages/admin/src/loans/LoanScreen.tsx	450	2026-12-28	78ab7f4fa4
+F31	code	packages/admin/src/loans/LoanSteps.tsx	247	2026-12-28	95e57dd437
+F31	code	packages/admin/src/loans/Loans.tsx	390	2026-12-28	235201384a
+F31	code	packages/admin/src/loans/focus.tsx	48	2026-12-28	2150aaa3ac
+F31	code	packages/admin/src/loans/lazy.tsx	70	2026-12-28	f7b395be0b
+F31	code	packages/admin/src/loans/model.ts	282	2026-12-28	9ff3ecb79a
+F31	code	packages/admin/src/loans/queries.ts	143	2026-12-28	a80bddbe74
+F31	code	packages/admin/src/wizard/AddBorrow.tsx	683	2026-12-28	12376129ec
+F31	code	packages/admin/src/wizard/AddDeedForm.tsx	473	2026-12-28	f40db466bc
+F31	code	packages/admin/src/wizard/AddDonation.tsx	708	2026-12-28	6f366bf82b
+F31	code	packages/admin/src/wizard/AddLoan.tsx	618	2026-12-28	458917ee94
+F31	code	packages/admin/src/wizard/DeedOfGift.tsx	812	2026-12-28	1601d30607
+F31	code	packages/admin/src/wizard/DeedPreview.module.css	60	2026-12-28	aff997b58d
+F31	code	packages/admin/src/wizard/DeedPreview.tsx	146	2026-12-28	8a9d30fce2
+F31	code	packages/admin/src/wizard/GuidedDeaccession.tsx	734	2026-12-28	e860d149fa
+F31	code	packages/admin/src/wizard/LoanMoves.tsx	762	2026-12-28	c9b0719bb0
+F31	code	packages/admin/src/wizard/loanCover.tsx	210	2026-12-28	75ffe9ea1a
+F31	code	packages/admin/src/wizard/loanMoveRules.ts	443	2026-12-28	ac5938ecc0
 F31	test	packages/admin/src/deeds/DeedTemplates.test.tsx	274		
 F31	test	packages/admin/src/loans/LoanPapers.test.tsx	324		
 F31	test	packages/admin/src/wizard/AddBorrow.test.tsx	216		
@@ -3517,3 +3517,4 @@ F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	91a35c9257
 F06	test	packages/api/src/static-cache.sweep.test.ts	45		
 F22	test	packages/api/src/asset-pictures-limits.test.ts	145		
 F23	test	packages/api/src/pastperfect-files.test.ts	28		
+F31	code	packages/admin/src/loans/useLoanSite.ts	15	2026-12-28	044e7bd073

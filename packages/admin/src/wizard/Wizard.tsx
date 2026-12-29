@@ -66,6 +66,8 @@ export const QUESTION_ID = "wizard-question";
 export interface StepMode {
   /** The first-time path: plain words, and no address or code asked for (S-543, D-579). */
   readonly firstTime: boolean;
+  /** The steps answered "not sure" so far, for a step that shows what will be saved (S-1809). */
+  readonly notSure: readonly string[];
 }
 
 /** A record the duplicate check found. */
@@ -423,7 +425,7 @@ export function Wizard<A>(props: WizardProps<A>) {
     </Button>
   );
 
-  const mode: StepMode = { firstTime };
+  const mode: StepMode = { firstTime, notSure: position.notSure };
   const plain = firstTime ? plainWords(step?.plainKey, step?.plainProfile) : undefined;
   const nameOf = (s: WizardStep) =>
     (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;

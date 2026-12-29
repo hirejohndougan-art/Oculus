@@ -4,7 +4,7 @@
 // gave, a condition check for each item that moved, what was found before
 // shown beside the return's, and a refusal in the server's words. Every
 // name here is invented.
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
@@ -484,5 +484,44 @@ describe("the loan move rules (S-472)", () => {
     expect(isWorse("good", "fair")).toBe(true);
     expect(isWorse("fair", "good")).toBe(false);
     expect(isWorse(undefined, "fair")).toBe(false);
+  });
+});
+
+describe("the next loan after one was moved (S-1801)", () => {
+  it("starts blank, and offers only what can still move", async () => {
+    const user = userEvent.setup();
+    const before = view([item(LANTERN)], 3, "agreed");
+    const after = view(
+      [item(LANTERN, { started: move(LANTERN, "2026-06-02"), out: true })],
+      4,
+      "on_loan",
+    );
+    let now: unknown = before;
+    fakeServer({
+      ...base(before),
+      "GET /api/loans": () => [200, { loans: [now] }],
+      [`POST /api/loans/${LOAN}/moves`]: () => {
+        now = after;
+        return [201, { loan: after, move: {}, fitWarning: null }];
+      },
+    });
+    renderAt(`/sites/${SITE_1}/wizards/loan-send?loan=${LOAN}`);
+    await screen.findByText("LO-1, Invented Coastal Museum");
+    const next = () => user.click(screen.getByRole("button", { name: "Next" }));
+    await next();
+    await next();
+    await user.click(await screen.findByRole("button", { name: "Not sure" }));
+    await user.click(await screen.findByRole("button", { name: "Main hall" }));
+    await next();
+    await next();
+    await user.click(await screen.findByRole("button", { name: "Not sure" }));
+    await user.click(await screen.findByRole("button", { name: "Record the items leaving" }));
+    await screen.findByText(/Saved loan LO-1 as sent out: 1 item/);
+    await user.click(screen.getByRole("button", { name: "Start another" }));
+    await screen.findByRole("heading", { name: "Which loan is leaving? (required)" });
+    expect(screen.queryByText("LO-1, Invented Coastal Museum")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Choose LO-1" })).toBeNull();
+    });
   });
 });

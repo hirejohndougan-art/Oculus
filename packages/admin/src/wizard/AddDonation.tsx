@@ -583,6 +583,8 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
                 label={t("admin.wizard.donation.restrictions")}
                 value={a.restrictions}
                 multiline
+                // An intake keeps it in its notes, with a few words of its own.
+                maxLength={a.kind === "gift" ? 4000 : 1800}
                 onChange={(v) => {
                   set({ ...a, restrictions: v });
                 }}
@@ -670,6 +672,8 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
               }
             }
           }
+          // They were this donation's: "Start another" begins with none (S-1800).
+          setPhotos([]);
           return {
             title: t("admin.wizard.add_donation.accession_number_2", {
               number: saved.accession.number.value,
@@ -694,6 +698,7 @@ export function AddDonation(props: { readonly siteId: string; readonly draftId?:
           method: "POST",
           body: { intake: intakeBody(a, notSure, siteId) },
         });
+        setPhotos([]);
         return {
           title: t("admin.wizard.add_donation.intake_number_2", { number: saved.intake.number }),
           href: `/intakes/${saved.intake.id}`,
