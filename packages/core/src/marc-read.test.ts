@@ -208,3 +208,105 @@ describe("the review's cases (T-135b)", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+/** A MARCXML record of invented fields: `008` when given, then the data fields' own XML. */
+function marcXml(fields: string, f008?: string): Uint8Array {
+  return enc(
+    `<record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000nam a2200000 a 4500</leader>` +
+      (f008 === undefined ? "" : `<controlfield tag="008">${f008}</controlfield>`) +
+      `<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Invented book</subfield></datafield>${fields}</record>`,
+  );
+}
+const df = (tag: string, subfields: string, ind1 = " ", ind2 = " ") =>
+  `<datafield tag="${tag}" ind1="${ind1}" ind2="${ind2}">${subfields.replace(/\$(\w)([^$]*)/g, '<subfield code="$1">$2</subfield>')}</datafield>`;
+const unitOf = (fields: string, f008?: string) => read(marcXml(fields, f008)).findingAid.archdesc;
+
+describe("a library's own data stays staff-only (S-1810)", () => {
+  it("keeps a link's nonpublic note staff-only, and its other parts apart", () => {
+    const unit = unitOf(df("856", "$uhttps://example.org/a$xPassword is on the desk$qtext/html"));
+    expect(unit.links).toEqual([{ url: "https://example.org/a" }]);
+    const secret = unit.notes.filter((n) => n.paragraphs.join().includes("Password"));
+    expect(secret).toHaveLength(1);
+    expect(secret[0]?.internal).toBe(true);
+    expect(unit.notes.find((n) => n.paragraphs.join() === "text/html")?.internal).toBe(false);
+  });
+
+  it("keeps local and holdings fields staff-only: they hold prices, barcodes and borrowers' notes", () => {
+    const unit = unitOf(
+      df("952", "$g125.00$xDonor asked not to be named") +
+        df("876", "$c40.00$xWithdrawn, water damage") +
+        df("595", "$aChecked by an invented clerk") +
+        df("024", "$aark:/99999/fk4") +
+        df("490", "$aInvented series"),
+    );
+    const byHead = new Map(unit.notes.map((n) => [n.head, n.internal]));
+    expect(byHead.get("MARC 952")).toBe(true);
+    expect(byHead.get("MARC 876")).toBe(true);
+    expect(byHead.get("MARC 595")).toBe(true);
+    expect(byHead.get("MARC 024")).toBe(false);
+    expect(byHead.get("MARC 490")).toBe(false);
+  });
+});
+
+describe("what a MARC record says is read as it says it (S-1811)", () => {
+  it("reads an ISO 2709 file that starts with a byte order mark or a blank line", () => {
+    const mrc = exported("mrc");
+    const plain = read(mrc).findingAid;
+    expect(read(new Uint8Array([0xef, 0xbb, 0xbf, ...mrc])).findingAid).toEqual(plain);
+    expect(read(new Uint8Array([0x0a, ...mrc])).findingAid).toEqual(plain);
+  });
+
+  it("reads 008's dates by what kind of date it says they are", () => {
+    const dates = (type: string) => unitOf("", `981012${type}txua          000 0 eng d`).dates;
+    const one = (text: string) => [{ text, normal: text, type: "inclusive" }];
+    // A reprint's original date, a copyright date and a month and day aren't the end of a range.
+    expect(dates("r19981901")).toEqual(one("1998"));
+    expect(dates("t19981997")).toEqual(one("1998"));
+    expect(dates("e19980512")).toEqual(one("1998"));
+    expect(dates("s1998    ")).toEqual(one("1998"));
+    expect(dates("i19011950")).toEqual([
+      { text: "1901-1950", normal: "1901/1950", type: "inclusive" },
+    ]);
+    // 9999 is MARC's "still going", not a year.
+    expect(dates("c19019999")).toEqual([{ text: "1901/..", type: "inclusive" }]);
+  });
+
+  it("reads a date in the title field that ends in a full stop or a comma", () => {
+    const dates = read(
+      enc(
+        `<record xmlns="http://www.loc.gov/MARC21/slim"><leader>00000npcaa2200000 c 4500</leader>${df("245", "$aInvented papers,$f1916-1981.", "0", "0")}</record>`,
+      ),
+    ).findingAid.archdesc.dates;
+    expect(dates).toEqual([{ text: "1916-1981", normal: "1916/1981", type: "inclusive" }]);
+  });
+
+  it("reads the language from 008, and from an old field that runs codes together", () => {
+    const f008 = "981012s1998    txua          000 0 spa d";
+    expect(unitOf("", f008).languages).toEqual([{ label: "Spanish", code: "spa" }]);
+    expect(unitOf(df("041", "$aengfre", "1"), f008).languages).toEqual([
+      { label: "English", code: "eng" },
+      { label: "French", code: "fre" },
+    ]);
+    expect(unitOf("", f008.replace("spa", "und")).languages).toEqual([]);
+  });
+
+  it("names a code for many languages as the group it is, never one of them", () => {
+    const labels = unitOf(df("041", "$anai$asgn")).languages.map((l) => l.label);
+    expect(labels).toEqual(["North American Indian languages", "Sign languages"]);
+  });
+
+  it("keeps each uncontrolled keyword its own subject", () => {
+    expect(unitOf(df("653", "$aFishing$aBoats")).accessPoints.map((a) => a.label)).toEqual([
+      "Fishing",
+      "Boats",
+    ]);
+  });
+
+  it("keeps the parts of a subject it has no place for as a note", () => {
+    const unit = unitOf(
+      df("600", "$aInvented, Ada,$d1900-1950.$tDiaries.$vIndexes$9local-1", "1", "0"),
+    );
+    expect(unit.accessPoints[0]?.label).toBe("Invented, Ada, 1900-1950--Indexes");
+    expect(unit.notes.find((n) => n.head === "MARC 600 t")?.paragraphs).toEqual(["Diaries."]);
+  });
+});

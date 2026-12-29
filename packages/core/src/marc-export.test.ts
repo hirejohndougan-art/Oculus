@@ -450,3 +450,16 @@ it("marks every 590 field staff-only (second review)", () => {
   const rec = record({ header: { notes: [] }, archdesc: unit });
   expect(sub(rec, "590", "a")).toEqual(["Staff only (Value): One.", "Staff only (Value): Two."]);
 });
+
+it("writes a railroad or a firm named for places as an organization, not a person (S-1818)", () => {
+  const tagOf = (label: string) =>
+    record({
+      header: { notes: [] },
+      archdesc: { ...publicUnit(SAMPLE_MODEL.archdesc), creators: [{ element: "name", label }] },
+    }).dataFields.find((f) => ["100", "110"].includes(f.tag))?.tag;
+  expect(tagOf("Galveston, Houston and Henderson Railroad")).toBe("110");
+  expect(tagOf("Galveston, Harrisburg & San Antonio Railway Company")).toBe("110");
+  expect(tagOf("Dickinson, City of")).toBe("110");
+  expect(tagOf("Church, Frederic Edwin, 1826-1900")).toBe("100");
+  expect(tagOf("Invented, Ada Post, 1900-1950")).toBe("100");
+});

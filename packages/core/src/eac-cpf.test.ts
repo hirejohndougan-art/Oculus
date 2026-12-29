@@ -455,3 +455,62 @@ describe("functions described in records of their own (S-635)", () => {
 });
 
 export type { EacCpfRead };
+
+describe("what a file says of a person is kept (S-1813)", () => {
+  const v2 = (description: string, relations = "") =>
+    `<eac xmlns="${EAC_CPF_2_NS}"><control><recordId>x</recordId></control><cpfDescription><identity><entityType value="person"/><nameEntry status="authorized"><part>Invented, Ada</part></nameEntry></identity><description>${description}</description>${relations}</cpfDescription></eac>`;
+
+  it("joins marked words to the punctuation around them", () => {
+    const read = ok(
+      readEacCpf(
+        v2(
+          `<biogHist><p>She wrote <span>Bayou Days</span>, a novel<reference>1</reference>.</p></biogHist>`,
+        ),
+      ),
+    );
+    expect(read.record.history).toBe("She wrote Bayou Days, a novel1.");
+  });
+
+  it("reads back an approximate date Oculus wrote", () => {
+    const xml = writeEacCpf(
+      {
+        ...ok(readEacCpf(v2("<existDates><date standardDate='1880'>1880</date></existDates>")))
+          .record,
+        existDates: "1880~/1950",
+      },
+      { version: "2", agencyName: "Invented Archive", now: "2026-12-07T00:00:00Z" },
+    );
+    expect(ok(readEacCpf(xml)).record.existDates).toBe("1880~/1950");
+  });
+
+  it("keeps the words of a date it can only half read", () => {
+    const draft = eacCpfToAgentDraft(
+      ok(
+        readEacCpf(
+          v2(
+            `<existDates><dateRange><fromDate>before the flood</fromDate><toDate standardDate="1950">1950</toDate></dateRange></existDates>`,
+          ),
+        ),
+      ),
+      AGENT,
+    );
+    expect(draft.fields.dates_of_existence).toBe("/1950");
+    expect(draft.fields.history).toContain("before the flood");
+  });
+
+  it("says that a place's or a relation's dates and notes aren't read", () => {
+    const read = ok(
+      readEacCpf(
+        v2(
+          `<places><place><placeName>Example Town</placeName><dateRange><fromDate standardDate="1900">1900</fromDate></dateRange></place></places>`,
+          `<relations><relation><targetEntity targetType="person"><part>Invented, Bo</part></targetEntity><relationType>spouse</relationType><dateRange><fromDate standardDate="1901">1901</fromDate></dateRange></relation></relations>`,
+        ),
+      ),
+    );
+    const said = read.notices.map((n) => n.message).join(" ");
+    expect(said).toMatch(/place/);
+    expect(said).toMatch(/relation/);
+    // It isn't mistaken for a second date of existence.
+    expect(said).not.toMatch(/dates of existence/);
+  });
+});

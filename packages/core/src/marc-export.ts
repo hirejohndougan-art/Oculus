@@ -349,6 +349,14 @@ function nameKind(name: EadName): "persname" | "corpname" | "famname" {
   const label = name.label.trim();
   // "Smith family", "Smith (Family)": a family.
   if (/\bfamily\)?$/i.test(label)) return "famname";
+  // "Dickinson, City of"; "Galveston, Houston and Henderson Railroad": places
+  // or partners in a list, which only looks like an inverted name.
+  if (
+    /, (?:city|town|village|county|state) of$/i.test(label) ||
+    (/, .+ (?:and|&) /i.test(label) && CORPORATE.test(label.slice(label.indexOf(",") + 1)))
+  ) {
+    return "corpname";
+  }
   // "Church, Frederic Edwin, 1826-1900": an inverted personal name, whatever the surname.
   if (
     /^[\p{L}'’.-]+(?: [\p{L}'’.-]+)?, [\p{Lu}]/u.test(label) &&

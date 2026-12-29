@@ -252,3 +252,27 @@ describe("readAlto", () => {
     expect(readAlto("<mets/>").problems.map((p) => p.code)).toEqual(["not_alto"]);
   });
 });
+
+describe("a batch from CCS's software (S-1816)", () => {
+  it("reads its file://./ addresses as paths in the batch, and no other file address", () => {
+    expect(batchPath("file://./images/0001.tif")).toBe("images/0001.tif");
+    expect(batchPath("file://./../secret.tif")).toBeUndefined();
+    expect(batchPath("file://.//etc/passwd")).toBeUndefined();
+    expect(batchPath("file:///etc/passwd")).toBeUndefined();
+    expect(batchPath("file://host/x.tif")).toBeUndefined();
+  });
+
+  it("never takes a thumbnail for the page's picture", () => {
+    const read = readIssueMets(
+      `<mets xmlns="http://www.loc.gov/METS/" xmlns:xlink="http://www.w3.org/1999/xlink">
+        <fileSec>
+          <fileGrp USE="Thumbnails"><file ID="T1" MIMETYPE="image/jpeg"><FLocat LOCTYPE="URL" xlink:href="file://./thumbs/1.jpg"/></file></fileGrp>
+          <fileGrp USE="Images"><file ID="I1" MIMETYPE="image/tiff"><FLocat LOCTYPE="URL" xlink:href="file://./images/1.tif"/></file></fileGrp>
+        </fileSec>
+        <structMap><div TYPE="Newspaper"><div TYPE="PAGE" ORDER="1"><fptr FILEID="T1"/><fptr FILEID="I1"/></div></div></structMap>
+      </mets>`,
+      "issue/mets.xml",
+    );
+    expect(read.pages).toEqual([{ sequence: 1, master: "issue/images/1.tif" }]);
+  });
+});

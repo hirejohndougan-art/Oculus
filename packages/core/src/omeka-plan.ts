@@ -15,7 +15,8 @@
  *   in the item's media field: an address as `Title: address`, HTML as its
  *   words only, its tags taken out (never run). A media whose original the
  *   snapshot doesn't hold (Omeka lost it, or its checksum didn't match) is
- *   reported, and the rest goes on.
+ *   reported, and the rest goes on. What Omeka says of either (a description,
+ *   a creator, its alt text) goes to the item's staff notes.
  *
  * Every record carries the Omeka resource ID as a current identifier of type
  * `omeka_id` (the import finds it again by that on a re-run), and its staff
@@ -535,7 +536,8 @@ function build(
   for (const [key, entries] of collected) {
     const def = defs.get(key);
     if (def === undefined) {
-      for (const e of entries) toNotes(e.term, shownValue(e.value), "no_field");
+      // No term: the import's own value (a file's alt text, an item's media).
+      for (const e of entries) toNotes(e.term || key, shownValue(e.value), "no_field");
       continue;
     }
     const kept: JsonValue[] = [];
@@ -638,9 +640,39 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
   const untold = new Set(
     [...items, ...itemSets, ...media].filter((r) => privateTitle(r, titleTerms)).map((r) => r.id),
   );
+  const labelOf = (term: string): string => input.labels.get(term) ?? term;
+  const hiddenItems = new Set(
+    [...items, ...itemSets, ...media].filter((r) => !r.public || untold.has(r.id)).map((r) => r.id),
+  );
 
   // Media first: which become files, which lines on their item.
   const mediaLines = new Map<number, { publicLines: string[]; privateLines: string[] }>();
+  // What Omeka says of media that get no record of their own, for their item's
+  // staff notes: a description or a creator would otherwise go with them (S-1815).
+  const mediaWords = new Map<number, string[]>();
+  const keepWords = (m: OmekaMedia, item: OmekaItem, shown: string | undefined): void => {
+    const lines = mediaWords.get(item.id) ?? [];
+    const of = `Media ${String(m.id)}`;
+    const told = m.public && item.public && !untold.has(m.id) && !untold.has(item.id);
+    const keep = (term: string, words: string, reason: OmekaNoteReason): void => {
+      lines.push(`${of}, ${labelOf(term)}: ${words}`);
+      tally.note(reason, term, item.id, told && reason === "no_field" ? words : undefined);
+    };
+    for (const [term, values] of Object.entries(m.values)) {
+      for (const v of values) {
+        // Its title is on its own line already.
+        if (shown !== undefined && titleTerms.has(term) && oneLine(valueText(v)) === shown)
+          continue;
+        const open = v.public && !(v.kind === "resource" && hiddenItems.has(v.id));
+        keep(term, valueText(v), open ? "no_field" : "private_value");
+        for (const a of v.annotations ?? [])
+          keep(term, `note on “${valueText(v)}”: ${labelOf(a.term)}: ${a.text}`, "annotation");
+      }
+    }
+    for (const o of m.odd) keep(o.term, o.text, o.public ? "unreadable" : "private_value");
+    if (m.altText !== undefined) lines.push(`${of}, alt text: ${m.altText}`);
+    if (lines.length > 0) mediaWords.set(item.id, lines);
+  };
   const assetMedia: { m: OmekaMedia; item: OmekaItem; order: number; file: OmekaFileEntry }[] = [];
   const lostFiles: { mediaId: number; itemOmekaId: number; name?: string; why?: string }[] = [];
   let lostFileCount = 0;
@@ -674,6 +706,7 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
       const file = input.files[String(m.id)];
       if (file === undefined) {
         lost(m, item);
+        keepWords(m, item, undefined);
       } else {
         assetMedia.push({ m, item, order, file });
       }
@@ -690,9 +723,11 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
           : undefined;
     if (line === undefined || line.length > MAX_LONG_TEXT_LENGTH) {
       lost(m, item);
+      keepWords(m, item, undefined);
       continue;
     }
     mediaAsText += 1;
+    keepWords(m, item, oneLine(label));
     const lines = mediaLines.get(item.id) ?? { publicLines: [], privateLines: [] };
     (m.public ? lines.publicLines : lines.privateLines).push(line);
     mediaLines.set(item.id, lines);
@@ -765,7 +800,10 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
   const rightsOfItem = new Map<number, JsonValue>();
   const itemPlans: OmekaItemPlan[] = items.map((item) => {
     const lines = mediaLines.get(item.id);
-    const extraLines = (lines?.privateLines ?? []).map((l) => `Private media: ${l}`);
+    const extraLines = [
+      ...(lines?.privateLines ?? []).map((l) => `Private media: ${l}`),
+      ...(mediaWords.get(item.id) ?? []),
+    ];
     // Private items keep their media lines private too.
     const publicLines = lines?.publicLines ?? [];
     const extraFieldValues = new Map<string, readonly JsonValue[]>(
@@ -856,7 +894,6 @@ export function planOmekaImport(input: OmekaPlanInput): OmekaImportPlan {
     titles.some((title, i) => i > 0 && title < (titles[i - 1] ?? "")),
   ).length;
 
-  const labelOf = (term: string): string => input.labels.get(term) ?? term;
   const notes = [...tally.notes.entries()]
     .map(([key, { values, examples }]) => {
       const [reason, term] = key.split("\u0000") as [OmekaNoteReason, string];

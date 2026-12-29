@@ -109,3 +109,8 @@ describe("MODS from Dublin Core", () => {
     expect(xml).not.toContain(">x<");
   });
 });
+
+it("keeps letters outside the basic plane (S-1814)", () => {
+  const made = modsFromDublinCore({ title: ["Osage 𐓏𐓘𐓻𐓘𐓻𐓟 \ud800 word"] });
+  expect(made.ok && made.value).toContain("<title>Osage 𐓏𐓘𐓻𐓘𐓻𐓟  word</title>");
+});

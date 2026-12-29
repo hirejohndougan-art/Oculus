@@ -13,7 +13,8 @@
  * Nothing is dropped silently: a field Oculus has no place for becomes a
  * note headed with its tag ("MARC 024"), and `notices` lists those tags.
  * Local notes (590) become staff-only notes, as T-135a writes staff-only
- * values.
+ * values; so do a library's own fields (59X, 9XX), its holdings (841-878)
+ * and every subfield MARC calls nonpublic (S-1810).
  */
 import type {
   EadAccessElement,
@@ -306,7 +307,7 @@ export function readMarcRecord(bytes: Uint8Array): Validated<MarcRecord> {
   // A UTF-8 byte order mark, then whitespace.
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3;
   while (i < bytes.byteLength && [0x09, 0x0a, 0x0d, 0x20].includes(bytes[i] ?? 0)) i++;
-  return bytes[i] === 0x3c ? readMarcXml(bytes) : readIso2709(bytes);
+  return bytes[i] === 0x3c ? readMarcXml(bytes) : readIso2709(bytes.subarray(i));
 }
 
 // ---------------------------------------------------------------------------
@@ -360,11 +361,53 @@ function source(text: string | undefined): string | undefined {
   return value !== undefined && /^[\p{L}\p{N}._:-]+$/u.test(value) ? value : undefined;
 }
 
+/** A date without the punctuation that ends its field: "1916-1981." is "1916-1981", "n.d." stays. */
+function dateText(text: string): string | undefined {
+  return clean(
+    clean(text)
+      ?.replace(/\s*[/:;,]$/, "")
+      .replace(/(?<=\d)\.$/, ""),
+  );
+}
+
 /** "1900-1950" or "1900" as EAD's normal form. */
 function normal(text: string): string | undefined {
   const m = /^(?:circa\s+|ca\.\s*)?(\d{4})(?:\s*[-–]\s*(\d{4}))?$/i.exec(text.trim());
   if (m === null) return undefined;
   return m[2] === undefined ? m[1] : `${m[1] ?? ""}/${m[2]}`;
+}
+
+/** Codes `LANGUAGE_CODES` gives one language for, but which stand for many: read as what they say. */
+const LANGUAGE_GROUPS: readonly (readonly [string, string])[] = [
+  ["nai", "North American Indian languages"],
+  ["sgn", "Sign languages"],
+];
+
+/** 008's kinds of date (position 6) whose two dates are the ends of one span. */
+const SPAN_DATES = "cdikmqu";
+
+/** The date or dates in 008, by the kind it says they are; a reprint's or a copyright date isn't an end. */
+function dateFrom008(f008: string): EadDate | undefined {
+  const [kind, from, to] = [f008.slice(6, 7), f008.slice(7, 11), f008.slice(11, 15)];
+  if (!/^\d{4}$/.test(from)) return undefined;
+  if (SPAN_DATES.includes(kind) && /^\d{4}$/.test(to) && to > from) {
+    // 9999: still being added to. EDTF's open range, which the import reads.
+    return to === "9999"
+      ? { text: `${from}/..`, type: "inclusive" }
+      : { text: `${from}-${to}`, normal: `${from}/${to}`, type: "inclusive" };
+  }
+  return { text: from, normal: from, type: "inclusive" };
+}
+
+/**
+ * A field that is a library's own (59X, 9XX) or its holdings (841 to 878,
+ * but for its location and links): prices, barcodes and notes for staff, in
+ * places no standard names. Never public by itself.
+ */
+function isLibraryOwn(tag: string): boolean {
+  if (/^(?:59|9)/.test(tag)) return true;
+  const n = Number(tag);
+  return n >= 841 && n <= 878 && tag !== "852" && tag !== "856";
 }
 
 const NOTE_FOR_TAG: Readonly<Record<string, EadNoteKind>> = {
@@ -439,7 +482,7 @@ function nameOf(field: Field): EadName | undefined {
   }
   const label = bare(parts.join(" "));
   if (label === undefined) return undefined;
-  const identifier = token(first(field, "0") ?? first(field, "1"));
+  const identifier = token(first(field, "0")) ?? token(first(field, "1"));
   const role = bare(first(field, "e"));
   return {
     element,
@@ -471,7 +514,9 @@ function accessOf(field: Field): EadAccessPoint | undefined {
     field,
     field.tag === "600" ? "abcdq" : field.tag.startsWith("61") ? "abcdn" : "a",
   ).join(" ");
-  const label = bare([head, ...subs(field, "vxyz")].filter((p) => p.trim() !== "").join("--"));
+  const label = bare(
+    [bare(head) ?? "", ...subs(field, "vxyz")].filter((p) => p.trim() !== "").join("--"),
+  );
   if (label === undefined) return undefined;
   const identifier = token(first(field, "0"));
   const vocabulary =
@@ -529,6 +574,7 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
   const level: ArchivalLevel =
     levelCode === "c" ? "collection" : levelCode === "d" ? "file" : "item";
 
+  const f008 = record.controlFields.find((c) => c.tag === "008")?.value ?? "";
   const dates: EadDate[] = [];
   if (title245 !== undefined) {
     for (const f of subs(title245, "f")) {
@@ -540,31 +586,22 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
         ? split
         : [f];
       for (const part of parts) {
-        const text = clean(part);
+        const text = dateText(part);
         if (text === undefined) continue;
         const n = normal(text);
         dates.push({ text, type: "inclusive", ...(n === undefined ? {} : { normal: n }) });
       }
     }
     for (const g of subs(title245, "g")) {
-      const text = clean(g.replace(/^\s*bulk\s*/i, ""));
+      const text = dateText(g.replace(/^\s*bulk\s*/i, ""));
       if (text === undefined) continue;
       const n = normal(text);
       dates.push({ text, type: "bulk", ...(n === undefined ? {} : { normal: n }) });
     }
   }
   if (dates.length === 0) {
-    const f008 = record.controlFields.find((c) => c.tag === "008")?.value ?? "";
-    const y1 = f008.slice(7, 11);
-    const y2 = f008.slice(11, 15);
-    if (/^\d{4}$/.test(y1)) {
-      const range = /^\d{4}$/.test(y2) && y2 !== y1;
-      dates.push({
-        text: range ? `${y1}-${y2}` : y1,
-        normal: range ? `${y1}/${y2}` : y1,
-        type: "inclusive",
-      });
-    }
+    const date = dateFrom008(f008);
+    if (date !== undefined) dates.push(date);
   }
 
   const extents: EadExtent[] = [];
@@ -583,16 +620,23 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
 
   const languages: EadLanguage[] = [];
   const extraNotes: EadNote[] = [];
-  const names = new Map([...LANGUAGE_CODES.entries()].map(([name, code]) => [code, name]));
+  const names = new Map([
+    ...[...LANGUAGE_CODES].map(
+      ([name, code]) => [code, name.replace(/\b\w/g, (x) => x.toUpperCase())] as const,
+    ),
+    ...LANGUAGE_GROUPS,
+  ]);
+  const addLanguage = (code: string): void => {
+    if (!languages.some((l) => l.code === code)) {
+      languages.push({ label: names.get(code) ?? code, code });
+    }
+  };
   for (const f of byTag("041")) {
     for (const code of subs(f, "a")) {
       const c = clean(code)?.toLowerCase();
-      if (c === undefined || !/^[a-z]{3}$/.test(c)) continue;
-      const name = names.get(c);
-      languages.push({
-        label: name === undefined ? c : name.replace(/\b\w/g, (x) => x.toUpperCase()),
-        code: c,
-      });
+      // Before 2002 several codes ran together in one subfield ("engfre").
+      if (c === undefined || !/^(?:[a-z]{3})+$/.test(c)) continue;
+      for (const one of c.match(/.{3}/g) ?? []) addLanguage(one);
     }
   }
   const from041 = languages.length > 0;
@@ -608,6 +652,16 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
         extraNotes.push({ kind: "odd", head: "Language", paragraphs: [text], internal: false });
       }
     }
+  }
+
+  // Most records name their one language only here.
+  const language008 = f008.slice(35, 38);
+  if (
+    languages.length === 0 &&
+    /^[a-z]{3}$/.test(language008) &&
+    !["und", "zxx", "mul", "mis"].includes(language008)
+  ) {
+    addLanguage(language008);
   }
 
   const identifiers: string[] = [];
@@ -667,7 +721,12 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
         if (!HANDLED.has(f.tag) && !/^00\d$/.test(f.tag)) {
           const text = wholeText(f);
           if (text !== undefined) {
-            notes.push({ kind: "odd", head: `MARC ${f.tag}`, paragraphs: [text], internal: false });
+            notes.push({
+              kind: "odd",
+              head: `MARC ${f.tag}`,
+              paragraphs: [text],
+              internal: isLibraryOwn(f.tag),
+            });
             notices.push(
               issue(
                 [f.tag],
@@ -682,8 +741,15 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
 
   const accessPoints: EadAccessPoint[] = [];
   for (const f of fields) {
-    const point = accessOf(f);
-    if (point !== undefined) accessPoints.push(point);
+    // 653 holds one keyword in each $a, however many it has.
+    const each =
+      f.tag === "653"
+        ? f.subfields.filter((s) => s.code === "a").map((s) => ({ ...f, subfields: [s] }))
+        : [f];
+    for (const one of each) {
+      const point = accessOf(one);
+      if (point !== undefined) accessPoints.push(point);
+    }
   }
 
   const links: EadLink[] = [];
@@ -724,23 +790,47 @@ export function findingAidFromMarc(record: MarcRecord): Validated<MarcRead> {
     "090": "ab",
     "092": "ab",
     "050": "ab",
+    // Subjects: vocabularies, authority numbers and a library's own $9 aren't words to keep.
+    "600": "abcdqvxyz012456789",
+    "610": "abcdnvxyz012456789",
+    "611": "abcdnvxyz012456789",
+    "630": "avxyz012456789",
+    "650": "avxyz012456789",
+    "651": "avxyz012456789",
+    "653": "a012456789",
+    "655": "avxyz012456789",
+    "656": "avxyz012456789",
+    "657": "avxyz012456789",
   };
   for (const f of fields) {
     const read = READ[f.tag];
     if (read === undefined) continue;
     const seconds = f.tag === "245" && f !== title245;
-    const rest = f.subfields.filter((s) => seconds || !read.includes(s.code));
-    const text = clean(rest.map((s) => s.value).join(" "));
-    if (text === undefined) continue;
-    const codes = [...new Set(rest.map((s) => s.code))].join("");
-    // 852 $x is MARC's nonpublic note.
-    const isPrivate = f.tag === "852" && codes.includes("x");
-    extraNotes.push({
-      kind: "odd",
-      head: `MARC ${f.tag} ${codes}`.trim(),
-      paragraphs: [text],
-      internal: isPrivate,
-    });
+    const left = f.subfields.filter((s) => seconds || !read.includes(s.code));
+    // $x is MARC's nonpublic note on a location and on a link. A location
+    // with one is staff-only whole; a link's other parts aren't.
+    const hidden = f.tag === "852" || f.tag === "856" ? left.filter((s) => s.code === "x") : [];
+    const groups =
+      hidden.length === 0 || f.tag === "852"
+        ? [{ rest: left, internal: hidden.length > 0 }]
+        : [
+            { rest: left.filter((s) => s.code !== "x"), internal: false },
+            { rest: hidden, internal: true },
+          ];
+    let kept = false;
+    for (const { rest, internal } of groups) {
+      const text = clean(rest.map((s) => s.value).join(" "));
+      if (text === undefined) continue;
+      kept = true;
+      const codes = [...new Set(rest.map((s) => s.code))].join("");
+      extraNotes.push({
+        kind: "odd",
+        head: `MARC ${f.tag} ${codes}`.trim(),
+        paragraphs: [text],
+        internal,
+      });
+    }
+    if (!kept) continue;
     notices.push(
       issue(
         [f.tag],

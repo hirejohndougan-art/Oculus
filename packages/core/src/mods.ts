@@ -87,9 +87,9 @@ const RELATED: readonly (readonly [string, string | undefined])[] = [
 
 const MEDIA_TYPE = /^[a-z]+\/[a-z0-9][a-z0-9.+-]*$/i;
 
-// Characters XML 1.0 cannot hold.
+// Characters XML 1.0 cannot hold. With `u`, a surrogate is only one that stands alone.
 // eslint-disable-next-line no-control-regex
-const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿\ud800-\udfff]/g;
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿\ud800-\udfff]/gu;
 
 function esc(text: string): string {
   return text
