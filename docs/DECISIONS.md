@@ -7164,3 +7164,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The name is `oai:site-<site ID>.oculus.invalid:<record ID>`. A site's ID never changes, so renaming the site or its path, or moving Oculus to another address, leaves every name as it was. It has the form the harvesting standard asks for, and `.invalid` can never be anyone's real address.
 - A site on a web address of its own keeps `oai:<address>:<record ID>`, as before. One that moves there from a path keeps its old names when its ID is in `OCULUS_OAI_KEEP_NAMES`; Oculus can't tell by itself which names a catalog already holds.
 - *Rejected:* the path name (it can change, and another site may take it later); the admin's address (it can change, and one record on two sites would have one name, so removing it from one would remove both).
+
+## D-1500: Everyone who signs in sees the people of their organization (S-3170; 2026-12-29, John: "start building and merge when safe"; amends D-084)
+- The People page shows each person's name, roles, job, subjects, days and the contacts they opened to everyone. A contact kept to system managers leaves the server for no one else. `staff_profiles` is apart from what a site tells the public (`personnel`, T-201), and nothing in it is ever public.
+- A person changes their own profile; a system manager anyone's. The name changed there is the account's, and the change log keeps the former one.
+- The photo is a square JPEG of at most 300 KB made in the browser, kept in the database: it is in every backup, needs no file storage, and carries none of the camera's notes.
+- *Rejected:* a photo from the media library (it is a site's, and could be shown to the public); a set-up screen before anything else (it would stand between a person and their work; Home asks instead).
