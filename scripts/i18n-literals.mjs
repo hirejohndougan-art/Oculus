@@ -43,7 +43,7 @@ const READ_ATTRIBUTES = new Set([
 const LETTER = /\p{L}/u;
 /** The api modules that make pages visitors read (S-397): by name, words built apart included. */
 const PUBLIC_MODULE = /^public-.*\.ts$/;
-/** And any other that writes markup, so a new page can't be missed for its name (S-2042). */
+/** And any other that writes markup, so a new page can't be missed for its name (S-2039). */
 const WRITES_MARKUP = /\bhtml`/;
 
 /** Whether an api file is one of them. */

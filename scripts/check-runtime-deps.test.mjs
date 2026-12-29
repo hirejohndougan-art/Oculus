@@ -48,7 +48,7 @@ describe("every module of the server's packages loads (S-188c)", () => {
     expect(later.stderr).toContain("loads invented-later-package later");
   });
 
-  it("fails one with a module that can't start for any other reason (S-2041)", () => {
+  it("fails one with a module that can't start for any other reason (S-2038)", () => {
     const done = check({
       "packages/service/dist/words.js":
         'import { readFileSync } from "node:fs";\nreadFileSync(new URL("./words.json", import.meta.url));',

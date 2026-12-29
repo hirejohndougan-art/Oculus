@@ -313,14 +313,14 @@ describe("start-oculus.cmd (S-034e)", () => {
     expect(cmd.slice(pullAt, updateAt)).not.toMatch(/errorlevel/i);
     // cmd reads a batch file from disk line by line, and the pull may replace
     // this one: the jump on the pull's own line is read before it, and looks
-    // for its label in the file as it is after it (S-2038).
+    // for its label in the file as it is after it (S-2037).
     expect(cmd.slice(pullAt).split(/\r?\n/)[0]).toBe(
       "node scripts\\desktop-pull.mjs & goto update",
     );
     // The launcher that pulled this change reads on from where its own pull
     // line ended: that is the start of a line here too.
     expect(cmd.replace(/\r?\n/g, "\r\n").slice(0, 1511)).toMatch(/& goto update\r\n$/);
-    // Below 0 too: a program Windows ended ("errorlevel 1" is 1 or more) (S-2039).
+    // Below 0 too: a program Windows ended ("errorlevel 1" is 1 or more) (S-2037).
     expect(cmd).not.toMatch(/errorlevel 1\b/i);
     expect(cmd.match(/^if not "%ERRORLEVEL%"=="0" goto failed\r?$/gim)).toHaveLength(3);
     // Any other code (not running, or a probe that crashed after an

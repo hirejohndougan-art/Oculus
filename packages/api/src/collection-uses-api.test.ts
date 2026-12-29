@@ -597,7 +597,7 @@ describe("uses of the collection (S-616)", () => {
   });
 
   // Last: it leaves the records' own checks switched off.
-  it("names every record of a busy month, past the 2,000 read at once (S-2033)", async () => {
+  it("names every record of a busy month, past the 2,000 read at once (S-2031)", async () => {
     // Straight into the tables: 2,100 records, and the eleven visits naming them.
     const id = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
     await w.db.transaction(async (q) => {

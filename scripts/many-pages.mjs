@@ -36,7 +36,7 @@ export function optionsFrom(args) {
   };
   const pages = number("pages", 10_000, 100_000);
   const exhibits = number("exhibits", 1000, 10_000);
-  // The steps use pages of the site's own: an exhibit's are published with it (T-207b, S-2037).
+  // The steps use pages of the site's own: an exhibit's are published with it (T-207b, S-2036).
   if (exhibits * 5 > pages - 10) {
     throw new Error("Each exhibit takes five of the pages, and ten are left of the site's own.");
   }

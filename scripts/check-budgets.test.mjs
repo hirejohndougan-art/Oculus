@@ -63,7 +63,7 @@ describe("the shared-hosting budgets (S-188b)", () => {
     expect([...eager.packages].sort()).toEqual(["@pdf-lib/fontkit", "fastify", "pdf-lib"]);
   });
 
-  it("looks into a package's other entry points too (S-2040)", () => {
+  it("looks into a package's other entry points too (S-2038)", () => {
     build();
     file(
       "packages/core/package.json",

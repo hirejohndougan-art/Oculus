@@ -6,7 +6,7 @@
 // hosts that install the download. Importing runs no command: each CLI's
 // main is guarded by "run as the script itself". A module that can't load for
 // any other reason (a file it reads that isn't there) fails it too: a host
-// would find that out by not starting (S-2041).
+// would find that out by not starting (S-2038).
 //
 //   node scripts/check-runtime-deps.mjs [folder]   (the repository's own by itself)
 import { readdirSync, readFileSync, statSync } from "node:fs";

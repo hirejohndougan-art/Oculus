@@ -31,7 +31,7 @@ node scripts\desktop-pull.mjs & goto update
 
 :update
 rem The pull may have changed this file, and cmd reads on from where it was in
-rem the old one: the jump here, read before the pull, finds its place anew (S-2038).
+rem the old one: the jump here, read before the pull, finds its place anew (S-2037).
 rem Installs (only if the update changed what Oculus needs) and builds
 rem (only if something changed). Needs no git; offline is fine unless an
 rem install is needed. 12: another window is updating.
@@ -73,7 +73,7 @@ pause
 exit /b 0
 
 :failed
-rem Any code but 0, below 0 too: a crash on Windows gives one (S-2039).
+rem Any code but 0, below 0 too: a crash on Windows gives one (S-2037).
 echo.
 echo Oculus did not start. The message above says why.
 pause

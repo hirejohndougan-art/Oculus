@@ -24,7 +24,7 @@ describe("the many pages measured (T-208d)", () => {
     });
     expect(() => optionsFrom(["--pages", "none"])).toThrow("--pages is a whole number");
     expect(() => optionsFrom(["--pages", "100"])).toThrow("Each exhibit takes five");
-    // The steps change and publish the site's first pages, which no exhibit may hold (S-2037).
+    // The steps change and publish the site's first pages, which no exhibit may hold (S-2036).
     expect(() => optionsFrom(["--pages", "500", "--exhibits", "100"])).toThrow("ten are left");
   });
 });

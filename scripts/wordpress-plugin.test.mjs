@@ -132,7 +132,7 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
     expect(out[12]).toBe("");
   });
 
-  it("measures a collection's name in characters, as Oculus does (S-2034)", () => {
+  it("measures a collection's name in characters, as Oculus does (S-2033)", () => {
     const out = run(`<?php require ${phpString(join(plugin, "includes", "embed.php"))};
       $site = 'https://archive.example.org';
       echo json_encode(array(
@@ -187,11 +187,11 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
     );
     expect(out.other).toContain('src="https://other.example.org/embed/search"');
     expect(out.block).toContain(`src="https://archive.example.org/embed/records/${ITEM}"`);
-    // The width and class chosen in the editor reach the page (S-2035).
+    // The width and class chosen in the editor reach the page (S-2034).
     expect(out.block).toMatch(
       /^<div class="wp-block-oculus-collection alignwide"><iframe [^>]*><\/iframe><\/div>$/,
     );
-    // The editors keep "&" as "&amp;" (S-2034).
+    // The editors keep "&" as "&amp;" (S-2033).
     expect(out.named).toContain('/embed/search?collection=Letters+%26+Diaries" ');
     expect(out.named).toContain('title="Letters &amp; Diaries"');
     expect(out.visitor).toBe("");
@@ -200,7 +200,7 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
     expect(out.saved).toBe("https://archive.example.org");
     expect(out.cleared).toBe("");
     expect(out.quiet).toBe(true);
-    // A slip leaves the address in use, and says so (S-2036).
+    // A slip leaves the address in use, and says so (S-2035).
     expect(out.refused).toBe("https://archive.example.org");
     expect(out.error).toBe(true);
   });

@@ -197,7 +197,7 @@ function resolveOwn(root, from, spec) {
   const folder = join(root, "packages", own[1]);
   if (own[2] === undefined) return join(folder, "dist", "index.js");
   // A package's other entry points ("@oculus/core/site-checks"), as its
-  // package.json names them: counted and looked into like the first (S-2040).
+  // package.json names them: counted and looked into like the first (S-2038).
   const { exports = {} } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
   const named = exports[`.${own[2]}`];
   const file = typeof named === "string" ? named : (named?.import ?? named?.default);

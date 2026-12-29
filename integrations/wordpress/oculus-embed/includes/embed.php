@@ -22,7 +22,7 @@ const OCULUS_EMBED_MAX_TEXT = 200;
  * A choice as it was typed: WordPress's editors keep "&" as "&amp;" in a
  * shortcode, and in a block saved by someone who may not write raw HTML, so
  * "Letters & Diaries" would look for a collection of another name and be
- * read aloud as "amp" (S-2034). What is drawn is escaped again after this.
+ * read aloud as "amp" (S-2033). What is drawn is escaped again after this.
  *
  * @param mixed $text The value as WordPress hands it over.
  * @return mixed
@@ -33,7 +33,7 @@ function oculus_embed_typed( $text ) {
 
 /**
  * Whether a collection's name is one an embed address can carry: 1 to 200
- * characters (not bytes: an accented letter is two of those, S-2034), none
+ * characters (not bytes: an accented letter is two of those, S-2033), none
  * of them a control character.
  *
  * @param string $name The name.

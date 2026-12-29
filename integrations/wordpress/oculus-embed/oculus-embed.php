@@ -99,7 +99,7 @@ add_action(
 			array(
 				'render_callback' => static function ( $attributes ) {
 					$html = oculus_embed_render( is_array( $attributes ) ? $attributes : array() );
-					// The width, class and anchor chosen in the editor (S-2035).
+					// The width, class and anchor chosen in the editor (S-2034).
 					return '' === $html ? '' : '<div ' . get_block_wrapper_attributes() . '>' . $html . '</div>';
 				},
 			)
@@ -127,7 +127,7 @@ add_action(
 							'oculus_embed_site',
 							__( 'Not saved: the Oculus site\'s address is its https address, such as https://archive.example.org.', 'oculus-embed' )
 						);
-						// The address in use stays: a slip here must not empty every page showing the collection (S-2036).
+						// The address in use stays: a slip here must not empty every page showing the collection (S-2035).
 						return get_option( OCULUS_EMBED_OPTION, '' );
 					}
 					return rtrim( $address, '/' );
