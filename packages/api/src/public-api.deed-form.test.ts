@@ -419,6 +419,35 @@ describe("sending the form", () => {
     }
   });
 
+  it("ties each problem to its question, whatever kind it is (S-1753)", async () => {
+    const opened = await page(`/deed-of-gift/${templateId}`);
+    expect(opened.body).not.toContain("aria-invalid");
+    now += 20_000;
+    const refused = await post(
+      `/deed-of-gift/${templateId}`,
+      good(sealOf(opened.body), {
+        "a.donor-address": "",
+        "a.items.0.description": "",
+        "a.restriction": "",
+        "a.ownership": "",
+      }),
+      "203.0.113.78",
+    );
+    expect(refused.statusCode).toBe(422);
+    const tag = (pattern: RegExp) => pattern.exec(refused.body)?.[0] ?? "";
+    for (const [id, control] of [
+      ["donor-address", tag(/<textarea[^>]*name="a\.donor-address"[^>]*>/)],
+      ["ownership", tag(/<input[^>]*name="a\.ownership"[^>]*>/)],
+    ] as const) {
+      expect(control).toContain(`aria-describedby="p-${id}"`);
+      expect(control).toContain('aria-invalid="true"');
+    }
+    for (const id of ["restriction", "items"]) {
+      expect(refused.body).toMatch(new RegExp(`<fieldset[^>]*aria-describedby="p-${id}"`));
+      expect(refused.body).toContain(`id="p-${id}"`);
+    }
+  });
+
   it("takes at most five forms an hour from one address", async () => {
     // Each form its own opening: a seal signs one form (S-399, D-400).
     const seals: string[] = [];

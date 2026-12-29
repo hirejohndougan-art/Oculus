@@ -100,6 +100,10 @@ describe("Transcriptions (T-140d2)", () => {
 
     await user.click(within(card).getByRole("checkbox", { name: /Show the text/ }));
     await user.type(within(card).getByRole("textbox", { name: /Note/ }), "Thank you.");
+    // As long as the server takes, so a note typed is never refused for its length.
+    expect(within(card).getByRole("textbox", { name: /Note/ }).getAttribute("maxlength")).toBe(
+      "1000",
+    );
     await user.click(within(card).getByRole("button", { name: "Approve" }));
     expect(await screen.findByText("Approved: the page's text is saved.")).toBeTruthy();
     const post = sent.find((s) => s.method === "POST");
@@ -126,6 +130,21 @@ describe("Transcriptions (T-140d2)", () => {
     expect(sent.find((s) => s.method === "POST")?.body).toEqual({});
     await user.click(screen.getByRole("button", { name: "Rejected" }));
     expect(await screen.findByText("None here.")).toBeTruthy();
+  });
+
+  it("goes on to the older ones waiting (S-1755)", async () => {
+    server({
+      [`GET ${LIST}?state=pending`]: [200, { transcriptions: [DIARY], next: DIARY.id }],
+      [`GET ${LIST}?state=pending&after=${DIARY.id}`]: [
+        200,
+        { transcriptions: [LEDGER], next: null },
+      ],
+    });
+    renderAt(PAGE);
+    await screen.findByRole("listitem", { name: /Invented diary/ });
+    await userEvent.click(screen.getByRole("button", { name: "Show more transcriptions" }));
+    expect(await screen.findByRole("listitem", { name: /Invented mill ledger/ })).toBeTruthy();
+    expect(screen.getByRole("listitem", { name: /Invented diary/ })).toBeTruthy();
   });
 
   it("says who may review when the list is someone else's", async () => {

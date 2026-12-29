@@ -319,6 +319,39 @@ describe("volunteer transcription (T-140a, D-504)", () => {
     ).toEqual(["not_open"]);
   });
 
+  it("are listed a page at a time, down to the oldest waiting (S-1755)", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // 60 waiting pages, thirty received at each of two moments.
+    for (const first of [1, 31]) {
+      await s.owner.execute(sql`
+        INSERT INTO public.transcriptions (organization_id, id, site_id, record_id, file_id, page,
+          text, volunteer_name, volunteer_email, credit)
+        SELECT ${w.org}::uuid, gen_random_uuid(), ${w.site}::uuid, ${w.letter}::uuid,
+          ${w.file}::uuid, n, 'Invented ' || n, 'Invented Volunteer', 'v@example.org', true
+        FROM generate_series(${first}::integer, ${first + 29}::integer) AS n`);
+    }
+    const seen: string[] = [];
+    const sizes: number[] = [];
+    let after: string | null = null;
+    do {
+      const found = ok(
+        await service.transcriptionQueue(me, w.site, after === null ? {} : { after }),
+      ) as { transcriptions: readonly { id: string }[]; next: string | null };
+      seen.push(...found.transcriptions.map((t) => t.id));
+      sizes.push(found.transcriptions.length);
+      after = found.next;
+    } while (after !== null && sizes.length < 10);
+    expect(sizes).toEqual([25, 25, 10]);
+    expect(new Set(seen).size).toBe(60);
+    expect(seen).toEqual(ok(await service.listTranscriptions(me, w.site)).map((t) => t.id));
+    expect(codes(await service.transcriptionQueue(me, w.site, { after: "x" }))).toEqual([
+      "invalid_cursor",
+    ]);
+    expect(codes(await service.transcriptionQueue(me, w.otherSite))).toEqual(["unknown_site"]);
+  });
+
   it("are reviewed into the page's text, public only when a publisher says so", async () => {
     await ready();
     const w = await world();

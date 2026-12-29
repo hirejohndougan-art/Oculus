@@ -276,6 +276,131 @@ describe("refused sends (T-140c)", () => {
   });
 });
 
+describe("a record opened with columns (T-140b)", () => {
+  const as = () => ({ organizationId: w.a, actor: actorOf(w.root) });
+  const open = async (columns?: readonly string[]) =>
+    ok(
+      await w.service.setTranscriptionOpening(as(), unit as never, {
+        open: true,
+        ...(columns === undefined ? {} : { columns }),
+      }),
+    );
+  /** What the page's form would send as it stands. */
+  const fieldsOf = (body: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [, tag = ""] of body.matchAll(/<input([^>]*)>/g)) {
+      const name = / name="([^"]*)"/.exec(tag.replace(/\s+/g, " "))?.[1];
+      const value = / value="([^"]*)"/.exec(tag.replace(/\s+/g, " "))?.[1] ?? "";
+      if (name !== undefined && !/type="checkbox"/.test(tag)) {
+        out[name] = value.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+      }
+    }
+    return out;
+  };
+  const latest = async () =>
+    (
+      await w.db.rows<{ table_data: unknown }>(sql`
+        SELECT table_data FROM public.transcriptions WHERE organization_id = ${w.a}::uuid
+        ORDER BY received_at DESC LIMIT 1`)
+    )[0]?.table_data;
+  async function another(name: string): Promise<string> {
+    const id = newRecordId();
+    await w.db.execute(sql`
+      INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+        media_type, original_name, created_by, created_at)
+      VALUES (${w.a}::uuid, ${id}::uuid, ${scan}::uuid, ${id.replaceAll("-", "").repeat(2)}, 5, 'image/jpeg',
+        ${name}, ${actorOf(w.root)}, date_trunc('milliseconds', now()))`);
+    return id;
+  }
+  const who = { name: "Invented Volunteer", email: "columns@example.org" };
+
+  it("never files what was typed under a column put there since (S-1751)", async () => {
+    const file = await another("ledger-1.jpg");
+    const path = `/site/transcribe/${unit}?file=${file}&page=1`;
+    await open(["Name", "Sum"]);
+    const drawn = fieldsOf((await get(path)).body);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    await open(["Date", "Name"]);
+    const before = await stored();
+    const back = await post(
+      unit,
+      { ...drawn, ...who, cell_0_0: "Invented Miller", cell_0_1: "3 dollars" },
+      "198.51.100.9",
+    );
+    expect(back.statusCode).toBe(422);
+    expect(await stored()).toBe(before);
+    expect(back.body).toContain("has changed since you opened it");
+    const moved = fieldsOf(back.body);
+    expect(moved).toMatchObject({ cell_0_0: "", cell_0_1: "Invented Miller", ...who });
+    // The sum has no column now: kept beside the form to copy from.
+    expect(back.body).toMatch(
+      /<textarea id="t-kept"[^>]*readonly>\s*Name\tSum\nInvented Miller\t3 dollars</,
+    );
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    expect((await post(unit, { ...moved, cell_0_0: "1890" }, "198.51.100.9")).statusCode).toBe(200);
+    expect(await latest()).toEqual({
+      columns: ["Date", "Name"],
+      rows: [["1890", "Invented Miller"]],
+    });
+  });
+
+  it("keeps free text typed before the columns were asked for (S-1751)", async () => {
+    const file = await another("ledger-2.jpg");
+    const path = `/site/transcribe/${unit}?file=${file}&page=1`;
+    await w.service.setTranscriptionOpening(as(), unit as never, { open: false });
+    await open();
+    const drawn = fieldsOf((await get(path)).body);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    await open(["Name"]);
+    const back = await post(unit, { ...drawn, ...who, text: "Typed <first>" }, "198.51.100.9");
+    expect(back.statusCode).toBe(422);
+    expect(back.body).toMatch(/<textarea id="t-kept"[^>]*>\s*Typed &lt;first&gt;</);
+  });
+
+  it("takes a page of more than fifteen lines (S-1752)", async () => {
+    const file = await another("ledger-3.jpg");
+    await open(["Name", "Sum"]);
+    const page = await get(`/site/transcribe/${unit}?file=${file}&page=1`);
+    // Send comes first, so the Enter key sends the page.
+    expect(page.body.indexOf("Send this page")).toBeLessThan(page.body.indexOf('name="more"'));
+    let fields: Record<string, string> = { ...fieldsOf(page.body), ...who };
+    expect(fields.cell_14_0).toBe("");
+    expect(fields.cell_15_0).toBeUndefined();
+    fields.cell_0_0 = "First line";
+    const before = await stored();
+    const longer = await post(unit, { ...fields, more: "yes" }, "198.51.100.9");
+    expect(longer.statusCode).toBe(200);
+    expect(await stored()).toBe(before);
+    const seal = fields.t;
+    fields = fieldsOf(longer.body);
+    expect(fields).toMatchObject({ cell_0_0: "First line", cell_29_1: "", t: seal, ...who });
+    fields.cell_29_1 = "Last line";
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    expect((await post(unit, fields, "198.51.100.9")).statusCode).toBe(200);
+    expect(await latest()).toEqual({
+      columns: ["Name", "Sum"],
+      rows: [
+        ["First line", ""],
+        ["", "Last line"],
+      ],
+    });
+    // Never more than the page draws at most.
+    const most = await post(
+      unit,
+      {
+        ...fields,
+        file: await another("ledger-4.jpg"),
+        rows: "999",
+        more: "yes",
+      },
+      "198.51.100.9",
+    );
+    expect(most.body).toContain('name="cell_149_0"');
+    expect(most.body).not.toContain('name="cell_150_0"');
+    expect(most.body).not.toContain('name="more"');
+  });
+});
+
 describe("a closed record (T-140c)", () => {
   it("offers nothing: no link on its page, and its pages answer 404", async () => {
     ok(
