@@ -236,15 +236,17 @@ export async function readAccessionRecordsMap(
   return map;
 }
 
-/** Every condition check of the organization, oldest written first. */
+/** Every condition check of `recordIds`, oldest written first. */
 export async function readConditionChecks(
   db: Queryable,
   organizationId: OrganizationId,
+  recordIds: readonly RecordId[],
 ): Promise<readonly unknown[]> {
-  if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const ids = [...new Set(recordIds)].filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || ids.length === 0) return Object.freeze([]);
   const rows = await db.rows<{ definition: unknown }>(sql`
     SELECT definition FROM public.condition_checks
-    WHERE organization_id = ${organizationId}::uuid
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ANY(${ids}::uuid[])
     ORDER BY recorded_at, id`);
   return Object.freeze(rows.map((r) => r.definition));
 }

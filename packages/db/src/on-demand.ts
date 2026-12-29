@@ -446,6 +446,7 @@ export {
   lastLoanReminders,
   readAgreementWordings,
   readLoanLinks,
+  readLoansLinks,
   type LoanLinks,
   type StoredAgreementWording,
 } from "./loan-papers.js";

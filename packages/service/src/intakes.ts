@@ -45,10 +45,12 @@ import {
   insertIntake,
   intakesOfRecord,
   readLoanLinks,
+  readLoansLinks,
   readIntake,
   readIntakeHistory,
   readIntakes,
   updateIntake,
+  type LoanLinks,
   type StoredIntake,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
@@ -177,11 +179,6 @@ export function intakeOperations(run: Runner): IntakeOperations {
     return row?.today ?? new Date().toISOString().slice(0, 10);
   }
 
-  /**
-   * The intake as this person sees it: a named record's ID only when they
-   * may see that record (`records.view` or `donors.view` on its home site;
-   * review of T-168a), as accessions hide what is out of sight.
-   */
   /** Whether the person may see a record: `records.view` or `donors.view` on its home site. */
   function seer(
     tx: Queryable,
@@ -205,8 +202,9 @@ export function intakeOperations(run: Runner): IntakeOperations {
     org: OrganizationId,
     access: Access,
     loanId: string,
+    read?: ReadonlyMap<string, LoanLinks>,
   ): Promise<boolean> {
-    const loan = await readLoanLinks(tx, org, loanId);
+    const loan = read === undefined ? await readLoanLinks(tx, org, loanId) : read.get(loanId);
     if (loan === undefined) return false;
     if (access.systemManager) return true;
     const named = [loan.agentId, ...loan.recordIds];
@@ -220,11 +218,42 @@ export function intakeOperations(run: Runner): IntakeOperations {
     return true;
   }
 
+  /**
+   * The loans `intakes` came on and the places of every record they and
+   * those loans name, each in one read however many intakes there are
+   * (S-1790): `shown`'s loans.
+   */
+  async function loansOf(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    intakes: readonly Intake[],
+  ): Promise<ReadonlyMap<string, LoanLinks>> {
+    const loans = await readLoansLinks(
+      tx,
+      org,
+      intakes.flatMap((i) => (i.loanId === undefined ? [] : [i.loanId])),
+    );
+    if (!access.systemManager) {
+      await places.load(tx, org, [
+        ...intakes.flatMap(recordsOf),
+        ...[...loans.values()].flatMap((l) => [l.agentId, ...l.recordIds]),
+      ]);
+    }
+    return loans;
+  }
+
+  /**
+   * The intake as this person sees it: a named record's ID only when they
+   * may see that record (`records.view` or `donors.view` on its home site;
+   * review of T-168a), as accessions hide what is out of sight.
+   */
   async function shown(
     tx: Queryable,
     org: OrganizationId,
     access: Access,
     raw: Intake,
+    loans?: ReadonlyMap<string, LoanLinks>,
   ): Promise<Intake> {
     const sees = seer(tx, org, access);
     const party = async (p: Intake["owner"]): Promise<Intake["owner"]> => {
@@ -248,7 +277,7 @@ export function intakeOperations(run: Runner): IntakeOperations {
     const depositor = await party(raw.depositor);
     // The loan it came on only to someone who may see that loan (S-474).
     const rest =
-      raw.loanId === undefined || (await seesLoan(tx, org, access, raw.loanId))
+      raw.loanId === undefined || (await seesLoan(tx, org, access, raw.loanId, loans))
         ? raw
         : (Object.fromEntries(
             Object.entries(raw).filter(([k]) => k !== "loanId"),
@@ -269,8 +298,9 @@ export function intakeOperations(run: Runner): IntakeOperations {
     raw: Intake,
     stored: StoredIntake,
     day: string,
+    loans?: ReadonlyMap<string, LoanLinks>,
   ): Promise<IntakeView> {
-    const intake = await shown(tx, org, access, raw);
+    const intake = await shown(tx, org, access, raw, loans);
     return Object.freeze({
       intake,
       version: stored.version,
@@ -313,8 +343,13 @@ export function intakeOperations(run: Runner): IntakeOperations {
         named.push([o.recordId, ["intake", "objects", i, "recordId"], "object"]);
       }
     });
+    await places.load(
+      tx,
+      org,
+      named.map(([id]) => id),
+    );
     for (const [id, path, role] of named) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = await places.of(tx, org, id);
       if (place === undefined) return UNKNOWN_RECORD(path);
       // Naming a record keeps it from being deleted, so, as accessions do,
       // a new one takes `donors.edit` on its home site (review of T-168a).
@@ -360,15 +395,14 @@ export function intakeOperations(run: Runner): IntakeOperations {
           const intake = readStoredIntake(stored);
           return intake === undefined ? [] : [{ intake, stored }];
         });
-        if (!got.access.systemManager) {
-          await places.load(
-            tx,
-            who.organizationId,
-            all.flatMap((x) => recordsOf(x.intake)),
-          );
-        }
+        const loans = await loansOf(
+          tx,
+          who.organizationId,
+          got.access,
+          all.map((x) => x.intake),
+        );
         for (const { intake, stored } of all) {
-          out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day));
+          out.push(await viewOf(tx, who.organizationId, got.access, intake, stored, day, loans));
         }
         return { ok: true, value: Object.freeze(out.reverse()) };
       });
@@ -429,6 +463,20 @@ export function intakeOperations(run: Runner): IntakeOperations {
             `An organization keeps at most ${String(MAX_INTAKES)} intakes.`,
           );
         }
+        // Every record sent or stored, read once for the checks below (S-1790).
+        const sent = input as Record<string, unknown>;
+        await places.load(
+          tx,
+          org,
+          [
+            sent.owner,
+            sent.depositor,
+            ...(Array.isArray(sent.objects) ? (sent.objects as unknown[]) : []),
+          ]
+            .map((x) => (x as { recordId?: unknown } | null | undefined)?.recordId)
+            .filter((id) => isRecordId(id))
+            .concat(before === undefined ? [] : recordsOf(before)),
+        );
         const kept = await keepHiddenLinks(
           seer(tx, org, got.access),
           "intake",
@@ -511,10 +559,21 @@ export function intakeOperations(run: Runner): IntakeOperations {
         }
         const refused = await checkRecords(tx, org, got.access, next, before);
         if (refused !== undefined) return refused;
-        if (next.loanId !== undefined && next.loanId !== before?.loanId) {
+        // Every record when the loan is new to the intake, else the ones
+        // newly named (S-1792: they were taken unchecked). A loan the person
+        // can't see is never spoken of.
+        const newLoan = next.loanId !== before?.loanId;
+        if (
+          next.loanId !== undefined &&
+          (newLoan || (await seesLoan(tx, org, got.access, next.loanId)))
+        ) {
           const loan = await readLoanLinks(tx, org, next.loanId);
+          const had = new Set(newLoan ? [] : before?.objects.map((o) => o.recordId));
           const wrong = next.objects.findIndex(
-            (o) => o.recordId !== undefined && loan?.recordIds.includes(o.recordId) !== true,
+            (o) =>
+              o.recordId !== undefined &&
+              !had.has(o.recordId) &&
+              loan?.recordIds.includes(o.recordId) !== true,
           );
           if (wrong !== -1) {
             return refusal(
@@ -571,14 +630,22 @@ export function intakeOperations(run: Runner): IntakeOperations {
         const now = stored === undefined ? undefined : readStoredIntake(stored);
         if (now === undefined) return UNKNOWN();
         const versions: IntakeVersion[] = [];
-        for (const v of await readIntakeHistory(tx, org, intakeId)) {
+        const read = (await readIntakeHistory(tx, org, intakeId)).flatMap((v) => {
           const d = validateIntake(v.definition);
-          if (!d.ok) continue;
+          return d.ok ? [{ v, intake: d.value }] : [];
+        });
+        const loans = await loansOf(
+          tx,
+          org,
+          got.access,
+          read.map((x) => x.intake),
+        );
+        for (const { v, intake } of read) {
           versions.push(
             Object.freeze({
               version: v.version,
               // Each version hides what the current view hides (review of T-168b1).
-              intake: await shown(tx, org, got.access, d.value),
+              intake: await shown(tx, org, got.access, intake, loans),
               savedBy: v.savedBy,
               savedAt: v.savedAt,
             }),
@@ -610,11 +677,20 @@ export function intakeOperations(run: Runner): IntakeOperations {
         }
         const day = await today(tx, org);
         const out: IntakeView[] = [];
-        for (const stored of await intakesOfRecord(tx, org, recordId)) {
+        const mine = (await intakesOfRecord(tx, org, recordId)).flatMap((stored) => {
           const intake = readStoredIntake(stored);
-          if (intake !== undefined && mayIntake(got.access, "donors.view", intake.siteId)) {
-            out.push(await viewOf(tx, org, got.access, intake, stored, day));
-          }
+          return intake !== undefined && mayIntake(got.access, "donors.view", intake.siteId)
+            ? [{ intake, stored }]
+            : [];
+        });
+        const loans = await loansOf(
+          tx,
+          org,
+          got.access,
+          mine.map((x) => x.intake),
+        );
+        for (const { intake, stored } of mine) {
+          out.push(await viewOf(tx, org, got.access, intake, stored, day, loans));
         }
         return { ok: true, value: Object.freeze(out) };
       });

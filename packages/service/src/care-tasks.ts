@@ -298,7 +298,7 @@ export async function writeConditionCheck(
     now,
   );
   if (!made.ok) return { ok: false, issues: made.issues };
-  const log = indexConditionChecks(org, await readConditionChecks(tx, org));
+  const log = indexConditionChecks(org, await readConditionChecks(tx, org, [made.value.recordId]));
   if (!log.ok) {
     return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
   }

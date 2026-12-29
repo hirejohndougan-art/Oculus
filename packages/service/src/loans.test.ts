@@ -22,7 +22,9 @@ import {
   grantWriterRole,
   insertOrganization,
   insertTemplateVersion,
+  lockStorage,
   migrate,
+  readConditionChecks,
   openDatabase,
   sql,
   type Database,
@@ -1192,6 +1194,18 @@ describe("a fit-to-move warning never names a loan the reader may not see (T-076
     // Someone who may see both loans reads the link.
     const full = ok(await service.readLoan(ctx(w, both), first.loan.id));
     expect(full.fitWarnings[0]?.check?.loanId).toBe(hidden.loan.id);
+    // Nor does sending the item out, to someone who may change only the first (S-1792).
+    const p = await places(w);
+    const sent = ok(
+      await service.recordLoanMove(
+        ctx(w, w.cataloger),
+        first.loan.id,
+        { recordId: w.print.id, locationId: p.borrowerPlace, movedOn: "2026-06-01" },
+        { expectedVersion: 1 },
+      ),
+    );
+    expect(sent.fitWarning?.because).toBe("unfit");
+    expect(JSON.stringify(sent)).not.toContain(hidden.loan.id);
   });
 });
 
@@ -1751,5 +1765,38 @@ describe("extending and renewing a loan out (T-076b3, D-830)", () => {
       ),
     ).toEqual(["duplicate_number"]);
     expect(await movesOf(w, w.lantern.id)).toHaveLength(2);
+  });
+});
+
+describe("a condition check on its own (S-1791)", () => {
+  it("naming no loan waits for no storage save, and reads only its own record's checks", async () => {
+    await ready();
+    const w = await world();
+    const check = (recordId: string) =>
+      service.recordConditionCheck(ctx(w, w.cataloger), {
+        recordId,
+        checkedOn: "2026-05-25",
+        checkedBy: "Invented conservator",
+        condition: "good",
+        reason: "routine",
+        fitToMove: true,
+      });
+    // Someone else's move or loan is being saved meanwhile.
+    await s.owner.transaction(async (tx) => {
+      await lockStorage(tx, w.org, "exclusive");
+      const first = await Promise.race([
+        check(w.print.id),
+        new Promise<undefined>((r) => setTimeout(r, 5_000)),
+      ]);
+      expect(first?.ok).toBe(true);
+    });
+    ok(await check(w.lantern.id));
+    const mine = await readConditionChecks(s.owner, w.org, [w.print.id]);
+    expect(mine.map((c) => (c as { recordId: string }).recordId)).toEqual([w.print.id]);
+    expect(
+      ok(await service.conditionHistory(ctx(w, w.reader), w.print.id)).checks.map(
+        (c) => c.recordId,
+      ),
+    ).toEqual([w.print.id]);
   });
 });

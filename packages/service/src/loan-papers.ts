@@ -39,7 +39,7 @@ import {
   validateLoanAgreementWording,
   type AgreementDirection,
 } from "@oculus/core/loan-agreements";
-import { listMembers, loadAccess, readRecordPlace, sql, type Queryable } from "@oculus/db";
+import { listMembers, loadAccess, sql, type Queryable } from "@oculus/db";
 import {
   MAX_REMINDER_LOANS,
   insertAgreementWording,
@@ -48,9 +48,9 @@ import {
   readAgreementWordings,
   recordTitles,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import { own, type Runner } from "./admin.js";
-import { readLoanBook } from "./loans.js";
+import { readLoanBook, type StoredLoanBook } from "./loans.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** The organization's wording for one direction, or the starter (version 0). */
@@ -203,22 +203,23 @@ function loanIdsOf(input: unknown): string[] | undefined {
 }
 
 export function loanPaperOperations(run: Runner): LoanPaperOperations {
+  /** Each transaction's record places, read once (S-1790). */
+  const places = recordPlaces();
+  const recordsOf = (loan: Loan): readonly RecordId[] => [
+    loan.agentId,
+    ...loan.items.map((i) => i.recordId),
+  ];
+
   /** The home sites of every record the loan names; null for one with none. */
   async function sitesOf(
     tx: Queryable,
     org: OrganizationId,
     loan: Loan,
-    cache: Map<RecordId, string | null>,
   ): Promise<ReadonlySet<string | null>> {
+    const named = recordsOf(loan);
+    await places.load(tx, org, named);
     const sites = new Set<string | null>();
-    for (const id of [loan.agentId, ...loan.items.map((i) => i.recordId)]) {
-      let site = cache.get(id);
-      if (site === undefined) {
-        site = (await readRecordPlace(tx, org, id))?.siteId ?? null;
-        cache.set(id, site);
-      }
-      sites.add(site);
-    }
+    for (const id of named) sites.add((await places.of(tx, org, id))?.siteId ?? null);
     return sites;
   }
 
@@ -258,13 +259,11 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
     return { out: of("out"), in: of("in") };
   }
 
-  /** Agreed loans with something owed ending on or before `until`, soonest first. */
-  async function owedBy(
-    tx: Queryable,
-    org: OrganizationId,
+  /** The book's agreed loans with something owed ending on or before `until`, soonest first. */
+  function owedBy(
+    b: StoredLoanBook | undefined,
     until: string,
-  ): Promise<readonly { readonly loan: Loan; readonly owed: number }[] | undefined> {
-    const b = await readLoanBook(tx, org, false);
+  ): readonly { readonly loan: Loan; readonly owed: number }[] | undefined {
     const loans = b === undefined ? undefined : loanList(b.book);
     if (b === undefined || loans?.ok !== true) return undefined;
     const out: { loan: Loan; owed: number }[] = [];
@@ -350,7 +349,7 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
         if (b === undefined) return UNREADABLE();
         const loan = isLoanId(loanId) ? loanById(b.book, loanId) : undefined;
         if (loan === undefined) return UNKNOWN_LOAN();
-        const sites = await sitesOf(tx, org, loan, new Map());
+        const sites = await sitesOf(tx, org, loan);
         if (!holdsOn(access.value, sites, "records.view")) return UNKNOWN_LOAN();
         if (!holdsOn(access.value, sites, "records.edit")) return NOT_PERMITTED();
         const titles = await recordTitles(tx, org, [
@@ -413,12 +412,17 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
           return refusal(["withinDays"], "invalid_days", "Give a number of days, 0 to 366.");
         }
         const day = await today(tx, org);
-        const owed = await owedBy(tx, org, daysAfter(day, withinDays));
+        const owed = owedBy(await readLoanBook(tx, org, false), daysAfter(day, withinDays));
         if (owed === undefined) return UNREADABLE();
-        const cache = new Map<RecordId, string | null>();
+        // One read for every loan's records, never one for each (S-1790).
+        await places.load(
+          tx,
+          org,
+          owed.flatMap((o) => recordsOf(o.loan)),
+        );
         const seen: (typeof owed)[number][] = [];
         for (const o of owed) {
-          if (holdsOn(access.value, await sitesOf(tx, org, o.loan, cache), "records.view")) {
+          if (holdsOn(access.value, await sitesOf(tx, org, o.loan), "records.view")) {
             seen.push(o);
           }
         }
@@ -456,18 +460,17 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
         const ids = loanIdsOf(loanIds);
         if (ids === undefined) return BAD_LIST();
         const b = await readLoanBook(tx, org, false);
-        const owed = await owedBy(tx, org, daysAfter(await today(tx, org), MAX_DAYS_AHEAD));
+        const owed = owedBy(b, daysAfter(await today(tx, org), MAX_DAYS_AHEAD));
         if (b === undefined || owed === undefined) return UNREADABLE();
         const reminded = await lastLoanReminders(tx, org, ids);
         const [{ since } = { since: "" }] = await tx.rows<{ since: string }>(sql`
           SELECT to_char((clock_timestamp() - make_interval(days => ${REMIND_AGAIN_DAYS}::integer))
                          AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS since`);
-        const cache = new Map<RecordId, string | null>();
         const skipped: { loanId: string; why: LoanReminderSkip }[] = [];
         const due: { line: LoanReminderLine; sites: ReadonlySet<string | null> }[] = [];
         for (const loanId of ids) {
           const loan = isLoanId(loanId) ? loanById(b.book, loanId) : undefined;
-          const sites = loan === undefined ? undefined : await sitesOf(tx, org, loan, cache);
+          const sites = loan === undefined ? undefined : await sitesOf(tx, org, loan);
           if (
             loan === undefined ||
             sites === undefined ||
@@ -550,12 +553,11 @@ export function loanPaperOperations(run: Runner): LoanPaperOperations {
         }
         const b = await readLoanBook(tx, org, false);
         if (b === undefined) return UNREADABLE();
-        const cache = new Map<RecordId, string | null>();
         for (const id of ids) {
           const loan = isLoanId(id) ? loanById(b.book, id) : undefined;
           if (
             loan === undefined ||
-            !holdsOn(access.value, await sitesOf(tx, org, loan, cache), "records.edit")
+            !holdsOn(access.value, await sitesOf(tx, org, loan), "records.edit")
           ) {
             return UNKNOWN_LOAN();
           }
