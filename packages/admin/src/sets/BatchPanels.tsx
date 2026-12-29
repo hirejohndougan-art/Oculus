@@ -138,7 +138,7 @@ const OUTCOME_LABELS: Readonly<Record<string, string>> = {
 
 /** A value as people read it: text as written, anything else as JSON. */
 export function shownValue(value: unknown): string {
-  if (value === null || value === undefined) return "(empty)";
+  if (value === null || value === undefined) return t("admin.reports.reports.empty");
   if (typeof value === "string") return value;
   return JSON.stringify(value);
 }
@@ -213,7 +213,10 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
   const [wholeWords, setWholeWords] = useState(false);
   const [asJson, setAsJson] = useState(false);
   const [reason, setReason] = useState("");
-  const [preview, setPreview] = useState<Preview<EditPreviewRow> | undefined>();
+  // With the edit it is a preview of: that one is saved, never what was typed since (S-2000).
+  const [looked, setLooked] = useState<
+    { readonly edit: Record<string, unknown>; readonly reply: Preview<EditPreviewRow> } | undefined
+  >();
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [results, setResults] = useState<readonly ApplyResult[] | undefined>();
@@ -253,6 +256,10 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
       return t("admin.sets.batch_panels.the_value_isn_t_json_untick");
     }
   };
+  const preview =
+    looked !== undefined && JSON.stringify(looked.edit) === JSON.stringify(edit())
+      ? looked.reply
+      : undefined;
 
   const attempt = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -281,7 +288,7 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
           body: { edits: [e], ...(after === undefined ? {} : { after }) },
         },
       );
-      setPreview(reply);
+      setLooked({ edit: e, reply });
       setCallSize(callSizeOf(reply.limit));
       setPages(history);
       setResults(undefined);
@@ -296,8 +303,8 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
 
   const apply = () =>
     attempt(async () => {
-      const e = edit();
-      if (typeof e === "string" || preview === undefined) return;
+      if (looked === undefined || preview === undefined) return;
+      const e = looked.edit;
       const records = preview.rows
         .filter((r) => ticked.has(r.id))
         .map((r) => ({ id: r.id, version: r.version }));
@@ -458,7 +465,11 @@ function EditPanel(props: { readonly siteId: string; readonly set: SetView }) {
       >
         {t("admin.sets.batch_panels.preview_the_change")}
       </Button>
-      {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
       {preview === undefined ? null : (
         <>
           <div className={styles.tableWrap}>
@@ -667,6 +678,7 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
       <Choice
         label={t("admin.sets.batch_panels.what_to_do")}
         value={action}
+        isDisabled={busy}
         onChange={(v) => {
           const next = v === "withdraw" ? "withdraw" : "publish";
           setAction(next);
@@ -688,7 +700,11 @@ function StatePanel(props: { readonly siteId: string; readonly set: SetView }) {
       >
         {t("admin.sets.batch_panels.preview")}
       </Button>
-      {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
+      {problem === undefined ? null : (
+        <Note tone="amber" alert>
+          {problem}
+        </Note>
+      )}
       {preview === undefined ? null : (
         <>
           <div className={styles.tableWrap}>

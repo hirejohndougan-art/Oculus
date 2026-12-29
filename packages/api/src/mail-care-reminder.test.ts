@@ -44,4 +44,19 @@ describe("renderCareReminder", () => {
       expect(() => renderCareReminder(bad, ORIGIN)).toThrow(MailContentError);
     }
   });
+
+  it("takes a phone number copied from a phone's contacts, without its hidden marks (S-2004)", () => {
+    const mail = renderCareReminder({ ...base, note: "Call \u202a+1 555 0100\u202c." }, ORIGIN);
+    expect(mail.text).toContain("Call +1 555 0100.");
+  });
+
+  it("never cuts a long title inside a character (S-2004)", () => {
+    const target = `${"x".repeat(198)}\u{1f4f7}${"y".repeat(20)}`;
+    const mail = renderCareReminder(
+      { ...base, lines: [{ what: "Dust", target, dueOn: "2026-12-01" }] },
+      ORIGIN,
+    );
+    expect(mail.text).toContain(`${"x".repeat(198)}…`);
+    expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(mail.text)).toBe(false);
+  });
 });

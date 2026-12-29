@@ -44,6 +44,8 @@ export interface RecordSetSummary {
   readonly id: string;
   readonly name: string;
   readonly shared: boolean;
+  /** Shared, but not with the working site: a save from here shares it here instead (S-2003). */
+  readonly sharedElsewhere?: boolean;
   readonly mine: boolean;
   readonly size: number;
   readonly version: number;
@@ -100,11 +102,12 @@ function contentsOf(set: StoredRecordSet): RecordSetContents {
   return { ...d, recordIds: Array.isArray(d.recordIds) ? d.recordIds : [] };
 }
 
-function summary(set: StoredRecordSet, user: UserId): RecordSetSummary {
+function summary(set: StoredRecordSet, user: UserId, siteId: SiteId | null): RecordSetSummary {
   return Object.freeze({
     id: set.id,
     name: set.name,
     shared: set.sharedSiteId !== null,
+    ...(set.sharedSiteId === null || set.sharedSiteId === siteId ? {} : { sharedElsewhere: true }),
     mine: set.ownerId === user,
     size: contentsOf(set).recordIds.length,
     version: set.version,
@@ -125,6 +128,7 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
     set: StoredRecordSet,
     user: UserId,
     sites: "all" | readonly SiteId[],
+    siteId: SiteId | null,
   ): Promise<RecordSetView> {
     const contents = contentsOf(set);
     const records = await viewableSetRecords(tx, organizationId, contents.recordIds, sites);
@@ -134,7 +138,7 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
         ? await countGoneRecords(tx, organizationId, contents.recordIds)
         : 0;
     return Object.freeze({
-      ...summary(set, user),
+      ...summary(set, user, siteId),
       ...(contents.description === undefined ? {} : { description: contents.description }),
       ...(contents.query === undefined ? {} : { query: contents.query }),
       records,
@@ -151,7 +155,7 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
         const sites = await sitesFor(tx, who);
         if (!sites.ok) return sites;
         const list = await listRecordSets(tx, who.organizationId, user, sites.value);
-        return { ok: true, value: Object.freeze(list.map((s) => summary(s, user))) };
+        return { ok: true, value: Object.freeze(list.map((s) => summary(s, user, who.siteId))) };
       });
     },
 
@@ -164,7 +168,10 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
         if (typeof id !== "string" || !isRecordId(id)) return MISSING();
         const set = await readRecordSet(tx, who.organizationId, id);
         if (set === undefined || !visible(set, user, sites.value)) return MISSING();
-        return { ok: true, value: await view(tx, who.organizationId, set, user, sites.value) };
+        return {
+          ok: true,
+          value: await view(tx, who.organizationId, set, user, sites.value, who.siteId),
+        };
       });
     },
 
@@ -258,7 +265,10 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
                 "The set was saved since you opened it.",
               );
             }
-            return { ok: true, value: await view(tx, who.organizationId, made, user, sites.value) };
+            return {
+              ok: true,
+              value: await view(tx, who.organizationId, made, user, sites.value, who.siteId),
+            };
           }
           if (!visible(existing, user, sites.value)) return MISSING();
           if (existing.ownerId !== user) {
@@ -281,7 +291,10 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
             definition: contents.value,
             version: expected,
           });
-          return { ok: true, value: await view(tx, who.organizationId, saved, user, sites.value) };
+          return {
+            ok: true,
+            value: await view(tx, who.organizationId, saved, user, sites.value, who.siteId),
+          };
         },
       );
     },

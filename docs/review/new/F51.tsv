@@ -1,0 +1,11 @@
+run	found_on	state	problem	could_have
+F51	2026-12-29	held	Changing one field across a set of records showed a preview, but saved whatever was typed after it	Wrote something nobody had looked at into up to a page of records at once
+F51	2026-12-29	held	A report opened while another was still being saved could then be saved over the first one, and rows still on their way showed under the wrong report's name	Lost a saved report, or passed off one report's list as another's
+F51	2026-12-29	held	Delete on a saved report worked at the first press, for the whole organization's reports too	Lost everyone's report to one slip
+F51	2026-12-29	held	A saved report using a field its template no longer has couldn't be run or put right: the field wasn't shown, so it couldn't be taken off	Left a saved report useless until it was built again
+F51	2026-12-29	held	The report screen said nothing when the record types or fields couldn't be read	Looked as if the site had no record types
+F51	2026-12-29	held	A set shared with another site's staff said it was shared with this one's, and saving it here moved the sharing without a word	Took a shared list away from the staff who used it
+F51	2026-12-29	held	What was typed in a set while it was being saved was lost when the save finished, and a set that couldn't be read for a moment was called not found	Lost work, or made staff think a set was deleted
+F51	2026-12-29	held	An email was given up at once when the mail server said its sign-in was down for the moment	Lost password links, invitations and security notices that a second try would have sent
+F51	2026-12-29	held	A note with a phone number copied from a phone's contacts holds invisible marks, and stopped the whole reminder; long titles could be cut in the middle of a character	Sent no one the reminder, without saying why
+F51	2026-12-29	held	When notifications couldn't be cleared, snoozed or put back, the ticks and Undo were lost and the list wasn't read again	Made people pick them all again, and showed ones that were already done

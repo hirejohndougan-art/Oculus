@@ -11,7 +11,7 @@
  * The server checks every definition and reads only what the person may
  * read. Every value from records is shown as text.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiFile, problemText } from "../api";
 import { AssessmentReport } from "../assessments/Assessments";
@@ -524,11 +524,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
   const [organization, setOrganization] = useState(false);
   const [opened, setOpened] = useState<SavedReport>();
   const [note, setNote] = useState<string>();
+  const [deleting, setDeleting] = useState<string>();
+  // Goes up when another report takes the form: a late answer about the last one is not this one's (S-2001).
+  const form = useRef(0);
 
+  // What the choices are made from, when it couldn't be read at all.
+  const unread =
+    (types.data === undefined ? types.error : null) ??
+    (templates.data === undefined ? templates.error : null);
   const type = types.data?.find((t) => t.key === recordType);
   const template = templates.data?.find((t) => t.key === type?.defaultTemplateKey)?.template;
   const eventKeys = new Set(EVENT_COLUMNS.map((c) => c.key));
-  const fields = other
+  const offered = other
     ? [
         { key: "title", label: t("reports.column.name") },
         ...(source === "accessions"
@@ -543,6 +550,20 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           .filter((f) => !events || !eventKeys.has(f.key))
           .map((f) => ({ key: f.key, label: f.label })),
       ];
+  // Columns a saved report uses that its template has lost: shown, so they can be taken off (S-2002).
+  const gone =
+    other || templates.data === undefined || types.data === undefined
+      ? []
+      : [...new Set([...columns, ...filters.map((f) => f.column), sortColumn, groupBy])].filter(
+          (key) => key !== "" && !offered.some((f) => f.key === key),
+        );
+  const fields = [
+    ...offered,
+    ...gone.map((key) => ({
+      key,
+      label: t("admin.reports.reports.no_longer_there", { name: key }),
+    })),
+  ];
   const ready = other || recordType !== "";
   const mayKeep = saved.data?.mayKeepForOrganization === true;
   // Saving changes the opened report only while it stays whose it is; else it makes a new one.
@@ -564,6 +585,8 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
   function load(report: SavedReport) {
     const d = report.definition;
+    form.current += 1;
+    setProblem(undefined);
     setRecordType(d.recordType);
     setSource(d.source ?? "records");
     setColumns(d.columns);
@@ -594,13 +617,13 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
 
   const run = () =>
     attempt(async () => {
-      setResult(
-        await api<RunReply>("/api/reports/run", {
-          method: "POST",
-          site: siteId,
-          body: { definition: definition() },
-        }),
-      );
+      const asked = form.current;
+      const reply = await api<RunReply>("/api/reports/run", {
+        method: "POST",
+        site: siteId,
+        body: { definition: definition() },
+      });
+      if (form.current === asked) setResult(reply);
     });
 
   const download = (format: "csv" | "pdf") =>
@@ -623,6 +646,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
     attempt(async () => {
       const over = keepsOpened && !asCopy;
       const id = over ? opened.id : crypto.randomUUID();
+      const asked = form.current;
       const reply = await api<{ report: SavedReport }>(`/api/reports/saved/${id}`, {
         method: "PUT",
         site: siteId,
@@ -634,16 +658,18 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           expectedVersion: over ? opened.version : 0,
         },
       });
-      setOpened(reply.report);
-      setNote(
-        organization
-          ? t("admin.reports.reports.saved_for_organization")
-          : shared
-            ? t("admin.reports.reports.saved_and_shared_with_site_name", {
-                siteName: props.siteName,
-              })
-            : t("admin.reports.reports.saved_for_you_only"),
-      );
+      if (form.current === asked) {
+        setOpened(reply.report);
+        setNote(
+          organization
+            ? t("admin.reports.reports.saved_for_organization")
+            : shared
+              ? t("admin.reports.reports.saved_and_shared_with_site_name", {
+                  siteName: props.siteName,
+                })
+              : t("admin.reports.reports.saved_for_you_only"),
+        );
+      }
       await queries.invalidateQueries({ queryKey: ["saved-reports", siteId] });
     });
 
@@ -653,7 +679,8 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
         method: "DELETE",
         site: siteId,
       });
-      if (opened?.id === report.id) setOpened(undefined);
+      setDeleting(undefined);
+      setOpened((now) => (now?.id === report.id ? undefined : now));
       await queries.invalidateQueries({ queryKey: ["saved-reports", siteId] });
     });
 
@@ -705,15 +732,37 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
                 {changeable(r) ? (
                   <>
                     {" "}
-                    <Button
-                      variant="link"
-                      isDisabled={busy}
-                      onPress={() => {
-                        void remove(r);
-                      }}
-                    >
-                      {t("admin.reports.reports.delete_name", { name: r.name })}
-                    </Button>
+                    {deleting === r.id ? (
+                      <>
+                        <Button
+                          variant="link"
+                          isDisabled={busy}
+                          onPress={() => {
+                            void remove(r);
+                          }}
+                        >
+                          {t("admin.reports.reports.yes_delete_name", { name: r.name })}
+                        </Button>{" "}
+                        <Button
+                          variant="link"
+                          onPress={() => {
+                            setDeleting(undefined);
+                          }}
+                        >
+                          {t("admin.sets.sets.keep_it")}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="link"
+                        isDisabled={busy}
+                        onPress={() => {
+                          setDeleting(r.id);
+                        }}
+                      >
+                        {t("admin.reports.reports.delete_name", { name: r.name })}
+                      </Button>
+                    )}
                   </>
                 ) : null}
               </li>
@@ -733,6 +782,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
           value={source}
           onChange={(v) => {
             const next: Source = v === "events" || isOther(v) ? v : "records";
+            form.current += 1;
             setSource(next);
             setColumns(
               next === "events"
@@ -764,6 +814,7 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
             label={t("admin.reports.reports.records_of_the_type")}
             value={recordType}
             onChange={(v) => {
+              form.current += 1;
               setRecordType(v);
               setColumns(["title"]);
               setFilters([]);
@@ -774,6 +825,11 @@ export function Reports(props: { readonly siteId: string; readonly siteName: str
             options={(types.data ?? []).map((t) => ({ id: t.key, label: t.label }))}
             placeholder={t("admin.reports.reports.choose_a_record_type")}
           />
+        )}
+        {other || unread === null ? null : (
+          <Note tone="amber" alert>
+            {problemText(unread)}
+          </Note>
         )}
         {!ready ? null : (
           <>

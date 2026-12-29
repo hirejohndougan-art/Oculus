@@ -180,6 +180,98 @@ describe("Sets", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
+  it("saves only the change that was previewed, never what was typed since (S-2000)", async () => {
+    const sent = server({
+      [`POST /api/sets/${SET}/batch-edit/preview`]: [
+        200,
+        {
+          rows: [
+            {
+              id: R1,
+              title: "Invented lantern",
+              version: 5,
+              editable: true,
+              changes: [{ field: "note", before: null, after: "new" }],
+              issues: [],
+            },
+          ],
+          total: 1,
+        },
+      ],
+      [`POST /api/sets/${SET}/batch-edit/apply`]: [
+        200,
+        { results: [{ id: R1, outcome: "saved", from: 5, to: 6 }] },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const panel = (
+      await screen.findByRole("heading", { name: "Change a field across the set" })
+    ).closest("section");
+    if (panel === null) throw new Error("no panel");
+    await user.click(within(panel).getByRole("button", { name: /Field$/ }));
+    await user.click(await screen.findByRole("option", { name: "Note (note)" }));
+    const value = within(panel).getByRole("textbox", { name: "Value" });
+    await user.type(value, "new");
+    await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
+    const save = { name: "Save the 1 ticked record" };
+    expect(await within(panel).findByRole("button", save)).toBeTruthy();
+    await user.type(value, "er");
+    expect(within(panel).queryByRole("button", save)).toBeNull();
+    await user.type(value, "{Backspace}{Backspace}");
+    await user.click(within(panel).getByRole("button", save));
+    expect(sent.find((s) => s.path.endsWith("/batch-edit/apply"))?.body).toMatchObject({
+      edits: [{ field: "note", op: "set", value: "new" }],
+    });
+  });
+
+  it("says a set is shared with another site's staff, and what saving it here does (S-2003)", async () => {
+    const elsewhere = { ...VIEW, shared: true, sharedElsewhere: true };
+    server({
+      "GET /api/sets": [200, { sets: [elsewhere] }],
+      [`GET /api/sets/${SET}`]: [200, { set: elsewhere }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets`);
+    expect(await screen.findByText("Yours, shared with another site's staff")).toBeTruthy();
+    await user.click(screen.getByRole("link", { name: VIEW.name }));
+    expect(
+      await screen.findByText(/Saved from here, it is shared with .* staff instead/),
+    ).toBeTruthy();
+    expect(screen.getByText(/yours, shared with another site's staff/)).toBeTruthy();
+  });
+
+  it("takes no typing while a save is on its way, which its answer would undo (S-2003)", async () => {
+    server({ [`PUT /api/sets/${SET}`]: [200, { set: { ...VIEW, name: "Lamps", version: 4 } }] });
+    const answer = globalThis.fetch;
+    let go: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (init.method === "PUT") await held;
+      return answer(input, init);
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Lamps");
+    await user.click(screen.getByRole("button", { name: "Save the set" }));
+    expect(name).toHaveProperty("readOnly", true);
+    go();
+    await vi.waitFor(() => {
+      expect(screen.getByRole("textbox", { name: "Name" })).toHaveProperty("readOnly", false);
+    });
+  });
+
+  it("doesn't call a set missing when it couldn't be read (S-2003)", async () => {
+    server({ [`GET /api/sets/${SET}`]: [503, { error: "unavailable" }] });
+    renderAt(`/sites/${SITE_1}/sets/${SET}`);
+    expect(await screen.findByRole("link", { name: "Back to sets" })).toBeTruthy();
+    expect(screen.queryByText("Set not found")).toBeNull();
+  });
+
   it("takes two changes of the same record back one after the other, the last first (S-1435)", async () => {
     let version = 5;
     const sent = server({

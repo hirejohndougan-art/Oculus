@@ -12,6 +12,8 @@ export interface SetSummary {
   readonly id: string;
   readonly name: string;
   readonly shared: boolean;
+  /** Shared, but with another site's staff than the working site's (S-2003). */
+  readonly sharedElsewhere?: boolean;
   readonly mine: boolean;
   readonly size: number;
   readonly version: number;

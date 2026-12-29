@@ -2688,37 +2688,37 @@ F50	test	packages/service/src/code128.test.ts	161
 F50	test	packages/service/src/record-sets.test.ts	280		
 F50	test	packages/service/src/report-sources.test.ts	363		
 F50	test	packages/service/src/shares.test.ts	1711		
-F51	code	packages/api/src/labels-api.ts	71		
-F51	code	packages/api/src/mail-messages.ts	1736		
-F51	code	packages/api/src/mail-outbox.ts	517		
-F51	code	packages/api/src/mail.ts	751		
-F51	code	packages/api/src/notification-updates.ts	97		
-F51	code	packages/api/src/notifications-api.ts	89		
-F51	code	packages/api/src/record-sets-api.ts	240		
+F51	code	packages/api/src/labels-api.ts	71	2026-12-29	bf181573c2
+F51	code	packages/api/src/mail-messages.ts	1736	2026-12-29	c4b1083460
+F51	code	packages/api/src/mail-outbox.ts	517	2026-12-29	09056de78b
+F51	code	packages/api/src/mail.ts	751	2026-12-29	ce00007aa0
+F51	code	packages/api/src/notification-updates.ts	97	2026-12-29	b14d3ede69
+F51	code	packages/api/src/notifications-api.ts	89	2026-12-29	9e9837ee5c
+F51	code	packages/api/src/record-sets-api.ts	240	2026-12-29	53c33aa714
 F51	code	packages/api/src/report-shares-api.ts	347	2026-12-27	3ed521263e
-F51	code	packages/api/src/saved-reports-api.ts	107		
-F51	code	packages/api/src/send-reminders.ts	89		
+F51	code	packages/api/src/saved-reports-api.ts	107	2026-12-29	66923ca0fb
+F51	code	packages/api/src/send-reminders.ts	89	2026-12-29	f302791a78
 F51	code	packages/api/src/shared-report-page.ts	321	2026-12-27	f5bea3e2c9
-F51	code	packages/admin/src/notifications/Bell.tsx	79		
-F51	code	packages/admin/src/notifications/Page.tsx	393		
-F51	code	packages/admin/src/notifications/Panel.tsx	149		
-F51	code	packages/admin/src/notifications/Row.tsx	187		
-F51	code	packages/admin/src/notifications/Urgent.tsx	59		
-F51	code	packages/admin/src/notifications/bell.module.css	59		
-F51	code	packages/admin/src/notifications/data.ts	93		
-F51	code	packages/admin/src/notifications/lazy.tsx	13		
-F51	code	packages/admin/src/notifications/notifications.module.css	334		
-F51	code	packages/admin/src/notifications/urgent.module.css	36		
-F51	code	packages/admin/src/notifications/useActions.ts	53		
-F51	code	packages/admin/src/notifications/words.ts	52		
-F51	code	packages/admin/src/printing/PrintRecords.tsx	144		
-F51	code	packages/admin/src/printing/lazy.tsx	12		
-F51	code	packages/admin/src/reports/Reports.tsx	1019		
-F51	code	packages/admin/src/sets/BatchPanels.tsx	800		
-F51	code	packages/admin/src/sets/Sets.tsx	412		
-F51	code	packages/admin/src/sets/batch-calls.ts	58	2026-12-27	272ba39cb4
-F51	code	packages/admin/src/sets/queries.ts	95		
-F51	code	scripts/fingerprints.mjs	49		
+F51	code	packages/admin/src/notifications/Bell.tsx	79	2026-12-29	88bdda9455
+F51	code	packages/admin/src/notifications/Page.tsx	393	2026-12-29	e1536a8bc5
+F51	code	packages/admin/src/notifications/Panel.tsx	149	2026-12-29	ab1038f20e
+F51	code	packages/admin/src/notifications/Row.tsx	187	2026-12-29	e77faf9d2e
+F51	code	packages/admin/src/notifications/Urgent.tsx	59	2026-12-29	b08e1ea485
+F51	code	packages/admin/src/notifications/bell.module.css	59	2026-12-29	d93eab010b
+F51	code	packages/admin/src/notifications/data.ts	93	2026-12-29	8c60f06ca4
+F51	code	packages/admin/src/notifications/lazy.tsx	13	2026-12-29	bc21a004dd
+F51	code	packages/admin/src/notifications/notifications.module.css	334	2026-12-29	1a4775a0dc
+F51	code	packages/admin/src/notifications/urgent.module.css	36	2026-12-29	48b0313f86
+F51	code	packages/admin/src/notifications/useActions.ts	53	2026-12-29	08557c6d40
+F51	code	packages/admin/src/notifications/words.ts	52	2026-12-29	09799611d9
+F51	code	packages/admin/src/printing/PrintRecords.tsx	144	2026-12-29	0b11ac5625
+F51	code	packages/admin/src/printing/lazy.tsx	12	2026-12-29	f7daa00e05
+F51	code	packages/admin/src/reports/Reports.tsx	1019	2026-12-29	542755378a
+F51	code	packages/admin/src/sets/BatchPanels.tsx	800	2026-12-29	2faf1ba4ea
+F51	code	packages/admin/src/sets/Sets.tsx	412	2026-12-29	4dc6602dfa
+F51	code	packages/admin/src/sets/batch-calls.ts	58	2026-12-29	1097d7fa5c
+F51	code	packages/admin/src/sets/queries.ts	95	2026-12-29	3b343e7e1e
+F51	code	scripts/fingerprints.mjs	49	2026-12-29	617b8734c4
 F51	test	packages/admin/src/notifications/Bell.test.tsx	229		
 F51	test	packages/admin/src/notifications/Page.test.tsx	203		
 F51	test	packages/admin/src/printing/PrintRecords.test.tsx	76		

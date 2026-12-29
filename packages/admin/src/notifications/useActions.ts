@@ -15,14 +15,24 @@ export function useNotificationActions(focusAfter: () => void) {
   const running = useRef(false);
   const [done, setDone] = useState<{ said: string; undo?: Undo; failed?: true }>();
 
-  async function run(work: () => Promise<{ said: string; undo?: Undo }>): Promise<void> {
-    if (running.current) return;
+  async function run(
+    work: () => Promise<{ said: string; undo?: Undo }>,
+    undoing = false,
+  ): Promise<boolean> {
+    if (running.current) return false;
     running.current = true;
     setBusy(true);
     try {
       setDone(await work());
+      return true;
     } catch (error) {
-      setDone({ said: problemText(error), failed: true });
+      // An undo that failed can be asked for again (S-2005).
+      setDone((was) => ({
+        said: problemText(error),
+        failed: true,
+        ...(undoing && was?.undo !== undefined ? { undo: was.undo } : {}),
+      }));
+      return false;
     } finally {
       running.current = false;
       setBusy(false);
@@ -34,9 +44,14 @@ export function useNotificationActions(focusAfter: () => void) {
   return {
     busy,
     done,
-    act: (action: Action, items: readonly StaffNotification[], until?: string): void => {
-      if (items.length === 0) return;
-      void run(async () => ({
+    /** Answers whether it was done. */
+    act: async (
+      action: Action,
+      items: readonly StaffNotification[],
+      until?: string,
+    ): Promise<boolean> => {
+      if (items.length === 0) return false;
+      return run(async () => ({
         said: t(`notifications.done.${action}`, { count: items.length }),
         undo: await changeNotifications(queries, action, items, until),
       }));
@@ -47,7 +62,7 @@ export function useNotificationActions(focusAfter: () => void) {
       void run(async () => {
         await undoNotifications(queries, was);
         return { said: t("notifications.undone") };
-      });
+      }, true);
     },
   };
 }

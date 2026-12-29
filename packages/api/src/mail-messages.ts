@@ -1203,6 +1203,29 @@ export interface MembershipReminderMailInput {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Direction marks: invisible, and part of what is copied from a phone's contacts (S-2004). */
+const DIRECTION_MARKS = /[\u202a-\u202e\u2066-\u2069]/g;
+
+/** The sender's own words as plain paragraphs, without direction marks; control characters refused. */
+function noteParts(note: unknown): Part[] {
+  if (note === undefined) return [];
+  if (typeof note !== "string" || note.length > MAX_REMINDER_NOTE) {
+    throw new MailContentError("bad_value");
+  }
+  return note
+    .replace(DIRECTION_MARKS, "")
+    .split(/\r?\n\s*\r?\n/)
+    .flatMap((paragraph) => {
+      const text = paragraph.replace(/\s+/g, " ").trim();
+      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
+      return text === "" ? [] : [{ text }];
+    });
+}
+
+/** `text` in at most `max` characters, never cut inside one (an emoji is two units). */
+function shortened(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "")}…` : text;
+}
 
 /**
  * A membership renewal reminder (T-142g2): the level and the day it ends,
@@ -1221,17 +1244,7 @@ export function renderMembershipReminder(input: MembershipReminderMailInput): Re
       text: `Your ${level} membership with ${organization} ends on ${input.expiresOn}. Thank you for your support: we hope you will renew.`,
     },
   ];
-  if (input.note !== undefined) {
-    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
-      throw new MailContentError("bad_value");
-    }
-    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
-      const text = paragraph.replace(/\s+/g, " ").trim();
-      if (text === "") continue;
-      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
-      parts.push({ text });
-    }
-  }
+  parts.push(...noteParts(input.note));
   parts.push({ text: `If you have any questions, reply to ${organization}.` });
   return build(
     "membership_reminder",
@@ -1294,17 +1307,7 @@ export function renderPolicyReminder(
     },
     ...lines,
   ];
-  if (input.note !== undefined) {
-    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
-      throw new MailContentError("bad_value");
-    }
-    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
-      const text = paragraph.replace(/\s+/g, " ").trim();
-      if (text === "") continue;
-      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
-      parts.push({ text });
-    }
-  }
+  parts.push(...noteParts(input.note));
   parts.push({
     text: say("mail.policy.last"),
   });
@@ -1345,7 +1348,7 @@ function careLine(value: unknown): string {
   if (typeof value !== "string") throw new MailContentError("bad_value");
   const text = value.replace(/\s+/g, " ").trim();
   if (text === "" || TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
-  return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+  return shortened(text, 200);
 }
 
 /** What a list of dates is about: its subject, first line and closing words are `mail.<about>.*`. */
@@ -1381,17 +1384,7 @@ function renderDue(
       return { text: `${l.dueOn}: ${careLine(l.what)} (${careLine(l.target)})` };
     }),
   ];
-  if (input.note !== undefined) {
-    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
-      throw new MailContentError("bad_value");
-    }
-    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
-      const text = paragraph.replace(/\s+/g, " ").trim();
-      if (text === "") continue;
-      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
-      parts.push({ text });
-    }
-  }
+  parts.push(...noteParts(input.note));
   parts.push({ text: say(`mail.${words.about}.last`) });
   parts.push({ link: `${origin}/sign-in` });
   return build(
@@ -1498,17 +1491,7 @@ export function renderLoanReminder(
     },
     ...lines,
   ];
-  if (input.note !== undefined) {
-    if (typeof input.note !== "string" || input.note.length > MAX_REMINDER_NOTE) {
-      throw new MailContentError("bad_value");
-    }
-    for (const paragraph of input.note.split(/\r?\n\s*\r?\n/)) {
-      const text = paragraph.replace(/\s+/g, " ").trim();
-      if (text === "") continue;
-      if (TEXT_REFUSED.test(text)) throw new MailContentError("bad_value");
-      parts.push({ text });
-    }
-  }
+  parts.push(...noteParts(input.note));
   parts.push({
     text: say("mail.loan.last"),
   });
@@ -1665,7 +1648,7 @@ function titleInMail(value: unknown, say: MailSay): string {
     .replace(/\s+/g, " ")
     .trim();
   if (flat === "") return say("mail.messages.untitled");
-  return flat.length > MAX_TITLE_IN_MAIL ? `${flat.slice(0, MAX_TITLE_IN_MAIL - 1)}…` : flat;
+  return shortened(flat, MAX_TITLE_IN_MAIL);
 }
 
 function countOf(value: unknown): number {
