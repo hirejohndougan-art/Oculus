@@ -8895,6 +8895,7 @@ export function publicPages(options: PublicPageOptions): {
   ): Promise<PlaceParts | undefined> => {
     if (!slots.take()) return undefined;
     try {
+      const { placesWithin } = await import("./public-places.js");
       return await (
         await placesOf()
       ).parts(
@@ -8903,6 +8904,7 @@ export function publicPages(options: PublicPageOptions): {
           id: view.recordId,
           title: view.dublinCore.title?.[0] ?? pt(language, "public.embed.untitled"),
           ...(view.placeHistory === undefined ? {} : { history: view.placeHistory }),
+          within: placesWithin(site.origin, view.dublinCore, view.placeJsonLd),
           first: (view.contentsPage ?? 1) === 1 && view.contentsView !== "list",
         },
         language,

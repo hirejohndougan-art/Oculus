@@ -93,6 +93,7 @@ beforeAll(async () => {
       appliesTo: ["place"],
       fields: [
         field("description", "long_text"),
+        field("part_of", "record_link", { recordKinds: ["place"], repeatable: true }),
         field("opened", "date"),
         field("closed", "date"),
         list("standing", ["standing", "moved", "gone", "unknown"]),
@@ -118,7 +119,13 @@ beforeAll(async () => {
     );
   }
   for (const [template, entries] of [
-    ["t-place", [{ field: "description", term: "description" }]],
+    [
+      "t-place",
+      [
+        { field: "description", term: "description" },
+        { field: "part_of", term: "isPartOf" },
+      ],
+    ],
     ["t-person", [{ field: "description", term: "description" }]],
     [
       "t-dated",
@@ -374,5 +381,29 @@ describe("a tour (T-214)", () => {
       /fetch|XMLHttpRequest|sendBeacon|localStorage|cookie|history|getCurrentPosition/,
     );
     expect(script.indexOf("watchPosition")).toBeGreaterThan(script.indexOf('"click"'));
+  });
+});
+
+// Last: the map by year counts the places above.
+describe("where a place is (T-210j)", () => {
+  it("says where it is at the top, linked to the larger place, and never names one that isn't public", async () => {
+    const county = await place("Invented County", null);
+    const secret = await place("Secret County", null, {}, false);
+    const shop = await place("Hat Shop", null, {
+      part_of: [
+        { recordId: county, label: "Invented <County>" },
+        { recordId: secret, label: "Secret County" },
+      ],
+    });
+    const page = await body(`/records/${shop}`);
+    const facts = /<dl class="item-facts place-facts">.*?<\/dl>/.exec(page)?.[0] ?? "";
+    expect(facts).toMatch(
+      new RegExp(
+        `<dt>Located in</dt> <dd><a href="[^"]*/records/${county}">Invented &lt;County&gt;</a></dd>`,
+      ),
+    );
+    expect(page).not.toContain("Secret County");
+    // A place that is in none has no such line.
+    expect(await body(`/records/${county}`)).not.toContain("Located in");
   });
 });
