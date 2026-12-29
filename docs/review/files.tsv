@@ -1592,30 +1592,30 @@ F31	test	packages/admin/src/wizard/DeedOfGift.test.tsx	228
 F31	test	packages/admin/src/wizard/GuidedDeaccession.test.tsx	297		
 F31	test	packages/admin/src/wizard/LoanMoves.test.tsx	488		
 F31	test	packages/admin/src/wizard/loanCover.test.ts	105		
-F32	code	packages/core/src/authority-lookup.ts	284		
-F32	code	packages/core/src/dublin-core.ts	653		
-F32	code	packages/core/src/eac-cpf.ts	1328		
-F32	code	packages/core/src/ead-export.ts	659		
-F32	code	packages/core/src/ead-import.ts	1127		
-F32	code	packages/core/src/ead-model.ts	715		
-F32	code	packages/core/src/ead-read.ts	1935		
-F32	code	packages/core/src/ead-settings.ts	222		
-F32	code	packages/core/src/ead-write.ts	484		
-F32	code	packages/core/src/library-books.ts	496		
-F32	code	packages/core/src/library-congress.ts	118		
-F32	code	packages/core/src/local-contexts-hub.ts	240		
-F32	code	packages/core/src/marc-export.ts	809		
-F32	code	packages/core/src/marc-read.ts	819		
-F32	code	packages/core/src/marc.ts	49		
-F32	code	packages/core/src/mods-read.ts	453		
-F32	code	packages/core/src/mods.ts	265		
-F32	code	packages/core/src/newspaper-batch.ts	489		
-F32	code	packages/core/src/nomenclature.ts	252		
-F32	code	packages/core/src/omeka-copies.ts	219		
-F32	code	packages/core/src/omeka-details.ts	466		
-F32	code	packages/core/src/omeka-mapping.ts	575		
-F32	code	packages/core/src/omeka-plan.ts	957		
-F32	code	packages/core/src/omeka-redirects.ts	122		
+F32	code	packages/core/src/authority-lookup.ts	284	2026-12-28	2af8eec970
+F32	code	packages/core/src/dublin-core.ts	653	2026-12-28	e70a915f20
+F32	code	packages/core/src/eac-cpf.ts	1328	2026-12-28	473162fba2
+F32	code	packages/core/src/ead-export.ts	659	2026-12-28	58c1b1d58a
+F32	code	packages/core/src/ead-import.ts	1127	2026-12-28	644c1feac5
+F32	code	packages/core/src/ead-model.ts	715	2026-12-28	256d086f2e
+F32	code	packages/core/src/ead-read.ts	1935	2026-12-28	92f2997849
+F32	code	packages/core/src/ead-settings.ts	222	2026-12-28	b5e8793c22
+F32	code	packages/core/src/ead-write.ts	484	2026-12-28	372d481be0
+F32	code	packages/core/src/library-books.ts	496	2026-12-28	7287ee2272
+F32	code	packages/core/src/library-congress.ts	118	2026-12-28	1267a6161e
+F32	code	packages/core/src/local-contexts-hub.ts	240	2026-12-28	89c669554f
+F32	code	packages/core/src/marc-export.ts	809	2026-12-28	fd2579a872
+F32	code	packages/core/src/marc-read.ts	819	2026-12-28	f5ff3da2ca
+F32	code	packages/core/src/marc.ts	49	2026-12-28	f141e25ee3
+F32	code	packages/core/src/mods-read.ts	453	2026-12-28	800124b7cc
+F32	code	packages/core/src/mods.ts	265	2026-12-28	c933cec51e
+F32	code	packages/core/src/newspaper-batch.ts	489	2026-12-28	8acfa10632
+F32	code	packages/core/src/nomenclature.ts	252	2026-12-28	3aa6f62a46
+F32	code	packages/core/src/omeka-copies.ts	219	2026-12-28	3e8d4896c9
+F32	code	packages/core/src/omeka-details.ts	466	2026-12-28	e574905379
+F32	code	packages/core/src/omeka-mapping.ts	575	2026-12-28	0540bdaceb
+F32	code	packages/core/src/omeka-plan.ts	957	2026-12-28	456da73823
+F32	code	packages/core/src/omeka-redirects.ts	122	2026-12-28	cf4d40685c
 F32	test	packages/api/src/dublin-core-api.test.ts	282		
 F32	test	packages/api/src/eac-cpf-api.test.ts	310		
 F32	test	packages/api/src/ead-settings-api.test.ts	367		
