@@ -2094,7 +2094,8 @@ function Editor(props: EditorProps) {
                       {asLine(
                         "level",
                         t("records.lines.level"),
-                        (LEVEL_NAMES as Readonly<Record<string, string>>)[draft.level] ?? draft.level,
+                        (LEVEL_NAMES as Readonly<Record<string, string>>)[draft.level] ??
+                          draft.level,
                         <Choice
                           label={t("admin.records.record_editor.level_required")}
                           value={draft.level}
