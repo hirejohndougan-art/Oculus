@@ -708,3 +708,25 @@ export async function arrangePage(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: "Built-in pages", exact: true }).click();
   await page.getByRole("link", { name: `Edit ${name}`, exact: true }).click();
 }
+
+/**
+ * A picture of the page for people to look at. Late in a long run the
+ * browser now and then answers "Unable to capture screenshot" for a page
+ * that is fine (seen on main itself, 2026-12-29), so that answer alone is
+ * asked again, a few times; any other fault, or a page that never can be
+ * drawn, still fails.
+ */
+export async function picture(
+  page: Page,
+  options: { readonly path: string; readonly fullPage?: boolean },
+): Promise<void> {
+  for (let tries = 1; ; tries++) {
+    try {
+      await page.screenshot(options);
+      return;
+    } catch (error) {
+      if (tries === 5 || !String(error).includes("Unable to capture screenshot")) throw error;
+      await page.waitForTimeout(1_000);
+    }
+  }
+}
