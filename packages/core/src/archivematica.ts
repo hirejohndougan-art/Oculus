@@ -708,10 +708,11 @@ export function matchPreserved(
   };
   const sentBySum = count(sent, (s) => s.sha256);
   const preservedBySum = count(preserved, (p) => p.sha256);
+  const bySum = new Map(sent.map((s) => [s.sha256, s]));
   for (const p of preserved) {
     if (used.has(p.uuid) || p.sha256 === null) continue;
     if (sentBySum.get(p.sha256) !== 1 || preservedBySum.get(p.sha256) !== 1) continue;
-    const s = sent.find((x) => x.sha256 === p.sha256);
+    const s = bySum.get(p.sha256);
     if (s === undefined || matched.has(s.payloadPath)) continue;
     matched.set(s.payloadPath, p.uuid);
     used.add(p.uuid);

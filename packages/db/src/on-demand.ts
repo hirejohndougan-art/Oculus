@@ -95,6 +95,7 @@ export {
   MAX_INTAKE_VERSIONS,
   countIntakes,
   insertIntake,
+  intakeSites,
   intakesOfRecord,
   readIntake,
   readIntakeHistory,

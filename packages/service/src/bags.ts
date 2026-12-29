@@ -833,7 +833,8 @@ export function bagOperations(
     }
     // A full bag: the record as stored.
     const stored = await readStoredRecord(db, o, recordId);
-    if (stored?.ok !== true) return undefined;
+    if (stored === undefined) return undefined;
+    if (!stored.ok) return unreadable(o, recordId, stored.issues, tar, dir);
     const record = stored.value.record;
     const siteId = (record as { readonly siteId?: string | null }).siteId ?? null;
     const origin = siteId === null ? undefined : siteOrigin(o, siteId);
@@ -854,6 +855,57 @@ export function bagOperations(
     if (bag.scope === "collection" && recordId === bag.recordId) {
       add(await eadEntry(tar, base, await staffEad(o, bag.askedBy, recordId)));
     }
+    const own = await fullFiles(o, recordId, tar, dir);
+    for (const e of own.entries) add(e);
+    for (const [path, type] of own.mediaTypes) mediaTypes.set(path, type);
+    await describeRecord(record.title, record.kind, organization);
+    return { entries, files, bytes };
+  }
+
+  /**
+   * A full bag's record that no longer reads by today's rules: never left out
+   * without a word. Its row as the database has it, why it can't be read, and
+   * its files.
+   */
+  async function unreadable(
+    o: OrganizationId,
+    recordId: RecordId,
+    issues: readonly { readonly code: string; readonly path: readonly (string | number)[] }[],
+    tar: TarWriter,
+    dir: string,
+  ): Promise<Written> {
+    warn("bag_record_unreadable");
+    const base = `data/${recordId}`;
+    const entries: BagEntryRow[] = [];
+    const [row] = await db.rows<{ row: unknown }>(sql`
+      SELECT to_jsonb(r) AS row FROM public.records r
+      WHERE r.organization_id = ${o}::uuid AND r.id = ${recordId}::uuid`);
+    entries.push(
+      await tar.text(
+        `${base}/record.json`,
+        json({
+          unreadable: issues.slice(0, 50).map((i) => ({ path: i.path, code: i.code })),
+          row: row?.row ?? null,
+        }),
+      ),
+    );
+    entries.push(...(await fullFiles(o, recordId, tar, dir)).entries);
+    return { entries, files: entries.length, bytes: entries.reduce((n, e) => n + e.bytes, 0) };
+  }
+
+  /** A full bag's files of one record: each copied or said why not, `files.json` and `premis.xml`. */
+  async function fullFiles(
+    o: OrganizationId,
+    recordId: RecordId,
+    tar: TarWriter,
+    dir: string,
+  ): Promise<{
+    readonly entries: readonly BagEntryRow[];
+    readonly mediaTypes: Map<string, string>;
+  }> {
+    const base = `data/${recordId}`;
+    const entries: BagEntryRow[] = [];
+    const mediaTypes = new Map<string, string>();
     const found = await listStoredFiles(db, o, recordId);
     const names = payloadNamesOf(found, true);
     const listed: unknown[] = [];
@@ -877,7 +929,7 @@ export function bagOperations(
         addedAt: f.createdAt,
       };
       if (entry !== undefined && typeof entry !== "string") {
-        add(entry);
+        entries.push(entry);
         mediaTypes.set(entry.path, f.mediaType);
         copied.push(f.id);
         listed.push({ path: `files/${name}`, ...about });
@@ -885,14 +937,14 @@ export function bagOperations(
         listed.push({ ...about, leftOut: left });
       }
     }
-    if (found.length > 0) add(await tar.text(`${base}/files.json`, json({ files: listed })));
+    if (found.length > 0)
+      entries.push(await tar.text(`${base}/files.json`, json({ files: listed })));
     if (copied.length > 0) {
       const { premisOfHistories } = await import("./premis-history.js");
       const xml = premisOfHistories(await histories(o, recordId, copied));
-      add(await tar.text(`${base}/premis.xml`, Buffer.from(xml, "utf8")));
+      entries.push(await tar.text(`${base}/premis.xml`, Buffer.from(xml, "utf8")));
     }
-    await describeRecord(record.title, record.kind, organization);
-    return { entries, files, bytes };
+    return { entries, mediaTypes };
   }
 
   let payloadNamesOf: (

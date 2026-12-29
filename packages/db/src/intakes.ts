@@ -162,6 +162,20 @@ export async function readIntake(
   return row === undefined ? undefined : stored(row);
 }
 
+/** The site of each of these intakes, in one query: for a list that names many. */
+export async function intakeSites(
+  db: Queryable,
+  organizationId: OrganizationId,
+  intakeIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const wanted = [...new Set(intakeIds.filter((id) => isRecordId(id)))];
+  if (!isOrganizationId(organizationId) || wanted.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; site_id: string }>(sql`
+    SELECT id::text AS id, site_id::text AS site_id FROM public.intakes
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY(${wanted}::uuid[])`);
+  return new Map(rows.map((r) => [r.id, r.site_id]));
+}
+
 /** Saves a new (proposed) intake. */
 export async function insertIntake(
   db: Queryable,
