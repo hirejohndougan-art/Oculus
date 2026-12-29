@@ -13,8 +13,11 @@
  *
  * The database is the empty one in OCULUS_DATABASE_URL, restored by a plain
  * role (never printed); `OCULUS_HOST_MANAGED_SCHEMA=on` on a host that owns
- * schema public (D-225, S-887). SIGINT, SIGTERM and SIGHUP stop it; a second exits
- * at once. Exit codes: 0 done, 1 refused, failed or stopped, 2 usage.
+ * schema public (D-225, S-887). SIGINT, SIGTERM and SIGHUP stop it, and a
+ * second one a second or more later exits at once, as for `db:restore`
+ * (`stopOnSignals`, S-1852): either way no copy of the backup is left
+ * behind. Exit codes: 0 done, 1 refused, failed or stopped, 2 usage, 3 made
+ * to exit after the database was restored.
  */
 import { randomBytes } from "node:crypto";
 import { realpathSync } from "node:fs";
@@ -22,7 +25,16 @@ import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BackupError } from "./backup.js";
-import { filePath, hideSecrets, runRestoreCli, type CliOptions } from "./backup-cli.js";
+import { trackPath } from "./backup-cleanup.js";
+import {
+  filePath,
+  hideSecrets,
+  MARK_NOTE,
+  runRestoreCli,
+  stopGraceMs,
+  stopOnSignals,
+  type CliOptions,
+} from "./backup-cli.js";
 import { FullBackupError } from "./full-backup.js";
 import { HOST_MANAGED_SCHEMA_VARIABLE, hostManagedSchemaFrom } from "./host-writer-create.js";
 import { isArchive, joinParts, partOf, restoreFullBackup } from "./full-restore.js";
@@ -78,11 +90,14 @@ export async function runFullRestoreCli(
   }
   let file = filePath(arg, env);
   let joined: string | undefined;
+  let untrack: (() => void) | undefined;
   try {
     if (partOf(basename(file)) !== undefined) {
       joined = join(dirname(file), `.oculus-joined-${randomBytes(6).toString("hex")}`);
+      // Removed even when the process is told to exit now.
+      untrack = trackPath(joined);
       out("Joining the backup's parts…");
-      await joinParts(file, joined);
+      await joinParts(file, joined, options.signal);
       file = joined;
     }
     if (!(await isArchive(file))) {
@@ -138,7 +153,7 @@ export async function runFullRestoreCli(
       }
     }
     safe.out(
-      "Everything changed since the backup is undone, including passwords and roles: check People before people sign in again. Set the settings marked “left out” in the backup's settings.txt again on this server.",
+      "Everything changed since the backup is undone, including passwords and roles: check People before people sign in again, and turn share links and API keys turned off since then off again. Set the settings marked “left out” in the backup's settings.txt again on this server.",
     );
     if (db.pending.length > 0) {
       safe.out(
@@ -148,7 +163,15 @@ export async function runFullRestoreCli(
     return 0;
   } catch (error) {
     if (error instanceof FullBackupError || error instanceof BackupError) {
-      err(`Restore refused (${error.code}): ${error.message}.`);
+      const what =
+        error.code === "interrupted"
+          ? "stopped"
+          : error.code === "files_unfinished"
+            ? "not finished"
+            : "refused";
+      err(`Restore ${what} (${error.code}): ${error.message.replace(/\.$/, "")}.`);
+    } else if (options.signal?.aborted === true) {
+      err("Restore stopped: nothing was restored.");
     } else {
       const code = (error as { code?: unknown }).code;
       err(
@@ -158,23 +181,25 @@ export async function runFullRestoreCli(
     return 1;
   } finally {
     if (joined !== undefined) await rm(joined, { force: true });
+    untrack?.();
   }
 }
 
 const command = process.argv[1];
 // Through a link too: Node gives this module its real path (S-1537).
 if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(command)).href) {
-  const controller = new AbortController();
-  let stopping = false;
-  for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-    process.on(name, () => {
-      if (stopping) process.exit(1);
-      stopping = true;
-      console.error(`Stopping (${name})… signal again to exit at once.`);
-      controller.abort();
-    });
-  }
-  void runFullRestoreCli(
+  const stop = stopOnSignals(
+    {
+      markNote: MARK_NOTE,
+      finishing:
+        "The database is already restored, so it can't be undone; finishing its check before stopping. The stored files will not all be put back. Signal again to exit at once.",
+      atOnce:
+        "the restore was not finished. The database may not be checked and the stored files are not all put back: drop the database and create a new empty one, empty the files folder, and restore again.",
+      stopAfterCommit: true,
+    },
+    stopGraceMs(process.env),
+  );
+  const code = await runFullRestoreCli(
     process.argv.slice(2),
     process.env,
     (line) => {
@@ -183,8 +208,8 @@ if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(comm
     (line) => {
       console.error(line);
     },
-    { signal: controller.signal },
-  ).then((code) => {
-    process.exitCode = code;
-  });
+    { signal: stop.signal, onCommitted: stop.onCommitted },
+  );
+  stop.finish();
+  process.exitCode = code;
 }

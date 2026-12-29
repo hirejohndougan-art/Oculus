@@ -2,11 +2,25 @@
 // real (pg_dump) and put back into an empty database and an empty files
 // folder; parts joined; and every tampered or unexpected file refused
 // before anything changes.
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build, transform } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { findTools } from "./backup.js";
+import { SAME_STOP_MS } from "./backup-cli.js";
 import { ARCHIVE_END, entryHeader, padding } from "./backup-archive.js";
 import { openDatabase } from "./client.js";
 import { fullBackup, type FullManifest } from "./full-backup.js";
@@ -14,6 +28,7 @@ import { runFullRestoreCli } from "./full-restore-cli.js";
 import { checkFullBackup, joinParts, restoreFullBackup } from "./full-restore.js";
 import { migrate } from "./migrate.js";
 import { sql } from "./sql.js";
+import { insertFileStoreBinding } from "./stored-files.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
 let home: string;
@@ -91,6 +106,43 @@ describe("putting a full backup back", () => {
       }),
     ).rejects.toMatchObject({ code: "files_not_empty" });
     expect(neverRestore).not.toHaveBeenCalled();
+  });
+
+  it("refuses a disk without room for the stored files before the database is touched (S-1852)", async () => {
+    await expect(
+      restoreFullBackup({
+        connectionString: "postgresql://invented@localhost/none",
+        file: made,
+        filesInto: join(home, "no-room"),
+        freeBytes: ORIGINAL.length,
+        restoreDatabase: neverRestore,
+      }),
+    ).rejects.toMatchObject({ code: "not_enough_space" });
+    expect(neverRestore).not.toHaveBeenCalled();
+  });
+
+  it("says the database is in and what to do when the files can't all be put back (S-1852)", async () => {
+    const into = join(home, "half-way");
+    const err: string[] = [];
+    const code = await runFullRestoreCli(
+      ["--files-into", into, made],
+      { OCULUS_DATABASE_URL: "postgresql://invented@localhost/none" },
+      () => undefined,
+      (l) => err.push(l),
+      {
+        restoreDatabase: () => {
+          // Something gets in the way of the files once the database is in.
+          writeFileSync(join(into, ORG), "x");
+          return Promise.resolve({} as never);
+        },
+      },
+    );
+    expect(code).toBe(1);
+    expect(err.join("\n")).toContain("Restore not finished (files_unfinished): the database was");
+    expect(err.join("\n")).toContain("restore again.");
+    expect(err.join("\n")).not.toContain("..");
+    // No copy of the database is left beside the backup.
+    expect(readdirSync(join(home, "backups")).filter((n) => n.startsWith("."))).toEqual([]);
   });
 
   it("refuses a stored file changed inside the backup, before anything changes", async () => {
@@ -207,6 +259,138 @@ describe("putting a full backup back", () => {
     });
     await expect(checkFullBackup(dropped)).rejects.toThrow(/manifest/);
   });
+});
+
+describe("the files folder a backup is made from (S-1851)", () => {
+  it("must be this install's: a missing, empty or another's folder makes no backup", async () => {
+    const owner = await freshDatabase();
+    databases.push(owner);
+    await migrate({ connectionString: owner.url });
+    const storeId = randomUUID();
+    const db = openDatabase(owner.url, { max: 1 });
+    try {
+      await insertFileStoreBinding(db, storeId);
+    } finally {
+      await db.close();
+    }
+    const dir = join(home, "bound-files");
+    const file = join(home, "backups", "bound.oculus-full.tar");
+    const attempt = () => fullBackup({ connectionString: owner.url, file, filesDir: dir, env: {} });
+    await expect(attempt()).rejects.toMatchObject({ code: "files_missing" });
+    // The empty folder a disk is put on, while the disk isn't there.
+    mkdirSync(dir);
+    await expect(attempt()).rejects.toMatchObject({ code: "files_missing" });
+    writeFileSync(join(dir, ".oculus-store-id"), `${randomUUID()}\ndb\n`);
+    await expect(attempt()).rejects.toMatchObject({ code: "files_missing" });
+    expect(existsSync(file)).toBe(false);
+    writeFileSync(join(dir, ".oculus-store-id"), `${storeId}\ndb\n`);
+    expect((await attempt()).bytes).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+/**
+ * The command as a real process: this package's sources with their types
+ * taken off, beside a bundle of core and the installed `pg`.
+ */
+async function compiledRestore(): Promise<string> {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const root = join(home, "command");
+  const modules = join(root, "node_modules");
+  mkdirSync(join(root, "src"), { recursive: true });
+  mkdirSync(join(modules, "@oculus", "core"), { recursive: true });
+  for (const name of readdirSync(here)) {
+    if (!/^[a-z0-9-]+\.ts$/.test(name)) continue;
+    const { code } = await transform(readFileSync(join(here, name), "utf8"), {
+      loader: "ts",
+      format: "esm",
+      target: "node22",
+    });
+    writeFileSync(join(root, "src", name.replace(/ts$/, "js")), code);
+  }
+  const packageJson = '{ "type": "module", "main": "index.js" }\n';
+  writeFileSync(join(root, "package.json"), packageJson);
+  writeFileSync(join(modules, "@oculus", "core", "package.json"), packageJson);
+  await build({
+    entryPoints: [join(here, "..", "..", "core", "src", "index.ts")],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    outfile: join(modules, "@oculus", "core", "index.js"),
+    logLevel: "silent",
+  });
+  for (const name of ["pg", "pgpass"]) {
+    symlinkSync(join(here, "..", "..", "..", "node_modules", name), join(modules, name));
+  }
+  symlinkSync(join(here, "..", "migrations"), join(root, "migrations"));
+  return join(root, "src", "full-restore-cli.js");
+}
+
+describe("the restore command stopped (S-1852)", () => {
+  it("takes one Ctrl-C that arrives twice as one, and leaves no copy of the backup however it ends", async () => {
+    const script = await compiledRestore();
+    const whole = readFileSync(made);
+    const dir = join(home, "stop-parts");
+    mkdirSync(dir);
+    const base = "oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar";
+    const half = Math.ceil(whole.length / 2);
+    writeFileSync(join(dir, `${base}.part-001-of-002`), whole.subarray(0, half));
+    writeFileSync(join(dir, `${base}.part-002-of-002`), whole.subarray(half));
+    // A pg_restore that has committed and is slow to end, whatever it is told.
+    const real = join(await findTools(process.env, ["pg_restore"]), "pg_restore");
+    const bin = join(home, "slow-bin");
+    const flag = join(home, "committed");
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, "pg_restore"),
+      `#!/bin/sh\n[ "$1" = "--version" ] && exec '${real}' "$@"\ntrap '' TERM INT\n'${real}' "$@" || exit $?\ntouch '${flag}'\nsleep 60\n`,
+      { mode: 0o755 },
+    );
+    const run = async (gapMs: number) => {
+      rmSync(flag, { force: true });
+      const target = await freshDatabase();
+      databases.push(target);
+      const child = spawn(
+        process.execPath,
+        [
+          script,
+          "--allow-superuser",
+          "--files-into",
+          join(home, `stopped-files-${String(gapMs)}`),
+          join(dir, `${base}.part-001-of-002`),
+        ],
+        {
+          env: { ...process.env, OCULUS_DATABASE_URL: target.url, PG_BIN: bin },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      let output = "";
+      const collect = (d: Buffer) => {
+        output += d.toString();
+      };
+      child.stdout.on("data", collect);
+      child.stderr.on("data", collect);
+      const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
+      const deadline = Date.now() + 60_000;
+      while (!existsSync(flag)) {
+        if (Date.now() > deadline || child.exitCode !== null) throw new Error(output);
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      child.kill("SIGINT");
+      await new Promise((r) => setTimeout(r, gapMs));
+      child.kill("SIGINT");
+      return { code: await exited, output };
+    };
+    const once = await run(3);
+    expect(once.code, once.output).toBe(1);
+    expect(once.output).not.toContain("Stopping at once");
+    // The database was in already, so its check was finished; the files were not put back.
+    expect(once.output).toContain("Restore not finished (files_unfinished)");
+    expect(readdirSync(dir).sort()).toEqual([`${base}.part-001-of-002`, `${base}.part-002-of-002`]);
+    const twice = await run(SAME_STOP_MS + 200);
+    expect(twice.code, twice.output).toBe(1);
+    expect(twice.output).toContain("Stopping at once");
+    expect(readdirSync(dir).sort()).toEqual([`${base}.part-001-of-002`, `${base}.part-002-of-002`]);
+  }, 180_000);
 });
 
 describe("parts and the command", () => {

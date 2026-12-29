@@ -1,10 +1,12 @@
 // The desktop database helper (T-057, D-093): its pieces, and the whole run
 // against a throwaway PostgreSQL that uses scram-sha-256 passwords, as an
 // installed one does, followed by the launcher connecting as the writer.
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   utimesSync,
@@ -14,6 +16,7 @@ import { request as httpRequest } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { privateTempFolder } from "./desktop-folder.fixtures.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -93,6 +96,37 @@ describe("the pieces", () => {
     if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     removePgpassLines(file, added);
     expect(readFileSync(file).equals(old)).toBe(true);
+  });
+
+  it("never cuts the file short on a disk that fills while it is written (S-1855)", () => {
+    const file = join(folder, "pgpass");
+    const old = "elsewhere:5432:theirs:someone:kept\n".repeat(100);
+    writeFileSync(file, old, { mode: 0o600 });
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "desktop-database.ts"),
+      "utf8",
+    );
+    const script = join(folder, "add.mjs");
+    writeFileSync(
+      script,
+      `${transformSync(source, { loader: "ts", format: "esm", target: "node22" }).code}
+addPgpassEntries(process.argv[2], [
+  { host: "h", port: "5432", database: "d", user: "u", password: "p" },
+]);
+`,
+    );
+    // A size limit inside what is written: the system takes the first part
+    // and only counts the rest as not written, as a disk's last free bytes.
+    const run = spawnSync(
+      "/bin/sh",
+      ["-c", 'ulimit -f 2; exec "$@"', "sh", process.execPath, script, file],
+      { encoding: "utf8" },
+    );
+    expect(run.status, run.stderr).not.toBe(0);
+    expect(run.stderr).toContain("EFBIG");
+    expect(readFileSync(file, "utf8")).toBe(old);
+    // Nor is a copy of the passwords left beside it.
+    expect(readdirSync(folder).sort()).toEqual(["add.mjs", "pgpass"]);
   });
 
   it("finds the pgpass file where libpq looks", () => {

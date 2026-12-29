@@ -11,6 +11,7 @@
 import {
   execFileSync,
   spawn,
+  spawnSync,
   type ChildProcessByStdio,
   type ChildProcessWithoutNullStreams,
 } from "node:child_process";
@@ -964,6 +965,61 @@ async function restoring(databaseName: string, wait?: string): Promise<boolean> 
   return rows.length > 0;
 }
 
+describe("a disk that fills as a backup ends (S-1850)", () => {
+  it("fails the backup and leaves no file, never one cut short", async () => {
+    const script = await compiledCli();
+    const { file: whole } = await sharedBackup();
+    const { dump } = await readManifest(whole);
+    const tail = (await stat(whole)).size - dump.bytes;
+    const { testDb } = await populated();
+    const dir = await directory();
+    const first = join(dir, "first.oculus-backup");
+    await backup({ connectionString: testDb.url, file: first, tempDir: await directory() });
+    // A limit that falls inside what is written last, after pg_dump's archive:
+    // the system takes the first part of that write and only counts the rest
+    // as not written, as a disk does with its last free bytes.
+    const blocks = Math.floor(((await stat(first)).size - tail / 2) / 512);
+    const run = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        `ulimit -f ${String(blocks)}; exec "$@"`,
+        "sh",
+        process.execPath,
+        script,
+        "backup",
+        join(dir, "cut.oculus-backup"),
+      ],
+      { env: { ...process.env, OCULUS_DATABASE_URL: testDb.url }, encoding: "utf8" },
+    );
+    expect(run.status, run.stdout + run.stderr).toBe(1);
+    expect(run.stderr).toContain("Could not write the backup (EFBIG)");
+    expect(await readdir(dir)).toEqual(["first.oculus-backup"]);
+  }, 60_000);
+});
+
+describe("row hashes", () => {
+  it("are the same whatever a server, database or role sets for binary data and fractions (S-1853)", async () => {
+    const testDb = await database();
+    const db = pool(testDb.url);
+    await db.execute(sql`CREATE TABLE public.t1853 (b bytea, d double precision)`);
+    await db.execute(sql`INSERT INTO public.t1853 VALUES (decode('00ff41', 'hex'), 0.1 + 0.2)`);
+    const usual = await tableSummaries(db);
+    await onDatabase("ALTER DATABASE %I SET bytea_output = 'escape'", testDb.name);
+    await onDatabase("ALTER DATABASE %I SET extra_float_digits = 0", testDb.name);
+    const session = await openSession(testDb.url, "t1853");
+    try {
+      const [set] = await session.rows<{ b: string }>(
+        sql`SELECT pg_catalog.current_setting('bytea_output') AS b`,
+      );
+      expect(set?.b).toBe("escape");
+      expect(await tableSummaries(session)).toEqual(usual);
+    } finally {
+      await session.close();
+    }
+  }, 30_000);
+});
+
 describe("a restore signs everyone out (S-060c)", () => {
   it("ends the backup's sessions and pending reset links, and counts pending invitations", async () => {
     const testDb = await database();
@@ -1042,6 +1098,50 @@ describe("a restore signs everyone out (S-060c)", () => {
       SELECT repeat('d', 64), organization_id, id, 'google', repeat('e', 43), repeat('f', 43),
              'https://invented.example/back', now(), now() + interval '10 minutes'
       FROM public.sites WHERE id = ${site?.id ?? ""}::uuid`);
+    // A visitor's unlock of a site's password, a staff sign-in on its way back
+    // from Google, and links for a lost two-step code: one pending, one used
+    // (S-1853). Their rules want a whole sign-in, so they are written past them.
+    const provider = newOrganizationId();
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        INSERT INTO public.sign_in_providers
+          (id, label, issuer, client_id, client_secret_sealed, client_secret_hint, email_domains,
+           changed_by)
+        VALUES (${provider}::uuid, 'Invented', 'https://invented.example', 'invented',
+          decode(repeat('00', 60), 'hex'), 'QRST', ARRAY['example.org'], ${admin}::uuid)`);
+      await tx.execute(sql`ALTER TABLE public.site_passwords DISABLE TRIGGER USER`);
+      await tx.execute(sql`
+        INSERT INTO public.site_passwords (organization_id, site_id, version, set_by)
+        VALUES (${org}::uuid, ${site?.id ?? ""}::uuid, 1, ${admin}::uuid)`);
+      await tx.execute(sql`ALTER TABLE public.site_passwords ENABLE TRIGGER USER`);
+      await tx.execute(sql`ALTER TABLE public.second_step_lost_code_links DISABLE TRIGGER USER`);
+      await tx.execute(sql`ALTER TABLE public.sign_in_provider_states DISABLE TRIGGER USER`);
+      await tx.execute(sql`ALTER TABLE public.site_visitor_unlocks DISABLE TRIGGER USER`);
+      for (const used of [false, true]) {
+        await tx.execute(sql`
+          INSERT INTO public.second_step_lost_code_links
+            (id, user_id, session_id, token_hash, created_at, created_xact, expires_at,
+             used_at, used_xact, used_session_id)
+          SELECT gen_random_uuid(), ${admin}::uuid, gen_random_uuid(), ${randomBytes(32)}, now(),
+            pg_current_xact_id(), now() + interval '30 minutes',
+            CASE WHEN ${used}::boolean THEN now() END,
+            CASE WHEN ${used}::boolean THEN pg_current_xact_id() END,
+            CASE WHEN ${used}::boolean THEN gen_random_uuid() END`);
+      }
+      await tx.execute(sql`
+        INSERT INTO public.sign_in_provider_states
+          (state_hash, provider_id, code_challenge, nonce, redirect_uri, expires_at)
+        VALUES (${randomBytes(32)}, ${provider}::uuid, repeat('e', 43), repeat('f', 43),
+          'https://invented.example/back', now() + interval '10 minutes')`);
+      await tx.execute(sql`
+        INSERT INTO public.site_visitor_unlocks
+          (token_hash, organization_id, site_id, password_version, expires_at)
+        SELECT ${randomBytes(32)}, organization_id, site_id, 1, now() + interval '7 days'
+        FROM public.site_passwords`);
+      await tx.execute(sql`ALTER TABLE public.second_step_lost_code_links ENABLE TRIGGER USER`);
+      await tx.execute(sql`ALTER TABLE public.sign_in_provider_states ENABLE TRIGGER USER`);
+      await tx.execute(sql`ALTER TABLE public.site_visitor_unlocks ENABLE TRIGGER USER`);
+    });
     const dir = await directory();
     const file = join(dir, "signed-in.oculus-backup");
     await backup({ connectionString: testDb.url, file, tempDir: await directory() });
@@ -1071,6 +1171,13 @@ describe("a restore signs everyone out (S-060c)", () => {
     expect(await restored.rows(sql`SELECT 1 FROM public.visitor_provider_states`)).toEqual([]);
     expect(await restored.rows(sql`SELECT 1 FROM public.visitor_provider_sites`)).toHaveLength(1);
     expect(await restored.rows(sql`SELECT email FROM public.visitor_accounts`)).toHaveLength(1);
+    expect(await restored.rows(sql`SELECT 1 FROM public.site_visitor_unlocks`)).toEqual([]);
+    expect(await restored.rows(sql`SELECT 1 FROM public.sign_in_provider_states`)).toEqual([]);
+    expect(
+      await restored.rows(
+        sql`SELECT used_at IS NOT NULL AS used FROM public.second_step_lost_code_links`,
+      ),
+    ).toEqual([{ used: true }]);
     const resets = await restored.rows<{ used: boolean }>(
       sql`SELECT used_at IS NOT NULL AS used FROM public.password_resets`,
     );
@@ -2198,10 +2305,11 @@ function bigBackup(): Promise<{ file: string }> {
  * session holding an exclusive lock on public.oculus_migrations for 4 s, so
  * the check that follows waits: a stop can be sent during the check for sure.
  */
-async function slowCheckTools(): Promise<string> {
+async function slowCheckTools(psqlOptions = ""): Promise<string> {
   const psql = join(await findTools(process.env, ["psql"]), "psql");
   return wrappedTools(
     (_tool, real) => `'${real}' "$@" || exit $?
+export PGOPTIONS='${psqlOptions}'
 '${psql}' "service=oculus_backup" -qAt -c "BEGIN" -c "LOCK TABLE public.oculus_migrations IN ACCESS EXCLUSIVE MODE" -c "SELECT pg_catalog.pg_sleep(4)" -c "COMMIT" >/dev/null 2>&1 &
 until [ "$('${psql}' "service=oculus_backup" -qAtc "SELECT pg_catalog.count(*) FROM pg_catalog.pg_locks WHERE relation = 'public.oculus_migrations'::pg_catalog.regclass AND mode = 'AccessExclusiveLock' AND granted")" = 1 ]; do sleep 0.05; done`,
   );
@@ -2246,6 +2354,37 @@ describe("a stop while the restored database is being checked", () => {
     expect(run.output().split("finishing the check").length - 1).toBe(1);
     expect(run.output()).not.toContain("NOT checked");
     expect(run.output()).toContain("Done: restored and checked");
+  }, 90_000);
+
+  it("isn't cut short by a time limit the restoring role has (S-1853)", async () => {
+    const { file } = await sharedBackup();
+    const target = await emptyTarget();
+    // transaction_timeout came with PostgreSQL 17.
+    const limits = await admin(async (s) => {
+      const [row] = await s.rows<{ new: boolean }>(
+        sql`SELECT current_setting('transaction_timeout', true) IS NOT NULL AS new`,
+      );
+      return row?.new === true
+        ? ["statement_timeout", "transaction_timeout"]
+        : ["statement_timeout"];
+    });
+    for (const limit of limits) {
+      await onDatabase(`ALTER ROLE ${RESTORER} SET ${limit} = '2s'`, target.testDb.name);
+    }
+    try {
+      const restored = await restore({
+        connectionString: target.url,
+        file,
+        env: {
+          ...process.env,
+          // Its own session waits 4 s with the lock; the check waits for it.
+          PG_BIN: await slowCheckTools(limits.map((limit) => `-c ${limit}=0`).join(" ")),
+        },
+      });
+      expect(restored.manifest.tables.length).toBeGreaterThan(0);
+    } finally {
+      await onDatabase(`ALTER ROLE ${RESTORER} RESET ALL`, target.testDb.name);
+    }
   }, 90_000);
 
   it("exits 3, saying the database is restored but NOT checked, on a signal 1.5 s after the first", async () => {

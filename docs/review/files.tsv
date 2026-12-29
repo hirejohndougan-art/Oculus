@@ -1795,33 +1795,33 @@ F35	test	packages/admin/src/sheets/SheetUpdate.test.tsx	367
 F35	test	packages/admin/src/sheets/SpreadsheetImport.test.tsx	133		
 F35	test	packages/admin/src/wizard/ImportSheet.test.tsx	624		
 F35	test	packages/admin/src/wizard/Reconcile.test.tsx	235		
-F36	code	packages/core/src/system-settings.ts	391		
+F36	code	packages/core/src/system-settings.ts	391	2026-12-29	bad80aebf8
 F36	code	packages/db/src/backup-archive.ts	217	2026-12-27	788f1b8104
-F36	code	packages/db/src/backup-catalog.ts	336		
-F36	code	packages/db/src/backup-cleanup.ts	79		
-F36	code	packages/db/src/backup-cli.ts	292		
-F36	code	packages/db/src/backup-connection.ts	415		
-F36	code	packages/db/src/backup-links.ts	255		
-F36	code	packages/db/src/backup.ts	1926		
-F36	code	packages/db/src/catalog-fingerprint-detail.ts	2272		
-F36	code	packages/db/src/catalog-fingerprint.ts	663		
-F36	code	packages/db/src/catalog.ts	1413		
-F36	code	packages/db/src/desktop-install.ts	44		
-F36	code	packages/db/src/full-backup.ts	422	2026-12-27	3955e6d478
-F36	code	packages/db/src/full-restore-cli.ts	183	2026-12-27	c0136a315b
-F36	code	packages/db/src/full-restore.ts	380	2026-12-27	970de67f92
-F36	code	packages/db/src/migrate-cli.ts	61		
-F36	code	packages/db/src/migrate.ts	804		
-F36	code	packages/db/src/migration-objects.ts	658		
-F36	code	packages/db/src/record-restore.ts	376		
+F36	code	packages/db/src/backup-catalog.ts	336	2026-12-29	725c9335f9
+F36	code	packages/db/src/backup-cleanup.ts	79	2026-12-29	d5987d8b60
+F36	code	packages/db/src/backup-cli.ts	292	2026-12-29	c34037ef6a
+F36	code	packages/db/src/backup-connection.ts	415	2026-12-29	ef34cf0d50
+F36	code	packages/db/src/backup-links.ts	255	2026-12-29	6a1ee7f555
+F36	code	packages/db/src/backup.ts	1926	2026-12-29	c42c2870aa
+F36	code	packages/db/src/catalog-fingerprint-detail.ts	2272	2026-12-29	8fc0cd1d6a
+F36	code	packages/db/src/catalog-fingerprint.ts	663	2026-12-29	68ef334507
+F36	code	packages/db/src/catalog.ts	1413	2026-12-29	d78af449c2
+F36	code	packages/db/src/desktop-install.ts	44	2026-12-29	bf74c763f1
+F36	code	packages/db/src/full-backup.ts	422	2026-12-29	a743d9f9ea
+F36	code	packages/db/src/full-restore-cli.ts	183	2026-12-29	69aace3abc
+F36	code	packages/db/src/full-restore.ts	380	2026-12-29	ca37727819
+F36	code	packages/db/src/migrate-cli.ts	61	2026-12-29	407e54d3e0
+F36	code	packages/db/src/migrate.ts	804	2026-12-29	b43a7ff423
+F36	code	packages/db/src/migration-objects.ts	658	2026-12-29	4af2999404
+F36	code	packages/db/src/record-restore.ts	376	2026-12-29	5140b76dbd
 F36	code	packages/db/src/restore-mark.ts	35	2026-12-27	437e682215
-F36	code	packages/db/src/scheduled-backups.ts	703	2026-12-27	53bad64c72
-F36	code	packages/api/src/backups-api.ts	444		
-F36	code	packages/api/src/desktop-cli.ts	908		
-F36	code	packages/api/src/desktop-database-cli.ts	1033		
-F36	code	packages/api/src/desktop-database.ts	169		
-F36	code	packages/api/src/desktop-probe-cli.ts	123		
-F36	code	packages/api/src/desktop-public.ts	327		
+F36	code	packages/db/src/scheduled-backups.ts	703	2026-12-29	60c356c41b
+F36	code	packages/api/src/backups-api.ts	444	2026-12-29	e8f5ec324e
+F36	code	packages/api/src/desktop-cli.ts	908	2026-12-29	e7c4f1ea8f
+F36	code	packages/api/src/desktop-database-cli.ts	1033	2026-12-29	e20fdb41a4
+F36	code	packages/api/src/desktop-database.ts	169	2026-12-29	82b0731a61
+F36	code	packages/api/src/desktop-probe-cli.ts	123	2026-12-29	924d56929a
+F36	code	packages/api/src/desktop-public.ts	327	2026-12-29	5af53727ed
 F36	test	packages/api/src/backups-api.test.ts	364		
 F36	test	packages/api/src/desktop-cli.test.ts	671		
 F36	test	packages/api/src/desktop-database.test.ts	1181		
@@ -3529,3 +3529,4 @@ F49	test	packages/admin/src/conservation/Treatments.test.tsx	75
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
 F34	code	packages/admin/src/records/lookup-enter.ts	16	2026-12-29	bc0bc13356
+F36	test	packages/db/src/full-backup-listing.test.ts	56		

@@ -411,13 +411,18 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
           await kept.handle.close();
           throw new Refusal(409, "changed");
         }
-        // Counted only now, when the file is found and about to go out.
-        if (!(await startBackupPart(db, use.linkId, part))) {
+        try {
+          // Counted only now, when the file is found and about to go out.
+          if (!(await startBackupPart(db, use.linkId, part))) {
+            throw new Refusal(410, "too_many_tries");
+          }
+          // The change log's download: when the file is found and starts going out.
+          if (use.firstUse) await recordBackupDownload(db, use.linkId, who.userId);
+        } catch (error) {
+          // Refused, or the database didn't answer: the file isn't left open (S-1856).
           await kept.handle.close();
-          throw new Refusal(410, "too_many_tries");
+          throw error;
         }
-        // The change log's download: when the file is found and starts going out.
-        if (use.firstUse) await recordBackupDownload(db, use.linkId, who.userId);
         sending.add(key);
         let opened = false;
         return fileReply({

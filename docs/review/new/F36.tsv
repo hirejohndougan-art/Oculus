@@ -1,0 +1,17 @@
+run	found_on	state	problem	could_have
+F36	2026-12-29	held	A backup was called finished when the disk ran out in its very last part, with the end of it missing	Left a backup that can't be put back, while older good ones were deleted to make room
+F36	2026-12-29	held	When the disk filled while the database was being copied, the Backups tab only said the backup couldn't be written	Left people not knowing the disk was full
+F36	2026-12-29	held	A full backup was called finished, with no pictures or documents in it, when the folder that holds them wasn't there, was empty or belonged to another install	Pushed out the good backups and left no copy of any file
+F36	2026-12-29	held	A folder of files that couldn't be read was left out of a full backup without a word	Lost those files if the backup was ever needed
+F36	2026-12-29	held	A picture removed or drawn again while a full backup listed the files stopped the whole backup	Left that night without a backup
+F36	2026-12-29	held	One Ctrl-C while putting a backup back could count as two and end it on the spot	Stopped a restore half-way when it could have finished cleanly
+F36	2026-12-29	held	Stopping a restore that way left whole copies of the database hidden beside the backup	Left private records and donors' details lying in a folder, and filled the disk
+F36	2026-12-29	held	Putting a full backup back didn't look first whether the files would fit	Put the records back and then ran out of room for the pictures
+F36	2026-12-29	held	When the records were back but not all the files were, the message only named a system error	Left people using a site with missing pictures, or not knowing how to start over
+F36	2026-12-29	held	A good backup could be refused after it was put back, only because the new server writes some numbers and binary data another way	Made a sound backup look damaged in the middle of a recovery
+F36	2026-12-29	held	A time limit the web host sets on newer databases could end a restore's last check	Refused a good restore on a large collection
+F36	2026-12-29	held	A link for a lost two-step code that was still waiting when the backup was made worked again after a restore, and so did a sign-in with Google or Microsoft under way and a visitor's opened password	Let in someone who had been shut out since
+F36	2026-12-29	held	After a restore nothing said that share links and keys turned off since the backup work again	Left a link or key open that someone thought was closed
+F36	2026-12-29	held	On the day the clocks go back, a scheduled backup ran an hour early	Made the backup while people may still be working
+F36	2026-12-29	held	Setting up the desktop version on a nearly full disk could cut short the computer's own list of database passwords	Lost passwords for other programs
+F36	2026-12-29	held	When the database didn't answer as a backup's download began, the backup file stayed open	Used up the few files a shared host lets a site hold open

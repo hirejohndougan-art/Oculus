@@ -4912,6 +4912,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Otra instalación de Oculus en esta cuenta ya usa esta carpeta de copias de seguridad, y dos instalaciones que la compartieran se eliminarían las copias entre sí. Dé a cada instalación su propia carpeta con OCULUS_BACKUP_DIR (una copia de pruebas necesita la suya).",
   "admin.settings.backups.the_backup_folder_can_t_be":
     "No se puede crear ni leer la carpeta de copias de seguridad.",
+  "admin.settings.backups.the_files_folder_isn_t_there":
+    "La carpeta de los archivos guardados no está, o pertenece a otra instalación, así que no se hizo la copia completa. Revise OCULUS_FILES_DIR y que su disco esté conectado.",
   "admin.settings.backups.there_wasn_t_enough_free_space":
     "No había suficiente espacio libre en el disco para la copia.",
   "admin.settings.backups.the_backup_failed": "La copia de seguridad falló.",
