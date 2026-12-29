@@ -69,6 +69,18 @@ const get = (url: string, accept: string | null = BROWSER) =>
     headers: { host: "127.0.0.1", ...(accept === null ? {} : { accept }) },
   });
 
+/** The server's settings, once its files folder is made. */
+const env = () => ({
+  NODE_ENV: "development",
+  OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
+  OCULUS_ADMIN_ORIGIN: ADMIN,
+  OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
+  OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
+  // Hidden pages are looked for as soon as they are published.
+  OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
+  OCULUS_FILES_DIR: filesDir,
+});
+
 const ids: Record<string, string> = {};
 const id = (key: string): string => {
   const value = ids[key];
@@ -96,16 +108,7 @@ beforeAll(async () => {
   app = await buildAdminServer({
     db: w.db,
     publicDb: reader,
-    env: {
-      NODE_ENV: "development",
-      OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
-      OCULUS_ADMIN_ORIGIN: ADMIN,
-      OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
-      OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
-      // Hidden pages are looked for as soon as they are published.
-      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
-      OCULUS_FILES_DIR: filesDir,
-    },
+    env: env(),
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
   });
@@ -346,5 +349,38 @@ describe("Newspapers hidden (T-205a)", () => {
     expect(title.body).not.toContain("Issues by year");
     await hideStandardPages(w, []);
     expect((await get(`/newspapers/${id("title")}`)).statusCode).toBe(200);
+  });
+});
+
+describe("a newspaper's page in a language still being checked (S-1597)", () => {
+  it("shows in it where the site's other pages do", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    ok(
+      await w.service.saveSiteLanguages(
+        as,
+        w.a1,
+        { offered: ["en", "es"], default: "en" },
+        { expectedVersion: 0 },
+      ),
+    );
+    const drafts = await buildAdminServer({
+      db: w.db,
+      publicDb: reader,
+      env: { ...env(), OCULUS_PUBLIC_DRAFT_LANGUAGES: "on" },
+      adminFiles: loadAdminFiles(dir),
+      log: () => undefined,
+    });
+    try {
+      for (const url of ["/browse", `/newspapers/${id("title")}`]) {
+        const { body } = await drafts.inject({
+          method: "GET",
+          url: `${url}?lang=es`,
+          headers: { host: "127.0.0.1", accept: BROWSER },
+        });
+        expect([url, /<html\s+lang="([a-z]+)"/.exec(body)?.[1]]).toEqual([url, "es"]);
+      }
+    } finally {
+      await drafts.close();
+    }
   });
 });

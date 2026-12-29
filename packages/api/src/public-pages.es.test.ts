@@ -3,10 +3,12 @@
  * page, its `lang` and `dir` say so, and words it lacks stay English.
  */
 import { describe, expect, it } from "vitest";
+import type { PublicSiteLook } from "@oculus/db";
 import {
   defaultHomePage,
   eventsListPage,
   newsListPage,
+  lookOf,
   notFoundPage,
   passwordPage,
   restrictedPage,
@@ -53,5 +55,29 @@ describe("the public pages in Spanish (draft, T-139c)", () => {
     expect(pt("es", "public.news.title")).toBe("Noticias");
     expect(pt("es", "no.such.key")).toBe("no.such.key");
     expect(pt("es", "public.home.records", { count: 1 })).toBe("1 registro");
+  });
+});
+
+describe("the footer in the page's language (S-1597)", () => {
+  const stored: PublicSiteLook = {
+    siteName: "Casa Museo",
+    theme: null,
+    adjustments: null,
+    logo: null,
+    menus: { main: [], footer: [{ label: "Horario", link: { type: "home" } }] },
+    pageAddresses: { "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b": "/privacy" },
+    languages: { offered: ["es"], default: "es" },
+  };
+
+  it("names its menu and the legal pages in it", () => {
+    const own = notFoundPage(lookOf(stored, false, Date.now(), true)).body;
+    expect(own).toContain('aria-label="Pie de página"');
+    expect(own).toContain('aria-label="Información legal"');
+    expect(own).toContain('<a href="/privacy">Privacidad</a>');
+    const { languages: _none, ...english } = stored;
+    const usual = notFoundPage(lookOf(english, false)).body;
+    expect(usual).toContain('aria-label="Footer"');
+    expect(usual).toContain('aria-label="Legal"');
+    expect(usual).toContain('<a href="/privacy">Privacy</a>');
   });
 });

@@ -924,7 +924,9 @@ function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
 function legalOf(stored: PublicSiteLook, language?: string): readonly DrawnLink[] {
   const addresses = Object.values(stored.pageAddresses ?? {}).filter((a) => isPageAddress(a));
   return Object.freeze(
-    legalPagesAmong(addresses).map((l) => Object.freeze({ label: pt(language, `public.legal.${l.kind}`), href: l.address })),
+    legalPagesAmong(addresses).map((l) =>
+      Object.freeze({ label: pt(language, `public.legal.${l.kind}`), href: l.address }),
+    ),
   );
 }
 
@@ -2329,7 +2331,8 @@ export function layout(
     built?.blueprint?.footer !== undefined
       ? drawBlueprintPart(built.blueprint.footer, "footer")
       : built?.footer === undefined
-        ? html`${blocksHtml(look.headerFooter?.footer)} ${nav(pt(look.language, "public.nav.footer"), look.menus?.footer)}`
+        ? html`${blocksHtml(look.headerFooter?.footer)}
+          ${nav(pt(look.language, "public.nav.footer"), look.menus?.footer)}`
         : html`<div class="site-footer-built">
             ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
           </div>`
@@ -6990,8 +6993,7 @@ export function advancedQueryText(parts: AdvancedSearch): string {
       .replace(/["-]/g, " ")
       .split(" ")
       .filter((w) => w !== "");
-  const words = (text: string | undefined) =>
-    typed(text).filter((w) => w.toLowerCase() !== "or");
+  const words = (text: string | undefined) => typed(text).filter((w) => w.toLowerCase() !== "or");
   const out: string[] = [];
   out.push(...words(parts.all));
   // Between quotes "or" is a word like any other: without it "now or never" is never found (S-1591).
@@ -7785,6 +7787,13 @@ const MAX_PREVIEW_RECORDS = MAX_PAGE_PICTURES;
 /** A page's ID and address in a preview: never a stored page's. */
 const PREVIEW_ID = "00000000-0000-4000-8000-000000000000";
 
+/** `value` without some of what it holds. */
+function leaving<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
+  const out = { ...value };
+  for (const key of keys) Reflect.deleteProperty(out, key);
+  return out;
+}
+
 /** The records a value names, wherever it does. */
 function recordsNamed(value: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(value)) for (const v of value) recordsNamed(v, out);
@@ -8157,7 +8166,9 @@ export function publicPages(options: PublicPageOptions): {
       site,
       parts.map((p) => p.id),
     );
-    return new Map([...shown].map(([id, output]) => [id, partTextFrom(site, id, output, language)] as const));
+    return new Map(
+      [...shown].map(([id, output]) => [id, partTextFrom(site, id, output, language)] as const),
+    );
   };
 
   interface PartText {
@@ -9929,13 +9940,11 @@ export function publicPages(options: PublicPageOptions): {
     const look = siteLook({ ...stored, publicRecords: [] }, logoServed(stored), now());
     // Nor a picture but the logo (S-1595): someone kept out is sent none, so
     // each would be a broken one. The tab has the Oculus icon.
-    const { iconVersion: _icon, shareImage: _shared, headerFooter, search, ...rest } = look;
-    const { pictures: _pictures, ...header } = headerFooter ?? { header: [], footer: [] };
-    const { favicon: _favicon, ...settings } = search ?? DEFAULT_SITE_SEARCH;
+    const { headerFooter, search = DEFAULT_SITE_SEARCH } = look;
     return Object.freeze({
-      ...rest,
-      search: settings,
-      ...(headerFooter === undefined ? {} : { headerFooter: header }),
+      ...leaving(look, "iconVersion", "shareImage", "headerFooter"),
+      search: leaving(search, "favicon"),
+      ...(headerFooter === undefined ? {} : { headerFooter: leaving(headerFooter, "pictures") }),
     });
   };
 
