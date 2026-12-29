@@ -6,7 +6,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { fakeServer, me, renderAt, type Handler, type Reply } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
 import { exhibitionBody } from "./ExhibitionScreen";
 
@@ -45,7 +45,7 @@ const VIEW = {
   titles: { [LANTERN]: "Invented lantern", [CURATOR]: "Invented Curator" },
 };
 
-function server(routes: Record<string, Reply> = {}) {
+function server(routes: Record<string, Reply | Handler> = {}) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/exhibitions": [200, { exhibitions: [VIEW] }],
