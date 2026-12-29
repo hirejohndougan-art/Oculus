@@ -448,7 +448,7 @@ export async function runSyncLink(
 
   // 3. Pulled: remote → here.
   let pulled = 0;
-  let touchedHere = false;
+  const here = { touched: false };
   const pullAll = async (): Promise<void> => {
     for (let i = 0; i < plan.pull.length; i += CONTENT_BATCH) {
       const batch = plan.pull.slice(i, i + CONTENT_BATCH);
@@ -484,7 +484,7 @@ export async function runSyncLink(
             : { version: copy.overVersion, content: r.content };
           if (r.terms !== undefined) input.terms = r.terms;
         }
-        touchedHere = true;
+        here.touched = true;
         const applied = await applySyncCopyHere(
           service,
           context,
@@ -590,6 +590,8 @@ export async function runSyncLink(
           got = await remote("PUT", `api/sync/records/${copy.id}`, { copy: input });
         } catch (error) {
           if (!(error instanceof SyncTransportError)) throw error;
+          // This server is stopping: no fault of the copy's.
+          if (signal.aborted) throw new Stop("stopped");
           // Counted against this copy, so one that can never be sent is left
           // out after three runs and the rest move on (D-359, S-1830).
           await fail(copy.id, error.code);
@@ -627,7 +629,7 @@ export async function runSyncLink(
         const missing: SyncFileEntry[] = ours.filter((f) =>
           asked.some((a) => a.sha256 === f.sha256),
         );
-        let stopped: Stop | undefined;
+        let stopped: { readonly why: unknown } | undefined;
         for (const file of [...missing]) {
           let sent: Awaited<ReturnType<typeof sendFile>>;
           try {
@@ -635,8 +637,7 @@ export async function runSyncLink(
           } catch (error) {
             // Not sent this time: left part-way, as one the other side refused.
             if (error instanceof SyncTransportError) continue;
-            if (!(error instanceof Stop)) throw error;
-            stopped = error;
+            stopped = { why: error };
             break;
           }
           if (sent === "rate_limited") {
@@ -650,7 +651,7 @@ export async function runSyncLink(
         pushed++;
         if (!(await partWay(copy, hash, missing, false, paused)))
           landed(copy, hash, version, false);
-        if (stopped !== undefined) throw stopped;
+        if (stopped !== undefined) throw stopped.why;
         if (paused) return;
       }
     }
@@ -667,7 +668,7 @@ export async function runSyncLink(
   } finally {
     // No request made these changes, so the saved public pages go here
     // (S-1004); a run that changed nothing here leaves them (S-1830).
-    if (touchedHere) clearCardCopiesFromEnv(deps.env);
+    if (here.touched) clearCardCopiesFromEnv(deps.env);
   }
 
   // What is held for review once this run is done; a copy rejected there

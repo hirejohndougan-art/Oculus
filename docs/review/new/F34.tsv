@@ -1,0 +1,18 @@
+run	found_on	state	problem	could_have
+F34	2026-12-29	held	When the line to another Oculus dropped part-way through a sync, what had been copied so far wasn't written down	Shown records nobody had changed as changed on both sides, for a person to settle one by one
+F34	2026-12-29	held	One photo or record that couldn't be sent to another Oculus stopped the whole sync, every time	Kept every record after it from ever being copied, without saying which one was at fault
+F34	2026-12-29	held	A sync counted copies as failed when the other Oculus only asked it to slow down	Left good records out of the sync until someone asked for them to be tried again
+F34	2026-12-29	held	Every sync cleared the saved copies of the public pages, even when it had changed nothing	Made visitors' pages slower for a while after each sync, as often as every 15 minutes
+F34	2026-12-29	held	The server could stop working altogether if its disk filled up while it was reading an Omeka site's files	Taken the whole site down in the middle of an import
+F34	2026-12-29	held	Reading an Omeka site from the start again couldn't pause while it reused files it already had, and didn't note how far it was	Made a large archive's read begin again and again on a shared server, and never finish
+F34	2026-12-29	held	A line that dropped while an Omeka page was arriving was reported as damaged files	Made staff start a long read over for nothing
+F34	2026-12-29	held	An Omeka file that couldn't be fetched was counted again at each try, and stayed on the list after it had arrived	Given a wrong list of missing files to check before the import
+F34	2026-12-29	held	A mistyped address or key when going on with an Omeka read threw away what had been read so far	Lost hours of reading
+F34	2026-12-29	held	Each step of bringing in a large PastPerfect collection's registers looked through every object for every accession	Taken a minute or more for each step, so a shared server would have stopped it before it finished
+F34	2026-12-29	held	A damaged number column in a PastPerfect file gave a server error instead of being read	Stopped the import without saying why
+F34	2026-12-29	held	While a finding aid, a file of books or an authority file was being checked, another file or template could be chosen, and the first one's report was then shown for it	Brought in records nobody had checked
+F34	2026-12-29	held	After an authority file was brought in with something left to do, checking another file showed nothing	Made the screen look broken until it was opened again
+F34	2026-12-29	held	A file of more than 500 books was refused as larger than 4 MB	Sent staff looking for the wrong fault
+F34	2026-12-29	held	Changes made to a Dublin Core list while it was being saved were lost	Left fields out of what the public sites share, without a word
+F34	2026-12-29	held	Pressing Enter while looking up a book or a name saved the record instead, and barcode readers press Enter by themselves	Saved half-filled records
+F34	2026-12-29	held	A name's source could be changed while its look-up was on its way	Kept a name as the wrong source's, such as a Library of Congress heading marked as Wikidata's
