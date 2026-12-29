@@ -156,7 +156,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await shot(page, "b-form");
   await editor.getByRole("button", { name: /^Undo/ }).first().click();
 
-  // Preview hover shows each colour as it is chosen, though only styles change (S-1914).
+  // Preview hover shows each colour as it is chosen, though only styles change (S-1913).
   await editor.getByRole("button", { name: "Button Group", exact: true }).first().click();
   const hovered = canvas.locator(".bpb-button").first();
   await editor.getByRole("tab", { name: "Style", exact: true }).click();

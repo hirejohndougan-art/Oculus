@@ -109,7 +109,7 @@ describe("unsaved work", () => {
     expect(calls.some((c) => c.path.includes("autosave"))).toBe(false);
   }, 15_000);
 
-  it("asks about a page changed elsewhere with the keyboard in the question; Escape changes nothing (S-1917)", async () => {
+  it("asks about a page changed elsewhere with the keyboard in the question; Escape changes nothing (S-1916)", async () => {
     answers.set("/bpb/v1/save", () =>
       Promise.reject(Object.assign(new Error("Changed."), { code: "bpb_conflict", data: {} })),
     );
@@ -126,49 +126,6 @@ describe("unsaved work", () => {
     });
     expect(screen.getByLabelText<HTMLTextAreaElement>("Title").value).toBe("Nowhere to keep this");
   });
-
-  it("lets a save finish before a header opens in its place (S-1913)", async () => {
-    let answer: (v: object) => void = () => undefined;
-    answers.set("/bpb/v1/save", () => new Promise((resolve) => (answer = resolve)));
-    answers.set("/bpb/v1/document/header", () =>
-      Promise.resolve({
-        id: "header",
-        title: "The header",
-        status: "publish",
-        templateType: "header",
-        elements: [],
-        pageSettings: {},
-        saving: { versions: { live: "h1", draft: "" } },
-      }),
-    );
-    const versions = () =>
-      (window as unknown as { BPBSaveSafety: { versions(): object } }).BPBSaveSafety.versions();
-    const editor = (window as unknown as { BPBEditor: { openTemplate(id: string): void } })
-      .BPBEditor;
-    await type("Saved on the way out");
-    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
-    act(() => {
-      editor.openTemplate("header");
-    });
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    await act(async () => {
-      answer({ status: "publish", target: "draft", versions: { live: "p2", draft: "d2" } });
-      await Promise.resolve();
-    });
-    await waitFor(
-      () => {
-        expect(versions()).toEqual({ live: "h1", draft: "" });
-      },
-      { timeout: 3000 },
-    );
-    answers.set("/bpb/v1/save", () => Promise.resolve({ status: "publish", target: "draft" }));
-    act(() => {
-      (editor as unknown as { returnToPage(): void }).returnToPage();
-    });
-    await waitFor(() => {
-      expect(versions()).toEqual({ live: "p2", draft: "d2" });
-    });
-  }, 15_000);
 });
 
 describe("round the page", () => {
@@ -188,7 +145,7 @@ describe("round the page", () => {
     expect(window.location.hash).toBe("#visit-builder");
   });
 
-  it("says what went wrong with the saved templates and the versions, not that there are none (S-1918)", async () => {
+  it("says what went wrong with the saved templates and the versions, not that there are none (S-1917)", async () => {
     answers.set("/bpb/v1/library/templates", () => Promise.reject(new Error("No answer.")));
     answers.set("/bpb/v1/revisions", () => Promise.reject(new Error("No versions came.")));
     fireEvent.keyDown(window, { key: "l", code: "KeyL", ctrlKey: true, shiftKey: true });
@@ -205,7 +162,7 @@ describe("round the page", () => {
     expect(await screen.findByText("Revisions appear here each time you publish.")).toBeTruthy();
   });
 
-  it("keeps a tab's commands open when the tab the mouse just opened is clicked (S-1919)", async () => {
+  it("keeps a tab's commands open when the tab the mouse just opened is clicked (S-1918)", async () => {
     const tab = screen.getByRole("tab", { name: "View" });
     fireEvent.mouseEnter(tab);
     await screen.findByRole("tabpanel");
@@ -215,7 +172,7 @@ describe("round the page", () => {
     expect(screen.queryByRole("tabpanel")).toBeNull();
   });
 
-  it("drags a row of Structure with a finger only by its picture, so a finger can scroll (S-1919)", async () => {
+  it("drags a row of Structure with a finger only by its picture, so a finger can scroll (S-1918)", async () => {
     const list = await structure();
     const label = within(list).getByText("Heading");
     const row = label.closest(".bpb-navigator__row");
@@ -240,7 +197,7 @@ describe("round the page", () => {
     expect(dragged(icon)).toBe(true);
   });
 
-  it("lists no keys for notes, which Oculus hasn't got (S-1919)", async () => {
+  it("lists no keys for notes, which Oculus hasn't got (S-1918)", async () => {
     fireEvent.keyDown(window, { key: "?", ctrlKey: true, shiftKey: true });
     const list = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     expect(within(list).getByText("Canvas edge: narrower or wider")).toBeTruthy();

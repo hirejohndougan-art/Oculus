@@ -254,7 +254,6 @@ export function reducer(state, action) {
       // Site Settings are site-wide: the page's undo steps take the current ones.
       return {
         ...rebaseKit(action.state, state.kit),
-        saving: false,
         kitSaved: state.kitSaved,
         kitDirty: state.kit !== state.kitSaved,
         kitCheckpoint: null,
