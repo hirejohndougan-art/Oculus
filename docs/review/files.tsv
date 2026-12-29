@@ -296,41 +296,41 @@ F06	test	packages/api/src/static-cache.test.ts	298
 F06	test	packages/api/src/update.fixtures.ts	114		
 F06	test	packages/api/src/usage-counter.test.ts	157		
 F06	test	packages/api/src/with-env.test.ts	187		
-F07	code	packages/core/src/contrast.ts	33		
-F07	code	packages/core/src/iiif-image.ts	416		
+F07	code	packages/core/src/contrast.ts	33	2026-12-29	ab53a2ab95
+F07	code	packages/core/src/iiif-image.ts	416	2026-12-29	4ec87691d0
 F07	code	packages/core/src/lessons.ts	160	2026-12-27	f195a11288
-F07	code	packages/core/src/map-picker.ts	160		
-F07	code	packages/core/src/map-points.ts	250		
-F07	code	packages/core/src/map-tiles.ts	319		
-F07	code	packages/core/src/public-address.ts	54		
-F07	code	packages/core/src/public-output.ts	2330		
-F07	code	packages/core/src/reading-page.ts	46		
-F07	code	packages/core/src/record-link-brand.ts	102		
-F07	code	packages/core/src/record-links.ts	464		
-F07	code	packages/core/src/site-accessibility.ts	735		
-F07	code	packages/core/src/site-path-names.ts	193		
-F07	code	packages/core/src/translations.ts	180		
-F07	code	packages/db/src/browse-filters.ts	281	2026-12-27	d4e234558d
-F07	code	packages/db/src/exhibit-editors.ts	240		
-F07	code	packages/db/src/exhibit-previews.ts	149		
-F07	code	packages/db/src/exhibitions.ts	250		
-F07	code	packages/db/src/insights.ts	468		
+F07	code	packages/core/src/map-picker.ts	160	2026-12-29	b134658016
+F07	code	packages/core/src/map-points.ts	250	2026-12-29	4798f72bc6
+F07	code	packages/core/src/map-tiles.ts	319	2026-12-29	252c8f63fe
+F07	code	packages/core/src/public-address.ts	54	2026-12-29	4b8ed6f5a2
+F07	code	packages/core/src/public-output.ts	2330	2026-12-29	ca21570157
+F07	code	packages/core/src/reading-page.ts	46	2026-12-29	721b8154b2
+F07	code	packages/core/src/record-link-brand.ts	102	2026-12-29	4719f7fc21
+F07	code	packages/core/src/record-links.ts	464	2026-12-29	0d0dbcaa8c
+F07	code	packages/core/src/site-accessibility.ts	735	2026-12-29	e86a4de851
+F07	code	packages/core/src/site-path-names.ts	193	2026-12-29	6fbd6d04aa
+F07	code	packages/core/src/translations.ts	180	2026-12-29	0c985f554d
+F07	code	packages/db/src/browse-filters.ts	281	2026-12-29	829a88288b
+F07	code	packages/db/src/exhibit-editors.ts	240	2026-12-29	50ce4c0f7c
+F07	code	packages/db/src/exhibit-previews.ts	149	2026-12-29	1b039f8218
+F07	code	packages/db/src/exhibitions.ts	250	2026-12-29	a62c4333b5
+F07	code	packages/db/src/insights.ts	468	2026-12-29	62e5f804e5
 F07	code	packages/db/src/lessons.ts	80	2026-12-27	523c12c403
-F07	code	packages/db/src/oai.ts	1351		
-F07	code	packages/db/src/portal-sites.ts	82		
-F07	code	packages/db/src/public-contents.ts	423		
-F07	code	packages/db/src/public-day.ts	34		
-F07	code	packages/db/src/public-exhibits.ts	86		
-F07	code	packages/db/src/public-files.ts	460		
-F07	code	packages/db/src/public-look.ts	772		
-F07	code	packages/db/src/public-news.ts	165		
-F07	code	packages/db/src/public-scans.ts	169		
-F07	code	packages/db/src/public-search.ts	1269	2026-12-27	5115b57af4
-F07	code	packages/db/src/public-submissions.ts	290		
-F07	code	packages/db/src/public-terms.ts	863		
+F07	code	packages/db/src/oai.ts	1351	2026-12-29	bf0ed3874a
+F07	code	packages/db/src/portal-sites.ts	82	2026-12-29	bad1e61142
+F07	code	packages/db/src/public-contents.ts	423	2026-12-29	18b5855196
+F07	code	packages/db/src/public-day.ts	34	2026-12-29	fb7d514de3
+F07	code	packages/db/src/public-exhibits.ts	86	2026-12-29	840174a509
+F07	code	packages/db/src/public-files.ts	460	2026-12-29	2ee3bd7dac
+F07	code	packages/db/src/public-look.ts	772	2026-12-29	baa56e1bff
+F07	code	packages/db/src/public-news.ts	165	2026-12-29	aa5af76b8c
+F07	code	packages/db/src/public-scans.ts	169	2026-12-29	8784e186cd
+F07	code	packages/db/src/public-search.ts	1269	2026-12-29	297a6e8a43
+F07	code	packages/db/src/public-submissions.ts	290	2026-12-29	ee84a55be4
+F07	code	packages/db/src/public-terms.ts	863	2026-12-29	3b4c7b968e
 F07	code	packages/db/src/publish-dates.ts	276	2026-12-27	0848069221
-F07	code	packages/db/src/site-public-access.ts	306		
-F07	code	packages/db/src/site-public-paths.ts	189		
+F07	code	packages/db/src/site-public-access.ts	306	2026-12-29	8e2339a019
+F07	code	packages/db/src/site-public-paths.ts	189	2026-12-29	458542b955
 F07	test	packages/admin/src/exhibitions/Exhibitions.test.tsx	206		
 F07	test	packages/admin/src/settings/Translations.test.tsx	149		
 F07	test	packages/admin/src/statistics/insights.test.tsx	173		
