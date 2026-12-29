@@ -156,28 +156,6 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await shot(page, "b-form");
   await editor.getByRole("button", { name: /^Undo/ }).first().click();
 
-  // Preview hover shows each colour as it is chosen, though only styles change (S-1913).
-  await editor.getByRole("button", { name: "Button Group", exact: true }).first().click();
-  const hovered = canvas.locator(".bpb-button").first();
-  await editor.getByRole("tab", { name: "Style", exact: true }).click();
-  // Every section of the tab is opened, to find the one with a hover colour.
-  const shut = editor.locator('.bpb-psection__head[aria-expanded="false"]');
-  while ((await shut.count()) > 0) await shut.first().click();
-  await editor.getByRole("tab", { name: "Hover", exact: true }).first().click();
-  await editor.locator(".bpb-state-preview").first().click();
-  const look = () => hovered.evaluate((h) => getComputedStyle(h).color);
-  for (const colour of [/Accent/, /Links/]) {
-    const before = await look();
-    await editor
-      .getByRole("button", { name: /Choose color/ })
-      .first()
-      .click();
-    await editor.getByRole("button", { name: colour }).first().click();
-    await expect.poll(look).not.toBe(before);
-    await page.mouse.move(2, 400);
-  }
-  await shot(page, "b-hover");
-
   // What visitors get is what the canvas showed.
   const visitor = await page.context().newPage();
   const visitorErrors = collectErrors(visitor);
@@ -198,6 +176,30 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   expect(await at(visitor)).toEqual(await at(canvas));
   expect(visitorErrors).toEqual([]);
   await visitor.close();
+
+  // Preview hover shows each colour as it is chosen, though only styles change (S-1913).
+  const list = editor.getByRole("button", { name: "Widgets", exact: true }).first();
+  if (await list.isVisible()) await list.click();
+  await editor.getByRole("button", { name: "Button Group", exact: true }).first().click();
+  const hovered = canvas.locator(".bpb-button").first();
+  await editor.getByRole("tab", { name: "Style", exact: true }).click();
+  // Every section of the tab is opened, to find the one with a hover colour.
+  const shut = editor.locator('.bpb-psection__head[aria-expanded="false"]');
+  while ((await shut.count()) > 0) await shut.first().click();
+  await editor.getByRole("tab", { name: "Hover", exact: true }).first().click();
+  await editor.locator(".bpb-state-preview").first().click();
+  const look = () => hovered.evaluate((h) => getComputedStyle(h).color);
+  for (const colour of [/Accent/, /Links/]) {
+    const before = await look();
+    await editor
+      .getByRole("button", { name: /Choose color/ })
+      .first()
+      .click();
+    await editor.getByRole("button", { name: colour }).first().click();
+    await expect.poll(look).not.toBe(before);
+    await page.mouse.move(2, 400);
+  }
+  await shot(page, "b-hover");
 
   // The header, with only what a header holds.
   await page.goto(`/sites/${site}/design/headers-footers/header/builder`);
