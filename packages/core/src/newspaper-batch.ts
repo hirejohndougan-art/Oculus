@@ -86,13 +86,15 @@ function plain(value: string, max: number): string {
 }
 
 /**
- * A relative path inside the batch, as an href names it ("./0001.tif" is
- * "0001.tif"), or undefined for one that could leave the batch folder or
+ * A relative path inside the batch, as an href names it ("./0001.tif" and
+ * CCS's "file://./0001.tif" are "0001.tif"), or undefined for one that could leave the batch folder or
  * isn't a plain path: a scheme, an absolute path, `..`, a backslash, a
  * control character, an empty segment, or a query or fragment.
  */
 export function batchPath(href: string | undefined): string | undefined {
   if (href === undefined || href.length === 0 || href.length > MAX_HREF_LENGTH) return undefined;
+  // CCS's software writes a path in the batch as "file://./images/0001.tif".
+  if (/^file:\/\/\.\//i.test(href)) return batchPath(href.slice("file://".length));
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\\?#%]/.test(href)) return undefined;
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/")) return undefined;
@@ -245,6 +247,8 @@ function roleOf(file: XmlElement, group: string | undefined, href: string): Role
   const use = `${attr(file, "USE") ?? ""} ${group ?? ""}`.toLowerCase();
   const type = (attr(file, "MIMETYPE") ?? "").toLowerCase();
   const name = href.toLowerCase();
+  // A small copy for lists is never the page's picture.
+  if (use.includes("thumb")) return undefined;
   if (/\bocr\b|alto/.test(use) || type.includes("xml") || name.endsWith(".xml")) return "alto";
   if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
   if (/\bservice\b/.test(use) || type === "image/jp2" || name.endsWith(".jp2")) return "service";

@@ -180,11 +180,14 @@ function kid(el: XmlElement | undefined, name: string): XmlElement | undefined {
 function attr(el: XmlElement | undefined, name: string, ns = ""): string | undefined {
   return el?.attributes.find((a) => a.name === name && a.ns === ns)?.value;
 }
+/** Markup inside a sentence: its words join the ones around it. Any other element's stand apart. */
+const INLINE = new Set(["span", "reference", "abbr", "expan", "emph", "foreign", "quote"]);
 function rawText(el: XmlElement | undefined): string {
   if (el === undefined) return "";
-  return el.children.map((c) => (typeof c === "string" ? c : rawText(c))).join(" ");
+  return el.children
+    .map((c) => (typeof c === "string" ? c : INLINE.has(c.name) ? rawText(c) : ` ${rawText(c)} `))
+    .join("");
 }
-/** One line of plain text, or undefined when empty. */
 /** At most `max` characters, never splitting a surrogate pair, trimmed. */
 function cut(text: string, max: number): string {
   if (text.length <= max) return text;
@@ -194,6 +197,7 @@ function cut(text: string, max: number): string {
     .replace(/[\uD800-\uDBFF]$/, "")
     .trim();
 }
+/** One line of plain text, or undefined when empty. */
 function line(el: XmlElement | undefined): string | undefined {
   const text = withoutBadText(rawText(el)).replace(/\s+/g, " ").trim();
   if (text === "") return undefined;
@@ -252,6 +256,12 @@ function standardDate(el: XmlElement | undefined): string | undefined {
   return /^-?\d{4}(-\d{2}(-\d{2})?)?$/.test(value) && isEdtf(value) ? value : undefined;
 }
 
+/** One side of a range of dates: the standard form, else words that are EDTF, else undefined. */
+function dateWords(el: XmlElement | undefined): string | undefined {
+  const words = line(el);
+  return standardDate(el) ?? (words !== undefined && isEdtf(words) ? words : undefined);
+}
+
 function existDatesOf(el: XmlElement | undefined): { edtf?: string; text?: string } {
   if (el === undefined) return {};
   const text = line(el);
@@ -259,27 +269,26 @@ function existDatesOf(el: XmlElement | undefined): { edtf?: string; text?: strin
   if (range !== undefined) {
     const from = kid(range, "fromDate");
     const to = kid(range, "toDate");
-    // A date with no standard form is unknown (EDTF's empty side); one not
+    // A date that can't be read is unknown (EDTF's empty side); one not
     // given at all is open (`..`).
-    const f = from === undefined ? ".." : (standardDate(from) ?? "");
-    const t = to === undefined ? ".." : (standardDate(to) ?? "");
+    const f = from === undefined ? ".." : (dateWords(from) ?? "");
+    const t = to === undefined ? ".." : (dateWords(to) ?? "");
     const edtf = [f, t].some((d) => d !== "" && d !== "..") ? `${f}/${t}` : undefined;
     return {
       ...(edtf !== undefined && isEdtf(edtf) ? { edtf } : {}),
       ...(text === undefined ? {} : { text }),
     };
   }
-  const single = standardDate(deep(el, "date")[0]);
+  const single = dateWords(deep(el, "date")[0]);
   return {
     ...(single === undefined ? {} : { edtf: single }),
     ...(text === undefined ? {} : { text }),
   };
 }
 
-/** One side of a function's dates: the standard form, else words that are EDTF, else undefined. */
-function dateWords(el: XmlElement | undefined): string | undefined {
-  const words = line(el);
-  return standardDate(el) ?? (words !== undefined && isEdtf(words) ? words : undefined);
+/** Whether a range has a side the file gives only in words Oculus can't read (`/1950`). */
+function halfRead(edtf: string): boolean {
+  return edtf.startsWith("/") || edtf.endsWith("/");
 }
 
 /**
@@ -482,12 +491,26 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
     ["legalStatus", "legal status"],
     ["dateRange", "date range of the dates of existence"],
   ] as const) {
-    const n = deep(kid(cpf, "description"), name).length;
+    const within = kid(cpf, "description");
+    // Places and functions have dates too: only those of existence count here.
+    const n = deep(name === "dateRange" ? deep(within, "existDates")[0] : within, name).length;
     if (n > 1) {
       notice(
         "only_first",
         `Only the first ${what} of ${String(n)} is read; the rest isn't imported.`,
       );
+    }
+  }
+  for (const [name, what, parts] of [
+    ["place", "A place's", ["date", "dateRange", "descriptiveNote"]],
+    ["occupation", "An occupation's", ["date", "dateRange", "descriptiveNote"]],
+    ["legalStatus", "A legal status's", ["date", "dateRange", "descriptiveNote"]],
+    ["relation", "A relation's", ["date", "dateRange", "descriptiveNote"]],
+    // Its note says what the relation is, so it is read.
+    ["cpfRelation", "A relation's", ["date", "dateRange"]],
+  ] as const) {
+    if (deep(cpf, name).some((el) => parts.some((part) => deep(el, part).length > 0))) {
+      notice("not_imported", `${what} dates and notes aren't read into Oculus.`);
     }
   }
   for (const name of ["useDates", "targetRole", "dateSet"]) {
@@ -680,6 +703,11 @@ export function readEacCpf(input: string | Uint8Array): Validated<EacCpfRead> {
     notice(
       "dates_as_words",
       "The dates of existence have no standard dates Oculus can read as EDTF; their words are kept with the history.",
+    );
+  } else if (dates.text !== undefined && dates.edtf !== undefined && halfRead(dates.edtf)) {
+    notice(
+      "dates_as_words",
+      "One of the dates of existence can't be read as EDTF; the file's words are kept with the history.",
     );
   }
   if (record.identifiers.length > 0) {
@@ -1170,7 +1198,7 @@ export function eacCpfToAgentDraft(
   }
   const history = [
     r.history,
-    r.existDates === undefined && r.existDatesText !== undefined
+    r.existDatesText !== undefined && (r.existDates === undefined || halfRead(r.existDates))
       ? `Dates of existence: ${r.existDatesText}`
       : undefined,
   ]

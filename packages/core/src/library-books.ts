@@ -90,6 +90,8 @@ export interface BookFromMarc {
   readonly fields: Readonly<Record<string, string | readonly string[]>>;
   /** ISBNs in the record that failed their check digit, as found (never stored). */
   readonly badIsbns: readonly string[];
+  /** The date of publication in the record's words, when it isn't one plain year (never stored). */
+  readonly unreadDate?: string;
 }
 
 /**
@@ -125,6 +127,7 @@ export function bookFromMarc(record: MarcRecord): BookFromMarc | undefined {
   );
   const edition = first("250");
   if (edition !== undefined) put("edition", joined(edition, "a"));
+  let unreadDate: string | undefined;
   const imprint = all("264").find((f) => f.ind2 === "1") ?? first("264") ?? first("260");
   if (imprint !== undefined) {
     put("publication_place", joined(imprint, "a"));
@@ -132,7 +135,8 @@ export function bookFromMarc(record: MarcRecord): BookFromMarc | undefined {
     const date = joined(imprint, "c")
       .replace(/^[©℗c]\s*/u, "")
       .replace(/\.$/, "");
-    put("publication_date", /^\d{4}$/.test(date) ? date : undefined);
+    if (/^\d{4}$/.test(date)) put("publication_date", date);
+    else if (date !== "") unreadDate = date;
   }
   const extent = first("300");
   if (extent !== undefined) put("pages", joined(extent, "ac", " ; "));
@@ -161,7 +165,13 @@ export function bookFromMarc(record: MarcRecord): BookFromMarc | undefined {
   putList(
     "subjects",
     ["600", "610", "650", "651"].flatMap((tag) =>
-      all(tag).map((f) => joined(f, "abcdvxyz", " -- ").replace(/\.$/, "")),
+      all(tag).map((f) =>
+        // The name with its parts and dates is one heading; what follows subdivides it.
+        [clean(subfields(f, "abcd").join(" ")), ...subfields(f, "vxyz").map(clean)]
+          .filter((part) => part !== "")
+          .map((part, i, parts) => (i === parts.length - 1 ? part.replace(/\.$/, "") : part))
+          .join(" -- "),
+      ),
     ),
   );
   const lang041 = first("041");
@@ -178,6 +188,7 @@ export function bookFromMarc(record: MarcRecord): BookFromMarc | undefined {
     title: title.slice(0, 1000),
     fields: Object.freeze(fields),
     badIsbns: Object.freeze(bad),
+    ...(unreadDate === undefined ? {} : { unreadDate }),
   });
 }
 
@@ -251,6 +262,11 @@ export function planBookImport(
         ...(book.badIsbns.length === 0
           ? []
           : [`ISBNs that failed their check digit are left out: ${book.badIsbns.join(", ")}.`]),
+        ...(book.unreadDate === undefined
+          ? []
+          : [
+              `The date of publication, "${book.unreadDate.slice(0, 200)}", isn't one plain year, so it is left out.`,
+            ]),
       ];
       return Object.freeze({
         record,

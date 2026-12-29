@@ -124,7 +124,7 @@ export interface ModsNotice {
 
 /** A MODS file read: its title and each element's values by path. */
 export interface ModsRead {
-  /** The first `titleInfo` without a type: non-sort words, title and subtitle. */
+  /** The first `titleInfo` without a type: non-sort words, title, subtitle, part number and name. */
   readonly title?: string;
   /**
    * Values by element path from `mods`, as templates cite them: a child
@@ -188,7 +188,10 @@ function titleOf(e: XmlElement): string {
       .join(" ");
   const title = [part("nonSort"), part("title")].filter((t) => t !== "").join(" ");
   const sub = part("subTitle");
-  return sub === "" ? title : `${title}: ${sub}`;
+  const main = sub === "" ? title : `${title}: ${sub}`;
+  // Which part of a larger work it is: without it two volumes have one title.
+  const which = [part("partNumber"), part("partName")].filter((t) => t !== "").join(", ");
+  return which === "" || main === "" ? main + which : `${main}. ${which}`;
 }
 
 const MEDIA_TYPE = /^[a-z]+\/[a-z0-9][a-z0-9.+-]*$/;

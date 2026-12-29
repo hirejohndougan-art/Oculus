@@ -73,7 +73,7 @@ describe("planOmekaImport", () => {
           : "DS-0001",
         omeka_bibo_num_pages: ["2"],
         staff_notes:
-          "Brought over from Omeka S (item 10). Made in Omeka: 2021-03-04T05:06:07.000Z. Last changed in Omeka: 2022-01-02T03:04:05.000Z.\nIdentifier: old box 4",
+          "Brought over from Omeka S (item 10). Made in Omeka: 2021-03-04T05:06:07.000Z. Last changed in Omeka: 2022-01-02T03:04:05.000Z.\nMedia 30, Title: Back of the postcard\nIdentifier: old box 4",
       },
       omekaPublic: true,
       publish: false,
@@ -161,6 +161,14 @@ describe("planOmekaImport", () => {
       },
       // Item 11 is private: counted, not quoted.
       { reason: "extra_title", term: "dcterms:title", label: "Title", values: 1, examples: [] },
+      // Media 30's file is lost, so its title is kept with its item (S-1815).
+      {
+        reason: "no_field",
+        term: "dcterms:title",
+        label: "Title",
+        values: 1,
+        examples: [{ omekaId: 10, text: "Back of the postcard" }],
+      },
     ]);
     expect(r.datesRead).toEqual({ values: 1, examples: [] });
     expect(r.rightsTexts).toEqual([{ text: "Free Use", values: 1 }]);
@@ -379,5 +387,39 @@ describe("omekaHtmlText", () => {
     ).toBe("Floats & horses. It\u2019s \u00e9t\u00e9");
     // Read once: what was written as text stays text.
     expect(omekaHtmlText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+  });
+});
+
+describe("media with no file of their own (S-1815)", () => {
+  it("keep what Omeka says of them in the item's staff notes, private words as private", () => {
+    const [video] = media.filter((m) => m.ingester === "youtube");
+    if (video === undefined) throw new Error("fixture");
+    const said = {
+      ...video,
+      altText: "A parade.",
+      values: {
+        "dcterms:title": [{ kind: "literal" as const, public: true, text: "Parade film" }],
+        "dcterms:description": [
+          { kind: "literal" as const, public: true, text: "The 1950 parade." },
+          { kind: "literal" as const, public: false, text: "Lent by a neighbor." },
+        ],
+      },
+    };
+    const plan = planOmekaImport(input({ media: media.map((m) => (m === video ? said : m)) }));
+    const fields = plan.items.find((i) => i.omekaId === video.itemId)?.fields;
+    expect(fields?.staff_notes).toContain("Description: The 1950 parade.");
+    expect(fields?.staff_notes).toContain("Description: Lent by a neighbor.");
+    expect(fields?.staff_notes).toContain("A parade.");
+    expect(JSON.stringify(fields?.omeka_media)).not.toContain("neighbor");
+    expect(JSON.stringify(plan.report)).not.toContain("neighbor");
+  });
+
+  it("and one whose file is lost keeps its words too", () => {
+    const lost = media.find((m) => m.id === 31);
+    if (lost === undefined) throw new Error("fixture");
+    const plan = planOmekaImport(input({ files: {} }));
+    expect(plan.items.find((i) => i.omekaId === 10)?.fields.staff_notes).toContain(
+      lost.altText ?? "?",
+    );
   });
 });

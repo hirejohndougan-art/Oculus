@@ -20,7 +20,12 @@
  *
  * None of it is secret: it is written into the public exports too.
  */
-import type { EadDescriptionLanguage, EadHeader, FindingAid } from "./ead-model.js";
+import {
+  normalizeEadText,
+  type EadDescriptionLanguage,
+  type EadHeader,
+  type FindingAid,
+} from "./ead-model.js";
 import { EAD_CODES } from "./ead-write.js";
 import { isPlainObject, type Issue, type Validated } from "./issues.js";
 import { textProblem } from "./plain-data.js";
@@ -38,10 +43,13 @@ export const MAX_EAD_SETTING_TEXT = 200;
 const KEYS = ["agencyCode", "countryCode", "agencyName", "descriptionLanguage"] as const;
 const LANGUAGE_KEYS = ["label", "code", "scriptCode"] as const;
 
-/** One line of plain text, trimmed; a problem's words otherwise. */
+/**
+ * One line of plain text, trimmed, its spaces single (a file with two in a
+ * row is refused by `validateFindingAid`); a problem's words otherwise.
+ */
 function line(value: unknown): { text: string } | { problem: string } {
   if (typeof value !== "string") return { problem: "This is text." };
-  const text = value.trim();
+  const text = value.trim().replace(/ {2,}/g, " ");
   if (text === "" || text.length > MAX_EAD_SETTING_TEXT) {
     return { problem: `This is 1 to ${String(MAX_EAD_SETTING_TEXT)} characters.` };
   }
@@ -208,14 +216,21 @@ export function withEadSettings(
   settings: EadSettings,
   generatedAt: string,
 ): FindingAid {
+  // Tidied here too: a name saved before S-1812 may hold two spaces in a row.
+  const { agencyName, descriptionLanguage } = settings;
   const header: EadHeader = {
     ...aid.header,
-    ...(settings.agencyName === undefined ? {} : { publisher: settings.agencyName }),
+    ...(agencyName === undefined ? {} : { publisher: normalizeEadText(agencyName) }),
     ...(settings.agencyCode === undefined ? {} : { agencyCode: settings.agencyCode }),
     ...(settings.countryCode === undefined ? {} : { countryCode: settings.countryCode }),
-    ...(settings.descriptionLanguage === undefined
+    ...(descriptionLanguage === undefined
       ? {}
-      : { descriptionLanguage: settings.descriptionLanguage }),
+      : {
+          descriptionLanguage: {
+            ...descriptionLanguage,
+            label: normalizeEadText(descriptionLanguage.label),
+          },
+        }),
     creation: eadCreationStatement(generatedAt),
   };
   return { ...aid, header };

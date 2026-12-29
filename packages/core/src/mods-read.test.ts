@@ -143,3 +143,12 @@ describe("staffDublinCore", () => {
     expect(xml.ok && xml.value).toContain("<note>Kept in the vault.</note>");
   });
 });
+
+describe("a part of a larger work (S-1814)", () => {
+  it("keeps its number and name in the title, so two volumes aren't one", () => {
+    const read = readMods(
+      `<mods xmlns="${NS}"><titleInfo><title>Invented annual report</title><subTitle>the town</subTitle><partNumber>Part 2</partNumber><partName>Streets</partName></titleInfo></mods>`,
+    );
+    expect(read.ok && read.value.title).toBe("Invented annual report: the town. Part 2, Streets");
+  });
+});

@@ -215,3 +215,55 @@ describe("call numbers on spine labels (T-149d)", () => {
     expect(bookCallNumber({})).toBeUndefined();
   });
 });
+
+describe("what a book's record says (S-1817)", () => {
+  const withField = (f: MarcDataField): MarcRecord => ({
+    ...sample,
+    dataFields: [...sample.dataFields.filter((x) => x.tag !== f.tag), f],
+  });
+
+  it("keeps a person's dates and an organization's branch inside the heading", () => {
+    const subjects = (f: MarcDataField) => bookFromMarc(withField(f))?.fields.subjects;
+    expect(
+      subjects(
+        field("600", [
+          ["a", "Invented, Ada,"],
+          ["d", "1900-1950"],
+          ["v", "Biography."],
+        ]),
+      ),
+    ).toContain("Invented, Ada, 1900-1950 -- Biography");
+    expect(
+      subjects(
+        field("610", [
+          ["a", "Invented City."],
+          ["b", "Fire Department"],
+          ["x", "History."],
+        ]),
+      ),
+    ).toContain("Invented City. Fire Department -- History");
+  });
+
+  it("says when a date it can't read is left out", () => {
+    const [row] = planBookImport(
+      [
+        {
+          ok: true,
+          value: withField(
+            field(
+              "264",
+              [
+                ["b", "Invented Press,"],
+                ["c", "[between 1920 and 1925?]"],
+              ],
+              "1",
+            ),
+          ),
+        },
+      ],
+      { fields: [{ key: "publisher", repeatable: false }] },
+    );
+    expect(row?.fields).not.toHaveProperty("publication_date");
+    expect(row?.problems.join(" ")).toContain("between 1920 and 1925?");
+  });
+});

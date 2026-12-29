@@ -187,3 +187,24 @@ describe("EAD settings: in the header of every file", () => {
     }
   });
 });
+
+describe("a name typed with extra spaces (S-1812)", () => {
+  it("is saved with single ones, and one saved before still makes a file", () => {
+    const typed = {
+      agencyName: "Invented  Historical   Society",
+      descriptionLanguage: { label: "Mexican  Spanish" },
+    };
+    const tidy = {
+      agencyName: "Invented Historical Society",
+      descriptionLanguage: { label: "Mexican Spanish" },
+    };
+    expect(validateEadSettings(typed)).toEqual({ ok: true, value: tidy });
+    for (const version of ["ead2002", "ead3"] as const) {
+      const written = writeEad(withEadSettings(SAMPLE_MODEL, typed, AT), {
+        version,
+        generatedAt: AT,
+      });
+      expect(written.ok && written.value.xml).toContain("Invented Historical Society");
+    }
+  });
+});
