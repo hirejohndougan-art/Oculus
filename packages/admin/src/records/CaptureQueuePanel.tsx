@@ -1,11 +1,14 @@
 /**
  * What waits on this phone to be sent (T-145c, D-337): each photo and draft,
  * whether it waits or the server refused it, with "Try again" and "Delete",
- * and "Send now".
+ * and "Send now". Deleting asks first: what waits here is nowhere else, and
+ * a draft takes its photos with it (S-1730).
  */
+import { useState } from "react";
 import { Button, Note } from "../components/ui";
 import type { QueueEntry } from "./captureQueue";
 import type { CaptureQueue } from "./useCaptureQueue";
+import { ConfirmPanel } from "./controls";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
@@ -35,6 +38,11 @@ function stateText(entry: QueueEntry, queue: CaptureQueue): string {
 
 export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
   const { queue } = props;
+  const [asked, setAsked] = useState<number>();
+  const deleting = queue.entries.find((e) => e.key === asked);
+  const photosWithIt = queue.entries.filter(
+    (e) => e.kind === "photo" && "draftKey" in e.target && e.target.draftKey === deleting?.key,
+  ).length;
   if (queue.entries.length === 0) return null;
   const waiting = queue.entries.filter((e) => e.state === "waiting").length;
   return (
@@ -67,7 +75,12 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
                 {t("admin.records.capture_queue_panel.try_again")}
               </Button>
             ) : null}
-            <Button variant="link" onPress={() => void queue.discard(e.key)}>
+            <Button
+              variant="link"
+              onPress={() => {
+                setAsked(e.key);
+              }}
+            >
               {t("admin.records.capture_queue_panel.delete_what", {
                 what:
                   e.kind === "draft"
@@ -78,6 +91,23 @@ export function CaptureQueuePanel(props: { readonly queue: CaptureQueue }) {
           </li>
         ))}
       </ul>
+      <ConfirmPanel
+        isOpen={deleting !== undefined}
+        title={t("admin.records.capture_queue_panel.delete_it_title", {
+          what: deleting === undefined ? "" : what(deleting),
+        })}
+        confirmLabel={t("admin.records.capture_queue_panel.delete_it")}
+        danger
+        onCancel={() => {
+          setAsked(undefined);
+        }}
+        onConfirm={() => {
+          setAsked(undefined);
+          if (deleting !== undefined) void queue.discard(deleting.key);
+        }}
+      >
+        <p>{t("admin.records.capture_queue_panel.only_on_this_phone", { photos: photosWithIt })}</p>
+      </ConfirmPanel>
       <div className={styles.actions}>
         <Button
           variant="primary"

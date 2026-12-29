@@ -20,7 +20,6 @@ import { TextInput } from "./controls";
 import { fileUrl } from "./FileViewer";
 import { Thumbnail, VIEWABLE, servable, type FileListReply } from "./FilesPanel";
 import type { ListedRecord, ReadRecordReply } from "./model";
-import { useRecordTypes } from "./queries";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
@@ -52,12 +51,13 @@ interface Props {
 interface Outcome {
   readonly id: string;
   readonly ok: boolean;
+  /** Kept with it: a linked scan leaves the list its title was in. */
+  readonly title: string;
   readonly text: string;
 }
 
 export function ExistingScans(props: Props) {
   const { siteId, recordId } = props;
-  const types = useRecordTypes(siteId);
   const [words, setWords] = useState("");
   const [found, setFound] = useState<readonly ListedRecord[]>();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -73,29 +73,19 @@ export function ExistingScans(props: Props) {
     setMoving(undefined);
     try {
       const q = words.trim();
-      let records: ListedRecord[] = [];
-      if (q !== "") {
-        const query = new URLSearchParams({ q, limit: "100" });
-        records = (
-          await api<{ records: ListedRecord[] }>(`/api/records?${query.toString()}`, {
-            site: siteId,
-          })
-        ).records.filter((r) => r.kind === "digital_asset");
-      } else {
-        // Without words: the newest scans of each type that holds them.
-        const keys = (types.data ?? []).filter((t) => t.kind === "digital_asset").map((t) => t.key);
-        const pages = await Promise.all(
-          keys.map((type) => {
-            const query = new URLSearchParams({ type, limit: String(SHOWN) });
-            return api<{ records: ListedRecord[] }>(`/api/records?${query.toString()}`, {
-              site: siteId,
-            });
-          }),
-        );
-        records = pages
-          .flatMap((p) => p.records)
-          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      }
+      // Scans only, chosen by the server before it counts (S-1732): asked of
+      // every kind, a common word's items filled the list and hid the scans;
+      // asked by record type, a scan added to an item, which has none, never
+      // showed. Without words: the newest.
+      const query = new URLSearchParams({
+        ...(q === "" ? {} : { q }),
+        kind: "digital_asset",
+        limit: "100",
+      });
+      const { records } = await api<{ records: ListedRecord[] }>(
+        `/api/records?${query.toString()}`,
+        { site: siteId },
+      );
       setFound(records.filter((r) => !props.linked.has(r.recordId)).slice(0, SHOWN));
       setChosen(new Set());
     } catch (error) {
@@ -129,6 +119,7 @@ export function ExistingScans(props: Props) {
       for (const id of ids) {
         const reply = reads.get(id);
         if (reply === undefined) continue;
+        const { title } = reply.record;
         try {
           await api(`/api/records/${encodeURIComponent(id)}`, {
             method: "PUT",
@@ -136,11 +127,12 @@ export function ExistingScans(props: Props) {
             ifMatch: reply.version,
             site: siteId,
           });
-          done.push({ id, ok: true, text: t("admin.records.existing_scans.linked") });
+          done.push({ id, ok: true, title, text: t("admin.records.existing_scans.linked") });
         } catch (error) {
           done.push({
             id,
             ok: false,
+            title,
             text:
               error instanceof ApiError && error.code === "not_permitted"
                 ? t("admin.records.existing_scans.you_may_not_change_this_scan")
@@ -196,7 +188,7 @@ export function ExistingScans(props: Props) {
         >
           {outcomes.map((o) => (
             <li key={o.id} className={styles.upload}>
-              <span className={styles.uploadName}>{titleOf(o.id)}</span>
+              <span className={styles.uploadName}>{o.title}</span>
               <span className={styles.meta}>{o.text}</span>
             </li>
           ))}
@@ -218,6 +210,8 @@ export function ExistingScans(props: Props) {
               record={r}
               selected={chosen.has(r.recordId)}
               onChange={(on) => {
+                // The warning was about the scans ticked then, not this one (S-1732).
+                setMoving(undefined);
                 setChosen((all) => {
                   const next = new Set(all);
                   if (on) next.add(r.recordId);

@@ -7,7 +7,7 @@
  * person's permission checks decide, and their words are shown as given.
  */
 import { useRef, useState } from "react";
-import { api, ApiError, problemText } from "../api";
+import { api, ApiError, serverWords } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { AreaWizards } from "../wizard/AreaWizards";
@@ -51,10 +51,14 @@ export function MoveByScanning(props: { readonly siteId: string }) {
     try {
       await work();
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(serverWords(error));
     } finally {
       setBusy(false);
-      field.current?.querySelector("input")?.focus();
+      // A code that found nothing is still in the box: selected, so the next
+      // scan takes its place and isn't written after it (S-1736).
+      const box = field.current?.querySelector("input");
+      box?.focus();
+      box?.select();
     }
   }
 
@@ -63,6 +67,8 @@ export function MoveByScanning(props: { readonly siteId: string }) {
     const text = code.trim();
     if (text === "") return;
     void guard(async () => {
+      // What an earlier code matched is no longer what is asked about.
+      setChoices([]);
       if (thing === null) {
         try {
           const box = await findBarcode(text);
