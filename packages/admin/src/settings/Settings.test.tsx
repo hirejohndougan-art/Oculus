@@ -240,6 +240,37 @@ describe("sites", () => {
     expect(put?.body).toEqual({ organizationId: ORG_A, name: "Invented annex" });
   });
 
+  it("starts renaming a site from the name it has now (S-2022)", async () => {
+    let renamed = false;
+    server({
+      "GET /api/me": () => [
+        200,
+        {
+          ...admin,
+          sites: admin.sites.map((x) =>
+            renamed && x.siteId === SITE_2 ? { ...x, siteName: "Invented wing" } : x,
+          ),
+        },
+      ],
+      [`PUT /api/sites/${SITE_2}`]: () => {
+        // Kept by the server in its own form.
+        renamed = true;
+        return [200, { site: { id: SITE_2, organizationId: ORG_A, name: "Invented wing" } }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.click(await screen.findByRole("button", { name: "Rename Invented second site" }));
+    const box = screen.getByRole("textbox", { name: /New name for Invented second site/ });
+    await user.clear(box);
+    await user.type(box, "Invented  wing");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await user.click(await screen.findByRole("button", { name: "Rename Invented wing" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: /New name for Invented wing/ }).value,
+    ).toBe("Invented wing");
+  });
+
   it("asks for the password again when the sign-in isn't recent, then makes the change", async () => {
     let calls = 0;
     const sent = server({
