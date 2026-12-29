@@ -11,7 +11,7 @@
  * first load (S-508 on S-546). A research request can be booked as a visit
  * in Use of collections (uses/BookVisit.tsx, S-616), loaded when opened.
  */
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { useParams, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -25,14 +25,15 @@ import { ShowMore } from "../shares/ShowMore";
 import styles from "./Submissions.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
 // A research request made into reading-room requests (T-198f): its own chunk, loaded when opened.
-const ResearchRequest = lazy(() => import("./ResearchRequest"));
+const ResearchRequest = lazyPart(() => import("./ResearchRequest"));
 
 // A research request booked as a visit in Use of collections (S-616): its own chunk, loaded when opened.
-const BookVisit = lazy(() => import("../uses/BookVisit"));
+const BookVisit = lazyPart(() => import("../uses/BookVisit"));
 
-const DraftRecordForm = lazy(() =>
+const DraftRecordForm = lazyPart(() =>
   import("./DraftRecordForm").then((m) => ({ default: m.DraftRecordForm })),
 );
 

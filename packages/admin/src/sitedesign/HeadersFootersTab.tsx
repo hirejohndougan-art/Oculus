@@ -13,7 +13,7 @@
  * this computer's time zone and sent as UTC instants; all three fields
  * empty means no notice.
  */
-import { lazy, Suspense, useState, type SubmitEvent } from "react";
+import { Suspense, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BlueprintPage } from "@oculus/core/blueprint";
 import { useSaved } from "./saved";
@@ -56,10 +56,11 @@ import {
   type SiteMenusView,
   type SiteThemeView,
 } from "./types";
+import { lazyPart } from "../lazyScreen";
 
 /** Its own chunk: the page builder's shapes are needed only once a header is built. */
-const HeaderElements = lazy(() => import("./HeaderElements"));
-const HeaderSettings = lazy(() => import("./HeaderSettings"));
+const HeaderElements = lazyPart(() => import("./HeaderElements"));
+const HeaderSettings = lazyPart(() => import("./HeaderSettings"));
 
 /** Whether a header or footer is built in the page builder, today's or Blueprint's. */
 function isBuilt(part: BuiltPart): boolean {

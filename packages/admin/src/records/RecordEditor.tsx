@@ -55,7 +55,6 @@ import { NameComposer } from "./NameComposer";
 import { useMe } from "../frame/useMe";
 import {
   Suspense,
-  lazy,
   useContext,
   useEffect,
   useId,
@@ -165,69 +164,74 @@ import {
 } from "./queries";
 import styles from "./Records.module.css";
 import { MissingNote } from "../inventories/MissingNote";
+import { lazyPart } from "../lazyScreen";
 
 /** Turning and fixing pictures (S-437c): its own chunk, loaded on a digital asset's screen. */
-const RecordMenu = lazy(() => import("./RecordMenu"));
-const ImageAdjustmentsPanel = lazy(() =>
+const RecordMenu = lazyPart(() => import("./RecordMenu"));
+const ImageAdjustmentsPanel = lazyPart(() =>
   import("./ImageAdjustmentsPanel").then((m) => ({ default: m.ImageAdjustmentsPanel })),
 );
 /** An old map laid over today's (T-215): its own chunk, loaded where there may be pictures. */
-const OldMapPanel = lazy(() => import("./OldMapPanel").then((m) => ({ default: m.OldMapPanel })));
+const OldMapPanel = lazyPart(() =>
+  import("./OldMapPanel").then((m) => ({ default: m.OldMapPanel })),
+);
 /** Picture size and watermark (T-158b2): its own chunk, loaded where it is shown. */
-const ImageRightsPanel = lazy(() =>
+const ImageRightsPanel = lazyPart(() =>
   import("./ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
 // Loaded when shown, outside the admin's first load (S-508 on S-546).
-const CulturalLabelsPanel = lazy(() =>
+const CulturalLabelsPanel = lazyPart(() =>
   import("./CulturalLabelsPanel").then((m) => ({ default: m.CulturalLabelsPanel })),
 );
-const CommunityRecordsPanel = lazy(() =>
+const CommunityRecordsPanel = lazyPart(() =>
   import("./CommunityRecordsPanel").then((m) => ({ default: m.CommunityRecordsPanel })),
 );
-const NagpraPanel = lazy(() => import("./NagpraPanel").then((m) => ({ default: m.NagpraPanel })));
-const CulturalProtocolPanel = lazy(() =>
+const NagpraPanel = lazyPart(() =>
+  import("./NagpraPanel").then((m) => ({ default: m.NagpraPanel })),
+);
+const CulturalProtocolPanel = lazyPart(() =>
   import("./CulturalProtocolPanel").then((m) => ({ default: m.CulturalProtocolPanel })),
 );
 // The panels of the tabs after Details (S-620): each loaded when its tab is first opened.
-const FilesPanel = lazy(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
-const DeleteWithFiles = lazy(() => import("./DeleteWithFiles"));
-const ItemFiles = lazy(() => import("./ItemFiles").then((m) => ({ default: m.ItemFiles })));
-const TextTab = lazy(() => import("./TextTab"));
-const HiddenAssetPanel = lazy(() =>
+const FilesPanel = lazyPart(() => import("./FilesPanel").then((m) => ({ default: m.FilesPanel })));
+const DeleteWithFiles = lazyPart(() => import("./DeleteWithFiles"));
+const ItemFiles = lazyPart(() => import("./ItemFiles").then((m) => ({ default: m.ItemFiles })));
+const TextTab = lazyPart(() => import("./TextTab"));
+const HiddenAssetPanel = lazyPart(() =>
   import("./HiddenAssetPanel").then((m) => ({ default: m.HiddenAssetPanel })),
 );
 // A record's own position on a map (S-493): loaded when shown.
-const PlacePoint = lazy(() => import("./PlacePoint").then((m) => ({ default: m.PlacePoint })));
-const PositionPanel = lazy(() =>
+const PlacePoint = lazyPart(() => import("./PlacePoint").then((m) => ({ default: m.PlacePoint })));
+const PositionPanel = lazyPart(() =>
   import("./PositionPanel").then((m) => ({ default: m.PositionPanel })),
 );
-const SignInPicturePanel = lazy(() =>
+const SignInPicturePanel = lazyPart(() =>
   import("./SignInPicturePanel").then((m) => ({ default: m.SignInPicturePanel })),
 );
-const HistoryPanel = lazy(() =>
+const HistoryPanel = lazyPart(() =>
   import("./HistoryPanel").then((m) => ({ default: m.HistoryPanel })),
 );
-const StagePanel = lazy(() =>
+const StagePanel = lazyPart(() =>
   import("../stages/StagePanel").then((m) => ({ default: m.StagePanel })),
 );
-const SharingPanel = lazy(() =>
+const SharingPanel = lazyPart(() =>
   import("../shares/SharingPanel").then((m) => ({ default: m.SharingPanel })),
 );
-const SiteShowingsPanel = lazy(() =>
+const SiteShowingsPanel = lazyPart(() =>
   import("../shares/SiteShowingsPanel").then((m) => ({ default: m.SiteShowingsPanel })),
 );
-const DeedOfGiftPanel = lazy(() =>
+const DeedOfGiftPanel = lazyPart(() =>
   import("../accessions/DeedScans").then((m) => ({ default: m.DeedOfGiftPanel })),
 );
 
 // The tabs of a collection, a person, a place or an event (T-204i).
-const AuthorityScreen = lazy(() =>
+const AuthorityScreen = lazyPart(() =>
   import("../authorities/AuthorityScreen").then((m) => ({ default: m.AuthorityScreen })),
 );
-const CollectionScreen = lazy(() =>
+const CollectionScreen = lazyPart(() =>
   import("../collections/Collections").then((m) => ({ default: m.CollectionScreen })),
 );
-const DonorDetails = lazy(() =>
+const DonorDetails = lazyPart(() =>
   import("../accessions/Donors").then((m) => ({ default: m.DonorDetails })),
 );
 

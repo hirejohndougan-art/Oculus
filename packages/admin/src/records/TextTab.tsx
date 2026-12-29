@@ -15,7 +15,7 @@
  * Its own chunk, loaded when the tab first opens. Who may do what is the
  * server's: a refusal is shown as it says.
  */
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
@@ -26,8 +26,9 @@ import type { Reading } from "./TextPanel";
 import { TranscriptionPanel } from "./TranscriptionPanel";
 import { filesKey, hasPages } from "./queries";
 import styles from "./Records.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const TextPanel = lazy(() => import("./TextPanel"));
+const TextPanel = lazyPart(() => import("./TextPanel"));
 
 /** One file's state as the server lists it. */
 export interface FileTextState {

@@ -1,8 +1,9 @@
 /** The notifications page (T-202c), fetched when it is first opened. */
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Page = lazy(() => import("./Page"));
+const Page = lazyPart(() => import("./Page"));
 
 export function NotificationsLazy() {
   return (

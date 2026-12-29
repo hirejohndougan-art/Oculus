@@ -1,10 +1,11 @@
 /** The wizards on the records list and on an item's own page (S-931c), fetched when shown. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { WizardHome } from "./registry";
+import { lazyPart } from "../lazyScreen";
 
-const Area = lazy(() => import("./AreaWizards").then((m) => ({ default: m.AreaWizards })));
-const Item = lazy(() => import("./ItemWizards"));
-const Use = lazy(() => import("./AreaWizards").then((m) => ({ default: m.UseWizard })));
+const Area = lazyPart(() => import("./AreaWizards").then((m) => ({ default: m.AreaWizards })));
+const Item = lazyPart(() => import("./ItemWizards"));
+const Use = lazyPart(() => import("./AreaWizards").then((m) => ({ default: m.UseWizard })));
 
 export function AreaWizardsLazy(props: {
   readonly home: WizardHome;

@@ -124,6 +124,19 @@ describe("the admin's screens load when they are opened (S-552)", () => {
     expect(screensWithTheFirstLoad(join(SRC, file))).toEqual([]);
   });
 
+  it("no file uses React's own lazy, which takes the whole admin off the screen when a file is gone (S-2011)", () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter(
+      (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== "lazyScreen.tsx",
+    );
+    expect(files.length).toBeGreaterThan(100);
+    const own = files.filter((f) =>
+      /import \{[^}]*\blazy\b[^}]*\} from "react"|\bReact\.lazy\b/.test(
+        readFileSync(join(SRC, f), "utf8"),
+      ),
+    );
+    expect(own).toEqual([]);
+  });
+
   it("would say so for a route added the old way", () => {
     const file = join(SRC, "App.tsx");
     const text = readFileSync(file, "utf8")

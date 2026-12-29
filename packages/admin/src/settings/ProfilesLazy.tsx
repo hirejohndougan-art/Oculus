@@ -1,8 +1,9 @@
 /** Settings › Collection profiles (T-177, D-481), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Profiles = lazy(() => import("./Profiles").then((m) => ({ default: m.Profiles })));
+const Profiles = lazyPart(() => import("./Profiles").then((m) => ({ default: m.Profiles })));
 
 export function ProfilesLazy() {
   return (

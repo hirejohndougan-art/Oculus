@@ -8,15 +8,16 @@
  * until someone opens it. The server says who may change the position;
  * someone who can't see the record doesn't see the panel.
  */
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "./controls";
 import styles from "./Records.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const MapPicker = lazy(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
+const MapPicker = lazyPart(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
 
 const PRECISIONS = ["exact", "blurred", "hidden"] as const;
 

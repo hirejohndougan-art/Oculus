@@ -1,9 +1,10 @@
 /** Signatures, terms and returns due (S-631), each fetched when shown. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPart } from "../lazyScreen";
 
-const Signatures = lazy(() => import("./SignaturePanel"));
-const Due = lazy(() => import("./ReturnsDue"));
-const Terms = lazy(() => import("./EntryTerms"));
+const Signatures = lazyPart(() => import("./SignaturePanel"));
+const Due = lazyPart(() => import("./ReturnsDue"));
+const Terms = lazyPart(() => import("./EntryTerms"));
 
 export function SignaturePanelLazy(props: {
   readonly kind: "intake" | "exit";

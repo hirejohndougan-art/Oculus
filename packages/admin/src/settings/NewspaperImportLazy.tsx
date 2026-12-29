@@ -2,10 +2,11 @@
  * System settings › Newspaper batches (T-118b2, D-614), fetched when the
  * screen is first opened so it stays out of the admin's first load (S-546).
  */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Screen = lazy(() =>
+const Screen = lazyPart(() =>
   import("./NewspaperImport").then((m) => ({ default: m.NewspaperImport })),
 );
 
