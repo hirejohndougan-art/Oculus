@@ -1335,11 +1335,9 @@ describe("the accession list for someone on some sites only (S-083, D-148)", () 
 
     const oldest = ok(await service.readAccession(ctx(w, w.root), a[0]));
     const deed = async (status: string, version: number) => {
-      const {
-        id: _,
-        organizationId: __,
-        ...rest
-      } = oldest.accession as unknown as Record<string, unknown>;
+      const rest = Object.fromEntries(
+        Object.entries(oldest.accession).filter(([k]) => k !== "id" && k !== "organizationId"),
+      );
       ok(
         await service.updateAccession(
           ctx(w, w.root),
