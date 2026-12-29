@@ -10139,9 +10139,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.mark_one_text":
     "It will say Missing here and in the item list, and be on the list of missing items to print. Only staff see this.",
   "inventory.mark_one_note": "What happened, or where you looked (optional)",
-  "inventory.flagged_marked": "marked missing on {day}; recorded in {place}",
-  "inventory.flagged_incident":
-    "missing in a damage and loss incident on {day}; recorded in {place}",
+  "inventory.flagged_marked": "marked missing on {day}",
+  "inventory.flagged_incident": "missing in a damage and loss incident on {day}",
   "inventory.print_missing": "Print missing items",
   "inventory.print_missing_lead":
     "Everything missing from this site now, place by place, to take along while you look.",

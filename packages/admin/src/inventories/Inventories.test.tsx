@@ -6,7 +6,7 @@
 // the scan box comes before the folded lists, and the camera reads a place
 // and an item once each, stops when told or left, and says when refused. Every place,
 // title and note here is invented.
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { idOfCodeAddress } from "@oculus/core/public-address";
@@ -110,10 +110,29 @@ describe("inventory checks", () => {
             {
               recordId: R1,
               title: "Invented lamp",
+              siteId: SITE_1,
               inventoryId: INV,
               inventoryName: "Room A",
               since: "2026-12-10T09:00:00.000Z",
               expectedLabel: "Invented Room A",
+            },
+            {
+              recordId: R2,
+              title: "Invented jar",
+              siteId: SITE_1,
+              inventoryId: null,
+              inventoryName: null,
+              since: "2026-12-11T18:00:00.000Z",
+              expectedLabel: null,
+            },
+            {
+              recordId: INV,
+              title: "Invented item of another site",
+              siteId: ROOM,
+              inventoryId: null,
+              inventoryName: null,
+              since: "2026-12-11T18:00:00.000Z",
+              expectedLabel: null,
             },
           ],
         },
@@ -124,6 +143,11 @@ describe("inventory checks", () => {
     expect(
       screen.getByText(/missing in Room A on 2026-12-10; recorded in Invented Room A/),
     ).toBeTruthy();
+    expect(screen.getByText(/marked missing on 2026-12-11; no place recorded/)).toBeTruthy();
+    expect(screen.queryByText(/another site/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Print missing items" }).getAttribute("href")).toBe(
+      `/sites/${SITE_1}/inventories/missing`,
+    );
   });
 
   it("marks an item found where the person stands, after finding it by its ID number", async () => {
@@ -437,5 +461,73 @@ describe("a code that can't be looked up (S-1985)", () => {
     expect(await screen.findByText("You are at Invented Room B.")).toBeTruthy();
     // Pressed now it would be marked in the wrong room.
     expect(screen.queryByRole("button", { name: "Invented jug" })).toBeNull();
+  });
+});
+
+describe("the list of missing items to print (S-3220)", () => {
+  const item = (recordId: string, title: string, expectedLabel: string | null, extra = {}) => ({
+    recordId,
+    title,
+    siteId: SITE_1,
+    inventoryId: null,
+    inventoryName: null,
+    since: "2026-12-11T18:00:00.000Z",
+    expectedLabel,
+    note: null,
+    number: "",
+    picture: null,
+    ...extra,
+  });
+
+  it("goes place by place, with numbers, notes and pictures, and prints", async () => {
+    server({
+      "GET /api/missing-records?details=1": [
+        200,
+        {
+          missing: [
+            item(R1, "Invented unplaced jug", null),
+            item(R2, "Invented bowl", "Shelf 10"),
+            item(INV, "Invented lamp", "Shelf 2", {
+              number: "1975.12.3",
+              note: "Not on its hook",
+              picture: { assetId: ROOM, fileId: ROOM_B },
+            }),
+            item(ROOM, "Invented item of another site", "Shelf 1", { siteId: ROOM }),
+          ],
+        },
+      ],
+    });
+    const printed = vi.fn();
+    vi.stubGlobal("print", printed);
+    const { container } = renderAt(`/sites/${SITE_1}/inventories/missing`);
+    await screen.findByRole("heading", { name: "Missing items: Invented archive site" });
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual([
+      "Invented lamp",
+      "Invented bowl",
+      "Invented unplaced jug",
+    ]);
+    expect(rows[0]?.textContent).toContain("1975.12.3");
+    expect(rows[0]?.textContent).toContain("Not on its hook");
+    expect(rows[0]?.textContent).toContain("2026-12-11");
+    expect(rows[2]?.textContent).toContain("no place recorded");
+    expect(screen.getByText("1 picture is still loading.")).toBeTruthy();
+    const picture = container.querySelector("td img");
+    if (picture === null) throw new Error("no picture");
+    expect(picture.getAttribute("loading")).toBe("eager");
+    expect(picture.getAttribute("src")).toContain(`${ROOM}/files/${ROOM_B}/thumbnail`);
+    fireEvent.load(picture);
+    await waitFor(() => {
+      expect(screen.queryByText(/still loading/)).toBeNull();
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Print the list" }));
+    expect(printed).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when nothing is missing", async () => {
+    server({ "GET /api/missing-records?details=1": [200, { missing: [] }] });
+    renderAt(`/sites/${SITE_1}/inventories/missing`);
+    await screen.findByText("Nothing is flagged missing.");
+    expect(screen.queryByRole("button", { name: "Print the list" })).toBeNull();
   });
 });

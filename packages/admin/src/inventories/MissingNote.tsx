@@ -133,11 +133,11 @@ export function MissingNote(props: {
         <Why siteId={siteId} flag={flag} />
         {flag.expectedLabel === null
           ? null
-          : ` ${t("inventory.missing_flag_place", { place: flag.expectedLabel })}`}{" "}
-        {typeof flag.note === "string"
-          ? `${t("inventory.missing_said", { note: flag.note })} `
-          : ""}
-        {t(mayMark ? "inventory.missing_until_found" : "inventory.missing_flag_until")}
+          : ` ${t("inventory.missing_flag_place", { place: flag.expectedLabel })}`}
+        {typeof flag.note === "string" ? (
+          <p>{t("inventory.missing_said", { note: flag.note })}</p>
+        ) : null}
+        <p>{t(mayMark ? "inventory.missing_until_found" : "inventory.missing_flag_until")}</p>
         {mayMark ? (
           <div className={styles.actions}>
             <Button variant="secondary" isDisabled={busy} onPress={() => void mark(false)}>

@@ -207,18 +207,22 @@ export function InventoryList(props: { readonly siteId: string; readonly siteNam
                     {m.title ?? t("inventory.deleted_record")}
                   </TextLink>
                   {" — "}
-                  {t(
-                    m.inventoryName === null
-                      ? typeof m.incidentId === "string"
-                        ? "inventory.flagged_incident"
-                        : "inventory.flagged_marked"
-                      : "inventory.flagged_line",
-                    {
-                      inventory: m.inventoryName ?? "",
-                      day: localDayOf(m.since),
-                      place: m.expectedLabel ?? t("inventory.no_place"),
-                    },
-                  )}
+                  {m.inventoryName === null
+                    ? `${t(
+                        typeof m.incidentId === "string"
+                          ? "inventory.flagged_incident"
+                          : "inventory.flagged_marked",
+                        { day: localDayOf(m.since) },
+                      )}; ${
+                        m.expectedLabel === null
+                          ? t("inventory.no_place")
+                          : t("inventory.line_expected", { expected: m.expectedLabel })
+                      }`
+                    : t("inventory.flagged_line", {
+                        inventory: m.inventoryName,
+                        day: localDayOf(m.since),
+                        place: m.expectedLabel ?? t("inventory.no_place"),
+                      })}
                 </li>
               ))}
             </ul>

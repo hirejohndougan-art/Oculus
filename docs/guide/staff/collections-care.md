@@ -62,6 +62,7 @@ Choose **Download the plan and salvage list (PDF)**. Print it for the door and k
 
 **Damage and loss** (under **Storage and care**) keeps what happened to which objects. Choose **Record damage or loss** and say what happened in a line, when, who reported it, the objects and what became of each. Add the cause, what was done and what was learned as you know them. Every save is kept, and an incident is never deleted.
 
+- **What became of each:** an object saved as **Missing** is flagged missing on its own page, in the item list and on the list of [missing items](inventory-checks.md#missing-items) to print. Saving it as **Recovered** clears that.
 - **Who is told:** list the owners, lenders, insurers and police, and the day each was told. If an object is on loan to you, Oculus names the lender so nobody forgets. An incident can be closed once everyone listed has been told.
 - **Condition report:** on an object in the incident, choose **Add a condition report**, say what you found and tick its pictures (add them on the object's own page first). It joins the object's condition history.
 - **Download the incident (PDF)** prints all of it, with the reports' pictures.

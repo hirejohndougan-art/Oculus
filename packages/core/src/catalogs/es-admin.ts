@@ -10330,9 +10330,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "inventory.mark_one_text":
     "Dirá Faltante aquí y en la lista de objetos, y estará en la lista de objetos faltantes para imprimir. Solo lo ve el personal.",
   "inventory.mark_one_note": "Qué pasó o dónde buscó (opcional)",
-  "inventory.flagged_marked": "marcado como faltante el {day}; registrado en {place}",
-  "inventory.flagged_incident":
-    "faltante en un incidente de daños y pérdidas el {day}; registrado en {place}",
+  "inventory.flagged_marked": "marcado como faltante el {day}",
+  "inventory.flagged_incident": "faltante en un incidente de daños y pérdidas el {day}",
   "inventory.print_missing": "Imprimir los objetos faltantes",
   "inventory.print_missing_lead":
     "Todo lo que falta ahora en este sitio, lugar por lugar, para llevarlo mientras busca.",

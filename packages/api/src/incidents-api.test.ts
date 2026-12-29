@@ -351,8 +351,9 @@ describe("an incident of many objects", () => {
 
 describe("the missing flag (S-3210)", () => {
   const flag = async (recordId: string) =>
-    (await c.call("GET", `/api/missing-records?record=${recordId}`, "cataloger")).json
-      .missing as unknown as { incidentId: string | null }[];
+    (await c.call("GET", `/api/missing-records?record=${recordId}`, "cataloger")).json.missing as {
+      incidentId: string | null;
+    }[];
   const save = (one: View, objects: unknown[]) =>
     c.call("PUT", `/api/incidents/${one.id}`, "cataloger", {
       incident: incident({ objects }),
@@ -374,6 +375,29 @@ describe("the missing flag (S-3210)", () => {
     const back = await save(again, [{ recordId: plate, outcome: "recovered" }]);
     expect(back.status).toBe(200);
     expect(await flag(plate)).toEqual([]);
+  });
+
+  it("gives each missing item's first picture, by title, to print (S-3220)", async () => {
+    const jug = await c.record(c.w.a1, "Invented pictured jug");
+    const pictures: { assetId: string; fileId: string }[] = [];
+    for (const [i, title] of ["B back", "A front"].entries()) {
+      const assetId = await c.record(c.w.a1, title, {
+        kind: "digital_asset",
+        represents: jug,
+        mediaType: "image/png",
+      });
+      const fileId = newRecordId();
+      await c.w.db.execute(sql`
+        INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+          media_type, original_name, created_by, created_at)
+        VALUES (${c.w.a}::uuid, ${fileId}::uuid, ${assetId}::uuid, ${String(i).repeat(64)}, 10,
+          'image/png', 'scan.png', ${`user:${c.w.root}`}, date_trunc('milliseconds', now()))`);
+      pictures.push({ assetId, fileId });
+    }
+    await c.call("POST", "/api/missing-records", "cataloger", { recordId: jug, missing: true });
+    const list = (await c.call("GET", "/api/missing-records?details=1", "reader")).json
+      .missing as unknown as { recordId: string; picture: unknown }[];
+    expect(list.find((m) => m.recordId === jug)?.picture).toEqual(pictures[1]);
   });
 
   it("goes when an object is taken off the incident, but not one something else set", async () => {
