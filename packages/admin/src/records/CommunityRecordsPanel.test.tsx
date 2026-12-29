@@ -108,6 +108,48 @@ describe("CommunityRecordsPanel (T-174)", () => {
     expect(screen.queryByRole("button", { name: /back$/ })).toBeNull();
   });
 
+  it("saves from the version the words were read at, and forgets an old refusal (S-1689)", async () => {
+    const link = {
+      id: "00000000-0000-4000-8000-0000000000d1",
+      voice: "person",
+      invited: "Invented Elder",
+      expiresAt: "2027-01-22T12:00:00.000Z",
+      expired: false,
+    };
+    let refuse = true;
+    const sent = fakeServer({
+      [PROTOCOLS]: [200, { protocols: [] }],
+      [`GET ${PATH}`]: [200, { ...view([one()]), invitations: [link] }],
+      // Meanwhile someone else changed it: the answer says version 4.
+      [`DELETE /api/records/${RECORD}/community-invitations/${link.id}`]: () => {
+        if (refuse) return [503, { error: "unavailable" }];
+        return [200, view([one({ version: 4, title: "Changed by someone else" })])];
+      },
+      [`PUT ${PATH}/${ONE}`]: [200, view([one({ version: 5 })])],
+    });
+    const user = userEvent.setup();
+    const { container } = show();
+    const withdraw = { name: "Withdraw the link for Invented Elder" };
+    await user.click(await screen.findByRole("button", withdraw));
+    await waitFor(() => {
+      expect(container.querySelector("[class*=amber]")?.textContent).toBeTruthy();
+    });
+    const refused = container.querySelector("[aria-live] [class*=amber]")?.textContent ?? "";
+    expect(refused).not.toBe("");
+    await user.click(screen.getByRole("button", { name: "Change “The seed basket”" }));
+    expect(screen.queryByText(refused)).toBeNull();
+    refuse = false;
+    await user.click(screen.getByRole("button", withdraw));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", withdraw)).toBeNull();
+    });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({ version: 3 });
+  });
+
   it("lets a publisher publish one in review, and says a change goes back to review", async () => {
     fakeServer({
       [PROTOCOLS]: [200, { protocols: [] }],

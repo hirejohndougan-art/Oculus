@@ -649,6 +649,12 @@ describe("EAD import: the Stage 2 review's fixes", () => {
     const open = await unit("Open letters");
     ok(await service.publish(root, open.id, { expectedVersion: open.version }));
 
+    // A copy of a marked unit wouldn't be marked, so none is made (S-1674).
+    const copied = await service.duplicateRecord(root, (await unit("Invented donor file")).id);
+    expect(codes(copied)).toEqual(["not_duplicable"]);
+    expect(JSON.stringify(copied)).toContain("staff-only");
+    ok(await service.duplicateRecord(root, open.id));
+
     // A marked unit: refused without the confirmation, and it stays a draft.
     const series = await unit("Invented donor file");
     const plain = await service.publish(root, series.id, { expectedVersion: series.version });

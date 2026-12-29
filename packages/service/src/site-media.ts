@@ -59,7 +59,7 @@ import { readAccess } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { FileStore, ReceivedFile } from "./file-store.js";
 import type { FileScanQueue } from "./file-scans.js";
-import { shownScanState, type FileScanState } from "./files.js";
+import { shownScanState, stillSignedIn, type FileScanState } from "./files.js";
 import type { PictureCitation } from "@oculus/core/picture-citation";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { viewDimensions } from "./thumbnail-worker.js";
@@ -105,7 +105,12 @@ export interface SiteMediaOperations {
     context: unknown,
     siteId: unknown,
     received: ReceivedFile,
-    options: { readonly description: unknown; readonly citation?: unknown },
+    options: {
+      readonly description: unknown;
+      readonly citation?: unknown;
+      /** The uploader's session: refused `no_session` once it has ended (S-1680). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<SiteMediaView>>;
   /** Changes where an image came from, whole, and its description, from the version read (S-2760). */
   citeSiteMedia(
@@ -121,7 +126,7 @@ export interface SiteMediaOperations {
     siteId: unknown,
     mediaId: unknown,
     received: ReceivedFile,
-    options: { readonly expectedVersion: unknown },
+    options: { readonly expectedVersion: unknown; readonly sessionId?: string },
   ): Promise<ServiceResult<SiteMediaView>>;
   /** Changes an image's description, from the version read. */
   describeSiteMedia(
@@ -311,6 +316,7 @@ export function siteMediaOperations(
     as:
       | { readonly description: string; readonly citation: PictureCitation }
       | { readonly id: string; readonly expected: number },
+    sessionId: string | undefined,
   ): Promise<ServiceResult<SiteMediaView>> {
     if (received.size > limit()) return TOO_LARGE();
     // By the bytes only (D-086), and its size from its header.
@@ -338,6 +344,8 @@ export function siteMediaOperations(
         if (received.organizationId !== who.organizationId) return wrongOrganization();
         const site = await managedSite(tx, who, siteId);
         if (!site.ok) return site;
+        const ended = await stillSignedIn(tx, who, sessionId);
+        if (ended) return ended;
         const touched = await store.touch(who.organizationId, received.sha256);
         await insertSiteMediaEvent(
           tx,
@@ -361,6 +369,8 @@ export function siteMediaOperations(
         if (received.organizationId !== who.organizationId) return wrongOrganization();
         const site = await managedSite(tx, who, siteId);
         if (!site.ok) return site;
+        const ended = await stillSignedIn(tx, who, sessionId);
+        if (ended) return ended;
         await lockOrganizationFiles(tx, who.organizationId);
         const old =
           "id" in as
@@ -517,10 +527,13 @@ export function siteMediaOperations(
         if (!isSiteMediaDescription(description)) return BAD_DESCRIPTION();
         const citation = await citationOf(options.citation ?? {});
         if (!citation.ok) return citation;
-        return await keep(context, siteId, received, {
-          description,
-          citation: citation.value,
-        });
+        return await keep(
+          context,
+          siteId,
+          received,
+          { description, citation: citation.value },
+          options.sessionId,
+        );
       } finally {
         await store?.discard(received).catch(() => undefined);
       }
@@ -532,7 +545,7 @@ export function siteMediaOperations(
         if (id === undefined) return UNKNOWN_MEDIA();
         const expected = expectedVersionOf(options);
         if (expected === undefined) return BAD_VERSION();
-        return await keep(context, siteId, received, { id, expected });
+        return await keep(context, siteId, received, { id, expected }, options.sessionId);
       } finally {
         await store?.discard(received).catch(() => undefined);
       }

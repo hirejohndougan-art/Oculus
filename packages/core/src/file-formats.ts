@@ -25,6 +25,7 @@
  *
  * Pure: no I/O, no clock.
  */
+import { ftypBrand, isUtf16Text } from "./files.js";
 
 export type FormatRisk = "preferred" | "acceptable" | "at_risk" | "unidentified";
 
@@ -49,7 +50,7 @@ export interface FileFormat {
 }
 
 /** The built-in table's version: a result from an older table is identified again. */
-export const FORMAT_TABLE_VERSION = 1;
+export const FORMAT_TABLE_VERSION = 2;
 /** The name the built-in identifier is recorded under. */
 export const BUILT_IN_IDENTIFIER = `oculus-signatures ${String(FORMAT_TABLE_VERSION)}`;
 /** How much of a file's start the identifier reads. */
@@ -126,9 +127,11 @@ export function identifyFormat(head: Uint8Array, tail?: Uint8Array): FileFormat 
   if (h.length === 0) return UNIDENTIFIED;
   return (
     image(h) ??
-    pdf(h, t) ??
     audioVideo(h) ??
     container(h, t) ??
+    // After what starts with a mark of its own: a PDF's may come up to 1,024
+    // bytes in, and so may one packed whole in a ZIP.
+    pdf(h, t) ??
     markup(h) ??
     plainText(h) ??
     UNIDENTIFIED
@@ -190,9 +193,9 @@ function image(h: Uint8Array): FileFormat | undefined {
     if (kind === "VP8X") return format("fmt/568", "WebP", "Extended", "image/webp", "acceptable");
     return format(null, "WebP", null, "image/webp", "acceptable");
   }
-  if (text(h, 4, 8) === "ftyp") {
-    const brand = text(h, 8, 12);
-    if (["mif1", "msf1", "heic", "heix", "hevc", "hevx"].includes(brand)) {
+  const brand = ftypBrand(h);
+  if (brand !== undefined) {
+    if (["mif1", "msf1", "heic", "heix", "heim", "heis", "hevc", "hevx"].includes(brand)) {
       return format(
         "fmt/1101",
         "High Efficiency Image File Format",
@@ -401,21 +404,20 @@ function audioVideo(h: Uint8Array): FileFormat | undefined {
       return format("fmt/573", "WebM", null, "video/webm", "acceptable");
     return format("fmt/569", "Matroska", null, "video/x-matroska", "acceptable");
   }
-  if (text(h, 4, 8) === "ftyp") {
-    const brand = text(h, 8, 12);
+  // Every brand `ftypBrand` knows but the pictures' (`image` came first).
+  const brand = ftypBrand(h);
+  if (brand !== undefined) {
     if (brand === "qt  ")
       return format("x-fmt/384", "Quicktime", null, "video/quicktime", "acceptable");
     if (brand.startsWith("3g"))
       return format("fmt/357", "3GPP Audio/Video File", null, "video/3gpp", "at_risk");
-    if (["isom", "iso2", "mp41", "mp42", "M4A ", "M4B ", "M4V ", "avc1", "dash"].includes(brand)) {
-      return format(
-        "fmt/199",
-        "MPEG-4 Media File",
-        null,
-        brand.startsWith("M4A") || brand.startsWith("M4B") ? "audio/mp4" : "video/mp4",
-        "acceptable",
-      );
-    }
+    return format(
+      "fmt/199",
+      "MPEG-4 Media File",
+      null,
+      brand.startsWith("M4A") || brand.startsWith("M4B") ? "audio/mp4" : "video/mp4",
+      "acceptable",
+    );
   }
   if (text(h, 4, 8) === "moov" || text(h, 4, 8) === "mdat") {
     return format("x-fmt/384", "Quicktime", null, "video/quicktime", "acceptable");
@@ -571,7 +573,7 @@ function container(h: Uint8Array, t: Uint8Array): FileFormat | undefined {
       const type = text(h, start, start + Math.min(size, 100)).trim();
       if (type === "application/epub+zip")
         return format("fmt/483", "ePub format", null, type, "acceptable");
-      const odf = ODF[type];
+      const odf = Object.hasOwn(ODF, type) ? ODF[type] : undefined;
       if (odf !== undefined) return format(null, odf, null, type, "acceptable");
     }
     if (names.includes("[Content_Types].xml")) {
@@ -666,9 +668,12 @@ function markup(h: Uint8Array): FileFormat | undefined {
   return undefined;
 }
 
-/** Text: no NUL, and valid UTF-8 (or plain 7-bit) in what was read. */
+/** Text: no NUL, and valid UTF-8 (or plain 7-bit) in what was read; or UTF-16 with its mark. */
 function plainText(h: Uint8Array): FileFormat | undefined {
   const sample = h.subarray(0, 64 * 1024);
+  if (isUtf16Text(sample)) {
+    return format("x-fmt/111", "Plain Text File", null, "text/plain", "preferred");
+  }
   if (sample.includes(0)) return undefined;
   let controls = 0;
   for (const b of sample)

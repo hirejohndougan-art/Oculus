@@ -27,17 +27,17 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F12 | Database changes 2 of 4 | 84 | 9,693 |  | S-1610 to S-1619 | 1233 to 1235 | Dec 30, 6:40 AM | Done, 2026-12-28: 3 problems fixed |
 | F13 | Database changes 3 of 4 | 95 | 10,336 |  | S-1620 to S-1629 | 1236 to 1238 | Dec 30, 11:40 AM | Done, 2026-12-28: 3 problems fixed |
 | F14 | Database changes 4 of 4 | 63 | 6,088 |  | S-1630 to S-1639 | 1239 to 1241 | Dec 30, 4:40 PM | Done, 2026-12-28: 2 problems fixed |
-| F15 | Record rules: identifiers, dates and record types | 30 | 16,556 | 47 | S-1640 to S-1649 | 1242 to 1244 | Dec 30, 9:40 PM | Not started |
+| F15 | Record rules: identifiers, dates and record types | 30 | 16,556 | 47 | S-1640 to S-1649 | 1242 to 1244 | Dec 30, 9:40 PM | Done, 2026-12-28: 7 problems fixed |
 | F16 | Record rules: templates, terms, deleting and versions | 22 | 14,597 | 30 | S-1650 to S-1659 | 1245 to 1247 | Dec 31, 1:40 AM | Done, 2026-12-28: 3 problems fixed |
-| F17 | Approval steps, definitions and data cleaning | 9 | 6,448 |  | S-1660 to S-1669 | 1248 to 1250 | Dec 31, 6:40 AM | Not started |
-| F18 | Saving and publishing records, bulk changes | 2 | 10,596 | 7 | S-1670 to S-1679 | 1251 to 1253 | Dec 31, 11:40 AM | Not started |
-| F19 | Staff requests, collections and record lists | 27 | 13,124 | 45 | S-1680 to S-1689 | 1254 to 1256 | Dec 31, 4:40 PM | Not started |
+| F17 | Approval steps, definitions and data cleaning | 9 | 6,448 |  | S-1660 to S-1669 | 1248 to 1250 | Dec 31, 6:40 AM | Done, 2026-12-28: 6 problems fixed |
+| F18 | Saving and publishing records, bulk changes | 2 | 10,596 | 7 | S-1670 to S-1679 | 1251 to 1253 | Dec 31, 11:40 AM | Done, 2026-12-28: 6 problems fixed |
+| F19 | Staff requests, collections and record lists | 27 | 13,124 | 45 | S-1680 to S-1689 | 1254 to 1256 | Dec 31, 4:40 PM | Done, 2026-12-28: 11 problems fixed |
 | F20 | The record editing screen | 20 | 7,979 | 9 | S-1690 to S-1699 | 1257 to 1259 | Dec 31, 9:40 PM | Not started |
-| F21 | File rules: storage, formats, text and scans | 27 | 14,997 | 29 | S-1700 to S-1709 | 1260 to 1262 | Jan 1, 1:40 AM | Not started |
-| F22 | File handling: saving, purging, PDFs and labels | 22 | 14,899 | 18 | S-1710 to S-1719 | 1263 to 1265 | Jan 1, 6:40 AM | Not started |
-| F23 | Pictures, thumbnails, reading text and cloud copies | 32 | 14,827 | 22 | S-1720 to S-1729 | 1266 to 1268 | Jan 1, 11:40 AM | Not started |
+| F21 | File rules: storage, formats, text and scans | 27 | 14,997 | 29 | S-1700 to S-1709 | 1260 to 1262 | Jan 1, 1:40 AM | Done, 2026-12-28: 8 problems fixed |
+| F22 | File handling: saving, purging, PDFs and labels | 22 | 14,899 | 18 | S-1710 to S-1719 | 1263 to 1265 | Jan 1, 6:40 AM | Done, 2026-12-28: 8 problems fixed |
+| F23 | Pictures, thumbnails, reading text and cloud copies | 32 | 14,827 | 22 | S-1720 to S-1729 | 1266 to 1268 | Jan 1, 11:40 AM | Done, 2026-12-28: 13 problems fixed |
 | F24 | File, upload and scanning screens | 35 | 9,867 | 19 | S-1730 to S-1739 | 1269 to 1271 | Jan 1, 4:40 PM | Not started |
-| F25 | Public forms: gifts, messages and transcriptions (data) | 26 | 11,310 | 16 | S-1740 to S-1749 | 1272 to 1274 | Jan 1, 9:40 PM | Not started |
+| F25 | Public forms: gifts, messages and transcriptions (data) | 26 | 11,310 | 16 | S-1740 to S-1749 | 1272 to 1274 | Jan 1, 9:40 PM | Done, 2026-12-28: 6 problems fixed |
 | F26 | Public forms: gifts, messages and transcriptions (screens) | 44 | 10,501 | 12 | S-1750 to S-1759 | 1275 to 1277 | Jan 2, 1:40 AM | Not started |
 | F27 | NAGPRA, cultural rules and holds (data) | 21 | 9,272 | 19 | S-1760 to S-1769 | 1278 to 1280 | Jan 2, 6:40 AM | Not started |
 | F28 | NAGPRA, cultural rules and holds (screens) | 34 | 8,488 | 12 | S-1770 to S-1779 | 1281 to 1283 | Jan 2, 11:40 AM | Not started |

@@ -227,6 +227,14 @@ describe("the Deleted list and restoring (S-556a)", () => {
     expect(listed.records[0]?.deletedBy).not.toBe("");
     expect(listed.next).toBeNull();
 
+    // A page's place that isn't a time is said, not an error of the server's (S-1675).
+    for (const when of ["2026-13-45T00:00:00.000Z", "2026-12-28T99:00:00.000Z"]) {
+      const bad = await service.listDeletedRecords(at(w, w.manager), {
+        before: `${when}|${made.record.id}`,
+      });
+      expect(codes(bad)).toEqual(["invalid_after"]);
+    }
+
     const restored = ok(
       await service.restoreDeletedRecord(at(w, w.manager), made.record.id, {
         reason: "Not a duplicate after all",

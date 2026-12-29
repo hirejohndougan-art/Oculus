@@ -586,164 +586,6 @@ F11	code	packages/db/migrations/0159_public_site_pages.sql	107	2026-12-28	42bb13
 F11	code	packages/db/migrations/0195_ead_settings.sql	134	2026-12-28	56093703a9
 F11	code	packages/db/migrations/0200_ead_import_scans.sql	19	2026-12-28	5cd1752bb4
 F11	code	packages/db/migrations/0201_ead_originals_in_store.sql	111	2026-12-28	c894240c85
-F12	code	packages/db/migrations/0202_custom_roles_manage_people.sql	138		
-F12	code	packages/db/migrations/0203_deed_templates.sql	113		
-F12	code	packages/db/migrations/0204_deed_template_translations.sql	40		
-F12	code	packages/db/migrations/0205_deed_submissions.sql	75		
-F12	code	packages/db/migrations/0206_deed_form_files.sql	239		
-F12	code	packages/db/migrations/0207_deed_form_links.sql	79		
-F12	code	packages/db/migrations/0208_ead_import_originals.sql	164		
-F12	code	packages/db/migrations/0230_site_header_footers.sql	113		
-F12	code	packages/db/migrations/0231_site_field_displays.sql	82		
-F12	code	packages/db/migrations/0232_site_media.sql	220		
-F12	code	packages/db/migrations/0233_site_redirects.sql	43		
-F12	code	packages/db/migrations/0234_site_search_settings.sql	77		
-F12	code	packages/db/migrations/0235_public_site_media.sql	35		
-F12	code	packages/db/migrations/0236_public_site_page_globals.sql	70		
-F12	code	packages/db/migrations/0237_public_site_page_popups.sql	68		
-F12	code	packages/db/migrations/0238_public_map.sql	48		
-F12	code	packages/db/migrations/0239_public_submissions.sql	69		
-F12	code	packages/db/migrations/0240_public_site_page_exhibits.sql	112		
-F12	code	packages/db/migrations/0241_site_news_events.sql	103		
-F12	code	packages/db/migrations/0242_public_site_news_events.sql	87		
-F12	code	packages/db/migrations/0243_site_logo_descriptions.sql	77		
-F12	code	packages/db/migrations/0251_file_holds_closed.sql	70		
-F12	code	packages/db/migrations/0252_argon2id_passwords.sql	39		
-F12	code	packages/db/migrations/0260_assistant.sql	119		
-F12	code	packages/db/migrations/0261_assistant_conversations.sql	36		
-F12	code	packages/db/migrations/0262_system_problems.sql	54		
-F12	code	packages/db/migrations/0263_automatic_updates.sql	50		
-F12	code	packages/db/migrations/0264_emailed_codes.sql	513		
-F12	code	packages/db/migrations/0265_desktop_mark.sql	152		
-F12	code	packages/db/migrations/0266_reading_room_installed.sql	58		
-F12	code	packages/db/migrations/0267_site_footer_credits.sql	133		
-F12	code	packages/db/migrations/0268_authenticator_move.sql	455		
-F12	code	packages/db/migrations/0269_all_themes_installed.sql	121		
-F12	code	packages/db/migrations/0270_site_rights_choices.sql	117		
-F12	code	packages/db/migrations/0271_move_follow_ups.sql	153		
-F12	code	packages/db/migrations/0272_request_counts.sql	22		
-F12	code	packages/db/migrations/0273_host_checks.sql	25		
-F12	code	packages/db/migrations/0274_claude_connector.sql	92		
-F12	code	packages/db/migrations/0275_cron_runs.sql	20		
-F12	code	packages/db/migrations/0292_site_public_paths.sql	96		
-F12	code	packages/db/migrations/0298_record_site_showings.sql	195		
-F12	code	packages/db/migrations/0301_scheduled_backups.sql	106		
-F12	code	packages/db/migrations/0302_backup_links.sql	42		
-F12	code	packages/db/migrations/0305_public_search_research.sql	36		
-F12	code	packages/db/migrations/0306_container_profiles.sql	85		
-F12	code	packages/db/migrations/0309_public_search_field_sorts.sql	14		
-F12	code	packages/db/migrations/0321_system_managers.sql	300		
-F12	code	packages/db/migrations/0322_shared_scan_home.sql	70		
-F12	code	packages/db/migrations/0326_authority_merges.sql	86		
-F12	code	packages/db/migrations/0327_saved_reports.sql	64		
-F12	code	packages/db/migrations/0328_exhibitions.sql	125		
-F12	code	packages/db/migrations/0331_relationship_types.sql	117		
-F12	code	packages/db/migrations/0334_collection_events.sql	51		
-F12	code	packages/db/migrations/0339_system_manager_removals.sql	315		
-F12	code	packages/db/migrations/0340_finances_permission.sql	114		
-F12	code	packages/db/migrations/0342_memberships.sql	185		
-F12	code	packages/db/migrations/0346_gifts.sql	158		
-F12	code	packages/db/migrations/0347_pledges.sql	110		
-F12	code	packages/db/migrations/0351_volunteers.sql	144		
-F12	code	packages/db/migrations/0354_researcher_permissions.sql	63		
-F12	code	packages/db/migrations/0355_researchers.sql	153		
-F12	code	packages/db/migrations/0360_records_top_units.sql	9		
-F12	code	packages/db/migrations/0363_sign_in_rules.sql	345		
-F12	code	packages/db/migrations/0364_oai_set_of_each_record.sql	31		
-F12	code	packages/db/migrations/0369_membership_reminders.sql	43		
-F12	code	packages/db/migrations/0370_deaccessions.sql	254		
-F12	code	packages/db/migrations/0381_reading_room_checkouts.sql	116		
-F12	code	packages/db/migrations/0382_api_keys.sql	68		
-F12	code	packages/db/migrations/0390_record_sets.sql	68		
-F12	code	packages/db/migrations/0391_intakes.sql	130		
-F12	code	packages/db/migrations/0392_exits.sql	137		
-F12	code	packages/db/migrations/0395_sync_keys.sql	69		
-F12	code	packages/db/migrations/0397_deaccession_parts.sql	129		
-F12	code	packages/db/migrations/0398_reading_room_copies.sql	65		
-F12	code	packages/db/migrations/0400_reading_room_retention.sql	78		
-F12	code	packages/db/migrations/0401_recording_tracks.sql	58		
-F12	code	packages/db/migrations/0403_password_only_unticked_methods.sql	237		
-F12	code	packages/db/migrations/0404_recording_track_events.sql	119		
-F12	code	packages/db/migrations/0412_password_only_sessions_end.sql	101		
-F12	code	packages/db/migrations/0416_wizard_drafts.sql	66		
-F12	code	packages/db/migrations/0419_items_in_collections.sql	77		
-F12	code	packages/db/migrations/0422_set_up_from_account.sql	362		
-F12	code	packages/db/migrations/0425_hidden_assets.sql	138		
-F12	code	packages/db/migrations/0427_file_texts.sql	83		
-F11	code	packages/db/migrations/0001_migrations_table.sql	8		
-F11	code	packages/db/migrations/0002_catalog.sql	209		
-F11	code	packages/db/migrations/0003_identifiers.sql	317		
-F11	code	packages/db/migrations/0004_vocabularies.sql	104		
-F11	code	packages/db/migrations/0005_record_versions.sql	297		
-F11	code	packages/db/migrations/0006_arrangement_guard.sql	121		
-F11	code	packages/db/migrations/0007_staff_search.sql	151		
-F11	code	packages/db/migrations/0008_record_deletion.sql	298		
-F11	code	packages/db/migrations/0009_users.sql	279		
-F11	code	packages/db/migrations/0010_sessions.sql	306		
-F11	code	packages/db/migrations/0012_workflow_states.sql	237		
-F11	code	packages/db/migrations/0013_roles.sql	215		
-F11	code	packages/db/migrations/0014_second_factors.sql	869		
-F11	code	packages/db/migrations/0015_password_resets.sql	227		
-F11	code	packages/db/migrations/0016_sign_in_known_sources.sql	35		
-F11	code	packages/db/migrations/0017_public_reads.sql	156		
-F11	code	packages/db/migrations/0018_role_grant_guard.sql	66		
-F11	code	packages/db/migrations/0019_review_queue_index.sql	6		
-F11	code	packages/db/migrations/0020_people_events.sql	133		
-F11	code	packages/db/migrations/0021_second_step_alert_notices.sql	95		
-F11	code	packages/db/migrations/0022_dublin_core_mappings.sql	71		
-F11	code	packages/db/migrations/0024_record_shares.sql	142		
-F11	code	packages/db/migrations/0029_organization_time_zone.sql	69		
-F11	code	packages/db/migrations/0030_system_events.sql	75		
-F11	code	packages/db/migrations/0036_shared_public_reads.sql	73		
-F11	code	packages/db/migrations/0037_oai_datestamps.sql	33		
-F11	code	packages/db/migrations/0038_stored_files.sql	102		
-F11	code	packages/db/migrations/0039_stored_file_events.sql	142		
-F11	code	packages/db/migrations/0040_unexplained_wrong_codes.sql	15		
-F11	code	packages/db/migrations/0043_share_limits_and_endings.sql	251		
-F11	code	packages/db/migrations/0046_accessions.sql	334		
-F11	code	packages/db/migrations/0047_storage.sql	127		
-F11	code	packages/db/migrations/0048_file_scans.sql	174		
-F11	code	packages/db/migrations/0049_file_purge.sql	156		
-F11	code	packages/db/migrations/0050_session_wrong_codes.sql	16		
-F11	code	packages/db/migrations/0055_second_step_alert_code_time.sql	16		
-F11	code	packages/db/migrations/0058_definition_events.sql	172		
-F11	code	packages/db/migrations/0065_audit_trail_indexes.sql	24		
-F11	code	packages/db/migrations/0072_site_passwords.sql	206		
-F11	code	packages/db/migrations/0074_search_rebuild_guard.sql	108		
-F11	code	packages/db/migrations/0076_public_record_files.sql	43		
-F11	code	packages/db/migrations/0079_themes.sql	110		
-F11	code	packages/db/migrations/0117_second_factor_key_loss.sql	230		
-F11	code	packages/db/migrations/0119_loans.sql	181		
-F11	code	packages/db/migrations/0120_approval_step.sql	87		
-F11	code	packages/db/migrations/0121_pending_record_changes.sql	89		
-F11	code	packages/db/migrations/0122_code_checks.sql	51		
-F11	code	packages/db/migrations/0123_identifier_versions.sql	187		
-F11	code	packages/db/migrations/0126_append_only_guards.sql	64		
-F11	code	packages/db/migrations/0127_ead_imports.sql	114		
-F11	code	packages/db/migrations/0128_theme_events.sql	85		
-F11	code	packages/db/migrations/0133_accession_files.sql	196		
-F11	code	packages/db/migrations/0137_site_logos.sql	191		
-F11	code	packages/db/migrations/0139_ead_staff_only_reviews.sql	178		
-F11	code	packages/db/migrations/0141_identifier_changes_need_version.sql	115		
-F11	code	packages/db/migrations/0142_file_scan_release.sql	193		
-F11	code	packages/db/migrations/0143_custom_roles.sql	189		
-F11	code	packages/db/migrations/0144_stored_file_holds.sql	167		
-F11	code	packages/db/migrations/0145_file_scan_stamp_release_mark.sql	32		
-F11	code	packages/db/migrations/0146_accession_deed_events.sql	118		
-F11	code	packages/db/migrations/0148_pending_changes_closed.sql	82		
-F11	code	packages/db/migrations/0150_public_site_look.sql	52		
-F11	code	packages/db/migrations/0151_public_record_contents.sql	55		
-F11	code	packages/db/migrations/0152_site_public_access.sql	197		
-F11	code	packages/db/migrations/0153_public_records_naming.sql	53		
-F11	code	packages/db/migrations/0154_public_search.sql	28		
-F11	code	packages/db/migrations/0155_public_search_facets.sql	13		
-F11	code	packages/db/migrations/0156_site_design_drafts.sql	130		
-F11	code	packages/db/migrations/0157_site_menus.sql	57		
-F11	code	packages/db/migrations/0158_site_pages.sql	58		
-F11	code	packages/db/migrations/0159_public_site_pages.sql	107		
-F11	code	packages/db/migrations/0195_ead_settings.sql	134		
-F11	code	packages/db/migrations/0200_ead_import_scans.sql	19		
-F11	code	packages/db/migrations/0201_ead_originals_in_store.sql	111		
 F12	code	packages/db/migrations/0202_custom_roles_manage_people.sql	138	2026-12-28	9044d5dcae
 F12	code	packages/db/migrations/0203_deed_templates.sql	113	2026-12-28	780575b024
 F12	code	packages/db/migrations/0204_deed_template_translations.sql	40	2026-12-28	748148fc69
@@ -828,101 +670,6 @@ F12	code	packages/db/migrations/0419_items_in_collections.sql	77	2026-12-28	5f04
 F12	code	packages/db/migrations/0422_set_up_from_account.sql	362	2026-12-28	e3fe210378
 F12	code	packages/db/migrations/0425_hidden_assets.sql	138	2026-12-28	0cb4387af1
 F12	code	packages/db/migrations/0427_file_texts.sql	83	2026-12-28	fabb239e35
-F13	code	packages/db/migrations/0428_system_manager_grant_requests.sql	273		
-F13	code	packages/db/migrations/0432_collection_assessments.sql	52		
-F13	code	packages/db/migrations/0433_person_language.sql	12		
-F13	code	packages/db/migrations/0434_spent_form_seals.sql	43		
-F13	code	packages/db/migrations/0435_ocr.sql	126		
-F13	code	packages/db/migrations/0436_public_hidden_asset_for.sql	30		
-F13	code	packages/db/migrations/0437_sign_in_pictures.sql	129		
-F13	code	packages/db/migrations/0444_shares_while_locked.sql	87		
-F13	code	packages/db/migrations/0445_public_hidden_assets_for.sql	30		
-F13	code	packages/db/migrations/0456_file_text_events.sql	124		
-F13	code	packages/db/migrations/0457_file_text_claims.sql	18		
-F13	code	packages/db/migrations/0474_site_manager_finances.sql	117		
-F13	code	packages/db/migrations/0475_deaccession_board_by_proposer.sql	131		
-F13	code	packages/db/migrations/0476_conservation_treatments.sql	112		
-F13	code	packages/db/migrations/0477_object_valuations.sql	51		
-F13	code	packages/db/migrations/0478_insurance_policies.sql	62		
-F13	code	packages/db/migrations/0492_showing_carries_scans.sql	67		
-F13	code	packages/db/migrations/0493_showings_kept_across_holds.sql	170		
-F13	code	packages/db/migrations/0494_sync_links.sql	90		
-F13	code	packages/db/migrations/0495_portal_sites.sql	25		
-F13	code	packages/db/migrations/0528_organization_setup.sql	33		
-F13	code	packages/db/migrations/0534_file_formats.sql	97		
-F13	code	packages/db/migrations/0540_file_text_note_by_writer.sql	14		
-F13	code	packages/db/migrations/0544_file_fixity.sql	184		
-F13	code	packages/db/migrations/0546_image_adjustments.sql	158		
-F13	code	packages/db/migrations/0547_image_rights.sql	204		
-F13	code	packages/db/migrations/0548_policy_loans.sql	22		
-F13	code	packages/db/migrations/0549_work_stages.sql	141		
-F13	code	packages/db/migrations/0550_photo_tags.sql	224		
-F13	code	packages/db/migrations/0552_sync_partial_copies.sql	28		
-F13	code	packages/db/migrations/0553_cultural_protocols.sql	292		
-F13	code	packages/db/migrations/0554_transcriptions.sql	142		
-F13	code	packages/db/migrations/0555_submission_records.sql	48		
-F13	code	packages/db/migrations/0556_protocol_public_lists.sql	171		
-F13	code	packages/db/migrations/0557_transcription_tables.sql	67		
-F13	code	packages/db/migrations/0559_site_advanced_design.sql	120		
-F13	code	packages/db/migrations/0560_public_site_page_builder_globals.sql	106		
-F13	code	packages/db/migrations/0561_site_page_revisions.sql	105		
-F13	code	packages/db/migrations/0562_site_builder_templates.sql	47		
-F13	code	packages/db/migrations/0563_packs.sql	139		
-F13	code	packages/db/migrations/0564_public_site_search_exhibitions.sql	33		
-F13	code	packages/db/migrations/0565_file_preservation_events.sql	126		
-F13	code	packages/db/migrations/0566_policy_reminders.sql	45		
-F13	code	packages/db/migrations/0567_lost_code_by_email.sql	530		
-F13	code	packages/db/migrations/0568_enrolment_token_proof.sql	95		
-F13	code	packages/db/migrations/0569_single_sign_on.sql	172		
-F13	code	packages/db/migrations/0570_item_messages.sql	105		
-F13	code	packages/db/migrations/0571_sync_resolutions.sql	35		
-F13	code	packages/db/migrations/0572_cultural_labels.sql	118		
-F13	code	packages/db/migrations/0573_public_relationship_labels.sql	27		
-F13	code	packages/db/migrations/0574_preservation_copies.sql	226		
-F13	code	packages/db/migrations/0575_item_message_readers.sql	53		
-F13	code	packages/db/migrations/0576_item_message_alerts.sql	65		
-F13	code	packages/db/migrations/0577_public_site_embed_origins.sql	25		
-F13	code	packages/db/migrations/0579_bag_exports.sql	142		
-F13	code	packages/db/migrations/0580_oai_set_of_each_record_type.sql	23		
-F13	code	packages/db/migrations/0581_archivematica.sql	187		
-F13	code	packages/db/migrations/0584_file_text_words.sql	123		
-F13	code	packages/db/migrations/0585_inventories.sql	141		
-F13	code	packages/db/migrations/0586_deleted_record_restore.sql	303		
-F13	code	packages/db/migrations/0587_nomenclature_terms.sql	30		
-F13	code	packages/db/migrations/0588_public_subject_counts.sql	33		
-F13	code	packages/db/migrations/0589_lost_code_ends_sessions_by_time.sql	135		
-F13	code	packages/db/migrations/0590_transcription_purge.sql	91		
-F13	code	packages/db/migrations/0591_setup_test_mail_log.sql	35		
-F13	code	packages/db/migrations/0592_site_languages.sql	157		
-F13	code	packages/db/migrations/0593_item_message_files.sql	249		
-F13	code	packages/db/migrations/0594_public_record_labels.sql	30		
-F13	code	packages/db/migrations/0595_nagpra_marks.sql	222		
-F13	code	packages/db/migrations/0596_sitemap_days.sql	32		
-F13	code	packages/db/migrations/0602_nagpra_consents.sql	103		
-F13	code	packages/db/migrations/0616_final_deletions.sql	104		
-F13	code	packages/db/migrations/0617_removed_files.sql	64		
-F13	code	packages/db/migrations/0618_transcription_seals.sql	9		
-F13	code	packages/db/migrations/0619_nagpra_documents.sql	237		
-F13	code	packages/db/migrations/0620_second_copy_progress.sql	50		
-F13	code	packages/db/migrations/0621_transcriptions_delete_guard.sql	31		
-F13	code	packages/db/migrations/0622_usage_counts.sql	31		
-F13	code	packages/db/migrations/0623_collections_care_notices.sql	26		
-F13	code	packages/db/migrations/0624_usage_counts_scans.sql	13		
-F13	code	packages/db/migrations/0625_nagpra_consultations.sql	132		
-F13	code	packages/db/migrations/0626_spreadsheet_import_files.sql	25		
-F13	code	packages/db/migrations/0627_nagpra_consultation_files.sql	284		
-F13	code	packages/db/migrations/0628_record_positions.sql	59		
-F13	code	packages/db/migrations/0629_record_points_place_fallback.sql	77		
-F13	code	packages/db/migrations/0635_organization_reports.sql	43		
-F13	code	packages/db/migrations/0640_spreadsheet_mappings.sql	58		
-F13	code	packages/db/migrations/0645_collection_uses.sql	117		
-F13	code	packages/db/migrations/0655_nagpra_requests.sql	208		
-F13	code	packages/db/migrations/0660_visitor_accounts.sql	303		
-F13	code	packages/db/migrations/0665_community_records.sql	339		
-F13	code	packages/db/migrations/0675_visitor_lists.sql	70		
-F13	code	packages/db/migrations/0680_care_tasks.sql	161		
-F13	code	packages/db/migrations/0681_record_care_needs.sql	58		
-F13	code	packages/db/migrations/0682_emergency_plans.sql	55		
 F13	code	packages/db/migrations/0428_system_manager_grant_requests.sql	273	2026-12-28	fad9303eea
 F13	code	packages/db/migrations/0432_collection_assessments.sql	52	2026-12-28	e1aed47c2e
 F13	code	packages/db/migrations/0433_person_language.sql	12	2026-12-28	2264625bf8
@@ -1018,53 +765,6 @@ F13	code	packages/db/migrations/0675_visitor_lists.sql	70	2026-12-28	5e92d5cfa5
 F13	code	packages/db/migrations/0680_care_tasks.sql	161	2026-12-28	bc0b76a05a
 F13	code	packages/db/migrations/0681_record_care_needs.sql	58	2026-12-28	5969801929
 F13	code	packages/db/migrations/0682_emergency_plans.sql	55	2026-12-28	e182cc16e9
-F14	code	packages/db/migrations/0683_incidents.sql	105		
-F14	code	packages/db/migrations/0690_documentation_reviews_audits.sql	341		
-F14	code	packages/db/migrations/0691_report_shares.sql	127		
-F14	code	packages/db/migrations/0700_loan_agreements_and_reminders.sql	75		
-F14	code	packages/db/migrations/0701_deed_form_link_accessions.sql	64		
-F14	code	packages/db/migrations/0702_invitation_roles.sql	62		
-F14	code	packages/db/migrations/0810_community_records_for_members.sql	63		
-F14	code	packages/db/migrations/0811_visitor_providers.sql	149		
-F14	code	packages/db/migrations/0812_report_share_replies.sql	383		
-F14	code	packages/db/migrations/0813_public_agent_functions.sql	35		
-F14	code	packages/db/migrations/0815_picture_word_hits.sql	80		
-F14	code	packages/db/migrations/0816_usage_counts_pages.sql	12		
-F14	code	packages/db/migrations/0817_recording_track_holds.sql	210		
-F14	code	packages/db/migrations/0818_rights_records.sql	86		
-F14	code	packages/db/migrations/0819_reproductions.sql	136		
-F14	code	packages/db/migrations/0820_movement_signatures.sql	73		
-F14	code	packages/db/migrations/0821_pastperfect_imports.sql	50		
-F14	code	packages/db/migrations/0822_read_all_page_text.sql	53		
-F14	code	packages/db/migrations/0823_kind_of_each_shown_record.sql	28		
-F14	code	packages/db/migrations/0824_personnel_profiles.sql	114		
-F14	code	packages/db/migrations/0830_notifications.sql	71		
-F14	code	packages/db/migrations/0831_public_site_page_titles.sql	115		
-F14	code	packages/db/migrations/0832_packs_removed.sql	35		
-F14	code	packages/db/migrations/0833_site_packs.sql	20		
-F14	code	packages/db/migrations/0834_provider_reentry.sql	178		
-F14	code	packages/db/migrations/0835_provider_documents.sql	25		
-F14	code	packages/db/migrations/0836_provider_untied.sql	18		
-F14	code	packages/db/migrations/0837_sync_reviews.sql	41		
-F14	code	packages/db/migrations/0838_owner_sign_in_log.sql	58		
-F14	code	packages/db/migrations/0839_archivematica_own_folders.sql	15		
-F14	code	packages/db/migrations/0850_write_checks_by_index.sql	145		
-F14	code	packages/db/migrations/0851_site_checks.sql	46		
-F14	code	packages/db/migrations/0852_format_risk_marks.sql	27		
-F14	code	packages/db/migrations/0853_file_technical_metadata.sql	49		
-F14	code	packages/db/migrations/0854_normalization_rules.sql	64		
-F14	code	packages/db/migrations/0855_bag_checks.sql	38		
-F14	code	packages/db/migrations/0856_preservation_copy_validations.sql	24		
-F14	code	packages/db/migrations/0857_file_fixity_due.sql	58		
-F14	code	packages/db/migrations/0858_offsite_storage.sql	143		
-F14	code	packages/db/migrations/0859_fixity_alerts.sql	28		
-F14	code	packages/db/migrations/0860_preservation_schedule.sql	20		
-F14	code	packages/db/migrations/0880_treatment_approver.sql	95		
-F14	code	packages/db/migrations/0881_server_logs_switch.sql	6		
-F14	code	packages/db/migrations/0950_deletion_files.sql	204		
-F14	code	packages/db/migrations/0951_snapshot_checks_its_own_records.sql	119		
-F14	code	packages/db/migrations/0960_scan_order.sql	52		
-F14	code	packages/db/migrations/0980_insights.sql	118		
 F14	code	packages/db/migrations/0683_incidents.sql	105	2026-12-28	9c975a5d96
 F14	code	packages/db/migrations/0690_documentation_reviews_audits.sql	341	2026-12-28	ef66d179e4
 F14	code	packages/db/migrations/0691_report_shares.sql	127	2026-12-28	c67b89e783
@@ -1128,36 +828,36 @@ F14	code	packages/db/migrations/1110_link_checks.sql	64	2026-12-27	b956e23f1e
 F14	code	packages/db/migrations/1111_lesson_pages.sql	6	2026-12-27	b5efecedcd
 F14	code	packages/db/migrations/1115_exhibit_previews.sql	261	2026-12-28	fd60fa1169
 F14	code	packages/db/migrations/1116_publish_dates.sql	62	2026-12-28	816fa83c2c
-F15	code	packages/core/src/all-words.ts	31		
-F15	code	packages/core/src/arrangement.ts	303		
-F15	code	packages/core/src/batch-edit.ts	365		
-F15	code	packages/core/src/collection-use.ts	207		
-F15	code	packages/core/src/date-text.ts	23		
-F15	code	packages/core/src/edtf-text.ts	488		
-F15	code	packages/core/src/edtf.ts	675		
-F15	code	packages/core/src/effective.ts	1632		
-F15	code	packages/core/src/field-checkers.ts	224		
-F15	code	packages/core/src/field-kinds.ts	456		
-F15	code	packages/core/src/i18n.ts	44		
-F15	code	packages/core/src/identifier-fields.ts	127		
-F15	code	packages/core/src/identifier-key.ts	254		
-F15	code	packages/core/src/identifier-pattern.ts	248		
-F15	code	packages/core/src/identifier-type-changes.ts	1221		
-F15	code	packages/core/src/identifiers.ts	1742		
-F15	code	packages/core/src/index.ts	1709		
-F15	code	packages/core/src/issues.ts	83		
-F15	code	packages/core/src/languages.ts	137		
-F15	code	packages/core/src/normalization.ts	112		
-F15	code	packages/core/src/plain-data.ts	345		
-F15	code	packages/core/src/presets.ts	3604		
-F15	code	packages/core/src/record-compare.ts	192		
-F15	code	packages/core/src/record-id-pattern.ts	28		
-F15	code	packages/core/src/record-id.ts	18		
-F15	code	packages/core/src/record-type-changes.ts	532		
-F15	code	packages/core/src/record-types.ts	725		
-F15	code	packages/core/src/records.ts	571		
-F15	code	packages/core/src/standard-locks.ts	100		
-F15	code	packages/core/src/stored-terms.ts	360		
+F15	code	packages/core/src/all-words.ts	31	2026-12-28	731bff434c
+F15	code	packages/core/src/arrangement.ts	303	2026-12-28	acd1f07094
+F15	code	packages/core/src/batch-edit.ts	365	2026-12-28	8d5f00ddf5
+F15	code	packages/core/src/collection-use.ts	207	2026-12-28	4d61766f8b
+F15	code	packages/core/src/date-text.ts	23	2026-12-28	2695c4d7ac
+F15	code	packages/core/src/edtf-text.ts	488	2026-12-28	09de00d38a
+F15	code	packages/core/src/edtf.ts	675	2026-12-28	41d395cda9
+F15	code	packages/core/src/effective.ts	1632	2026-12-28	4f63809660
+F15	code	packages/core/src/field-checkers.ts	224	2026-12-28	4b133713d4
+F15	code	packages/core/src/field-kinds.ts	456	2026-12-28	3ed103238a
+F15	code	packages/core/src/i18n.ts	44	2026-12-28	3768bf7cd5
+F15	code	packages/core/src/identifier-fields.ts	127	2026-12-28	ef0999e96c
+F15	code	packages/core/src/identifier-key.ts	254	2026-12-28	c8df25e235
+F15	code	packages/core/src/identifier-pattern.ts	248	2026-12-28	87957d301e
+F15	code	packages/core/src/identifier-type-changes.ts	1221	2026-12-28	7270dca47f
+F15	code	packages/core/src/identifiers.ts	1742	2026-12-28	bf700e14c2
+F15	code	packages/core/src/index.ts	1709	2026-12-28	2791e43b2d
+F15	code	packages/core/src/issues.ts	83	2026-12-28	a0de172920
+F15	code	packages/core/src/languages.ts	137	2026-12-28	6f40014a48
+F15	code	packages/core/src/normalization.ts	112	2026-12-28	578e92a35f
+F15	code	packages/core/src/plain-data.ts	345	2026-12-28	32956234b7
+F15	code	packages/core/src/presets.ts	3604	2026-12-28	0cf8744738
+F15	code	packages/core/src/record-compare.ts	192	2026-12-28	4e7174c57f
+F15	code	packages/core/src/record-id-pattern.ts	28	2026-12-28	9c514f0bef
+F15	code	packages/core/src/record-id.ts	18	2026-12-28	df17987954
+F15	code	packages/core/src/record-type-changes.ts	532	2026-12-28	24d6abb367
+F15	code	packages/core/src/record-types.ts	725	2026-12-28	52478b2966
+F15	code	packages/core/src/records.ts	571	2026-12-28	1659a03e05
+F15	code	packages/core/src/standard-locks.ts	100	2026-12-28	a30e082172
+F15	code	packages/core/src/stored-terms.ts	360	2026-12-28	e588fa1579
 F15	test	packages/admin/e2e/records.spec.ts	231		
 F15	test	packages/admin/src/i18n.es.test.ts	37		
 F15	test	packages/admin/src/i18n.test.ts	24		
@@ -1257,17 +957,17 @@ F16	test	packages/service/src/collections.test.ts	488
 F16	test	packages/service/src/deleted-records.test.ts	813		
 F16	test	packages/service/src/wizard-drafts.test.ts	264		
 F16	test	packages/service/src/workflow.test.ts	3713		
-F17	code	packages/db/src/workflow.ts	1664		
-F17	code	packages/service/src/admin.ts	1057		
-F17	code	packages/service/src/collections.ts	265		
-F17	code	packages/service/src/data-cleaning.ts	421		
-F17	code	packages/service/src/definitions.ts	1374		
-F17	code	packages/service/src/normalize.ts	621		
-F17	code	packages/service/src/record-deletion.ts	678	2026-12-27	16c17ffb84
+F17	code	packages/db/src/workflow.ts	1664	2026-12-28	347c1c6de5
+F17	code	packages/service/src/admin.ts	1057	2026-12-28	f9c54a4424
+F17	code	packages/service/src/collections.ts	265	2026-12-28	de9449e8d3
+F17	code	packages/service/src/data-cleaning.ts	421	2026-12-28	a29c23b55b
+F17	code	packages/service/src/definitions.ts	1374	2026-12-28	75f5fcc31c
+F17	code	packages/service/src/normalize.ts	621	2026-12-28	ec6c4f1f30
+F17	code	packages/service/src/record-deletion.ts	678	2026-12-28	5d7b15d9ff
 F17	code	packages/service/src/record-page-uses.ts	200	2026-12-27	f4a8f7bf58
-F17	code	packages/service/src/relationship-types.ts	168		
-F18	code	packages/service/src/service.ts	8831		
-F18	code	packages/api/src/record-batch.ts	1765	2026-12-27	43fe02f23c
+F17	code	packages/service/src/relationship-types.ts	168	2026-12-28	c252734de6
+F18	code	packages/service/src/service.ts	8831	2026-12-28	cdba247384
+F18	code	packages/api/src/record-batch.ts	1765	2026-12-28	e033934b05
 F18	test	packages/api/src/record-batch-api.test.ts	539		
 F18	test	packages/api/src/record-batch-box-api.test.ts	370		
 F18	test	packages/api/src/record-batch-exhibition-api.test.ts	292		
@@ -1275,33 +975,33 @@ F18	test	packages/api/src/record-batch-file-api.test.ts	355
 F18	test	packages/api/src/record-batch-limits.test.ts	282		
 F18	test	packages/api/src/record-batch-speed.test.ts	169		
 F18	test	packages/service/src/service.test.ts	2816		
-F19	code	packages/api/src/staff-api.ts	6623		
-F19	code	packages/admin/src/collections/Collections.module.css	97		
-F19	code	packages/admin/src/collections/Collections.tsx	694		
-F19	code	packages/admin/src/collections/UnitPanels.tsx	471		
-F19	code	packages/admin/src/collections/queries.ts	157		
-F19	code	packages/admin/src/components/AuthLayout.module.css	111		
-F19	code	packages/admin/src/components/AuthLayout.tsx	44		
-F19	code	packages/admin/src/components/OrganizationPicker.module.css	39		
-F19	code	packages/admin/src/components/OrganizationPicker.tsx	36		
-F19	code	packages/admin/src/components/QrCode.tsx	44		
-F19	code	packages/admin/src/components/tabRow.ts	29		
-F19	code	packages/admin/src/components/ui.module.css	100		
-F19	code	packages/admin/src/components/ui.tsx	149		
-F19	code	packages/admin/src/deleted/DeletedRecords.tsx	514		
-F19	code	packages/admin/src/deleted/lazy.tsx	13		
-F19	code	packages/admin/src/records/CommunityRecordsPanel.tsx	700		
-F19	code	packages/admin/src/records/CommunityWaiting.tsx	64		
-F19	code	packages/admin/src/records/FieldInput.tsx	622		
-F19	code	packages/admin/src/records/FieldLines.tsx	270		
-F19	code	packages/admin/src/records/HistoryPanel.tsx	367		
-F19	code	packages/admin/src/records/ItemList.tsx	366		
-F19	code	packages/admin/src/records/KeyFacts.tsx	257		
-F19	code	packages/admin/src/records/MapPicker.module.css	67		
-F19	code	packages/admin/src/records/MapPicker.tsx	297		
-F19	code	packages/admin/src/records/PageUses.tsx	108		
-F19	code	packages/admin/src/records/ProposalQueue.tsx	492		
-F19	code	packages/admin/src/records/RapidEntry.tsx	393		
+F19	code	packages/api/src/staff-api.ts	6623	2026-12-28	62a22d74b6
+F19	code	packages/admin/src/collections/Collections.module.css	97	2026-12-28	bdd93db2bd
+F19	code	packages/admin/src/collections/Collections.tsx	694	2026-12-28	267874cc96
+F19	code	packages/admin/src/collections/UnitPanels.tsx	471	2026-12-28	68733cdd95
+F19	code	packages/admin/src/collections/queries.ts	157	2026-12-28	3b8e415eab
+F19	code	packages/admin/src/components/AuthLayout.module.css	111	2026-12-28	56590ef16a
+F19	code	packages/admin/src/components/AuthLayout.tsx	44	2026-12-28	96ab896be1
+F19	code	packages/admin/src/components/OrganizationPicker.module.css	39	2026-12-28	e4cdc2884b
+F19	code	packages/admin/src/components/OrganizationPicker.tsx	36	2026-12-28	091a9bdf44
+F19	code	packages/admin/src/components/QrCode.tsx	44	2026-12-28	a80eaf9370
+F19	code	packages/admin/src/components/tabRow.ts	29	2026-12-28	24b0634244
+F19	code	packages/admin/src/components/ui.module.css	100	2026-12-28	9fdb300b39
+F19	code	packages/admin/src/components/ui.tsx	149	2026-12-28	79c96e49d3
+F19	code	packages/admin/src/deleted/DeletedRecords.tsx	514	2026-12-28	90c8c138ae
+F19	code	packages/admin/src/deleted/lazy.tsx	13	2026-12-28	34e582ce3d
+F19	code	packages/admin/src/records/CommunityRecordsPanel.tsx	700	2026-12-28	d82dcfa0b7
+F19	code	packages/admin/src/records/CommunityWaiting.tsx	64	2026-12-28	466672294d
+F19	code	packages/admin/src/records/FieldInput.tsx	622	2026-12-28	1b4a48fc18
+F19	code	packages/admin/src/records/FieldLines.tsx	270	2026-12-28	3aa79ede78
+F19	code	packages/admin/src/records/HistoryPanel.tsx	367	2026-12-28	eee01140a5
+F19	code	packages/admin/src/records/ItemList.tsx	366	2026-12-28	93a33af4b1
+F19	code	packages/admin/src/records/KeyFacts.tsx	257	2026-12-28	e7b4836acc
+F19	code	packages/admin/src/records/MapPicker.module.css	67	2026-12-28	72bef5aada
+F19	code	packages/admin/src/records/MapPicker.tsx	297	2026-12-28	a725a4bdb5
+F19	code	packages/admin/src/records/PageUses.tsx	108	2026-12-28	ee0992a203
+F19	code	packages/admin/src/records/ProposalQueue.tsx	492	2026-12-28	6817e994f7
+F19	code	packages/admin/src/records/RapidEntry.tsx	393	2026-12-28	f4db019ba5
 F19	test	packages/admin/src/deleted/DeletedRecords.test.tsx	220		
 F19	test	packages/admin/src/records/CommunityRecordsPanel.test.tsx	262		
 F19	test	packages/admin/src/records/FieldInput.test.tsx	227		
@@ -1376,33 +1076,33 @@ F20	test	packages/admin/src/records/TextTab.test.tsx	288
 F20	test	packages/admin/src/records/ViewOnPublicSite.test.tsx	198		
 F20	test	packages/admin/src/records/model.test.ts	383		
 F20	test	packages/admin/src/wizard/model.test.ts	116		
-F21	code	packages/core/src/file-formats.ts	844		
-F21	code	packages/core/src/file-name-identifiers.ts	259		
-F21	code	packages/core/src/files.ts	273		
-F21	code	packages/core/src/format-registry.ts	237		
-F21	code	packages/core/src/image-adjustments.ts	813		
-F21	code	packages/core/src/image-rights.ts	132		
-F21	code	packages/core/src/media-details.ts	711		
-F21	code	packages/core/src/omeka-files.ts	178		
-F21	code	packages/core/src/profiles.ts	773		
-F21	code	packages/core/src/storage.ts	2390		
-F21	code	packages/core/src/technical-metadata.ts	1362		
-F21	code	packages/core/src/watermark.ts	455		
-F21	code	packages/core/src/webvtt.ts	409		
-F21	code	packages/db/src/accession-files.ts	390		
-F21	code	packages/db/src/deletion-files.ts	430		
-F21	code	packages/db/src/file-fixity.ts	1134		
-F21	code	packages/db/src/file-formats.ts	594		
-F21	code	packages/db/src/file-history.ts	337		
-F21	code	packages/db/src/file-holds.ts	252		
-F21	code	packages/db/src/file-scans.ts	698		
-F21	code	packages/db/src/file-text-words.ts	249		
-F21	code	packages/db/src/file-texts.ts	797		
-F21	code	packages/db/src/nagpra-consultation-files.ts	241		
-F21	code	packages/db/src/record-positions.ts	271	2026-12-27	9a75ed517f
-F21	code	packages/db/src/recording-tracks.ts	417		
-F21	code	packages/db/src/scan-order.ts	75		
-F21	code	packages/db/src/storage.ts	276		
+F21	code	packages/core/src/file-formats.ts	844	2026-12-28	66ba86cf86
+F21	code	packages/core/src/file-name-identifiers.ts	259	2026-12-28	dc77660803
+F21	code	packages/core/src/files.ts	273	2026-12-28	58a08b024c
+F21	code	packages/core/src/format-registry.ts	237	2026-12-28	704807263a
+F21	code	packages/core/src/image-adjustments.ts	813	2026-12-28	ebefe016c0
+F21	code	packages/core/src/image-rights.ts	132	2026-12-28	c53e5cd482
+F21	code	packages/core/src/media-details.ts	711	2026-12-28	b8d455fd50
+F21	code	packages/core/src/omeka-files.ts	178	2026-12-28	be78eb8846
+F21	code	packages/core/src/profiles.ts	773	2026-12-28	e41243e115
+F21	code	packages/core/src/storage.ts	2390	2026-12-28	e55e174739
+F21	code	packages/core/src/technical-metadata.ts	1362	2026-12-28	3f3f4b0574
+F21	code	packages/core/src/watermark.ts	455	2026-12-28	e847971b4b
+F21	code	packages/core/src/webvtt.ts	409	2026-12-28	b825033a58
+F21	code	packages/db/src/accession-files.ts	390	2026-12-28	6b06eee2fe
+F21	code	packages/db/src/deletion-files.ts	430	2026-12-28	8361465241
+F21	code	packages/db/src/file-fixity.ts	1134	2026-12-28	44ceedae03
+F21	code	packages/db/src/file-formats.ts	594	2026-12-28	95ad10e6be
+F21	code	packages/db/src/file-history.ts	337	2026-12-28	9e56f02e19
+F21	code	packages/db/src/file-holds.ts	252	2026-12-28	b5de9a5cc5
+F21	code	packages/db/src/file-scans.ts	698	2026-12-28	a2fa9a497b
+F21	code	packages/db/src/file-text-words.ts	249	2026-12-28	bbc35ca8b7
+F21	code	packages/db/src/file-texts.ts	797	2026-12-28	0535c80429
+F21	code	packages/db/src/nagpra-consultation-files.ts	241	2026-12-28	380b16eb2d
+F21	code	packages/db/src/record-positions.ts	271	2026-12-28	bea1c5044f
+F21	code	packages/db/src/recording-tracks.ts	417	2026-12-28	36b1bcf129
+F21	code	packages/db/src/scan-order.ts	75	2026-12-28	09a010fff4
+F21	code	packages/db/src/storage.ts	276	2026-12-28	3827fc7b57
 F21	test	packages/admin/e2e/files.spec.ts	136		
 F21	test	packages/admin/src/settings/Profiles.test.tsx	197		
 F21	test	packages/admin/src/storage/Storage.test.tsx	462		
@@ -1432,28 +1132,28 @@ F21	test	packages/db/src/file-scans.release.test.ts	395
 F21	test	packages/service/src/record-positions.test.ts	507		
 F21	test	packages/service/src/storage-exhibit.test.ts	62		
 F21	test	packages/service/src/storage.test.ts	1337		
-F22	code	packages/db/src/stored-files.ts	691		
-F22	code	packages/db/src/technical-metadata.ts	188		
-F22	code	packages/service/src/adjusted-thumbnails.ts	166		
-F22	code	packages/service/src/cff-keep.ts	259		
-F22	code	packages/service/src/cjk-fonts.ts	376		
-F22	code	packages/service/src/clamd.ts	304		
-F22	code	packages/service/src/deed-pdf-load.ts	57		
-F22	code	packages/service/src/deed-pdf.ts	1650		
-F22	code	packages/service/src/file-name-matches.ts	109		
+F22	code	packages/db/src/stored-files.ts	691	2026-12-28	a348f89a5b
+F22	code	packages/db/src/technical-metadata.ts	188	2026-12-28	966a3e27e6
+F22	code	packages/service/src/adjusted-thumbnails.ts	166	2026-12-28	8ed738c5ff
+F22	code	packages/service/src/cff-keep.ts	259	2026-12-28	d9230149ee
+F22	code	packages/service/src/cjk-fonts.ts	376	2026-12-28	923a1f4a16
+F22	code	packages/service/src/clamd.ts	304	2026-12-28	698c72bacc
+F22	code	packages/service/src/deed-pdf-load.ts	57	2026-12-28	bcc4e10193
+F22	code	packages/service/src/deed-pdf.ts	1650	2026-12-28	eb753d0bb6
+F22	code	packages/service/src/file-name-matches.ts	109	2026-12-28	002fcea4ad
 F22	code	packages/service/src/file-purge.ts	540	2026-12-27	ce95d382e2
-F22	code	packages/service/src/file-scans.ts	280		
+F22	code	packages/service/src/file-scans.ts	280	2026-12-28	0c1922bc83
 F22	code	packages/service/src/file-store.ts	2441	2026-12-27	19d889e901
-F22	code	packages/service/src/file-texts.ts	815		
-F22	code	packages/service/src/files.ts	3902		
-F22	code	packages/service/src/finding-aid-pdf.ts	452		
-F22	code	packages/service/src/image-adjustments.ts	317		
-F22	code	packages/service/src/image-rights.ts	227		
-F22	code	packages/service/src/label-pdf.ts	379		
-F22	code	packages/service/src/outline-pdf.ts	165		
-F22	code	packages/service/src/preservation-images.ts	933		
-F22	code	packages/service/src/record-positions.ts	303		
-F22	code	packages/service/src/record-sheet-pdf.ts	345		
+F22	code	packages/service/src/file-texts.ts	815	2026-12-28	7150e3a1ba
+F22	code	packages/service/src/files.ts	3902	2026-12-28	56e59e7b92
+F22	code	packages/service/src/finding-aid-pdf.ts	452	2026-12-28	37ea48cdc6
+F22	code	packages/service/src/image-adjustments.ts	317	2026-12-28	4a770b389b
+F22	code	packages/service/src/image-rights.ts	227	2026-12-28	48657fa7df
+F22	code	packages/service/src/label-pdf.ts	379	2026-12-28	8f2d16942a
+F22	code	packages/service/src/outline-pdf.ts	165	2026-12-28	89f0394499
+F22	code	packages/service/src/preservation-images.ts	933	2026-12-28	5abf21587b
+F22	code	packages/service/src/record-positions.ts	303	2026-12-28	faf76fe2db
+F22	code	packages/service/src/record-sheet-pdf.ts	345	2026-12-28	b34cc552ce
 F22	test	packages/service/src/adjusted-thumbnails.test.ts	228		
 F22	test	packages/service/src/cff-keep.test.ts	92		
 F22	test	packages/service/src/cjk-fonts.test.ts	495		
@@ -1472,38 +1172,38 @@ F22	test	packages/service/src/label-pdf.test.ts	220
 F22	test	packages/service/src/preservation-images.fixtures.ts	201		
 F22	test	packages/service/src/preservation-images.test.ts	525		
 F22	test	packages/service/src/record-sheet-pdf.test.ts	129		
-F23	code	packages/service/src/recording-tracks.ts	558		
-F23	code	packages/service/src/report-pdf.ts	164		
-F23	code	packages/service/src/scan-order.ts	176		
-F23	code	packages/service/src/shared-report-pdf.ts	223		
-F23	code	packages/service/src/signed-deed-pdf.ts	276		
-F23	code	packages/service/src/storage.ts	2315		
-F23	code	packages/service/src/thumbnail-worker.ts	3628		
-F23	code	packages/service/src/thumbnails-in-process.ts	408		
-F23	code	packages/service/src/thumbnails.ts	549		
-F23	code	packages/service/src/tiff-scaled.ts	351		
+F23	code	packages/service/src/recording-tracks.ts	558	2026-12-28	2a15e595d9
+F23	code	packages/service/src/report-pdf.ts	164	2026-12-28	6ca568c2c6
+F23	code	packages/service/src/scan-order.ts	176	2026-12-28	35f8296885
+F23	code	packages/service/src/shared-report-pdf.ts	223	2026-12-28	35355c6ef9
+F23	code	packages/service/src/signed-deed-pdf.ts	276	2026-12-28	c43e0faf32
+F23	code	packages/service/src/storage.ts	2315	2026-12-28	8eaeca9435
+F23	code	packages/service/src/thumbnail-worker.ts	3628	2026-12-28	4cb0b185aa
+F23	code	packages/service/src/thumbnails-in-process.ts	408	2026-12-28	5c5b203d49
+F23	code	packages/service/src/thumbnails.ts	549	2026-12-28	755c0c68c2
+F23	code	packages/service/src/tiff-scaled.ts	351	2026-12-28	e5132eba14
 F23	code	packages/service/src/wanted-thumbnails.ts	280	2026-12-27	350ded0f89
-F23	code	packages/service/src/woff.ts	72		
+F23	code	packages/service/src/woff.ts	72	2026-12-28	2cb6909957
 F23	code	packages/api/src/file-job-process.ts	24	2026-12-27	a820fe850a
 F23	code	packages/api/src/file-job.ts	210	2026-12-27	406eca114d
-F23	code	packages/api/src/file-scanning.ts	120		
-F23	code	packages/api/src/files-cli.ts	200		
-F23	code	packages/api/src/files-purge-api.ts	83		
-F23	code	packages/api/src/ocr-pages.ts	252		
-F23	code	packages/api/src/ocr-pass.ts	479		
-F23	code	packages/api/src/ocr-wasm-worker.ts	97		
-F23	code	packages/api/src/ocr-wasm.ts	149		
-F23	code	packages/api/src/ocr.ts	502		
-F23	code	packages/api/src/omeka-files-api.ts	477		
-F23	code	packages/api/src/pastperfect-files.ts	241		
-F23	code	packages/api/src/pdf-cache.ts	118		
-F23	code	packages/api/src/pdf-facts-worker.ts	67		
-F23	code	packages/api/src/pdf-pages-worker.ts	714		
-F23	code	packages/api/src/pdf-pages.ts	48		
-F23	code	packages/api/src/printed-fonts-api.ts	91		
-F23	code	packages/api/src/profiles-api.ts	249		
-F23	code	packages/api/src/second-bucket.ts	948		
-F23	code	packages/api/src/second-copy-bucket.ts	758		
+F23	code	packages/api/src/file-scanning.ts	120	2026-12-28	99d780452e
+F23	code	packages/api/src/files-cli.ts	200	2026-12-28	5c542762da
+F23	code	packages/api/src/files-purge-api.ts	83	2026-12-28	5574a3fe82
+F23	code	packages/api/src/ocr-pages.ts	252	2026-12-28	4846c409a5
+F23	code	packages/api/src/ocr-pass.ts	479	2026-12-28	aa29e87171
+F23	code	packages/api/src/ocr-wasm-worker.ts	97	2026-12-28	fbbc130eb5
+F23	code	packages/api/src/ocr-wasm.ts	149	2026-12-28	daadef585d
+F23	code	packages/api/src/ocr.ts	502	2026-12-28	3c5ab1d335
+F23	code	packages/api/src/omeka-files-api.ts	477	2026-12-28	d9f11cc76d
+F23	code	packages/api/src/pastperfect-files.ts	241	2026-12-28	20443ce7a4
+F23	code	packages/api/src/pdf-cache.ts	118	2026-12-28	cfa962341f
+F23	code	packages/api/src/pdf-facts-worker.ts	67	2026-12-28	4f688b5c55
+F23	code	packages/api/src/pdf-pages-worker.ts	714	2026-12-28	44c31c57cb
+F23	code	packages/api/src/pdf-pages.ts	48	2026-12-28	4a2f605e23
+F23	code	packages/api/src/printed-fonts-api.ts	91	2026-12-28	8504b64782
+F23	code	packages/api/src/profiles-api.ts	249	2026-12-28	155ef5f18a
+F23	code	packages/api/src/second-bucket.ts	948	2026-12-28	b9f4b93662
+F23	code	packages/api/src/second-copy-bucket.ts	758	2026-12-28	bc3087239f
 F23	test	packages/api/src/file-job.test.ts	200		
 F23	test	packages/api/src/file-scanning.test.ts	85		
 F23	test	packages/api/src/files-cli.test.ts	171		
@@ -1580,32 +1280,32 @@ F24	test	packages/admin/src/settings/FileScans.test.tsx	300
 F24	test	packages/admin/src/settings/PrintedFonts.test.tsx	113		
 F24	test	packages/admin/src/sheets/matchFiles.test.ts	46		
 F24	test	packages/admin/src/storage/MoveByScanning.test.tsx	120		
-F25	code	packages/core/src/community-records.ts	399		
-F25	code	packages/core/src/deed-submissions.ts	600		
-F25	code	packages/core/src/item-messages.ts	218		
-F25	code	packages/core/src/photo-tags.ts	197		
-F25	code	packages/core/src/site-forms.ts	266		
-F25	code	packages/core/src/transcriptions.ts	234		
-F25	code	packages/db/src/community-records.ts	729		
-F25	code	packages/db/src/deed-form-files.ts	308		
-F25	code	packages/db/src/deed-form-links.ts	285		
-F25	code	packages/db/src/deed-submissions.ts	306		
-F25	code	packages/db/src/item-message-files.ts	177		
-F25	code	packages/db/src/item-messages.ts	640		
-F25	code	packages/db/src/photo-tags.ts	500		
-F25	code	packages/db/src/transcriptions.ts	715		
-F25	code	packages/db/src/visitor-lists.ts	300		
-F25	code	packages/service/src/community-records.ts	675		
-F25	code	packages/service/src/deed-submissions.ts	1008		
-F25	code	packages/service/src/item-messages.ts	974		
-F25	code	packages/service/src/photo-tags.ts	446		
-F25	code	packages/service/src/site-submissions.ts	317		
-F25	code	packages/service/src/submission-drafts.ts	254		
-F25	code	packages/service/src/transcriptions.ts	968		
-F25	code	packages/service/src/usage-statistics.ts	84		
-F25	code	packages/api/src/community-record-page.ts	293		
-F25	code	packages/api/src/community-records-api.ts	264		
-F25	code	packages/api/src/deed-form-links-api.ts	153		
+F25	code	packages/core/src/community-records.ts	399	2026-12-28	0aeec0c70c
+F25	code	packages/core/src/deed-submissions.ts	600	2026-12-28	6d70679f4d
+F25	code	packages/core/src/item-messages.ts	218	2026-12-28	5470695eb9
+F25	code	packages/core/src/photo-tags.ts	197	2026-12-28	6c81c4ebee
+F25	code	packages/core/src/site-forms.ts	266	2026-12-28	dbfc49a2e9
+F25	code	packages/core/src/transcriptions.ts	234	2026-12-28	9b1b5d64de
+F25	code	packages/db/src/community-records.ts	729	2026-12-28	47543234d0
+F25	code	packages/db/src/deed-form-files.ts	308	2026-12-28	49a6b19d0a
+F25	code	packages/db/src/deed-form-links.ts	285	2026-12-28	63439172c5
+F25	code	packages/db/src/deed-submissions.ts	306	2026-12-28	b47094977c
+F25	code	packages/db/src/item-message-files.ts	177	2026-12-28	07e88e91d7
+F25	code	packages/db/src/item-messages.ts	640	2026-12-28	180e1cbd84
+F25	code	packages/db/src/photo-tags.ts	500	2026-12-28	e92182a7ae
+F25	code	packages/db/src/transcriptions.ts	715	2026-12-28	b62bf3a34a
+F25	code	packages/db/src/visitor-lists.ts	300	2026-12-28	dadc9ad965
+F25	code	packages/service/src/community-records.ts	675	2026-12-28	25cd0e32f3
+F25	code	packages/service/src/deed-submissions.ts	1008	2026-12-28	b9deee2c2e
+F25	code	packages/service/src/item-messages.ts	974	2026-12-28	4a2d65fe7c
+F25	code	packages/service/src/photo-tags.ts	446	2026-12-28	611f7af6c0
+F25	code	packages/service/src/site-submissions.ts	317	2026-12-28	b3859dde17
+F25	code	packages/service/src/submission-drafts.ts	254	2026-12-28	08e2929adb
+F25	code	packages/service/src/transcriptions.ts	968	2026-12-28	f0e74c2389
+F25	code	packages/service/src/usage-statistics.ts	84	2026-12-28	c72f1cee1d
+F25	code	packages/api/src/community-record-page.ts	293	2026-12-28	c9d69ea639
+F25	code	packages/api/src/community-records-api.ts	264	2026-12-28	6e4f62bc73
+F25	code	packages/api/src/deed-form-links-api.ts	153	2026-12-28	52641dc8b9
 F25	test	packages/admin/src/transcriptions/Transcriptions.test.tsx	299		
 F25	test	packages/api/src/item-message-files-api.test.ts	128		
 F25	test	packages/core/src/community-records.test.ts	160		
@@ -3815,3 +3515,5 @@ F08	test	packages/service/src/hidden-links.test.ts	51
 F11	code	packages/db/migrations/1230_public_reads_by_key.sql	285	2026-12-28	7486f36d4b
 F11	test	packages/db/src/public-read-cost.test.ts	253	2026-12-28	91a35c9257
 F06	test	packages/api/src/static-cache.sweep.test.ts	45		
+F22	test	packages/api/src/asset-pictures-limits.test.ts	145		
+F23	test	packages/api/src/pastperfect-files.test.ts	28		

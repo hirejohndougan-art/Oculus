@@ -171,6 +171,11 @@ function exchange(
     let receivedBytes = 0;
     let terminated = false;
     const socket = open(options.address);
+    // A stored copy that can't be opened fails before clamd has answered the
+    // connection, when nothing reads the stream yet: without a listener that
+    // error would stop the whole server (S-1716). The read below still sees
+    // it, as `unreadable`.
+    body?.source.on("error", () => undefined);
     const finish = (
       answer: { reply: string; terminated: boolean } | { failure: ClamdFailure },
     ): void => {

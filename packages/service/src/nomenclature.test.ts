@@ -182,6 +182,13 @@ describe("Nomenclature 4.0 for the object name picker (S-558a)", () => {
       "Water Analysis T&E",
     ]);
     expect(ok(await service.searchNomenclature(as(cataloger), "%")).matches).toEqual([]);
+    // A character the database can't take is said, not an error of the server's (S-1675).
+    expect(codes(await service.searchNomenclature(as(cataloger), "ja\0r"))).toEqual([
+      "invalid_query",
+    ]);
+    expect(
+      codes(await service.matchNomenclature(as(cataloger), [{ name: "jar", category: "\0" }])),
+    ).toEqual(["invalid_name"]);
     expect(codes(await service.searchNomenclature(as(nobody), "jar"))).toEqual(["not_permitted"]);
     // The server's own role only reads them.
     await expect(s.writer.execute(sql`DELETE FROM public.nomenclature_terms`)).rejects.toThrow(

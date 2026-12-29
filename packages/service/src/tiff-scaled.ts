@@ -214,13 +214,15 @@ async function scaled(
       continue;
     }
     if (packed > MAX_STRIP || unpacked > MAX_STRIP) refuse("too_large");
+    // Some writers fill the last strip up to a whole one: what is past the image is left out.
+    const most = Math.min(MAX_STRIP, rowsPerStrip * rowBytes) + 1024;
     const bytes = await exact(from, packed);
     const plain =
       compression === 5
         ? unLzw(bytes, unpacked)
         : compression === 32773
           ? unPackBits(bytes, unpacked)
-          : Uint8Array.from(inflateSync(bytes, { maxOutputLength: unpacked + 1024 }));
+          : Uint8Array.from(inflateSync(bytes, { maxOutputLength: most }));
     if (plain.length < unpacked) refuse("damaged");
     for (let k = 0; k < rows; k++) {
       const line = plain.subarray(k * rowBytes, (k + 1) * rowBytes);

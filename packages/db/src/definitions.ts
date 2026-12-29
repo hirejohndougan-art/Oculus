@@ -125,17 +125,20 @@ export const MAX_AFFECTED_PUBLISHED = 10_000;
  * every published record filed under them or representing them (any depth,
  * through `parent_id` and `represents_id`): those receive inherited values.
  * Ordered by ID. `undefined` when there are more than
- * `MAX_AFFECTED_PUBLISHED`.
+ * `MAX_AFFECTED_PUBLISHED`, or the smaller `limit` given. With `all`, however
+ * many there are (IDs only), to say their number (S-1662).
  */
 export async function publishedAmong(
   db: Queryable,
   organizationId: OrganizationId,
   ids: readonly RecordId[],
-  options: { readonly below?: boolean } = {},
+  options: { readonly below?: boolean; readonly limit?: number; readonly all?: boolean } = {},
 ): Promise<readonly RecordId[] | undefined> {
   if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
   const seeds = ids.filter((id) => isRecordId(id));
   if (seeds.length === 0) return [];
+  const most = listLimit(options.limit);
+  const read = options.all === true ? null : most + 1;
   const rows =
     options.below === true
       ? await db.rows<{ id: string }>(sql`
@@ -150,16 +153,26 @@ export async function publishedAmong(
             AND r.workflow_state = 'published'
             AND r.id IN (SELECT id FROM down)
           ORDER BY r.id
-          LIMIT ${MAX_AFFECTED_PUBLISHED + 1}::integer`)
+          LIMIT ${read}::integer`)
       : await db.rows<{ id: string }>(sql`
           SELECT id::text AS id FROM public.records
           WHERE organization_id = ${organizationId}::uuid
             AND workflow_state = 'published'
             AND id = ANY(${seeds}::uuid[])
           ORDER BY id
-          LIMIT ${MAX_AFFECTED_PUBLISHED + 1}::integer`);
-  if (rows.length > MAX_AFFECTED_PUBLISHED) return undefined;
+          LIMIT ${read}::integer`);
+  if (options.all !== true && rows.length > most) return undefined;
   return Object.freeze(rows.map((r) => r.id as RecordId));
+}
+
+/** The most published records listed: `MAX_AFFECTED_PUBLISHED` unless a smaller limit is given (S-118; tests). */
+function listLimit(limit: number | undefined): number {
+  return limit !== undefined &&
+    Number.isInteger(limit) &&
+    limit >= 0 &&
+    limit <= MAX_AFFECTED_PUBLISHED
+    ? limit
+    : MAX_AFFECTED_PUBLISHED;
 }
 
 /**
@@ -208,14 +221,7 @@ export async function publishedHoldingType(
   options: { readonly lock?: boolean; readonly limit?: number } = {},
 ): Promise<readonly RecordId[] | undefined> {
   if (!isOrganizationId(organizationId)) throw new TypeError(BAD_ORGANIZATION);
-  // The most listed: `MAX_AFFECTED_PUBLISHED` unless a smaller limit is given (S-118; tests).
-  const most =
-    options.limit !== undefined &&
-    Number.isInteger(options.limit) &&
-    options.limit >= 0 &&
-    options.limit <= MAX_AFFECTED_PUBLISHED
-      ? options.limit
-      : MAX_AFFECTED_PUBLISHED;
+  const most = listLimit(options.limit);
   const tree = holdersOfType(organizationId, typeKey);
   if (options.lock === true) {
     await db.rows(sql`${tree}

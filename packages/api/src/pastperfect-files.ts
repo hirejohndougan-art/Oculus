@@ -158,8 +158,15 @@ function tableOf(
         maxColumns: PASTPERFECT_LIMITS.maxColumns,
       });
     } else if (/\.(csv|txt|tab|tsv)$/i.test(name)) {
+      // Excel's "Unicode Text": two bytes a character, said by its first two (S-1726).
+      const wide =
+        bytes[0] === 0xff && bytes[1] === 0xfe
+          ? "utf-16le"
+          : bytes[0] === 0xfe && bytes[1] === 0xff
+            ? "utf-16be"
+            : undefined;
       try {
-        text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        text = new TextDecoder(wide ?? "utf-8", { fatal: wide === undefined }).decode(bytes);
       } catch {
         // PastPerfect writes Windows text.
         text = new TextDecoder("windows-1252").decode(bytes);

@@ -68,13 +68,22 @@ export function textProblem(text: string): string | undefined {
 const UNSAFE_IN_MESSAGE =
   /[\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufffe\uffff]/g;
 
+/** `String(value)`, or what kind of thing it is when it can't be text (`{"toString": 1}`). */
+function asText(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return Array.isArray(value) ? "a list" : "a group";
+  }
+}
+
 /**
  * Show a key or value in a message: quoted, shortened, and with every control,
  * invisible or direction-changing character written as an escape like \u202e.
  * Accepts anything, so a bad stored value can't make reporting throw.
  */
 export function shown(value: unknown, max = 60): string {
-  const text = typeof value === "string" ? value : String(value);
+  const text = typeof value === "string" ? value : asText(value);
   const short = text.length > max ? `${text.slice(0, max)}…` : text;
   return JSON.stringify(short).replace(
     UNSAFE_IN_MESSAGE,

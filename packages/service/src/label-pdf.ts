@@ -32,11 +32,10 @@ import { encode as encodeQr } from "uqr";
 import { CODE128_QUIET_ZONE, code128Widths } from "./code128.js";
 import {
   CJK_FONTS_MISSING,
-  drawRun,
+  drawLine,
   type Face,
   facesFor,
   finishFonts,
-  runsOf,
   widthOf,
 } from "./deed-pdf.js";
 
@@ -247,11 +246,7 @@ export async function labelSheetPdf(input: LabelSheetInput): Promise<LabelSheet>
   let slot = input.start - 1;
 
   const write = (text: string, x: number, y: number, size: number, face: Face): void => {
-    let at = x;
-    for (const run of runsOf(face, text)) {
-      drawRun(page, run, at, y, size, INK);
-      at += widthOf(face, run.text, size);
-    }
+    drawLine(page, face, text, x, y, size, INK);
   };
 
   // Letters with no font installed (S-127d): said once, in the first sheet's

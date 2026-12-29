@@ -62,6 +62,9 @@ export const MAX_OMEKA_FILES_A_COPY = 20;
 export const OMEKA_FILES_PER_PAGE = 20;
 /** The pause between two downloads of one copy (the Omeka server is never hurried). */
 export const OMEKA_FILES_PAUSE_MS = 500;
+/** Media an API page lists, and the most pages read of one item's (a bound issue has hundreds). */
+const MEDIA_PER_PAGE = 100;
+const MAX_MEDIA_PAGES = 20;
 /** The largest API answer read. */
 const MAX_API_BYTES = 8 * 2 ** 20;
 /** Copies running at once in the process. */
@@ -206,13 +209,18 @@ export function omekaFilesApiRoutes(shared: Shared): OculusRoute[] {
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      for await (const chunk of reply as AsyncIterable<Buffer>) {
-        size += chunk.length;
-        if (size > MAX_API_BYTES) {
-          reply.destroy();
-          throw new Refusal(502, "too_large");
+      try {
+        for await (const chunk of reply as AsyncIterable<Buffer>) {
+          size += chunk.length;
+          if (size > MAX_API_BYTES) {
+            reply.destroy();
+            throw new Refusal(502, "too_large");
+          }
+          chunks.push(chunk);
         }
-        chunks.push(chunk);
+      } catch (error) {
+        // Cut off, or too slow, partway: the other site's fault, said as such (S-1725).
+        throw error instanceof Refusal ? error : new Refusal(502, "unreachable");
       }
       let body: unknown;
       try {
@@ -236,13 +244,21 @@ export function omekaFilesApiRoutes(shared: Shared): OculusRoute[] {
     const itemBody = (await apiJson(c, `items/${String(itemId)}`, {})).body;
     const item = parseOmekaItem(itemBody);
     if (item?.id !== itemId) throw new Refusal(502, "not_omeka");
-    const list = (
-      await apiJson(c, "media", { item_id: String(itemId), per_page: "100", sort_by: "id" })
-    ).body;
-    if (!Array.isArray(list)) throw new Refusal(502, "not_omeka");
-    const media = (list as unknown[])
-      .map(parseOmekaMedia)
-      .filter((m): m is OmekaMedia => m?.itemId === itemId);
+    // Every page of its media (S-1725), as far as the site says there are more.
+    const listed: unknown[] = [];
+    for (let page = 1; page <= MAX_MEDIA_PAGES; page += 1) {
+      const { body: list, total } = await apiJson(c, "media", {
+        item_id: String(itemId),
+        per_page: String(MEDIA_PER_PAGE),
+        sort_by: "id",
+        ...(page === 1 ? {} : { page: String(page) }),
+      });
+      if (!Array.isArray(list)) throw new Refusal(502, "not_omeka");
+      listed.push(...(list as unknown[]));
+      const more = total === undefined ? list.length >= MEDIA_PER_PAGE : listed.length < total;
+      if (list.length === 0 || !more) break;
+    }
+    const media = listed.map(parseOmekaMedia).filter((m): m is OmekaMedia => m?.itemId === itemId);
     // In the item's own order.
     const order = new Map(item.mediaIds.map((id, i) => [id, i] as const));
     media.sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));

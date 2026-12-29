@@ -12,10 +12,12 @@ import {
   PAGE_WIDTH,
   Writer,
   blankDeedPdf,
+  drawLine,
   facesFor,
   fontMatches,
   isShaped,
   notoFile,
+  shaperFor,
   widthOf,
 } from "./deed-pdf.js";
 import { woffToSfnt } from "./woff.js";
@@ -141,5 +143,26 @@ describe("Arabic on the paper form (S-127b)", () => {
     const two = await blankDeedPdf(template("ar", "سند هبة", ARABIC_TEXT));
     if (!one.ok || !two.ok) throw new Error("refused");
     expect(Buffer.from(one.value.pdf).equals(Buffer.from(two.value.pdf))).toBe(true);
+  });
+});
+
+describe("Arabic and Persian digits (S-1710)", () => {
+  it.each(["۱۴۰۲", "١٤٠٢"])("prints %s in its own order, from left to right", async (year) => {
+    const doc = await PDFDocument.create();
+    const line = `سنة ${year}`;
+    const faces = await facesFor(doc, new Set(Array.from(line, (c) => c.codePointAt(0) ?? 0)));
+    drawLine(doc.addPage(), faces.regular, line, 72, 700, 12);
+    const shaper = shaperFor(woffToSfnt(notoFile("arabic", 400)));
+    const digits = Array.from(year, (c) => shaper.layout(c).glyphs[0]?.id ?? -1);
+    // Each glyph is drawn at a place of its own: read them from left to right.
+    const drawn = [
+      ...contentText(await PDFDocument.load(await doc.save())).matchAll(
+        /1 0 0 1 (-?[\d.]+) \S+ Tm\s*<([0-9A-Fa-f]{4})>/g,
+      ),
+    ]
+      .sort((a, b) => Number(a[1]) - Number(b[1]))
+      .map((m) => Number.parseInt(m[2] ?? "", 16))
+      .filter((id) => digits.includes(id));
+    expect(drawn).toEqual(digits);
   });
 });

@@ -377,6 +377,9 @@ const COVERED = [
   // 1465 (T-215) widens deletion_file_parts' kinds by one: its own test below
   // keeps what a deletion kept before it.
   "1465_old_maps.sql",
+  // 1483 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
+  // the test of 0822 below keeps notes through it.
+  "1483_file_text_pages_read.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2559,7 +2562,7 @@ describe("upgrading a database that holds data", () => {
     );
   });
 
-  it("keeps notes of files to read through 0822, none of them backlog", async () => {
+  it("keeps notes of files to read through 0822 and 1483, none of them backlog or begun", async () => {
     const { db, url } = await migratedTo("0822");
     const org = randomUUID();
     await db.execute(
@@ -2582,7 +2585,10 @@ describe("upgrading a database that holds data", () => {
     expect(before).toHaveLength(3);
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("0822_read_all_page_text.sql");
-    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, backlog: false } })));
+    expect(result.applied).toContain("1483_file_text_pages_read.sql");
+    expect(await rows()).toEqual(
+      before.map((r) => ({ row: { ...r.row, backlog: false, pages_read: 0 } })),
+    );
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {

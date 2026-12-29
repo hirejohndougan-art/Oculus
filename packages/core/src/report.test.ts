@@ -239,6 +239,31 @@ describe("runReport (T-143a)", () => {
   });
 });
 
+describe("seasons (full review F15, S-1641)", () => {
+  it("counts a season as a day of the year it names", () => {
+    const titles = (from: string, to: string) => {
+      const filters = [
+        { column: "date", op: "from", value: from },
+        { column: "date", op: "to", value: to },
+      ];
+      const r = runReport(def({ recordType: "item", columns: ["title"], filters }), FIELDS, [
+        rec("Next year", { date: "1923" }),
+        rec("Summer", { date: "1922-22" }),
+        rec("Spring to fall", { date: "1922-21/1922-23" }),
+        rec("Year before", { date: "1921-12" }),
+      ]);
+      if (!r.ok) throw new Error(JSON.stringify(r.issues));
+      return JSON.stringify(r.value);
+    };
+    const year = titles("1922", "1922");
+    expect(year).toContain("Summer");
+    expect(year).toContain("Spring to fall");
+    expect(year).not.toContain("Next year");
+    expect(year).not.toContain("Year before");
+    expect(titles("1921", "1921")).not.toContain("Summer");
+  });
+});
+
 describe("events reports (T-159b3)", () => {
   it("takes an events source and its columns, and refuses another source", () => {
     expect(

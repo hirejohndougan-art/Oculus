@@ -21,15 +21,16 @@
 import { PDFDocument, type PDFImage } from "pdf-lib";
 import {
   BODY,
-  drawRun,
+  CJK_FONTS_MISSING,
+  drawLine,
   facesFor,
   finishFonts,
   finishTags,
   INK,
   LINE,
   MARGIN,
+  noteMissingCjkFonts,
   PAGE_WIDTH,
-  runsOf,
   SMALL,
   TITLE,
   widthOf,
@@ -230,12 +231,9 @@ function pageNumbers(w: Writer, title: string, face: Face): void {
   const total = w.pages.length;
   w.pages.forEach((page, i) => {
     const text = w.measured(`${title.slice(0, 60)} · Page ${String(i + 1)} of ${String(total)}`);
-    let at = Math.max(MARGIN, PAGE_WIDTH - MARGIN - widthOf(face, text, SMALL));
+    const x = Math.max(MARGIN, PAGE_WIDTH - MARGIN - widthOf(face, text, SMALL));
     w.artifact(() => {
-      for (const run of runsOf(face, text)) {
-        page.drawText(run.text, { x: at, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
-        at += widthOf(face, run.text, SMALL);
-      }
+      drawLine(page, face, text, x, MARGIN / 2, SMALL);
     }, page);
   });
 }
@@ -244,21 +242,24 @@ function pageNumbers(w: Writer, title: string, face: Face): void {
 async function drawCards(
   doc: PDFDocument,
   input: RecordSheetsInput,
-  faces: { readonly regular: Face; readonly bold: Face },
+  faces: { readonly regular: Face; readonly bold: Face; readonly cjkFontsMissing: boolean },
 ): Promise<number> {
   let pictures = 0;
   // Its wrapping and its "?" for a character no font has; it draws nothing itself.
   const measure = new Writer(await PDFDocument.create(), faces.regular, faces.bold, false);
-  for (const r of input.records) {
+  for (const [i, r] of input.records.entries()) {
     const page = doc.addPage([CARD_WIDTH, CARD_HEIGHT]);
     const write = (text: string, x: number, y: number, size: number, face: Face) => {
-      let at = x;
-      for (const run of runsOf(face, text)) {
-        drawRun(page, run, at, y, size, INK);
-        at += widthOf(face, run.text, size);
-      }
+      drawLine(page, face, text, x, y, size);
     };
     const inner = CARD_WIDTH - 2 * CARD_MARGIN;
+    // Letters with no font installed (S-1712): said once, in the first
+    // card's bottom margin, as on label sheets.
+    if (i === 0 && faces.cjkFontsMissing) {
+      CJK_FONTS_MISSING.split(/(?<=installed\.) /).forEach((line, n) => {
+        write(line, CARD_MARGIN, 10 - n * 6, 4.5, faces.regular);
+      });
+    }
     const first = (text: string, face: Face, size: number, width: number, lines = 1): string[] => {
       const wrapped = measure.wrap(text, face, size, width - widthOf(face, "…", size));
       return wrapped.length <= lines
@@ -335,6 +336,8 @@ export async function recordSheetsPdf(given: RecordSheetsInput): Promise<RecordS
     pictures = await drawCards(doc, input, faces);
   } else {
     const w = new Writer(doc, faces.regular, faces.bold);
+    // As every other printed form says it (S-1712).
+    noteMissingCjkFonts(w, faces);
     pictures = await (input.layout === "sheet" ? drawSheets : drawList)(w, input);
     pageNumbers(w, input.title, faces.regular);
     finishTags(w);

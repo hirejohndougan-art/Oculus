@@ -391,6 +391,63 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] S-1650 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F16): changing a "show only when" rule, moving an item to another template or restoring a version asks first when it would publish a value the rule kept hidden.
   - [x] S-1651 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F16): a deleted item or an older version comes back though a rule hides one of its values or a field that adds itself up was changed since.
   - [x] S-1652 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F16): a deleted item put back keeps the names of its places, and loses only the link to a place deleted since.
+  - [x] S-1640 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F15): changing a word across many records leaves values that save: no stray space, empty value or repeat; accents count as part of a word; very long text may get shorter.
+  - [x] S-1641 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F15): summer 1920 and winter 1920 are sorted, listed and counted in a report under 1920, not 1919.
+  - [x] S-1642 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F15): a date inside a file with a very long run of spaces is read at once.
+  - [x] S-1643 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F15): a translation passes down from a collection only where its original would, and is as private.
+  - [x] S-1644 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F15): a badly formed value sent to the site gets its own message, not a general error.
+  - [x] S-1660 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): taking a field off a template, or making it staff-only, no longer takes every published record using that template off the public sites; only that field goes.
+  - [x] S-1661 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): the staff finding aid no longer names as public a creator whose record a NAGPRA mark or cultural protocol keeps from the public.
+  - [x] S-1662 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): a template used by more than 10,000 published records can be changed again, confirmed by their number, as ID number types and Dublin Core mappings are.
+  - [x] S-1663 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): a template can't leave out a kind of record that items or a record type still use; the refusal says how many or which.
+  - [x] S-1664 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): copies of photos stored on their side come out upright, the TIFF master says which way is up, and WebP copies keep the colour profile.
+  - [x] S-1665 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F17): the approval queue of someone who covers one large collection goes through it once: 3.5 seconds became 0.06 for 33,000 items.
+  - [x] S-1670 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): two records for one person, place or event merge even when an item names both by one name, or the kept one listed only the other as related.
+  - [x] S-1671 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): a merge is refused, saying why, while photos are tagged with the person to be merged away.
+  - [x] S-1672 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): a save, proposal or change of numbers that changes nothing is never held for review, and leaves nothing waiting.
+  - [x] S-1673 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): a part of the program that couldn't be loaded once is tried again at the next use, not left failing until a restart.
+  - [x] S-1674 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): a record marked NAGPRA, hidden by its own cultural protocol, or staff-only by an unconfirmed import can't be duplicated, since the copy would lose that protection.
+  - [x] S-1675 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F18): a character the database can't take in an object name search, and an impossible time in the Deleted list's paging, are answered plainly.
+  - [x] S-1680 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): a deed scan, a site's picture or a consultation letter isn't kept once its sender's session has ended, as an item's file already wasn't.
+  - [x] S-1681 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): a site's own pictures have a count of their own, so a screenful shows at once and downloads aren't refused for it.
+  - [x] S-1682 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): a screen whose code failed to load once is loaded again at the next request, not refused until a restart.
+  - [x] S-1683 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): a finding aid's original counts against its session until it has been sent.
+  - [x] S-1684 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): History shows the newest 100 versions first, with "Show earlier versions" for the rest.
+  - [x] S-1685 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): restoring an older version of a record under the approval step is sent for approval, and says so.
+  - [x] S-1686 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): adding many records offers only the levels that can go in that unit ("Subseries" is gone).
+  - [x] S-1687 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): a stored choice its list no longer offers is shown, not "Choose one".
+  - [x] S-1688 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): Enter in the search box of a collection's Move panel searches; it no longer moves.
+  - [x] S-1689 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F19): community words save from the version read and old refusals go; one set for two presses; the Deleted list says when more can't be read.
+  - [x] S-1700 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): a transcript that starts with the letters BM or ID3, and text saved as Unicode in Windows Notepad, are known as text, not as a picture or music.
+  - [x] S-1701 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): films from Sony cameras, older phones and screen recorders are known as films, by the kinds they say they are compatible with.
+  - [x] S-1702 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): where the operator set up exiftool, a photo's place keeps its side of the world: Dickinson was put in Tibet.
+  - [x] S-1703 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): the length of an MP3 with a cover picture larger than 1 MB is read.
+  - [x] S-1704 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): a page's word places come back with a restored file only where they still hold for its text.
+  - [x] S-1705 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): placing records in boxes from their text goes over a room's boxes once, not once for each record.
+  - [x] S-1706 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): a ZIP that holds a PDF as it is, or has an odd first entry, is listed as a ZIP.
+  - [x] S-1707 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F21): a picture whose machine-read handwriting someone is still checking isn't deleted or taken off until that is approved or rejected.
+  - [x] S-1710 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): Arabic and Persian digits print in their own order on deeds and every printed form (a year 1402 printed as 2041).
+  - [x] S-1711 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): the words of a Hebrew or Arabic name are in order on labels, cards and page footers.
+  - [x] S-1712 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): printed record sheets, cards and lists say why Chinese, Japanese or Korean letters print as question marks.
+  - [x] S-1713 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): a digital item keeps at most the 1,000 files it can list; the next is refused, and upload screens say so (an accession's too).
+  - [x] S-1714 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): turning and cropping a published picture is offered only to someone who may publish it.
+  - [x] S-1715 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): a crop that doesn't fit every picture it is given for is refused, and nothing is saved.
+  - [x] S-1716 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F22): a stored file that goes missing as its virus check begins is marked unreadable; it no longer can stop the server.
+  - [x] S-1720 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): JPEGs stored as plain red, green and blue show their own colors in thumbnails, zoomed views and access copies, whole or at a scale.
+  - [x] S-1721 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): a long scanned book's text is saved as it is read, and the next run goes on from there; at most two files are read at once.
+  - [x] S-1722 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): a PDF's lines and words stay apart however the program placed them, and curly quotes and dashes are read right.
+  - [x] S-1723 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): one picture too large to read in a PDF leaves only its own page without text, not every page.
+  - [x] S-1724 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): a large second copy carries on across runs with MinIO and services like it, and a console's empty folder isn't taken for someone else's files.
+  - [x] S-1725 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): all of an Omeka item's files are listed, up to 2,000, and a site that breaks off is said to be unreachable.
+  - [x] S-1726 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): PastPerfect files saved from Excel as Unicode text are read right.
+  - [x] S-1727 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): a missing tesseract command is tried again later, not marked as a scan that can't be read.
+  - [x] S-1728 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F23): a compressed TIFF whose last strip is filled up is read for its access copy.
+  - [x] S-1740 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): a PDF the server never read keeps offering volunteers its next page after a page is approved; one it read stops at its last page.
+  - [x] S-1741 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): an item opened for transcription and then moved to another site counts as closed, and is opened again where it is.
+  - [x] S-1742 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): the tags of a photo kept under the NAGPRA mark, and their history, are kept with it from anyone without NAGPRA access.
+  - [x] S-1743 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): the list of signed deeds reads no answers or signatures, and puts those waiting for review first.
+  - [x] S-1744 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): site forms keep emoji and joined scripts, and drop invisible characters instead of refusing them; direction overrides are still refused.
+  - [x] S-1745 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F25): an online deed is dated the organization's own day, on the page and in what is signed.
   - [x] S-1270 MERGED, REVIEWED (review run 4, 2026-12-27: the search index's reads and browse-filters.ts; John's redesign chat, 2026-12-26): search's and the home page's lists and counts leave out a withdrawn or held back record at once.
   - [x] S-1320 MERGED, NOT REVIEWED (John's exhibit chat, 2026-12-26: "Merge when safe"): each exhibit has a card, made on its Card tab; the Exhibit Card element shows one or fades between several. No database update.
   - [x] S-2400 MERGED, NOT REVIEWED (John's exhibit chat, 2026-12-27). **A side-by-side exhibit card changes shape when pointed at** (found by John): it turned photo-on-top under the mouse. It keeps its shape now, with a slight shadow. No database update.
