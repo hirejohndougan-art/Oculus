@@ -367,6 +367,28 @@ const consent = (extra: Record<string, unknown> = {}) => ({
   },
 });
 
+describe("duplicating a marked record (S-1674)", () => {
+  it("is refused, and says why only to someone who may see the mark", async () => {
+    await ready();
+    const w = await world();
+    ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.basket, {
+        mark: { category: "sacred_object" },
+      }),
+    );
+    const copy = (user: UserId, id: RecordId) =>
+      service.duplicateRecord({ ...who(w, user), siteId: w.site }, id);
+    const told = await copy(w.root, w.basket);
+    expect(codes(told)).toEqual(["not_duplicable"]);
+    expect(JSON.stringify(told)).toContain("NAGPRA");
+    const untold = await copy(w.cataloger, w.basket);
+    expect(codes(untold)).toEqual(["not_duplicable"]);
+    expect(JSON.stringify(untold)).not.toMatch(/nagpra|mark/i);
+    ok(await copy(w.cataloger, w.draft));
+  });
+});
+
 describe("NAGPRA consents and the refusals (T-171b2)", () => {
   it("records consents only for a marked record, with nagpra.edit and the tools on; never changed, withdrawn once", async () => {
     await ready();

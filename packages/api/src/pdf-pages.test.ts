@@ -4,7 +4,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LEDGER } from "./ocr.fixtures.js";
 import { readPdfPages } from "./pdf-pages.js";
@@ -72,12 +72,97 @@ describe("a PDF's own text (T-117f)", () => {
     ).toEqual({ ok: false, code: "too_large" });
   });
 
-  it("refuses a picture past the limits", async () => {
+  it("refuses a picture past the limits, and still reads the other pages (S-1723)", async () => {
+    const small = { ...limits, maxPixels: 1000 };
     const read = await readPdf(await invented(), {
       outDir: mkdtempSync(join(dir, "c-")),
-      limits: { ...limits, maxPixels: 1000 },
+      limits: small,
     });
-    expect(read).toEqual({ ok: false, code: "too_large" });
+    expect(read).toEqual({
+      ok: true,
+      pages: [
+        { page: 1, text: "Invented minutes of the river society\nSecond line, 1907" },
+        { page: 2, text: "" },
+        { page: 3, text: "" },
+      ],
+    });
+    // Nothing but the picture: the file is too large.
+    const doc = await PDFDocument.create();
+    doc.addPage([520, 70]).drawImage(await doc.embedPng(LEDGER));
+    expect(
+      await readPdf(await doc.save(), { outDir: mkdtempSync(join(dir, "d-")), limits: small }),
+    ).toEqual({ ok: false, code: "too_large" });
+  });
+
+  /** One page with this content, in fonts F1 (Windows's encoding) and F2 (the Mac's). */
+  async function written(content: string, form?: string): Promise<string | undefined> {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([400, 300]);
+    const { context } = doc;
+    const font = (Encoding: string) =>
+      context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding });
+    const fonts = { F1: font("WinAnsiEncoding"), F2: font("MacRomanEncoding") };
+    page.node.set(PDFName.of("Resources"), context.obj({ Font: fonts }));
+    if (form !== undefined) {
+      const stream = context.stream(form, {
+        Type: "XObject",
+        Subtype: "Form",
+        BBox: [0, 0, 400, 300],
+        Matrix: [1, 0, 0, 1, 0, 50],
+      });
+      page.node
+        .Resources()
+        ?.set(PDFName.of("XObject"), context.obj({ X1: context.register(stream) }));
+    }
+    const bytes = Uint8Array.from(content, (c) => c.charCodeAt(0));
+    page.node.set(PDFName.of("Contents"), context.register(context.stream(bytes)));
+    const read = await readPdf(await doc.save(), {
+      outDir: mkdtempSync(join(dir, "e-")),
+      limits,
+    });
+    return read.ok ? read.pages[0]?.text : read.code;
+  }
+
+  it("keeps lines apart however the program placed them (S-1722)", async () => {
+    // Each line a block of its own, as Word writes them.
+    expect(
+      await written(
+        "BT /F1 12 Tf 1 0 0 1 72 250 Tm (Minutes of the) Tj ET " +
+          "BT /F1 12 Tf 1 0 0 1 160 250 Tm (river society) Tj ET " +
+          "BT /F1 12 Tf 1 0 0 1 72 236 Tm (held in 1907) Tj ET",
+      ),
+    ).toBe("Minutes of the river society\nheld in 1907");
+    // Each block moved into place around it: the words ran together.
+    expect(
+      await written(
+        "q 1 0 0 1 72 250 cm BT /F1 12 Tf 0 0 Td (Minutes) Tj ET Q " +
+          "q 1 0 0 1 130 250.4 cm BT /F1 12 Tf 0 0 Td (book) Tj ET Q " +
+          "q 1 0 0 1 72 236 cm BT /F1 12 Tf 0 0 Td (held in 1907) Tj ET Q",
+      ),
+    ).toBe("Minutes book\nheld in 1907");
+    // Text running up the page: one line, though each word stands higher than the last.
+    expect(
+      await written(
+        "BT /F1 12 Tf 0 1 -1 0 72 50 Tm (Plate) Tj ET BT /F1 12 Tf 0 1 -1 0 72 90 Tm (four) Tj ET " +
+          "BT /F1 12 Tf 0 1 -1 0 90 50 Tm (The ferry) Tj ET",
+      ),
+    ).toBe("Plate four\nThe ferry");
+    // Text drawn inside a form, then after it.
+    expect(
+      await written(
+        "/X1 Do BT /F1 12 Tf 72 236 Td (after it) Tj ET",
+        "BT /F1 12 Tf 72 200 Td (In a form,) Tj ET BT /F1 12 Tf 140 200 Td (on one line) Tj ET",
+      ),
+    ).toBe("In a form, on one line\nafter it");
+  });
+
+  it("reads curly quotes and dashes in Windows's and the Mac's encodings (S-1722)", async () => {
+    expect(
+      await written(
+        "BT /F1 12 Tf 72 250 Td (\\223Don\\222t stop\\224 \\226 caf\\351\\201) Tj " +
+          "/F2 12 Tf 0 -14 Td (\\322Don\\325t stop\\323 \\320 caf\\216) Tj ET",
+      ),
+    ).toBe("“Don’t stop” – café\n“Don’t stop” – café");
   });
 
   it("puts shown strings together: TJ's gaps, new lines, octal and nested brackets", () => {

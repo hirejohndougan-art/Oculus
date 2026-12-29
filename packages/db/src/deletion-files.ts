@@ -270,6 +270,24 @@ export async function unreviewedPagesOfRecord(
   return row?.n ?? 0;
 }
 
+/**
+ * How many of these files have handwriting read on another computer that no
+ * person has judged yet (T-217): their draft, and what someone has corrected
+ * of it, would go with the file and not come back with it (S-1707).
+ */
+export async function handwritingDrafts(
+  db: Queryable,
+  organizationId: OrganizationId,
+  fileIds: readonly string[],
+): Promise<number> {
+  if (fileIds.length === 0) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.handwriting_pages
+    WHERE organization_id = ${organizationId}::uuid AND state = 'draft'
+      AND file_id = ANY (${[...fileIds]}::uuid[])`);
+  return row?.n ?? 0;
+}
+
 /** Notes the files the record's deletion took, once its deletion version is stored. */
 export async function noteDeletionFiles(
   tx: Queryable,
@@ -423,6 +441,11 @@ export async function putFilePartsBack(
     SELECT ${org}, ${file}, r.page, r.width, r.height, r.words
     FROM public.deletion_file_parts p,
          jsonb_populate_record(NULL::public.file_text_words, p.content) r
+    -- Only the boxes that held for the page's text: put back, they are taken
+    -- to hold for it as it is, and a person may have changed it since (S-1704).
+    JOIN public.file_texts t
+      ON t.organization_id = ${org} AND t.file_id = ${file} AND t.page = r.page
+     AND md5(t.text) = r.text_md5
     WHERE ${mine("words")}`);
   await tx.execute(sql`
     INSERT INTO public.recording_tracks (organization_id, id, file_id, kind, language, label, vtt,

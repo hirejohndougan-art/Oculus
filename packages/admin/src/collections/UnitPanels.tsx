@@ -304,6 +304,11 @@ export function MovePanel(props: {
   const targetTitle =
     target === TOP ? undefined : choices.find((c) => c.recordId === target)?.title;
 
+  function find() {
+    setAsked(words.trim());
+    setTarget("");
+  }
+
   async function move() {
     if (target === "") {
       setProblem(t("admin.collections.unit_panels.choose_where_it_goes"));
@@ -374,7 +379,15 @@ export function MovePanel(props: {
       onSubmit={() => void move()}
     >
       <p className={styles.meta}>{t("admin.collections.unit_panels.choose_the_unit_it_goes")}</p>
-      <div className={styles.search}>
+      <div
+        className={styles.search}
+        onKeyDown={(event) => {
+          // Enter in the words finds (S-1688): it must never move the unit to the last one chosen.
+          if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+          event.preventDefault();
+          find();
+        }}
+      >
         <TextInput
           className={styles.searchField}
           label={t("admin.collections.unit_panels.find_a_unit_by_title")}
@@ -382,13 +395,7 @@ export function MovePanel(props: {
           onChange={setWords}
           name="q"
         />
-        <Button
-          variant="dark"
-          onPress={() => {
-            setAsked(words.trim());
-            setTarget("");
-          }}
-        >
+        <Button variant="dark" onPress={find}>
           {t("admin.collections.unit_panels.find")}
         </Button>
       </div>

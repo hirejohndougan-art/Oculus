@@ -367,6 +367,7 @@ describe("a public link to a place in a public EAD file (S-375)", () => {
     expect(reply.body).not.toContain("S375 Draft Place");
     expect(reply.body).not.toContain("S375 Other Site Place");
     expect(reply.body).not.toContain(draft);
+    expect(reply.body).not.toContain("S238 Kept Creator");
     expect(reply.body).not.toContain(elsewhere);
   }, 60_000);
 });
@@ -444,6 +445,11 @@ describe("creators linked as agent records take their kind from the record (S-23
     const kin = await agent("S238 Invented Row", "family", true);
     const person = await agent("S238 Lee, Ann", "person", true);
     const draft = await agent("S238 Draft Creator", "person", false);
+    // Published, and kept from every public site since by a NAGPRA mark (S-1661).
+    const kept = await agent("S238 Kept Creator", "person", true);
+    await w.db.execute(sql`
+      INSERT INTO public.record_nagpra_marks (organization_id, record_id, category, set_by)
+      VALUES (${w.a}::uuid, ${kept}::uuid, 'undetermined', ${w.root}::uuid)`);
     const link = (recordId: string, label: string) => ({ recordId, label });
     const made = ok(
       await w.service.createRecord(ctx, {
@@ -459,6 +465,7 @@ describe("creators linked as agent records take their kind from the record (S-23
             link(kin, "S238 Invented Row"),
             link(person, "S238 Lee, Ann"),
             link(draft, "S238 Draft Creator"),
+            link(kept, "S238 Kept Creator"),
           ],
         },
       }),
@@ -480,13 +487,15 @@ describe("creators linked as agent records take their kind from the record (S-23
     expect(names(reply.body)).toEqual(expected);
     expect(reply.body).not.toContain("S238 Draft Creator");
     expect(reply.body).not.toContain(draft);
+    expect(reply.body).not.toContain("S238 Kept Creator");
     const staff = await get(
       "localhost",
       `/api/records/${made.record.id}/ead?version=ead3`,
       (await fullSession(w.db, w.root, w.a)).token,
     );
     expect(staff.statusCode).toBe(200);
-    expect(names(staff.body).slice(0, 3)).toEqual(expected);
+    // The staff file names no other as a creator the public may be shown.
+    expect(names(staff.body)).toEqual(expected);
   }, 60_000);
 });
 

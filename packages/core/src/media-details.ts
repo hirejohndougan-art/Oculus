@@ -418,7 +418,10 @@ const syncsafe = (b: Uint8Array, at: number): number =>
   (((b[at + 2] ?? 0) & 0x7f) << 7) |
   ((b[at + 3] ?? 0) & 0x7f);
 
-function readMp3(b: Uint8Array, size: number, found: Found): void {
+/** How far past an MP3's tag its first frame is looked for. */
+const MP3_FRAME_BYTES = 64 * 1024;
+
+async function readMp3(read: ByteReader, b: Uint8Array, size: number, found: Found) {
   found.container = "MP3";
   found.kind = "audio";
   found.audioCodec = "MP3";
@@ -452,7 +455,18 @@ function readMp3(b: Uint8Array, size: number, found: Found): void {
     }
   }
   // The first frame: its header, then a Xing/Info or VBRI header for the count of frames.
-  for (let at = audioStart; at + 4 <= Math.min(b.length, audioStart + 64 * 1024); at++) {
+  // Read from where the tag ends: a cover picture in it may be larger than the start read.
+  const near = MP3_FRAME_BYTES + 64;
+  const sound =
+    audioStart + near <= b.length || b.length >= size
+      ? b.subarray(audioStart, audioStart + near)
+      : await read(audioStart, near);
+  readMp3Frame(sound, size - audioStart, found);
+}
+
+/** The length, from the first frame in `b` of the `size` bytes of sound. */
+function readMp3Frame(b: Uint8Array, size: number, found: Found): void {
+  for (let at = 0; at + 4 <= Math.min(b.length, MP3_FRAME_BYTES); at++) {
     const h1 = b[at + 1] ?? 0;
     if (b[at] !== 0xff || (h1 & 0xe0) !== 0xe0) continue;
     const version = (h1 >> 3) & 3; // 3: MPEG-1, 2: MPEG-2, 0: MPEG-2.5
@@ -650,7 +664,7 @@ export async function parseMediaDetails(
     else if (ascii(head, 0, 4) === "RIFF") await readRiff(read, size, head, found);
     else if (ascii(head, 0, 4) === "fLaC") readFlac(head, found);
     else if (ascii(head, 0, 4) === "OggS") await readOgg(read, size, head, found);
-    else readMp3(head, size, found);
+    else await readMp3(read, head, size, found);
   } catch {
     // A broken file gives what was read before the break.
   }

@@ -296,6 +296,28 @@ describe("what a tool answered (S-591)", () => {
     }
   });
 
+  it("keeps a place west or south of the line where it is (S-1702)", () => {
+    // With -n exiftool gives EXIF's own numbers, which have no sign: the side is in its Ref.
+    const at = (tags: Record<string, unknown>) => fromExiftool([tags])?.found.embedded?.exif;
+    expect(
+      at({
+        "GPS:GPSLatitude": 29.46,
+        "GPS:GPSLatitudeRef": "N",
+        "GPS:GPSLongitude": 95.05,
+        "GPS:GPSLongitudeRef": "W",
+        "GPS:GPSAltitude": 2,
+        "GPS:GPSAltitudeRef": 1,
+      }),
+    ).toEqual({ GPSLatitude: 29.46, GPSLongitude: -95.05, GPSAltitude: -2 });
+    expect(at({ "GPS:GPSLatitudeRef": "S", "GPS:GPSLatitude": 33.9 })).toEqual({
+      GPSLatitude: -33.9,
+    });
+    // One that has its sign already keeps it.
+    expect(at({ "GPS:GPSLongitudeRef": "W", "GPS:GPSLongitude": -95.05 })).toEqual({
+      GPSLongitude: -95.05,
+    });
+  });
+
   it("takes ffprobe's length, codecs and frame size, never a cover picture as a film", () => {
     const sound = {
       codec_type: "audio",

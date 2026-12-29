@@ -69,6 +69,58 @@ describe("sniffMediaType", () => {
     });
   }
 
+  it("takes words that start as a bitmap or a sound tag does for text (S-1700)", () => {
+    expect(sniffMediaType(bytes("BM: I was born by the bayou, 1921.\n"))).toBe("text/plain");
+    expect(sniffMediaType(bytes("ID3 is what our song files' tags are called.\n"))).toBe(
+      "text/plain",
+    );
+    // A real one holds bytes no text does.
+    expect(sniffMediaType(bytes("BM", [0x36, 0, 0, 0, 0, 0, 0, 0, 0x36, 0, 0, 0, 0x28]))).toBe(
+      "image/bmp",
+    );
+  });
+
+  it("takes text saved as UTF-16 (Notepad's Unicode) for text, not sound (S-1700)", () => {
+    const utf16 = (text: string, little: boolean): Uint8Array =>
+      Uint8Array.from(
+        Array.from(`\ufeff${text}`).flatMap((c) => {
+          const n = c.charCodeAt(0);
+          return little ? [n & 255, n >> 8] : [n >> 8, n & 255];
+        }),
+      );
+    expect(sniffMediaType(utf16("An invented ledger, 1909 — page 1\r\n", true))).toBe("text/plain");
+    expect(sniffMediaType(utf16("An invented ledger, 1909 — page 1\r\n", false))).toBe(
+      "text/plain",
+    );
+    // Cut in the middle of a character by the sample's end.
+    expect(sniffMediaType(utf16("x".repeat(SNIFF_BYTES), true))).toBe("text/plain");
+    expect(sniffMediaType(bytes([0xff, 0xfe, 0, 0, 1, 0]))).not.toBe("text/plain");
+  });
+
+  it("names an MP4 or 3GP film by the kinds it says it is compatible with (S-1701)", () => {
+    const ftyp = (major: string, ...compatible: string[]): Uint8Array =>
+      bytes(
+        [0, 0, 0, 16 + compatible.length * 4],
+        "ftyp",
+        major,
+        [0, 0, 0, 0],
+        ...compatible,
+        [0, 0, 0, 8],
+      );
+    expect(sniffMediaType(ftyp("XAVC", "XAVC", "mp42", "iso2"))).toBe("video/mp4");
+    expect(sniffMediaType(ftyp("MSNV", "MSNV", "mp42", "isom"))).toBe("video/mp4");
+    expect(sniffMediaType(ftyp("iso5", "iso5", "iso6", "mp41"))).toBe("video/mp4");
+    expect(sniffMediaType(ftyp("iso6"))).toBe("video/mp4");
+    expect(sniffMediaType(ftyp("3gp6", "3gp6", "isom"))).toBe("video/3gpp");
+    // A camera's raw picture and a brand nothing knows are no film.
+    expect(sniffMediaType(ftyp("crx ", "crx ", "isom"))).toBe("application/octet-stream");
+    expect(sniffMediaType(ftyp("zzzz", "zzzz"))).toBe("application/octet-stream");
+    // Only the box's own list counts, not what comes after it.
+    expect(sniffMediaType(bytes(...[[0, 0, 0, 16], "ftypzzzz", [0, 0, 0, 0], "isom"]))).toBe(
+      "application/octet-stream",
+    );
+  });
+
   it("finds the active types the way a browser would, after white space and a BOM", () => {
     expect(sniffMediaType(bytes("<!DOCTYPE html><p>x"))).toBe("text/html");
     expect(sniffMediaType(bytes("  \n\t<HTML>"))).toBe("text/html");

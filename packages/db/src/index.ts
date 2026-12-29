@@ -624,6 +624,7 @@ export {
   MAX_FILES_PER_LIST,
   findStoredFile,
   insertStoredFile,
+  countStoredFiles,
   listStoredFiles,
   storedFileById,
   lockOrganizationFiles,
@@ -1201,6 +1202,7 @@ export {
 export type {
   DeedFormLanguage,
   StoredDeedSubmission,
+  StoredDeedSubmissionSummary,
   DeedSubmissionState,
   DeedFormSource,
 } from "./deed-submissions.js";

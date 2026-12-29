@@ -128,7 +128,9 @@ import {
   type StoredScan,
   readFileStoreBinding,
   insertStoredFile,
+  countStoredFiles,
   listStoredFiles,
+  MAX_FILES_PER_LIST,
   lockOrganizationFiles,
   organizationFileBytes,
   organizationHasContent,
@@ -779,7 +781,12 @@ export interface FileOperations {
     context: ServiceContext,
     accessionId: string,
     received: ReceivedFile,
-    options: { readonly name: string; readonly claimedType?: string },
+    options: {
+      readonly name: string;
+      readonly claimedType?: string;
+      /** The uploader's session: refused `no_session` once it has ended (S-1680). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<{ readonly file: AccessionFile; readonly created: boolean }>>;
   /** Removes one file from an accession (`donors.edit`); the copy stays for the purge. */
   removeAccessionFile(
@@ -893,7 +900,12 @@ export interface FileOperations {
     documentId: string,
     consultationId: string,
     received: ReceivedFile,
-    options: { readonly name: string; readonly claimedType?: string },
+    options: {
+      readonly name: string;
+      readonly claimedType?: string;
+      /** The uploader's session: refused `no_session` once it has ended (S-1680). */
+      readonly sessionId?: string;
+    },
   ): Promise<ServiceResult<{ readonly file: NagpraConsultationFile; readonly created: boolean }>>;
   /** Takes one file off a consultation (`nagpra.edit`); the copy stays for the purge. */
   removeNagpraConsultationFile(
@@ -1319,6 +1331,27 @@ export function fileOperations(
     }
   }
 
+  /**
+   * `too_many_files` when `more` files would be more than the asset lists
+   * (S-1713): a file past the list could be neither seen nor removed.
+   * Counted under the organization's file lock before a row is added.
+   */
+  async function fullAsset(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    recordId: RecordId,
+    more = 1,
+  ): Promise<ServiceRefusal | undefined> {
+    if ((await countStoredFiles(tx, organizationId, recordId)) + more <= MAX_FILES_PER_LIST) {
+      return undefined;
+    }
+    return refusal(
+      ["files"],
+      "too_many_files",
+      `One digital item keeps at most ${MAX_FILES_PER_LIST.toLocaleString("en-US")} files. Put the rest on another one.`,
+    );
+  }
+
   /** `attachable`, answering the place and checker when allowed. */
   async function placeFor(
     tx: Queryable,
@@ -1655,6 +1688,19 @@ export function fileOperations(
   const holdDecided = (): ServiceRefusal =>
     refusal(["holdId"], "not_pending", "This file change was already decided.");
 
+  /** The refusal while someone checks a draft of the file's handwriting: it wouldn't come back with it (S-1707). */
+  async function handwritingWaits(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    field: "fileId" | "holdId",
+    fileId: string,
+  ): Promise<ServiceRefusal | undefined> {
+    const { handwritingDrafts } = await import("@oculus/db/on-demand");
+    if ((await handwritingDrafts(tx, organizationId, [fileId])) === 0) return undefined;
+    const { HANDWRITING_WAITS } = await import("./record-deletion.js");
+    return refusal([field], "waiting_handwriting", HANDWRITING_WAITS);
+  }
+
   /**
    * Takes a file off its asset, logged with the copy's own time (S-052):
    * the purge takes the copy only while its time is still this one. A time
@@ -1713,7 +1759,15 @@ export function fileOperations(
       if (file === undefined && state === "approved") {
         return refusal(["holdId"], "unknown_file", "The record no longer has this file.");
       }
-      if (remove && file !== undefined) await takeOff(tx, who, recordId, file);
+      if (remove && file !== undefined) {
+        // A held attach was never public, and goes with whatever was made of it.
+        const checking =
+          hold.change === "remove"
+            ? await handwritingWaits(tx, who.organizationId, "holdId", file.id)
+            : undefined;
+        if (checking) return checking;
+        await takeOff(tx, who, recordId, file);
+      }
       if (
         !(await decideFileHold(tx, who.organizationId, hold.id, { state, decidedBy: who.actor }))
       ) {
@@ -1783,6 +1837,8 @@ export function fileOperations(
         if (store === undefined) return NO_STORE;
         const refused = await attachable(tx, who, recordId, check.expectedVersion);
         if (refused) return refused;
+        const full = await fullAsset(tx, who.organizationId, recordId);
+        if (full) return full;
         const declared = check.declaredBytes;
         // A first look without the lock; the upload counts as it streams,
         // and attachFile counts again under the lock.
@@ -1939,6 +1995,8 @@ export function fileOperations(
                 }),
               };
             }
+            const full = await fullAsset(tx, who.organizationId, recordId);
+            if (full) return full;
             if (!(await organizationHasContent(tx, who.organizationId, received.sha256))) {
               const used = await organizationFileBytes(tx, who.organizationId);
               if (used + received.size > store.maxOrganizationBytes) return overQuota();
@@ -2007,6 +2065,8 @@ export function fileOperations(
         if (!allowed.checker.allows(["records.edit"], target) && file.createdBy !== who.actor) {
           return notPermitted();
         }
+        const checking = await handwritingWaits(tx, who.organizationId, "fileId", fileId);
+        if (checking) return checking;
         // The approval step (S-082, D-181), under the record's row lock
         // and the file lock. A removal is reviewed while the asset is
         // published and the step is on (the record's row is locked, so it
@@ -2192,6 +2252,8 @@ export function fileOperations(
           const offered = new Map(
             (await returnable(tx, who, recordId, allowed)).map((f) => [f.fileId, f]),
           );
+          const full = await fullAsset(tx, who.organizationId, recordId, wanted.length);
+          if (full) return full;
           const returned: { fileId: string; file: StoredFile; held: boolean }[] = [];
           const gone: string[] = [];
           for (const fileId of wanted) {
@@ -2841,6 +2903,8 @@ export function fileOperations(
             }
             const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
             if (refused) return refused;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const touched = await store.touch(who.organizationId, received.sha256);
             await insertAccessionFileEvent(
               tx,
@@ -2888,6 +2952,8 @@ export function fileOperations(
             }
             const refused = await accessionAllowed(tx, who, accessionId, "donors.edit");
             if (refused) return refused;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             await lockOrganizationFiles(tx, who.organizationId);
             const back = await store.restoreFromTrash(who.organizationId, received.sha256);
             if (back !== "none") {
@@ -3120,6 +3186,8 @@ export function fileOperations(
             if (received.organizationId !== who.organizationId) return wrongOrganization();
             const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
             if (!got.ok) return got;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const touched = await store.touch(who.organizationId, received.sha256);
             await db.insertNagpraConsultationFileEvent(
               tx,
@@ -3166,6 +3234,8 @@ export function fileOperations(
             }
             const got = await reachNagpraConsultation(tx, who, documentId, consultationId, "write");
             if (!got.ok) return got;
+            const ended = await stillSignedIn(tx, who, options.sessionId);
+            if (ended) return ended;
             const consultation = got.consultation.id;
             await lockOrganizationFiles(tx, who.organizationId);
             const back = await store.restoreFromTrash(who.organizationId, received.sha256);

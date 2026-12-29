@@ -58,7 +58,7 @@ const UNIT_TEMPLATE = {
 
 const PATH = `/sites/${SITE_1}/records/${RECORD_ID}/rapid-entry`;
 
-function server(post: (sent: Sent) => readonly [number, unknown]) {
+function server(post: (sent: Sent) => readonly [number, unknown], level?: string) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["archival_unit"], review: false }],
@@ -66,7 +66,12 @@ function server(post: (sent: Sent) => readonly [number, unknown]) {
     [`GET /api/records/${RECORD_ID}`]: [
       200,
       recordReply({
-        record: { kind: "archival_unit", title: "Invented papers", templateKey: "t-unit" },
+        record: {
+          kind: "archival_unit",
+          title: "Invented papers",
+          templateKey: "t-unit",
+          ...(level === undefined ? {} : { level }),
+        },
       }),
     ],
     "POST /api/records": post,
@@ -128,6 +133,36 @@ describe("the rapid entry grid", () => {
     await waitFor(() => {
       expect(sent.length).toBe(before + 1);
     });
+  });
+});
+
+describe("the levels a row may have (S-1686)", () => {
+  const offered = () =>
+    within(screen.getByRole("combobox", { name: "Level, row 1" }))
+      .getAllByRole("option")
+      .map((o) => (o as HTMLOptionElement).value);
+
+  it("are those the server files under this unit, and no others", async () => {
+    const sent = server(() => [201, { record: { id: RECORD_ID }, version: 1 }], "collection");
+    renderAt(PATH);
+    await screen.findByRole("heading", { name: "Add records below Invented papers" });
+    // "Subseries" was offered, and the server refused every row that chose it.
+    expect(offered()).toEqual(["file", "item"]);
+    await userEvent.type(screen.getByRole("textbox", { name: "Title, row 1" }), "Letters");
+    await userEvent.click(screen.getByRole("button", { name: "Save the rows as drafts" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "POST")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "POST")?.body).toMatchObject({
+      record: { level: "file" },
+    });
+  });
+
+  it("are none under an item, which holds nothing", async () => {
+    server(() => [500, {}], "item");
+    renderAt(PATH);
+    expect(await screen.findByText(/An item holds nothing/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save the rows as drafts" })).toBeNull();
   });
 });
 

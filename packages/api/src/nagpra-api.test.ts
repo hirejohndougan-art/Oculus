@@ -3,7 +3,7 @@
 // mark; a bad category is a field error. Everything is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type UserId } from "@oculus/core";
-import { insertTemplateVersion } from "@oculus/db";
+import { endSession, insertTemplateVersion } from "@oculus/db";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -309,9 +309,19 @@ describe("consultation letters over HTTP (T-171d2)", () => {
     const { createService, openFileStore } = await import("@oculus/service");
     const { FILE_NAME_HEADER } = await import("./staff-api.js");
     const dir = mkdtempSync(join(tmpdir(), "oculus-nagpra-api-files-"));
-    const store = await openFileStore({ dir, maxFileBytes: 256 * 1024 });
+    const real = await openFileStore({ dir, maxFileBytes: 256 * 1024 });
+    // Run once an upload's bytes are in (S-1680).
+    let arrived: (() => Promise<unknown>) | undefined;
+    const store: typeof real = {
+      ...real,
+      receive: async (...args: Parameters<typeof real.receive>) => {
+        const received = await real.receive(...args);
+        await arrived?.();
+        return received;
+      },
+    };
     const service = createService(w.db, { files: store });
-    expect(await service.bindFileStore()).toEqual({ ok: true });
+    expect(await createService(w.db, { files: real }).bindFileStore()).toEqual({ ok: true });
     const filed = await buildServer({
       env: TEST_ENV,
       routes: staffApiRoutes({ db: w.db, service, files: store, log: () => undefined }),
@@ -379,6 +389,12 @@ describe("consultation letters over HTTP (T-171d2)", () => {
       const files = `${path}/consultations/${c?.id ?? ""}/files`;
       const letter = Buffer.from("%PDF-1.7\ninvented consultation letter\n%%EOF\n");
       expect((await as("POST", files, "cataloger", letter)).statusCode).toBe(404);
+      // Not kept once the session that sent it has ended (S-1680).
+      const ending = (await fullSession(w.db, w.root, w.a)).token;
+      tokens.ending = ending;
+      arrived = () => endSession(w.db, ending);
+      expect((await as("POST", files, "ending", letter)).statusCode).toBe(401);
+      arrived = undefined;
       const up = await as("POST", files, "root", letter);
       expect(up.statusCode).toBe(201);
       const file = up.json<{ file: { id: string; name: string } }>().file;

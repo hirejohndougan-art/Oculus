@@ -829,6 +829,11 @@ export class BucketClient {
 
 const xmlText = (s: string): string =>
   s
+    // Services written in Go (MinIO and others) write a quote as `&#34;` (S-1724).
+    .replace(/&#(?:x([0-9a-f]{1,6})|([0-9]{1,7}));/gi, (whole, hex?: string, decimal?: string) => {
+      const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    })
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, "<")
@@ -897,7 +902,8 @@ export async function bucketLocation(
       return { state: "ready", client, marked: true };
     }
     if (options.hasCopies === true) return problem("bucket_lost");
-    if ((await client.list(2)).length > 0) return problem("bucket_not_ours");
+    // The empty object a storage console makes for a new folder isn't a file (S-1724).
+    if ((await client.list(2)).some((key) => key !== "")) return problem("bucket_not_ours");
     if (options.claim === true && options.installId !== undefined) {
       if (!INSTALL_ID.test(options.installId)) return problem("bucket_unusable");
       await client.putSmall(

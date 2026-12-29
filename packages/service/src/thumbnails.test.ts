@@ -1006,6 +1006,70 @@ describe("large baseline JPEGs at 1/4 and 1/2 (T-074b1)", () => {
   });
 });
 
+describe("JPEGs whose colours are stored as red, green and blue (S-1720)", () => {
+  const COLOUR = [200, 30, 90];
+  const flat = (k: number): number => COLOUR[k] ?? 0;
+  const jfif = Buffer.from([
+    0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+  ]);
+  /** Its components named "R", "G" and "B", in the frame and the scan. */
+  const named = (bytes: Buffer): Buffer => {
+    const out = Buffer.from(bytes);
+    const frame = segmentAt(out, 0xc0);
+    const scan = segmentAt(out, 0xda);
+    [0x52, 0x47, 0x42].forEach((id, k) => {
+      out[frame + 10 + 3 * k] = id;
+      out[scan + 5 + 2 * k] = id;
+    });
+    return out;
+  };
+  const at = (image: { width: number; data: Uint8Array }): number[] => [
+    ...image.data.subarray((3 * image.width + 3) * 4, (3 * image.width + 3) * 4 + 3),
+  ];
+  // Small enough that the file is decoded at a scale, by our own reader.
+  const tight = { ...THUMBNAIL_LIMITS, budgetBytes: 48 * MIB };
+
+  it("shows them in their own colours, whole and at a scale", () => {
+    const small = blockJpeg(64, 64, flat, { adobe: 0 });
+    const large = blockJpeg(1024, 1024, flat, { adobe: 0 });
+    expect(planDecode("image/jpeg", large, tight).scale).toBeDefined();
+    for (const [name, image] of [
+      ["Adobe, whole", decodeImage("image/jpeg", small, THUMBNAIL_LIMITS)],
+      ["Adobe, at a scale", decodeImage("image/jpeg", large, tight)],
+      [
+        "named R, G, B, whole",
+        decodeImage("image/jpeg", named(blockJpeg(64, 64, flat)), THUMBNAIL_LIMITS),
+      ],
+      [
+        "named R, G, B, at a scale",
+        decodeImage("image/jpeg", named(blockJpeg(1024, 1024, flat)), tight),
+      ],
+    ] as const) {
+      at(image).forEach((v, k) => {
+        expect(Math.abs(v - (COLOUR[k] ?? 0)), name).toBeLessThanOrEqual(1);
+      });
+    }
+  });
+
+  it("still reads every other file's colours as before", () => {
+    // YCbCr: no marker, an Adobe transform of 1, and a JFIF file whatever else it says.
+    const plain = at(decodeImage("image/jpeg", blockJpeg(64, 64, flat), THUMBNAIL_LIMITS));
+    expect(plain).not.toEqual(COLOUR);
+    for (const size of [64, 1024]) {
+      const limits = size === 64 ? THUMBNAIL_LIMITS : tight;
+      const adobe0 = blockJpeg(size, size, flat, { adobe: 0 });
+      for (const bytes of [
+        blockJpeg(size, size, flat, { adobe: 1 }),
+        Buffer.concat([adobe0.subarray(0, 2), jfif, adobe0.subarray(2)]),
+      ]) {
+        at(decodeImage("image/jpeg", bytes, limits)).forEach((v, k) => {
+          expect(Math.abs(v - (plain[k] ?? 0))).toBeLessThanOrEqual(1);
+        });
+      }
+    }
+  });
+});
+
 describe("large JPEGs from their DC terms, at 1/8 (T-074a)", () => {
   it("reads every block's level as jpeg-js does: baseline, progressive, subsampled, restarts, grey, CMYK", () => {
     const variants: [string, Parameters<typeof blockJpeg>[3]][] = [

@@ -77,6 +77,38 @@ function omekaAnswer(req: IncomingMessage, res: ServerResponse): void {
     );
     return;
   }
+  // A bound volume of 130 pages, listed a hundred at a time (S-1725).
+  if (url.pathname === "/omeka/api/items/40") {
+    json({
+      "o:id": 40,
+      "o:is_public": true,
+      "o:title": "A bound volume",
+      "o:media": Array.from({ length: 130 }, (_, i) => ({ "o:id": 1000 + i })),
+    });
+    return;
+  }
+  if (url.pathname === "/omeka/api/media" && url.searchParams.get("item_id") === "40") {
+    const from = (Number(url.searchParams.get("page") ?? "1") - 1) * 100;
+    json(
+      Array.from({ length: Math.max(0, Math.min(100, 130 - from)) }, (_, i) => ({
+        "o:id": 1000 + from + i,
+        "o:is_public": true,
+        "o:item": { "o:id": 40 },
+        "o:ingester": "upload",
+        "o:source": `page-${String(from + i + 1)}.png`,
+        "o:media_type": "image/png",
+        "o:original_url": `${base}/omeka/files/original/abc.png`,
+      })),
+      { "omeka-s-total-results": "130" },
+    );
+    return;
+  }
+  // Cut off partway through its answer.
+  if (url.pathname === "/omeka/api/items/41") {
+    res.writeHead(200, { "content-type": "application/json", "content-length": "5000" });
+    res.write('{ "o:id": 41,', () => res.destroy());
+    return;
+  }
   if (url.pathname === "/omeka/api/items/10") {
     json(item);
     return;
@@ -231,6 +263,16 @@ describe("files only from Omeka S (T-121a)", () => {
       },
     ]);
     expect(media.text).not.toContain(CREDENTIAL);
+  });
+
+  it("lists all of an item's media, however many, and says when the site stopped answering (S-1725)", async () => {
+    const media = await call("/api/omeka-files/media", "root", { ...connect(), itemId: 40 });
+    expect(media.status, media.text).toBe(200);
+    const listed = media.json.media as { id: number; title: string }[];
+    expect(listed).toHaveLength(130);
+    expect(listed.at(-1)).toMatchObject({ id: 1129, title: "page-130.png" });
+    const cut = await call("/api/omeka-files/media", "root", { ...connect(), itemId: 41 });
+    expect([cut.status, cut.json.error]).toEqual([502, "unreachable"]);
   });
 
   it("copies originals in as scans of the item, checksum checked, rights a note by default", async () => {

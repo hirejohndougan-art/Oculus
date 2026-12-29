@@ -46,6 +46,7 @@ interface AdjustmentsView {
 const PROBLEMS: Readonly<Record<string, string>> = {
   not_permitted: "adjust.problem.not_permitted",
   crop_set: "adjust.problem.crop_set",
+  crop_outside: "adjust.problem.crop_outside",
 };
 
 /** The address of the server's preview of a recipe for one picture. */

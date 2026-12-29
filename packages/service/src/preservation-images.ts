@@ -69,6 +69,8 @@ export interface CopyImage {
     readonly x: readonly [number, number];
     readonly y: readonly [number, number];
   };
+  /** How the pixels are to be turned to be seen upright, as EXIF and TIFF say it (2 to 8; S-1664). */
+  readonly orientation?: number;
 }
 
 export type CopyRefusal = "unsupported" | "too_large" | "damaged";
@@ -847,6 +849,9 @@ export function baselineTiff(input: CopyImage): Uint8Array {
     { tag: 259, type: SHORT, values: [1] },
     { tag: 262, type: SHORT, values: [colour ? 2 : 1] },
     { tag: 273, type: LONG, values: offsets },
+    ...(image.orientation === undefined
+      ? []
+      : [{ tag: 274, type: SHORT, values: [image.orientation] }]),
     { tag: 277, type: SHORT, values: [channels] },
     { tag: 278, type: LONG, values: [rowsPerStrip] },
     { tag: 279, type: LONG, values: counts },

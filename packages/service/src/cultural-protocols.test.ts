@@ -498,6 +498,34 @@ async function stillListed(w: World): Promise<{ search: string[]; oai: string[] 
 
 const sorted = (ids: readonly string[]) => [...ids].sort();
 
+describe("duplicating a record under a cultural protocol (S-1674)", () => {
+  it("is refused while a protocol of its own hides it; one under a held collection stays under it", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const protocol = ok(
+      await service.saveCulturalProtocol(me, w.site, null, { name: "Elders", access: "group" }),
+    )[0]?.id;
+    ok(await service.setRecordProtocol(me, w.vase, { protocolId: protocol }));
+    ok(await service.setRecordProtocol(me, w.fonds, { protocolId: protocol }));
+    const copy = (id: RecordId) => service.duplicateRecord({ ...me, siteId: w.site }, id);
+    const refused = await copy(w.vase);
+    expect(codes(refused)).toEqual(["not_duplicable"]);
+    expect(JSON.stringify(refused)).toContain("cultural protocol");
+    const letter = ok(await copy(w.item)).record;
+    ok(await service.publish(me, letter.id, { expectedVersion: 1 }));
+    expect(await isPublic(w, letter.id)).toBe(false);
+    // One that hides nothing isn't in the way.
+    ok(
+      await service.saveCulturalProtocol(me, w.site, protocol ?? null, {
+        name: "Elders",
+        access: "open",
+      }),
+    );
+    ok(await copy(w.vase));
+  });
+});
+
 describe("cultural protocols on every public listing (T-172b, D-506)", () => {
   it("take a hidden record out of the search index and OAI-PMH at once", async () => {
     await ready();

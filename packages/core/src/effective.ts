@@ -1401,16 +1401,23 @@ function inherit(
   notes: Issue[],
 ): Candidate | undefined {
   let visibility = field.visibility;
+  const original = field.translationOf?.field;
   for (let i = 1; i < up.length; i += 1) {
     const record = up[i];
-    const definition = templates[i]?.byKey.get(field.key);
+    const byKey = templates[i]?.byKey;
+    const named = byKey?.get(field.key);
+    // A unit whose template has the text but not this translation of it
+    // decides for both (S-1643): what it stops or keeps to staff, no
+    // language of it passes.
+    const definition = named ?? (original === undefined ? undefined : byKey?.get(original));
     if (record === undefined) return undefined;
     // A unit whose template doesn't have the key is passed over.
     if (definition === undefined) continue;
     // A unit that has the key but doesn't pass it down stops the search.
     if (!definition.inherited) return undefined;
     visibility = strictest(visibility, definition.visibility);
-    const stored = ownField(record.fields, field.key);
+    // A value left over from a field its template no longer has is never inherited.
+    const stored = named === undefined ? undefined : ownField(record.fields, field.key);
     if (stored !== undefined && isEmpty(stored)) return undefined;
     // Every unit on the way that has the key must agree on its shape, even
     // one in between with no value of its own.

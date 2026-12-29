@@ -15,14 +15,13 @@ import type { ReportResult } from "@oculus/core";
 import { PDFDocument } from "pdf-lib";
 import {
   BODY,
+  drawLine,
   facesFor,
   finishFonts,
   finishTags,
-  INK,
   MARGIN,
   noteMissingCjkFonts,
   PAGE_WIDTH,
-  runsOf,
   SECTION,
   SMALL,
   TITLE,
@@ -150,11 +149,7 @@ export async function reportPdf(input: ReportPdfInput): Promise<ReportPdf> {
     const shown = w.measured(text);
     const x = Math.max(MARGIN, PAGE_WIDTH - MARGIN - widthOf(faces.regular, shown, SMALL));
     w.artifact(() => {
-      let at = x;
-      for (const run of runsOf(faces.regular, shown)) {
-        page.drawText(run.text, { x: at, y: MARGIN / 2, size: SMALL, font: run.font, color: INK });
-        at += widthOf(faces.regular, run.text, SMALL);
-      }
+      drawLine(page, faces.regular, shown, x, MARGIN / 2, SMALL);
     }, page);
   });
   finishTags(w);

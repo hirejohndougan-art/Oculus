@@ -20,38 +20,13 @@ import frame from "../frame/Frame.module.css";
 import ui from "../components/ui.module.css";
 import styles from "./Records.module.css";
 import { Choice } from "./controls";
-import { recordPath, type FieldDefinition } from "./model";
+import { LEVELS, recordPath, type FieldDefinition } from "./model";
 import { useRecord, useTemplates } from "./queries";
+import { isLevel, levelName, partLevels, type Level } from "../collections/queries";
 import { t } from "../i18n";
 
 /** The field kinds a grid cell can take: one line of text. */
 const CELL_KINDS: ReadonlySet<string> = new Set(["text", "long_text", "date"]);
-const LEVELS = [
-  {
-    id: "file",
-    get label() {
-      return t("admin.records.rapid_entry.file");
-    },
-  },
-  {
-    id: "item",
-    get label() {
-      return t("admin.records.rapid_entry.item");
-    },
-  },
-  {
-    id: "subseries",
-    get label() {
-      return t("admin.records.rapid_entry.subseries");
-    },
-  },
-  {
-    id: "series",
-    get label() {
-      return t("admin.records.rapid_entry.series");
-    },
-  },
-];
 const MAX_ROWS = 200;
 
 interface Row {
@@ -73,6 +48,8 @@ export function rowDraft(
     readonly templateKey: string;
     readonly columns: readonly FieldDefinition[];
     readonly storageField: boolean;
+    /** What a row whose level wasn't changed is. */
+    readonly level?: Level;
   },
 ): Record<string, unknown> {
   const fields: Record<string, unknown> = {};
@@ -92,7 +69,7 @@ export function rowDraft(
   }
   return {
     kind: "archival_unit",
-    level: row.cells.__level ?? "file",
+    level: row.cells.__level ?? input.level ?? "file",
     parentId: input.parentId,
     title: (row.cells.__title ?? "").trim(),
     templateKey: input.templateKey,
@@ -158,6 +135,14 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
       <Note tone="amber">{t("admin.records.rapid_entry.rapid_entry_adds_records_below")}</Note>
     );
   }
+  // The levels a part of this unit may have, as Collections offers them (S-1686).
+  const levels = isLevel(parentRecord.level ?? "")
+    ? partLevels(parentRecord.level as Level)
+    : LEVELS;
+  const usual = levels.includes("file") ? "file" : levels[0];
+  if (usual === undefined) {
+    return <Note tone="blue">{t("admin.collections.unit_panels.an_item_holds_nothing_add")}</Note>;
+  }
   if (chosen === undefined) {
     return <Note tone="amber">{t("admin.records.rapid_entry.no_template_here_applies_to")}</Note>;
   }
@@ -196,7 +181,13 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
   };
 
   const draftOf = (r: Row) =>
-    rowDraft(r, { parentId: parentRecord.id, templateKey: chosen.key, columns, storageField });
+    rowDraft(r, {
+      parentId: parentRecord.id,
+      templateKey: chosen.key,
+      columns,
+      storageField,
+      level: usual,
+    });
 
   async function check() {
     setBusy(true);
@@ -318,15 +309,15 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
                     <select
                       className={ui.input}
                       aria-label={t("admin.records.rapid_entry.level_row_value", { value: i + 1 })}
-                      value={r.cells.__level ?? "file"}
+                      value={r.cells.__level ?? usual}
                       disabled={done || busy}
                       onChange={(e) => {
                         setCell(i, "__level", e.target.value);
                       }}
                     >
-                      {LEVELS.map((l) => (
-                        <option key={l.id} value={l.id}>
-                          {l.label}
+                      {levels.map((l) => (
+                        <option key={l} value={l}>
+                          {levelName(l)}
                         </option>
                       ))}
                     </select>
