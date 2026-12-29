@@ -248,7 +248,7 @@ function roleOf(file: XmlElement, group: string | undefined, href: string): Role
   const type = (attr(file, "MIMETYPE") ?? "").toLowerCase();
   const name = href.toLowerCase();
   // A small copy for lists is never the page's picture.
-  if (/thumb/.test(use)) return undefined;
+  if (use.includes('thumb')) return undefined;
   if (/\bocr\b|alto/.test(use) || type.includes("xml") || name.endsWith(".xml")) return "alto";
   if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
   if (/\bservice\b/.test(use) || type === "image/jp2" || name.endsWith(".jp2")) return "service";
