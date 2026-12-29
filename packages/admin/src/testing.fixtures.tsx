@@ -72,7 +72,9 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
         for (const id of input.slice(input.indexOf("=") + 1).split(",")) {
           const one = routes[`GET /api/records/${id}`];
           const [found, record] =
-            typeof one === "function" ? one({ ...request, path: `/api/records/${id}` }) : (one ?? []);
+            typeof one === "function"
+              ? one({ ...request, path: `/api/records/${id}` })
+              : (one ?? []);
           const title = (record as { record?: { title?: string } } | undefined)?.record?.title;
           if (found === 200 && title !== undefined) titles[id] = title;
         }
