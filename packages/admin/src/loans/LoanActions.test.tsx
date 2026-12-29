@@ -522,7 +522,7 @@ describe("where a loan's wizards open (S-1801)", () => {
       const arrive = await screen.findByRole("link", { name: "Record Depot print arriving" });
       expect(arrive.getAttribute("href")).toContain(`/sites/${SITE_2}/wizards/loan-receive`);
       expect(
-        screen.getByRole("link", { name: "Record what arrived" }).getAttribute("href"),
+        screen.getByRole("link", { name: "Record the items arriving" }).getAttribute("href"),
       ).toContain(`/sites/${SITE_2}/`);
     } finally {
       window.localStorage.clear();
