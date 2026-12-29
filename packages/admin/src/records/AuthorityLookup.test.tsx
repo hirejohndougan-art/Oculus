@@ -7,7 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FieldInput } from "./FieldInput";
 import type { FieldDefinition, FormValue } from "./model";
-import { fakeServer } from "../testing.fixtures";
+import { fakeServer, holdAnswers } from "../testing.fixtures";
+import { AuthorityLookup } from "./AuthorityLookup";
 
 afterEach(() => {
   cleanup();
@@ -142,5 +143,44 @@ describe("authority look-ups in the record editor", () => {
     await userEvent.click(screen.getByRole("button", { name: "Look up" }));
     expect(await screen.findByRole("button", { name: "Use <b>bold</b>" })).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
+  });
+
+  it("looks up on Enter without saving the record, and keeps the source still meanwhile (S-1835)", async () => {
+    fakeServer({
+      "GET /api/authority-lookup/sources": [200, SOURCES],
+      "GET /api/authority-lookup?source=lcsh&q=Ferries": [200, { results: [] }],
+    });
+    const release = holdAnswers("q=Ferries");
+    const saved = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            saved();
+          }}
+        >
+          <AuthorityLookup
+            fieldLabel="Subjects"
+            sources={["lcsh", "wikidata"]}
+            words=""
+            onPick={vi.fn()}
+            isReadOnly={false}
+          />
+          <button type="submit">Save</button>
+        </form>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Look up Subjects" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Words to look up" }),
+      "Ferries{Enter}",
+    );
+    const source = screen.getByRole<HTMLButtonElement>("button", { name: /LCSH/ });
+    expect(source.disabled).toBe(true);
+    release();
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(source.disabled).toBe(false);
+    expect(saved).not.toHaveBeenCalled();
   });
 });

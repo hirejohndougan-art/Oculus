@@ -2118,6 +2118,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "books.import_row_made": "Record {n}: made",
   "books.import_row_failed": "Record {n}: not made. {why}",
   "books.import_too_big": "The file is larger than 4 MB. Split it into smaller files.",
+  "books.import_too_many":
+    "One import makes at most {most, number} books. Split the file into smaller ones and import each.",
   // Books' spine and pocket labels (T-149d).
   "labels.kind": "Kind of label",
   "labels.kind_usual": "ID number, title and place",

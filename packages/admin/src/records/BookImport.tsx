@@ -49,6 +49,10 @@ interface Saved {
 
 function errorWords(error: unknown): string {
   if (error instanceof ApiError) {
+    const { max } = error.body;
+    if (error.code === "too_many_records" && typeof max === "number") {
+      return t("books.import_too_many", { most: max });
+    }
     if (error.status === 413) return t("books.import_too_big");
     const issues = error.body.issues;
     if (Array.isArray(issues)) {
@@ -139,6 +143,8 @@ export function BookImport(props: { readonly siteId: string }) {
           <Choice
             label={t("books.import_template")}
             value={chosen?.key ?? ""}
+            // The report must be of what is chosen here, so nothing changes meanwhile.
+            isDisabled={busy}
             options={forObjects.map((x) => ({ id: x.key, label: x.template.label }))}
             onChange={(v) => {
               setTemplateKey(v);
@@ -149,6 +155,7 @@ export function BookImport(props: { readonly siteId: string }) {
             <Choice
               label={t("books.import_type")}
               value={typeKey}
+              isDisabled={busy}
               options={[
                 { id: "", label: t("books.import_no_type") },
                 ...objectTypes.map((x) => ({ id: x.key, label: x.label })),
@@ -171,7 +178,9 @@ export function BookImport(props: { readonly siteId: string }) {
                 }
               }}
             >
-              <Button variant="secondary">{t("books.import_choose")}</Button>
+              <Button variant="secondary" isDisabled={busy}>
+                {t("books.import_choose")}
+              </Button>
             </FileTrigger>
             {file === undefined ? null : <span className={styles.meta}>{file.name}</span>}
           </div>

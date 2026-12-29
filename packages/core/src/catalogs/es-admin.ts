@@ -14804,6 +14804,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "books.import_row_made": "Registro {n}: creado",
   "books.import_row_failed": "Registro {n}: no se creó. {why}",
   "books.import_too_big": "El archivo supera los 4 MB. Divídalo en archivos más pequeños.",
+  "books.import_too_many":
+    "Una importación crea como máximo {most, number} libros. Divida el archivo en otros más pequeños e importe cada uno.",
   "labels.kind": "Tipo de etiqueta",
   "labels.kind_usual": "Número de ID, título y lugar",
   "labels.kind_spine": "Etiquetas de lomo: la signatura topográfica, línea por línea",

@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ApiError, api } from "../api";
 import { Button } from "../components/ui";
 import { Choice, TextInput } from "./controls";
+import { onEnter } from "./lookup-enter";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
@@ -117,18 +118,22 @@ export function AuthorityLookup(props: {
       <Choice
         label={t("admin.records.authority_lookup.look_up_in")}
         value={source}
+        // A result is kept as the source's it came from, so it stays put meanwhile.
+        isDisabled={busy}
         options={available.map((s) => ({ id: s.key, label: s.label }))}
         onChange={(v) => {
           setSource(v);
           setResults(undefined);
         }}
       />
-      <TextInput
-        label={t("admin.records.authority_lookup.words_to_look_up")}
-        value={words}
-        onChange={setWords}
-        maxLength={200}
-      />
+      <div onKeyDown={onEnter(() => void search())}>
+        <TextInput
+          label={t("admin.records.authority_lookup.words_to_look_up")}
+          value={words}
+          onChange={setWords}
+          maxLength={200}
+        />
+      </div>
       <div>
         <Button
           variant="secondary"

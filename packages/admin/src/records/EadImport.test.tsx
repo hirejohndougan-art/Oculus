@@ -7,7 +7,15 @@
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, me, openAddMenu, renderAt, SITE_1, type Reply } from "../testing.fixtures";
+import {
+  fakeServer,
+  holdAnswers,
+  me,
+  openAddMenu,
+  renderAt,
+  SITE_1,
+  type Reply,
+} from "../testing.fixtures";
 import { A1, TEMPLATE } from "./records.fixtures";
 import type { DryRun } from "./EadImport";
 
@@ -384,5 +392,22 @@ describe("Import a finding aid in the background", () => {
       expect(await screen.findByText(words)).toBeTruthy();
       cleanup();
     }
+  });
+
+  it("keeps the template and the choices still while the file is checked (S-1834)", async () => {
+    server({ "POST /api/ead-imports/plan?template=t-unit": [200, REPORT] });
+    const release = holdAnswers("/api/ead-imports/plan");
+    renderAt(`/sites/${SITE_1}/import-ead`);
+    await chooseFileAndTemplate();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    const still = () => [
+      screen.getByRole<HTMLButtonElement>("button", { name: /Template for the units/ }).disabled,
+      screen.getByRole<HTMLButtonElement>("button", { name: /Identifier type/i }).disabled,
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /Fill missing required/ }).disabled,
+    ];
+    expect(still()).toEqual([true, true, true]);
+    release();
+    expect(await screen.findByText(/3 archival units from an EAD 2002 file/)).toBeTruthy();
+    expect(still()).toEqual([false, false, false]);
   });
 });
