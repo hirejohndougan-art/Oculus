@@ -1482,6 +1482,53 @@ describe("a site's own pages (T-084d1, D-161)", () => {
     expect(saved.pages.globals?.[0]?.name).toBe("Invented notice");
   });
 
+  it("check a global block's pictures, and the links in formatted words, as any other (S-1926)", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const theirs = await recordIn(other);
+    const mine = await recordIn(w);
+    const global = "9d3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const save = (blocks: readonly object[], notice: object) =>
+      service.saveSitePagesDraft(
+        as_(w, w.manager),
+        w.site,
+        {
+          pages: [about([...blocks, { type: "global", globalId: global }])],
+          globals: [{ id: global, name: "Invented notice", blocks: [notice] }],
+        },
+        { expectedVersion: 0 },
+      );
+    const picture = {
+      type: "media",
+      mediaId: "9d3f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5c",
+      description: "An invented picture nobody added",
+    };
+    const words = (recordId: string) => ({
+      type: "richtext",
+      content: [
+        { type: "paragraph", runs: [{ text: "See " }] },
+        { type: "paragraph", runs: [{ text: "this", link: { type: "record", recordId } }] },
+      ],
+    });
+    const said = async (blocks: readonly object[], notice: object) => {
+      const r = await save(blocks, notice);
+      return r.ok ? [] : r.issues.map((i) => [i.code, i.path.join(".")]);
+    };
+    const plain = { type: "text", paragraphs: ["An invented notice."] };
+    expect(await said([], picture)).toEqual([
+      ["unknown_media", "pages.globals.0.blocks.0.mediaId"],
+    ]);
+    expect(await said([], words(theirs))).toEqual([
+      ["unknown_record", "pages.globals.0.blocks.0.content"],
+    ]);
+    // On a page too, and it hides no other problem.
+    expect(await said([words(theirs), picture], plain)).toEqual([
+      ["unknown_record", "pages.pages.0.blocks.0.content"],
+    ]);
+    expect(await said([words(mine)], words(mine))).toEqual([]);
+  });
+
   it("refuse a form inside a global block when saved, and still read a stored one (S-399)", async () => {
     await ready();
     const w = await world();

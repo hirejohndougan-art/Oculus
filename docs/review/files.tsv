@@ -2169,58 +2169,58 @@ F42	test	packages/admin/src/builder/blueprint/tests/nested.cases.js	284
 F42	test	packages/admin/src/builder/richtext.test.ts	94		
 F42	test	packages/admin/src/notifications/words.test.ts	87		
 F42	test	packages/admin/src/words.test.ts	210		
-F43	code	packages/core/src/effective-brand.ts	56		
-F43	code	packages/core/src/legal-starter-words.ts	284		
-F43	code	packages/core/src/legal-starters.ts	124		
-F43	code	packages/core/src/messages.ts	396		
-F43	code	packages/core/src/packs.ts	514		
-F43	code	packages/core/src/page-part-list.ts	209		
-F43	code	packages/core/src/page-parts.ts	301		
-F43	code	packages/core/src/site-check-marks.ts	40		
-F43	code	packages/core/src/site-checks.ts	70		
-F43	code	packages/core/src/site-exhibit-parts.ts	290	2026-12-27	15b413de45
-F43	code	packages/core/src/site-exhibits.ts	153		
-F43	code	packages/core/src/site-field-display.ts	261		
-F43	code	packages/core/src/site-header-footer.ts	776		
-F43	code	packages/core/src/site-languages.ts	130		
-F43	code	packages/core/src/site-menus.ts	529	2026-12-27	8a1058d317
-F43	code	packages/core/src/site-news.ts	208		
-F43	code	packages/core/src/site-page-parts.ts	337		
-F43	code	packages/core/src/site-pages.ts	1979		
-F43	code	packages/core/src/site-redirects.ts	146		
-F43	code	packages/core/src/site-search.ts	276		
-F43	code	packages/core/src/standard-page-list.ts	19		
-F43	code	packages/core/src/standard-pages.ts	164		
-F43	code	packages/core/src/starter-site.ts	436		
-F43	code	packages/core/src/starter-themes.ts	939		
-F43	code	packages/core/src/theme-color-roles.ts	186		
-F43	code	packages/core/src/themes.ts	676		
-F43	code	packages/db/src/packs.ts	178		
-F43	code	packages/db/src/site-advanced-design.ts	90		
-F43	code	packages/db/src/site-designs.ts	203		
-F43	code	packages/db/src/site-field-displays.ts	97		
-F43	code	packages/db/src/site-footer-credit.ts	100		
-F43	code	packages/db/src/site-header-footers.ts	94		
-F43	code	packages/db/src/site-header-versions.ts	121	2026-12-27	7f3157fa66
-F43	code	packages/db/src/site-languages.ts	117		
-F43	code	packages/db/src/site-logos.ts	300		
-F43	code	packages/db/src/site-media.ts	267		
-F43	code	packages/db/src/site-menus.ts	110		
-F43	code	packages/db/src/site-news.ts	388		
-F43	code	packages/db/src/site-page-parts.ts	1172		
-F43	code	packages/db/src/site-page-revisions.ts	162		
-F43	code	packages/db/src/site-pages.ts	85		
-F43	code	packages/db/src/site-redirects.ts	200		
-F43	code	packages/db/src/site-search-settings.ts	132		
-F43	code	packages/db/src/themes.ts	234		
-F43	code	packages/service/src/packs.ts	299		
-F43	code	packages/service/src/site-advanced-design.ts	155		
-F43	code	packages/service/src/site-copies.ts	300	2026-12-27	0b658ca9bb
-F43	code	packages/service/src/site-exhibits.ts	320		
-F43	code	packages/service/src/site-footer-credit.ts	122		
-F43	code	packages/service/src/site-header-versions.ts	245	2026-12-27	b322a38266
-F43	code	packages/service/src/site-languages.ts	155		
-F43	code	packages/service/src/site-logos.ts	557		
+F43	code	packages/core/src/effective-brand.ts	56	2026-12-29	2c2d49509f
+F43	code	packages/core/src/legal-starter-words.ts	284	2026-12-29	9b4d98e401
+F43	code	packages/core/src/legal-starters.ts	124	2026-12-29	8890242728
+F43	code	packages/core/src/messages.ts	396	2026-12-29	e58f241834
+F43	code	packages/core/src/packs.ts	514	2026-12-29	00b29a95c3
+F43	code	packages/core/src/page-part-list.ts	209	2026-12-29	dee4c11f85
+F43	code	packages/core/src/page-parts.ts	301	2026-12-29	9ac67afa5d
+F43	code	packages/core/src/site-check-marks.ts	40	2026-12-29	9879ba1ba5
+F43	code	packages/core/src/site-checks.ts	70	2026-12-29	c63ce3f0b0
+F43	code	packages/core/src/site-exhibit-parts.ts	290	2026-12-29	15b413de45
+F43	code	packages/core/src/site-exhibits.ts	153	2026-12-29	1cde454087
+F43	code	packages/core/src/site-field-display.ts	261	2026-12-29	c3ffbbc347
+F43	code	packages/core/src/site-header-footer.ts	776	2026-12-29	c32020402d
+F43	code	packages/core/src/site-languages.ts	130	2026-12-29	1f02d5cf79
+F43	code	packages/core/src/site-menus.ts	529	2026-12-29	7b65c2f7bf
+F43	code	packages/core/src/site-news.ts	208	2026-12-29	c4fb77b35b
+F43	code	packages/core/src/site-page-parts.ts	337	2026-12-29	7df47aec47
+F43	code	packages/core/src/site-pages.ts	1979	2026-12-29	a0379f5478
+F43	code	packages/core/src/site-redirects.ts	146	2026-12-29	7740d0a15c
+F43	code	packages/core/src/site-search.ts	276	2026-12-29	e6a1b44490
+F43	code	packages/core/src/standard-page-list.ts	19	2026-12-29	7031311a18
+F43	code	packages/core/src/standard-pages.ts	164	2026-12-29	b784852ce9
+F43	code	packages/core/src/starter-site.ts	436	2026-12-29	2cb5b8e8c6
+F43	code	packages/core/src/starter-themes.ts	939	2026-12-29	e90dbf0595
+F43	code	packages/core/src/theme-color-roles.ts	186	2026-12-29	5d7afa494a
+F43	code	packages/core/src/themes.ts	676	2026-12-29	2418204974
+F43	code	packages/db/src/packs.ts	178	2026-12-29	0ee7589ce5
+F43	code	packages/db/src/site-advanced-design.ts	90	2026-12-29	448a5fcbdc
+F43	code	packages/db/src/site-designs.ts	203	2026-12-29	d337772ce6
+F43	code	packages/db/src/site-field-displays.ts	97	2026-12-29	67bf1f9e04
+F43	code	packages/db/src/site-footer-credit.ts	100	2026-12-29	1c4e9c593b
+F43	code	packages/db/src/site-header-footers.ts	94	2026-12-29	86f793f770
+F43	code	packages/db/src/site-header-versions.ts	121	2026-12-29	7f3157fa66
+F43	code	packages/db/src/site-languages.ts	117	2026-12-29	918b2da498
+F43	code	packages/db/src/site-logos.ts	300	2026-12-29	e2ff70550a
+F43	code	packages/db/src/site-media.ts	267	2026-12-29	5a3cda0c07
+F43	code	packages/db/src/site-menus.ts	110	2026-12-29	c12c018f44
+F43	code	packages/db/src/site-news.ts	388	2026-12-29	e952648025
+F43	code	packages/db/src/site-page-parts.ts	1172	2026-12-29	921d41f6c7
+F43	code	packages/db/src/site-page-revisions.ts	162	2026-12-29	5e50bbd9a2
+F43	code	packages/db/src/site-pages.ts	85	2026-12-29	0a6857cd80
+F43	code	packages/db/src/site-redirects.ts	200	2026-12-29	8a0a8cd5c3
+F43	code	packages/db/src/site-search-settings.ts	132	2026-12-29	b348ff39a9
+F43	code	packages/db/src/themes.ts	234	2026-12-29	44fcf3a378
+F43	code	packages/service/src/packs.ts	299	2026-12-29	756a5b77e1
+F43	code	packages/service/src/site-advanced-design.ts	155	2026-12-29	c4a4dc55b8
+F43	code	packages/service/src/site-copies.ts	300	2026-12-29	74af93a8e6
+F43	code	packages/service/src/site-exhibits.ts	320	2026-12-29	360bd44baf
+F43	code	packages/service/src/site-footer-credit.ts	122	2026-12-29	12faac18bb
+F43	code	packages/service/src/site-header-versions.ts	245	2026-12-29	39d72f317d
+F43	code	packages/service/src/site-languages.ts	155	2026-12-29	397108ead0
+F43	code	packages/service/src/site-logos.ts	557	2026-12-29	84d1502814
 F43	test	packages/admin/src/sitedesign/legal-starters.test.ts	80		
 F43	test	packages/api/src/site-advanced-design-api.test.ts	173		
 F43	test	packages/api/src/site-copies-api.test.ts	73		

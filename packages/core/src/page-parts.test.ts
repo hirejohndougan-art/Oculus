@@ -250,4 +250,13 @@ describe("a list being saved", () => {
     expect(leftOutParts(null, [])).toEqual([]);
     expect(leftOutParts({ item: "x", constructor: [] }, [])).toEqual([]);
   });
+
+  it("never asks for a part the arranging screen no longer offers (S-1921)", () => {
+    const offered = PAGE_PARTS.exhibits.filter((p) => p.retired !== true);
+    const list = offered.map((p) => ({ part: p.key }));
+    expect(list.length).toBeLessThan(PAGE_PARTS.exhibits.length);
+    expect(leftOutParts({ exhibits: list }, [])).toEqual([]);
+    // Any other part left out of the same page is still named.
+    expect(leftOutParts({ exhibits: list.slice(0, 1) }, []).length).toBe(list.length - 1);
+  });
 });

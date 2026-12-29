@@ -145,7 +145,8 @@ export const EMPTY_MENUS: SiteMenus = Object.freeze({
 
 const LIMITS = {
   maxDepth: 9,
-  maxValues: (2 + MAX_SECONDARY_MENUS) * (MAX_MENU_LINKS * 8 + 10),
+  // Every key counts with its value: a link is 9 of them, and a drop-down 2 more (S-1922).
+  maxValues: (2 + MAX_SECONDARY_MENUS) * (MAX_MENU_LINKS * 9 + MAX_MENU_ITEMS * 2 + 10),
   maxStringLength: MAX_MENU_URL,
   maxKeyLength: 20,
   maxTotalChars: 400_000,

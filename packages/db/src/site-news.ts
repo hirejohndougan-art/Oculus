@@ -305,6 +305,12 @@ export interface ImportableEvent {
   readonly document: unknown;
 }
 
+/** Whether the event's site hides its Events page, so visitors see none of its events (S-1927). */
+const EVENTS_HIDDEN = sql`EXISTS (
+  SELECT 1 FROM public.site_pages h
+  WHERE h.organization_id = e.organization_id AND h.site_id = e.site_id
+    AND h.pages -> 'hidden' ? 'events')`;
+
 /** The most events the import list reads at once. */
 export const IMPORTABLE_EVENTS_LIMIT = 200;
 
@@ -334,7 +340,7 @@ function importableOf(row: ImportableRow): ImportableEvent {
  * Drafts never; only the columns `ImportableEvent` names. Sites whose public
  * access is `password` or `restricted` aren't public (T-080f2), so their
  * events stay out (S-078, D-028: only what is public); a site never given a
- * setting is open.
+ * setting is open. So do those of a site that hides its Events page.
  */
 export async function listImportableEvents(
   db: Queryable,
@@ -352,6 +358,7 @@ export async function listImportableEvents(
       ON a.organization_id = e.organization_id AND a.site_id = e.site_id
     WHERE e.state = 'published' AND e.ends_at > clock_timestamp()
       AND (a.access IS NULL OR a.access = 'open')
+      AND NOT ${EVENTS_HIDDEN}
       AND NOT (e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid)
     ORDER BY e.starts_at, e.id
     LIMIT ${IMPORTABLE_EVENTS_LIMIT}`);
@@ -361,7 +368,7 @@ export async function listImportableEvents(
 /**
  * One event `listImportableEvents` would offer the importing site: by its
  * site and ID, published, not ended, not the importing site's own, and from
- * a site that is open to the public (S-078); else undefined.
+ * a site that is open to the public (S-078) and shows its events; else undefined.
  */
 export async function readImportableEvent(
   db: Queryable,
@@ -383,6 +390,7 @@ export async function readImportableEvent(
     WHERE e.site_id = ${sourceSiteId}::uuid AND e.id = ${eventId}::uuid
       AND e.state = 'published' AND e.ends_at > clock_timestamp()
       AND (a.access IS NULL OR a.access = 'open')
+      AND NOT ${EVENTS_HIDDEN}
       AND NOT (e.organization_id = ${organizationId}::uuid AND e.site_id = ${siteId}::uuid)`);
   return row === undefined ? undefined : importableOf(row);
 }

@@ -212,23 +212,27 @@ function scanPreset(value: JsonValue, path: (string | number)[], issues: IssueLi
 // ---------------------------------------------------------------- the layout check
 
 /** Fixed stand-ins for the empty address slots, used only while the layout check runs. */
-const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
+const placeholderId = (n: number): string =>
+  `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const PLACEHOLDER_VIDEO: Readonly<Record<string, string>> = {
   youtube: "AAAAAAAAAAA",
   vimeo: "1",
 };
 
-function withPlaceholders(value: JsonValue): JsonValue {
-  if (Array.isArray(value)) return (value as readonly JsonValue[]).map(withPlaceholders);
+/** `count`: how many so far, so no two slots of a film strip or a map look like one record (S-1929). */
+function withPlaceholders(value: JsonValue, count = { n: 0 }): JsonValue {
+  if (Array.isArray(value)) {
+    return (value as readonly JsonValue[]).map((v) => withPlaceholders(v, count));
+  }
   if (value === null || typeof value !== "object") return value;
   const object = value as Readonly<Record<string, JsonValue>>;
   const out: Record<string, JsonValue> = {};
   for (const [key, v] of Object.entries(object)) {
-    if ((key === "recordId" || key === "mediaId") && v === "") out[key] = PLACEHOLDER_ID;
+    if ((key === "recordId" || key === "mediaId") && v === "") out[key] = placeholderId(count.n++);
     else if (key === "videoId" && v === "") {
       const provider = typeof object.provider === "string" ? object.provider : "";
       out[key] = PLACEHOLDER_VIDEO[provider] ?? "";
-    } else out[key] = withPlaceholders(v);
+    } else out[key] = withPlaceholders(v, count);
   }
   return out;
 }
