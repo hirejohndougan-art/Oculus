@@ -86,12 +86,16 @@ describe("signing", () => {
     if (pad === null) throw new Error("no pad");
     pad.setPointerCapture = () => undefined;
     pad.getBoundingClientRect = () => new DOMRect(0, 0, 500, 150);
-    fireEvent.pointerMove(pad, { clientX: 9, clientY: 9 });
+    fireEvent.pointerMove(pad, { clientX: 9, clientY: 9, pointerId: 1 });
     fireEvent.pointerDown(pad, { clientX: 10, clientY: 10, pointerId: 1 });
-    fireEvent.pointerMove(pad, { clientX: 100, clientY: 60 });
-    fireEvent.pointerMove(pad, { clientX: 900, clientY: 60 });
-    fireEvent.pointerUp(pad);
-    fireEvent.pointerMove(pad, { clientX: 200, clientY: 20 });
+    fireEvent.pointerMove(pad, { clientX: 100, clientY: 60, pointerId: 1 });
+    // A palm resting on the box meanwhile draws nothing (S-1983).
+    fireEvent.pointerDown(pad, { clientX: 400, clientY: 140, pointerId: 2 });
+    fireEvent.pointerMove(pad, { clientX: 410, clientY: 145, pointerId: 2 });
+    fireEvent.pointerUp(pad, { pointerId: 2 });
+    fireEvent.pointerMove(pad, { clientX: 900, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(pad, { pointerId: 1 });
+    fireEvent.pointerMove(pad, { clientX: 200, clientY: 20, pointerId: 1 });
     await userEvent.click(screen.getByRole("button", { name: "Keep the signature" }));
     await waitFor(() => {
       expect(sent.find((s) => s.method === "POST")?.body).toEqual({

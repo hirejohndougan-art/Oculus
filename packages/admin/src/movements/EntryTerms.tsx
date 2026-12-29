@@ -79,8 +79,8 @@ export default function EntryTerms() {
   const sites = (me.data?.sites ?? []).filter((s) => s.organizationId === me.data?.organizationId);
   const [chosen, setChosen] = useState<string>();
   const [changing, setChanging] = useState(false);
-  const siteId = chosen ??
-    siteToStart(me.data === undefined ? undefined : { userId: me.data.userId, sites });
+  const siteId =
+    chosen ?? siteToStart(me.data === undefined ? undefined : { userId: me.data.userId, sites });
   const read = useQuery({
     queryKey: ["entry-terms", siteId],
     queryFn: () => api<Terms>(`/api/entry-terms?siteId=${encodeURIComponent(siteId ?? "")}`),

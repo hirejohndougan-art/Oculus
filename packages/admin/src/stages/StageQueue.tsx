@@ -92,10 +92,7 @@ function QueueList(props: { readonly siteId: string; readonly set: StageSetView 
           ]}
           onChange={setStage}
         />
-        <CheckboxField
-          isSelected={mine}
-          onChange={setMine}
-        >
+        <CheckboxField isSelected={mine} onChange={setMine}>
           <CheckboxButton className={settings.check}>
             <span className={settings.box} aria-hidden="true" />
             {t("stages.queue_mine")}

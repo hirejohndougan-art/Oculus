@@ -159,8 +159,12 @@ export default function CareSchedule() {
   const checks = planned.data ?? [];
   const checksDue = checks.filter((c) => c.state !== "later");
   const remind = [
-    ...due.filter((task) => task.mayEdit).map((task) => ({ id: task.id, remindedAt: task.remindedAt })),
-    ...checksDue.filter((c) => c.mayEdit).map((c) => ({ id: c.recordId, remindedAt: c.remindedAt })),
+    ...due
+      .filter((task) => task.mayEdit)
+      .map((task) => ({ id: task.id, remindedAt: task.remindedAt })),
+    ...checksDue
+      .filter((c) => c.mayEdit)
+      .map((c) => ({ id: c.recordId, remindedAt: c.remindedAt })),
   ];
   const others = data.tasks.filter((task) => !due.includes(task));
   return (

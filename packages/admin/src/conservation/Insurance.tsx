@@ -196,7 +196,8 @@ function PolicyEditor(props: { readonly view?: PolicyView; readonly onDone: () =
   // As everywhere, the sites of the organization the person is in.
   const sites = (me.data?.sites ?? []).filter((s) => s.organizationId === me.data?.organizationId);
   const [siteChoice, setSiteChoice] = useState("");
-  const siteId = siteChoice !== ""
+  const siteId =
+    siteChoice !== ""
       ? siteChoice
       : (siteToStart(me.data === undefined ? undefined : { userId: me.data.userId, sites }) ?? "");
   const loans = useQuery({ queryKey: ["loans"], queryFn: listLoans, retry: false });

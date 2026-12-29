@@ -342,7 +342,9 @@ export function moveAnswerText(step: WizardStep, a: MoveAnswers): string {
     case "note":
       return [
         a.note.trim(),
-        a.authorisedBy.trim() === "" ? "" : t("admin.wizard.guided_move.authorised_by_name", { name: a.authorisedBy.trim() }),
+        a.authorisedBy.trim() === ""
+          ? ""
+          : t("admin.wizard.guided_move.authorised_by_name", { name: a.authorisedBy.trim() }),
       ]
         .filter((x) => x !== "")
         .join("; ");
@@ -431,7 +433,13 @@ function WhatStep(props: {
   };
   return (
     <>
-      <div role="group" aria-label={t("admin.wizard.move.scan_form")} onKeyDown={onEnter(scan)}>
+      <div
+        role="group"
+        aria-label={t("admin.wizard.move.scan_form")}
+        onKeyDown={(event) => {
+          onEnter(scan)(event);
+        }}
+      >
         <TextInput
           label={t("admin.wizard.move.scan_what")}
           value={code}

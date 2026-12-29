@@ -253,9 +253,7 @@ export function MovementList(props: { readonly kind: MovementKind }) {
       {/* What is due back (S-631), with its reminder. */}
       <ReturnsDueLazy kind={kind} />
       {list.data === undefined ? null : list.data.length === 0 ? (
-        <p className={styles.meta}>
-          {t(`movements.none_yet.${kind}`)}
-        </p>
+        <p className={styles.meta}>{t(`movements.none_yet.${kind}`)}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={`${styles.table} ${styles.cardTable}`}>
@@ -456,11 +454,7 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
 }
 
 /** What a linked record is called: its title, else what was typed for it, never its ID. */
-function shownTitle(
-  titles: ReadonlyMap<string, string | null>,
-  id: string,
-  typed: string,
-): string {
+function shownTitle(titles: ReadonlyMap<string, string | null>, id: string, typed: string): string {
   if (titles.get(id) != null) return titles.get(id) ?? "";
   return typed.trim() === "" ? t("admin.storage.container.a_record") : typed;
 }
@@ -589,9 +583,7 @@ function MoveOut(props: { readonly stored: View; readonly unsaved: boolean }) {
             />
             <Button
               variant="secondary"
-              isDisabled={
-                move.isPending || props.unsaved || (where[o.recordId] ?? only) === ""
-              }
+              isDisabled={move.isPending || props.unsaved || (where[o.recordId] ?? only) === ""}
               onPress={() => {
                 move.mutate(o.recordId);
               }}
@@ -923,7 +915,9 @@ function MovementForm(props: {
           }
         />
       )}
-      {kind === "exit" && stored?.movement.status === "done" ? <MoveOut stored={stored} unsaved={unsaved} /> : null}
+      {kind === "exit" && stored?.movement.status === "done" ? (
+        <MoveOut stored={stored} unsaved={unsaved} />
+      ) : null}
       {kind === "intake" && stored?.movement.status === "open" ? (
         <section className={styles.panel} aria-labelledby="accession-title">
           <h2 id="accession-title" className={styles.sectionTitle}>
