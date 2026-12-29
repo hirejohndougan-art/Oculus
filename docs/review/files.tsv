@@ -467,26 +467,26 @@ F08	test	packages/api/src/public-fonts.test.ts	87
 F08	test	packages/api/src/public-home.test.ts	159		
 F08	test	packages/service/src/iiif-images.test.ts	356		
 F08	test	packages/service/src/iiif-render.test.ts	145		
-F09	code	packages/api/src/public-item-parts.ts	1156		
+F09	code	packages/api/src/public-item-parts.ts	1156	2026-12-29	86e478bf0d
 F09	code	packages/api/src/public-lessons.ts	250	2026-12-27	c9cde0a38d
-F09	code	packages/api/src/public-newspapers.ts	238		
+F09	code	packages/api/src/public-newspapers.ts	238	2026-12-29	76a33001ce
 F09	code	packages/api/src/public-personnel.ts	151	2026-12-27	0013fd09ad
-F09	code	packages/api/src/public-portal.ts	96		
+F09	code	packages/api/src/public-portal.ts	96	2026-12-29	dae76a17b6
 F09	code	packages/api/src/public-preview.ts	130	2026-12-27	2f6422654b
-F09	code	packages/api/src/public-record-files.ts	49		
-F09	code	packages/api/src/public-search-css.ts	76		
-F09	code	packages/api/src/public-search-page.ts	1612		
-F09	code	packages/api/src/public-sites.ts	243		
-F09	code	packages/api/src/public-standard-lists.ts	130	2026-12-27	342a5030b0
-F09	code	packages/api/src/public-subjects.ts	707		
+F09	code	packages/api/src/public-record-files.ts	49	2026-12-29	bf45b90f4c
+F09	code	packages/api/src/public-search-css.ts	76	2026-12-29	0b4b27e7ff
+F09	code	packages/api/src/public-search-page.ts	1612	2026-12-29	55aab69b73
+F09	code	packages/api/src/public-sites.ts	243	2026-12-29	640c91bf65
+F09	code	packages/api/src/public-standard-lists.ts	130	2026-12-29	4fef0c8969
+F09	code	packages/api/src/public-subjects.ts	707	2026-12-29	f5431ac2b1
 F09	code	packages/api/src/public-touch.ts	523	2026-12-27	cf59f28785
-F09	code	packages/api/src/public-words.ts	269		
+F09	code	packages/api/src/public-words.ts	269	2026-12-29	03334fbbe1
 F09	code	packages/api/src/publish-dates.ts	74	2026-12-27	e7c8ee0aa9
-F09	code	packages/api/src/record-map.ts	418		
-F09	code	packages/api/src/search-script.ts	228		
-F09	code	packages/api/src/theme-preview.ts	149		
+F09	code	packages/api/src/record-map.ts	418	2026-12-29	a90ac2ca01
+F09	code	packages/api/src/search-script.ts	228	2026-12-29	d57f65f000
+F09	code	packages/api/src/theme-preview.ts	149	2026-12-29	894a9b2932
 F09	code	packages/api/src/touch-script.ts	112	2026-12-27	6dfc2280b4
-F09	code	packages/api/src/zoom-script.ts	678		
+F09	code	packages/api/src/zoom-script.ts	678	2026-12-29	9e6a75c290
 F09	test	packages/api/src/public-item-parts.test.ts	149		
 F09	test	packages/api/src/public-newspapers.test.ts	66		
 F09	test	packages/api/src/public-record-files.test.ts	281		
@@ -3522,3 +3522,4 @@ F49	code	packages/admin/src/movements/useSignatures.ts	12	2026-12-29	154f4fc7a7
 F49	test	packages/admin/src/care/openForms.test.tsx	294		
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
+F09	test	packages/api/src/public-portal.test.ts	29		
