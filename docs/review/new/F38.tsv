@@ -1,0 +1,10 @@
+run	found_on	state	problem	could_have
+F38	2026-12-29	held	After a bag was handed to Archivematica, its copy in the shared folder was marked as deleted even when it couldn't be	Left a copy of the whole collection, staff details included, in a folder another program reads, for good
+F38	2026-12-29	held	A transfer to Archivematica that the web host stopped each time was started again without end	Blocked every later transfer, and used up the shared host's time run after run
+F38	2026-12-29	held	A page that isn't an answer, such as a maintenance notice, ended a transfer Archivematica was still working on	Lost the link to what was preserved, and led staff to send it a second time
+F38	2026-12-29	held	A full bag already waiting to be sent to Archivematica was still sent after full bags were turned off	Sent staff-only details and donors' names out after staff had decided against it
+F38	2026-12-29	held	A public bag named the storage service and bucket where the organization keeps its other copies	Told anyone given the bag where the private copies are kept
+F38	2026-12-29	held	A full bag left out, without a word, a record that no longer passes today's checks	Left a record and its files out of what was meant to be a complete copy, and nobody would know
+F38	2026-12-29	held	The list of things that left the building asked the database once for every intake it returned something to, and so did each one's history	Made the list slow, or stop, on the shared host once there are thousands
+F38	2026-12-29	held	Linking preserved files back by their checksums compared every file with every other, and so did naming many files with the same name	Held the server for many seconds with a large collection
+F38	2026-12-29	held	Smaller ones: a file named after a Windows device with a second dot, a bag check calling correct links wrong, no clear message when the second storage didn't answer, and an impossible date	A file that can't be unpacked on Windows, a false alarm about a good bag, or an unexplained error

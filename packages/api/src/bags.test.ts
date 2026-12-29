@@ -439,10 +439,11 @@ describe("full bags", () => {
     // Past the database's own checks, as a row written under older rules.
     const fields = (value: string) =>
       w.db.transaction(async (tx) => {
-        await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+        await tx.execute(sql`ALTER TABLE public.records DISABLE TRIGGER USER`);
         await tx.execute(sql`
           UPDATE public.records SET fields = ${value}::jsonb
           WHERE organization_id = ${w.a}::uuid AND id = ${asset}::uuid`);
+        await tx.execute(sql`ALTER TABLE public.records ENABLE TRIGGER USER`);
       });
     await fields('{"Not A Key!": "An invented value"}');
     try {

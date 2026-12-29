@@ -1899,30 +1899,30 @@ F37	test	packages/api/src/update-versions.test.ts	194
 F37	test	packages/api/src/update-zip.attacks.test.ts	308		
 F37	test	scripts/desktop-pull.test.mjs	148		
 F37	test	scripts/desktop-update.test.mjs	323		
-F38	code	packages/core/src/archivematica.ts	723		
-F38	code	packages/core/src/bagit.ts	318		
-F38	code	packages/core/src/exits.ts	461		
-F38	code	packages/core/src/mets.ts	200		
-F38	code	packages/core/src/premis.ts	316		
-F38	code	packages/db/src/archivematica.ts	884		
-F38	code	packages/db/src/bag-checks.ts	164		
-F38	code	packages/db/src/bag-exports.ts	605		
-F38	code	packages/db/src/copy-validations.ts	108		
-F38	code	packages/db/src/exits.ts	267		
-F38	code	packages/db/src/fixity-alerts.ts	187		
-F38	code	packages/db/src/offsite.ts	773		
-F38	code	packages/db/src/preservation-copies.ts	516		
-F38	code	packages/db/src/preservation-schedule.ts	89		
-F38	code	packages/service/src/archivematica.ts	1421		
-F38	code	packages/service/src/bag-check.ts	627		
-F38	code	packages/service/src/bags.ts	1492		
-F38	code	packages/service/src/exits.ts	908		
-F38	code	packages/service/src/fixity-repair.ts	217		
-F38	code	packages/service/src/offsite.ts	250		
-F38	code	packages/service/src/premis-history.ts	157		
-F38	code	packages/service/src/preservation-copies.ts	559		
-F38	code	packages/service/src/preservation-schedule.ts	106		
-F38	code	packages/service/src/preservation.ts	566		
+F38	code	packages/core/src/archivematica.ts	723	2026-12-29	4020deec74
+F38	code	packages/core/src/bagit.ts	318	2026-12-29	22effc21eb
+F38	code	packages/core/src/exits.ts	461	2026-12-29	d7af6eb826
+F38	code	packages/core/src/mets.ts	200	2026-12-29	c1672f57af
+F38	code	packages/core/src/premis.ts	316	2026-12-29	cf8518096c
+F38	code	packages/db/src/archivematica.ts	884	2026-12-29	6943727bbd
+F38	code	packages/db/src/bag-checks.ts	164	2026-12-29	aae3aeed76
+F38	code	packages/db/src/bag-exports.ts	605	2026-12-29	e3a59e44bb
+F38	code	packages/db/src/copy-validations.ts	108	2026-12-29	4590b61e33
+F38	code	packages/db/src/exits.ts	267	2026-12-29	04a1892602
+F38	code	packages/db/src/fixity-alerts.ts	187	2026-12-29	b7b97b68a7
+F38	code	packages/db/src/offsite.ts	773	2026-12-29	8831253b78
+F38	code	packages/db/src/preservation-copies.ts	516	2026-12-29	c870bf3adc
+F38	code	packages/db/src/preservation-schedule.ts	89	2026-12-29	dca9ffd1a6
+F38	code	packages/service/src/archivematica.ts	1421	2026-12-29	bf75c6de4b
+F38	code	packages/service/src/bag-check.ts	627	2026-12-29	c87459ec33
+F38	code	packages/service/src/bags.ts	1492	2026-12-29	b58600e224
+F38	code	packages/service/src/exits.ts	908	2026-12-29	8ba4a1747e
+F38	code	packages/service/src/fixity-repair.ts	217	2026-12-29	cb28e524c8
+F38	code	packages/service/src/offsite.ts	250	2026-12-29	f417121e9a
+F38	code	packages/service/src/premis-history.ts	157	2026-12-29	187b2b73e5
+F38	code	packages/service/src/preservation-copies.ts	559	2026-12-29	2e3b42aa91
+F38	code	packages/service/src/preservation-schedule.ts	106	2026-12-29	5e3fb4d582
+F38	code	packages/service/src/preservation.ts	566	2026-12-29	ddfe433628
 F38	test	packages/admin/src/settings/Archivematica.test.tsx	211		
 F38	test	packages/admin/src/settings/Bags.test.tsx	159		
 F38	test	packages/admin/src/settings/Offsite.test.tsx	184		

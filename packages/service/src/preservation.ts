@@ -541,7 +541,9 @@ export function preservationOperations(run: Runner, mayChange: PlaceCheck): Pres
         if (
           typeof until !== "string" ||
           !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(until) ||
-          Number.isNaN(Date.parse(until))
+          // A day the month doesn't have reads as one in the next month.
+          Number.isNaN(Date.parse(until)) ||
+          new Date(until).toISOString() !== until
         ) {
           return {
             ok: false,
