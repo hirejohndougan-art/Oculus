@@ -225,6 +225,15 @@ describe("what is due back", () => {
         mayEdit: true,
       },
     ]);
+    // An owner who is a record, not a name written in, is named too (S-1975).
+    const owner = await c.record(c.w.a1, "Invented Lender", {
+      kind: "agent",
+      agentType: "person",
+    });
+    const owned = await addIntake("E-5", { returnBy: "2026-02-02", owner: { recordId: owner } });
+    expect(await due("manager")).toContainEqual(
+      expect.objectContaining({ id: owned, party: "Invented Lender" }),
+    );
     expect(await due("cataloger")).toEqual([]);
     expect(await due("stranger")).toEqual([]);
 

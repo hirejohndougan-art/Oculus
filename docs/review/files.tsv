@@ -2504,48 +2504,48 @@ F47	test	packages/api/src/reproductions-api.test.ts	195
 F47	test	packages/db/src/audit-trail-paging.test.ts	146		
 F47	test	packages/db/src/audit-trail-scale.test.ts	152		
 F48	code	packages/core/src/assessments.ts	476	2026-12-29	bf73a410f2
-F48	code	packages/core/src/care-tasks.ts	247		
+F48	code	packages/core/src/care-tasks.ts	247	2026-12-29	a5c7fbd627
 F48	code	packages/core/src/collection-events.ts	182	2026-12-29	e2a45842f8
 F48	code	packages/core/src/condition-checks.ts	599	2026-12-29	2441b69685
 F48	code	packages/core/src/documentation.ts	486	2026-12-29	4eb8bf7d2d
-F48	code	packages/core/src/emergency.ts	265		
-F48	code	packages/core/src/exhibitions.ts	426		
-F48	code	packages/core/src/incidents.ts	303		
-F48	code	packages/core/src/movement-signatures.ts	131		
-F48	code	packages/core/src/treatments.ts	759		
-F48	code	packages/core/src/work-stages.ts	422		
+F48	code	packages/core/src/emergency.ts	265	2026-12-29	793804f204
+F48	code	packages/core/src/exhibitions.ts	426	2026-12-29	7308dbddd0
+F48	code	packages/core/src/incidents.ts	303	2026-12-29	9a18e627b5
+F48	code	packages/core/src/movement-signatures.ts	131	2026-12-29	5084cb7c0c
+F48	code	packages/core/src/treatments.ts	759	2026-12-29	1be2266b00
+F48	code	packages/core/src/work-stages.ts	422	2026-12-29	d98cc3bc5e
 F48	code	packages/db/src/assessments.ts	151	2026-12-29	e57c4cde01
-F48	code	packages/db/src/care-needs.ts	170		
-F48	code	packages/db/src/care-tasks.ts	288		
+F48	code	packages/db/src/care-needs.ts	170	2026-12-29	4f846da854
+F48	code	packages/db/src/care-tasks.ts	288	2026-12-29	97d36454f2
 F48	code	packages/db/src/collection-events.ts	178	2026-12-29	fc2e2d7adf
 F48	code	packages/db/src/documentation.ts	729	2026-12-29	10b4f9fbba
-F48	code	packages/db/src/emergency.ts	191		
-F48	code	packages/db/src/incidents.ts	228		
-F48	code	packages/db/src/inventories.ts	414		
-F48	code	packages/db/src/movement-signatures.ts	149		
-F48	code	packages/db/src/spectrum-checks.ts	227		
-F48	code	packages/db/src/treatments.ts	505		
-F48	code	packages/db/src/work-stages.ts	412		
+F48	code	packages/db/src/emergency.ts	191	2026-12-29	d548aeee91
+F48	code	packages/db/src/incidents.ts	228	2026-12-29	77576bfd5e
+F48	code	packages/db/src/inventories.ts	414	2026-12-29	39c258b552
+F48	code	packages/db/src/movement-signatures.ts	149	2026-12-29	938e4c5489
+F48	code	packages/db/src/spectrum-checks.ts	227	2026-12-29	f3b81d62c9
+F48	code	packages/db/src/treatments.ts	505	2026-12-29	106ca4d56a
+F48	code	packages/db/src/work-stages.ts	412	2026-12-29	31ab01f595
 F48	code	packages/service/src/assessments.ts	333	2026-12-29	fc80c6351b
-F48	code	packages/service/src/care-needs.ts	221		
-F48	code	packages/service/src/care-tasks.ts	948		
+F48	code	packages/service/src/care-needs.ts	221	2026-12-29	2b3cd85eda
+F48	code	packages/service/src/care-tasks.ts	948	2026-12-29	d057e465ef
 F48	code	packages/service/src/collection-events.ts	273	2026-12-29	d5649578d9
 F48	code	packages/service/src/documentation.ts	869	2026-12-29	200f881484
-F48	code	packages/service/src/emergency.ts	383		
-F48	code	packages/service/src/incidents.ts	767		
-F48	code	packages/service/src/inventories.ts	776		
-F48	code	packages/service/src/movement-signatures.ts	538		
-F48	code	packages/service/src/spectrum-checks.ts	420		
-F48	code	packages/service/src/treatments.ts	1191		
-F48	code	packages/service/src/work-stages.ts	699		
+F48	code	packages/service/src/emergency.ts	383	2026-12-29	20c6f57017
+F48	code	packages/service/src/incidents.ts	767	2026-12-29	8f4c7d10ef
+F48	code	packages/service/src/inventories.ts	776	2026-12-29	8a0c6da99f
+F48	code	packages/service/src/movement-signatures.ts	538	2026-12-29	52d2271ecf
+F48	code	packages/service/src/spectrum-checks.ts	420	2026-12-29	9b84cb32e4
+F48	code	packages/service/src/treatments.ts	1191	2026-12-29	f0292795a9
+F48	code	packages/service/src/work-stages.ts	699	2026-12-29	5a4400524a
 F48	code	packages/api/src/assessments-api.ts	157	2026-12-29	a092665b63
-F48	code	packages/api/src/care-api.ts	210		
+F48	code	packages/api/src/care-api.ts	210	2026-12-29	3a990f10e7
 F48	code	packages/api/src/documentation-api.ts	184	2026-12-29	f1f51be04c
-F48	code	packages/api/src/emergency-api.ts	113		
-F48	code	packages/api/src/incidents-api.ts	239		
-F48	code	packages/api/src/inventories-api.ts	119		
-F48	code	packages/api/src/movement-signatures-api.ts	144		
-F48	code	packages/api/src/spectrum-checks-api.ts	70		
+F48	code	packages/api/src/emergency-api.ts	113	2026-12-29	c029241b64
+F48	code	packages/api/src/incidents-api.ts	239	2026-12-29	a360c2bd7c
+F48	code	packages/api/src/inventories-api.ts	119	2026-12-29	2fe4a1762e
+F48	code	packages/api/src/movement-signatures-api.ts	144	2026-12-29	24f1259fc6
+F48	code	packages/api/src/spectrum-checks-api.ts	70	2026-12-29	f7837ec9d3
 F48	test	packages/admin/src/assessments/Assessments.test.ts	52		
 F48	test	packages/admin/src/emergency/Emergency.test.tsx	194		
 F48	test	packages/admin/src/incidents/Incidents.test.tsx	305		
