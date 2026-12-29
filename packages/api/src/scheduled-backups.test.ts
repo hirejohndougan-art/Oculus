@@ -258,6 +258,23 @@ describe("the background job", () => {
     expect(existsSync(join(home, "public_html"))).toBe(false);
   });
 
+  it("says the disk is full when it filled while the database was written (S-1850)", async () => {
+    await ask();
+    await runDueBackup({
+      db,
+      env: env(),
+      log: (r) => logged.push(r),
+      make: () =>
+        Promise.reject(
+          new BackupError("write_failed", "Could not write the backup (EDQUOT).", {
+            cause: Object.assign(new Error("full"), { code: "EDQUOT" }),
+          }),
+        ),
+      appDir: appDir(),
+    });
+    expect(problems()).toEqual(["not_enough_space"]);
+  });
+
   it("reports a scheduled backup that starts more than two hours late as missed", async () => {
     await writeBackupSettings(
       db,

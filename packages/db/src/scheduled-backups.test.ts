@@ -99,7 +99,26 @@ describe("the schedule's times", () => {
     expect(zonedInstant(2026, 0, 1, 0, "UTC").toISOString()).toBe("2026-01-01T00:00:00.000Z");
     // A time the clock skips (2026-03-08 02:30 in Chicago) still gives one instant.
     const skipped = zonedInstant(2026, 2, 8, 150, "America/Chicago");
-    expect(Number.isNaN(skipped.getTime())).toBe(false);
+    expect(skipped.toISOString()).toBe("2026-03-08T07:30:00.000Z");
+  });
+
+  it("keeps to the time on the clock the day it changes, and takes the first of two (S-1854)", () => {
+    // 2026-11-01, Chicago: 02:00 becomes 01:00. 04:00 is CST that day, not an hour early.
+    expect(zonedInstant(2026, 10, 1, 240, "America/Chicago").toISOString()).toBe(
+      "2026-11-01T10:00:00.000Z",
+    );
+    // 01:30 comes twice: the first, still CDT.
+    expect(zonedInstant(2026, 10, 1, 90, "America/Chicago").toISOString()).toBe(
+      "2026-11-01T06:30:00.000Z",
+    );
+    // The day it goes forward: 04:00 is CDT.
+    expect(zonedInstant(2026, 2, 8, 240, "America/Chicago").toISOString()).toBe(
+      "2026-03-08T09:00:00.000Z",
+    );
+    // East of Greenwich: 2026-04-05 in Sydney, 02:30 comes twice; the first is UTC+11.
+    expect(zonedInstant(2026, 3, 5, 150, "Australia/Sydney").toISOString()).toBe(
+      "2026-04-04T15:30:00.000Z",
+    );
   });
 
   it("finds the latest due time and the next one, daily and weekly", () => {
