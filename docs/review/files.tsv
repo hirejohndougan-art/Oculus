@@ -1706,39 +1706,39 @@ F33	test	packages/service/src/ead-offthread.test.ts	153
 F33	test	packages/service/src/omeka-import-port.test.ts	360		
 F33	test	packages/service/src/omeka-import.test.ts	390		
 F33	test	packages/service/src/sync-keys.test.ts	248		
-F34	code	packages/service/src/sync-links.ts	307		
-F34	code	packages/service/src/sync.ts	1122		
-F34	code	packages/api/src/authority-lookup-api.ts	310		
-F34	code	packages/api/src/book-import-api.ts	193	2026-12-27	f493572063
-F34	code	packages/api/src/dbf-read.ts	212		
-F34	code	packages/api/src/eac-cpf-import-api.ts	294		
-F34	code	packages/api/src/import-lock.ts	81	2026-12-27	0337f12c98
-F34	code	packages/api/src/local-contexts-api.ts	282		
-F34	code	packages/api/src/mods-api.ts	223		
-F34	code	packages/api/src/omeka-import-api.ts	243		
-F34	code	packages/api/src/omeka-import-jobs.ts	1256		
-F34	code	packages/api/src/omeka-snapshot-read.ts	589		
-F34	code	packages/api/src/omeka-snapshot-zip.ts	525		
-F34	code	packages/api/src/pastperfect-import-api.ts	182		
-F34	code	packages/api/src/pastperfect-import.ts	1754		
-F34	code	packages/api/src/record-sheets-api.ts	65		
-F34	code	packages/api/src/spreadsheet-import-api.ts	861		
-F34	code	packages/api/src/spreadsheet-update.ts	675		
-F34	code	packages/api/src/sync-api.ts	274		
-F34	code	packages/api/src/sync-apply.ts	221		
-F34	code	packages/api/src/sync-links-api.ts	380		
-F34	code	packages/api/src/sync-runner.ts	619		
-F34	code	packages/api/src/sync-transport.ts	267		
-F34	code	packages/api/src/xlsx-read.ts	351	2026-12-27	04f7981b81
-F34	code	packages/admin/src/authorities/EacCpfImport.tsx	250		
-F34	code	packages/admin/src/records/BookImport.tsx	246	2026-12-27	9d61d08508
-F34	code	packages/admin/src/records/BookLookup.tsx	259		
-F34	code	packages/admin/src/records/EacCpfPanel.tsx	32		
-F34	code	packages/admin/src/records/EadImport.tsx	498		
-F34	code	packages/admin/src/records/EadImportJob.tsx	176	2026-12-27	aed678a13a
-F34	code	packages/admin/src/records/EadPanel.tsx	59		
-F34	code	packages/admin/src/records/NomenclaturePicker.tsx	171		
-F34	code	packages/admin/src/settings/DublinCoreEditor.tsx	599		
+F34	code	packages/service/src/sync-links.ts	307	2026-12-29	fd709960ff
+F34	code	packages/service/src/sync.ts	1122	2026-12-29	53b136d183
+F34	code	packages/api/src/authority-lookup-api.ts	310	2026-12-29	c1fe861c62
+F34	code	packages/api/src/book-import-api.ts	193	2026-12-29	85cd860351
+F34	code	packages/api/src/dbf-read.ts	212	2026-12-29	acb5f417b1
+F34	code	packages/api/src/eac-cpf-import-api.ts	294	2026-12-29	111b9603b8
+F34	code	packages/api/src/import-lock.ts	81	2026-12-29	0337f12c98
+F34	code	packages/api/src/local-contexts-api.ts	282	2026-12-29	e3911058c8
+F34	code	packages/api/src/mods-api.ts	223	2026-12-29	ca5c0bf7a5
+F34	code	packages/api/src/omeka-import-api.ts	243	2026-12-29	e9fa706c20
+F34	code	packages/api/src/omeka-import-jobs.ts	1256	2026-12-29	1de4ec353b
+F34	code	packages/api/src/omeka-snapshot-read.ts	589	2026-12-29	4e29abee17
+F34	code	packages/api/src/omeka-snapshot-zip.ts	525	2026-12-29	a318785d90
+F34	code	packages/api/src/pastperfect-import-api.ts	182	2026-12-29	d766e8d15c
+F34	code	packages/api/src/pastperfect-import.ts	1754	2026-12-29	c15f4fbafb
+F34	code	packages/api/src/record-sheets-api.ts	65	2026-12-29	aed326ddb0
+F34	code	packages/api/src/spreadsheet-import-api.ts	861	2026-12-29	78e0c25311
+F34	code	packages/api/src/spreadsheet-update.ts	675	2026-12-29	c98b9e6975
+F34	code	packages/api/src/sync-api.ts	274	2026-12-29	7b1c5a9eb5
+F34	code	packages/api/src/sync-apply.ts	221	2026-12-29	bf30e77c45
+F34	code	packages/api/src/sync-links-api.ts	380	2026-12-29	a3091d4992
+F34	code	packages/api/src/sync-runner.ts	619	2026-12-29	d2a40a5674
+F34	code	packages/api/src/sync-transport.ts	267	2026-12-29	d29936bed3
+F34	code	packages/api/src/xlsx-read.ts	351	2026-12-29	04f7981b81
+F34	code	packages/admin/src/authorities/EacCpfImport.tsx	250	2026-12-29	399622ed36
+F34	code	packages/admin/src/records/BookImport.tsx	246	2026-12-29	787a2c986a
+F34	code	packages/admin/src/records/BookLookup.tsx	259	2026-12-29	d4eddc4612
+F34	code	packages/admin/src/records/EacCpfPanel.tsx	32	2026-12-29	f67787701e
+F34	code	packages/admin/src/records/EadImport.tsx	498	2026-12-29	d4b7467838
+F34	code	packages/admin/src/records/EadImportJob.tsx	176	2026-12-29	8b5416ca3c
+F34	code	packages/admin/src/records/EadPanel.tsx	59	2026-12-29	14141533bf
+F34	code	packages/admin/src/records/NomenclaturePicker.tsx	171	2026-12-29	659bd4509e
+F34	code	packages/admin/src/settings/DublinCoreEditor.tsx	599	2026-12-29	226d9da3af
 F34	test	packages/admin/src/records/BookImport.test.tsx	94		
 F34	test	packages/admin/src/records/BookLookup.test.tsx	134		
 F34	test	packages/admin/src/records/EadImport.test.tsx	388		
@@ -3528,3 +3528,4 @@ F49	test	packages/admin/src/care/openForms.test.tsx	294
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
+F34	code	packages/admin/src/records/lookup-enter.ts	16	2026-12-29	bc0bc13356
