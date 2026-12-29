@@ -16,7 +16,7 @@
  * or item must have something to read.
  */
 import { isPlainObject, issue, type Issue } from "./issues.js";
-import { linkedPieces } from "./rich-text-links.js";
+import { linkedPieces } from "./builder-blocks.js";
 import { checkMenuLink, type MenuLink } from "./site-menus.js";
 
 export const MAX_RICH_BLOCKS = 50;

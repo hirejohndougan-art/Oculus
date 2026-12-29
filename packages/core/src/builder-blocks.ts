@@ -9,6 +9,7 @@
  * a footer), and the public host draws each from its own markup (no
  * script: accordions and tabs as `details`, a video loaded only when opened).
  */
+import type { RichRun } from "./rich-text.js";
 import type { MenuItem, MenuLink } from "./site-menus.js";
 
 export const BUILDER_BLOCK_TYPES = Object.freeze([
@@ -107,6 +108,24 @@ export function builderBlockLinks(block: BuilderBlock): readonly MenuItem[] {
     default:
       return [];
   }
+}
+
+/**
+ * A paragraph's or item's runs, those next to each other with the same link
+ * together: a link with a word in bold is still one link (S-1896).
+ * Here, not with the text's check, so that drawing a page needs none (S-551).
+ */
+export function linkedPieces(
+  runs: readonly RichRun[],
+): readonly { readonly link?: MenuLink; readonly runs: readonly RichRun[] }[] {
+  const out: { readonly link?: MenuLink; readonly runs: RichRun[] }[] = [];
+  for (const run of runs) {
+    const last = out.at(-1);
+    if (last !== undefined && JSON.stringify(last.link) === JSON.stringify(run.link))
+      last.runs.push(run);
+    else out.push({ ...(run.link === undefined ? {} : { link: run.link }), runs: [run] });
+  }
+  return out;
 }
 
 /** The pictures a builder block shows. */
