@@ -251,6 +251,15 @@ describe("the bucket client and location, against a stand-in service", () => {
       { state: "problem", problem: "bucket_lost" },
     );
     expect(s3.objects.size).toBe(0);
+    // The empty object a storage console makes for a new folder isn't a file (S-1724).
+    s3.objects.set("oculus/", { body: Buffer.alloc(0), sha256: undefined });
+    expect(await bucketLocation(env, { installId: INSTALL })).toMatchObject({ state: "ready" });
+    s3.objects.set("oculus/someone-elses.txt", { body: Buffer.from("x"), sha256: undefined });
+    expect(await bucketLocation(env, { installId: INSTALL })).toEqual({
+      state: "problem",
+      problem: "bucket_not_ours",
+    });
+    s3.objects.clear();
     // Another folder of the same bucket is its own place.
     s3.objects.set("elsewhere/file", { body: Buffer.from("x"), sha256: undefined });
     expect(await bucketLocation(env, { installId: INSTALL })).toMatchObject({ state: "ready" });

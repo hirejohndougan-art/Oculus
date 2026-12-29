@@ -58,6 +58,7 @@ import {
   listDeedSubmissions,
   listHeldDeedFormFiles,
   lockOrganizationFiles,
+  organizationDay,
   readDeedFormSource,
   readDeedSubmission,
   readDeedTemplateVersion,
@@ -110,6 +111,8 @@ export interface DeedFormView {
   readonly template: DeedTemplate;
   readonly organizationName: string;
   readonly siteName: string;
+  /** The organization's day now (YYYY-MM-DD): the date the wording fills in (S-1745). */
+  readonly today: string;
   /**
    * The languages the form is offered in here (T-067c2b, D-146): the family's
    * approved, online members, itself included, by language tag.
@@ -424,10 +427,15 @@ export function deedSubmissionOperations(
       ok: true,
       value: Object.freeze({
         pdf: made.pdf,
-        fileName: `signed-deed-${v.signedAt.slice(0, 10)}-${v.id.slice(0, 8)}.pdf`,
+        fileName: `signed-deed-${v.merged.today ?? v.signedAt.slice(0, 10)}-${v.id.slice(0, 8)}.pdf`,
         digest: v.digest,
       }),
     };
+  }
+
+  /** The organization's day at `at` (a UTC time), or the UTC day if its time zone can't be read. */
+  async function dayThere(tx: Queryable, org: OrganizationId, at: string): Promise<string> {
+    return (await organizationDay(tx, org)) ?? at.slice(0, 10);
   }
 
   const operations: DeedSubmissionOperations = {
@@ -461,6 +469,7 @@ export function deedSubmissionOperations(
             template: template.value,
             organizationName: source.organizationName,
             siteName: source.siteName,
+            today: await dayThere(tx, who.organizationId, new Date().toISOString()),
             languages: Object.freeze(languages),
           }),
         };
@@ -508,6 +517,7 @@ export function deedSubmissionOperations(
             template: template.value,
             organizationName: source.organizationName,
             siteName: source.siteName,
+            today: await dayThere(tx, who.organizationId, new Date().toISOString()),
             // A link opens one template, in the language staff chose.
             languages: Object.freeze([]),
           }),
@@ -723,12 +733,15 @@ export function deedSubmissionOperations(
           }
         }
         const signedAt = await deedSigningTime(tx);
+        // The day where the organization is, not in UTC: a deed signed in the
+        // evening in Texas is dated that day (S-1745).
+        const today = await dayThere(tx, who.organizationId, signedAt);
         const linked = linkedAnswers(template.value, answers.value);
         const merged: Record<string, string> = {
           "organization.name": source.organizationName,
           "site.name": source.siteName,
-          today: signedAt.slice(0, 10),
-          "gift.date": signedAt.slice(0, 10),
+          today,
+          "gift.date": today,
           "donor.name": textOf(linked["donor.name"]),
           "donor.address": textOf(linked["donor.address"]),
           "donor.email": textOf(linked["donor.email"]),
@@ -807,24 +820,7 @@ export function deedSubmissionOperations(
       return run("listDeedSubmissions", context, async (tx, who) => {
         const may = await staff(tx, who, "donors.view");
         if (!may.ok) return may;
-        const rows = await listDeedSubmissions(tx, who.organizationId);
-        return {
-          ok: true,
-          value: Object.freeze(
-            rows.map((r) =>
-              Object.freeze({
-                id: r.id,
-                siteId: r.siteId,
-                templateId: r.templateId,
-                templateVersion: r.templateVersion,
-                signedAt: r.signedAt,
-                state: r.state,
-                accessionId: r.accessionId,
-                donorName: textOf((r.merged as Record<string, unknown> | null)?.["donor.name"]),
-              }),
-            ),
-          ),
-        };
+        return { ok: true, value: await listDeedSubmissions(tx, who.organizationId) };
       });
     },
 

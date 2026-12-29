@@ -263,6 +263,7 @@ import {
   setPrintedFontsFilesDir,
   type ContentSlice,
   type FileStore,
+  type ReceivedFile,
   type RecordService,
   type ServiceContext,
   type ServiceRefusal,
@@ -1004,7 +1005,11 @@ export function lazyRoutes(
     ...(r.upload === undefined ? {} : { upload: { maxBytes: r.upload.maxBytes } }),
     ...(r.machine === true ? { machine: true } : {}),
     handler: async (request: OculusRequest, reply: OculusReply) => {
-      const routes = await (loaded ??= load());
+      const routes = await (loaded ??= load().catch((error: unknown) => {
+        // Not kept (S-1682): one failed load (no file handle free) would refuse these until a restart.
+        loaded = undefined;
+        throw error;
+      }));
       const route = routes.find((x) => x.method === r.method && x.path === r.path);
       if (route === undefined) throw new Error(`no route ${r.method} ${r.path} in its module`);
       return route.handler(request, reply);
@@ -1273,6 +1278,14 @@ export const MAX_DOWNLOADS_PER_USER = 8;
 export const MAX_PLAYS_PER_SESSION = 6;
 /** Played recordings' ranges streamed at once per person (S-351). */
 export const MAX_PLAYS_PER_USER = 12;
+/**
+ * A site's own pictures streamed at once per session (S-1681): the picture
+ * screens show dozens together, each at most 5 MiB, and a browser asks for
+ * a screenful at once.
+ */
+export const MAX_PICTURES_PER_SESSION = 100;
+/** A site's own pictures streamed at once per person (S-1681). */
+export const MAX_PICTURES_PER_USER = 200;
 // Moved to download-limits.ts (S-081); still exported from here for callers.
 export { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS };
 /**
@@ -1608,6 +1621,8 @@ export function fileRefusal(result: ServiceRefusal): Refusal | undefined {
   if (codes.has("files_unavailable")) return new Refusal(503, "files_unavailable");
   if (codes.has("file_too_large")) return new Refusal(413, "payload_too_large");
   if (codes.has("quota_exceeded")) return new Refusal(413, "quota_exceeded");
+  // A digital item, an accession or a consultation with all the files it can keep.
+  if (codes.has("too_many_files")) return new Refusal(409, "too_many_files");
   if (codes.has("disk_full")) return new Refusal(507, "disk_full");
   // The session ended while an upload ran (S-060b).
   if (codes.has("no_session")) return new Refusal(401, "unauthenticated");
@@ -1833,6 +1848,19 @@ export type Handler = (
   reply: OculusReply,
   signed: { readonly session: FullSession; readonly context: ServiceContext },
 ) => Promise<unknown>;
+
+/** An upload's bytes received for a signed-in person (S-1680): the file, or the refusal thrown. */
+export type ReceiveUpload = (
+  request: OculusRequest,
+  session: FullSession,
+  context: ServiceContext,
+  limits: {
+    readonly maxFileBytes: number;
+    readonly usedBytes: number;
+    /** `maxFileBytes` may be the virus scanner's: a larger file is then `too_large_to_scan`. */
+    readonly scanned?: true;
+  },
+) => Promise<ReceivedFile>;
 
 /** EAD uploads and original downloads running at once in one process (each holds up to 50 MiB). */
 export const MAX_EAD_TRANSFERS = 4;
@@ -2063,6 +2091,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     const wrapped = streaming.wrap([], open);
     return () => {
       const stream = wrapped();
+      // This one, the counter's and the reply's own "close" listeners pass Node's warning at 10.
+      stream.setMaxListeners(20);
       const unwatch = watchSession(session, () => {
         stream.destroy(new SessionEndedError());
       });
@@ -2088,7 +2118,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     request: OculusRequest,
     session: FullSession,
     // Played recordings count apart, against their own caps (S-351).
-    lane: "download" | "play",
+    // and so do a site's own pictures, a screenful at once (S-1681).
+    lane: "download" | "play" | "picture",
     work: (
       send: (file: {
         /** Opens the file, or one slice of it when `ranges` asks (T-141a). */
@@ -2105,17 +2136,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }) => FileReply,
     ) => Promise<unknown>,
   ): Promise<unknown> {
-    const play = lane === "play";
-    const keys = [
-      `${play ? "play-session" : "session"}:${session.sessionId}`,
-      `${play ? "play-user" : "user"}:${session.userId}`,
-    ];
-    if (
-      streaming.count(keys[0] ?? "") >=
-        (play ? downloadLimits.playsPerSession : downloadLimits.perSession) ||
-      streaming.count(keys[1] ?? "") >=
-        (play ? downloadLimits.playsPerUser : downloadLimits.perUser)
-    ) {
+    const of = lane === "download" ? "" : `${lane}-`;
+    const keys = [`${of}session:${session.sessionId}`, `${of}user:${session.userId}`];
+    const [perSession, perUser] =
+      lane === "play"
+        ? [downloadLimits.playsPerSession, downloadLimits.playsPerUser]
+        : lane === "picture"
+          ? [MAX_PICTURES_PER_SESSION, MAX_PICTURES_PER_USER]
+          : [downloadLimits.perSession, downloadLimits.perUser];
+    if (streaming.count(keys[0] ?? "") >= perSession || streaming.count(keys[1] ?? "") >= perUser) {
       throw new Refusal(429, "too_many_downloads");
     }
     const release = streaming.hold(keys);
@@ -2226,21 +2255,83 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const uploadLimit = files?.maxFileBytes ?? 1;
 
   /**
+   * An upload's bytes into the files store, for every staff route that takes
+   * a file: stopped once the session ends while they arrive (S-060b,
+   * S-1680), also when the client has stopped sending (S-094b), and the
+   * store's refusals as this API's.
+   */
+  const receiveUpload: ReceiveUpload = async (request, session, context, limits) => {
+    const upload = request.upload;
+    if (upload === undefined) throw new Refusal(400, "bad_body");
+    if (files === undefined) throw new Refusal(503, "files_unavailable");
+    const sessionEnded = new AbortController();
+    const unwatch = watchSession(session, () => {
+      sessionEnded.abort();
+    });
+    let received: Awaited<ReturnType<typeof files.receive>>;
+    try {
+      received = await files.receive(
+        context.organizationId,
+        untilAborted(upload.chunks(), sessionEnded.signal),
+        {
+          signal: AbortSignal.any([request.signal, sessionEnded.signal]),
+          usedBytes: limits.usedBytes,
+          maxBytes: limits.maxFileBytes,
+        },
+      );
+    } catch (error) {
+      if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
+      throw error;
+    } finally {
+      unwatch();
+    }
+    if (received.ok) return received.file;
+    switch (received.code) {
+      case "empty_file":
+        throw new Refusal(400, "empty_file");
+      case "quota_exceeded":
+        throw new Refusal(413, "quota_exceeded");
+      case "disk_full":
+        throw new Refusal(507, "disk_full");
+      default:
+        // Past the scanner's limit (below the store's own): said so.
+        throw limits.scanned === true && limits.maxFileBytes < files.maxFileBytes
+          ? new Refusal(413, "too_large_to_scan")
+          : new Refusal(413, "payload_too_large");
+    }
+  };
+
+  /**
    * EAD transfers in flight (T-059c3's review): an upload is held whole in
    * memory (up to 50 MiB, and copied once by the service) and so is an
    * original on its way out, so a session runs one at a time and the
    * process `MAX_EAD_TRANSFERS`; the next is `429 too_many_imports`.
    */
   const eadBySession = new Set<string>();
-  async function oneEadTransfer<T>(session: FullSession, work: () => Promise<T>): Promise<T> {
+  async function oneEadTransfer<T>(
+    session: FullSession,
+    /** `untilSent()` keeps the count until the reply is over (S-1683): given to `fileReply` as `ended`. */
+    work: (untilSent: () => () => void) => Promise<T>,
+  ): Promise<T> {
     if (eadBySession.has(session.sessionId) || eadBySession.size >= MAX_EAD_TRANSFERS) {
       throw new Refusal(429, "too_many_imports");
     }
     eadBySession.add(session.sessionId);
-    try {
-      return await work();
-    } finally {
+    const release = (): void => {
       eadBySession.delete(session.sessionId);
+    };
+    // Whether the reply frees it.
+    const sending = { value: false };
+    try {
+      const result = await work(() => {
+        sending.value = true;
+        return release;
+      });
+      if (!sending.value) release();
+      return result;
+    } catch (error) {
+      release();
+      throw error;
     }
   }
 
@@ -2444,7 +2535,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/ead-imports/:id/original",
       handler: signedIn("read", false, (request, reply, { session, context }) =>
         // Held whole in memory on its way out, so counted like an upload.
-        oneEadTransfer(session, async () => {
+        oneEadTransfer(session, async (untilSent) => {
           const result = await service.eadImportOriginal(context, request.params.id ?? "");
           if (!result.ok) {
             // Kept in the files store, its scan decides (S-075), as any file's.
@@ -2458,6 +2549,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             mediaType: "application/xml",
             fileName: result.value.name,
             disposition: "attachment",
+            ended: untilSent(),
           });
         }),
       ),
@@ -2526,45 +2618,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           return refused(check, reply, log);
         }
         // The smaller cap while scanning is on: the scanner's (S-040).
-        const cap = check.value.maxFileBytes;
-        // Stopped if the session ends while the bytes arrive (S-060b).
-        const sessionEnded = new AbortController();
-        const unwatch = watchSession(session, () => {
-          sessionEnded.abort();
+        const file = await receiveUpload(request, session, context, {
+          ...check.value,
+          scanned: true,
         });
-        let received: Awaited<ReturnType<typeof files.receive>>;
-        try {
-          // The bytes' wait is ended too (S-094b): a client that has
-          // stopped sending would otherwise hold the socket and the partial
-          // file until the upload's own time limits.
-          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
-          received = await files.receive(context.organizationId, chunks, {
-            signal: AbortSignal.any([request.signal, sessionEnded.signal]),
-            usedBytes: check.value.usedBytes,
-            maxBytes: cap,
-          });
-        } catch (error) {
-          if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
-          throw error;
-        } finally {
-          unwatch();
-        }
-        if (!received.ok) {
-          switch (received.code) {
-            case "empty_file":
-              throw new Refusal(400, "empty_file");
-            case "quota_exceeded":
-              throw new Refusal(413, "quota_exceeded");
-            case "disk_full":
-              throw new Refusal(507, "disk_full");
-            default:
-              // Past the scanner's limit (below the store's own): said so.
-              throw cap < files.maxFileBytes
-                ? new Refusal(413, "too_large_to_scan")
-                : new Refusal(413, "payload_too_large");
-          }
-        }
-        const result = await service.attachFile(context, id, received.file, {
+        const result = await service.attachFile(context, id, file, {
           expectedVersion,
           // Still live and this person's when the file is attached (S-060b).
           sessionId: session.sessionId,
@@ -2951,7 +3009,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "POST",
       path: "/api/accessions/:id/files",
       upload: { maxBytes: uploadLimit },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         const name = uploadName(request);
@@ -2968,27 +3026,13 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
           return refused(check, reply, log);
         }
-        const cap = check.value.maxFileBytes;
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: cap,
+        const file = await receiveUpload(request, session, context, {
+          ...check.value,
+          scanned: true,
         });
-        if (!received.ok) {
-          switch (received.code) {
-            case "empty_file":
-              throw new Refusal(400, "empty_file");
-            case "quota_exceeded":
-              throw new Refusal(413, "quota_exceeded");
-            case "disk_full":
-              throw new Refusal(507, "disk_full");
-            default:
-              throw cap < files.maxFileBytes
-                ? new Refusal(413, "too_large_to_scan")
-                : new Refusal(413, "payload_too_large");
-          }
-        }
-        const result = await service.attachAccessionFile(context, id, received.file, {
+        const result = await service.attachAccessionFile(context, id, file, {
+          // Still live and this person's when the file is attached (S-1680).
+          sessionId: session.sessionId,
           name,
           ...(claimed === undefined ? {} : { claimedType: claimed }),
         });
@@ -3033,39 +3077,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
           return refused(check, reply, log);
         }
-        // Stopped if the session ends while the bytes arrive (S-060b), as an asset's upload.
-        const sessionEnded = new AbortController();
-        const unwatch = watchSession(session, () => {
-          sessionEnded.abort();
-        });
-        let received: Awaited<ReturnType<typeof files.receive>>;
-        try {
-          // The wait for bytes ends with the session too (S-094b).
-          const chunks = untilAborted(upload.chunks(), sessionEnded.signal);
-          received = await files.receive(context.organizationId, chunks, {
-            signal: AbortSignal.any([request.signal, sessionEnded.signal]),
-            usedBytes: check.value.usedBytes,
-            maxBytes: check.value.maxFileBytes,
-          });
-        } catch (error) {
-          if (sessionEnded.signal.aborted) throw new Refusal(401, "unauthenticated");
-          throw error;
-        } finally {
-          unwatch();
-        }
-        if (!received.ok) {
-          switch (received.code) {
-            case "empty_file":
-              throw new Refusal(400, "empty_file");
-            case "quota_exceeded":
-              throw new Refusal(413, "quota_exceeded");
-            case "disk_full":
-              throw new Refusal(507, "disk_full");
-            default:
-              throw new Refusal(413, "payload_too_large");
-          }
-        }
-        const result = await service.setSiteLogo(context, siteId, received.file, {
+        const file = await receiveUpload(request, session, context, check.value);
+        const result = await service.setSiteLogo(context, siteId, file, {
           description,
           // Still live and this person's when the logo is set (S-060b).
           sessionId: session.sessionId,
@@ -3157,7 +3170,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       method: "POST",
       path: replacing ? "/api/sites/:siteId/media/:mediaId/replace" : "/api/sites/:siteId/media",
       upload: { maxBytes: SITE_MEDIA_MAX_BYTES },
-      handler: signedIn("write", true, async (request, reply, { context }) => {
+      handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const upload = request.upload;
         if (upload === undefined) throw new Refusal(400, "bad_body");
         if (files === undefined) throw new Refusal(503, "files_unavailable");
@@ -3176,33 +3189,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           if (fixed !== undefined) throw fixed;
           return refused(check, reply, log);
         }
-        const received = await files.receive(context.organizationId, upload.chunks(), {
-          signal: request.signal,
-          usedBytes: check.value.usedBytes,
-          maxBytes: check.value.maxFileBytes,
-        });
-        if (!received.ok) {
-          switch (received.code) {
-            case "empty_file":
-              throw new Refusal(400, "empty_file");
-            case "quota_exceeded":
-              throw new Refusal(413, "quota_exceeded");
-            case "disk_full":
-              throw new Refusal(507, "disk_full");
-            default:
-              throw new Refusal(413, "payload_too_large");
-          }
-        }
+        const file = await receiveUpload(request, session, context, check.value);
+        // Still live and this person's when it is kept (S-1680).
+        const sessionId = session.sessionId;
         const result = replacing
-          ? await service.replaceSiteMedia(
-              context,
-              siteId,
-              request.params.mediaId ?? "",
-              received.file,
-              { expectedVersion },
-            )
-          : await service.addSiteMedia(context, siteId, received.file, {
+          ? await service.replaceSiteMedia(context, siteId, request.params.mediaId ?? "", file, {
+              expectedVersion,
+              sessionId,
+            })
+          : await service.addSiteMedia(context, siteId, file, {
               description,
+              sessionId,
               // Off every live page until where it is from has been answered (S-2760).
               ...(request.query.unsure === "1" ? { citation: { permission: "unsure" } } : {}),
             });
@@ -3295,33 +3292,28 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       // An image itself, to show in the admin: inline, a plain image by its sniffed type.
       method: "GET",
       path: "/api/sites/:siteId/media/:mediaId/content",
-      handler: signedIn("read", false, async (request, reply, { session, context }) => {
-        const keys = [`session:${session.sessionId}`, `user:${session.userId}`];
-        if (
-          streaming.count(keys[0] ?? "") >= downloadLimits.perSession ||
-          streaming.count(keys[1] ?? "") >= downloadLimits.perUser
-        ) {
-          throw new Refusal(429, "too_many_downloads");
-        }
-        const result = await service.siteMediaContent(
-          context,
-          request.params.siteId ?? "",
-          request.params.mediaId ?? "",
-        );
-        if (!result.ok) {
-          const fixed = fileRefusal(result);
-          if (fixed !== undefined) throw fixed;
-          return refused(result, reply, log);
-        }
-        const { media, open } = result.value;
-        return fileReply({
-          body: streaming.wrap(keys, open),
-          size: media.size,
-          mediaType: media.mediaType,
-          fileName: `image.${media.mediaType === "image/jpeg" ? "jpg" : media.mediaType.slice(6)}`,
-          disposition: "inline",
-        });
-      }),
+      handler: signedIn("read", false, (request, reply, { session, context }) =>
+        countedDownload(request, session, "picture", async (send) => {
+          const result = await service.siteMediaContent(
+            context,
+            request.params.siteId ?? "",
+            request.params.mediaId ?? "",
+          );
+          if (!result.ok) {
+            const fixed = fileRefusal(result);
+            if (fixed !== undefined) throw fixed;
+            return refused(result, reply, log);
+          }
+          const { media, open } = result.value;
+          return send({
+            open,
+            size: media.size,
+            mediaType: media.mediaType,
+            fileName: `image.${media.mediaType === "image/jpeg" ? "jpg" : media.mediaType.slice(6)}`,
+            disposition: "inline",
+          });
+        }),
+      ),
     },
     {
       // Remove one file from an accession (T-066a): donors.edit. Its copy
@@ -4632,7 +4624,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           service,
           log,
           signedIn,
-          ...(files === undefined ? {} : { files }),
+          receiveUpload,
           uploadLimit,
           countedDownload,
         }),
@@ -4732,7 +4724,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       handler: signedIn("write", true, async (request, reply, { session, context }) => {
         const precondition = newOrMatch(request, VERSION_TAG);
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["template", "confirm", "confirmPublished"], reply);
+        const extra = onlyKeys(
+          body,
+          ["template", "confirm", "confirmPublished", "confirmPublishedCount"],
+          reply,
+        );
         if (extra) return extra;
         // A template can make staff-only fields public on every published
         // record, or take records off the public sites (S-060a).
@@ -4759,6 +4755,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(body.confirmPublished === undefined
               ? {}
               : { confirmPublished: body.confirmPublished }),
+            ...(body.confirmPublishedCount === undefined
+              ? {}
+              : { confirmPublishedCount: body.confirmPublishedCount }),
           },
         );
         return answer(result, reply, (value) => {

@@ -441,7 +441,6 @@ import {
 import type * as AuthorityMerges from "@oculus/db/authority-merges";
 import type { MergeChange } from "@oculus/db/authority-merges";
 import type { LinksFound } from "@oculus/db/on-demand";
-import type { SiteRunner } from "./authorities.js";
 
 /** db's authority-merges module, loaded on first use. */
 /** Collection management events' types as a report shows them (T-159b3; as the record page). */
@@ -457,21 +456,6 @@ const EVENT_TYPE_LABELS: Readonly<Record<string, string>> = {
 
 function loadMerges(): Promise<typeof AuthorityMerges> {
   return import("@oculus/db/authority-merges");
-}
-
-/** The saved-report operations, their module loaded on first use. */
-function lazySavedReports(run: SiteRunner): SavedReportOperations {
-  let loaded: Promise<SavedReportOperations> | undefined;
-  const ops = () =>
-    (loaded ??= import("./saved-reports.js").then((m) => m.savedReportOperations(run)));
-  return {
-    listSavedReports: async (context) => (await ops()).listSavedReports(context),
-    readSavedReport: async (context, id) => (await ops()).readSavedReport(context, id),
-    saveReport: async (context, id, input) => (await ops()).saveReport(context, id, input),
-    addStarterReport: async (context, report) => (await ops()).addStarterReport(context, report),
-    deleteReport: async (context, id, expectedVersion) =>
-      (await ops()).deleteReport(context, id, expectedVersion),
-  };
 }
 
 /**
@@ -2046,11 +2030,12 @@ function readConfirmDropped(options: Plain): ServiceResult<ReadonlySet<string>> 
   return { ok: true, value: keys };
 }
 
-/** A draft's content, with the organization it names (if any) checked against the session's. */
 /**
  * A record's fields with every link to `from` (a `record_link` value's or a
  * place's `recordId`, anywhere in a value) pointing at `to` instead; labels
- * are kept (T-138d1).
+ * are kept (T-138d1). A moved entry of a list that now says exactly what
+ * another one does is left out: a list may not hold a value twice, so a
+ * record naming both with one label couldn't be saved (S-1670).
  */
 function replaceLinks(
   fields: Readonly<Record<string, JsonValue>>,
@@ -2058,7 +2043,22 @@ function replaceLinks(
   to: RecordId,
 ): Record<string, JsonValue> {
   const walk = (v: JsonValue): JsonValue => {
-    if (Array.isArray(v)) return v.map(walk);
+    if (Array.isArray(v)) {
+      const list = (v as readonly JsonValue[]).map((item) => {
+        const moved = walk(item);
+        const said = JSON.stringify(moved);
+        return { moved, said, changed: said !== JSON.stringify(item) };
+      });
+      const held = new Set(list.filter((x) => !x.changed).map((x) => x.said));
+      return list
+        .filter((x) => {
+          if (!x.changed) return true;
+          if (held.has(x.said)) return false;
+          held.add(x.said);
+          return true;
+        })
+        .map((x) => x.moved);
+    }
     if (typeof v === "object" && v !== null) {
       const out: Record<string, JsonValue> = {};
       for (const [k, x] of Object.entries(v))
@@ -2072,7 +2072,10 @@ function replaceLinks(
   return out;
 }
 
-/** A record's fields without any link to `to` (list entries dropped; a lone value removed). */
+/**
+ * A record's fields without any link to `to`: list entries dropped, and a
+ * lone value or a list left empty removed (an empty list isn't a value, S-1670).
+ */
 function withoutLinks(
   fields: Readonly<Record<string, JsonValue>>,
   to: RecordId,
@@ -2084,12 +2087,15 @@ function withoutLinks(
     (v as Readonly<Record<string, JsonValue>>).recordId === to;
   const out: Record<string, JsonValue> = {};
   for (const [k, v] of Object.entries(fields)) {
-    if (Array.isArray(v)) out[k] = (v as readonly JsonValue[]).filter((x) => !links(x));
-    else if (!links(v)) out[k] = v;
+    if (Array.isArray(v)) {
+      const left = (v as readonly JsonValue[]).filter((x) => !links(x));
+      if (left.length > 0 || v.length === 0) out[k] = left;
+    } else if (!links(v)) out[k] = v;
   }
   return out;
 }
 
+/** A draft's content, with the organization it names (if any) checked against the session's. */
 function readDraft(
   draft: unknown,
   organizationId: OrganizationId,
@@ -2474,9 +2480,11 @@ function withoutHiddenUses<T extends { readonly ok: false; readonly issues: read
  * Operations only some staff screens use, loaded with `import()` on their
  * first call, never at one-request start-up (S-188's budget, D-273): each
  * named method loads the module once and calls through. `names` must list
- * every method of `T` (the service's own tests call each one).
+ * every method of `T` (the service's own tests call each one). A load that
+ * failed (too many files open for a moment, a module replaced by an update)
+ * is tried again by the next call, never remembered (S-1673).
  */
-function onDemand<T extends object>(
+export function onDemand<T extends object>(
   load: () => Promise<T>,
   names: readonly (keyof T & string)[],
 ): T {
@@ -2484,8 +2492,14 @@ function onDemand<T extends object>(
   const out: Record<string, unknown> = {};
   for (const name of names) {
     out[name] = async (...args: unknown[]): Promise<unknown> => {
-      loaded ??= load();
-      const operations = await loaded;
+      const loading = (loaded ??= load());
+      let operations: T;
+      try {
+        operations = await loading;
+      } catch (error) {
+        if (loaded === loading) loaded = undefined;
+        throw error;
+      }
       const method = operations[name] as (...a: unknown[]) => Promise<unknown>;
       return method.apply(operations, args);
     };
@@ -4299,8 +4313,11 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: saved === undefined ? "busy" : "waiting" };
   }
 
-  /** `run` for a write of a record that the approval step may hold (`heldForReview`). */
-  function heldRun<T>(
+  /**
+   * `run` for a write of a record that the approval step may hold
+   * (`heldForReview`); one that says it changed nothing is never held.
+   */
+  function heldRun<T extends object>(
     operation: string,
     context: unknown,
     recordId: RecordId,
@@ -4308,7 +4325,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
   ): Promise<ServiceResult<T>> {
     return run(operation, context, async (tx, who) => {
       const result = await work(tx, who);
-      if (!result.ok) return result;
+      if (!result.ok || ownValue(result.value, "changed") === false) return result;
       return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
     });
   }
@@ -5058,6 +5075,50 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     return { ok: true, value: { made: noted, units: units.length, notices } };
   }
 
+  /**
+   * What keeps a record from the public and wouldn't come with a copy of it
+   * (S-1674): the NAGPRA mark, a cultural protocol of its own, and an import's
+   * staff-only mark nobody has confirmed. A copy holds the same words and
+   * could be published, so such a record isn't duplicated. Said in words only
+   * to someone who may see the mark (D-602, D-188).
+   */
+  async function copyWouldUnguard(
+    tx: Queryable,
+    who: Who,
+    recordId: RecordId,
+    allowed: { readonly place: RecordPlace; readonly checker: RecordAccess },
+  ): Promise<ServiceRefusal | undefined> {
+    const org = who.organizationId;
+    const { hidingProtocolsAbove, readNagpraMark, readRecordProtocol } =
+      await import("@oculus/db/on-demand");
+    const marked = (await readNagpraMark(tx, org, recordId)) !== undefined;
+    const imported = await staffOnlyReviewPending(tx, org, recordId);
+    const protocol = await readRecordProtocol(tx, org, recordId);
+    const hides =
+      protocol !== undefined &&
+      (await hidingProtocolsAbove(tx, org, recordId, null)).includes(protocol.protocolId);
+    if (!marked && !imported && !hides) return undefined;
+    const target = await allowed.checker.target({ ...allowed.place, id: recordId });
+    const may = (any: readonly Permission[]) => allowed.checker.allows(any, target);
+    const no = (message: string) => refusal(["recordId"], "not_duplicable", message);
+    if (hides) {
+      return no(
+        "A cultural protocol keeps this record from the public, and a copy wouldn't be under it. Make a new record instead, and set the protocol on it first.",
+      );
+    }
+    if (imported && may([...editPermissions(allowed.place.kind), "records.publish"])) {
+      return no(
+        "The file this record was imported from marked it staff-only, and a copy wouldn't carry that mark. Make a new record instead.",
+      );
+    }
+    if (marked && may(["nagpra.view"])) {
+      return no(
+        "This record is marked as possibly NAGPRA-related, and a copy wouldn't carry that mark. Make a new record instead, and mark it first.",
+      );
+    }
+    return no("This record can't be duplicated. Ask a system manager.");
+  }
+
   // The composed service, for the operations that read through others'
   // (a report over accessions, donors or loans, T-143d): set just below.
   const composed: RecordService = Object.freeze({
@@ -5086,6 +5147,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             "A file's record isn't duplicated: its file is what it is. Upload the file again instead.",
           );
         }
+        const guarded = await copyWouldUnguard(tx, who, recordId, allowed);
+        if (guarded) return guarded;
         const template = await readTemplate(tx, who.organizationId, record.templateKey);
         if (template?.ok !== true) {
           return refusal(
@@ -5148,10 +5211,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const result = await updateRecordIn(tx, who, recordId, draftInput, updateOptions);
         if (!result.ok) return result;
         // A save that wrote nothing has nothing to hold for review (S-086b1):
-        // it answers `changed: false` as it does with the step off. One that
-        // sends identifiers may have changed those, so it is asked as before.
-        const sentIdentifiers = ownValue(updateOptions, "identifiers") !== undefined;
-        if (!result.value.changed && !sentIdentifiers) return result;
+        // it answers `changed: false` as it does with the step off, one that
+        // sent the numbers the record already has too (S-1672).
+        if (!result.value.changed) return result;
         return (await heldForReview(tx, who.organizationId, recordId)) ?? result;
       });
     },
@@ -5238,8 +5300,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const result = await updateRecordIn(tx, who, recordId, made.draft, options);
         if (!result.ok) return result;
         // As `updateRecord` (S-086b1): nothing written, nothing to hold.
-        const sentIdentifiers = ownValue(options, "identifiers") !== undefined;
-        if (!result.value.changed && !sentIdentifiers) return result;
+        if (!result.value.changed) return result;
         return (await heldForReview(tx, org, recordId)) ?? result;
       });
     },
@@ -5311,7 +5372,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           await tx.execute(sql`ROLLBACK TO SAVEPOINT oculus_proposal`);
           await tx.execute(sql`RELEASE SAVEPOINT oculus_proposal`);
           if (!tried.ok) return tried;
-          if (!tried.value.changed && own(opts.value, "identifiers") === undefined) {
+          if (!tried.value.changed) {
             return refusal([], "no_change", "This draft changes nothing in the record.");
           }
           // Rolling back to the savepoint let go of the locks the try took.
@@ -5905,7 +5966,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
             ["mergedId"],
             "named_by_id",
-            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession or use of the collection names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession, use of the collection or person tagged in a photo names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
             return namedElsewhere;
@@ -5971,16 +6032,23 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             changes.push({ recordId: id, version: saved.value.version });
           }
           const keptTemplate = await readTemplate(tx, org, keptStored.value.record.templateKey);
-          const hasField = (template: typeof keptTemplate, key: string, kind: string) =>
+          const hasField = (
+            template: typeof keptTemplate,
+            key: string,
+            kind: string,
+            repeatable: boolean,
+          ) =>
             template?.ok === true &&
-            template.value.template.fields.some((f) => f.key === key && f.kind === kind);
+            template.value.template.fields.some(
+              (f) => f.key === key && f.kind === kind && f.repeatable === repeatable,
+            );
           {
             // Its own links to the merged record go (they'd link to itself),
-            // and the merged one's names become variants where it has the field.
+            // and the merged one's names become variants where it has a list for them.
             const k = keptStored.value.record;
             const m = mergedStored.value.record;
             const fields = withoutLinks(k.fields, mergedId);
-            if (hasField(keptTemplate, "variant_names", "text")) {
+            if (hasField(keptTemplate, "variant_names", "text", true)) {
               const list = (v: unknown): string[] =>
                 (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).filter(
                   (x): x is string => typeof x === "string",
@@ -6011,7 +6079,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           // The organization's own day (D-103), as every other date staff read.
           const today = (await organizationDay(tx, org)) ?? time.value.slice(0, 10);
           const mergedTemplate = await readTemplate(tx, org, mergedStored.value.record.templateKey);
-          if (hasField(mergedTemplate, "maintenance_notes", "long_text")) {
+          if (hasField(mergedTemplate, "maintenance_notes", "long_text", false)) {
             const m = mergedStored.value.record;
             const before =
               typeof m.fields.maintenance_notes === "string" ? m.fields.maintenance_notes : "";
@@ -6293,7 +6361,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         ) {
           return refusal(["limit"], "invalid_limit", "The limit is a whole number from 1 to 50.");
         }
-        if (typeof query !== "string" || query.length > 200) {
+        // The database can't be sent a zero character.
+        if (typeof query !== "string" || query.length > 200 || query.includes("\0")) {
           return refusal(["q"], "invalid_query", "The search is text of up to 200 characters.");
         }
         const access = await readAccess(tx, who.organizationId, who.actor);
@@ -6344,7 +6413,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (
             typeof name !== "string" ||
             name.length > 200 ||
-            (category !== undefined && (typeof category !== "string" || category.length > 200)) ||
+            name.includes("\0") ||
+            (category !== undefined &&
+              (typeof category !== "string" || category.length > 200 || category.includes("\0"))) ||
             keys.some((k) => k !== "name" && k !== "category")
           ) {
             return refusal(
@@ -6399,6 +6470,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           if (
             at === undefined ||
             !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) ||
+            Number.isNaN(Date.parse(at)) ||
             !isRecordId(id)
           ) {
             return refusal(
@@ -7825,6 +7897,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         (await import("./image-adjustments.js")).imageAdjustmentOperations(
           run,
           mayChangePublicOutput,
+          options.files,
         ),
       ["imageAdjustments", "setImageAdjustments"],
     ),
@@ -8749,7 +8822,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       ["listCollections", "collectionParts"],
     ),
     // Saved reports (T-143b) load their module on first use.
-    ...lazySavedReports(run),
+    ...onDemand<SavedReportOperations>(
+      async () => (await import("./saved-reports.js")).savedReportOperations(run),
+      ["listSavedReports", "readSavedReport", "saveReport", "addStarterReport", "deleteReport"],
+    ),
     // The Data Cleaning screen (T-138e1, D-298).
     ...onDemand<DataCleaningOperations>(
       async () => (await import("./data-cleaning.js")).dataCleaningOperations(run, searchTimeoutMs),

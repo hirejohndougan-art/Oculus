@@ -177,6 +177,16 @@ function RightsPicker(props: {
   );
 }
 
+/** The choices, and the stored value too when it is no longer one of them (S-1687): kept in sight until it is changed. */
+function withStored(
+  value: string,
+  options: readonly { readonly id: string; readonly label: string }[],
+) {
+  return value === "" || options.some((o) => o.id === value)
+    ? options
+    : [...options, { id: value, label: value }];
+}
+
 /** One value: a text input, a pick list, or a group of parts. */
 function OneValue(props: {
   readonly field: FieldDefinition;
@@ -207,13 +217,11 @@ function OneValue(props: {
             props.onChange(v);
             props.onBlur();
           }}
-          options={[
+          options={withStored(text, [
             { id: "", label: t("admin.records.field_input.not_said") },
             { id: "yes", label: t("admin.records.field_input.yes") },
             { id: "no", label: t("admin.records.field_input.no") },
-            // A stored value that is neither stays visible until it is changed.
-            ...(text === "" || text === "yes" || text === "no" ? [] : [{ id: text, label: text }]),
-          ]}
+          ])}
         />
       );
     }
@@ -230,10 +238,10 @@ function OneValue(props: {
             props.onChange(v);
             props.onBlur();
           }}
-          options={[
+          options={withStored(text, [
             { id: "", label: t("admin.records.field_input.none") },
             ...(field.options ?? []).map((o) => ({ id: o.value, label: o.label })),
-          ]}
+          ])}
         />
       );
     }
@@ -303,10 +311,10 @@ function OneValue(props: {
                     set(part, v);
                     props.onBlur();
                   }}
-                  options={[
+                  options={withStored(value[part] ?? "", [
                     { id: "", label: t("admin.records.field_input.none") },
                     ...(sub.options ?? []).map((o) => ({ id: o.value, label: o.label })),
-                  ]}
+                  ])}
                 />
               );
             }
@@ -340,13 +348,10 @@ function OneValue(props: {
                   set(part, v);
                   props.onBlur();
                 }}
-                options={[
+                options={withStored(unit, [
                   { id: "", label: t("admin.records.field_input.choose_a_unit") },
                   ...MEASUREMENT_UNITS,
-                  ...(unit === "" || MEASUREMENT_UNITS.some((u) => u.id === unit)
-                    ? []
-                    : [{ id: unit, label: unit }]),
-                ]}
+                ])}
               />
             );
           }
@@ -375,7 +380,7 @@ function OneValue(props: {
                   set(part, v);
                   props.onBlur();
                 }}
-                options={[
+                options={withStored(value[part] ?? "", [
                   {
                     id: "",
                     label:
@@ -384,7 +389,7 @@ function OneValue(props: {
                         : t("admin.records.field_input.none"),
                   },
                   ...choices.map((c) => ({ id: c, label: c })),
-                ]}
+                ])}
               />
             );
           }
@@ -604,7 +609,6 @@ function RelationPicker(props: {
   const types = useRelationshipTypes();
   const list = types.data ?? [];
   if (list.length === 0 && props.value === "") return null;
-  const known = list.some((t) => t.type.key === props.value);
   return (
     <Choice
       label={t("admin.records.field_input.relationship")}
@@ -612,11 +616,10 @@ function RelationPicker(props: {
       isDisabled={props.isReadOnly}
       onChange={props.onChange}
       help={t("admin.records.field_input.how_this_record_relates_to")}
-      options={[
+      options={withStored(props.value, [
         { id: "", label: t("admin.records.field_input.none") },
         ...list.map((t) => ({ id: t.type.key, label: `${t.type.label} (${t.type.key})` })),
-        ...(known || props.value === "" ? [] : [{ id: props.value, label: props.value }]),
-      ]}
+      ])}
     />
   );
 }

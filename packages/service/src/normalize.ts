@@ -17,6 +17,11 @@
  * - **Access copies**, at most `ACCESS_COPY.side` pixels a side: JPEG by
  *   Oculus, WebP by the operator's cwebp.
  *
+ * **The right way up** (S-1664). A camera or phone often stores a photo
+ * lying on its side and writes in the file how to turn it (EXIF's
+ * Orientation), which every viewer does. A copy leaves that writing out, so
+ * an access copy is turned, and a TIFF says the same in its own tag.
+ *
  * The original is only read. A tool never sees its name.
  */
 import { closeSync, read as readFd } from "node:fs";
@@ -50,9 +55,11 @@ import {
 import {
   ImageRefused,
   THUMBNAIL_TYPES,
+  applyPostSteps,
   decodeAny,
   encodeScaledJpeg,
   scaleDown,
+  type PostSteps,
   type Rgba,
 } from "./thumbnail-worker.js";
 import type { ThumbnailRenderer } from "./thumbnails.js";
@@ -239,6 +246,7 @@ export function normalizer(options: NormalizeOptions) {
     if (about.colorProfile !== undefined && about.colorProfile !== "sRGB") {
       leftOut.push(`the colour profile ${about.colorProfile}`);
     }
+    const turning = turningOf(embedded);
     if (embedded !== undefined) leftOut.push("what is written inside the file (EXIF, IPTC, XMP)");
     if (mediaType === "image/gif" && frames(bytes) > 1) leftOut.push("the frames after the first");
     const grey = about.colorSpace === "greyscale";
@@ -250,6 +258,7 @@ export function normalizer(options: NormalizeOptions) {
         channels: grey ? 2 : 4,
         data: grey ? greyAlpha(decoded.data) : decoded.data,
         leftOut,
+        ...(turning === undefined ? {} : { orientation: turning.orientation }),
         ...(x === undefined || y === undefined
           ? {}
           : {
@@ -374,10 +383,13 @@ export function normalizer(options: NormalizeOptions) {
     content: ContentToCopy,
   ): Promise<Rgba | { readonly reason: CopyProblem }> {
     let image: Rgba;
+    let steps: PostSteps | undefined;
     if (content.mediaType === "image/tiff") {
-      const read = await withParts(content, (parts) =>
-        readTiffScaled(parts, content.bytes, accessSize),
-      );
+      const read = await withParts(content, async (parts) => {
+        const { embedded } = await readTechnical(parts, content.bytes, content.mediaType);
+        steps = turningOf(embedded)?.steps;
+        return readTiffScaled(parts, content.bytes, accessSize);
+      });
       if (read === undefined) return { reason: "unreadable" };
       if (!read.ok) return { reason: read.reason };
       image = read;
@@ -398,7 +410,7 @@ export function normalizer(options: NormalizeOptions) {
       }
     }
     const { width, height } = accessSize(image.width, image.height);
-    return scaleDown(image, Math.max(width, height));
+    return applyPostSteps(scaleDown(image, Math.max(width, height)), steps);
   }
 
   const accessNote = (kind: string, width: number, height: number): string =>
@@ -410,12 +422,14 @@ export function normalizer(options: NormalizeOptions) {
       if (renderer?.renderRegion === undefined) return problem("no_tool");
       const render = renderer.renderRegion.bind(renderer);
       const made = await withParts(content, async (read, fd): Promise<MadeCopy> => {
-        const { image } = await readTechnical(read, content.bytes, content.mediaType);
+        const { image, embedded } = await readTechnical(read, content.bytes, content.mediaType);
         if (image?.width === undefined || image.height === undefined) return problem("damaged");
         const [w, h] = [image.width, image.height];
-        const { width, height } = accessSize(w, h);
-        const job = { x: 0, y: 0, w, h, width, height };
-        const result = await render(content.mediaType, { fd }, job, signal);
+        const size = accessSize(w, h);
+        const turning = turningOf(embedded);
+        const { width, height } = turning?.onSide === true ? onItsSide(size) : size;
+        const job = { x: 0, y: 0, w, h, ...size };
+        const result = await render(content.mediaType, { fd }, job, signal, turning?.steps);
         if (!result.ok) {
           return problem(
             result.code === "refused"
@@ -450,24 +464,49 @@ export function normalizer(options: NormalizeOptions) {
     const madeWith = await named("cwebp", command);
     return inFolder(async (dir) => {
       const out = join(dir, "access.webp");
-      const encode = async (fd: number, resize: readonly string[]) => {
+      const encode = async (
+        fd: number,
+        resize: readonly string[],
+        how: readonly string[] = ["-q", String(ACCESS_COPY.quality)],
+      ) => {
         await run(
           command,
-          ["-quiet", "-q", String(ACCESS_COPY.quality), ...resize, "-o", out, "--", "-"],
+          // The colour profile stays, or a phone's photo looks washed out; nothing else written in it.
+          ["-quiet", ...how, "-metadata", "icc", ...resize, "-o", out, "--", "-"],
           env,
           { fd, cwd: dir },
           toolLimits(),
         );
       };
+      const encodePicture = async (picture: Rgba): Promise<void> => {
+        const png = join(dir, "small.png");
+        await writeFile(png, encodePng(picture), { mode: 0o600 });
+        const handle = await open(png, "r");
+        try {
+          await encode(handle.fd, []);
+        } finally {
+          await handle.close();
+        }
+      };
       let size: { readonly width: number; readonly height: number } | undefined;
       if (["image/jpeg", "image/png", "image/webp"].includes(content.mediaType)) {
         // cwebp reads these itself, so nothing is encoded twice.
         const done = await withParts(content, async (read, fd) => {
-          const { image } = await readTechnical(read, content.bytes, content.mediaType);
+          const { image, embedded } = await readTechnical(read, content.bytes, content.mediaType);
           if (image?.width === undefined || image.height === undefined) return false;
           size = accessSize(image.width, image.height);
           const smaller = size.width < image.width || size.height < image.height;
-          await encode(fd, smaller ? ["-resize", String(size.width), String(size.height)] : []);
+          const resize = smaller ? ["-resize", String(size.width), String(size.height)] : [];
+          const turning = turningOf(embedded);
+          if (turning === undefined) {
+            await encode(fd, resize);
+            return true;
+          }
+          // cwebp can't turn a picture: made small without loss first, then turned here.
+          await encode(fd, resize, ["-lossless", "-z", "1"]);
+          const small = await decodeAny("image/webp", await readFile(out), limits);
+          await encodePicture(applyPostSteps(small, turning.steps));
+          if (turning.onSide) size = onItsSide(size);
           return true;
         });
         if (done === undefined) return problem("unreadable");
@@ -476,14 +515,7 @@ export function normalizer(options: NormalizeOptions) {
         const small = await smallPicture(content);
         if ("reason" in small) return problem(small.reason);
         size = { width: small.width, height: small.height };
-        const png = join(dir, "small.png");
-        await writeFile(png, encodePng(small), { mode: 0o600 });
-        const handle = await open(png, "r");
-        try {
-          await encode(handle.fd, []);
-        } finally {
-          await handle.close();
-        }
+        await encodePicture(small);
       }
       const bytes = await readFile(out).catch(() => Buffer.alloc(0));
       const isWebp =
@@ -517,6 +549,38 @@ export function normalizer(options: NormalizeOptions) {
 // ------------------------------------------------------------------- helpers
 
 const load = createRequire(import.meta.url);
+
+/** The quarter turns clockwise, and then the mirroring, that each EXIF orientation asks for. */
+const TURNS: Readonly<Record<number, readonly [turns: number, flip: boolean]>> = {
+  2: [0, true],
+  3: [2, false],
+  4: [2, true],
+  5: [1, true],
+  6: [1, false],
+  7: [3, true],
+  8: [3, false],
+};
+
+/** How a picture is turned to be seen upright, or `undefined` for one stored that way. */
+function turningOf(embedded: TechnicalMetadata["embedded"]):
+  | {
+      readonly orientation: number;
+      readonly steps: PostSteps;
+      /** Its width and height change places. */
+      readonly onSide: boolean;
+    }
+  | undefined {
+  const orientation = embedded?.exif?.Orientation;
+  const how = typeof orientation === "number" ? TURNS[orientation] : undefined;
+  if (typeof orientation !== "number" || how === undefined) return undefined;
+  const [turns, flip] = how;
+  return { orientation, steps: { turns, flip, greyscale: false }, onSide: turns % 2 === 1 };
+}
+
+const onItsSide = (size: { readonly width: number; readonly height: number }) => ({
+  width: size.height,
+  height: size.width,
+});
 
 function encodePng(image: Rgba): Uint8Array {
   const { PNG } = load("pngjs") as {

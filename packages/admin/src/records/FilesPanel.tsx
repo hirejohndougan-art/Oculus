@@ -438,6 +438,8 @@ export function failureText(error: unknown): string {
       return t("admin.records.files_panel.it_is_larger_than_the_virus");
     case "quota_exceeded":
       return t("admin.records.files_panel.your_organization_has_used_all_its");
+    case "too_many_files":
+      return t("admin.records.files_panel.it_has_all_the_files_it_can");
     case "disk_full":
       return t("admin.records.files_panel.the_server_is_running_out_of");
     case "empty_file":

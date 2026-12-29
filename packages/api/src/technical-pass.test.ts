@@ -161,8 +161,8 @@ describe("the technical metadata pass (S-591)", () => {
     expect(await pass()).toEqual({ read: 3, unreadable: 0, dropped: 0 });
     expect(await rowOf(PHOTO)).toMatchObject({
       metadata: { image: { width: 24, height: 16 }, unread: [] },
-      readers: ["oculus-technical 1"],
-      tried: ["oculus-technical 1"],
+      readers: ["oculus-technical 2"],
+      tried: ["oculus-technical 2"],
     });
     expect((await rowOf(pdf))?.metadata).toMatchObject({
       document: {
@@ -207,8 +207,8 @@ describe("the technical metadata pass (S-591)", () => {
         image: { width: 24 },
         embedded: { xmp: { "dc:Creator": "Bea Invented" }, iptc: { City: "Inventedville" } },
       },
-      readers: ["oculus-technical 1", "exiftool 12.76"],
-      tried: ["oculus-technical 1", "exiftool", "ffprobe"],
+      readers: ["oculus-technical 2", "exiftool 12.76"],
+      tried: ["oculus-technical 2", "exiftool", "ffprobe"],
     });
     expect((await pass({ env, run })).read).toBe(0);
     // Fewer programs than before is no reason to read again.
@@ -411,7 +411,7 @@ else process.stdout.write(JSON.stringify({ args: process.argv.slice(2), env: Obj
       await pass({ env: { OCULUS_GHOSTSCRIPT: env.OCULUS_GHOSTSCRIPT } });
       expect(await rowOf(pdf)).toMatchObject({
         metadata: { document: { pages: 3 } },
-        readers: ["oculus-technical 1", "ghostscript"],
+        readers: ["oculus-technical 2", "ghostscript"],
       });
     }
   });

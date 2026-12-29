@@ -7,7 +7,8 @@
  * (`public_field_restored`): then it sends `confirmMadePublic` with exactly
  * those fields. Only shown to people who may read history (never read-only
  * people or Scanners); the server checks again on every request. Old values
- * are shown as text only.
+ * are shown as text only. While the organization reviews changes of published
+ * records, restoring one is sent for approval instead (S-1685), as an edit is.
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ import {
   type FieldTemplate,
   type StoredRecord,
 } from "./model";
-import { recordKey, useVersions, versionsKey } from "./queries";
+import { approvalStepKey, proposalsKey, recordKey, useVersions, versionsKey } from "./queries";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
@@ -50,7 +51,7 @@ type Restore =
 
 export function HistoryPanel(props: Props) {
   const queries = useQueryClient();
-  const versions = useVersions(props.siteId, props.recordId, true);
+  const versions = useVersions(props.siteId, props.recordId, props.currentVersion);
   const [shown, setShown] = useState<{ version: number; record: StoredRecord }>();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -62,6 +63,8 @@ export function HistoryPanel(props: Props) {
   const [problem, setProblem] = useState<string>();
   const [restore, setRestore] = useState<Restore>();
   const [busy, setBusy] = useState(false);
+  /** The version whose restore was just sent for approval. */
+  const [sent, setSent] = useState<number>();
 
   const label = (name: string) => differenceLabel(name, props.template);
   const who = (actor: string) =>
@@ -100,13 +103,29 @@ export function HistoryPanel(props: Props) {
   async function doRestore(version: number, confirm: readonly string[] | undefined) {
     setBusy(true);
     setProblem(undefined);
+    setSent(undefined);
     try {
-      const reply = await api<{ version: number }>(`${base}/versions/${String(version)}/restore`, {
-        method: "POST",
-        body: confirm === undefined ? {} : { confirmMadePublic: confirm },
-        ifMatch: props.currentVersion,
-        site: props.siteId,
-      });
+      const ask = (what: "restore" | "restore-proposals") =>
+        api<{ version: number }>(`${base}/versions/${String(version)}/${what}`, {
+          method: "POST",
+          body: confirm === undefined ? {} : { confirmMadePublic: confirm },
+          ifMatch: props.currentVersion,
+          site: props.siteId,
+        });
+      let reply: { readonly version: number };
+      try {
+        reply = await ask("restore");
+      } catch (error) {
+        // Changes of this published record are reviewed first (D-140): the
+        // same restore waits for approval instead.
+        if (!(error instanceof ApiError) || error.code !== "review_required") throw error;
+        await ask("restore-proposals");
+        setRestore(undefined);
+        setSent(version);
+        await queries.invalidateQueries({ queryKey: proposalsKey });
+        await queries.invalidateQueries({ queryKey: approvalStepKey });
+        return;
+      }
       setRestore(undefined);
       await queries.invalidateQueries({ queryKey: recordKey(props.recordId) });
       await queries.invalidateQueries({ queryKey: versionsKey(props.recordId) });
@@ -137,7 +156,7 @@ export function HistoryPanel(props: Props) {
     }
   }
 
-  const list = [...(versions.data?.versions ?? [])].reverse();
+  const list = (versions.data?.pages ?? []).flatMap((page) => [...page.versions].reverse());
   const options = list.map((v) => ({
     id: String(v.version),
     label: t("admin.records.history_panel.version_version", { version: v.version }),
@@ -153,6 +172,13 @@ export function HistoryPanel(props: Props) {
         <Note tone="amber" alert>
           {problem}
         </Note>
+      )}
+      {sent === undefined ? null : (
+        <div role="status">
+          <Note tone="green">
+            {t("admin.records.history_panel.restore_sent_for_approval", { version: sent })}
+          </Note>
+        </div>
       )}
       <ConfirmPanel
         key={restore?.step ?? "closed"}
@@ -197,7 +223,7 @@ export function HistoryPanel(props: Props) {
       </ConfirmPanel>
       {versions.isPending ? (
         <p role="status">{t("admin.records.history_panel.loading_the_history")}</p>
-      ) : versions.isError ? (
+      ) : versions.data === undefined ? (
         <Note tone="amber" alert>
           {t("admin.records.history_panel.the_history_couldn_t_be_loaded", {
             problem: problemText(versions.error),
@@ -255,6 +281,24 @@ export function HistoryPanel(props: Props) {
           ))}
         </ol>
       )}
+      {versions.hasNextPage ? (
+        <div>
+          <Button
+            variant="secondary"
+            isDisabled={versions.isFetchingNextPage}
+            onPress={() => void versions.fetchNextPage()}
+          >
+            {t("admin.records.history_panel.show_earlier_versions")}
+          </Button>
+        </div>
+      ) : null}
+      {versions.isFetchNextPageError ? (
+        <Note tone="amber" alert>
+          {t("admin.records.history_panel.the_history_couldn_t_be_loaded", {
+            problem: problemText(versions.error),
+          })}
+        </Note>
+      ) : null}
       {props.canRestore && props.dirty ? (
         <p className={styles.meta}>
           {t("admin.records.history_panel.save_or_discard_your_changes")}

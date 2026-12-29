@@ -401,6 +401,26 @@ describe("helpers", () => {
     expect(ok("[..1760-12-03,1900]")).toMatchObject({ sortKey: 17601203 });
   });
 
+  it("sorts a season in the year it names, never the one before (S-1641)", () => {
+    for (const text of ["1920-22", "1920-24", "1920-24~", "1920-28", "1920-30"]) {
+      expect(ok(text)).toMatchObject({ sortKey: 19200101, sortYear: 1920 });
+      expect(ok(text).earliest).toEqual({ year: 1919, month: 12, day: 1 });
+    }
+    expect(ok("1920-21")).toMatchObject({ sortKey: 19200301 });
+    expect(ok("1920-22/1921-23")).toMatchObject({ sortYear: 1920 });
+    expect(ok("[1920-24,1925]")).toMatchObject({ sortYear: 1920 });
+    expect(ok("192X-22")).toMatchObject({ sortYear: 1920 });
+    expect(ok("XXXX-22")).toMatchObject({ sortKey: null });
+    const sorted = ["1920-22", "1919-12-31", "1921", "1919"].map(ok).sort(compareEdtf);
+    expect(sorted.map((d) => d.edtf)).toEqual(["1919", "1919-12-31", "1920-22", "1921"]);
+  });
+
+  it("sorts a set open at the start by its last day, as an interval", () => {
+    expect(ok("[..1984]").sortKey).toBe(ok("../1984").sortKey);
+    expect(ok("{..1984-05}").sortKey).toBe(19840531);
+    expect(ok("[..1984,1990]").sortKey).toBe(19841231);
+  });
+
   it("returns frozen results, including the day objects", () => {
     expect(Object.isFrozen(ok("1985"))).toBe(true);
     const d = ok("1985-04-12T10:00:00");

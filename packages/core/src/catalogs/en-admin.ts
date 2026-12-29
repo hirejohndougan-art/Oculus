@@ -3109,6 +3109,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.the_server_is_running_out_of":
     "The server is running out of disk space. Ask whoever runs Oculus.",
   "admin.records.files_panel.the_file_is_empty": "The file is empty.",
+  "admin.records.files_panel.it_has_all_the_files_it_can":
+    "This digital item has all the files it can keep (1,000). Put the rest on another one.",
   "admin.records.files_panel.its_name_can_t_be_kept":
     "Its name can't be kept: rename it and try again.",
   "admin.records.files_panel.someone_else_changed_this_record_reload":
@@ -3213,6 +3215,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.history_panel.reason_reason": "Reason: {reason}",
   "admin.records.history_panel.view_version_version": "View version {version}",
   "admin.records.history_panel.restore_version_version_2": "Restore version {version}",
+  "admin.records.history_panel.show_earlier_versions": "Show earlier versions",
+  "admin.records.history_panel.restore_sent_for_approval":
+    "Restoring version {version} was sent for approval. The record stays as it is until someone who may publish approves it.",
   "admin.records.history_panel.close_version_version": "Close version {version}",
   "admin.records.history_panel.versions_from_and_to_are_the":
     "Versions {from} and {to} are the same.",
@@ -3450,10 +3455,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.rapid_entry.check": "Check",
   "admin.records.rapid_entry.save_the_rows_as_drafts": "Save the rows as drafts",
   "admin.records.rapid_entry.working": "Working…",
-  "admin.records.rapid_entry.file": "File",
-  "admin.records.rapid_entry.item": "Item",
-  "admin.records.rapid_entry.subseries": "Subseries",
-  "admin.records.rapid_entry.series": "Series",
   "admin.records.rapid_entry.box": "Box",
   "admin.records.rapid_entry.folder": "Folder",
   "admin.records.rapid_entry.title": "Title",

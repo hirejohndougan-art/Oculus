@@ -204,7 +204,10 @@ export async function storedFileById(
   return row === undefined ? undefined : fromRow(row);
 }
 
-/** The most files one asset lists. */
+/**
+ * The most files one asset lists, and so the most it keeps (S-1713): one
+ * past it would be shown nowhere, not even to be removed.
+ */
 export const MAX_FILES_PER_LIST = 1000;
 
 /** STAFF ONLY: the asset's files, oldest first (at most `MAX_FILES_PER_LIST`). */
@@ -221,6 +224,20 @@ export async function listStoredFiles(
     ORDER BY f.created_at, f.id
     LIMIT ${MAX_FILES_PER_LIST}::integer`);
   return Object.freeze(rows.map(fromRow));
+}
+
+/** How many files the asset has. */
+export async function countStoredFiles(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordId: RecordId,
+): Promise<number> {
+  checkOrganization(organizationId);
+  if (!isRecordId(recordId)) return 0;
+  const [row] = await db.rows<{ n: number }>(sql`
+    SELECT count(*)::integer AS n FROM public.stored_files
+    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+  return row?.n ?? 0;
 }
 
 /**

@@ -93,7 +93,10 @@ function org(organizationId: OrganizationId): void {
   if (!isOrganizationId(organizationId)) throw new TypeError("not an ID");
 }
 
-/** Whether a record is open for transcription, and on which site. */
+/**
+ * Whether a record is open for transcription, and on which site. One opened
+ * on a site it has since left isn't: it is opened again where it is (S-1741).
+ */
 export async function readTranscriptionOpening(
   db: Queryable,
   organizationId: OrganizationId,
@@ -102,10 +105,12 @@ export async function readTranscriptionOpening(
   org(organizationId);
   if (!isRecordId(recordId)) return undefined;
   const [row] = await db.rows<{ site_id: SiteId; opened_at: string; columns: unknown }>(sql`
-    SELECT site_id::text AS site_id, to_char(opened_at AT TIME ZONE 'UTC', ${ISO}) AS opened_at,
-           columns
-    FROM public.transcription_openings
-    WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid`);
+    SELECT o.site_id::text AS site_id,
+           to_char(o.opened_at AT TIME ZONE 'UTC', ${ISO}) AS opened_at, o.columns
+    FROM public.transcription_openings o
+    JOIN public.records r ON r.organization_id = o.organization_id AND r.id = o.record_id
+      AND r.site_id = o.site_id
+    WHERE o.organization_id = ${organizationId}::uuid AND o.record_id = ${recordId}::uuid`);
   return row === undefined
     ? undefined
     : Object.freeze({
@@ -118,8 +123,8 @@ export async function readTranscriptionOpening(
 
 /**
  * Opens a record for transcription on its site (with the columns it takes
- * rows in, or null for free text; an open record's columns are changed),
- * or closes it. Returns whether anything changed.
+ * rows in, or null for free text; an open record's columns are changed, and
+ * one opened on a site it has left is opened on this one), or closes it. Returns whether anything changed.
  */
 export async function writeTranscriptionOpening(
   tx: Queryable,
@@ -145,8 +150,15 @@ export async function writeTranscriptionOpening(
         (organization_id, record_id, site_id, opened_by, columns)
       VALUES (${organizationId}::uuid, ${recordId}::uuid, ${siteId}::uuid, ${actor}::uuid,
               ${columns === null ? null : JSON.stringify(columns)}::jsonb)
-      ON CONFLICT (organization_id, record_id) DO UPDATE SET columns = EXCLUDED.columns
-      WHERE transcription_openings.columns IS DISTINCT FROM EXCLUDED.columns`)) > 0
+      ON CONFLICT (organization_id, record_id) DO UPDATE SET
+        columns = EXCLUDED.columns,
+        site_id = EXCLUDED.site_id,
+        opened_by = CASE WHEN transcription_openings.site_id = EXCLUDED.site_id
+                         THEN transcription_openings.opened_by ELSE EXCLUDED.opened_by END,
+        opened_at = CASE WHEN transcription_openings.site_id = EXCLUDED.site_id
+                         THEN transcription_openings.opened_at ELSE EXCLUDED.opened_at END
+      WHERE transcription_openings.columns IS DISTINCT FROM EXCLUDED.columns
+         OR transcription_openings.site_id <> EXCLUDED.site_id`)) > 0
   );
 }
 
@@ -639,8 +651,10 @@ export interface TranscribableFile {
   readonly fileId: string;
   readonly mediaType: string;
   readonly scanState: string | null;
-  /** The highest page with text already (a PDF's OCR), or 0. */
+  /** The highest page with text already, or 0. */
   readonly textPages: number;
+  /** Whether the server ever read its pages (OCR), so `textPages` is how many it has (S-1740). */
+  readonly machineRead: boolean;
   /** The highest page a volunteer has sent, or 0. */
   readonly sentPages: number;
 }
@@ -668,6 +682,7 @@ export async function listTranscribableFiles(
     media_type: string;
     scan_state: string | null;
     text_pages: number | null;
+    machine_read: boolean;
     sent_pages: number | null;
   }>(sql`
     SELECT r.id::text AS record_id, f.file ->> 'id' AS file_id,
@@ -675,6 +690,14 @@ export async function listTranscribableFiles(
            (SELECT max(t.page) FROM public.file_texts t
             WHERE t.organization_id = r.organization_id
               AND t.file_id = (f.file ->> 'id')::uuid) AS text_pages,
+           -- The log too: a person's text may have replaced every page's since.
+           (EXISTS (SELECT 1 FROM public.file_texts t
+                    WHERE t.organization_id = r.organization_id
+                      AND t.file_id = (f.file ->> 'id')::uuid AND t.source = 'machine')
+            OR EXISTS (SELECT 1 FROM public.file_text_events e
+                       WHERE e.organization_id = r.organization_id AND e.record_id = r.id
+                         AND e.file_id = (f.file ->> 'id')::uuid AND e.source = 'machine')
+           ) AS machine_read,
            (SELECT max(p.page) FROM public.transcription_pages p
             WHERE p.organization_id = r.organization_id
               AND p.file_id = (f.file ->> 'id')::uuid) AS sent_pages
@@ -694,6 +717,7 @@ export async function listTranscribableFiles(
       mediaType: row.media_type,
       scanState: row.scan_state,
       textPages: row.text_pages ?? 0,
+      machineRead: row.machine_read,
       sentPages: row.sent_pages ?? 0,
     }),
   );

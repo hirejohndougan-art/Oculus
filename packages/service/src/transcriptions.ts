@@ -169,7 +169,7 @@ export interface TranscriptionTargetView {
 
 /** At most this many pages are listed for one record. */
 export const MAX_TARGET_PAGES = 500;
-/** A PDF with no text yet: at most this many pages offered, one after another (D-606). */
+/** A PDF the server never read: at most this many pages offered, one after another (D-606). */
 export const MAX_UNREAD_PDF_PAGES = 30;
 
 /** Whether the public host sends a file in this scan state (as `publicFileServed`). */
@@ -951,14 +951,16 @@ export function transcriptionOperations(run: Runner, clock: () => Date): Transcr
           // Page images and PDFs only, and only files the public is sent:
           // never one found infected, waiting for its scan or failing it.
           if (!takesText(file.mediaType) || !servedScanState(file.scanState)) continue;
-          // An image is one page. A PDF has the pages its text already has
-          // (OCR read them), or else those sent so far and the next one, at
-          // most MAX_UNREAD_PDF_PAGES (its length isn't known: D-606).
+          // An image is one page. A PDF the server read (OCR) has the pages
+          // it found. Any other's length isn't known (D-606): those typed or
+          // sent so far and the next one, at most MAX_UNREAD_PDF_PAGES. An
+          // approved page's text says nothing of how many follow it (S-1740).
+          const known = Math.max(file.textPages, file.sentPages);
           const count = onePage(file.mediaType)
             ? 1
-            : file.textPages > 0
-              ? Math.min(MAX_TEXT_PAGE, Math.max(file.textPages, file.sentPages))
-              : Math.min(MAX_UNREAD_PDF_PAGES, file.sentPages + 1);
+            : file.machineRead
+              ? Math.min(MAX_TEXT_PAGE, known)
+              : Math.max(file.textPages, Math.min(MAX_UNREAD_PDF_PAGES, known + 1));
           for (let page = 1; page <= count && pages.length < MAX_TARGET_PAGES; page++) {
             pages.push(
               Object.freeze({

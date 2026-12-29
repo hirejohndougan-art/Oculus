@@ -117,6 +117,48 @@ describe("readTiffScaled (S-592)", () => {
     }
   });
 
+  it("reads a last strip filled up to a whole one, leaving out what is past the image (S-1728)", async () => {
+    // Greyscale, 500 × 5 in strips of 4 rows, the second written with 4 rows too.
+    const [width, height, rows] = [500, 5, 4];
+    const grey = Uint8Array.from({ length: width * height }, (_, i) => (i * 7) % 256);
+    const strips = [
+      deflateSync(grey.subarray(0, width * rows)),
+      deflateSync(Buffer.concat([grey.subarray(width * rows), Buffer.alloc(width * 3, 9)])),
+    ];
+    const fields: [number, number[]][] = [
+      [256, [width]],
+      [257, [height]],
+      [258, [8]],
+      [259, [8]],
+      [262, [1]],
+      [273, [0, 0]],
+      [277, [1]],
+      [278, [rows]],
+      [279, strips.map((s) => s.length)],
+    ];
+    const spill = 8 + 2 + fields.length * 12 + 4;
+    fields[5] = [273, [spill + 16, spill + 16 + (strips[0]?.length ?? 0)]];
+    const out = Buffer.alloc(spill + 16);
+    out.write("II", 0, "latin1");
+    out.writeUInt16LE(42, 2);
+    out.writeUInt32LE(8, 4);
+    out.writeUInt16LE(fields.length, 8);
+    let after = spill;
+    fields.forEach(([tag, values], k) => {
+      const at = 10 + k * 12;
+      out.writeUInt16LE(tag, at);
+      out.writeUInt16LE(4, at + 2);
+      out.writeUInt32LE(values.length, at + 4);
+      if (values.length === 1) out.writeUInt32LE(values[0] ?? 0, at + 8);
+      else {
+        out.writeUInt32LE(after, at + 8);
+        for (const v of values) after = out.writeUInt32LE(v, after);
+      }
+    });
+    const found = await read(Buffer.concat([out, ...strips]));
+    expect(rgb(found)).toEqual([...grey].flatMap((v) => [v, v, v]));
+  });
+
   it("reads LZW, as ImageMagick wrote it", async () => {
     // Enough different pixels for codes of every width, 9 to 12 bits.
     const found = await read(Uint8Array.from(atob(LZW_PATTERN), (c) => c.charCodeAt(0)));

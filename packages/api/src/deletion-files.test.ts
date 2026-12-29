@@ -781,6 +781,62 @@ describe("delete the files too", () => {
   });
 });
 
+describe("what was made of a file's pages (S-1704, S-1707)", () => {
+  it("leaves out word boxes that no longer held for the text, and brings the others back", async () => {
+    const item = await objectOf("Invented corrected lantern");
+    const scan = await scanOf(item, "Invented corrected scan");
+    const id = await attach(scan, makePng(8, 8), "invented page.png");
+    const org = sql`${w.a}::uuid`;
+    const file = sql`${id}::uuid`;
+    for (const page of [1, 2]) {
+      await w.db.execute(sql`
+        INSERT INTO public.file_texts (organization_id, file_id, page, text, source, languages, engine, saved_by)
+        VALUES (${org}, ${file}, ${page}, 'Invemted words', 'machine', 'eng', 'invented', 'system:ocr')`);
+      await w.db.execute(sql`
+        INSERT INTO public.file_text_words (organization_id, file_id, page, width, height, words)
+        VALUES (${org}, ${file}, ${page}, 8, 8, '0 0 1 1 Invemted')`);
+    }
+    // A person puts page 1 right: its boxes don't hold for it any more.
+    await w.db.execute(sql`
+      UPDATE public.file_texts SET text = 'Invented words', source = 'person', engine = NULL,
+        saved_by = ${actorOf(w.root)}
+      WHERE file_id = ${file} AND page = 1`);
+    const holding = (on: string) =>
+      w.db.rows<{ page: number }>(sql`
+        SELECT d.page FROM public.file_text_words d
+        JOIN public.file_texts t USING (organization_id, file_id, page)
+        WHERE d.file_id = ${on}::uuid AND d.text_md5 = md5(t.text) ORDER BY d.page`);
+    expect(await holding(id)).toEqual([{ page: 2 }]);
+    ok(await answer(item, "delete"));
+    ok(await service.restoreDeletedRecord(ctx(), item));
+    const on = ok(await service.listFiles(ctx(), scan))[0]?.id ?? "";
+    expect(await holding(on)).toEqual([{ page: 2 }]);
+  });
+
+  it("keeps a picture whose handwriting someone is still checking, until it is judged", async () => {
+    const item = await objectOf("Invented handwritten letter");
+    const scan = await scanOf(item, "Invented handwritten scan");
+    const id = await attach(scan, makePng(8, 8), "invented letter.png");
+    await w.db.execute(sql`
+      INSERT INTO public.handwriting_pages (organization_id, id, site_id, record_id, file_id,
+        languages, state, added_by, engine, width, height, lines, read_at, corrected)
+      VALUES (${w.a}::uuid, gen_random_uuid(), ${w.a1}::uuid, ${scan}::uuid, ${id}::uuid, 'eng',
+        'draft', ${w.root}::uuid, 'invented', 8, 8, '[{"text": "Deer Ada"}]'::jsonb,
+        clock_timestamp(), '[{"text": "Dear Ada"}]'::jsonb)`);
+    expect(codes(await answer(item, "delete"))).toEqual(["waiting_handwriting"]);
+    expect(codes(await answer(scan, "delete"))).toEqual(["waiting_handwriting"]);
+    expect(
+      codes(await service.removeFile(ctx(), scan, id, { expectedVersion: await version(scan) })),
+    ).toEqual(["waiting_handwriting"]);
+    expect(await lives(item, scan)).toBe(2);
+    await w.db.execute(sql`
+      UPDATE public.handwriting_pages SET state = 'rejected', corrected = NULL,
+        reviewed_by = ${w.root}::uuid, reviewed_at = clock_timestamp()
+      WHERE file_id = ${id}::uuid`);
+    ok(await answer(item, "delete"));
+  });
+});
+
 describe("adjusting a picture as the plain writer role (S-942)", () => {
   it("is saved: the check takes no lock the role may not", async () => {
     const item = await objectOf("Invented adjusted lantern");

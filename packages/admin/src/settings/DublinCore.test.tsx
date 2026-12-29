@@ -244,6 +244,63 @@ describe("the Dublin Core screen", () => {
     expect(puts[1]).not.toHaveProperty("confirmPublished");
   });
 
+  it("the template itself is confirmed by the count too, kept while more is asked (S-1662)", async () => {
+    const answers: Reply[] = [
+      [
+        409,
+        {
+          error: "confirmation_required",
+          issues: [
+            { path: ["confirmPublishedCount"], code: "publishes_records", message: "x" },
+            {
+              path: ["publishedRecordCount", 12345],
+              code: "published_records_counted",
+              message: "x",
+            },
+          ],
+        },
+      ],
+      [
+        409,
+        {
+          error: "confirmation_required",
+          issues: [
+            {
+              path: ["confirm", "key_removed", "maker"],
+              code: "needs_confirmation",
+              message: "The field maker is removed.",
+            },
+          ],
+        },
+      ],
+      [200, { ...TEMPLATE, version: 4 }],
+    ];
+    const sent = server({
+      "PUT /api/templates/lantern": () => answers.shift() ?? [500, {}],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    await user.type(await screen.findByRole("textbox", { name: /^Name/ }), "s");
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(
+      await screen.findByText(/at once on 12,345 published records\. That is too many to list/),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save with these changes" }));
+    expect(await screen.findByText("The field maker is removed.")).toBeTruthy();
+    expect(screen.getByText(/at once on 12,345 published records/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save with these changes" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.method === "PUT")).toHaveLength(3);
+    });
+    const puts = sent.filter((s) => s.method === "PUT").map((s) => s.body as object);
+    expect(puts[0]).not.toHaveProperty("confirmPublishedCount");
+    expect(puts[2]).toMatchObject({
+      confirm: [{ code: "key_removed", key: "maker" }],
+      confirmPublishedCount: 12345,
+    });
+    expect(puts[2]).not.toHaveProperty("confirmPublished");
+  });
+
   it("saves an empty mapping when the template has no public fields left", async () => {
     const staffOnly = {
       ...TEMPLATE,

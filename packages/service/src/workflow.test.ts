@@ -2823,6 +2823,26 @@ describe("pending changes while the approval step is on (T-035b1, D-140)", () =>
       await service.updateRecord(ctx(org), record.id, record, { expectedVersion: 2 }),
     );
     expect([same.changed, same.version]).toEqual([false, 2]);
+    // Nor one that sends the numbers it has already (S-1672): nothing waits for review.
+    const held = { current: [], former: [] };
+    const again = await service.updateRecord(ctx(org), record.id, record, {
+      expectedVersion: 2,
+      identifiers: held,
+    });
+    expect(ok(again).changed).toBe(false);
+    const read = await service.updateRecordWith(ctx(org), record.id, (r) => ({ draft: r }), {
+      identifiers: held,
+    });
+    expect(ok(read).changed).toBe(false);
+    const numbered = await service.saveIdentifiers(ctx(org), record.id, held, {
+      expectedVersion: 2,
+    });
+    expect(ok(numbered).changed).toBe(false);
+    const empty = await service.proposeRecordChange(ctx(org), record.id, record, {
+      expectedVersion: 2,
+      identifiers: held,
+    });
+    expect(codes(empty)).toEqual(["no_change"]);
     // A restore of an older version, different from now: held too.
     const { record: other } = await create(org, objectDraft());
     ok(

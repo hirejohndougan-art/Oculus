@@ -14,22 +14,25 @@ import {
   type SheetRecord,
 } from "./record-sheet-pdf.js";
 
-function textOf(pdf: Uint8Array): string {
+/** Every stream of the PDF, unpacked. */
+function drawingOf(pdf: Uint8Array): string {
   const raw = Buffer.from(pdf).toString("latin1");
   const out: string[] = [];
   for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
     const body = Buffer.from(m[1] ?? "", "latin1");
-    let text: string;
     try {
-      text = inflateSync(body).toString("latin1");
+      out.push(inflateSync(body).toString("latin1"));
     } catch {
-      text = body.toString("latin1");
-    }
-    for (const h of text.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
-      out.push(new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")));
+      out.push(body.toString("latin1"));
     }
   }
   return out.join("\n");
+}
+
+function textOf(pdf: Uint8Array): string {
+  return [...drawingOf(pdf).matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)]
+    .map((h) => new TextDecoder("windows-1252").decode(Buffer.from(h[1] ?? "", "hex")))
+    .join("\n");
 }
 
 const lamp: SheetRecord = {
@@ -125,5 +128,25 @@ describe("recordSheetsPdf", () => {
       { ...lamp, picture: new Uint8Array(), title: "Cat \u{1F408}" },
     ]);
     expect(made.pages).toBe(1);
+  });
+
+  it.each(["sheet", "card", "list"] as const)(
+    "says on a %s why Japanese letters print as question marks (S-1712)",
+    async (layout) => {
+      const japanese = { ...lamp, title: "発明のランプ" };
+      const said = textOf((await print(layout, [japanese, japanese])).pdf);
+      expect(said.match(/Note: the Chinese, Japanese or Korean/g)).toHaveLength(1);
+      expect(textOf((await print(layout, [lamp])).pdf)).not.toContain("Japanese");
+    },
+  );
+
+  it("prints the words of a Hebrew title on a card from the right (S-1711)", async () => {
+    const made = await print("card", [
+      { title: "שלום עולמות", number: "", place: "", accession: "", facts: [] },
+    ]);
+    const runs = [...drawingOf(made.pdf).matchAll(/1 0 0 1 (-?[\d.]+) \S+ Tm\s*<([0-9A-Fa-f]+)>/g)]
+      .sort((a, b) => Number(a[1]) - Number(b[1]))
+      .map((m) => (m[2] ?? "").length / 4);
+    expect(runs).toEqual([6, 1, 4]);
   });
 });

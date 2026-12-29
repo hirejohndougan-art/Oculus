@@ -374,6 +374,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "adjust.problem.not_permitted":
     "You may not change these pictures. On a published item, changing them also takes the right to publish it.",
   "adjust.problem.crop_set": "A cropped picture can't be turned this way. Take the crop off first.",
+  "adjust.problem.crop_outside":
+    "The crop reaches past the edge of at least one of these pictures, so nothing was saved. Save this picture alone, or take the crop off first.",
   // The audit trail's lines for it (T-132b).
   // A file's page text in the admin (T-117d).
   "text_panel.open": "Text of {name}",
