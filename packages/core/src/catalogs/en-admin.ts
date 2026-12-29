@@ -4770,6 +4770,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.another_oculus_install_on_this_account":
     "Another Oculus install on this account already uses this backup folder, and two installs sharing one would delete each other's backups. Give each install its own folder with OCULUS_BACKUP_DIR (a staging copy needs its own).",
   "admin.settings.backups.the_backup_folder_can_t_be": "The backup folder can't be made or read.",
+  "admin.settings.backups.the_files_folder_isn_t_there":
+    "The folder with the stored files isn't there, or belongs to another install, so no full backup was made. Check OCULUS_FILES_DIR and that its disk is connected.",
   "admin.settings.backups.there_wasn_t_enough_free_space":
     "There wasn't enough free space on the disk for the backup.",
   "admin.settings.backups.the_backup_failed": "The backup failed.",

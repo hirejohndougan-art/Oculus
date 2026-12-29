@@ -15,12 +15,16 @@
  *   unexpected file changes nothing. Then the database is restored as above
  *   and the stored files are written into an empty files folder
  *   (`--files-into`), never over anything, each checked again as it is
- *   written. `--database-only` restores just the database.
+ *   written. `--database-only` restores just the database. The files' disk
+ *   must have room for them before the database is touched; if they still
+ *   can't all be put back, `files_unfinished` says that the database is
+ *   already in and what to do (S-1852).
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { lstat, mkdir, open, readdir, rm, type FileHandle } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rm, statfs, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { trackPath } from "./backup-cleanup.js";
 import { hashEntry, listArchive, type ArchiveEntry } from "./backup-archive.js";
 import { openDatabase } from "./client.js";
 import {
@@ -65,7 +69,11 @@ export function partOf(name: string): { base: string; part: number; count: numbe
  * Joins the parts of the backup `onePart` belongs to into `into` (which must
  * not exist). Every part from 1 to the count must be there.
  */
-export async function joinParts(onePart: string, into: string): Promise<void> {
+export async function joinParts(
+  onePart: string,
+  into: string,
+  signal?: AbortSignal,
+): Promise<void> {
   const dir = dirname(onePart);
   const me = partOf(basename(onePart));
   if (me === undefined) throw new FullBackupError("bad_file", "not a part of a backup");
@@ -87,6 +95,7 @@ export async function joinParts(onePart: string, into: string): Promise<void> {
         const chunk = Buffer.alloc(1024 * 1024);
         let from = 0;
         for (;;) {
+          signal?.throwIfAborted();
           const { bytesRead } = await part.read(chunk, 0, chunk.length, from);
           if (bytesRead === 0) break;
           await writeAll(out, chunk.subarray(0, bytesRead), at);
@@ -312,6 +321,8 @@ export interface FullRestoreOptions extends Omit<RestoreOptions, "file" | "migra
   /** The empty folder stored files go into; required unless `databaseOnly`. */
   readonly filesInto?: string;
   readonly databaseOnly?: boolean;
+  /** Free bytes on the files folder's disk (tests); default from statfs. */
+  readonly freeBytes?: number;
   /** Restores the database (tests); default backup.ts's `restore`. */
   readonly restoreDatabase?: (options: RestoreOptions) => Promise<RestoreResult>;
 }
@@ -367,12 +378,28 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
   const checked = await checkFullBackup(file, signal);
   if (options.filesInto !== undefined && options.databaseOnly !== true) {
     await emptyFilesFolder(options.filesInto);
+    let free = options.freeBytes;
+    if (free === undefined) {
+      const disk = await statfs(options.filesInto);
+      free = disk.bavail * disk.bsize;
+    }
+    const needed = checked.entries
+      .filter((e) => storedFileTarget(e.path) !== undefined)
+      .reduce((sum, e) => sum + e.size, 0);
+    if (free < needed) {
+      throw new FullBackupError(
+        "not_enough_space",
+        `${options.filesInto} has ${String(free)} bytes free, and the stored files need ${String(needed)}. Nothing was restored`,
+      );
+    }
   }
   const dbEntry = checked.entries.find((e) => e.path === DATABASE);
   const dbSha = checked.manifest.entries.find((e) => e.path === DATABASE)?.sha256;
   if (dbEntry === undefined || dbSha === undefined) throw bad("the database is missing");
   const tempDir = options.tempDir ?? dirname(file);
   const dbFile = join(tempDir, `.oculus-restore-${randomBytes(6).toString("hex")}.oculus-backup`);
+  // A copy of the whole database: removed even when the process is told to exit now.
+  const untrack = trackPath(dbFile);
   const archive = await open(file, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
   try {
     await copyOut(archive, dbEntry, dbFile, dbSha, signal);
@@ -395,19 +422,31 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
     let files = 0;
     let bytes = 0;
     if (options.filesInto !== undefined && options.databaseOnly !== true) {
-      for (const [i, e] of checked.entries.entries()) {
-        const target = storedFileTarget(e.path);
-        const sha = checked.manifest.entries[i]?.sha256;
-        if (target === undefined || sha === undefined) continue;
-        const path = join(options.filesInto, ...target.parts);
-        await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-        await copyOut(archive, e, path, sha, signal);
-        files++;
-        bytes += e.size;
-      }
-      // A test's stand-in restores no database to tie them to.
-      if (options.restoreDatabase === undefined) {
-        await bindRestoredFiles(options.connectionString, options.filesInto);
+      try {
+        for (const [i, e] of checked.entries.entries()) {
+          const target = storedFileTarget(e.path);
+          const sha = checked.manifest.entries[i]?.sha256;
+          if (target === undefined || sha === undefined) continue;
+          const path = join(options.filesInto, ...target.parts);
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+          await copyOut(archive, e, path, sha, signal);
+          files++;
+          bytes += e.size;
+        }
+        // A test's stand-in restores no database to tie them to.
+        if (options.restoreDatabase === undefined) {
+          await bindRestoredFiles(options.connectionString, options.filesInto);
+        }
+      } catch (error) {
+        const why =
+          signal?.aborted === true
+            ? "the restore was stopped"
+            : ((error as { code?: unknown }).code ?? (error as Error).message);
+        throw new FullBackupError(
+          "files_unfinished",
+          `the database was restored and checked, but its stored files were not all put back into ${options.filesInto} (${String(why)}). Don't start Oculus on them: drop the database and create a new empty one, empty that folder, and restore again`,
+          { cause: error },
+        );
       }
     }
     const damaged = files === 0 ? 0 : (checked.manifest.damaged ?? []).length;
@@ -415,5 +454,6 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
   } finally {
     await archive.close();
     await rm(dbFile, { force: true });
+    untrack();
   }
 }

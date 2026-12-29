@@ -22,23 +22,47 @@
  * written to a temporary file (0600) next to the destination, synced, then
  * hard-linked into place, so the destination either doesn't exist or is
  * complete, and is never overwritten.
+ *
+ * A files folder that isn't the database's own (its marker, `STORE_MARKER`
+ * in the service's file-store.ts, is missing or another install's: a disk
+ * that isn't there, say) is refused with `files_missing`, since a backup
+ * without the files would pass for a good one and push the good ones out
+ * (S-1851).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { link, lstat, open, readdir, rm, statfs, type FileHandle } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  open,
+  readdir,
+  readFile,
+  rm,
+  statfs,
+  type FileHandle,
+} from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { trackPath } from "./backup-cleanup.js";
 import { ARCHIVE_END, entryHeader, padding } from "./backup-archive.js";
 import { backup as databaseBackup, BackupError } from "./backup.js";
 import { openDatabase } from "./client.js";
 import { sql } from "./sql.js";
+import { readFileStoreBinding } from "./stored-files.js";
 
 /** A full backup's own refusal (a database backup's are BackupError's). */
 export class FullBackupError extends Error {
   constructor(
-    readonly code: "not_enough_space" | "bad_archive" | "files_not_empty" | "bad_file",
+    readonly code:
+      | "not_enough_space"
+      | "bad_archive"
+      | "files_not_empty"
+      | "files_missing"
+      | "files_unfinished"
+      | "bad_file",
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = "FullBackupError";
   }
 }
@@ -108,10 +132,17 @@ interface StoredFile {
   readonly bytes: number;
 }
 
+/** Whether an error says only that the file or folder isn't there (any more). */
+function isGone(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "ENOENT";
+}
+
 /**
  * Every stored file to back up, under `<org>/<area>/…`: plain files only,
  * names of the store's own shape; links and anything else are counted as
- * skipped, never followed.
+ * skipped, never followed, and so is a file or folder removed while the
+ * list is made (a picture drawn again, the purge). A folder that is there
+ * and can't be read is an error, never an empty one (S-1851).
  */
 export async function storedFiles(
   filesDir: string,
@@ -127,7 +158,14 @@ export async function storedFiles(
   const walk = async (abs: string, rel: string, depth: number): Promise<void> => {
     signal?.throwIfAborted();
     if (capped()) return;
-    const entries = await readdir(abs, { withFileTypes: true });
+    const entries = await readdir(abs, { withFileTypes: true }).catch((error: unknown) => {
+      if (isGone(error)) return undefined;
+      throw error;
+    });
+    if (entries === undefined) {
+      skipped++;
+      return;
+    }
     for (const e of entries) {
       if (capped()) return;
       if (!NAME.test(e.name)) {
@@ -139,8 +177,11 @@ export async function storedFiles(
       if (e.isDirectory() && depth < 6) {
         await walk(childAbs, childRel, depth + 1);
       } else if (e.isFile() && storedFileParts(childRel) !== undefined) {
-        const stat = await lstat(childAbs);
-        if (!stat.isFile()) {
+        const stat = await lstat(childAbs).catch((error: unknown) => {
+          if (isGone(error)) return undefined;
+          throw error;
+        });
+        if (stat?.isFile() !== true) {
           skipped++;
           continue;
         }
@@ -159,7 +200,7 @@ export async function storedFiles(
   try {
     orgs = await readdir(filesDir, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { files, skipped };
+    if (isGone(error)) return { files, skipped };
     throw error;
   }
   for (const org of orgs) {
@@ -169,8 +210,9 @@ export async function storedFiles(
       let stat;
       try {
         stat = await lstat(abs);
-      } catch {
-        continue;
+      } catch (error) {
+        if (isGone(error)) continue;
+        throw error;
       }
       if (!stat.isDirectory()) {
         skipped++;
@@ -277,6 +319,43 @@ export async function estimateFullBackup(
   };
 }
 
+/** The files folder's marker (service `file-store.ts`): the install's ID on its first line. */
+const STORE_MARKER = ".oculus-store-id";
+
+/**
+ * Refuses a files folder that isn't the one this database's files are in:
+ * its marker is gone (the folder is missing, or empty because its disk isn't
+ * there) or names another install. A database that never had a files folder
+ * has nothing to miss (S-1851).
+ */
+async function checkFilesFolder(connectionString: string, filesDir: string): Promise<void> {
+  const db = openDatabase(connectionString, { max: 1 });
+  let bound: string | undefined;
+  try {
+    bound = await readFileStoreBinding(db).catch((error: unknown) => {
+      // A database from before there were stored files.
+      if ((error as { code?: unknown }).code === "42P01") return undefined;
+      throw error;
+    });
+  } finally {
+    await db.close();
+  }
+  if (bound === undefined) return;
+  let marker = "";
+  try {
+    const path = join(filesDir, STORE_MARKER);
+    if ((await lstat(path)).isFile()) marker = await readFile(path, "utf8");
+  } catch (error) {
+    if (!isGone(error)) throw error;
+  }
+  if (marker.split("\n")[0]?.trim() !== bound) {
+    throw new FullBackupError(
+      "files_missing",
+      "the stored files' folder isn't there, or isn't this install's",
+    );
+  }
+}
+
 /** Writes all of `data` at the handle's position, tracking the hash and the count. */
 class ArchiveWriter {
   written = 0;
@@ -366,6 +445,10 @@ export async function fullBackup(
     if (error instanceof BackupError) throw error;
   }
   const { filesDir } = options;
+  // Not for a test's stand-in, which has no database to ask.
+  if (filesDir !== undefined && options.databaseBytes === undefined) {
+    await checkFilesFolder(options.connectionString, filesDir);
+  }
   const listed = async (): Promise<{ files: StoredFile[]; skipped: number }> =>
     filesDir === undefined ? { files: [], skipped: 0 } : storedFiles(filesDir, signal);
   const before = (await listed()).files;
@@ -384,6 +467,8 @@ export async function fullBackup(
     throw new FullBackupError("not_enough_space", "not enough free space for the full backup");
   }
   let handle: FileHandle | undefined;
+  // Both removed on the way out, even when the process is told to exit now.
+  const untrack = [trackPath(temp), trackPath(dbTemp)];
   try {
     const makeDatabase =
       options.makeDatabase ??
@@ -421,7 +506,7 @@ export async function fullBackup(
       } catch (error) {
         // Removed since it was listed (the purge, a thumbnail made again):
         // nothing of it was written yet, so it is left out, as the purge would.
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if (!isGone(error)) throw error;
         gone++;
       }
     }
@@ -455,5 +540,6 @@ export async function fullBackup(
     await handle?.close().catch(() => undefined);
     await rm(temp, { force: true });
     await rm(dbTemp, { force: true });
+    for (const forget of untrack) forget();
   }
 }

@@ -129,6 +129,13 @@ function errorCode(error: unknown): string {
   return typeof code === "string" ? code : "unknown error";
 }
 
+/** The backup file couldn't be written; the cause keeps the code (a full disk) for the caller. */
+function writeFailed(error: unknown): BackupError {
+  return new BackupError("write_failed", `Could not write the backup (${errorCode(error)}).`, {
+    cause: error,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Finding and running pg_dump and pg_restore.
 
@@ -595,7 +602,7 @@ async function runTool(
         for await (const chunk of child.stdout as AsyncIterable<Buffer>) await sink(chunk);
       } catch (error) {
         killGroup("SIGKILL");
-        throw new BackupError("write_failed", `Could not write the backup (${errorCode(error)}).`);
+        throw writeFailed(error);
       }
     })();
     const outcomes = await Promise.allSettled([feeding, reading]);
@@ -690,7 +697,7 @@ async function runToolDirect(
         for await (const chunk of child.stdout as AsyncIterable<Buffer>) await sink(chunk);
       } catch (error) {
         kill("SIGKILL");
-        throw new BackupError("write_failed", `Could not write the backup (${errorCode(error)}).`);
+        throw writeFailed(error);
       }
     })();
     const outcomes = await Promise.allSettled([feeding, reading]);
@@ -1129,7 +1136,9 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
         sink: async (chunk) => {
           hash.update(chunk);
           bytes += chunk.length;
-          await out.write(chunk);
+          // All of it: a nearly full disk takes part of a write and says so
+          // only in the count, which writeFile follows to the end (S-1850).
+          await out.writeFile(chunk);
         },
       },
       options.toolRunner,
@@ -1157,9 +1166,13 @@ export async function backup(options: BackupOptions): Promise<BackupResult> {
       objects,
       dump: { bytes, sha256: hash.digest("hex") },
     };
-    await handle.write(manifestAndTrailer(manifest));
-    await handle.sync();
-    await handle.close();
+    try {
+      await handle.writeFile(manifestAndTrailer(manifest));
+      await handle.sync();
+      await handle.close();
+    } catch (error) {
+      throw writeFailed(error);
+    }
     handle = undefined;
     if (stopped(signal)) throw interrupted("no backup was written.");
     await publish(temp, file, log);
@@ -1239,7 +1252,9 @@ export interface RestoreResult {
  * deleted. Pending invitations and open two-step reset links are only
  * counted, for a person to settle in People: revoking an invitation needs
  * an active system admin (`invitations_settle_once`) and deleting a two-step
- * reset link would drop the new set-up it requires. Tables a backup older
+ * reset link would drop the new set-up it requires. Also ended, uncounted:
+ * links for a lost two-step code, sign-ins with a provider under way and
+ * visitors' unlocks of a site's password (S-1853). Tables a backup older
  * than their migration lacks are skipped.
  */
 export interface RestoreSignOut {
@@ -1447,7 +1462,9 @@ export async function restore(options: RestoreOptions): Promise<RestoreResult> {
     await session.rows(sql`
       SELECT pg_catalog.set_config('statement_timeout', '0', false),
              pg_catalog.set_config('idle_session_timeout', '0', false),
-             pg_catalog.set_config('idle_in_transaction_session_timeout', '0', false)`);
+             pg_catalog.set_config('idle_in_transaction_session_timeout', '0', false),
+             CASE WHEN pg_catalog.current_setting('transaction_timeout', true) IS NOT NULL
+                  THEN pg_catalog.set_config('transaction_timeout', '0', false) END`);
     const server = await serverVersion(session);
     const serverMajor = Math.floor(server.num / 10000);
     // The server's own version, or the nearest newer one that can read the
@@ -1675,6 +1692,9 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
       enrolments: boolean;
       visitors: boolean;
       visitor_states: boolean;
+      visitor_unlocks: boolean;
+      provider_states: boolean;
+      lost_codes: boolean;
       unsent: boolean;
     }>(sql`
       SELECT EXISTS (
@@ -1690,6 +1710,11 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
              pg_catalog.to_regclass('public.visitor_sessions') IS NOT NULL AS visitors,
              pg_catalog.to_regclass('public.visitor_provider_states') IS NOT NULL
                AS visitor_states,
+             pg_catalog.to_regclass('public.site_visitor_unlocks') IS NOT NULL AS visitor_unlocks,
+             pg_catalog.to_regclass('public.sign_in_provider_states') IS NOT NULL
+               AS provider_states,
+             pg_catalog.to_regclass('public.second_step_lost_code_links') IS NOT NULL
+               AS lost_codes,
              pg_catalog.to_regclass('public.unsent_mail') IS NOT NULL AS unsent`);
     if (has === undefined) throw new Error("the catalog query returned no row");
     await session.control("BEGIN");
@@ -1703,6 +1728,19 @@ async function signEveryoneOut(session: Session, finished: boolean): Promise<Res
     }
     // And sign-ins with Google or Microsoft under way (S-655).
     if (has.visitor_states) await session.execute(sql`DELETE FROM public.visitor_provider_states`);
+    // A site's password entered by a visitor, and staff's sign-ins with a
+    // provider under way (S-1853).
+    if (has.visitor_unlocks) await session.execute(sql`DELETE FROM public.site_visitor_unlocks`);
+    if (has.provider_states) {
+      await session.execute(sql`DELETE FROM public.sign_in_provider_states`);
+    }
+    // An emailed link that turns off a lost two-step code, as a pending
+    // password reset link: used or replaced since, it would work again (S-1853).
+    if (has.lost_codes) {
+      await session.execute(sql`
+        DELETE FROM public.second_step_lost_code_links
+        WHERE used_at IS NULL AND superseded_at IS NULL`);
+    }
     // Emails still to be sent when the backup was made (S-1412): long sent, or out of date.
     if (has.unsent) await session.execute(sql`DELETE FROM public.unsent_mail`);
     // Forward only, to the database's clock (0010's trigger checks both):
@@ -1822,16 +1860,16 @@ export async function streamArchive(
 }
 
 /**
- * Waits (up to SESSION_WAIT_MS) until no session of this database with the given
- * application_name is left, so a stopped pg_restore's transaction has ended
- * on the server, one way or the other, before its outcome is read.
- */
-/**
  * How long to wait for a stopped pg_restore's server session: less than the
  * command's 30-second grace period, so the answer comes before a forced exit.
  */
 export const SESSION_WAIT_MS = 20_000;
 
+/**
+ * Waits (up to SESSION_WAIT_MS) until no session of this database with the given
+ * application_name is left, so a stopped pg_restore's transaction has ended
+ * on the server, one way or the other, before its outcome is read.
+ */
 async function sessionEnded(db: Queryable, applicationName: string): Promise<void> {
   const deadline = Date.now() + SESSION_WAIT_MS;
   for (;;) {
