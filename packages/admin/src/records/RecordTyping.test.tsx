@@ -43,7 +43,7 @@ const API = `/api/records/${RECORD_ID}`;
 const template = (key: string, kind: string, change: Partial<FieldTemplate> = {}) => ({
   key,
   version: 1,
-  template: { key, label: key, appliesTo: [kind], fields: [], ...change } as FieldTemplate,
+  template: { key, label: key, appliesTo: [kind], fields: [], ...change },
 });
 const TEMPLATES = [
   {
