@@ -154,7 +154,7 @@ function Rows(props: {
   });
   const [asking, setAsking] = useState<{ readonly id: string; readonly move: Move }>();
   const [said, setSaid] = useState<string>();
-  /** Those ticked, to be moved together (S-3180). */
+  /** Those ticked, to be moved together (S-3230). */
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const go = useNavigate();
   // A copied exhibit opens, as a new one does (T-207n).

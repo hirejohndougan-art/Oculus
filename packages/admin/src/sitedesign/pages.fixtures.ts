@@ -360,7 +360,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
         }
         return gone ? [200, { exhibit: null }] : oneExhibit(id);
       },
-      // Several erased at once (S-3180); one something still leads to is kept, with why.
+      // Several erased at once (S-3230); one something still leads to is kept, with why.
       [`POST ${base}/exhibit-trash/erase`]: (sent: Sent): Reply => {
         const { exhibitIds } = sent.body as { readonly exhibitIds: readonly string[] };
         const stay = exhibitIds.filter((one) => away.get(one) !== "trash" || linked.has(one));

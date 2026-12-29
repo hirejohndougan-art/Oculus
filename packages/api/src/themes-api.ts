@@ -86,7 +86,7 @@
  *   (S-2940, D-1410): moved off the site to Past exhibits or the Trash, put
  *   back (a past one is published), or erased from the Trash for good; each
  *   with `If-Match`, the exhibit's `tag`.
- * - `POST /api/sites/:id/exhibit-trash/erase` `{ exhibitIds }` (S-3180):
+ * - `POST /api/sites/:id/exhibit-trash/erase` `{ exhibitIds }` (S-3230):
  *   erases those in the Trash for good, at most 100: `{ erased, kept }`,
  *   `kept` those something still leads to, each with its `issues`.
  * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:

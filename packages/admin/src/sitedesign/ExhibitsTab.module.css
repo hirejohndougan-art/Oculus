@@ -89,7 +89,7 @@
 .asking p {
   margin: 0;
 }
-/* Several at once (S-3180): the line above the list, and what it asks. */
+/* Several at once (S-3230): the line above the list, and what it asks. */
 .together {
   display: flex;
   flex-wrap: wrap;

@@ -126,7 +126,7 @@ const exhibitReviews = () => import("./exhibit-reviews.js");
 const exhibitPreviews = () => import("./exhibit-previews.js");
 const exhibitsAway = () => import("./exhibits-away.js");
 const publishDates = () => import("./publish-dates.js");
-/** The most exhibits one request erases (S-3180). */
+/** The most exhibits one request erases (S-3230). */
 const MAX_ERASED_AT_ONCE = 100;
 /** How a publish is made when nobody makes it by hand (T-207m): only this module can say so. */
 const HOW: unique symbol = Symbol("how a publish is made");
@@ -483,7 +483,7 @@ export interface ThemeOperations {
     options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<null>>;
   /**
-   * Erases several in the Trash for good (S-3180), at most
+   * Erases several in the Trash for good (S-3230), at most
    * `MAX_ERASED_AT_ONCE`: those named and no others. One something else of
    * the site still leads to stays, with why. Site managers only.
    */

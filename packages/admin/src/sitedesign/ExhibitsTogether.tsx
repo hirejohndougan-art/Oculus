@@ -1,5 +1,5 @@
 /**
- * Several exhibits at once in the Exhibits list (S-3180; John, 2026-12-29):
+ * Several exhibits at once in the Exhibits list (S-3230; John, 2026-12-29):
  * ticked, then moved to Past exhibits, deleted, put back or erased; and the
  * whole Trash emptied. Each move is asked first, as for one, but for "Put
  * back" from the Trash, which nothing public comes of. What can't be done

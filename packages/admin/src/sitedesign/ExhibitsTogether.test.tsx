@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Several exhibits at once in the Exhibits list, and emptying the Trash
-// (S-3180). Every name is invented.
+// (S-3230). Every name is invented.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -55,7 +55,7 @@ const tick = async (name: string) =>
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const names = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 
-describe("several exhibits at once (S-3180)", () => {
+describe("several exhibits at once (S-3230)", () => {
   it("offers what to do only once some are ticked, asks by name, and moves only those", async () => {
     const { moved } = serve();
     await screen.findByRole("checkbox", { name: "Select all 3" });
@@ -160,7 +160,7 @@ describe("several exhibits at once (S-3180)", () => {
   });
 });
 
-describe("emptying the Trash (S-3180)", () => {
+describe("emptying the Trash (S-3230)", () => {
   it("erases all of it, more than the list shows and whatever is being looked for", async () => {
     const many = Array.from({ length: 130 }, (_, n) => one(n + 100, `Show${String(n)}`));
     const { sent, store } = serve("trash", many);

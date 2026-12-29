@@ -827,7 +827,7 @@ describe("a site's own pages over HTTP (T-084d2)", () => {
     expect(await names("")).toEqual([0]);
     const waiting = await call("GET", one, { as: "root" });
     expect(waiting.json).toMatchObject({ exhibit: { away: { place: "trash" } } });
-    // Several at once (S-3180): a site manager's only, and those named only.
+    // Several at once (S-3230): a site manager's only, and those named only.
     const several = `${at}/exhibit-trash/erase`;
     const none = { exhibitIds: [exhibit.coverPageId] };
     expect((await call("POST", several, { as: "cataloger", body: none })).status).toBe(404);

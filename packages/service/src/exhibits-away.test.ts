@@ -297,7 +297,7 @@ describe("erasing one (S-2940)", () => {
   };
   type Exhibited = Awaited<ReturnType<typeof exhibit>>;
 
-  it("erases several at once, even two that lead to each other, and only those named (S-3180)", async () => {
+  it("erases several at once, even two that lead to each other, and only those named (S-3230)", async () => {
     const all = [
       await exhibit("Rails", false),
       await exhibit("Tides", false),
@@ -331,7 +331,7 @@ describe("erasing one (S-2940)", () => {
     expect(log).toHaveLength(3);
   });
 
-  it("keeps one of several that is still led to, and what that one leads to in turn (S-3180)", async () => {
+  it("keeps one of several that is still led to, and what that one leads to in turn (S-3230)", async () => {
     const [rails, tides, kites, lamps] = [
       await exhibit("Rails", false),
       await exhibit("Tides", false),
@@ -353,7 +353,7 @@ describe("erasing one (S-2940)", () => {
     expect((await now(rails.id)).away?.place).toBe("trash");
   });
 
-  it("is refused to anyone but the site's managers, and for a list that isn't one (S-3180)", async () => {
+  it("is refused to anyone but the site's managers, and for a list that isn't one (S-3230)", async () => {
     const { id } = await exhibit("Rails", false);
     const volunteer = await folks.member(org, `away-several-${String(count)}`);
     await writer.transaction((tx) => addExhibitEditor(tx, org, site, id, volunteer, folks.root));

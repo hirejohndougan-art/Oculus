@@ -123,7 +123,7 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   await expect(visitor.getByText("This exhibit has closed")).toHaveCount(0);
   await visitor.close();
 
-  // Two more, ticked and deleted together, and then the whole Trash emptied (S-3180).
+  // Two more, ticked and deleted together, and then the whole Trash emptied (S-3230).
   for (const name of ["Invented kites", "Invented lamps"]) await makeExhibit(page, siteId, name);
   await page.goto(`${list}?show=drafts`);
   for (const name of ["Invented kites", "Invented lamps"])

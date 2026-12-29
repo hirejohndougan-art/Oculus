@@ -232,7 +232,7 @@ export interface ErasedExhibits {
 }
 
 /**
- * Erases several at once (S-3180). Two that link to each other can only go
+ * Erases several at once (S-3230). Two that link to each other can only go
  * together, so a link from one that goes too doesn't count; one that
  * something else still leads to stays, and then its own links count again.
  */
