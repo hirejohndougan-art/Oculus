@@ -380,6 +380,9 @@ const COVERED = [
   // 1483 (S-1721) adds file_text_wanted.pages_read, 0 for every stored note:
   // the test of 0822 below keeps notes through it.
   "1483_file_text_pages_read.sql",
+  // 1484 (S-1970) adds inventory_entries.added, false for every entry made
+  // before it: its own test below keeps them, as entries that were listed.
+  "1484_inventory_found_unlisted.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2589,6 +2592,60 @@ describe("upgrading a database that holds data", () => {
     expect(await rows()).toEqual(
       before.map((r) => ({ row: { ...r.row, backlog: false, pages_read: 0 } })),
     );
+  });
+
+  it("keeps an inventory's entries through 1484, each as one that was listed", async () => {
+    const { db, url } = await migratedTo("1483");
+    const [org, person, open, finished] = Array.from({ length: 4 }, () => randomUUID());
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The site, person and records aren't what this checks: their references wait.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`
+        INSERT INTO public.inventories
+          (organization_id, id, site_id, name, scope, started_by)
+        VALUES
+          (${org}::uuid, ${open}::uuid, ${randomUUID()}::uuid, 'Store', '{"kind":"site"}',
+           ${person}::uuid),
+          (${org}::uuid, ${finished}::uuid, ${randomUUID()}::uuid, 'Attic', '{"kind":"site"}',
+           ${person}::uuid)`);
+      for (const inventory of [open, finished]) {
+        for (const outcome of ["pending", "in_place", "missing"]) {
+          const checked = outcome !== "pending";
+          await q.execute(sql`
+            INSERT INTO public.inventory_entries
+              (organization_id, inventory_id, record_id, outcome, checked_by, checked_at)
+            VALUES (${org}::uuid, ${inventory}::uuid, ${randomUUID()}::uuid, ${outcome},
+                    ${checked ? person : null}::uuid,
+                    CASE WHEN ${checked}::boolean THEN now() END)`);
+        }
+      }
+      await q.execute(sql`
+        UPDATE public.inventories
+        SET state = 'finished', finished_by = ${person}::uuid, finished_at = now(),
+            version = version + 1
+        WHERE id = ${finished}::uuid`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(e) AS row FROM public.inventory_entries e
+            ORDER BY inventory_id, record_id`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(6);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1484_inventory_found_unlisted.sql");
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, added: false } })));
+    // What an inventory listed is never taken off, open or finished.
+    for (const inventory of [open, finished]) {
+      await expect(
+        db.execute(
+          sql`DELETE FROM public.inventory_entries WHERE inventory_id = ${inventory}::uuid`,
+        ),
+      ).rejects.toMatchObject({ constraint: "inventory_entries_kept" });
+    }
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {
