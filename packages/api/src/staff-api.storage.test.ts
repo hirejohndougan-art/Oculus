@@ -303,7 +303,13 @@ describe("storage over the staff API (T-133b)", () => {
     const seen = await send(`/api/storage/locations/${at("box")}/contents`, { as: "reader" });
     expect(seen.status).toBe(200);
     expect(seen.json.records).toEqual([
-      { recordId: ids.letters, locationId: ids.box, position: "Folder 3" },
+      {
+        recordId: ids.letters,
+        locationId: ids.box,
+        position: "Folder 3",
+        title: "Invented letters",
+        siteId: w.a1,
+      },
     ]);
     const byRoot = await send(`/api/storage/locations/${at("room")}/contents?within=true`, {
       as: "root",

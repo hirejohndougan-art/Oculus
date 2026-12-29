@@ -301,7 +301,8 @@ export function loanApiRoutes(shared: Shared): OculusRoute[] {
  * - `POST /api/storage/merges` `{ merge: { from, into, movedOn, note? } }`:
  *   empty one container into another (T-133f1): `{ moved, rehoused }`.
  * - `GET /api/storage/locations/:id/contents[?within=true]`: what is in it
- *   ("what's in this box?"): `{ location, label, profile, inside, records }`.
+ *   ("what's in this box?"): `{ location, label, profile, inside, records }`,
+ *   each record with its place, title and home site.
  * - `GET /api/storage/barcodes/:barcode`: the container with that barcode,
  *   `{ location, version, label }`, compared ignoring case.
  * - `POST /api/storage/profiles` `{ profile }`, `PUT

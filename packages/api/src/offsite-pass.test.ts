@@ -417,9 +417,12 @@ describe("off-site copies (S-594)", () => {
     let read = 0;
     const slow = async (work: () => Promise<unknown>) => {
       const { ReadStream } = await import("node:fs");
-      const own = Reflect.get(ReadStream.prototype, "_read") as (n: number) => void;
+      const reader = ReadStream.prototype as unknown as {
+        _read: (this: unknown, n: number) => void;
+      };
+      const own = reader._read;
       read = 0;
-      ReadStream.prototype._read = function (this: unknown, n: number) {
+      reader._read = function (this: unknown, n: number) {
         read++;
         setTimeout(() => {
           own.call(this, n);
@@ -428,7 +431,7 @@ describe("off-site copies (S-594)", () => {
       try {
         await work();
       } finally {
-        ReadStream.prototype._read = own;
+        reader._read = own;
       }
     };
     await slow(() => pass({ maxCopyMs: 300 }));

@@ -1944,7 +1944,7 @@ F38	test	packages/service/src/bag-check.test.ts	286
 F38	test	packages/service/src/exits.test.ts	895		
 F39	code	packages/api/src/archivematica-transport.ts	371	2026-12-29	8e6471cef6
 F39	code	packages/api/src/bag-check-cli.ts	101	2026-12-29	f76b0006ba
-F39	code	packages/api/src/bag-download.ts	64	2026-12-27	b484bda096
+F39	code	packages/api/src/bag-download.ts	64	2026-12-29	b484bda096
 F39	code	packages/api/src/copy-validation-pass.ts	219	2026-12-29	96143819c1
 F39	code	packages/api/src/exits-api.ts	150	2026-12-29	4a17c2d72c
 F39	code	packages/api/src/fixity-alerts.ts	112	2026-12-29	6d28c957e2
