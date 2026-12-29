@@ -2862,36 +2862,36 @@ F54	code	packages/service/src/collection-uses.ts	685	2026-12-29	6cbbc72f6a
 F54	code	packages/service/src/wizard-drafts.ts	296	2026-12-29	ee960b4745
 F54	code	packages/api/src/portal-api.ts	64	2026-12-29	e2f0e849d6
 F54	code	packages/api/src/wizard-drafts-api.ts	100	2026-12-29	94a0dc09bd
-F54	code	.github/ISSUE_TEMPLATE/config.yml	8		
-F54	code	.github/ISSUE_TEMPLATE/problem.yml	26		
-F54	code	.github/ISSUE_TEMPLATE/question.yml	15		
-F54	code	eslint.config.js	39		
-F54	code	eslint.db-rules.js	76		
+F54	code	.github/ISSUE_TEMPLATE/config.yml	8	2026-12-29	0515ebc1a7
+F54	code	.github/ISSUE_TEMPLATE/problem.yml	26	2026-12-29	5d640be728
+F54	code	.github/ISSUE_TEMPLATE/question.yml	15	2026-12-29	4e97265a98
+F54	code	eslint.config.js	39	2026-12-29	e658498442
+F54	code	eslint.db-rules.js	76	2026-12-29	99706ab2b5
 F54	code	exec.cmd	5	2026-12-29	98361e8226
 F54	code	integrations/wordpress/oculus-embed/block/editor.asset.php	6	2026-12-29	74243daec1
 F54	code	integrations/wordpress/oculus-embed/block/editor.js	74	2026-12-29	33ce7c1b91
-F54	code	integrations/wordpress/oculus-embed/includes/embed.php	124	2026-12-29	d751b00c4a
-F54	code	integrations/wordpress/oculus-embed/oculus-embed.php	182	2026-12-29	892504e61f
-F54	code	scripts/bundle-cgi.mjs	118		
-F54	code	scripts/check-baseline.mjs	18		
-F54	code	scripts/check-budgets.mjs	342		
-F54	code	scripts/check-case.mjs	60		
-F54	code	scripts/check-licenses.mjs	274		
-F54	code	scripts/check-runtime-deps.mjs	79		
-F54	code	scripts/clean-build.mjs	20		
-F54	code	scripts/gate.mjs	118		
-F54	code	scripts/i18n-literals.mjs	376		
-F54	code	scripts/icons.mjs	40		
-F54	code	scripts/lint.mjs	32		
-F54	code	scripts/load-time.mjs	115		
-F54	code	scripts/many-pages.mjs	299		
-F54	code	scripts/shared-host.mjs	406		
-F54	code	scripts/start-oculus.cmd	77		
-F54	code	scripts/test-database.mjs	182		
-F54	code	scripts/translations.mjs	53		
-F54	code	scripts/windows-window-check.mjs	561		
-F54	code	scripts/windows-window.ps1	194		
-F54	code	vitest.config.js	334		
+F54	code	integrations/wordpress/oculus-embed/includes/embed.php	124	2026-12-29	b5db1371bd
+F54	code	integrations/wordpress/oculus-embed/oculus-embed.php	182	2026-12-29	93ba7b9152
+F54	code	scripts/bundle-cgi.mjs	118	2026-12-29	703d9105ff
+F54	code	scripts/check-baseline.mjs	18	2026-12-29	7738e4836f
+F54	code	scripts/check-budgets.mjs	342	2026-12-29	0de1ca49f6
+F54	code	scripts/check-case.mjs	60	2026-12-29	397bba464c
+F54	code	scripts/check-licenses.mjs	274	2026-12-29	0abfab129a
+F54	code	scripts/check-runtime-deps.mjs	79	2026-12-29	8528cfa711
+F54	code	scripts/clean-build.mjs	20	2026-12-29	c2662332c9
+F54	code	scripts/gate.mjs	118	2026-12-29	5267886627
+F54	code	scripts/i18n-literals.mjs	376	2026-12-29	c9e08718c1
+F54	code	scripts/icons.mjs	40	2026-12-29	975cab9b82
+F54	code	scripts/lint.mjs	32	2026-12-29	7995a75987
+F54	code	scripts/load-time.mjs	115	2026-12-29	138709d8a4
+F54	code	scripts/many-pages.mjs	299	2026-12-29	eef83499f5
+F54	code	scripts/shared-host.mjs	406	2026-12-29	94a712e091
+F54	code	scripts/start-oculus.cmd	77	2026-12-29	192d60bd17
+F54	code	scripts/test-database.mjs	182	2026-12-29	f2fed6a689
+F54	code	scripts/translations.mjs	53	2026-12-29	399732cde0
+F54	code	scripts/windows-window-check.mjs	561	2026-12-29	e29f1e11be
+F54	code	scripts/windows-window.ps1	194	2026-12-29	aaabe01ad8
+F54	code	vitest.config.js	334	2026-12-29	0f9e5c42eb
 F54	test	packages/admin/e2e/helpers.ts	555		
 F54	test	packages/admin/e2e/measure.ts	96		
 F54	test	packages/admin/e2e/phone.spec.ts	342		
@@ -3505,8 +3505,8 @@ F55	test	packages/service/make-jpeg-progressive-fixtures.py	90
 F55	test	packages/service/src/items-in-collections.test.ts	451		
 F55	test	packages/service/src/make-jpeg-dc-fixtures.py	109		
 F55	test	scripts/build-order.test.mjs	35		
-F54	code	docs/review/check.py	89		
-F54	code	docs/review/page.py	138		
+F54	code	docs/review/check.py	89	2026-12-29	57f958317c
+F54	code	docs/review/page.py	138	2026-12-29	d2271f34a4
 F05	test	packages/api/src/bad-database-address.test.ts	33		
 F05	test	packages/db/src/problems-full.test.ts	51		
 F05	test	packages/db/src/usage-counts.test.ts	97		
@@ -3518,3 +3518,4 @@ F06	test	packages/api/src/static-cache.sweep.test.ts	45
 F22	test	packages/api/src/asset-pictures-limits.test.ts	145		
 F23	test	packages/api/src/pastperfect-files.test.ts	28		
 F31	code	packages/admin/src/loans/useLoanSite.ts	15	2026-12-28	044e7bd073
+F54	test	scripts/check-runtime-deps.test.mjs	59		
