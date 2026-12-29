@@ -160,17 +160,40 @@ type Maker = Place & { readonly madeBy: UserId };
 const own = (at: Maker) => sql`organization_id = ${at.organizationId}::uuid
   AND site_id = ${at.siteId}::uuid AND made_by = ${at.madeBy}::uuid`;
 
-/** The person's own updates on the site, newest first. */
+/** An update as the list shows it: how many steps it has, never the steps. */
+export interface ListedSheetUpdate extends Omit<StoredSheetUpdate, "steps"> {
+  readonly records: number;
+  readonly undone: number;
+}
+
+/**
+ * The person's own updates on the site, newest first, their steps counted by
+ * the database (S-1825): 20 updates of a big sheet are 100,000 steps.
+ */
 export async function listSheetUpdates(
   db: Queryable,
   at: Maker,
-): Promise<readonly StoredSheetUpdate[]> {
-  const rows = await db.rows<UpdateRow>(sql`
-    SELECT ${UPDATE} FROM public.spreadsheet_updates
+): Promise<readonly ListedSheetUpdate[]> {
+  const rows = await db.rows<Omit<UpdateRow, "steps"> & { records: number; undone: number }>(sql`
+    SELECT id::text, file_name,
+      to_char(made_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS made_at,
+      jsonb_array_length(steps) AS records,
+      jsonb_array_length(jsonb_path_query_array(steps, '$[*] ? (@.undone == true)')) AS undone
+    FROM public.spreadsheet_updates
     WHERE ${own(at)}
-    ORDER BY made_at DESC, id
+    ORDER BY spreadsheet_updates.made_at DESC, id
     LIMIT ${MAX_KEPT_SHEET_UPDATES}::integer`);
-  return Object.freeze(rows.map(update));
+  return Object.freeze(
+    rows.map((row) =>
+      Object.freeze({
+        id: row.id,
+        fileName: row.file_name,
+        madeAt: row.made_at,
+        records: row.records,
+        undone: row.undone,
+      }),
+    ),
+  );
 }
 
 /** One of the person's own updates, locked for the rest of the transaction when asked. */

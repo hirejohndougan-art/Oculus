@@ -69,6 +69,7 @@ const PLAN: OmekaPlan = {
   notesField: "staff_notes",
   fieldsToAdd: ["identifier", "spatial", "subject_uri"],
   fieldsInTheWay: [],
+  fieldsHeld: [],
   mappingToAdd: [
     { field: "identifier", term: "identifier" },
     { field: "spatial", term: "spatial" },

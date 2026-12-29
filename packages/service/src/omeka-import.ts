@@ -23,8 +23,10 @@
  * `omeka_id` identifier. A record found is updated only when the plan's
  * title or values differ from it: the plan's fields are laid over the
  * record's own, so fields the import doesn't fill (ones staff added in
- * Oculus) are kept. Nothing is made twice. A record already published is
- * never withdrawn by an import.
+ * Oculus) are kept. A record filed somewhere stays there: staff may have
+ * arranged it since (S-1823). Nothing is made twice. A record already
+ * published is never withdrawn by an import, and one staff withdrew is never
+ * published again (reported as `withdrawn_here`).
  *
  * **Copied by hand before** (S-1005): a record a person confirmed is an Omeka
  * item is left exactly as it is, never updated, filed, linked or published
@@ -59,6 +61,8 @@ export interface OmekaFoundRecord {
   readonly parentId?: string;
   readonly represents?: string;
   readonly published: boolean;
+  /** Staff took it off the public site. */
+  readonly withdrawn?: boolean;
   /** Digital assets: the file it holds, if any. */
   readonly fileId?: string;
 }
@@ -223,6 +227,8 @@ export async function runOmekaImport(
       fields: Readonly<Record<string, JsonValue>>;
     }
   >();
+  /** Records staff withdrew since an earlier run, by Omeka ID. */
+  const withdrawn = new Set<number>();
   const stopped = (): boolean => options.signal?.aborted === true;
 
   /** Makes or updates one record; answers it, or undefined when it failed. */
@@ -271,12 +277,14 @@ export async function runOmekaImport(
       return { ...c.value, published: false };
     }
     const r = found.value;
+    if (r.withdrawn === true) withdrawn.add(p.omekaId);
+    const parentId = r.parentId ?? draft.parentId;
     // The plan's fields over the record's own: fields the import doesn't fill are kept.
     const fields = { ...r.fields, ...draft.fields };
     const same =
       r.title === draft.title &&
       canonical(fields) === canonical(r.fields) &&
-      (draft.parentId ?? null) === (r.parentId ?? null) &&
+      (parentId ?? null) === (r.parentId ?? null) &&
       (draft.represents ?? null) === (r.represents ?? null);
     if (same) {
       unchanged += 1;
@@ -294,7 +302,11 @@ export async function runOmekaImport(
         ...(r.fileId === undefined ? {} : { fileId: r.fileId }),
       };
     }
-    const u = await port.update(r.recordId, r.version, { ...draft, fields });
+    const u = await port.update(r.recordId, r.version, {
+      ...draft,
+      fields,
+      ...(parentId === undefined ? {} : { parentId }),
+    });
     if (!u.ok) {
       fail(p.omekaId, "update", u.code);
       made.set(p.omekaId, {
@@ -462,6 +474,10 @@ export async function runOmekaImport(
     if (stopped()) return result(true);
     const m = made.get(p.omekaId);
     if (m === undefined || m.published) continue;
+    if (withdrawn.has(p.omekaId)) {
+      fail(p.omekaId, "publish", "withdrawn_here");
+      continue;
+    }
     const r = await port.publish(m.recordId, m.version);
     if (!r.ok) {
       fail(p.omekaId, "publish", r.code);

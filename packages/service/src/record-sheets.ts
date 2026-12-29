@@ -11,9 +11,10 @@
  * `donors.view` at the record's home site.
  *
  * **Staff details** (`staffDetails`, true unless refused): the fields marked
- * staff only, where the record is kept, its accessions, and an ID number of
- * a type that isn't public (D-022). False prints a copy that can be handed
- * to a visitor.
+ * staff only, where the record is kept, its accessions, an ID number of a
+ * type that isn't public (D-022), and a link to a record that isn't
+ * published (D-045, S-1826). False prints a copy that can be handed to a
+ * visitor.
  *
  * **Bounded for shared hosting** (S-188): `MAX_SHEET_RECORDS` records, one
  * picture each, a thumbnail the server already makes. New thumbnails are
@@ -33,7 +34,7 @@ import {
   whereabouts,
   type RecordId,
 } from "@oculus/core";
-import { readStorage, readTemplate, sql } from "@oculus/db";
+import { publishedAmong, readStorage, readTemplate, sql } from "@oculus/db";
 import { readAccess } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import {
@@ -98,6 +99,8 @@ interface Around {
   readonly places: ReadonlyMap<string, string>;
   readonly accessions: ReadonlyMap<string, string>;
   readonly templates: ReadonlyMap<string, readonly TemplateField[]>;
+  /** The linked records a visitor may be told of. */
+  readonly published: ReadonlySet<string>;
 }
 interface TemplateField {
   readonly key: string;
@@ -106,13 +109,31 @@ interface TemplateField {
   readonly visibility: string;
 }
 
+/** The record a link names, if it names one. */
+function linkedId(value: unknown): RecordId | undefined {
+  const id =
+    typeof value === "object" && value !== null
+      ? (value as { readonly recordId?: unknown }).recordId
+      : undefined;
+  return isRecordId(id) ? id : undefined;
+}
+
+/** A field's own value, else the one it has from the record above. */
+function valueOf(read: ReadRecord, key: string): unknown {
+  const values = read.record.fields as Readonly<Record<string, unknown>>;
+  return Object.hasOwn(values, key)
+    ? values[key]
+    : read.inherited.find((i) => i.key === key)?.value;
+}
+
 export function recordSheetOperations(
   run: Runner,
   reads: () => RecordSheetReads,
   clock: () => Date = () => new Date(),
 ): RecordSheetOperations {
   /** Read only for records `readRecord` already gave this person. */
-  function around(context: unknown, records: readonly ReadRecord["record"][], staff: boolean) {
+  function around(context: unknown, found: readonly ReadRecord[], staff: boolean) {
+    const records = found.map((f) => f.record);
     return run("printRecords", context, async (tx, who): Promise<ServiceResult<Around>> => {
       const org = who.organizationId;
       const access = await readAccess(tx, org, who.actor);
@@ -134,6 +155,17 @@ export function recordSheetOperations(
         const template = await readTemplate(tx, org, key);
         templates.set(key, template?.ok === true ? template.value.template.fields : []);
       }
+      const linked = new Set<RecordId>();
+      for (const read of staff ? [] : found) {
+        for (const f of templates.get(read.record.templateKey) ?? []) {
+          if (f.kind !== "record_link" || f.visibility !== "public") continue;
+          for (const v of [valueOf(read, f.key)].flat()) {
+            const id = linkedId(v);
+            if (id !== undefined) linked.add(id);
+          }
+        }
+      }
+      const published = new Set<string>(await publishedAmong(tx, org, [...linked]));
       const places = new Map<string, string>();
       const accessions = new Map<string, string>();
       if (staff) {
@@ -185,6 +217,7 @@ export function recordSheetOperations(
           places,
           accessions,
           templates,
+          published,
         },
       };
     });
@@ -194,15 +227,17 @@ export function recordSheetOperations(
     read: ReadRecord,
     fields: readonly TemplateField[],
     staff: boolean,
+    published: ReadonlySet<string>,
   ): readonly SheetFact[] {
-    const inherited = new Map(read.inherited.map((i) => [i.key, i.value]));
     const out: SheetFact[] = [];
     for (const f of fields) {
       if (f.visibility !== "public" && !staff) continue;
-      const values = read.record.fields as Readonly<Record<string, unknown>>;
+      const value = valueOf(read, f.key);
       const text = reportCellText(
         f as Parameters<typeof reportCellText>[0],
-        Object.hasOwn(values, f.key) ? values[f.key] : inherited.get(f.key),
+        staff || f.kind !== "record_link"
+          ? value
+          : [value].flat().filter((v) => published.has(linkedId(v) ?? "")),
       );
       if (text !== "") out.push({ label: f.label, text });
     }
@@ -296,11 +331,7 @@ export function recordSheetOperations(
       if (found.length === 0) {
         return refusal(["setId"], "nothing_to_print", "This set has no records you can print.");
       }
-      const known = await around(
-        context,
-        found.map((f) => f.record),
-        staff,
-      );
+      const known = await around(context, found, staff);
       if (!known.ok) return known;
       const until = clock().getTime() + PICTURE_TIME_MS;
       const records: SheetRecord[] = [];
@@ -312,7 +343,12 @@ export function recordSheetOperations(
           number: known.value.numbers.get(record.id) ?? "",
           place: known.value.places.get(record.id) ?? "",
           accession: known.value.accessions.get(record.id) ?? "",
-          facts: factsOf(read, known.value.templates.get(record.templateKey) ?? [], staff),
+          facts: factsOf(
+            read,
+            known.value.templates.get(record.templateKey) ?? [],
+            staff,
+            known.value.published,
+          ),
           ...(picture.jpeg === undefined
             ? { pictureLate: picture.late }
             : { picture: picture.jpeg }),

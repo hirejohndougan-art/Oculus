@@ -402,6 +402,7 @@ describe("creators linked as agent records take their kind from the record (S-23
           field("creator_agent", "record_link", {
             label: "Creator (linked record)",
             repeatable: true,
+            inherited: true,
             recordKinds: ["agent"],
           }),
           field("rights", "rights"),
@@ -444,6 +445,7 @@ describe("creators linked as agent records take their kind from the record (S-23
     const firm = await agent("S238 Smith Brothers", "organization", true);
     const kin = await agent("S238 Invented Row", "family", true);
     const person = await agent("S238 Lee, Ann", "person", true);
+    const late = await agent("S238 Late Partner", "person", true);
     const draft = await agent("S238 Draft Creator", "person", false);
     // Published, and kept from every public site since by a NAGPRA mark (S-1661).
     const kept = await agent("S238 Kept Creator", "person", true);
@@ -472,6 +474,31 @@ describe("creators linked as agent records take their kind from the record (S-23
     );
     await publishAs(w, w.a, made.record.id);
 
+    // Two series: one says nothing of its creators, one names one more (S-1822).
+    for (const [title, own] of [
+      ["Invented S238 plain series", []],
+      [
+        "Invented S238 signed series",
+        [link(firm, "S238 Smith Brothers"), link(late, "S238 Late Partner")],
+      ],
+    ] as const) {
+      const series = ok(
+        await w.service.createRecord(ctx, {
+          kind: "archival_unit",
+          level: "series",
+          title,
+          templateKey: "t-s238-unit",
+          parentId: made.record.id,
+          fields: {
+            scope_and_content: "Public series.",
+            rights: { uri: INC },
+            ...(own.length === 0 ? {} : { creator_agent: own }),
+          },
+        }),
+      );
+      await publishAs(w, w.a, series.record.id);
+    }
+
     const names = (xml: string) => {
       const read = readEad(xml);
       if (!read.ok) throw new Error(JSON.stringify(read.issues));
@@ -488,6 +515,18 @@ describe("creators linked as agent records take their kind from the record (S-23
     expect(reply.body).not.toContain("S238 Draft Creator");
     expect(reply.body).not.toContain(draft);
     expect(reply.body).not.toContain("S238 Kept Creator");
+    const units = readEad(reply.body);
+    if (!units.ok) throw new Error(JSON.stringify(units.issues));
+    const below = Object.fromEntries(
+      units.value.findingAid.archdesc.children.map((c) => [
+        c.title,
+        c.creators.map((x) => x.label),
+      ]),
+    );
+    expect(below).toEqual({
+      "Invented S238 plain series": [],
+      "Invented S238 signed series": ["S238 Late Partner"],
+    });
     const staff = await get(
       "localhost",
       `/api/records/${made.record.id}/ead?version=ead3`,

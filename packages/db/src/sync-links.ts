@@ -154,7 +154,8 @@ export async function insertSyncLink(
 
 /**
  * Changes a link at its version: turned on or off, its direction, how often,
- * or `runNow` (due at once). Undefined when there is no such link or its
+ * or `runNow` (due at once). Made more often, it is next due within its new
+ * interval, not at the end of the old one (S-1828). Undefined when there is no such link or its
  * version moved on.
  */
 export async function updateSyncLink(
@@ -176,7 +177,8 @@ export async function updateSyncLink(
       direction = coalesce(${change.direction ?? null}::text, direction),
       every_minutes = coalesce(${change.everyMinutes ?? null}::integer, every_minutes),
       next_run_at = CASE WHEN ${change.runNow === true}::boolean THEN clock_timestamp()
-                         ELSE next_run_at END,
+                         ELSE least(next_run_at, clock_timestamp()
+                           + make_interval(mins => ${change.everyMinutes ?? null}::integer)) END,
       version = version + 1
     WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid
       AND version = ${expectedVersion}::integer`);

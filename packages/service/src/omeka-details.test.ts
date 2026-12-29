@@ -470,4 +470,43 @@ describe("moveOmekaDetails (S-183)", () => {
     expect(out).not.toContain("Photograph");
     expect(out).not.toContain("Lantern slide");
   });
+
+  it("leaves out a field records still hold values under, and moves the rest (S-1824)", async () => {
+    await ready();
+    const w = await world(false);
+    const me = as_(w, w.root);
+    // An older, staff-only "publisher": given a value, then taken off the template.
+    const t = ok(await service.readTemplate(me, "item"));
+    const older = ok(
+      await service.saveTemplate(
+        me,
+        { ...t.template, fields: [...t.template.fields, field("publisher", "text", "staff")] },
+        { expectedVersion: t.version, confirmPublished: true },
+      ),
+    );
+    const plain = ok(await service.readRecord(me, w.plain.id));
+    ok(
+      await service.updateRecord(
+        me,
+        w.plain.id,
+        { ...plain.record, fields: { ...plain.record.fields, publisher: "Invented donor" } },
+        { expectedVersion: plain.version },
+      ),
+    );
+    const options = { expectedVersion: older.version, confirmPublished: true };
+    const asked = await service.saveTemplate(me, t.template, options);
+    const confirm = asked.ok ? [] : asked.issues.map((i) => ({ code: i.path[1], key: i.path[2] }));
+    ok(await service.saveTemplate(me, t.template, { ...options, confirm }));
+    const plan = ok(await service.planOmekaDetails(me));
+    expect(plan.fieldsHeld).toEqual(["publisher"]);
+    expect(plan.fieldsToAdd).not.toContain("publisher");
+    expect(plan.mappingToAdd.map((e) => e.field)).not.toContain("publisher");
+    const moved = ok(await moveAll(me));
+    expect(moved.fieldsAdded).toContain("identifier");
+    const after = ok(await service.readRecord(me, w.draft.id)).record.fields;
+    expect(after.identifier).toEqual(["DS24C41N0116"]);
+    expect(after.staff_notes).toContain("Publisher: Invented Historical Society");
+    const now = ok(await service.readTemplate(me, "item")).template.fields.map((f) => f.key);
+    expect(now).not.toContain("publisher");
+  });
 });

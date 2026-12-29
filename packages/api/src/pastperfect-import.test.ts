@@ -438,6 +438,37 @@ describe("PastPerfect import", () => {
     expect(last.left).toEqual([{ thing: "record", key: "objects:2", targetId: now, why: CHANGED }]);
   });
 
+  it("knows a person or a body here whose name has a full stop or a comma (S-1821)", async () => {
+    const here = [];
+    for (const [title, agentType] of [
+      ["Pretend, Otto  B. Jr.", "person"],
+      ["Invented Supply Co.", "organization"],
+    ] as const) {
+      here.push(
+        ok(
+          await w.service.createRecord(ctx(), {
+            kind: "agent",
+            agentType,
+            title,
+            templateKey: "isaar-cpf-agent",
+            fields: { dates_of_existence: "1950/.." },
+          }),
+        ).record.id,
+      );
+    }
+    const files = {
+      "CONTACTS.csv": Buffer.from('COMPANY\n"Pretend, Otto B. Jr."\nInvented Supply Co.\n'),
+    };
+    const plan = await send("/api/pastperfect-imports/plan", files);
+    expect(plan.json.plan.people).toMatchObject({
+      make: 0,
+      matched: [
+        { row: 2, recordId: here[0] },
+        { row: 3, recordId: here[1] },
+      ],
+    });
+  });
+
   it("links to people and objects already here, and makes a second person only when told", async () => {
     const eve = ok(
       await w.service.createRecord(ctx(), {

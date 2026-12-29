@@ -119,6 +119,9 @@ function delimiterOf(text: string): "," | "\t" | ";" {
   return ",";
 }
 
+/** Whether a cell says something: a line of commas, as Excel ends a sheet, is blank (S-1827). */
+const says = (cell: string): boolean => cell.trim() !== "";
+
 /** Read CSV text into a table, or say what is wrong with it. */
 export function parseCsv(
   input: unknown,
@@ -181,7 +184,7 @@ export function parseCsv(
     } else if (c === "\n") {
       const problem = endCell();
       if (problem !== undefined) return fail("too_many_columns", problem);
-      if (!(cells.length === 1 && cells[0] === "")) lines.push({ cells, number: rowStart });
+      if (cells.some(says)) lines.push({ cells, number: rowStart });
       cells = [];
       sheetRow++;
       rowStart = sheetRow;
@@ -202,7 +205,7 @@ export function parseCsv(
   if (cell !== "" || cells.length > 0 || wasQuoted) {
     const problem = endCell();
     if (problem !== undefined) return fail("too_many_columns", problem);
-    if (!(cells.length === 1 && cells[0] === "")) lines.push({ cells, number: rowStart });
+    if (cells.some(says)) lines.push({ cells, number: rowStart });
   }
 
   const head = lines[0];

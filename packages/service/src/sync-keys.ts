@@ -101,7 +101,7 @@ export function syncKeyOperations(run: Runner): SyncKeyOperations {
           name.trim() === "" ||
           name !== name.trim() ||
           name.length > 200 ||
-          /[\t\n\r]/.test(name)
+          /\p{Cc}/u.test(name)
         ) {
           return refusal(["name"], "invalid_name", "Name the key in one line (which install).");
         }

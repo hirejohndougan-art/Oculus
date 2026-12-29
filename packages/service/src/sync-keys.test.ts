@@ -185,9 +185,12 @@ describe("sync keys (T-162c2a)", () => {
     expect(codes(await service.makeSyncKey(root(w.org), { ...body, extra: 1 }))).toEqual([
       "unknown_property",
     ]);
-    expect(codes(await service.makeSyncKey(root(w.org), { ...body, name: "two\nlines" }))).toEqual([
-      "invalid_name",
-    ]);
+    // A character that can't be kept is said so too, not "something went wrong" (S-1828).
+    for (const name of ["two\nlines", "in\u0000side", "in\u0085side"]) {
+      expect(codes(await service.makeSyncKey(root(w.org), { ...body, name }))).toEqual([
+        "invalid_name",
+      ]);
+    }
     // Someone else's set, even one a system manager could reach: refused alike.
     const theirs = newRecordId();
     ok(

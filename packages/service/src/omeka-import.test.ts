@@ -319,6 +319,40 @@ describe("runOmekaImport", () => {
     expect(port.byOmeka(12)?.title).toBe("A new title");
   });
 
+  it("leaves a record where staff filed it, and one they withdrew off the public site (S-1823)", async () => {
+    const port = new FakePort();
+    await runOmekaImport(plan, port, options);
+    const change = (omekaId: number, to: Partial<Stored>): void => {
+      const r = port.byOmeka(omekaId);
+      if (r === undefined) throw new Error("not made");
+      port.records.set(r.recordId, { ...r, version: r.version + 1, ...to });
+    };
+    // Item 11 is in no item set and item 10 in set 2: staff put both in a series.
+    expect(port.byOmeka(11)?.parentId).toBeUndefined();
+    change(11, { parentId: "staff-series" });
+    change(10, { parentId: "staff-series", published: false, withdrawn: true });
+    const again = await runOmekaImport(plan, port, options);
+    expect(again).toMatchObject({ updated: 0, unchanged: 6, published: 0 });
+    expect(again.failures).toEqual([{ omekaId: 10, step: "publish", code: "withdrawn_here" }]);
+    expect(port.byOmeka(10)?.published).toBe(false);
+    // One whose title changed in Omeka stays filed where staff put it.
+    const updates: OmekaRecordDraft[] = [];
+    const update = port.update.bind(port);
+    port.update = (id, version, draft) => {
+      updates.push(draft);
+      return update(id, version, draft);
+    };
+    await runOmekaImport(
+      {
+        ...plan,
+        items: plan.items.map((i) => (i.omekaId === 11 ? { ...i, title: "A new title" } : i)),
+      },
+      port,
+      options,
+    );
+    expect(updates.map((u) => [u.title, u.parentId])).toEqual([["A new title", "staff-series"]]);
+  });
+
   it("stops when asked, and a second run finishes the rest", async () => {
     const port = new FakePort();
     const controller = new AbortController();

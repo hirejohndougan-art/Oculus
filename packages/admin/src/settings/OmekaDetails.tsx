@@ -139,6 +139,7 @@ export interface OmekaPlan {
   readonly notesField: string;
   readonly fieldsToAdd: readonly string[];
   readonly fieldsInTheWay: readonly string[];
+  readonly fieldsHeld: readonly string[];
   readonly mappingToAdd: readonly { readonly field: string; readonly term: string }[];
   readonly unmappedFields: readonly string[];
   readonly mappingStored: boolean;
@@ -464,6 +465,10 @@ function MoveForm(props: {
                 <FieldList
                   title={t("admin.settings.omeka_details.dublin_core_terms_to_add")}
                   keys={plan.mappingToAdd.map((e) => e.field)}
+                />
+                <FieldList
+                  title={t("admin.settings.starter_links.held_records_still_hold_values")}
+                  keys={plan.fieldsHeld}
                 />
                 <FieldList
                   title={t("admin.settings.omeka_details.left_alone_a_field_of")}

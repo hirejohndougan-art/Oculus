@@ -182,12 +182,16 @@ export interface AgentMatch {
   readonly recordId: RecordId;
   readonly title: string;
   readonly by: "name" | "email";
-  /** What was looked for: the name or the email, in lower case. */
+  /** What was looked for: the name (core's `nameKey`) or the email, in lower case. */
   readonly key: string;
   readonly hasContact: boolean;
 }
 
-/** The organization's agents with one of these names or saved emails (lower case, single spaces). */
+/**
+ * The organization's agents with one of these names (core's `nameKey`: lower
+ * case, single spaces, without a full stop or a comma at a word's end, as
+ * the names here are read too, S-1821) or saved emails (lower case).
+ */
 export async function agentsNamed(
   db: Queryable,
   organizationId: OrganizationId,
@@ -203,7 +207,8 @@ export async function agentsNamed(
   }>(sql`
     WITH agents AS (
       SELECT r.id, r.title, d.agent_id IS NOT NULL AS has_contact,
-             lower(btrim(regexp_replace(r.title, '\\s+', ' ', 'g'))) AS name,
+             btrim(regexp_replace(regexp_replace(lower(normalize(r.title, NFC)),
+               '[.,]+(?=\\s|$)', '', 'g'), '\\s+', ' ', 'g')) AS name,
              lower(btrim(d.definition ->> 'email')) AS email
       FROM public.records r
       LEFT JOIN public.donor_contacts d

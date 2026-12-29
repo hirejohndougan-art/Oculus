@@ -4,7 +4,17 @@
 // by ID refused. Every person, place and record here is invented.
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { actorOf, makeAs, makeObject, objectDraft, ok } from "./staff-api.fixtures.js";
+import { insertTemplateVersion } from "@oculus/db";
+import {
+  INC,
+  actorOf,
+  field,
+  makeAs,
+  makeObject,
+  objectDraft,
+  ok,
+  publishAs,
+} from "./staff-api.fixtures.js";
 import {
   codesOf,
   makeStaffCaller,
@@ -88,6 +98,42 @@ describe("printing records", () => {
       expect(made.text).not.toContain("Back room");
       expect(made.text).not.toContain("vault");
     }
+  });
+
+  it("names in it only the linked records the public may know of (S-1826)", async () => {
+    const { w } = c;
+    ok(
+      await insertTemplateVersion(w.db, {
+        key: "t-s1826",
+        organizationId: w.a,
+        label: "Linked thing",
+        appliesTo: ["object"],
+        fields: [
+          field("rights", "rights"),
+          field("related", "record_link", { label: "Related", repeatable: true }),
+        ],
+      }),
+    );
+    const shown = await makeAs(w, w.a, w.a1, objectDraft("Invented shown clock"));
+    await publishAs(w, w.a, shown);
+    const from = await makeAs(w, w.a, w.a1, {
+      kind: "object",
+      title: "Invented linked chair",
+      templateKey: "t-s1826",
+      fields: {
+        rights: { uri: INC },
+        related: [
+          { recordId: shown, label: "Invented shown clock" },
+          { recordId: ids.kettle, label: "Invented hidden kettle" },
+        ],
+      },
+    });
+    const print = (staffDetails: boolean) =>
+      printed("reader", { layout: "sheet", recordIds: [from], staffDetails });
+    const out = await print(false);
+    expect(out.text).toContain("Invented shown clock");
+    expect(out.text).not.toContain("hidden kettle");
+    expect((await print(true)).text).toContain("Invented hidden kettle");
   });
 
   it("refuses a record the person can't see, and leaves one out of a set", async () => {

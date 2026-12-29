@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId, type OrganizationId, type RecordId, type SiteId } from "@oculus/core";
 import { loadSecretKeyring, sql, type SecretKeyring } from "@oculus/db";
-import { listSyncConflicts, readSyncLink, sealSecret } from "@oculus/db/on-demand";
+import { finishSyncRun, listSyncConflicts, readSyncLink, sealSecret } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import {
   FAKE_TEST_SECRET_KEY,
@@ -328,8 +328,17 @@ describe("sync links over HTTP (T-162c3)", () => {
     expect(listed.statusCode).toBe(200);
     expect(listed.json<{ hostsAllowed: string[] }>().hostsAllowed).toEqual(["there.example.org"]);
     expect(listed.body).not.toContain("A".repeat(43));
-    const changed = await send("POST", `/api/system/sync-links/${link.id}`, {
+    // Asked for more often, it is next due within the new interval (S-1828).
+    await finishSyncRun(w.db, w.a, link.id, "done", {});
+    const sooner = await send("POST", `/api/system/sync-links/${link.id}`, {
       version: link.version,
+      everyMinutes: 15,
+    });
+    expect(sooner.statusCode, sooner.body).toBe(200);
+    const next = sooner.json<{ link: { nextRunAt: string; version: number } }>().link;
+    expect(Date.parse(next.nextRunAt) - Date.now()).toBeLessThan(16 * 60_000);
+    const changed = await send("POST", `/api/system/sync-links/${link.id}`, {
+      version: next.version,
       enabled: false,
       runNow: true,
     });

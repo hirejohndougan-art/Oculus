@@ -325,7 +325,7 @@ export function spreadsheetImportOperations(run: SiteRunner): SpreadsheetImportO
           siteId: me.site,
           madeBy: me.user,
         });
-        return { ok: true, value: Object.freeze(list.map(summary)) };
+        return { ok: true, value: list };
       });
     },
 

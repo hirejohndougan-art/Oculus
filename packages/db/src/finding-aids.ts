@@ -188,6 +188,11 @@ export async function readPublicFindingAid(
     const kept = new Set<string>();
     // Place titles each kept unit's public output gives (inherited ones too).
     const placeTitles = new Map<string, ReadonlySet<string>>();
+    // The same of the agents each links to as creators (S-1822).
+    const creatorIds = new Map<string, ReadonlySet<string>>();
+    // Each linked agent's own kind, read once for the whole file: null when this
+    // site shows no such agent.
+    const agentTypes = new Map<string, AgentType | null>();
     for (const row of rows) {
       const left = until - clock();
       if (left <= 0) {
@@ -260,11 +265,15 @@ export async function readPublicFindingAid(
       // as creators named by the record's own kind (person, family, organization).
       const creatorField = creatorLinkField(template.fields, mapped, mapping);
       if (creatorField !== undefined) {
-        const links = publishedCreatorLinks(read.value, options.baseUrl);
+        const linkedTo = publishedCreatorLinks(read.value, options.baseUrl);
+        creatorIds.set(row.id, new Set(linkedTo.map((l) => l.id)));
+        // As places: the tree carries what a unit has from the one above it.
+        const above = parentId === undefined ? undefined : creatorIds.get(parentId);
+        const links = linkedTo.filter((l) => above?.has(l.id) !== true);
         // Each linked agent's own kind, from the public read of that record on this
         // site (a record this site does not show reads as nothing, and is left out).
-        const kinds = new Map<string, "person" | "organization" | "family">();
         for (const link of links.slice(0, MAX_CREATOR_LINKS)) {
+          if (agentTypes.has(link.id)) continue;
           const agent = await publicRecordIn(
             tx,
             organizationId,
@@ -273,13 +282,11 @@ export async function readPublicFindingAid(
             options.baseUrl,
             undefined,
           );
-          if (agent.ok && agent.value.agentType !== undefined) {
-            kinds.set(link.id, agent.value.agentType);
-          }
+          agentTypes.set(link.id, (agent.ok ? agent.value.agentType : undefined) ?? null);
         }
         const agentLinks = links.flatMap((l) => {
-          const agentType = kinds.get(l.id);
-          return agentType === undefined ? [] : [{ label: l.label, agentType }];
+          const agentType = agentTypes.get(l.id) ?? null;
+          return agentType === null ? [] : [{ label: l.label, agentType }];
         });
         if (agentLinks.length > 0) {
           fields.push({
@@ -291,6 +298,9 @@ export async function readPublicFindingAid(
             agentLinks,
           });
         }
+      } else {
+        const above = parentId === undefined ? undefined : creatorIds.get(parentId);
+        if (above !== undefined) creatorIds.set(row.id, above);
       }
       kept.add(row.id);
       const labelLines = (read.value.output.culturalLabels ?? []).map((l) => {

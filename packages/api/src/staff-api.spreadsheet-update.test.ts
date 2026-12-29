@@ -12,6 +12,7 @@ import {
   type UserId,
 } from "@oculus/core";
 import { insertTemplateVersion } from "@oculus/db";
+import { listSheetUpdates } from "@oculus/db/on-demand";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -377,6 +378,14 @@ describe("updating records already here (T-116, D-646)", () => {
       { id: run, fileName: "list.csv", records: 2, undone: 0 },
     ]);
     expect((await call("GET", "/updates", { as: "root" })).json.updates).toEqual([]);
+    // The database counts the steps: none is read for the list (S-1825).
+    const [row] = await listSheetUpdates(w.db, {
+      organizationId: w.a,
+      siteId: w.a1,
+      madeBy: w.cataloger,
+    });
+    expect(row).toMatchObject({ id: run, records: 2, undone: 0 });
+    expect(row).not.toHaveProperty("steps");
     const body = { movedOn: DAY };
     expect((await call("POST", `/updates/${run}/undo`, { as: "root", body })).status).toBe(404);
 
@@ -388,6 +397,9 @@ describe("updating records already here (T-116, D-646)", () => {
       body: { ...body, confirmPublic: true },
     });
     expect(undone.json).toMatchObject({ undone: 2, records: 2 });
+    expect((await call("GET", "/updates")).json.updates).toMatchObject([
+      { id: run, records: 2, undone: 2 },
+    ]);
     const results = undone.json.results as Result[];
     expect(results.map((r) => r.outcome)).toEqual(["undone", "undone"]);
     expect(results[1]?.problems?.[0]).toMatch(/^It stays in Invented room › Box 9/);

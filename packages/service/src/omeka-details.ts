@@ -117,6 +117,12 @@ export interface OmekaDetailsPlan {
   /** Detail fields the template has with another kind or staff-only: never written. */
   readonly fieldsInTheWay: readonly string[];
   /**
+   * Detail fields the template lacks but records still hold values under
+   * (from an older field of that key): not added, as `StarterLinksPlan`'s
+   * are, and their lines stay in the notes (S-1824).
+   */
+  readonly fieldsHeld: readonly string[];
+  /**
    * The Dublin Core entries the mapping gains: detail fields (added now or
    * earlier) that no record of the template holds a value in yet, so no
    * published record shows anything new when they are saved. None when
@@ -206,14 +212,20 @@ function readOptions(options: unknown): ServiceResult<ReadOptions> {
   return { ok: true, value: { templateKey, notesField } };
 }
 
-/** The template with the detail fields it lacks, added after its last public field. */
-export function withDetailFields(template: FieldTemplate): {
+/**
+ * The template with the detail fields it lacks, added after its last public
+ * field, but for those in `held` (records hold values under them already).
+ */
+export function withDetailFields(
+  template: FieldTemplate,
+  held: ReadonlySet<string> = new Set(),
+): {
   readonly template: FieldTemplate;
   readonly added: readonly string[];
   readonly inTheWay: readonly string[];
 } {
   const keys = new Set(template.fields.map((f) => f.key));
-  const missing = OMEKA_DETAIL_FIELDS.filter((f) => !keys.has(f.key)).map(
+  const missing = OMEKA_DETAIL_FIELDS.filter((f) => !keys.has(f.key) && !held.has(f.key)).map(
     omekaDetailFieldDefinition,
   );
   const inTheWay = OMEKA_DETAIL_FIELDS.filter((d) => {
@@ -297,7 +309,6 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
             "The notes field must be a staff-only text field of the template.",
           );
         }
-        const planned = withDetailFields(current);
         const storedMap = await readStoredMapping(tx, org, templateKey);
         const checked =
           storedMap === undefined
@@ -327,6 +338,11 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
                   AND (r.fields -> k) IS NOT NULL)`)
           ).map((r) => r.key),
         );
+        // A missing field whose key records still hold values under is not
+        // added: the template's save would show or reuse those values.
+        const there = new Set(current.fields.map((f) => f.key));
+        const fieldsHeld = [...held].filter((k) => !there.has(k));
+        const planned = withDetailFields(current, new Set(fieldsHeld));
         if (ids.length > MAX_OMEKA_PLAN_RECORDS) {
           return refusal(
             [],
@@ -375,6 +391,7 @@ export function omekaDetailOperations(run: Runner): OmekaDetailOperations {
             notesField,
             fieldsToAdd: planned.added,
             fieldsInTheWay: planned.inTheWay,
+            fieldsHeld: Object.freeze(fieldsHeld),
             mappingToAdd:
               mapping === undefined
                 ? Object.freeze([])
@@ -498,7 +515,7 @@ export async function moveOmekaDetails(
   if (!read.ok) return read;
   let template = read.value.template;
   let templateVersion = read.value.version;
-  const withFields = withDetailFields(template);
+  const withFields = withDetailFields(template, new Set(plan.value.fieldsHeld));
   if (withFields.added.length > 0) {
     const saved = await saveWithNewFields(service, context, withFields.template, templateVersion);
     if (!saved.ok) return saved;
