@@ -4,6 +4,13 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-29 9:11 AM CT · Merge run · Merged: B21 (T-210j) and full review runs F46, F48, F49 and F51 (John's list)
+
+- A place's page says where it is at the top, and 45 problems fixed by the review, under S-1950 to S-2005. The full test passed on PostgreSQL 15 and 19 (run 52519011804): 15,504 tests and 72 in the browser. Baseline 15,439 to 15,504. 36 of the 56 review runs are merged.
+- **Database update 1484** (built as 1341), which also gives the writer role one more right, so its grants are given again with it. New migrations must sort above 1484.
+- The full test failed once first, on PostgreSQL 15, on S-1882's own test: one random file in 256 landed in the folder the test had turned into a link. It no longer can. It failed once more on the speed of reading a web page for its picture (S-2770): the page's tags are now read in one pass, about 10 ms instead of up to a second.
+- For F56 to look at: once, on PostgreSQL 19, the guided import's browser test was sent back to the sign-in page after its code was entered (signInRoot in e2e/helpers.ts). The same commit passed on PostgreSQL 15 and when that job was run again; the cause isn't known.
+
 ## 2026-12-29 3:14 AM CT · Merge run · Merged: full review runs F30 to F33, F35 and F37 to F39 (John's list)
 
 - 100 problems fixed by the review, under S-1790 to S-1889. The full test passed on PostgreSQL 15 and 19 (run 52475179401): 15,439 tests and 72 in the browser. Baseline 15,300 to 15,439. 32 of the 56 review runs are merged. No database update.

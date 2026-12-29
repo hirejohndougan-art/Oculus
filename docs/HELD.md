@@ -12,8 +12,6 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 - S-140 · password hashing by Node itself, with no added package · autopilot/S-140 · 2caa46525 · built on main 789b0fe0b, apart from S-139 (passwords.test.ts will need both sides kept) · no migration, D-871 · full gate passed under Node 24.24: 13,372 tests, 0 failed (lint run a package at a time) · **not for a general merge: waits for SiteGround to offer Node.js 24.7 or newer.** Check `node -v` on the server first: on an older one nobody could sign in with a password. S-867 first makes the update script refuse that by itself. S-2250 (John, 2026-12-26) brings Node's own hashing without it; what is left of S-140 is taking the package out once the server has 24.7
 
 
-- T-210j · a place's page says "Located in" at the top, linked to the larger place · autopilot/T-210j · 514fb0bbc · built on main 0c9e7aa6a · no migration, no decision · 626 tests of the public pages passed, and the Time Machine browser test at desktop and phone width; no full test yet · **John said merge (2026-12-29 1:58 AM CT): group B21, `autopilot/list-b21`, for the next merge run**
-
 - **G10's four are one line of branches: merging `autopilot/T-207p` merges them all.** T-207m's last fix is only there, so don't merge T-207m or T-207o alone.
 - For whoever merges S-1004 or S-996 after these: a saved copy must never be kept of a `/preview/` page. T-207m clears the web server's copies itself when it publishes.
 
