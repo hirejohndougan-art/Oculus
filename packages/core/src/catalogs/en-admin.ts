@@ -8929,6 +8929,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.name.subjects": "Subjects",
   "standard_pages.name.people": "People",
   "standard_pages.name.places": "Places",
+  "standard_pages.name.map": "Map",
   "standard_pages.name.about": "About us",
   "standard_pages.name.contact": "Contact",
   "standard_pages.name.reading": "How to read our records",

@@ -40,6 +40,7 @@ import {
   type PublicSitePlace,
 } from "@oculus/db";
 import { html, type SafeHtml } from "./pages.js";
+import { liveMapHtml, livePoint } from "./live-map.js";
 import type { SeenIn } from "./public-elsewhere.js";
 import type { BrowseEntry, HomeCard } from "./public-pages.js";
 import type { PublicSite } from "./public-sites.js";
@@ -155,7 +156,7 @@ export function inYear(history: PublicPlaceHistory | undefined, year: number): I
 }
 
 /** "opened 1902 · closed 1931", in words; "" when neither is known. */
-function historyLine(history: PublicPlaceHistory | undefined, language?: string): string {
+export function historyLine(history: PublicPlaceHistory | undefined, language?: string): string {
   return [
     ...(history?.opened === undefined
       ? []
@@ -258,7 +259,7 @@ export function placeFactsHtml(
   </dl>`;
 }
 
-interface Pin extends Point {
+export interface Pin extends Point {
   readonly title: string;
   /** Where it leads; none for the page's own place. */
   readonly href?: string;
@@ -268,12 +269,14 @@ interface Pin extends Point {
 }
 
 /** A server-drawn map of pins (D-179), or nothing without tiles or a pin. */
-function pinsHtml(
+export function pinsHtml(
   tiles: MapTiles | null,
   pins: readonly Pin[],
   labelledBy: string,
   language?: string,
   zoom?: number,
+  /** Whether a moving map takes its pins from this one (S-3120); else from its list. */
+  live = false,
 ): SafeHtml | "" {
   if (tiles === null) return "";
   // One pin alone at the closest zoom would show a few yards of street.
@@ -304,12 +307,17 @@ function pinsHtml(
             : pin.title;
         const kind = pin.approximate === true ? "pin pin-approximate" : "pin";
         if (pin.href === undefined) {
-          return html`<g role="img" aria-label="${label}"
+          return html`<g
+            role="img"
+            aria-label="${label}"
+            ${live ? livePoint(pin, { approximate: pin.approximate === true, here: true }) : ""}
             ><title>${label}</title
             ><circle class="${kind} pin-here" cx="${at.left}" cy="${at.top}" r="12"
           /></g>`;
         }
-        return html`<a href="${pin.href}"
+        return html`<a
+          href="${pin.href}"
+          ${live ? livePoint(pin, { approximate: pin.approximate === true }) : ""}
           ><title>${label}</title
           ><circle
             class="${kind}"
@@ -358,12 +366,12 @@ export interface PlaceParts {
   readonly imageOrigin?: string;
 }
 
-const isAgent = (output: PublicOutput): boolean =>
+export const isAgent = (output: PublicOutput): boolean =>
   output.jsonLdText.includes('"@type":"dcterms:Agent"') ||
   [output.jsonLd["@type"]].flat().includes("dcterms:Agent");
 
 /** Every record of this site a record's public output links to. */
-function linksOf(origin: string, output: PublicOutput): Set<string> {
+export function linksOf(origin: string, output: PublicOutput): Set<string> {
   const text = JSON.stringify([output.dublinCore, output.jsonLd]);
   const out = new Set<string>();
   const start = `${origin}/records/`;
@@ -382,6 +390,17 @@ export function placePages(deps: PlaceDeps) {
     if (!stored.set) return DEFAULT_MAP_TILES;
     const checked = validateMapTiles(stored.tiles);
     return checked.ok ? checked.value : null;
+  };
+
+  /** Where the site's public records are, hidden positions left out and blurred ones moved. */
+  const pointsOf = async (site: PublicSite) => {
+    const { readPublicRecordPoints } = await import("@oculus/db/on-demand");
+    return deps.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT pg_catalog.set_config('statement_timeout', ${String(deps.timeLimitMs ?? 5_000)}, true)`,
+      );
+      return readPublicRecordPoints(tx, site.organizationId, site.siteId);
+    });
   };
 
   /** The records naming a place, earliest first by the search index's year, undated last. */
@@ -450,13 +469,7 @@ export function placePages(deps: PlaceDeps) {
         ? undefined
         : { lat: p.lat, lng: p.lng },
     ).slice(0, MAX_NEARBY_PLACES);
-    const { readPublicRecordPoints } = await import("@oculus/db/on-demand");
-    const points = await deps.db.transaction(async (tx) => {
-      await tx.execute(
-        sql`SELECT pg_catalog.set_config('statement_timeout', ${String(deps.timeLimitMs ?? 5_000)}, true)`,
-      );
-      return readPublicRecordPoints(tx, site.organizationId, site.siteId);
-    });
+    const points = await pointsOf(site);
     const known = new Set(places.map((p) => p.id));
     // More than are shown, since some have no picture or no public link to where they are.
     const nearRecords = near(
@@ -524,6 +537,8 @@ export function placePages(deps: PlaceDeps) {
       readonly history?: PublicPlaceHistory;
       /** The larger places it is in (T-210j). */
       readonly within?: readonly PlaceWithin[];
+      /** Whether the site has its full map (S-3120), which this one leads to. */
+      readonly fullMap?: boolean;
       /** The first page: the only one with more than the list of records. */
       readonly first: boolean;
     },
@@ -618,14 +633,19 @@ export function placePages(deps: PlaceDeps) {
             language,
             // An area is shown from further out.
             self.area === true ? 12 : 16,
+            true,
           );
     const sections = html`${
       map === ""
         ? ""
-        : html`<section class="page-map place-map">
-            <h2 id="place-map">${say("public.place.map")}</h2>
-            ${map}
-          </section>`
+        : liveMapHtml(html`<h2 id="place-map">${say("public.place.map")}</h2>`, map, {
+            tiles,
+            kind: "place-map",
+            label: say("public.place.map"),
+            zoom: self?.area === true ? 12 : 16,
+            fullMap: place.fullMap === true,
+            ...(language === undefined ? {} : { language }),
+          })
     }
     ${
       photos.length === 0
@@ -711,6 +731,7 @@ export function placePages(deps: PlaceDeps) {
     thisYear: number,
     language: string | undefined,
     scriptVersion: string,
+    fullMap = false,
   ): Promise<{ readonly body: SafeHtml; readonly imageOrigin?: string }> => {
     const say = (key: string, values?: Record<string, string | number>) =>
       pt(language, key, values);
@@ -796,7 +817,17 @@ export function placePages(deps: PlaceDeps) {
                   ? say("public.map.approximate")
                   : "",
           ].filter((n) => n !== "");
-          return html`<li>
+          const pin =
+            p.lat === undefined ||
+            p.lng === undefined ||
+            p.now?.moved === true ||
+            p.now?.was === "unknown"
+              ? ""
+              : livePoint(
+                  { lat: p.lat, lng: p.lng },
+                  { id: p.id, approximate: p.approximate === true },
+                );
+          return html`<li ${pin}>
             <a href="/records/${p.id}">${p.title}</a>${
               notes.length === 0 ? "" : html` <span class="muted">${notes.join(" · ")}</span>`
             }
@@ -817,11 +848,7 @@ export function placePages(deps: PlaceDeps) {
         ? ""
         : html`<h2>${say(key, { year: String(year ?? "") })}</h2>
             ${list(of)}`;
-    const body = html`<section
-      class="page-map year-map"
-      aria-label="${say("public.yearmap.heading")}"
-    >
-      ${
+    const intro = html`${
         years.length === 0
           ? html`<p class="muted">${say("public.yearmap.no_dates")}</p>`
           : html`<form method="get" action="/places" class="year-form" data-year-map>
@@ -845,8 +872,8 @@ export function placePages(deps: PlaceDeps) {
               ${year === undefined ? "" : html`<a href="/places?view=map">${say("public.yearmap.every")}</a>`}
             </form>`
       }
-      <p class="muted" aria-live="polite" data-year-said>${said}</p>
-      <div data-year-shown>
+      <p class="muted" aria-live="polite" data-year-said>${said}</p>`;
+    const shown = html`<div data-year-shown>
         ${stored.length > some.length ? html`<p class="muted">${say("public.yearmap.some", { count: some.length })}</p>` : ""}
         ${pins.length === 0 ? "" : html`<span id="year-map-name" hidden>${say("public.yearmap.heading")}</span>${pinsHtml(tiles, pins, "year-map-name", language, view?.zoom)}`}
         <div id="year-map-list">
@@ -858,13 +885,22 @@ export function placePages(deps: PlaceDeps) {
           }
         </div>
       </div>
-      ${years.length === 0 ? "" : html`<script src="/site/year-map.js?v=${scriptVersion}"></script>`}
-    </section>`;
+      ${years.length === 0 ? "" : html`<script src="/site/year-map.js?v=${scriptVersion}"></script>`}`;
+    const body = liveMapHtml(intro, shown, {
+      tiles: places.some((p) => p.lat !== undefined) ? tiles : null,
+      kind: "year-map",
+      label: say("public.yearmap.heading"),
+      fullMap,
+      ...(language === undefined ? {} : { language }),
+    });
     return {
       body,
-      ...(pins.length === 0 || tiles === null ? {} : { imageOrigin: tileOrigin(tiles) }),
+      // Another year may have pins where this one has none.
+      ...(tiles === null || !places.some((p) => p.lat !== undefined)
+        ? {}
+        : { imageOrigin: tileOrigin(tiles) }),
     };
   };
 
-  return { parts, yearMap };
+  return { parts, yearMap, tilesNow, pointsOf, namingInOrder };
 }

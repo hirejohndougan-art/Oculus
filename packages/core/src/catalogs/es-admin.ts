@@ -9094,6 +9094,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.name.subjects": "Temas",
   "standard_pages.name.people": "Personas",
   "standard_pages.name.places": "Lugares",
+  "standard_pages.name.map": "Mapa",
   "standard_pages.name.about": "Quiénes somos",
   "standard_pages.name.contact": "Contacto",
   "standard_pages.name.reading": "Cómo leer nuestros registros",
