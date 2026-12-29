@@ -235,7 +235,7 @@ describe("collections reviews", () => {
   it("score a record on each criterion", async () => {
     const sent = fakeServer({
       ...LISTS,
-      [`GET /api/records?q=lamp&limit=25`]: [
+      [`GET /api/records?q=lamp&*`]: [
         200,
         { records: [{ recordId: LAMP, title: "Lamp", kind: "object" }] },
       ],

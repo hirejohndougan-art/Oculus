@@ -606,11 +606,13 @@ export function loanOperations(run: Runner): LoanOperations {
     );
   }
 
+  /** The condition checks of `recordIds` only: never the organization's every check (S-1791). */
   async function conditionLogOf(
     tx: Queryable,
     org: OrganizationId,
+    recordIds: readonly RecordId[],
   ): Promise<ConditionLog | undefined> {
-    const checks = indexConditionChecks(org, await readConditionChecks(tx, org));
+    const checks = indexConditionChecks(org, await readConditionChecks(tx, org, recordIds));
     return checks.ok ? checks.value : undefined;
   }
 
@@ -719,7 +721,9 @@ export function loanOperations(run: Runner): LoanOperations {
     access: Access,
     loan: Loan,
   ): Promise<Refusal | undefined> {
-    const agent = await readRecordPlace(tx, org, loan.agentId);
+    // One read for them all, never one for each item (S-1790).
+    await places.load(tx, org, recordsOf(loan));
+    const agent = await placeOf(tx, org, loan.agentId);
     const mayAgent =
       agent !== undefined &&
       (access.systemManager ||
@@ -732,7 +736,7 @@ export function loanOperations(run: Runner): LoanOperations {
       );
     }
     for (const [j, item] of loan.items.entries()) {
-      const place = await readRecordPlace(tx, org, item.recordId);
+      const place = await placeOf(tx, org, item.recordId);
       if (place === undefined) return UNKNOWN_RECORD(["items", j, "recordId"]);
       if (
         !access.systemManager &&
@@ -795,6 +799,22 @@ export function loanOperations(run: Runner): LoanOperations {
       }
     }
     return unseen;
+  }
+
+  /** A warning without the loan its check names, when the person may not see that loan (D-196). */
+  async function shownFit(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    b: StoredLoanBook,
+    fit: FitToMove,
+  ): Promise<FitToMove> {
+    const basis = fit.check;
+    if (basis?.loanId === undefined) return fit;
+    const named = loanById(b.book, basis.loanId);
+    return named !== undefined && (await mayAll(tx, org, access, recordsOf(named), "records.view"))
+      ? fit
+      : Object.freeze({ ...fit, check: withoutLoan(basis) });
   }
 
   function viewOf(book: LoanBook, loan: Loan, version: number): LoanView | undefined {
@@ -895,7 +915,11 @@ export function loanOperations(run: Runner): LoanOperations {
             );
         const warnings: FitToMove[] = [];
         if (found.loan.direction === "out") {
-          const checks = await conditionLogOf(tx, who.organizationId);
+          const checks = await conditionLogOf(
+            tx,
+            who.organizationId,
+            found.loan.items.map((i) => i.recordId),
+          );
           if (checks === undefined) {
             return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
           }
@@ -907,26 +931,7 @@ export function loanOperations(run: Runner): LoanOperations {
             const on = item.started?.movedOn ?? day;
             const fit = fitToMove(checks, item.recordId, { on });
             if (!fit.ok || fit.value.fit) continue;
-            // A check may name another loan, which this reader may not see.
-            const basis = fit.value.check;
-            let named = basis?.loanId === undefined || basis.loanId === found.loan.id;
-            if (!named && basis?.loanId !== undefined) {
-              const other = loanById(b.book, basis.loanId);
-              named =
-                other !== undefined &&
-                (await mayAll(
-                  tx,
-                  who.organizationId,
-                  may.access,
-                  recordsOf(other),
-                  "records.view",
-                ));
-            }
-            warnings.push(
-              named || basis === null
-                ? fit.value
-                : Object.freeze({ ...fit.value, check: withoutLoan(basis) }),
-            );
+            warnings.push(await shownFit(tx, who.organizationId, may.access, b, fit.value));
           }
         }
         return {
@@ -1317,12 +1322,14 @@ export function loanOperations(run: Runner): LoanOperations {
         if (!saved.ok) return saved;
         let fitWarning: FitToMove | null = null;
         if (reason === "loan_out") {
-          const checks = await conditionLogOf(tx, who.organizationId);
+          const checks = await conditionLogOf(tx, who.organizationId, [recordId]);
           const fit =
             checks === undefined
               ? undefined
               : fitToMove(checks, recordId, { on: made.value.movedOn });
-          if (fit?.ok && !fit.value.fit) fitWarning = fit.value;
+          if (fit?.ok && !fit.value.fit) {
+            fitWarning = await shownFit(tx, who.organizationId, may.access, b, fit.value);
+          }
         }
         return {
           ok: true,
@@ -1705,11 +1712,12 @@ export function loanOperations(run: Runner): LoanOperations {
             return refusal(["checkerId"], "unknown_agent", "The checker is an agent record.");
           }
         }
-        // Under the storage lock: a check naming a loan is checked against the stored loans.
-        const b = await readLoanBook(tx, who.organizationId, true);
-        if (b === undefined) return UNREADABLE();
         const loanId = own(input, "loanId");
         if (loanId !== undefined) {
+          // Under the storage lock: a check naming a loan is checked against
+          // the stored loans. One naming none reads no loans or moves (S-1791).
+          const b = await readLoanBook(tx, who.organizationId, true);
+          if (b === undefined) return UNREADABLE();
           const loan = isLoanId(loanId) ? loanById(b.book, loanId) : undefined;
           // Only a loan the person may see (review fix: no yes/no oracle).
           const seen =
@@ -1737,7 +1745,7 @@ export function loanOperations(run: Runner): LoanOperations {
               ? created.value
               : Object.freeze({ ...created.value, id: newId as ConditionCheck["id"] }),
         };
-        const checks = await conditionLogOf(tx, who.organizationId);
+        const checks = await conditionLogOf(tx, who.organizationId, [recordId]);
         if (checks === undefined) {
           return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
         }
@@ -1766,7 +1774,7 @@ export function loanOperations(run: Runner): LoanOperations {
         if (!(await mayAll(tx, who.organizationId, may.access, [recordId], "records.view"))) {
           return UNKNOWN_RECORD();
         }
-        const checks = await conditionLogOf(tx, who.organizationId);
+        const checks = await conditionLogOf(tx, who.organizationId, [recordId]);
         if (checks === undefined) {
           return refusal(["checks"], "unreadable_checks", "The stored checks can't be read now.");
         }

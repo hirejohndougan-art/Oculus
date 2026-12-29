@@ -79,6 +79,7 @@
  * read, matched or counted.
  */
 import {
+  RECORD_KINDS,
   identifierKey,
   isOrganizationId,
   isRecordId,
@@ -88,6 +89,7 @@ import {
   issue,
   type OrganizationId,
   type RecordId,
+  type RecordKind,
   type SiteId,
   type Validated,
   type WorkflowState,
@@ -136,6 +138,8 @@ export interface SearchOptions {
   readonly state?: WorkflowState;
   /** Only records of this record type (its key, T-046). */
   readonly recordType?: string;
+  /** Only records of these kinds (S-1793): a picker of people isn't filled up by objects. */
+  readonly kinds?: readonly RecordKind[];
   /**
    * The sites whose NAGPRA-marked records (and scans of them) are found by
    * the text on their files' pages (T-171b3b, D-605): those where the person
@@ -154,6 +158,7 @@ const OPTIONS: ReadonlySet<string> = new Set([
   "sites",
   "state",
   "recordType",
+  "kinds",
   "markedTextSites",
 ]);
 /** The rank is ts_rank times this, as a whole number. */
@@ -178,6 +183,16 @@ function ownValue(value: object, key: string): unknown {
   return slot !== undefined && "value" in slot ? (slot.value as unknown) : undefined;
 }
 
+/** Whether `value` is a list of at least one record kind, each a real one. */
+export function isKindList(value: unknown): value is readonly RecordKind[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.length <= RECORD_KINDS.length &&
+    value.every((k) => (RECORD_KINDS as readonly unknown[]).includes(k))
+  );
+}
+
 interface Cursor {
   readonly group: number;
   readonly rankKey: string;
@@ -190,6 +205,7 @@ interface ReadOptions {
   sites: readonly SiteId[] | null;
   state: WorkflowState | null;
   recordType: string | null;
+  kinds: readonly RecordKind[] | null;
   markedTextSites: readonly SiteId[] | null;
 }
 
@@ -218,6 +234,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
         sites: null,
         state: null,
         recordType: null,
+        kinds: null,
         markedTextSites: null,
       },
     };
@@ -236,7 +253,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
       return refused(
         [String(key)],
         "unknown_option",
-        "Only limit, after, sites, state, recordType and markedTextSites can be given: staff search has no other scope.",
+        "Only limit, after, sites, state, recordType, kinds and markedTextSites can be given: staff search has no other scope.",
       );
     }
   }
@@ -245,6 +262,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   let sitesValue: unknown;
   let stateValue: unknown;
   let typeValue: unknown;
+  let kindsValue: unknown;
   let markedValue: unknown;
   try {
     limitValue = ownValue(options, "limit");
@@ -252,6 +270,7 @@ function readOptions(options: unknown): Validated<ReadOptions> {
     sitesValue = ownValue(options, "sites");
     stateValue = ownValue(options, "state");
     typeValue = ownValue(options, "recordType");
+    kindsValue = ownValue(options, "kinds");
     markedValue = ownValue(options, "markedTextSites");
   } catch {
     return refused(["options"], "invalid_options", "The options are an object.");
@@ -279,10 +298,14 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   if (typeValue !== undefined && !isRecordTypeKey(typeValue)) {
     return refused(["recordType"], "invalid_record_type", "recordType is a record type key.");
   }
+  if (kindsValue !== undefined && !isKindList(kindsValue)) {
+    return refused(["kinds"], "invalid_kinds", "kinds is a list of record kinds.");
+  }
   const filters = {
     sites: sites.value,
     state: stateValue ?? null,
     recordType: typeValue ?? null,
+    kinds: kindsValue ?? null,
     markedTextSites: markedTextSites.value,
   };
   if (afterValue === undefined) return { ok: true, value: { limit, after: null, ...filters } };
@@ -357,13 +380,14 @@ export async function searchRecords(
   if (text === "") return refused(["query"], "empty_query", "Type something to search for.");
   const key = identifierKey(text);
   const numberKey = key === "" ? null : key;
-  const { limit, after, sites, state, recordType, markedTextSites } = read.value;
+  const { limit, after, sites, state, recordType, kinds, markedTextSites } = read.value;
   const org = organizationId;
   // Every record (null), or only those whose home site is listed; and the
   // state and record type filters (T-046), all in the query (narrowing only).
   const onSites = sql`(${sites === null}::boolean OR r.site_id = ANY(${sites ?? []}::uuid[]))
     AND (${state}::text IS NULL OR r.workflow_state = ${state}::text)
-    AND (${recordType}::text IS NULL OR r.record_type_key = ${recordType}::text)`;
+    AND (${recordType}::text IS NULL OR r.record_type_key = ${recordType}::text)
+    AND (${kinds === null}::boolean OR r.kind = ANY(${kinds ?? []}::text[]))`;
 
   const tsq = sql`websearch_to_tsquery('pg_catalog.simple'::regconfig, public.search_fold(${text}::text))`;
   const rows = await db.rows<HitRow>(sql`

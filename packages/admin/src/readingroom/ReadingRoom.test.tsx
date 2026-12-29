@@ -111,7 +111,7 @@ describe("the reading room screens (T-198e)", () => {
       "GET /api/researchers": [200, { researchers: [view], more: false }],
       [`GET /api/researchers/${R1}`]: [200, { researcher: view, visits: [] }],
       [`GET /api/checkouts?researcherId=${R1}`]: [200, { checkouts: [], more: false }],
-      "GET /api/records?q=ledger&limit=25": [
+      "GET /api/records?q=ledger&*": [
         200,
         {
           records: [{ recordId: REC, title: "Invented <i>ledger</i>", kind: "archival_unit" }],
@@ -158,7 +158,7 @@ describe("the reading room screens (T-198e)", () => {
       "GET /api/researchers": [200, { researchers: [view], more: false }],
       "GET /api/copies": [200, { copies: [copy], more: false }],
       [`GET /api/records/${REC}`]: [200, { record: { title: "Ledger" }, version: 1 }],
-      "GET /api/records?q=ledger&limit=25": [
+      "GET /api/records?q=ledger&*": [
         200,
         { records: [{ recordId: REC, title: "Ledger", kind: "object" }], next: null },
       ],

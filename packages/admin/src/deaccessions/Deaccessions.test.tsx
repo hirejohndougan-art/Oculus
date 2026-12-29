@@ -46,7 +46,7 @@ const VIEW = {
   titles: { [LANTERN]: "Invented lantern" },
 };
 
-function server(routes: Record<string, Reply> = {}) {
+function server(routes: Record<string, Reply | (() => Reply)> = {}) {
   return fakeServer({
     "GET /api/me": [200, me([A1])],
     "GET /api/deaccessions": [200, { deaccessions: [VIEW] }],
@@ -92,6 +92,37 @@ describe("Deaccessions", () => {
     expect((body.approval as Record<string, unknown>).kind).toBe("person");
     expect(body).not.toHaveProperty("proposedBy");
     expect(body).not.toHaveProperty("id");
+  });
+
+  it("fills the form from a newer version read later, but never saves over it (S-1796)", async () => {
+    let version = 1;
+    const sent = server({
+      [`GET /api/deaccessions/${D}`]: () => [
+        200,
+        {
+          ...VIEW,
+          version,
+          deaccession: { ...VIEW.deaccession, notes: `Notes of version ${String(version)}` },
+        },
+      ],
+      [`PUT /api/deaccessions/${D}`]: [412, { error: "version_conflict" }],
+    });
+    const user = userEvent.setup();
+    const { queries } = renderAt(`/deaccessions/${D}`);
+    const notes = () => screen.getByLabelText<HTMLTextAreaElement>("Notes");
+    expect(await screen.findByDisplayValue("Notes of version 1")).toBeTruthy();
+    // Nothing changed here: what someone else saved meanwhile is shown.
+    version = 2;
+    await queries.invalidateQueries({ queryKey: ["deaccession"] });
+    expect(await screen.findByDisplayValue("Notes of version 2")).toBeTruthy();
+    // Changed here: kept, and saved only over the version it was typed on.
+    await user.type(notes(), " and mine");
+    version = 3;
+    await queries.invalidateQueries({ queryKey: ["deaccession"] });
+    expect(notes().value).toBe("Notes of version 2 and mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Someone else saved this deaccession/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.headers["if-match"]).toBe('"v2"');
   });
 
   it("lists the parts and scans it doesn't name, and counts the ones out of sight (S-312)", async () => {

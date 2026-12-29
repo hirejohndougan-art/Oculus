@@ -19,7 +19,7 @@ import frame from "../frame/Frame.module.css";
 import { ConfirmPanel, TextInput } from "../records/controls";
 import { issuesIn, type Issue } from "../records/model";
 import styles from "../records/Records.module.css";
-import { DONOR_ONLY, DeedPill, useAccessionRows } from "./AccessionList";
+import { DONOR_ONLY, DeedPill } from "./AccessionList";
 import { dayText, donorsOf, type ContactView, type DonorContact } from "./model";
 import {
   DONORS_KEY,
@@ -27,6 +27,8 @@ import {
   readContact,
   removeContact,
   saveContact,
+  useDonorAccessions,
+  useDonorName,
   useDonors,
 } from "./queries";
 import { EmptyPicture } from "../icons/EmptyPicture";
@@ -126,8 +128,6 @@ interface ContactDraft {
   readonly note: string;
 }
 
-const EMPTY: ContactDraft = { email: "", phone: "", address: "", note: "" };
-
 function draftOf(view: ContactView | undefined): ContactDraft {
   const c = view?.contact;
   return {
@@ -157,9 +157,11 @@ export function DonorScreen() {
 export function DonorDetails(props: { readonly agentId: string; readonly onRecord?: boolean }) {
   const { agentId } = props;
   const queries = useQueryClient();
-  const { rows } = useAccessionRows();
+  // Asked for by the donor (S-1795): the whole list's first page holds only the newest 100.
+  const theirs = useDonorAccessions(agentId);
+  const rows = theirs.data?.pages.flatMap((p) => p.accessions) ?? [];
   const donor = donorsOf(rows).find((d) => d.agentId === agentId);
-  const listed = useDonors().data?.donors.find((d) => d.agentId === agentId);
+  const known = useDonorName(agentId);
   const contact = useQuery({
     queryKey: contactKey(agentId),
     // None saved (or out of sight) is a 404: an empty form, first saved
@@ -173,7 +175,9 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
       }
     },
   });
-  const [draft, setDraft] = useState<ContactDraft>();
+  // What was typed, and the version it was typed over: a newer one read
+  // meanwhile must not be saved over without a word (S-1796).
+  const [draft, setDraft] = useState<{ values: ContactDraft; over: number | undefined }>();
   const [issues, setIssues] = useState<readonly Issue[]>([]);
   const [status, setStatus] = useState<{ tone: "green" | "amber" | "blue"; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -184,7 +188,7 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
     if (focus > 0) statusRef.current?.focus();
   }, [focus]);
 
-  const name = listed?.label ?? donor?.label ?? t("admin.accessions.donors.donor");
+  const name = known.name ?? donor?.label ?? t("admin.accessions.donors.donor");
   const heading =
     props.onRecord === true ? null : (
       <>
@@ -210,9 +214,10 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
   if (contact.data === undefined)
     return <p role="status">{t("admin.accessions.donors.loading")}</p>;
   const saved = contact.data ?? undefined;
-  const values = draft ?? draftOf(saved);
+  const values = draft?.values ?? draftOf(saved);
+  const over = draft === undefined ? saved?.version : draft.over;
   const set = (change: Partial<ContactDraft>) => {
-    setDraft({ ...values, ...change });
+    setDraft({ values: { ...values, ...change }, over });
   };
   const errorsFor = (key: string) => {
     const found = issues.filter((i) => i.path[0] === key || i.path[1] === key);
@@ -261,7 +266,7 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
     setIssues([]);
     setStatus(undefined);
     try {
-      const reply = await saveContact(agentId, contactOf(values), saved?.version);
+      const reply = await saveContact(agentId, contactOf(values), over);
       queries.setQueryData(contactKey(agentId), reply);
       void queries.invalidateQueries({ queryKey: DONORS_KEY });
       setDraft(undefined);
@@ -284,7 +289,7 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
       await removeContact(agentId, saved.version);
       queries.setQueryData(contactKey(agentId), null);
       void queries.invalidateQueries({ queryKey: DONORS_KEY });
-      setDraft(EMPTY);
+      setDraft(undefined);
       setAskRemove(false);
       setStatus({
         tone: "green",
@@ -411,6 +416,17 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
               </li>
             ))}
           </ul>
+          {theirs.hasNextPage ? (
+            <div className={styles.actions}>
+              <Button
+                variant="secondary"
+                isDisabled={theirs.isFetchingNextPage}
+                onPress={() => void theirs.fetchNextPage()}
+              >
+                {t("admin.accessions.accession_list.show_more_accessions")}
+              </Button>
+            </div>
+          ) : null}
         </section>
       )}
       {/* Memberships, gifts, pledges and volunteering (T-142f1, D-338). */}

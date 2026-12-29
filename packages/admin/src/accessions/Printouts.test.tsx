@@ -110,6 +110,15 @@ describe("the accession register", () => {
     expect(csv.hasAttribute("disabled") || csv.getAttribute("aria-disabled") === "true").toBe(true);
   });
 
+  it("doesn't say it is narrowed by an end that narrows nothing (S-1799)", async () => {
+    server({ "GET /api/accessions": [200, { accessions: [NEWER, OLDER], next: null }] });
+    renderAt("/accessions/register");
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Received from" }), "2026");
+    expect(screen.getByText(/All accessions · 2 accessions ·/)).toBeTruthy();
+    expect(screen.queryByText(/Received from 2026 /)).toBeNull();
+  });
+
   it("prints with the browser and downloads the rows shown as CSV", async () => {
     server({ "GET /api/accessions": [200, { accessions: [NEWER, OLDER], next: null }] });
     const printed = vi.fn();
@@ -300,7 +309,7 @@ describe("the thank-you letter", () => {
   it("is linked from the accession and from the donor's page", async () => {
     server({
       [`GET /api/accessions/${ACC_1}`]: [200, NEWER],
-      "GET /api/accessions": [200, { accessions: [NEWER], next: null }],
+      "GET /api/accessions*": [200, { accessions: [NEWER], next: null }],
       [`GET /api/donors/${DONOR}/contact`]: contact,
     });
     renderAt(`/accessions/${ACC_1}`);

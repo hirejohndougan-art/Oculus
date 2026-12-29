@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { whenText } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -23,13 +23,18 @@ import { GenerateDeed, MarkThisDeed } from "./GenerateDeed";
 import { HeldBack } from "./HeldBack";
 import { MarkDeed } from "./MarkDeed";
 import { DEED_LABELS, dayText, deedHolds, type AccessionLink } from "./model";
-import { deedHistoryKey, readDeedHistory, useAccession } from "./queries";
+import { deedHistoryKey, readDeedHistory, useAccession, useWaitingDeeds } from "./queries";
 import { t } from "../i18n";
 import { AreaWizards } from "../wizard/AreaWizards";
 
 export function Deeds() {
   const { pages, rows, failed, more } = useAccessionRows();
-  const waiting = rows.filter((r) => deedHolds(r.accession.deedStatus));
+  // Asked for by themselves (S-1795): the newest accessions alone would leave out an old deed
+  // still waiting. Until they are read, or if they can't be, those among the rows loaded.
+  const asked = useWaitingDeeds();
+  const waiting = (asked.data?.pages.flatMap((p) => p.accessions) ?? rows).filter((r) =>
+    deedHolds(r.accession.deedStatus),
+  );
   const sorted = [...waiting, ...rows.filter((r) => !deedHolds(r.accession.deedStatus))];
   // After a mark that holds published records back (S-076): the offer to withdraw them.
   const [held, setHeld] = useState<{
@@ -118,7 +123,19 @@ export function Deeds() {
           {failed}
         </>
       )}
-      {more}
+      {asked.hasNextPage ? (
+        <div className={styles.actions}>
+          <Button
+            variant="secondary"
+            isDisabled={asked.isFetchingNextPage}
+            onPress={() => void asked.fetchNextPage()}
+          >
+            {t("admin.accessions.accession_list.show_more_accessions")}
+          </Button>
+        </div>
+      ) : (
+        more
+      )}
     </>
   );
 }

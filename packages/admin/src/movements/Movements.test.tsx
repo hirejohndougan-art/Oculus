@@ -188,7 +188,7 @@ describe("intake and exit (T-168c)", () => {
         200,
         { authorities: [{ recordId: AG, title: "Sam <i>Invented</i>" }] },
       ],
-      "GET /api/records?q=lantern&limit=25": [
+      "GET /api/records?q=lantern&*": [
         200,
         { records: [{ recordId: OBJ, title: "Tin lantern", kind: "object" }], next: null },
       ],

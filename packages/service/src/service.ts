@@ -143,6 +143,7 @@ import {
   type Access,
   type Permission,
   type RecordId,
+  type RecordKind,
   type RecordIdentifiers,
   type SessionId,
   type SiteId,
@@ -7314,6 +7315,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           "query",
           "state",
           "recordType",
+          "kinds",
           "sort",
           "after",
           "limit",
@@ -7322,6 +7324,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const query = own(opts.value, "query");
         const state = own(opts.value, "state");
         const recordType = own(opts.value, "recordType");
+        const kinds = own(opts.value, "kinds");
         const sort = own(opts.value, "sort");
         const after = own(opts.value, "after");
         const limit = own(opts.value, "limit") ?? 50;
@@ -7351,6 +7354,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         const filters = {
           ...(state === undefined ? {} : { state: state as WorkflowState }),
           ...(recordType === undefined ? {} : { recordType: recordType as string }),
+          ...(kinds === undefined ? {} : { kinds: kinds as readonly RecordKind[] }),
         };
         await tx.rows(
           sql`SELECT set_config('statement_timeout', ${String(searchTimeoutMs)}, true)`,

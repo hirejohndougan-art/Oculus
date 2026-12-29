@@ -7,7 +7,7 @@
  * memory only; signing out clears it.
  */
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import type { ReadRecordReply } from "../records/model";
 import type {
   AccessionFileEntry,
@@ -31,13 +31,22 @@ export const contactKey = (agentId: string) => ["donor-contact", agentId] as con
 
 const enc = encodeURIComponent;
 
-/** One page of the organization's accessions, newest first (100 a page). */
-export function listAccessions(before?: string | null): Promise<AccessionPage> {
-  return api<AccessionPage>(
-    before === undefined || before === null
-      ? "/api/accessions"
-      : `/api/accessions?before=${enc(before)}`,
-  );
+/** One page of the organization's accessions, newest first (200 a page). */
+export function listAccessions(
+  before?: string | null,
+  only: {
+    /** This agent's accessions only. */
+    readonly donor?: string;
+    /** Those whose deed is still missing or out for signing. */
+    readonly deed?: "waiting";
+  } = {},
+): Promise<AccessionPage> {
+  const query = [
+    ...(only.donor === undefined ? [] : [`donor=${enc(only.donor)}`]),
+    ...(only.deed === undefined ? [] : [`deed=${only.deed}`]),
+    ...(before === undefined || before === null ? [] : [`before=${enc(before)}`]),
+  ].join("&");
+  return api<AccessionPage>(query === "" ? "/api/accessions" : `/api/accessions?${query}`);
 }
 
 /** The donors the person may see (T-073c1), latest gift first. */
@@ -49,6 +58,36 @@ export function useDonors() {
   return useQuery({ queryKey: DONORS_KEY, queryFn: listDonors });
 }
 
+/**
+ * The donor's name: from the donor list, else their own record's title.
+ * Someone who has given only money is in no accession, so not in that list
+ * (S-1797). `pending` until it is known, or known not to be readable.
+ */
+export function useDonorName(agentId: string): {
+  readonly name: string | undefined;
+  readonly pending: boolean;
+} {
+  const donors = useDonors();
+  const listed = donors.data?.donors.find((d) => d.agentId === agentId)?.label;
+  const ask = !donors.isPending && listed === undefined;
+  const record = useQuery({
+    queryKey: ["donor-name", agentId],
+    queryFn: async () => {
+      try {
+        const reply = await api<ReadRecordReply>(`/api/records/${enc(agentId)}`);
+        return reply.record.title;
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return "";
+        throw error;
+      }
+    },
+    enabled: ask,
+    retry: false,
+  });
+  const title = record.data === undefined || record.data === "" ? undefined : record.data;
+  return { name: listed ?? title, pending: donors.isPending || (ask && record.isPending) };
+}
+
 /** A record found by `searchCatalog`. */
 export interface CatalogHit {
   readonly recordId: string;
@@ -57,11 +96,13 @@ export interface CatalogHit {
 }
 
 /**
- * Records whose text matches `q` (T-073c1), on every whole site the person
- * sees (the items list's route with no working site): at most 25.
+ * Records of `kinds` whose text matches `q` (T-073c1), on every whole site
+ * the person sees (the items list's route with no working site): at most 25.
+ * The server chooses the kinds: 25 of any kind could all be objects that
+ * name a donor, and the donor never listed (S-1793).
  */
-export async function searchCatalog(q: string): Promise<CatalogHit[]> {
-  const query = new URLSearchParams({ q: q.trim(), limit: "25" });
+export async function searchCatalog(q: string, kinds: readonly string[]): Promise<CatalogHit[]> {
+  const query = new URLSearchParams({ q: q.trim(), kind: kinds.join(","), limit: "25" });
   const reply = await api<{ records: CatalogHit[] }>(`/api/records?${query.toString()}`);
   return reply.records.map((r) => ({ recordId: r.recordId, title: r.title, kind: r.kind }));
 }
@@ -166,6 +207,26 @@ export function useAccessionPages() {
     queryKey: ACCESSIONS_KEY,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => listAccessions(pageParam),
+    getNextPageParam: (last) => last.next,
+  });
+}
+
+/** One donor's accessions, however long ago, a page at a time (S-1795). */
+export function useDonorAccessions(agentId: string) {
+  return useInfiniteQuery({
+    queryKey: [...ACCESSIONS_KEY, "donor", agentId],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => listAccessions(pageParam, { donor: agentId }),
+    getNextPageParam: (last) => last.next,
+  });
+}
+
+/** Every accession whose deed is still waiting, however old, a page at a time (S-1795). */
+export function useWaitingDeeds() {
+  return useInfiniteQuery({
+    queryKey: [...ACCESSIONS_KEY, "deeds-waiting"],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => listAccessions(pageParam, { deed: "waiting" }),
     getNextPageParam: (last) => last.next,
   });
 }

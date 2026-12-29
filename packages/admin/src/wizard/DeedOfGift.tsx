@@ -230,7 +230,8 @@ function PickAccession(props: {
   const [text, setText] = useState("");
   const list = useQuery({
     queryKey: ["wizard", "deed-of-gift", "accessions"],
-    queryFn: () => listAccessions(),
+    // Only those still waiting, so an old one is found too (S-1795).
+    queryFn: () => listAccessions(null, { deed: "waiting" }),
   });
   if (list.isPending) return <p role="status">{t("common.loading")}</p>;
   if (list.isError)

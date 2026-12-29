@@ -23,15 +23,20 @@ export function registerOrder(rows: readonly AccessionView[]): Accession[] {
     );
 }
 
+/** `text` when it is a day (`YYYY-MM-DD`), else "": an end that narrows nothing. */
+export function rangeEnd(text: string): string {
+  const day = text.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+}
+
 /**
  * The accessions received between `from` and `to` (`YYYY-MM-DD`, both
  * included; an empty end is open). A malformed end is ignored rather than
  * hiding everything.
  */
 export function receivedBetween(rows: readonly Accession[], from: string, to: string): Accession[] {
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  const lo = day.test(from.trim()) ? from.trim() : "";
-  const hi = day.test(to.trim()) ? to.trim() : "";
+  const lo = rangeEnd(from);
+  const hi = rangeEnd(to);
   return rows.filter((a) => (lo === "" || a.receivedOn >= lo) && (hi === "" || a.receivedOn <= hi));
 }
 

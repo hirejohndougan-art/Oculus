@@ -78,26 +78,44 @@ export interface LoanLinks {
   readonly recordIds: readonly string[];
 }
 
+/** The links of each of `loanIds` in one read; a missing one or another organization's is left out. */
+export async function readLoansLinks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  loanIds: readonly string[],
+): Promise<ReadonlyMap<string, LoanLinks>> {
+  const ids = [...new Set(loanIds)].filter((id) => isRecordId(id));
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{
+    id: string;
+    direction: "in" | "out";
+    agent_id: string;
+    records: string[];
+  }>(sql`
+    SELECT l.id::text AS id, l.direction, l.agent_id::text AS agent_id,
+           ARRAY(SELECT r.record_id::text FROM public.loan_records r
+                 WHERE r.organization_id = l.organization_id AND r.loan_id = l.id) AS records
+    FROM public.loans l
+    WHERE l.organization_id = ${organizationId}::uuid AND l.id = ANY(${ids}::uuid[])`);
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      Object.freeze({
+        direction: row.direction,
+        agentId: row.agent_id,
+        recordIds: Object.freeze(row.records),
+      }),
+    ]),
+  );
+}
+
 /** One loan's links, or undefined for a missing one or another organization's. */
 export async function readLoanLinks(
   db: Queryable,
   organizationId: OrganizationId,
   loanId: string,
 ): Promise<LoanLinks | undefined> {
-  if (!isOrganizationId(organizationId) || !isRecordId(loanId)) return undefined;
-  const [row] = await db.rows<{ direction: "in" | "out"; agent_id: string; records: string[] }>(sql`
-    SELECT l.direction, l.agent_id::text AS agent_id,
-           ARRAY(SELECT r.record_id::text FROM public.loan_records r
-                 WHERE r.organization_id = l.organization_id AND r.loan_id = l.id) AS records
-    FROM public.loans l
-    WHERE l.organization_id = ${organizationId}::uuid AND l.id = ${loanId}::uuid`);
-  return row === undefined
-    ? undefined
-    : Object.freeze({
-        direction: row.direction,
-        agentId: row.agent_id,
-        recordIds: Object.freeze(row.records),
-      });
+  return (await readLoansLinks(db, organizationId, [loanId])).get(loanId);
 }
 
 /** The most loans one batch of reminders names. */

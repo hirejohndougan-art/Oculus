@@ -311,3 +311,88 @@ describe("a shared report's questions to the database", () => {
     expect(await reportOf(12)).toBeLessThanOrEqual(one + 1);
   });
 });
+
+// Review run F30 (S-1790): asked one record, or one loan, at a time before.
+describe("loans due back, and what came in on a loan (S-1790)", () => {
+  let made = 0;
+  const loanOf = async (direction: "in" | "out", items: readonly string[]): Promise<string> => {
+    made += 1;
+    const saved = done(
+      await c.w.service.saveLoan(
+        root(),
+        null,
+        {
+          direction,
+          number: `F30-${String(made)}`,
+          agentId: agent,
+          beginOn: "2026-06-01",
+          endOn: "2026-10-31",
+          status: "agreed",
+          statusOn: "2026-05-20",
+          items: items.map((recordId) => ({ recordId })),
+        },
+        NEW,
+      ),
+    );
+    return saved.loan.id;
+  };
+  const records = async (n: number): Promise<string[]> => {
+    const out: string[] = [];
+    for (let i = 0; i < n; i += 1) out.push(await c.record(c.w.a1, `Invented owed ${String(i)}`));
+    return out;
+  };
+
+  it("lists the loans due, and saves a loan, with as few questions for many items as for one", async () => {
+    await loanOf("out", await records(1));
+    const one = await asked(async () => done(await counted.loansDue(manager(), 30)));
+    for (let n = 0; n < 5; n += 1) await loanOf("out", await records(4));
+    const many = await asked(async () => done(await counted.loansDue(manager(), 30)));
+    expect(many.value.length).toBeGreaterThanOrEqual(one.value.length + 5);
+    expect(many.questions).toBeLessThanOrEqual(one.questions + 1);
+
+    const saving = async (n: number) => {
+      const items = (await records(n)).map((recordId) => ({ recordId }));
+      made += 1;
+      const loan = {
+        direction: "out",
+        number: `F30-${String(made)}`,
+        agentId: agent,
+        beginOn: "2026-06-01",
+        endOn: "2026-10-31",
+        status: "requested",
+        statusOn: "2026-05-20",
+        items,
+      };
+      return (await asked(async () => done(await counted.saveLoan(manager(), null, loan, NEW))))
+        .questions;
+    };
+    const few = await saving(1);
+    expect(await saving(8)).toBeLessThanOrEqual(few + 1);
+  });
+
+  it("lists object entries that came on loans, and saves one, with as few questions for many as for one", async () => {
+    const entry = async (n: number, as: typeof manager = root) => {
+      const ids = await records(n);
+      const loanId = await loanOf("in", ids);
+      const intake = {
+        siteId: a1(),
+        number: `E-F30-${String(made)}`,
+        status: "open",
+        enteredOn: "2026-11-01",
+        reason: "loan_in",
+        method: "in_person",
+        owner: { recordId: agent },
+        loanId,
+        objects: ids.map((recordId) => ({ description: "Invented ledger", recordId })),
+      };
+      return asked(async () => done(await counted.saveIntake(as(), null, intake, NEW)));
+    };
+    const few = await entry(1, manager);
+    const one = await asked(async () => done(await counted.listIntakes(manager())));
+    expect((await entry(9, manager)).questions).toBeLessThanOrEqual(few.questions + 1);
+    for (let n = 0; n < 6; n += 1) await entry(1);
+    const many = await asked(async () => done(await counted.listIntakes(manager())));
+    expect(many.value).toHaveLength(one.value.length + 7);
+    expect(many.questions).toBeLessThanOrEqual(one.questions + 1);
+  });
+});

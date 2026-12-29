@@ -401,6 +401,22 @@ describe("an intake for a loan in (S-474)", () => {
     ).toEqual(["not_on_loan"]);
     const made = ok(await save(from(came)));
     expect(made.intake.loanId).toBe(came);
+    // Nor is one added to it later (S-1792).
+    expect(
+      codes(
+        await service.saveIntake(
+          root,
+          made.intake.id,
+          from(came, {
+            objects: [
+              { description: "Ledger", recordId: w.ledger },
+              { description: "Lantern", recordId: w.lantern },
+            ],
+          }),
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["not_on_loan"]);
 
     // The loan also names a record of the second site, out of sight for the
     // first site's Donor relations: the intake reads without it, and keeps

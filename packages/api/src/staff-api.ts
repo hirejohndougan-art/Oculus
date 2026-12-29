@@ -2880,10 +2880,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/accessions",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const before = queryText(request, "before");
-        const result = await service.listAccessions(
-          context,
-          before === undefined ? undefined : { before },
-        );
+        // One donor's only (`donor`, their agent record), or those whose deed
+        // is still waiting (`deed=waiting`), however old (S-1795).
+        const donor = queryText(request, "donor");
+        const deed = queryText(request, "deed");
+        const result = await service.listAccessions(context, {
+          ...(before === undefined ? {} : { before }),
+          ...(donor === undefined ? {} : { donor }),
+          ...(deed === undefined ? {} : { deed }),
+        });
         return answer(result, reply, (value) => value);
       }),
     },
@@ -3804,12 +3809,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const query = queryText(request, "q");
         const state = queryText(request, "state");
         const recordType = queryText(request, "type");
+        // One kind or more, comma-separated: what a picker of people asks for (S-1793).
+        const kind = queryText(request, "kind");
         const sort = queryText(request, "sort");
         const after = queryText(request, "after");
         const limit = queryNumber(request, "limit", 100);
         if (
           (state !== undefined && !/^[a-z_]{1,40}$/.test(state)) ||
           (recordType !== undefined && !/^[a-z][a-z0-9_-]{0,63}$/.test(recordType)) ||
+          (kind !== undefined && !/^[a-z_]{1,20}(?:,[a-z_]{1,20}){0,9}$/.test(kind)) ||
           (sort !== undefined && sort !== "updated" && sort !== "title") ||
           (after !== undefined && !/^[0-9a-f.-]{1,80}$/.test(after)) ||
           query?.trim() === ""
@@ -3820,6 +3828,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(query === undefined ? {} : { query }),
           ...(state === undefined ? {} : { state }),
           ...(recordType === undefined ? {} : { recordType }),
+          ...(kind === undefined ? {} : { kinds: kind.split(",") }),
           ...(sort === undefined ? {} : { sort }),
           ...(after === undefined ? {} : { after }),
           ...(limit === undefined ? {} : { limit }),

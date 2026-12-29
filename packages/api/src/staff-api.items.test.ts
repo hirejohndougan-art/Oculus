@@ -194,6 +194,31 @@ describe("GET /api/records (the items list)", () => {
     expect(sorted.at(-1)).toBe("Zebra lantern of tin");
   });
 
+  it("lists and searches only the kinds asked for (S-1793)", async () => {
+    const kinds = async (query: string) =>
+      [
+        ...new Set(
+          (
+            (await get(`/api/records?${query}`, "cataloger", w.a1)).json.records as {
+              kind: string;
+            }[]
+          ).map((r) => r.kind),
+        ),
+      ].sort();
+    expect(await kinds("limit=100")).toEqual(["archival_unit", "digital_asset", "object"]);
+    expect(await kinds("limit=100&kind=archival_unit")).toEqual(["archival_unit"]);
+    expect(await kinds("kind=object,digital_asset")).toEqual(["digital_asset", "object"]);
+    expect(await kinds("q=invented")).toEqual(["archival_unit", "digital_asset"]);
+    // Before the limit is counted, not after: the match asked for is found.
+    expect(await kinds("q=invented&kind=digital_asset&limit=1")).toEqual(["digital_asset"]);
+    expect(await kinds("q=invented&kind=archival_unit&limit=1")).toEqual(["archival_unit"]);
+    const unknown = await get("/api/records?kind=object,ghost", "cataloger", w.a1);
+    expect([unknown.status, codes(unknown)]).toEqual([422, ["invalid_kinds"]]);
+    const found = await get("/api/records?q=invented&kind=ghost", "cataloger", w.a1);
+    expect([found.status, codes(found)]).toEqual([422, ["invalid_kinds"]]);
+    expect((await get("/api/records?kind=Not%20one", "cataloger", w.a1)).status).toBe(400);
+  });
+
   it("pages with an opaque next and no record text", async () => {
     const one = await get("/api/records?sort=title&limit=2", "cataloger", w.a1);
     expect(titles(one)).toHaveLength(2);

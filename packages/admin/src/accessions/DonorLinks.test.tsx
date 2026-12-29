@@ -152,6 +152,34 @@ describe("the donor links screen", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows the day a link ends here, not the day in Greenwich (S-1798)", async () => {
+    const before = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      server({
+        "GET /api/deed-form-links": [
+          200,
+          { links: [link(OPEN, { expiresAt: "2099-01-12T02:00:00.000Z" })] },
+        ],
+      });
+      renderAt("/donor-links");
+      expect(await screen.findByText("2099-01-11")).toBeTruthy();
+      expect(screen.queryByText("2099-01-12")).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
+  it("says the forms couldn't be read, not that none is approved (S-1798)", async () => {
+    server({ "GET /api/deed-templates": [500, { error: "server_error" }] });
+    renderAt("/donor-links");
+    expect(
+      await screen.findByText(/The deed templates couldn't be loaded/, {}, { timeout: 10_000 }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/There is no approved deed/)).toBeNull();
+  }, 15_000);
+
   it("withdraws an open link", async () => {
     const sent = server({ [`POST /api/deed-form-links/${OPEN}/revoke`]: [200, {}] });
     renderAt("/donor-links");
