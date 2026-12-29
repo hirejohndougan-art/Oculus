@@ -14,6 +14,7 @@ import { draftNoticeOfIntendedRepatriation } from "@oculus/core/nagpra";
 import { draftRepatriationStatement, nagpraStepOutcomes } from "@oculus/core/nagpra-requests";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { reminderText } from "./NagpraDocuments";
@@ -123,7 +124,7 @@ function StepLine(props: { readonly step: RequestStep }) {
       {step.takenBackAt === null ? null : (
         <p className={styles.meta}>
           {t("nagpra.req.taken_back", {
-            day: step.takenBackAt.slice(0, 10),
+            day: localDayOf(step.takenBackAt),
             text: step.takenBackReason ?? "",
           })}
         </p>
@@ -137,9 +138,12 @@ function NextStep(props: { readonly doc: DocumentView; readonly request: Repatri
   const { save, problem, busy } = useSave(doc.id);
   const kinds = request.allowed.filter((k) => k !== "transfer");
   const suggested = kinds.find((k) => k === request.due?.step) ?? kinds[0] ?? "";
-  const [kind, setKind] = useState<string>(suggested);
+  const [chosen, setKind] = useState<string>();
+  // What may come next can change with the document's own days: never keep a step that may not.
+  const kind = kinds.find((k) => k === chosen) ?? suggested;
   const outcomes = nagpraStepOutcomes(doc.kind, kind as (typeof kinds)[number]);
-  const [outcome, setOutcome] = useState(outcomes[0] ?? "");
+  const [chosenOutcome, setOutcome] = useState<string>();
+  const outcome = outcomes.find((o) => o === chosenOutcome) ?? outcomes[0] ?? "";
   const [doneOn, setDoneOn] = useState("");
   const [resolvedOn, setResolvedOn] = useState("");
   const [text, setText] = useState("");
@@ -153,7 +157,7 @@ function NextStep(props: { readonly doc: DocumentView; readonly request: Repatri
         value={kind}
         onChange={(next) => {
           setKind(next);
-          setOutcome(nagpraStepOutcomes(doc.kind, next as (typeof kinds)[number])[0] ?? "");
+          setOutcome(undefined);
         }}
         options={kinds.map((id) => ({ id, label: t(`nagpra.req.step.${id}`) }))}
       />
@@ -534,6 +538,12 @@ function RequestForm(props: {
   const [sensitive, setSensitive] = useState(request?.sensitive ?? "");
   const [notes, setNotes] = useState(request?.notes ?? "");
   const name = `nagpra-request-${request?.id ?? "new"}`;
+  // One ticked that has since left the document stays listed, so it can be unticked.
+  const gone = records.filter(
+    (id) => !doc.entries.some((e) => e.recordId === id && e.title !== null),
+  );
+  const offeredParties = doc.parties.map((p) => p.recordId);
+  const goneParties = parties.filter((id) => !offeredParties.includes(id));
   const submit = async () => {
     const body = { request: { receivedOn, parties, records, support, sensitive, notes } };
     const ok =
@@ -564,16 +574,22 @@ function RequestForm(props: {
       <Ticks
         legend={t("nagpra.req.who")}
         name={`${name}-party`}
-        options={doc.parties.map((p) => ({ id: p.recordId, label: partyName(doc, p.recordId) }))}
+        options={[...offeredParties, ...goneParties].map((id) => ({
+          id,
+          label: partyName(doc, id),
+        }))}
         chosen={parties}
         onChange={setParties}
       />
       <Ticks
         legend={t("nagpra.req.what")}
         name={`${name}-record`}
-        options={doc.entries
-          .filter((e) => e.title !== null)
-          .map((e) => ({ id: e.recordId, label: e.title ?? "" }))}
+        options={[
+          ...doc.entries
+            .filter((e) => e.title !== null)
+            .map((e) => ({ id: e.recordId, label: e.title ?? "" })),
+          ...gone.map((id) => ({ id, label: t("nagpra.docs.entry_hidden") })),
+        ]}
         chosen={records}
         onChange={setRecords}
       />
@@ -616,7 +632,12 @@ export function Requests(props: { readonly doc: DocumentView; readonly instituti
   const mayAsk = doc.parties.length > 0 && doc.entries.some((e) => e.title !== null);
   return (
     <>
-      {doc.kind === "inventory" ? <NoticeDays key={doc.version} doc={doc} /> : null}
+      {doc.kind === "inventory" ? (
+        <NoticeDays
+          key={JSON.stringify([doc.noticeSubmittedOn, doc.noticeReturnedOn, doc.noticePublishedOn])}
+          doc={doc}
+        />
+      ) : null}
       <section className={styles.panel} aria-labelledby="nagpra-doc-requests">
         <h2 id="nagpra-doc-requests" className={styles.sectionTitle}>
           {t("nagpra.req.title")}

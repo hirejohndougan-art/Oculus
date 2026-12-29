@@ -4,9 +4,12 @@
 // Password is chosen with no site password set; the change sent with the
 // version read and the CSRF token; the password re-entry form when the
 // server asks; a refusal said plainly. Every name is invented.
-import { cleanup, screen } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeQueryClient } from "../App";
+import { rightsChoicesKey } from "../records/RightsGuide";
 import {
   ORG_A,
   SITE_1,
@@ -16,6 +19,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { RightsChoicesSection } from "./RightsChoicesSection";
 
 afterEach(() => {
   cleanup();
@@ -294,5 +298,38 @@ describe("site settings", () => {
     expect(puts.map((p) => [p.body, p.headers["if-none-match"]])).toEqual([
       [{ hidden: [INC, EU] }, "*"],
     ]);
+  });
+
+  it("saves rights choices from the version its ticks came from, and shows a newer one (S-1778)", async () => {
+    const RIGHTS = `/api/sites/${SITE_1}/rights-choices`;
+    const INC = "http://rightsstatements.org/vocab/InC/1.0/";
+    const EU = "http://rightsstatements.org/vocab/InC-OW-EU/1.0/";
+    const sent = fakeServer({
+      [`PUT ${RIGHTS}`]: [412, { error: "version_conflict" }],
+    });
+    const queries = makeQueryClient();
+    const put = (hidden: string[], version: number) =>
+      act(async () => {
+        queries.setQueryData(rightsChoicesKey(SITE_1), { hidden, version, canChange: true });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    await put([], 1);
+    render(
+      <QueryClientProvider client={queries}>
+        <RightsChoicesSection siteId={SITE_1} />
+      </QueryClientProvider>,
+    );
+    const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+    // Nothing ticked here yet: someone else's newer choice is shown.
+    await put([INC], 2);
+    expect(box(/^In Copyright \(InC\)/).checked).toBe(false);
+    const user = userEvent.setup();
+    await user.click(box(/InC-OW-EU/));
+    // Read again while this one is being changed: the save still names version 2.
+    await put([], 3);
+    await user.click(screen.getByRole("button", { name: "Save rights choices" }));
+    const saved = sent.find((s) => s.method === "PUT");
+    expect(saved?.body).toEqual({ hidden: [INC, EU] });
+    expect(saved?.headers["if-match"]).toContain("2");
   });
 });

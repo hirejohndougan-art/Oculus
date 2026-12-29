@@ -38,19 +38,30 @@ interface Page {
   readonly next: string | null;
 }
 
+/** How many pages a site's queue looks through for its own waiting changes. */
+const QUEUE_PAGES = 20;
+
 export const trackHoldsKey = ["track-holds"] as const;
+
+const isOf = (hold: TrackHoldEntry, siteId: string): boolean =>
+  hold.siteId === siteId || hold.siteId === null;
 
 /** The waiting changes the person may see: one recording's, or (for the queue) all of them. */
 export function useTrackHolds(fileId?: string, siteId?: string) {
   return useQuery({
-    queryKey: [...trackHoldsKey, fileId ?? "all"],
-    queryFn: () =>
-      api<Page>(
-        fileId === undefined
-          ? "/api/track-holds"
-          : `/api/track-holds?file=${encodeURIComponent(fileId)}`,
-        siteId === undefined ? {} : { site: siteId },
-      ),
+    queryKey: [...trackHoldsKey, fileId ?? "all", siteId ?? ""],
+    queryFn: async () => {
+      const read = (query: string) =>
+        api<Page>(`/api/track-holds${query}`, siteId === undefined ? {} : { site: siteId });
+      if (fileId !== undefined) return read(`?file=${encodeURIComponent(fileId)}`);
+      // The pages are the organization's: look on past other sites' until this one's are found.
+      let page = await read("");
+      for (let n = 1; n < QUEUE_PAGES && siteId !== undefined; n += 1) {
+        if (page.next === null || page.holds.some((h) => isOf(h, siteId))) break;
+        page = await read(`?after=${encodeURIComponent(page.next)}`);
+      }
+      return page;
+    },
   });
 }
 
@@ -236,9 +247,7 @@ export function TrackHoldQueue(props: { readonly siteId: string }) {
   const waiting = useTrackHolds(undefined, props.siteId);
   const [notice, setNotice] = useState<string | undefined>();
   const heading = useRef<HTMLHeadingElement>(null);
-  const here = (waiting.data?.holds ?? []).filter(
-    (h) => h.siteId === props.siteId || h.siteId === null,
-  );
+  const here = (waiting.data?.holds ?? []).filter((h) => isOf(h, props.siteId));
   if (here.length === 0 && notice === undefined) return null;
   return (
     <section aria-labelledby="track-hold-queue-title">

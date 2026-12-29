@@ -1418,40 +1418,40 @@ F27	test	packages/service/src/cultural-protocols.test.ts	679
 F27	test	packages/service/src/nagpra-documents.test.ts	1147		
 F27	test	packages/service/src/nagpra-requests.test.ts	715		
 F27	test	packages/service/src/nagpra.test.ts	771		
-F28	code	packages/service/src/nagpra-requests.ts	630		
-F28	code	packages/service/src/nagpra.ts	469		
-F28	code	packages/service/src/rights-records.ts	439		
-F28	code	packages/service/src/site-rights-choices.ts	185		
-F28	code	packages/api/src/nagpra-api.ts	583		
-F28	code	packages/api/src/protocols-api.ts	438		
-F28	code	packages/api/src/rights-records-api.ts	122		
-F28	code	packages/admin/src/nagpra/NagpraConsultation.tsx	437		
-F28	code	packages/admin/src/nagpra/NagpraDocument.tsx	584		
-F28	code	packages/admin/src/nagpra/NagpraDocuments.tsx	231		
-F28	code	packages/admin/src/nagpra/NagpraRequests.tsx	650		
-F28	code	packages/admin/src/nagpra/lazy.tsx	22		
-F28	code	packages/admin/src/nagpra/queries.ts	205		
-F28	code	packages/admin/src/nagpra/save.tsx	51		
-F28	code	packages/admin/src/records/CulturalLabelsPanel.tsx	313		
-F28	code	packages/admin/src/records/CulturalProtocolPanel.tsx	174		
-F28	code	packages/admin/src/records/HiddenAssetPanel.tsx	131		
-F28	code	packages/admin/src/records/NagpraPanel.tsx	498		
-F28	code	packages/admin/src/records/RightsGuide.module.css	28		
-F28	code	packages/admin/src/records/RightsGuide.tsx	94		
-F28	code	packages/admin/src/records/TrackHolds.tsx	269		
-F28	code	packages/admin/src/records/rightsChoices.ts	208		
-F28	code	packages/admin/src/rights/RecordRights.tsx	65		
-F28	code	packages/admin/src/rights/RightsDue.tsx	26		
-F28	code	packages/admin/src/rights/RightsForm.tsx	314		
-F28	code	packages/admin/src/rights/RightsLines.tsx	44		
-F28	code	packages/admin/src/rights/RightsList.tsx	126		
-F28	code	packages/admin/src/rights/RightsScreen.tsx	167		
-F28	code	packages/admin/src/rights/lazy.tsx	38		
-F28	code	packages/admin/src/rights/rights-words.ts	200		
-F28	code	packages/admin/src/settings/NagpraSettings.tsx	87		
-F28	code	packages/admin/src/settings/NagpraSettingsLazy.tsx	15		
-F28	code	packages/admin/src/sitesettings/CulturalProtocolsSection.tsx	502		
-F28	code	packages/admin/src/sitesettings/RightsChoicesSection.tsx	143		
+F28	code	packages/service/src/nagpra-requests.ts	630	2026-12-28	af718bdf27
+F28	code	packages/service/src/nagpra.ts	469	2026-12-28	f8b7e0b366
+F28	code	packages/service/src/rights-records.ts	439	2026-12-28	255c887cbd
+F28	code	packages/service/src/site-rights-choices.ts	185	2026-12-28	9156bde2b2
+F28	code	packages/api/src/nagpra-api.ts	583	2026-12-28	44816b7dc0
+F28	code	packages/api/src/protocols-api.ts	438	2026-12-28	e1da70b9d3
+F28	code	packages/api/src/rights-records-api.ts	122	2026-12-28	7953a21107
+F28	code	packages/admin/src/nagpra/NagpraConsultation.tsx	437	2026-12-28	185e63de59
+F28	code	packages/admin/src/nagpra/NagpraDocument.tsx	584	2026-12-28	3a901f4fc5
+F28	code	packages/admin/src/nagpra/NagpraDocuments.tsx	231	2026-12-28	2fda6029d2
+F28	code	packages/admin/src/nagpra/NagpraRequests.tsx	650	2026-12-28	893fd0bcb0
+F28	code	packages/admin/src/nagpra/lazy.tsx	22	2026-12-28	48657abbe8
+F28	code	packages/admin/src/nagpra/queries.ts	205	2026-12-28	0f8142243d
+F28	code	packages/admin/src/nagpra/save.tsx	51	2026-12-28	0164889110
+F28	code	packages/admin/src/records/CulturalLabelsPanel.tsx	313	2026-12-28	d5cbfa0863
+F28	code	packages/admin/src/records/CulturalProtocolPanel.tsx	174	2026-12-28	464e9f3e4a
+F28	code	packages/admin/src/records/HiddenAssetPanel.tsx	131	2026-12-28	0d002b196b
+F28	code	packages/admin/src/records/NagpraPanel.tsx	498	2026-12-28	79ad9af8c6
+F28	code	packages/admin/src/records/RightsGuide.module.css	28	2026-12-28	dd7b0c9f13
+F28	code	packages/admin/src/records/RightsGuide.tsx	94	2026-12-28	fdf5f952d9
+F28	code	packages/admin/src/records/TrackHolds.tsx	269	2026-12-28	d3a31e44b3
+F28	code	packages/admin/src/records/rightsChoices.ts	208	2026-12-28	3049fec58f
+F28	code	packages/admin/src/rights/RecordRights.tsx	65	2026-12-28	edad055d44
+F28	code	packages/admin/src/rights/RightsDue.tsx	26	2026-12-28	0cfb2fd19b
+F28	code	packages/admin/src/rights/RightsForm.tsx	314	2026-12-28	9b225535fb
+F28	code	packages/admin/src/rights/RightsLines.tsx	44	2026-12-28	a620864aca
+F28	code	packages/admin/src/rights/RightsList.tsx	126	2026-12-28	98db2afd9c
+F28	code	packages/admin/src/rights/RightsScreen.tsx	167	2026-12-28	604da7808c
+F28	code	packages/admin/src/rights/lazy.tsx	38	2026-12-28	823d8851de
+F28	code	packages/admin/src/rights/rights-words.ts	200	2026-12-28	75d44d53c1
+F28	code	packages/admin/src/settings/NagpraSettings.tsx	87	2026-12-28	969927b300
+F28	code	packages/admin/src/settings/NagpraSettingsLazy.tsx	15	2026-12-28	af413b6f35
+F28	code	packages/admin/src/sitesettings/CulturalProtocolsSection.tsx	502	2026-12-28	25cf952018
+F28	code	packages/admin/src/sitesettings/RightsChoicesSection.tsx	143	2026-12-28	3874516b99
 F28	test	packages/admin/src/nagpra/NagpraDocuments.test.tsx	554		
 F28	test	packages/admin/src/records/CulturalLabelsPanel.test.tsx	187		
 F28	test	packages/admin/src/records/CulturalProtocolPanel.test.tsx	107		

@@ -71,6 +71,10 @@ describe("rights records", () => {
     expect((await listed(`?recordId=${scan}`, "reader")).map((r) => r.id)).toEqual([id]);
     expect((await listed(`?siteId=${c.w.a1}`, "reader")).map((r) => r.id)).toEqual([id]);
     expect(await listed("", "other")).toEqual([]);
+    // Whether one may be recorded at the record's own site (S-1776).
+    const mayAdd = async (as: PersonName) =>
+      (await c.call("GET", `/api/rights-records?recordId=${print}`, as)).json.mayAdd;
+    expect([await mayAdd("cataloger"), await mayAdd("reader")]).toEqual([true, false]);
     expect((await c.call("GET", "/api/rights-records?due=no", "reader")).status).toBe(400);
     expect((await c.call("GET", url, "reader")).json.mayEdit).toBe(false);
     expect((await c.call("GET", url, "other")).status).toBe(404);

@@ -146,6 +146,19 @@ describe("caption changes on the review queue (S-523)", () => {
     expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
   });
 
+  it("finds this site's behind a page of other sites' (S-1777)", async () => {
+    server({
+      "GET /api/track-holds": [
+        200,
+        { holds: [{ ...HOLD, id: "other", siteId: "elsewhere" }], next: "other" },
+      ],
+      "GET /api/track-holds?after=other": [200, { holds: [HOLD], next: null }],
+    });
+    show(<TrackHoldQueue siteId={SITE_1} />);
+    const section = await screen.findByRole("region", { name: TITLE });
+    expect(within(section).getByRole("link", { name: HOLD.recordTitle })).toBeTruthy();
+  });
+
   it("says when someone else decided first", async () => {
     server({
       "GET /api/track-holds": [200, { holds: [HOLD], next: null }],

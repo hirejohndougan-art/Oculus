@@ -378,6 +378,11 @@ describe("NAGPRA summaries and inventories (T-171c1)", () => {
     expect(withBasket.entries[0]).toMatchObject({ individuals: null, objects: 40 });
     const history = ok(await service.nagpraDocumentHistory(who(w.org, w.reader), inv.id));
     expect(history.map((h) => h.action)).toEqual(["item_removed", "item_added", "created"]);
+    // Who did it, by name (S-1774).
+    const [person] = await s.owner.rows<{ name: string }>(
+      sql`SELECT display_name AS name FROM public.users WHERE id = ${w.officer}::uuid`,
+    );
+    expect(history.map((h) => h.actorName)).toContain(person?.name);
   });
 
   it("works its deadline out, takes one set by hand, and moves it for a granted extension", async () => {

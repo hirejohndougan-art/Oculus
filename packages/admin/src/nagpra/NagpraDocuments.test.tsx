@@ -305,9 +305,12 @@ describe("NAGPRA summaries and inventories", () => {
       ],
     });
     const files = `/api/nagpra/documents/${DOC}/consultations/${C1}/files`;
+    let refuse = true;
     const sent = server({
       [`GET /api/nagpra/documents/${DOC}`]: [200, lettered],
-      [`DELETE ${files}/${F1}`]: [200, { removed: true }],
+      [`DELETE ${files}/${F1}`]: () =>
+        refuse ? [503, { error: "unavailable" }] : [200, { removed: true }],
+      [`PUT /api/nagpra/documents/${DOC}/consultations/${C1}`]: [200, lettered],
     });
     const user = userEvent.setup();
     renderAt(`/nagpra/documents/${DOC}`);
@@ -315,21 +318,128 @@ describe("NAGPRA summaries and inventories", () => {
     expect(link.getAttribute("href")).toBe(`${files}/${F1}/content`);
     expect(screen.getByRole("button", { name: "Add a letter or file" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Take off Invented letter.pdf" }));
+    await screen.findByText(/^Invented letter\.pdf wasn't taken off: Oculus is busy/);
+    refuse = false;
+    await user.click(screen.getByRole("button", { name: "Take off Invented letter.pdf" }));
     await screen.findByText("Took off Invented letter.pdf.");
     expect(sent.some((s) => s.method === "DELETE" && s.path === `${files}/${F1}`)).toBe(true);
+    // The day it was received and its proof come back later (S-1775).
+    const save = screen.getByRole("button", { name: "Save the outcome" });
+    expect(save).toHaveProperty("disabled", true);
+    const [received] = screen.getAllByRole("textbox", { name: /^Day received/ });
+    const [proof] = screen.getAllByRole("textbox", { name: "Proof of receipt" });
+    if (received === undefined || proof === undefined) throw new Error("no receipt fields");
+    await user.type(received, "2026-12-05");
+    await user.type(proof, "Invented green card");
+    await user.click(save);
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+        expectedVersion: 1,
+        consultation: {
+          subject: "Invitation to consult",
+          receivedOn: "2026-12-05",
+          proof: "Invented green card",
+          outcome: "pending",
+        },
+      });
+    });
   });
 
-  it("shows the history as the server sends it", async () => {
+  it("shows the history with who did what, in words (S-1774)", async () => {
     server({
       [`GET /api/nagpra/documents/${DOC}/history`]: [
         200,
-        { changes: [{ id: EXT, at: "2026-12-20T10:00:00.000Z", actor: "u", action: "created" }] },
+        {
+          changes: [
+            {
+              id: EXT,
+              at: "2026-12-20T12:00:00.000Z",
+              actor: "u",
+              actorName: "Ada <b>",
+              action: "request_step_taken_back",
+            },
+          ],
+        },
       ],
     });
     const user = userEvent.setup();
     renderAt(`/nagpra/documents/${DOC}`);
     await user.click(await screen.findByRole("button", { name: "Show the history" }));
-    await screen.findByText(/2026-12-20 · u · created/);
+    await screen.findByText(/2026-12-20 · Ada <b> · Step of a request taken back/);
+  });
+
+  it("keeps what is typed in the details when an entry is saved below them (S-1773)", async () => {
+    const sent = server({
+      [`PUT /api/nagpra/documents/${DOC}/items/${R1}`]: [200, view({ version: 3 })],
+      [`PUT /api/nagpra/documents/${DOC}`]: [200, view({ version: 4 })],
+    });
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    await user.type(
+      await screen.findByRole("textbox", { name: /^Description/ }),
+      "A long invented description",
+    );
+    await user.type(screen.getByRole("textbox", { name: "Record ID" }), R1);
+    await user.click(screen.getByRole("button", { name: "Save the entry" }));
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Record ID" }).value).toBe("");
+    });
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Description/ }).value).toBe(
+      "A long invented description",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(
+        sent.find((s) => s.method === "PUT" && s.path === `/api/nagpra/documents/${DOC}`)?.body,
+      ).toMatchObject({
+        expectedVersion: 3,
+        document: { description: "A long invented description" },
+      });
+    });
+  });
+
+  it("shows an extension's funding and starts the next one empty (S-1774)", async () => {
+    const extension = {
+      id: EXT,
+      requestedOn: "2026-12-01",
+      agreedBy: ["Invented Nation"],
+      plan: "Invented plan",
+      funding: "Invented grant",
+      dueBefore: "2027-01-15",
+      outcome: "requested",
+      decidedOn: null,
+      newDueOn: null,
+    };
+    server({
+      [`POST /api/nagpra/documents/${DOC}/extensions`]: [201, view({ extensions: [extension] })],
+      [`POST /api/nagpra/documents/${DOC}/extensions/${EXT}/decide`]: [
+        200,
+        view({ extensions: [{ ...extension, outcome: "denied", decidedOn: "2026-12-10" }] }),
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    const asked = () => screen.findByRole("textbox", { name: /^Day it was asked for/ });
+    await user.type(await asked(), "2026-12-01");
+    await user.type(screen.getByRole("textbox", { name: "Plan to finish" }), "Invented plan");
+    await user.click(screen.getByRole("button", { name: "Record the request" }));
+    await screen.findByText("Funding proposal: Invented grant");
+    await user.type(screen.getByRole("textbox", { name: /^Day it was decided/ }), "2026-12-10");
+    await user.click(screen.getByRole("button", { name: "Denied" }));
+    expect(((await asked()) as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Plan to finish" }).value).toBe(
+      "",
+    );
+  });
+
+  it("says a draft is copied only while it is the text copied (S-1774)", async () => {
+    server();
+    const user = userEvent.setup();
+    renderAt(`/nagpra/documents/${DOC}`);
+    await user.click(await screen.findByRole("button", { name: "Copy the draft" }));
+    await screen.findByText("Copied.");
+    await user.type(screen.getByRole("textbox", { name: /^Contact/ }), "A");
+    expect(screen.queryByText("Copied.")).toBeNull();
   });
 
   describe("repatriation requests (T-171e)", () => {
@@ -447,6 +557,51 @@ describe("NAGPRA summaries and inventories", () => {
           lateReason: "",
         },
       });
+    });
+
+    it("lets a record that has left the document be unticked from a request (S-1775)", async () => {
+      const GONE = "b2222222-2222-4222-8222-222222222222";
+      const sent = server({
+        [`GET /api/nagpra/documents/${DOC}`]: [
+          200,
+          view({ parties: [party], requests: [request({ records: [R1, GONE] })] }),
+        ],
+        [`PUT /api/nagpra/documents/${DOC}/requests/${Q1}`]: [
+          200,
+          view({ parties: [party], requests: [request({ version: 2 })] }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      await user.click(await screen.findByRole("button", { name: "Change this request" }));
+      await user.click(screen.getByRole("checkbox", { name: "A record not shown on this site" }));
+      const [save] = screen.getAllByRole("button", { name: "Save the request" });
+      if (save === undefined) throw new Error("no form");
+      await user.click(save);
+      await waitFor(() => {
+        expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+          request: { records: [R1] },
+        });
+      });
+    });
+
+    it("offers the step now due when the notice's days change what may come next (S-1775)", async () => {
+      const waiting = request({ status: "waiting_notice", due: null, allowed: ["withdrawn"] });
+      const done = { completedOn: "2026-01-05", parties: [party] };
+      server({
+        [`GET /api/nagpra/documents/${DOC}`]: [200, view({ ...done, requests: [waiting] })],
+        [`PUT /api/nagpra/documents/${DOC}/notice`]: [
+          200,
+          view({ ...done, version: 3, noticePublishedOn: "2026-02-02", requests: [request()] }),
+        ],
+      });
+      const user = userEvent.setup();
+      renderAt(`/nagpra/documents/${DOC}`);
+      const what = () => screen.findByRole("button", { name: /What happened/ });
+      expect((await what()).textContent).toContain("Request withdrawn");
+      await user.click(screen.getByRole("button", { name: "Save the notice's days" }));
+      await screen.findByText(/^Published on 2026-02-02/);
+      expect((await what()).textContent).toContain("Written answer");
     });
 
     it("records the transfer, links its exit, and takes a step back with a reason", async () => {

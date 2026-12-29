@@ -19,7 +19,7 @@ import {
   type NagpraCategory,
   type NagpraConsentUse,
 } from "@oculus/core/nagpra";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPanel } from "./RecordPanel";
@@ -91,23 +91,36 @@ export function NagpraPanel(props: { readonly siteId: string; readonly recordId:
     );
   }
   if (!view.canView) {
-    if (view.handling === null) return null;
-    return (
-      <section className={styles.panel} aria-labelledby="nagpra-title">
-        <h2 id="nagpra-title" className={styles.sectionTitle}>
-          {t("nagpra.record.handling_title")}
-        </h2>
-        <Note tone="amber">{view.handling}</Note>
-      </section>
-    );
+    return view.handling === null ? null : <Handling text={view.handling} />;
   }
-  return <NagpraTools siteId={props.siteId} recordId={props.recordId} base={base} />;
+  return (
+    <NagpraTools
+      siteId={props.siteId}
+      recordId={props.recordId}
+      base={base}
+      handling={view.handling}
+    />
+  );
+}
+
+/** The handling instructions alone. */
+function Handling(props: { readonly text: string }) {
+  return (
+    <section className={styles.panel} aria-labelledby="nagpra-handling-title">
+      <h2 id="nagpra-handling-title" className={styles.sectionTitle}>
+        {t("nagpra.record.handling_title")}
+      </h2>
+      <Note tone="amber">{props.text}</Note>
+    </section>
+  );
 }
 
 function NagpraTools(props: {
   readonly siteId: string;
   readonly recordId: string;
   readonly base: string;
+  /** How it is handled: its own mark's words, or those of the record it is a scan of. */
+  readonly handling: string | null;
 }) {
   const queries = useQueryClient();
   const { base, siteId, recordId } = props;
@@ -140,143 +153,151 @@ function NagpraTools(props: {
     },
   });
 
-  if (mark.isError && mark.error instanceof ApiError && [403, 404].includes(mark.error.status)) {
-    return null;
-  }
   const m = mark.data;
-  if (m?.mark === null && !m.canChange) return null;
+  // A scan's own mark may say nothing where the record it shows does: say it outside the panel.
+  const inherited =
+    props.handling === null || (current !== null && current.handling !== "") ? null : (
+      <Handling text={props.handling} />
+    );
+  if (mark.isError && mark.error instanceof ApiError && [403, 404].includes(mark.error.status)) {
+    return inherited;
+  }
+  if (m?.mark === null && !m.canChange) return inherited;
   const chosen: NagpraCategory | "" = category !== "" ? category : (current?.category ?? "");
 
   return (
-    <RecordPanel
-      titleId="nagpra-title"
-      title={t("nagpra.record.title")}
-      status={m === undefined ? undefined : t("nagpra.record.not_marked")}
-      alwaysOpen={current !== null}
-    >
-      <p className={styles.meta}>{t("nagpra.record.help")}</p>
-      {m === undefined ? (
-        mark.isError ? (
-          <Note tone="amber" alert>
-            {problemText(mark.error)}
-          </Note>
-        ) : (
-          <p role="status">{t("common.loading")}</p>
-        )
-      ) : (
-        <>
-          {current === null ? (
-            <p>{t("nagpra.record.not_marked")}</p>
+    <>
+      {inherited}
+      <RecordPanel
+        titleId="nagpra-title"
+        title={t("nagpra.record.title")}
+        status={m === undefined ? undefined : t("nagpra.record.not_marked")}
+        alwaysOpen={current !== null}
+      >
+        <p className={styles.meta}>{t("nagpra.record.help")}</p>
+        {m === undefined ? (
+          mark.isError ? (
+            <Note tone="amber" alert>
+              {problemText(mark.error)}
+            </Note>
           ) : (
-            <>
-              <Note tone="amber">
-                {t("nagpra.record.marked", { category: categoryName(current.category) })}
-              </Note>
-              {current.handling === "" ? null : (
-                <p>
-                  <strong>{t("nagpra.record.handling")}</strong> {current.handling}
-                </p>
-              )}
-              {current.note === "" ? null : (
-                <p className={styles.meta}>
-                  {t("nagpra.record.note")} {current.note}
-                </p>
-              )}
-            </>
-          )}
-          {m.canChange ? (
-            <div className={styles.actions}>
-              <label>
-                {t("nagpra.record.category")}{" "}
-                <select
-                  name="nagpra-category"
-                  value={chosen}
-                  disabled={saveMark.isPending}
-                  onChange={(event) => {
-                    setCategory(event.currentTarget.value as NagpraCategory);
-                  }}
-                >
-                  <option value="">{t("nagpra.record.choose")}</option>
-                  {NAGPRA_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {categoryName(c)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t("nagpra.record.handling")}{" "}
-                <textarea
-                  name="nagpra-handling"
-                  rows={3}
-                  maxLength={4000}
-                  value={handlingText ?? current?.handling ?? ""}
-                  disabled={saveMark.isPending}
-                  onChange={(event) => {
-                    setHandlingText(event.currentTarget.value);
-                  }}
-                />
-              </label>
-              <label>
-                {t("nagpra.record.note")}{" "}
-                <textarea
-                  name="nagpra-note"
-                  rows={2}
-                  maxLength={4000}
-                  value={note ?? current?.note ?? ""}
-                  disabled={saveMark.isPending}
-                  onChange={(event) => {
-                    setNote(event.currentTarget.value);
-                  }}
-                />
-              </label>
-              <Button
-                variant="primary"
-                isDisabled={saveMark.isPending || chosen === ""}
-                onPress={() => {
-                  saveMark.mutate({
-                    mark: {
-                      category: chosen,
-                      note: note ?? current?.note ?? "",
-                      handling: handlingText ?? current?.handling ?? "",
-                    },
-                  });
-                }}
-              >
-                {current === null ? t("nagpra.record.mark") : t("nagpra.record.save")}
-              </Button>
-              {current === null ? null : (
+            <p role="status">{t("common.loading")}</p>
+          )
+        ) : (
+          <>
+            {current === null ? (
+              <p>{t("nagpra.record.not_marked")}</p>
+            ) : (
+              <>
+                <Note tone="amber">
+                  {t("nagpra.record.marked", { category: categoryName(current.category) })}
+                </Note>
+                {current.handling === "" ? null : (
+                  <p>
+                    <strong>{t("nagpra.record.handling")}</strong> {current.handling}
+                  </p>
+                )}
+                {current.note === "" ? null : (
+                  <p className={styles.meta}>
+                    {t("nagpra.record.note")} {current.note}
+                  </p>
+                )}
+              </>
+            )}
+            {m.canChange ? (
+              <div className={styles.actions}>
+                <label>
+                  {t("nagpra.record.category")}{" "}
+                  <select
+                    name="nagpra-category"
+                    value={chosen}
+                    disabled={saveMark.isPending}
+                    onChange={(event) => {
+                      setCategory(event.currentTarget.value as NagpraCategory);
+                    }}
+                  >
+                    <option value="">{t("nagpra.record.choose")}</option>
+                    {NAGPRA_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {categoryName(c)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("nagpra.record.handling")}{" "}
+                  <textarea
+                    name="nagpra-handling"
+                    rows={3}
+                    maxLength={4000}
+                    value={handlingText ?? current?.handling ?? ""}
+                    disabled={saveMark.isPending}
+                    onChange={(event) => {
+                      setHandlingText(event.currentTarget.value);
+                    }}
+                  />
+                </label>
+                <label>
+                  {t("nagpra.record.note")}{" "}
+                  <textarea
+                    name="nagpra-note"
+                    rows={2}
+                    maxLength={4000}
+                    value={note ?? current?.note ?? ""}
+                    disabled={saveMark.isPending}
+                    onChange={(event) => {
+                      setNote(event.currentTarget.value);
+                    }}
+                  />
+                </label>
                 <Button
-                  variant="secondary"
-                  isDisabled={saveMark.isPending}
+                  variant="primary"
+                  isDisabled={saveMark.isPending || chosen === ""}
                   onPress={() => {
-                    saveMark.mutate({ mark: null });
+                    saveMark.mutate({
+                      mark: {
+                        category: chosen,
+                        note: note ?? current?.note ?? "",
+                        handling: handlingText ?? current?.handling ?? "",
+                      },
+                    });
                   }}
                 >
-                  {t("nagpra.record.unmark")}
+                  {current === null ? t("nagpra.record.mark") : t("nagpra.record.save")}
                 </Button>
-              )}
-            </div>
-          ) : null}
-          <div aria-live="polite">
-            {saveMark.isError ? (
-              <Note tone="amber">{problemText(saveMark.error)}</Note>
-            ) : saveMark.isSuccess ? (
-              <Note tone="green">{t("nagpra.record.saved")}</Note>
+                {current === null ? null : (
+                  <Button
+                    variant="secondary"
+                    isDisabled={saveMark.isPending}
+                    onPress={() => {
+                      saveMark.mutate({ mark: null });
+                    }}
+                  >
+                    {t("nagpra.record.unmark")}
+                  </Button>
+                )}
+              </div>
             ) : null}
-          </div>
-          {current === null ? null : (
-            <Consents
-              siteId={siteId}
-              recordId={recordId}
-              base={base}
-              view={consents.data}
-              error={consents.error}
-            />
-          )}
-        </>
-      )}
-    </RecordPanel>
+            <div aria-live="polite">
+              {saveMark.isError ? (
+                <Note tone="amber">{serverWords(saveMark.error)}</Note>
+              ) : saveMark.isSuccess ? (
+                <Note tone="green">{t("nagpra.record.saved")}</Note>
+              ) : null}
+            </div>
+            {current === null ? null : (
+              <Consents
+                siteId={siteId}
+                recordId={recordId}
+                base={base}
+                view={consents.data}
+                error={consents.error}
+              />
+            )}
+          </>
+        )}
+      </RecordPanel>
+    </>
   );
 }
 
@@ -486,9 +507,9 @@ function Consents(props: {
           ) : null}
           <div aria-live="polite">
             {record.isError ? (
-              <Note tone="amber">{problemText(record.error)}</Note>
+              <Note tone="amber">{serverWords(record.error)}</Note>
             ) : withdraw.isError ? (
-              <Note tone="amber">{problemText(withdraw.error)}</Note>
+              <Note tone="amber">{serverWords(withdraw.error)}</Note>
             ) : null}
           </div>
         </>

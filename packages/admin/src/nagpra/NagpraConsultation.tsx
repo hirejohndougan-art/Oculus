@@ -19,10 +19,11 @@ import {
   NAGPRA_CONSULTATION_OUTCOMES,
   NAGPRA_PARTY_KINDS,
 } from "@oculus/core/nagpra";
-import { api, problemText, uploadFile } from "../api";
+import { api, uploadFile } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";
+import { failureText } from "../records/FilesPanel";
 import styles from "../records/Records.module.css";
 import {
   consultationFilesPath,
@@ -31,7 +32,7 @@ import {
   type ConsultationEntry,
   type DocumentView,
 } from "./queries";
-import { Problem, useSave } from "./save";
+import { Problem, refusalText, useSave } from "./save";
 
 function Parties(props: { readonly doc: DocumentView }) {
   const { doc } = props;
@@ -137,14 +138,14 @@ function ConsultationFiles(props: {
     await queries.invalidateQueries({ queryKey: documentKey(doc.id) });
     await queries.invalidateQueries({ queryKey: historyKey(doc.id) });
   };
-  const run = async (work: () => Promise<string>, name: string) => {
+  const run = async (work: () => Promise<string>, failed: (error: unknown) => string) => {
     setBusy(true);
     setProblem(undefined);
     try {
       setStatus(await work());
     } catch (error) {
       setStatus("");
-      setProblem(t("nagpra.consult.file_not_added", { name, reason: problemText(error) }));
+      setProblem(failed(error));
     } finally {
       await reload();
       setBusy(false);
@@ -172,10 +173,17 @@ function ConsultationFiles(props: {
                   variant="secondary"
                   isDisabled={busy}
                   onPress={() =>
-                    void run(async () => {
-                      await api(`${base}/${encodeURIComponent(f.id)}`, { method: "DELETE" });
-                      return t("nagpra.consult.file_removed", { name: f.name });
-                    }, f.name)
+                    void run(
+                      async () => {
+                        await api(`${base}/${encodeURIComponent(f.id)}`, { method: "DELETE" });
+                        return t("nagpra.consult.file_removed", { name: f.name });
+                      },
+                      (error) =>
+                        t("nagpra.consult.file_not_removed", {
+                          name: f.name,
+                          reason: refusalText(error),
+                        }),
+                    )
                   }
                 >
                   {t("nagpra.consult.file_remove", { name: f.name })}
@@ -193,10 +201,17 @@ function ConsultationFiles(props: {
               const file = selected?.[0];
               if (file === undefined || busy) return;
               setStatus(t("nagpra.consult.file_uploading", { name: file.name }));
-              void run(async () => {
-                await uploadFile(base, file, {});
-                return t("nagpra.consult.file_added", { name: file.name });
-              }, file.name);
+              void run(
+                async () => {
+                  await uploadFile(base, file, {});
+                  return t("nagpra.consult.file_added", { name: file.name });
+                },
+                (error) =>
+                  t("nagpra.consult.file_not_added", {
+                    name: file.name,
+                    reason: failureText(error),
+                  }),
+              );
             }}
           >
             <Button variant="secondary" isDisabled={busy}>
@@ -220,6 +235,13 @@ function ConsultationItem(props: {
   const { doc, entry } = props;
   const { save, problem, busy } = useSave(doc.id);
   const [outcome, setOutcome] = useState<string>(entry.outcome);
+  // A letter's receipt comes back after it was recorded as sent.
+  const [receivedOn, setReceivedOn] = useState(entry.receivedOn ?? "");
+  const [proof, setProof] = useState(entry.proof);
+  const unchanged =
+    outcome === entry.outcome &&
+    receivedOn.trim() === (entry.receivedOn ?? "") &&
+    proof === entry.proof;
   const names = entry.parties.map(
     (id) => doc.parties.find((p) => p.recordId === id)?.title ?? t("nagpra.consult.party_hidden"),
   );
@@ -263,13 +285,31 @@ function ConsultationItem(props: {
               label: t(`nagpra.consult.outcome.${id}`),
             }))}
           />
+          <TextInput
+            label={t("nagpra.consult.received_on")}
+            value={receivedOn}
+            onChange={setReceivedOn}
+            help={t("nagpra.docs.day_help")}
+            maxLength={10}
+          />
+          <TextInput
+            label={t("nagpra.consult.proof")}
+            value={proof}
+            onChange={setProof}
+            maxLength={1000}
+          />
           <Button
             variant="secondary"
-            isDisabled={busy || outcome === entry.outcome}
+            isDisabled={busy || unchanged}
             onPress={() =>
               void save(`/consultations/${encodeURIComponent(entry.id)}`, "PUT", {
                 expectedVersion: entry.version,
-                consultation: { ...fieldsOf(entry), outcome },
+                consultation: {
+                  ...fieldsOf(entry),
+                  outcome,
+                  receivedOn: receivedOn.trim() === "" ? null : receivedOn.trim(),
+                  proof,
+                },
               })
             }
           >

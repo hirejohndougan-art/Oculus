@@ -95,13 +95,8 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
   const save = useMutation({
     mutationFn: (labels: LabelInput[]) =>
       api<LabelsView>(address, { method: "PUT", body: { labels }, site: props.siteId }),
-    onSuccess: (reply, labels) => {
+    onSuccess: (reply) => {
       queries.setQueryData(recordLabelsKey(props.recordId), reply);
-      if (labels.length > (read.data?.labels.length ?? 0)) {
-        setCommunity("");
-        setWording("");
-        setLanguage("");
-      }
     },
   });
 
@@ -223,16 +218,26 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
                 variant="primary"
                 isDisabled={save.isPending}
                 onPress={() => {
-                  save.mutate([
-                    ...current,
+                  save.mutate(
+                    [
+                      ...current,
+                      {
+                        code,
+                        community: community.trim(),
+                        text: wording.trim(),
+                        language: language.trim() === "" ? null : language.trim(),
+                        projectId: null,
+                      },
+                    ],
                     {
-                      code,
-                      community: community.trim(),
-                      text: wording.trim(),
-                      language: language.trim() === "" ? null : language.trim(),
-                      projectId: null,
+                      // Only what was typed here and is now saved: never when the Hub's are used.
+                      onSuccess: () => {
+                        setCommunity("");
+                        setWording("");
+                        setLanguage("");
+                      },
                     },
-                  ]);
+                  );
                 }}
               >
                 {t("labels.record.add")}
@@ -301,7 +306,7 @@ export function CulturalLabelsPanel(props: { readonly siteId: string; readonly r
           ) : null}
           <div aria-live="polite">
             {save.isError ? (
-              <Note tone="amber">{problemText(save.error)}</Note>
+              <Note tone="amber">{serverWords(save.error)}</Note>
             ) : save.isSuccess ? (
               <Note tone="green">{t("labels.record.saved")}</Note>
             ) : null}

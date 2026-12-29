@@ -4,7 +4,7 @@
 // search, a change at the version read, a refusal in words, and the panel on
 // a record's page. Everything is invented.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import type { ReactNode } from "react";
@@ -15,7 +15,13 @@ import RecordRights from "./RecordRights";
 import RightsDue from "./RightsDue";
 import RightsList from "./RightsList";
 import RightsScreen from "./RightsScreen";
-import type { RightsSummary, RightsView } from "./rights-words";
+import {
+  RIGHTS_KEY,
+  emptyRights,
+  rightsBody,
+  type RightsSummary,
+  type RightsView,
+} from "./rights-words";
 
 afterEach(() => {
   cleanup();
@@ -86,16 +92,15 @@ function show(element: ReactNode, path = "/", at = "/") {
     ],
     { initialEntries: [at] },
   );
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={queries}>
       <main>
         <RouterProvider router={router} />
       </main>
     </QueryClientProvider>,
   );
-  return router;
+  return Object.assign(router, { queries });
 }
 const openList = () => show(<RightsList />, "/sites/:siteId/rights", `/sites/${SITE_1}/rights`);
 const openOne = () =>
@@ -232,6 +237,28 @@ describe("one rights record", () => {
     });
   });
 
+  it("is saved from the version its form was filled from, whatever is read meanwhile (S-1778)", async () => {
+    let version = 3;
+    const sent = fakeServer({
+      [`GET ${ONE}`]: () => [200, view({ version })],
+      [`PUT ${ONE}`]: [412, { error: "version_conflict" }],
+    });
+    const { queries } = openOne();
+    await userEvent.click(await screen.findByRole("button", { name: "Change this rights record" }));
+    version = 4;
+    await act(() => queries.refetchQueries({ queryKey: RIGHTS_KEY }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the rights record" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({ expectedVersion: 3 });
+    });
+  });
+
+  it("sends no day paid once its fee is emptied (S-1776)", () => {
+    const form = { ...emptyRights(), kind: "received", feePaidOn: "2026-12-01" };
+    expect(rightsBody({ ...form, amount: "" })).toMatchObject({ fee: null, feePaidOn: null });
+    expect(rightsBody({ ...form, amount: "5" })).toMatchObject({ feePaidOn: "2026-12-01" });
+  });
+
   it("says when there is none, and can't be changed by a reader", async () => {
     fakeServer({});
     openOne();
@@ -251,7 +278,7 @@ describe("on other pages", () => {
     fakeServer({
       [`GET /api/rights-records?recordId=${PRINT}`]: [
         200,
-        { rights: [summary({ state: "in_force" })], mayAdd: false },
+        { rights: [summary({ state: "in_force" })], mayAdd: true },
       ],
     });
     show(<RecordRights recordId={PRINT} title="Invented print" siteId={SITE_1} canEdit />);
@@ -259,6 +286,15 @@ describe("on other pages", () => {
     expect(panel.textContent).toContain("In force · until 2027-01-31");
     await userEvent.click(screen.getByRole("button", { name: "Record a right or license" }));
     expect(screen.getByRole("button", { name: "Take off Invented print" })).toBeTruthy();
+  });
+
+  it("offers no new one to someone who edits the record but not the site's rights (S-1776)", async () => {
+    fakeServer({
+      [`GET /api/rights-records?recordId=${PRINT}`]: [200, { rights: [], mayAdd: false }],
+    });
+    show(<RecordRights recordId={PRINT} title="Invented print" siteId={SITE_1} canEdit />);
+    await screen.findByRole("region", { name: "Rights and licenses" });
+    expect(screen.queryByRole("button", { name: "Record a right or license" })).toBeNull();
   });
 
   it("the site's first page says how many end soon, and nothing when none do", async () => {

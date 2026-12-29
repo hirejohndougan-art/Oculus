@@ -40,6 +40,8 @@ function RightsChoicesForm(props: {
 }) {
   const { siteId, current } = props;
   const queries = useQueryClient();
+  // What the ticks started from: a save names its version, never one read since.
+  const [start, setStart] = useState(current);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set(current.hidden));
   const [saved, setSaved] = useState(false);
   const save = useMutation({
@@ -47,10 +49,12 @@ function RightsChoicesForm(props: {
       api<RightsChoicesState>(`/api/sites/${encodeURIComponent(siteId)}/rights-choices`, {
         method: "PUT",
         body: { hidden: list },
-        ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
+        ...(start.version === 0 ? { ifNoneMatch: true } : { ifMatch: start.version }),
       }),
     onSuccess: (reply) => {
       queries.setQueryData(rightsChoicesKey(siteId), reply);
+      setStart(reply);
+      setHidden(new Set(reply.hidden));
       setSaved(true);
     },
   });
@@ -58,7 +62,12 @@ function RightsChoicesForm(props: {
     .filter((c) => hidden.has(c.uri))
     .map((c) => c.uri);
   const unchanged =
-    list.length === current.hidden.length && list.every((u) => current.hidden.includes(u));
+    list.length === start.hidden.length && list.every((u) => start.hidden.includes(u));
+  if (unchanged && current.version > start.version) {
+    // Someone else's newer choice, with nothing ticked here yet: show it.
+    setStart(current);
+    setHidden(new Set(current.hidden));
+  }
   const noneOffered = list.length >= RIGHTS_CHOICES().length;
 
   function toggle(uri: string, offered: boolean) {

@@ -40,7 +40,7 @@ export default function RecordRights(props: {
       ) : (
         <RightsLines label={t("rights.title")} rights={list.data.rights} />
       )}
-      {!props.canEdit ? null : adding ? (
+      {!props.canEdit || !list.data.mayAdd ? null : adding ? (
         <RightsForm
           siteId={props.siteId}
           object={{ id: recordId, title: props.title }}

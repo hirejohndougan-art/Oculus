@@ -1,6 +1,7 @@
 /** Rights records as a list of links (S-629): on the site's screen and a record's page. */
 import { TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import type { RightsSummary } from "./rights-words";
 
@@ -34,7 +35,7 @@ export function RightsLines(props: {
               ...(r.reference === "" ? [] : [r.reference]),
               ...(r.remindedAt === null
                 ? []
-                : [t("care.reminded", { when: r.remindedAt.slice(0, 10) })]),
+                : [t("care.reminded", { when: localDayOf(r.remindedAt) })]),
             ].join(" · ")}
           </span>
         </li>

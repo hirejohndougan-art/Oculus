@@ -192,4 +192,36 @@ describe("CulturalProtocolsSection", () => {
       expect(container.innerHTML).toBe("");
     });
   });
+
+  it("leaves a group removed meanwhile out of both forms (S-1779)", async () => {
+    const OTHER = "00000000-0000-4000-8000-0000000000d2";
+    const other = { ...clan, id: OTHER, name: "Invented Elders" };
+    let groups: unknown[] = [clan, other];
+    const sent = fakeServer({
+      [`GET ${GROUPS}`]: () => [200, { groups }],
+      [`GET ${PROTOCOLS}`]: [200, { protocols: [] }],
+      [`GET ${PROVIDERS}`]: [200, NO_PROVIDERS],
+      [`GET ${SIGN_IN}`]: [200, { on: false, email: true }],
+      [`DELETE ${GROUPS}/${CLAN}`]: () => {
+        groups = [other];
+        return [200, { removed: true }];
+      },
+      [`POST ${PROTOCOLS}`]: [201, { protocols: [] }],
+    });
+    show();
+    const panel = await screen.findByRole("region", { name: "Cultural protocols" });
+    await userEvent.type(within(panel).getByRole("textbox", { name: /^Name/ }), "Elders only");
+    await userEvent.click(screen.getByRole("radio", { name: /Named groups only/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Invented Clan" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Invented Elders" }));
+    // Being changed when it is removed: the form goes back to a new one.
+    await userEvent.click(screen.getByRole("button", { name: "Change Invented Clan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove Invented Clan" }));
+    expect(await screen.findByRole("button", { name: "Add group" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Invented Clan" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Add protocol" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "POST")?.body).toMatchObject({ groupIds: [OTHER] });
+    });
+  });
 });

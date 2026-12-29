@@ -40,6 +40,8 @@ export function RightsForm(props: {
   const [form, setForm] = useState<Form>(() =>
     view === undefined ? emptyRights(props.object) : formOfRights(view, t("rights.unseen")),
   );
+  // The version the form was filled from: the screen may read a newer one meanwhile.
+  const [version] = useState(view?.version);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Form>) => {
@@ -61,7 +63,7 @@ export function RightsForm(props: {
             })
           : await api<RightsView>(`/api/rights-records/${encodeURIComponent(view.id)}`, {
               method: "PUT",
-              body: { rights, expectedVersion: view.version },
+              body: { rights, expectedVersion: version },
             });
       await queries.invalidateQueries({ queryKey: RIGHTS_KEY });
       props.onDone(saved);

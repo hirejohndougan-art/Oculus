@@ -123,4 +123,51 @@ describe("NagpraPanel (T-171b3)", () => {
       },
     });
   });
+
+  it("shows a scan's instructions to a holder of nagpra.view too, from the record it shows (S-1770)", async () => {
+    for (const [mark, canChange] of [
+      [null, false],
+      [null, true],
+      [{ ...MARK, handling: "" }, true],
+    ] as const) {
+      fakeServer({
+        [`GET ${BASE}/handling`]: [
+          200,
+          { recordId: RECORD, handling: "Gloves; keep covered.", canView: true },
+        ],
+        [`GET ${BASE}`]: [200, { recordId: RECORD, mark, canChange }],
+        [`GET ${BASE}/consents`]: [200, consents([])],
+      });
+      show();
+      expect(await screen.findByText("Gloves; keep covered.")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Handling instructions" })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("says what the server refused, in its words (S-1771)", async () => {
+    const message = "Record a consent once it is given: the day it was given hasn't come yet.";
+    fakeServer({
+      [`GET ${BASE}/handling`]: [200, { recordId: RECORD, handling: null, canView: true }],
+      [`GET ${BASE}`]: [200, { recordId: RECORD, mark: MARK, canChange: true }],
+      [`GET ${BASE}/consents`]: [200, consents([])],
+      [`POST ${BASE}/consents`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [{ path: ["consent", "givenOn"], code: "given_later", message }],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    show();
+    await user.type(
+      await screen.findByRole("textbox", { name: "Consulting parties who gave it (one a line)" }),
+      "Invented Nation",
+    );
+    await user.type(screen.getByLabelText("Day it was given"), "2026-12-17");
+    await user.click(screen.getByRole("checkbox", { name: "exhibition" }));
+    await user.click(screen.getByRole("button", { name: "Record the consent" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+  });
 });
