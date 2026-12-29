@@ -1,7 +1,7 @@
 /** `/directory/:userId` (S-3170): one person, as the people they work with see them. */
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
-import { STAFF_CONTACTS } from "@oculus/core/staff-profile";
+import { STAFF_CONTACTS } from "@oculus/core/staff-profile-parts";
 import { ApiError, api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { TextLink } from "../components/ui";

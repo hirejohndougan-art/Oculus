@@ -1,7 +1,7 @@
 /** `/directory` (S-3170, John's mockup): everyone who signs in, found by name, site, role and day. */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { STAFF_DAYS } from "@oculus/core/staff-profile";
+import { STAFF_DAYS } from "@oculus/core/staff-profile-parts";
 import { api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Button, Note, TextLink } from "../components/ui";

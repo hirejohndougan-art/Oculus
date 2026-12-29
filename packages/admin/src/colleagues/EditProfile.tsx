@@ -11,7 +11,7 @@ import {
   STAFF_DAYS,
   STAFF_REACH,
   type StaffContact,
-} from "@oculus/core/staff-profile";
+} from "@oculus/core/staff-profile-parts";
 import { ApiError, api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Button, Note, TextLink } from "../components/ui";
@@ -129,62 +129,61 @@ function Form(props: { readonly person: OwnColleague; readonly mine: boolean }) 
   const photo = picked === null ? null : person.photo;
   return (
     <>
-      <section
-        className={`${records.panel} ${styles.identity}`}
-        aria-label={t("colleagues.identity")}
-      >
-        <div className={styles.photo}>
-          <Avatar
-            person={{ userId: id, displayName: form.displayName, photo }}
-            size="large"
-            picked={picked ?? undefined}
-          />
-          <input
-            ref={file}
-            type="file"
-            accept="image/*"
-            hidden
-            aria-label={t("colleagues.photo_choose")}
-            onChange={(event) => {
-              void choose(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-          <Button variant="secondary" onPress={() => file.current?.click()}>
-            {t("colleagues.photo_choose")}
-          </Button>
-          {picked === undefined || picked === null ? null : (
+      <section className={records.panel} aria-label={t("colleagues.identity")}>
+        <div className={styles.identity}>
+          <div className={styles.photo}>
+            <Avatar
+              person={{ userId: id, displayName: form.displayName, photo }}
+              size="large"
+              picked={picked ?? undefined}
+            />
             <input
-              type="range"
-              min="1"
-              max="3"
-              step="0.05"
-              value={picked.zoom}
-              aria-label={t("colleagues.photo_closer")}
+              ref={file}
+              type="file"
+              accept="image/*"
+              hidden
+              aria-label={t("colleagues.photo_choose")}
               onChange={(event) => {
-                setPicked({ ...picked, zoom: Number(event.target.value) });
+                void choose(event.target.files?.[0]);
+                event.target.value = "";
               }}
             />
-          )}
-          {photo !== null || (picked !== undefined && picked !== null) ? (
-            <Button
-              variant="link"
-              onPress={() => {
-                setSaved(false);
-                setPicked(person.photo === null ? undefined : null);
-              }}
-            >
-              {t("colleagues.photo_remove")}
+            <Button variant="secondary" onPress={() => file.current?.click()}>
+              {t("colleagues.photo_choose")}
             </Button>
-          ) : null}
-        </div>
-        <div className={styles.stack}>
-          {text("displayName", 200, { isRequired: true })}
-          {text("title", 200)}
-        </div>
-        <div className={styles.stack}>
-          {text("about", 2_000, { multiline: true })}
-          {text("subjects", 2_000, { help: t("colleagues.subjects_help") })}
+            {picked === undefined || picked === null ? null : (
+              <input
+                type="range"
+                min="1"
+                max="3"
+                step="0.05"
+                value={picked.zoom}
+                aria-label={t("colleagues.photo_closer")}
+                onChange={(event) => {
+                  setPicked({ ...picked, zoom: Number(event.target.value) });
+                }}
+              />
+            )}
+            {photo !== null || (picked !== undefined && picked !== null) ? (
+              <Button
+                variant="link"
+                onPress={() => {
+                  setSaved(false);
+                  setPicked(person.photo === null ? undefined : null);
+                }}
+              >
+                {t("colleagues.photo_remove")}
+              </Button>
+            ) : null}
+          </div>
+          <div className={styles.stack}>
+            {text("displayName", 200, { isRequired: true })}
+            {text("title", 200)}
+          </div>
+          <div className={styles.stack}>
+            {text("about", 2_000, { multiline: true })}
+            {text("subjects", 2_000, { help: t("colleagues.subjects_help") })}
+          </div>
         </div>
       </section>
       <div className={styles.columns}>
@@ -199,7 +198,12 @@ function Form(props: { readonly person: OwnColleague; readonly mine: boolean }) 
             <div key={key} className={styles.contact}>
               {text(key, key === "address" ? 300 : key === "email" ? 254 : 40)}
               <Choice
-                label={t("colleagues.who_sees", { field: t(`colleagues.field.${key}`) })}
+                label={
+                  <>
+                    {t("colleagues.who_sees")}
+                    <span className={styles.unseen}> {t(`colleagues.field.${key}`)}</span>
+                  </>
+                }
                 value={form.private.includes(key) ? "managers" : "everyone"}
                 options={[
                   { id: "everyone", label: t("colleagues.everyone") },
@@ -222,7 +226,8 @@ function Form(props: { readonly person: OwnColleague; readonly mine: boolean }) 
           </h2>
           <fieldset className={styles.picks}>
             <legend>{t("colleagues.reach")}</legend>
-            {STAFF_REACH.map((way) => (
+            {/* Messages come with S-3180; until then nobody can be reached by one. */}
+            {STAFF_REACH.filter((way) => way !== "message").map((way) => (
               <label key={way} className={styles.pick}>
                 <input
                   type="radio"

@@ -16113,7 +16113,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "colleagues.contact": "Información de contacto",
   "colleagues.contact_help":
     "Usted elige quién ve cada dato. Cambiar el correo aquí no cambia cómo inicia sesión.",
-  "colleagues.who_sees": "Quién lo ve: {field}",
+  "colleagues.who_sees": "Quién lo ve",
   "colleagues.everyone": "Todos los que inician sesión",
   "colleagues.managers": "Solo administradores del sistema",
   "colleagues.reaching": "Cómo comunicarse",

@@ -1,5 +1,5 @@
 /** A chosen picture made into a small square JPEG in the browser: nothing larger ever leaves it. */
-import { MAX_STAFF_PHOTO_BYTES } from "@oculus/core/staff-profile";
+import { MAX_STAFF_PHOTO_BYTES } from "@oculus/core/staff-profile-parts";
 
 const SIDE = 512;
 

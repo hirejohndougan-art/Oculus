@@ -25,5 +25,6 @@ declare const styles: {
   readonly stack: string;
   readonly subjects: string;
   readonly who: string;
+  readonly unseen: string;
 };
 export default styles;

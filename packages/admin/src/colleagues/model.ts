@@ -5,7 +5,7 @@ import {
   type StaffDay,
   type StaffProfile,
   type StaffReach,
-} from "@oculus/core/staff-profile";
+} from "@oculus/core/staff-profile-parts";
 import { t } from "../i18n";
 
 export type { StaffProfile };

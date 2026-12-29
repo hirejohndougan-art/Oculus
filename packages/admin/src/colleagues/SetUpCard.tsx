@@ -24,24 +24,26 @@ export default function SetUpCard(props: { readonly userId: string }) {
         </h2>
         <p className={styles.quiet}>{t("colleagues.set_up_help")}</p>
       </div>
-      <TextLink href="/profile">{t("colleagues.set_up_now")}</TextLink>
-      <Button
-        variant="link"
-        onPress={() => {
-          setGone(true);
-          // Not kept is no harm: they are asked again next time.
-          api<OwnColleague>(directoryPath(userId, "/profile"), {
-            method: "PUT",
-            body: { later: true },
-            ifNoneMatch: true,
-          }).then(
-            () => queries.invalidateQueries({ queryKey: ME_KEY }),
-            () => undefined,
-          );
-        }}
-      >
-        {t("colleagues.set_up_later")}
-      </Button>
+      <p>
+        <TextLink href="/profile">{t("colleagues.set_up_now")}</TextLink>
+        <Button
+          variant="link"
+          onPress={() => {
+            setGone(true);
+            // Not kept is no harm: they are asked again next time.
+            api<OwnColleague>(directoryPath(userId, "/profile"), {
+              method: "PUT",
+              body: { later: true },
+              ifNoneMatch: true,
+            }).then(
+              () => queries.invalidateQueries({ queryKey: ME_KEY }),
+              () => undefined,
+            );
+          }}
+        >
+          {t("colleagues.set_up_later")}
+        </Button>
+      </p>
     </section>
   );
 }

@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_STAFF_PROFILE } from "@oculus/core/staff-profile";
+import { EMPTY_STAFF_PROFILE } from "@oculus/core/staff-profile-parts";
 import { SITE_1, SITE_2, fakeServer, me } from "../testing.fixtures";
 import Directory from "./Directory";
 import EditProfile from "./EditProfile";
@@ -70,7 +70,9 @@ function show(element: ReactNode, path: string, at: string, who: object = {}) {
   const router = createMemoryRouter(
     [
       {
-        element: <Outlet context={{ me: { ...me(), userId: ADA, systemAdmin: false, ...who } }} />,
+        element: (
+          <Outlet context={{ me: { ...me([]), userId: ADA, systemAdmin: false, ...who } }} />
+        ),
         children: [{ path, element }],
       },
     ],
@@ -183,7 +185,7 @@ describe("one's own profile", () => {
     const puts = server.filter((c) => c.method === "PUT");
     expect(puts.map((c) => c.path)).toEqual([`${path}/photo`, `${path}/profile`]);
     expect(puts[0]?.body).toEqual({ photo: "c21hbGw=" });
-    expect(puts[1]?.headers["if-match"]).toBe('"4"');
+    expect(puts[1]?.headers["if-match"]).toBe('"v4"');
     expect(puts[1]?.body).toEqual({
       displayName: "Ada Zeller",
       profile: {

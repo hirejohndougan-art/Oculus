@@ -14271,7 +14271,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "colleagues.contact": "Contact information",
   "colleagues.contact_help":
     "You choose who sees each one. Changing the email here doesn’t change how you sign in.",
-  "colleagues.who_sees": "Who sees it: {field}",
+  "colleagues.who_sees": "Who sees it",
   "colleagues.everyone": "Everyone who signs in",
   "colleagues.managers": "System managers only",
   "colleagues.reaching": "Reaching you",
