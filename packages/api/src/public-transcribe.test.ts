@@ -291,7 +291,7 @@ describe("a record opened with columns (T-140b)", () => {
     for (const [, tag = ""] of body.matchAll(/<input([^>]*)>/g)) {
       const name = / name="([^"]*)"/.exec(tag.replace(/\s+/g, " "))?.[1];
       const value = / value="([^"]*)"/.exec(tag.replace(/\s+/g, " "))?.[1] ?? "";
-      if (name !== undefined && !/type="checkbox"/.test(tag)) {
+      if (name !== undefined && !tag.includes('type="checkbox"')) {
         out[name] = value.replaceAll("&quot;", '"').replaceAll("&amp;", "&");
       }
     }
@@ -347,7 +347,7 @@ describe("a record opened with columns (T-140b)", () => {
   it("keeps free text typed before the columns were asked for (S-1751)", async () => {
     const file = await another("ledger-2.jpg");
     const path = `/site/transcribe/${unit}?file=${file}&page=1`;
-    await w.service.setTranscriptionOpening(as(), unit as never, { open: false });
+    await w.service.setTranscriptionOpening(as(), unit, { open: false });
     await open();
     const drawn = fieldsOf((await get(path)).body);
     now += FORM_LIMITS.minFillSeconds * 1000;

@@ -12,11 +12,13 @@ import { SIGN_SCRIPT } from "./deed-sign-script.js";
 
 const steps = () => [...document.querySelectorAll<HTMLElement>(".step")];
 const beside = () => document.querySelector(".send-status")?.textContent;
-const one = <T extends Element>(selector: string): T => {
-  const found = document.querySelector<T>(selector);
+const one = (selector: string): HTMLElement => {
+  const found = document.querySelector<HTMLElement>(selector);
   if (found === null) throw new Error(`no ${selector}`);
   return found;
 };
+
+const valueOf = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
 
 function load(problemIn?: number): void {
   const problem = (n: number) =>
@@ -37,7 +39,7 @@ function load(problemIn?: number): void {
 }
 
 function choose(file: File): void {
-  const input = one<HTMLInputElement>("input[type=file]");
+  const input = one("input[type=file]");
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   input.dispatchEvent(new Event("change"));
 }
@@ -84,7 +86,7 @@ describe("the deed form's steps on a phone", () => {
     await vi.waitFor(() => {
       expect(beside()).toBe("");
     });
-    expect(one<HTMLInputElement>("[name='f.photos']").value).toBe("i");
+    expect(valueOf("f.photos")).toBe("i");
     choose(new File(["x"], "mill.jpg"));
     answer({ ok: false, json: () => Promise.resolve({ message: "It is empty." }) });
     await vi.waitFor(() => {
@@ -96,7 +98,7 @@ describe("the deed form's steps on a phone", () => {
 describe("the signature pad", () => {
   it("draws with one finger: a palm resting on it adds nothing", () => {
     load();
-    const canvas = one<HTMLCanvasElement>("canvas");
+    const canvas = one("canvas");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
       left: 0,
       top: 0,
@@ -116,7 +118,7 @@ describe("the signature pad", () => {
     touch("pointerup", 2, 901, 291);
     touch("pointermove", 1, 40, 40);
     touch("pointerup", 1, 40, 40);
-    expect(JSON.parse(one<HTMLInputElement>("[id='d.name']").value)).toMatchObject({
+    expect(JSON.parse(valueOf("d.name"))).toMatchObject({
       strokes: [[10, 10, 20, 20, 30, 30, 40, 40]],
     });
   });
