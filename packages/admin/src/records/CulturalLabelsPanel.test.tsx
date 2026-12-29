@@ -184,4 +184,38 @@ describe("CulturalLabelsPanel (T-173d)", () => {
     show();
     expect(await screen.findByText(/isn't set up on this server/)).toBeTruthy();
   });
+
+  it("says why a Label was refused, and keeps what was typed until that is saved (S-1771)", async () => {
+    const PROJECT = "e4c0de12-973a-4957-865b-d1f624983637";
+    const message = "The language is a code such as en or es.";
+    fakeServer({
+      [`GET ${PATH}`]: [200, view([], true)],
+      "GET /api/local-contexts/status": [200, { enabled: true, sandbox: false }],
+      [`GET /api/local-contexts/projects/${PROJECT}`]: [
+        200,
+        { projectId: PROJECT, title: "Invented project", labels: [SEASONAL], unmatched: [] },
+      ],
+      [`PUT ${PATH}`]: (s) =>
+        (s.body as { labels: { language: string | null }[] }).labels.some(
+          (l) => l.language === "Spanish",
+        )
+          ? [422, { error: "invalid", issues: [{ path: [], code: "invalid_language", message }] }]
+          : [200, view([SEASONAL], true)],
+    });
+    const user = userEvent.setup();
+    show();
+    const wording = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: /wording/i });
+    await user.type(wording, "Solo en invierno.");
+    await user.type(screen.getByRole("textbox", { name: /language/i }), "Spanish");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    await user.type(
+      screen.getByRole("textbox", { name: "Local Contexts Hub project ID" }),
+      PROJECT,
+    );
+    await user.click(screen.getByRole("button", { name: "Fetch from the Hub" }));
+    await user.click(await screen.findByRole("button", { name: "Use these" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(wording.value).toBe("Solo en invierno.");
+  });
 });

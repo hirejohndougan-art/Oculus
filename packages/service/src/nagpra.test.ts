@@ -667,6 +667,15 @@ describe("NAGPRA handling instructions (T-171b3)", () => {
     expect(ok(await service.nagpraHandling(who(w, w.watcher), w.scan)).handling).toBe(
       "Gloves; keep covered.",
     );
+    // A mark of the scan's own that says nothing of handling hides nothing (S-1770).
+    ok(
+      await service.setNagpraMark(who(w, w.officer), w.scan, {
+        mark: { category: "undetermined" },
+      }),
+    );
+    expect(ok(await service.nagpraHandling(who(w, w.watcher), w.scan)).handling).toBe(
+      "Gloves; keep covered.",
+    );
     // Someone of another site is told there is no such record.
     expect(codes(await service.nagpraHandling(who(w, w.stranger), w.basket))).not.toEqual([]);
     // A mark with no handling instructions says nothing.

@@ -514,6 +514,48 @@ describe("NAGPRA repatriation requests (T-171e)", () => {
     expect(JSON.stringify(history)).not.toContain("oral history");
   });
 
+  it("keeps what staff wrote on the exit when its transfer is taken back, and a name too long for one line (S-1772)", async () => {
+    await ready();
+    const w = await world();
+    const { doc, tribe, officer } = await inventory(w);
+    // The 199th character of the two names together is the first half of the emoji.
+    const long = await agent(w, `${"x".repeat(168)}\u{1F3FA} and more`);
+    ok(await service.saveNagpraParty(officer, doc.id, long, { kind: "indian_tribe" }));
+    ok(await service.recordNagpraRequest(officer, doc.id, ask([tribe, long], [w.remains])));
+    const sent = await steps(w, doc.id, 0, [
+      { kind: "answer", outcome: "meets", doneOn: "2026-04-01" },
+      { kind: "statement", doneOn: "2026-05-01" },
+    ]);
+    const requestId = sent.requests[0]?.id ?? "";
+    const out = ok(
+      await service.recordNagpraTransfer(officer, doc.id, requestId, {
+        expectedVersion: 3,
+        transfer: { doneOn: "2026-05-20", number: "EX-9", authorisedBy: "Invented Director" },
+      }),
+    );
+    const moved = out.requests[0]?.steps.at(-1);
+    const read = ok(await service.readExit(officer, moved?.exitId ?? ""));
+    const name = (read.exit.recipient as { name?: string }).name ?? "";
+    expect(name).toMatch(/x…$/u);
+    ok(
+      await service.saveExit(
+        officer,
+        read.exit.id,
+        { ...read.exit, notes: "Invented courier's receipt 77." },
+        { expectedVersion: read.version },
+      ),
+    );
+    ok(
+      await service.takeBackNagpraStep(officer, doc.id, requestId, moved?.id, {
+        expectedVersion: 4,
+        reason: "Invented mistake",
+      }),
+    );
+    const notes = ok(await service.readExit(officer, read.exit.id)).exit.notes ?? "";
+    expect(notes).toContain("Invented courier's receipt 77.");
+    expect(notes).toContain("Cancelled: the transfer was taken back");
+  });
+
   it("weighs competing requests against each other, on another document of the site too", async () => {
     await ready();
     const w = await world();
