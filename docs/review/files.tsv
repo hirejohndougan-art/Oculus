@@ -2112,51 +2112,51 @@ F41	test	packages/api/src/site-password-api.test.ts	297
 F41	test	packages/db/src/host-managed-restore.test.ts	259		
 F41	test	packages/db/src/host-managed-schema.test.ts	482		
 F41	test	packages/service/src/site-locks.test.ts	304		
-F42	code	packages/admin/src/builder/blueprint/editor.css	5049		
-F42	code	packages/admin/src/builder/blueprint/force-state.js	149		
-F42	code	packages/admin/src/builder/blueprint/history.js	162		
-F42	code	packages/admin/src/builder/blueprint/keep-as.jsx	54		
-F42	code	packages/admin/src/builder/blueprint/kept.d.ts	22		
-F42	code	packages/admin/src/builder/blueprint/kept.js	135		
-F42	code	packages/admin/src/builder/blueprint/kit-css.js	175		
-F42	code	packages/admin/src/builder/blueprint/kit-live.js	49		
-F42	code	packages/admin/src/builder/blueprint/library.jsx	813		
-F42	code	packages/admin/src/builder/blueprint/live-preview.js	339		
-F42	code	packages/admin/src/builder/blueprint/lock.d.ts	6		
-F42	code	packages/admin/src/builder/blueprint/lock.jsx	78		
-F42	code	packages/admin/src/builder/blueprint/mentions.js	96		
-F42	code	packages/admin/src/builder/blueprint/menu-keys.js	75		
-F42	code	packages/admin/src/builder/blueprint/navigator.jsx	843		
-F42	code	packages/admin/src/builder/blueprint/nested.js	227		
-F42	code	packages/admin/src/builder/blueprint/note-pins.js	203		
-F42	code	packages/admin/src/builder/blueprint/notes.jsx	533		
-F42	code	packages/admin/src/builder/blueprint/oculus.css	112		
-F42	code	packages/admin/src/builder/blueprint/open.ts	42		
-F42	code	packages/admin/src/builder/blueprint/palette.jsx	263		
-F42	code	packages/admin/src/builder/blueprint/panels.jsx	977		
-F42	code	packages/admin/src/builder/blueprint/preview-width.js	76		
-F42	code	packages/admin/src/builder/blueprint/publish-check.jsx	186		
-F42	code	packages/admin/src/builder/blueprint/publish-gate.js	49		
-F42	code	packages/admin/src/builder/blueprint/replace.js	66		
-F42	code	packages/admin/src/builder/blueprint/ribbon.jsx	538		
-F42	code	packages/admin/src/builder/blueprint/save-safety.jsx	653		
-F42	code	packages/admin/src/builder/blueprint/sheets.js	44		
-F42	code	packages/admin/src/builder/blueprint/shortcut-keys.js	32		
-F42	code	packages/admin/src/builder/blueprint/shortcuts.jsx	296		
-F42	code	packages/admin/src/builder/blueprint/shorthand.js	151		
-F42	code	packages/admin/src/builder/blueprint/store.js	359	2026-12-27	d6407cec0a
-F42	code	packages/admin/src/builder/blueprint/style-reset.js	68		
-F42	code	packages/admin/src/builder/blueprint/template-preview.jsx	205		
-F42	code	packages/admin/src/builder/blueprint/tree-moves.js	201		
-F42	code	packages/admin/src/builder/blueprint/tree.js	235		
-F42	code	packages/admin/src/builder/blueprint/ui.jsx	193		
-F42	code	packages/admin/src/builder/blueprint/units.js	133		
-F42	code	packages/admin/src/builder/blueprint/version-diff.js	137		
-F42	code	packages/admin/src/builder/blueprint/wp.ts	71		
-F42	code	packages/admin/src/builder/lazy.tsx	16		
-F42	code	packages/admin/src/builder/pages.ts	96		
-F42	code	packages/admin/src/builder/richtext.ts	218		
-F42	code	packages/admin/src/builder/words.ts	10		
+F42	code	packages/admin/src/builder/blueprint/editor.css	5049	2026-12-29	99f2fabf81
+F42	code	packages/admin/src/builder/blueprint/force-state.js	149	2026-12-29	aa58ce08e8
+F42	code	packages/admin/src/builder/blueprint/history.js	162	2026-12-29	fcbcfde700
+F42	code	packages/admin/src/builder/blueprint/keep-as.jsx	54	2026-12-29	6baec77d5b
+F42	code	packages/admin/src/builder/blueprint/kept.d.ts	22	2026-12-29	587070587d
+F42	code	packages/admin/src/builder/blueprint/kept.js	135	2026-12-29	ff9a26a096
+F42	code	packages/admin/src/builder/blueprint/kit-css.js	175	2026-12-29	1db30a3ba2
+F42	code	packages/admin/src/builder/blueprint/kit-live.js	49	2026-12-29	7829ec328d
+F42	code	packages/admin/src/builder/blueprint/library.jsx	813	2026-12-29	445a81f76b
+F42	code	packages/admin/src/builder/blueprint/live-preview.js	339	2026-12-29	cfce519b22
+F42	code	packages/admin/src/builder/blueprint/lock.d.ts	6	2026-12-29	ad5c52817c
+F42	code	packages/admin/src/builder/blueprint/lock.jsx	78	2026-12-29	a924bf035f
+F42	code	packages/admin/src/builder/blueprint/mentions.js	96	2026-12-29	123d1e4918
+F42	code	packages/admin/src/builder/blueprint/menu-keys.js	75	2026-12-29	2b91afbf81
+F42	code	packages/admin/src/builder/blueprint/navigator.jsx	843	2026-12-29	27373230fe
+F42	code	packages/admin/src/builder/blueprint/nested.js	227	2026-12-29	91734fdace
+F42	code	packages/admin/src/builder/blueprint/note-pins.js	203	2026-12-29	032efc175c
+F42	code	packages/admin/src/builder/blueprint/notes.jsx	533	2026-12-29	d984d13326
+F42	code	packages/admin/src/builder/blueprint/oculus.css	112	2026-12-29	794d16b868
+F42	code	packages/admin/src/builder/blueprint/open.ts	42	2026-12-29	6f0f902e2c
+F42	code	packages/admin/src/builder/blueprint/palette.jsx	263	2026-12-29	57d9d3e9bd
+F42	code	packages/admin/src/builder/blueprint/panels.jsx	977	2026-12-29	31640bf447
+F42	code	packages/admin/src/builder/blueprint/preview-width.js	76	2026-12-29	09e107bd8d
+F42	code	packages/admin/src/builder/blueprint/publish-check.jsx	186	2026-12-29	0b92416627
+F42	code	packages/admin/src/builder/blueprint/publish-gate.js	49	2026-12-29	83b5986d39
+F42	code	packages/admin/src/builder/blueprint/replace.js	66	2026-12-29	3adb704900
+F42	code	packages/admin/src/builder/blueprint/ribbon.jsx	538	2026-12-29	6711b256fe
+F42	code	packages/admin/src/builder/blueprint/save-safety.jsx	653	2026-12-29	543867dd03
+F42	code	packages/admin/src/builder/blueprint/sheets.js	44	2026-12-29	70234d1c26
+F42	code	packages/admin/src/builder/blueprint/shortcut-keys.js	32	2026-12-29	e049a0cd3f
+F42	code	packages/admin/src/builder/blueprint/shortcuts.jsx	296	2026-12-29	d93d4cc6a3
+F42	code	packages/admin/src/builder/blueprint/shorthand.js	151	2026-12-29	2a7828bfc9
+F42	code	packages/admin/src/builder/blueprint/store.js	359	2026-12-29	c7b2150196
+F42	code	packages/admin/src/builder/blueprint/style-reset.js	68	2026-12-29	12e41fc160
+F42	code	packages/admin/src/builder/blueprint/template-preview.jsx	205	2026-12-29	43ffc0d453
+F42	code	packages/admin/src/builder/blueprint/tree-moves.js	201	2026-12-29	34315100c5
+F42	code	packages/admin/src/builder/blueprint/tree.js	235	2026-12-29	14cae953c6
+F42	code	packages/admin/src/builder/blueprint/ui.jsx	193	2026-12-29	60c0a64460
+F42	code	packages/admin/src/builder/blueprint/units.js	133	2026-12-29	cb96769439
+F42	code	packages/admin/src/builder/blueprint/version-diff.js	137	2026-12-29	3d839b06da
+F42	code	packages/admin/src/builder/blueprint/wp.ts	71	2026-12-29	c8916b8b40
+F42	code	packages/admin/src/builder/lazy.tsx	16	2026-12-29	9649300362
+F42	code	packages/admin/src/builder/pages.ts	96	2026-12-29	498cc4f2b7
+F42	code	packages/admin/src/builder/richtext.ts	218	2026-12-29	17941d2fee
+F42	code	packages/admin/src/builder/words.ts	10	2026-12-29	be69083d82
 F42	test	packages/admin/src/builder/blueprint/tests/editor-helpers.cases.d.ts	2		
 F42	test	packages/admin/src/builder/blueprint/tests/editor-helpers.cases.js	270		
 F42	test	packages/admin/src/builder/blueprint/tests/history-kit.cases.d.ts	2		
