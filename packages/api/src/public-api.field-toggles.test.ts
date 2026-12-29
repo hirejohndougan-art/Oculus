@@ -14,6 +14,7 @@ import {
   checkPublicReaderConnection,
   grantPublicReaderRole,
   openDatabase,
+  publicOutputMarker,
   readPublicRecord,
   sql,
   type Database,
@@ -130,8 +131,11 @@ describe("a site's field toggles on its public pages", () => {
     // The description reads first, in larger type (S-204).
     expect(before.body).toContain('<div class="item-description">');
     expect(before.body).toContain("Tin.");
+    const marker = await publicOutputMarker(w.db, w.a);
 
     await hideOnA1({ "t-object": ["note"] });
+    // The pass that keeps the public search is told, so its words leave that too (S-1762).
+    expect(await publicOutputMarker(w.db, w.a)).not.toBe(marker);
 
     const page = await get(`/records/${onA1}`, BROWSER);
     expect(page.statusCode).toBe(200);
