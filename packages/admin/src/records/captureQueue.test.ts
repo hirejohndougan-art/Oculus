@@ -420,4 +420,42 @@ describe("the capture queue (T-145c)", () => {
     // The first's answer arrived after the end: it is kept as made, for its person, never made again.
     expect([...store.rows.values()].map((e) => e.state)).toEqual(["sent", "waiting"]);
   });
+
+  it("never keeps what it said it couldn't: a photo kept late would be added twice (S-1730)", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = memoryStore();
+      const add = store.add;
+      // A slow phone: kept, but after the screen was told it wasn't.
+      store.add = (entry) =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            void add(entry).then(resolve);
+          }, 8000);
+        });
+      const kept = enqueue(store, photo({ recordId: ITEM }));
+      const refused = expect(kept).rejects.toThrow("This browser couldn't keep it.");
+      await vi.advanceTimersByTimeAsync(6000);
+      await refused;
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(store.rows.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the server's own words for a refusal (S-1730, D-337)", async () => {
+    const store = memoryStore();
+    await enqueue(store, draft());
+    fakeServer({
+      "POST /api/records": [
+        422,
+        { issues: [{ path: ["fields"], code: "required", message: "Condition is needed." }] },
+      ],
+    });
+    await sendQueue(store, ME);
+    const [left] = await entriesOf(store, ME);
+    expect(left).toMatchObject({ state: "refused" });
+    expect(left?.message).toContain("Condition is needed.");
+  });
 });

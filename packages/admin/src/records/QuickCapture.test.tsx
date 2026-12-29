@@ -281,9 +281,67 @@ describe("Quick capture", () => {
     await user.upload(camera, new File(["jpeg"], "side.jpg", { type: "image/jpeg" }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
     expect(screen.getByText(/Its record couldn't be made/)).toBeTruthy();
+    // Asked first: it is nowhere else (S-1730).
     await user.click(screen.getByRole("button", { name: "Delete this photo" }));
+    expect(await screen.findByText(/kept only on this phone, so it can't be/)).toBeTruthy();
+    expect(store.rows.size).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
     await waitFor(() => {
       expect(store.rows.size).toBe(0);
     });
+  });
+
+  const found = (recordId: string, title: string) => ({
+    recordId,
+    title,
+    kind: "object",
+    recordTypeKey: "lantern",
+    siteId: SITE_1,
+    state: "draft",
+    version: 3,
+    updatedAt: STORED.updatedAt,
+  });
+
+  it("lets go of the last record when another is looked for (S-1730)", async () => {
+    server({
+      "GET /api/records?q=2026.4.1&limit=10": [200, { records: [found(RECORD_ID, STORED.title)] }],
+      "GET /api/records?q=2026.4.9&limit=10": [200, { records: [] }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/capture`);
+    const box = await screen.findByRole("textbox", { name: "ID number or title" });
+    await user.type(box, "2026.4.1");
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByRole("button", { name: "Take photos" })).toBeTruthy();
+    await user.clear(box);
+    await user.type(box, "2026.4.9");
+    await user.click(screen.getByRole("button", { name: "Find" }));
+    expect(await screen.findByText(/Nothing found/)).toBeTruthy();
+    // A photo taken now would have gone on the record before.
+    expect(screen.queryByRole("button", { name: "Take photos" })).toBeNull();
+  });
+
+  it("says a draft's photos go with it, and takes no more for one that was deleted (S-1730)", async () => {
+    const store = memoryStore();
+    setCaptureStore(store);
+    server({ "POST /api/records": [503, { error: "unavailable" }] });
+    const user = userEvent.setup();
+    const { container } = renderAt(`/sites/${SITE_1}/capture`);
+    await user.click(await screen.findByRole("button", { name: /What is it\?/ }));
+    await user.click(await screen.findByRole("option", { name: "Lantern" }));
+    await user.type(screen.getByRole("textbox", { name: /Title/ }), "Invented tin lantern");
+    await user.click(screen.getByRole("button", { name: "Save the draft" }));
+    await screen.findByText(/this draft is kept on this phone/);
+    const camera = container.querySelector('input[type="file"][capture="environment"]');
+    if (!(camera instanceof HTMLInputElement)) throw new Error("no camera input");
+    await user.upload(camera, new File(["jpeg"], "front.jpg", { type: "image/jpeg" }));
+    await screen.findByText(/Photo front\.jpg/);
+    await user.click(screen.getByRole("button", { name: "Delete this draft" }));
+    expect(await screen.findByText(/It and its 1 photo haven't been sent/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
+    await waitFor(() => {
+      expect(store.rows.size).toBe(0);
+    });
+    expect(screen.queryByRole("button", { name: "Take photos" })).toBeNull();
   });
 });

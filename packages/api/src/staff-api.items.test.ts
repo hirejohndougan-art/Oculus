@@ -308,6 +308,8 @@ describe("POST /api/batch-upload/matches (T-114)", () => {
       { fileName: "IMG_0001.jpg", title: "IMG 0001", candidates: [] },
       { fileName: "Zebra lantern.tif", title: "Zebra lantern", candidates: [] },
     ]);
+    // Told with the plan, so a file too large is left out of it (S-1734).
+    expect(r.json).toHaveProperty("maxFileBytes");
   });
 
   it("needs a session, the CSRF token, a right to make records, and a plain body", async () => {

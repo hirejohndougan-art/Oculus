@@ -13,6 +13,7 @@ import { setCsrfToken } from "../api";
 import { SITE_1 } from "../testing.fixtures";
 import { FilesPanel } from "./FilesPanel";
 import { clock, momentFromHash } from "./moments";
+import { captionText } from "./RecordingPlayer";
 import { RECORD_ID } from "./records.fixtures";
 
 const MP3 = {
@@ -146,7 +147,11 @@ describe("the recording player", () => {
     expect(sent.find((s) => s.method === "POST" && s.path === TRACKS)?.body).toEqual({
       track: { kind: "captions", language: "en", label: "English", vtt: "WEBVTT" },
     });
+    // Asked first: what was typed isn't kept anywhere (S-1738).
     await userEvent.click(screen.getByRole("button", { name: "Remove English" }));
+    expect(await screen.findByText(/can't be brought back/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Remove it" }));
     await screen.findByText("Removed English.");
     expect(sent.some((s) => s.method === "DELETE" && s.path === `${TRACKS}/${CAPTIONS.id}`)).toBe(
       true,
@@ -171,5 +176,39 @@ describe("the recording player", () => {
     expect(momentFromHash(`#play=${MP3.id}&t=-1`)).toBeUndefined();
     expect(clock(83)).toBe("1:23");
     expect(clock(3723)).toBe("1:02:03");
+  });
+
+  it("tells lines with the same times apart when searching (S-1738)", async () => {
+    const twoAtOnce =
+      "WEBVTT\n\n" +
+      ["The ferry", "No, the train", "The ferry again"]
+        .map((line) => `00:00:01.000 --> 00:00:03.000\n${line}\n`)
+        .join("\n");
+    server([CAPTIONS]);
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation((path, init) =>
+      path === `${TRACKS}/${CAPTIONS.id}/vtt`
+        ? Promise.resolve(new Response(twoAtOnce))
+        : (answer?.(path, init) ?? Promise.reject(new Error("no answer"))),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Play interview.mp3" }));
+    const transcript = await screen.findByRole("region", { name: "Transcript" });
+    await within(transcript).findByText(/No, the train/);
+    await userEvent.type(within(transcript).getByLabelText("Search the transcript"), "train");
+    await waitFor(() => {
+      expect(within(transcript).getAllByRole("listitem")).toHaveLength(1);
+    });
+    expect(errors.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
+    errors.mockRestore();
+  });
+
+  it("reads caption files older Windows programs wrote (S-1738)", () => {
+    const words = "Se\u00f1ora Pe\u00f1a";
+    expect(captionText(new TextEncoder().encode(words))).toBe(words);
+    expect(captionText(Uint8Array.from(words, (c) => c.charCodeAt(0)))).toBe(words);
+    const wide = [0xff, 0xfe, ...[...words].flatMap((c) => [c.charCodeAt(0), 0])];
+    expect(captionText(Uint8Array.from(wide)).replace("\ufeff", "")).toBe(words);
   });
 });
