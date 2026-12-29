@@ -210,6 +210,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 ## Requests from the live site (John, 2026-12-07 afternoon)
 
+- [ ] S-3090 NOT STARTED (John, 2026-12-28 evening, asked whether Oculus should fill in an item's next number: "Suggest it"). **A new item's next ID number is filled in, and staff can change it before saving.** Today staff type every number; the finished code that works out the next one (`allocateIdentifiers` in `packages/db/src/identifiers.ts`) is used by no screen (found by review run F16). deps: none
 - [~] S-3080 BUILT, NOT MERGED (held; chat with John, 2026-12-28), branch autopilot/S-3080. **Settings a cog at the top right, its pages as tabs, and Help beside the account.** (John, 2026-12-28 4:03 PM CT.) Replaces the settings parts of D-980 and D-1020. deps: none
 - [x] S-983 MERGED, NOT REVIEWED (chat with John, 2026-12-24, John: "yes"): Nothing that opens shows a triangle, on the public pages or the staff screens. **No triangles anywhere.** (John, 2026-12-24: "the triangles should not exist at all.") Menu drop-downs, Advanced search, Share, transcripts, accordions, tabs, finding aids and the staff screens' lists open by underlined words or a button, a plus or minus, or a thin line mark, never a triangle.
 - [x] S-993 MERGED, NOT REVIEWED (chat with John, 2026-12-24): reading one public record checks only the records it returns, not every record in the organization (migration 0951).
@@ -527,6 +528,7 @@ Goal: pick a place in Dickinson and see its past. John: "Do all of part 1 and me
   - [x] **T-210f** A place both written and linked on an item shows once.
   - [ ] **T-210g** (needs John) On the live site, once updated: add the fields, map `broader_place`, review the links group by group, then make `place_link` public as `spatial`. Question: may Claude start with the list of links?
   - [ ] **T-210h** (needs John) Map points from the building map, with its certainty labels. Question: can you add `dickinson-building-map.md` to this project?
+  - [ ] **T-210i** (John, 2026-12-28 7:43 PM CT: "Add it") **Pick a place's point on a map.** `deps: S-493b, T-210b` A place record gets the same map picker other records have (`MapPicker`): a click, tap or Enter fills its latitude and longitude, which can still be typed. The location's certainty (exact, approximate or area) is chosen beside it when the template has `location_certainty`; when it doesn't, the panel says the point shows as approximate. Works by keyboard and on a phone. Today only typed numbers work, because `RecordEditor` leaves places out of `PositionPanel`.
 
 ### Part 2 (approved: T-211 to T-214 on 2026-12-27, T-215 to T-218 on 2026-12-28)
 
