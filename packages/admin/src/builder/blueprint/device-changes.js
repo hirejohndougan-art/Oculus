@@ -14,7 +14,7 @@ export function hasValue(v) {
     return v.length > 0;
   }
   if ("object" === typeof v) {
-    return Object.keys(v).some((k) => "unit" !== k && "isLinked" !== k && hasValue(v[k]));
+    return Object.keys(v).some((k) => "unit" !== k && "linked" !== k && "isLinked" !== k && hasValue(v[k]));
   }
   return true;
 }

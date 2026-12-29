@@ -5,7 +5,7 @@
  * that isn't public yet.
  */
 import type { PictureValue } from "@oculus/core/blueprint";
-import { api } from "../../../api";
+import { ApiError, api } from "../../../api";
 import { citedHere, listMedia, mayShow } from "../../../pictures/sources";
 import type { SiteMedia } from "../../../sitedesign/types";
 import type { PictureNote } from "./values";
@@ -85,18 +85,31 @@ export class Pictures {
 
   private async lookUp(id: string): Promise<void> {
     let url = "";
+    // A server too busy, or no connection, says nothing of the picture: it is asked for again.
+    let answered = true;
+    const failed = (error: unknown) => {
+      if (
+        !(error instanceof ApiError) ||
+        error.status === 429 ||
+        error.status >= 500 ||
+        error.status === 0
+      )
+        answered = false;
+    };
     if (this.shownOnly) {
       const picture = `/api/sites/${encodeURIComponent(this.siteId)}/shown-records/${encodeURIComponent(id)}/picture`;
       const found = await fetch(picture, { method: "HEAD" }).catch(() => undefined);
       if (found?.ok === true) url = picture;
+      else if (found === undefined || found.status === 429 || found.status >= 500) answered = false;
     } else {
       try {
         const path = `/api/records/${encodeURIComponent(id)}/files`;
         const { files } = await api<{ files: readonly RecordFile[] }>(path, { site: this.siteId });
         const image = files.find((f) => f.mediaType?.startsWith("image/") === true);
         if (image) url = `${path}/${encodeURIComponent(image.id)}/thumbnail?size=medium`;
-      } catch {
+      } catch (error) {
         // A record that was deleted or can't be read shows as no picture.
+        failed(error);
       }
     }
     if (url === "" && this.fromOtherSites) {
@@ -104,11 +117,12 @@ export class Pictures {
       try {
         const { item } = await api<{ item: { readonly picture: boolean } }>(path);
         if (item.picture) url = `${path}/picture`;
-      } catch {
+      } catch (error) {
         // Not public on another site either: no picture, as visitors see none.
+        failed(error);
       }
     }
-    this.records.set(id, url);
+    if (url !== "" || answered) this.records.set(id, url);
   }
 }
 

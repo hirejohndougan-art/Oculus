@@ -5,6 +5,7 @@ import { pagesStore, type WholePages } from "../../../sitedesign/pages.fixtures"
 import type { SitePage } from "../../../sitedesign/types";
 import { fakeServer, type Reply } from "../../../testing.fixtures";
 import { EditorProblem, blueprintHost } from "./host";
+import type { OwnWidgets } from "./own";
 import { Pictures } from "./pictures";
 import { menuOptions, postOf } from "./config";
 import { EditedSite } from "./site";
@@ -331,6 +332,32 @@ describe("drawing for the canvas", () => {
     expect(reply.css_parts.order).toEqual(["b1", "h1"]);
   });
 
+  it("asks for Oculus's own widgets once when several change together (F41)", async () => {
+    const { sent } = server();
+    const site = await EditedSite.open("s", "a");
+    const know = vi.fn(() => Promise.resolve());
+    const host = blueprintHost({
+      site,
+      pictures: new Pictures("s"),
+      media: () => Promise.resolve([]),
+      own: { know, html: () => "<p>Lamps</p>" } as unknown as OwnWidgets,
+    });
+    const recent = (id: string, count: number) => ({
+      element: { id, elType: "widget", widgetType: "recently-added", settings: { count } },
+    });
+    const { items } = (await host.fetch({
+      path: "/bpb/v1/render-elements",
+      method: "POST",
+      data: { post_id: "a", items: [recent("r1", 3), recent("r2", 6)] },
+    })) as { items: { id: string; html: string }[] };
+    expect(know).toHaveBeenCalledTimes(1);
+    expect(items.map((i) => [i.id, i.html.includes("Lamps")])).toEqual([
+      ["r1", true],
+      ["r2", true],
+    ]);
+    expect(sent.some((s) => s.path.endsWith("/builder-preview"))).toBe(false);
+  });
+
   it("sends no markup back when only the look changed", async () => {
     const { host } = await opened();
     const [element] = heading("Hi")[0]?.elements ?? [];
@@ -351,6 +378,40 @@ describe("drawing for the canvas", () => {
     expect((await problem(host.fetch({ path: "/bpb/v1/kit", method: "POST" }))).code).toBe(
       "not_here",
     );
+  });
+});
+
+describe("the site's header, opened from a page (F41)", () => {
+  const built = (title: string) => ({
+    blocks: [],
+    blueprint: { v: 1, elements: heading(title) },
+  });
+
+  it("comes with what a header always keeps", async () => {
+    server();
+    const { host } = await opened();
+    const doc = await host.fetch({ path: "/bpb/v1/document/header" });
+    expect(doc).toMatchObject({ templateType: "header", kept: [{ mainMenu: true }] });
+    expect(doc).not.toHaveProperty("post");
+  });
+
+  it("names the footer in words when its changes would be published too", async () => {
+    const headerFooter = { header: built("Top"), footer: built("Changed below") };
+    fakeServer({
+      ...pagesStore("s", { pages: [blank("a", "A")] }).routes,
+      "GET /api/sites/s/header-footer": [
+        200,
+        { headerFooter: { header: built("Top"), footer: built("Below") }, version: 1 },
+      ],
+      "GET /api/sites/s/design": [
+        200,
+        {
+          draft: { headerFooter: { headerFooter, version: 2, changedAt: "2026-12-29T10:00:00Z" } },
+        },
+      ],
+    });
+    const site = await EditedSite.open("s", "header");
+    expect(await site.alsoPublished("header")).toEqual({ names: ["The site's footer"], more: 0 });
   });
 });
 

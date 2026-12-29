@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "@oculus/core/blueprint";
 import { validateBlueprint } from "@oculus/core/site-checks";
+import { MAX_COLUMNS, newSection } from "../tree";
 import type { SitePage } from "../../../sitedesign/types";
 import {
   LinkProblem,
@@ -59,6 +60,15 @@ describe("a page in the editor and back", () => {
     expect(back).toEqual(stored);
     const checked = validateBlueprint({ v: 1, elements: back });
     expect(checked.ok ? [] : checked.issues).toEqual([]);
+  });
+
+  it("a section as full as the editor lets it be is one the server takes (F41)", () => {
+    const take = (n: number) =>
+      validateBlueprint({
+        v: 1,
+        elements: pageElementsOf([newSection(Array<number>(n).fill(100 / n))], values),
+      }).ok;
+    expect([take(MAX_COLUMNS), take(MAX_COLUMNS + 1)]).toEqual([true, false]);
   });
 
   it("gives the editor addresses and HTML, which the page never keeps", () => {

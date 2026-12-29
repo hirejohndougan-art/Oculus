@@ -48,6 +48,8 @@ test("hasValue ignores empty sliders, dimensions and strings", () => {
     hasValue({ top: "", right: "", bottom: "", left: "", unit: "px", isLinked: true }),
     false,
   );
+  // Only that the sides are apart, as the panel says it: nothing of the device's own yet.
+  assert.equal(hasValue({ unit: "px", linked: false }), false);
   assert.equal(hasValue({ size: 0, unit: "px" }), true);
   assert.equal(hasValue("center"), true);
   assert.equal(hasValue([]), false);

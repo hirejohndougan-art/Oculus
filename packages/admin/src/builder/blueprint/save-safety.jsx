@@ -313,7 +313,11 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   const load = (copy, label) => {
     // One undo step for the layout and its page settings (same key joins them).
     const key = "load-copy:" + Date.now();
-    dispatch({ type: "SET_ELEMENTS", elements: copy.elements || [], label, key });
+    // Oculus: what the page keeps is as it is in this copy, and what the server has is never refused.
+    if (copy.post) {
+      config.post = { ...config.post, ...copy.post };
+    }
+    dispatch({ type: "SET_ELEMENTS", elements: copy.elements || [], label, key, asSaved: true });
     dispatch({
       type: "REPLACE_PAGE_SETTINGS",
       settings: copy.pageSettings && !Array.isArray(copy.pageSettings) ? copy.pageSettings : {},
