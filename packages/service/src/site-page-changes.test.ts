@@ -371,6 +371,28 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect(issuesOf(refused)[0]?.message).toContain("At /built");
   });
 
+  it("refuses a picture that isn't the site's in a global block, as on a page (F44)", async () => {
+    const picture = { type: "media", mediaId: randomUUID(), description: "An invented quay" };
+    const [on, block] = [
+      page("/on", [picture]),
+      { id: randomUUID() as string, name: "Quay", blocks: [text("Words."), picture] },
+    ];
+    const at = async (changes: unknown) =>
+      issuesOf(await save(changes)).map((i) => [i.code, i.path.join("/")]);
+    expect(await at({ pages: [on], versions: news(on) })).toEqual([
+      ["unknown_media", "pages/pages/0/blocks/0/mediaId"],
+    ]);
+    expect(await at({ globals: [block], versions: news(block) })).toEqual([
+      ["unknown_media", "pages/globals/0/blocks/1/mediaId"],
+    ]);
+  });
+
+  it("refuses to take off what isn't an ID as any other change it can't read (F44)", async () => {
+    expect(codes(await save({ remove: ["about"], versions: { about: 0 } }))).toEqual([
+      "invalid_request",
+    ]);
+  });
+
   it("refuses a page too heavy to open, and one that already was from growing (T-208d)", async () => {
     const lines = (count: number) => ({
       type: "text",
@@ -530,6 +552,21 @@ describe("publishing what changed (T-208a)", () => {
     const refused = await publish();
     expect(codes(refused)).toEqual(["links_to_draft"]);
     expect(issuesOf(refused)[0]?.message).toContain('"At /a" links to "At /b"');
+  });
+
+  it("takes off a global block with the live page that showed it made a draft again (F44)", async () => {
+    const block = { id: randomUUID() as string, name: "Hours", blocks: [text("Open daily.")] };
+    const [on, other] = [page("/on", [{ type: "global", globalId: block.id }]), page("/other")];
+    ok(await save({ pages: [on, other], globals: [block], versions: news(on, other, block) }));
+    ok(await publish());
+    // The page goes back to being a draft without the block, which goes.
+    const versions = { [on.id]: 1, [block.id]: 1 };
+    const without = { ...on, blocks: [text("Being rewritten.")], draft: true };
+    ok(await save({ pages: [without], remove: [block.id], versions }));
+    ok(await publish());
+    const now = await live();
+    expect(now.pages.map((p) => p.id)).toEqual([other.id]);
+    expect(now.globals ?? []).toEqual([]);
   });
 
   it("leaves an exhibit's pages marked as drafts behind, and the exhibit until its main page is ready", async () => {

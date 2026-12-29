@@ -129,6 +129,29 @@ describe("a site's public address (S-197)", () => {
     ]);
   });
 
+  it("drops a change waiting for the password when it is called off (F44)", async () => {
+    const sent = server(PATHS, {
+      "GET /api/reauthenticate/provider": [200, { provider: null }],
+      [`PUT /api/sites/${SITE_2}/public-path`]: [403, { error: "reauthentication_required" }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Change the public address of Invented second site",
+      }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /Public address name for Invented second site/ }),
+      "x",
+    );
+    await user.click(screen.getByRole("button", { name: "Save address" }));
+    const asks = await screen.findByRole("form", { name: "Confirm it's you" });
+    expect(sent.filter((s) => s.method === "PUT")).toHaveLength(1);
+    await user.click(screen.getAllByRole("button", { name: "Cancel" })[0] ?? asks);
+    expect(screen.queryByRole("form", { name: "Confirm it's you" })).toBeNull();
+  });
+
   it("says what the server refused", async () => {
     server(PATHS, {
       [`PUT /api/sites/${SITE_3}/public-path`]: [
