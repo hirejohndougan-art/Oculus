@@ -65,30 +65,48 @@ function stored(row: Row): StoredRecordSet {
   });
 }
 
+/** A set as listed: how many records it holds, never which (S-1998). */
+export interface ListedRecordSet extends Omit<StoredRecordSet, "definition"> {
+  readonly size: number;
+}
+
 const COLUMNS = sql`id::text, owner_id::text, shared_site_id::text, name, definition, version,
   to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at`;
 
-/** The person's own reports, and those shared with any of `sites` (`"all"`: every site), by name. */
+/**
+ * The person's own sets, and those shared with any of `sites` (`"all"`:
+ * every site), by name. Their records are counted by the database, not read:
+ * hundreds of sets of thousands of records are many megabytes (S-1998).
+ */
 export async function listRecordSets(
   db: Queryable,
   organizationId: OrganizationId,
   ownerId: UserId,
   sites: "all" | readonly SiteId[],
-): Promise<readonly StoredRecordSet[]> {
+): Promise<readonly ListedRecordSet[]> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   if (sites !== "all" && !sites.every((s) => isSiteId(s))) {
     throw new TypeError("Not a list of site IDs.");
   }
   const all = sites === "all";
-  const rows = await db.rows<Row>(sql`
-    SELECT ${COLUMNS} FROM public.record_sets
+  const rows = await db.rows<Omit<Row, "definition"> & { size: number }>(sql`
+    SELECT id::text, owner_id::text, shared_site_id::text, name, version,
+           CASE WHEN jsonb_typeof(definition -> 'recordIds') = 'array'
+                THEN jsonb_array_length(definition -> 'recordIds') ELSE 0 END AS size,
+           to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
+    FROM public.record_sets
     WHERE organization_id = ${organizationId}::uuid
       AND (owner_id = ${ownerId}::uuid
            OR (shared_site_id IS NOT NULL
                AND (${all}::boolean OR shared_site_id = ANY(${all ? [] : [...sites]}::uuid[]))))
     ORDER BY lower(name), name, id
     LIMIT ${MAX_LISTED_SETS}::integer`);
-  return Object.freeze(rows.map(stored));
+  return Object.freeze(
+    rows.map((row) => {
+      const { definition: _unread, ...set } = stored({ ...row, definition: null });
+      return Object.freeze({ ...set, size: row.size });
+    }),
+  );
 }
 
 /** One set of the organization, locked FOR UPDATE when asked. */
