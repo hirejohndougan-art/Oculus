@@ -39,6 +39,7 @@ import { PublishCheckDialog, runPublishCheck } from "./publish-check";
 import { checkMode } from "./publish-gate";
 import { useSaveSafety } from "./save-safety";
 import { createPreview } from "./live-preview";
+import { redrawHoverPreview } from "./force-state";
 import { applyKit } from "./kit-live";
 import { breakpointsChanged } from "./kit-css";
 import { applyEditorHidden } from "./editor-hidden";
@@ -1338,6 +1339,7 @@ export default function App() {
       postId: () => config.post.id,
       stylebook: () => stylebookRef.current,
       busy: setRendering,
+      drawn: redrawHoverPreview,
       error: (e) =>
         toast((e && e.message) || __("Preview failed to update.", "blueprint-builder"), "error"),
     });

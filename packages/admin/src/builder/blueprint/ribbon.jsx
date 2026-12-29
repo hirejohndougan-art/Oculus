@@ -352,9 +352,23 @@ export function Ribbon(props) {
   };
   // While unpinned, the drop-down closes when the mouse leaves the tabs and the drop-down.
   const leave = () => !pinned && later(() => setTab(null), HOVER_CLOSE_MS);
-  const hoverTab = (id) => later(() => setTab(id), tab ? 0 : HOVER_OPEN_MS);
+  // Oculus: a click on a tab the pointer just opened keeps it open; the next one closes it.
+  const byHover = useRef(null);
+  const hoverTab = (id) =>
+    later(
+      () => {
+        byHover.current = id;
+        setTab(id);
+      },
+      tab ? 0 : HOVER_OPEN_MS,
+    );
   const clickTab = (id) => {
     cancel();
+    const opened = byHover.current;
+    byHover.current = null;
+    if (tab === id && opened === id) {
+      return;
+    }
     setTab(pinned || tab !== id ? id : null);
   };
   const afterCommand = () => {

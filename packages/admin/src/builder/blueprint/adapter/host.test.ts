@@ -285,7 +285,16 @@ describe("saving from the editor", () => {
       data: { post_id: "a", elements: heading("Hi", "/p250") },
     })) as { html: string };
     expect(drawn.html).toContain('href="/p250"');
-    expect(await host.fetch({ path: "/wp/v2/search?search=Page%2012" })).toHaveLength(5);
+    const found = await host.fetch({ path: "/wp/v2/search?search=Page%2012" });
+    expect(found).toHaveLength(5);
+    // Each opens in the builder from the command palette (S-1910).
+    expect(found).toMatchObject([
+      { id: "p12", editUrl: "/sites/s/design/pages/p12/builder" },
+      {},
+      {},
+      {},
+      {},
+    ]);
     const read = state.sent.filter((x) => x.method === "GET" && x.path.includes("/pages"));
     expect(new Set(read.filter((x) => !x.path.includes("?")).map((x) => x.path))).toEqual(
       new Set(["/api/sites/s/pages/a"]),

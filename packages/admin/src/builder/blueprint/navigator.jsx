@@ -435,6 +435,9 @@ export function Navigator({ actions, toast }) {
       query ||
       renaming ||
       0 !== e.button ||
+      // Oculus: a finger on a row scrolls the list; it drags by the row's icon.
+      ("touch" === e.pointerType &&
+        !(e.target.closest && e.target.closest(".bpb-navigator__label > .bpb-ui-icon"))) ||
       (e.target.closest && e.target.closest(".bpb-navigator__caret, .bpb-navigator__eye, input"))
     ) {
       return;
@@ -811,7 +814,7 @@ export function Navigator({ actions, toast }) {
       <p id="bpb-nav-help" className="bpb-navigator__hint">
         {canMove
           ? __(
-              "Drag to move. Alt+arrow keys move the selected element (Alt+← out of its container, Alt+→ into the one above). Double-click or F2 to rename. The eye hides an element in the editor only.",
+              "Drag to move (on a touch screen, by the picture beside its name). Alt+arrow keys move the selected element (Alt+← out of its container, Alt+→ into the one above). Double-click or F2 to rename. The eye hides an element in the editor only.",
               "blueprint-builder",
             )
           : __("The eye hides an element in the editor only.", "blueprint-builder")}

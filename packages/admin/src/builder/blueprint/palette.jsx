@@ -52,16 +52,24 @@ export function CommandPalette({ onClose, commands, onAddWidget, onInsert }) {
       setPages([]);
       return undefined;
     }
+    // Oculus: an answer to words typed before these is dropped.
+    let live = true;
     const t = setTimeout(() => {
       wp.apiFetch({
         path: "/wp/v2/search?per_page=6&type=post&search=" + encodeURIComponent(q.trim()),
       })
         .then((res) => {
-          setPages((res || []).filter((r) => r.id !== (config.post || {}).id));
+          // Only what has a builder to open: the search finds records too.
+          if (live) {
+            setPages((res || []).filter((r) => r.editUrl && r.id !== (config.post || {}).id));
+          }
         })
-        .catch(() => setPages([]));
+        .catch(() => live && setPages([]));
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [q]);
 
   const items = useMemo(() => {

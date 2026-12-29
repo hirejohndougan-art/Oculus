@@ -382,10 +382,6 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         return renderElements(body);
       case "POST /bpb/v1/save":
         return save(body);
-      // The browser keeps its own copy of unsaved work: Oculus has no server autosave.
-      case "POST /bpb/v1/autosave":
-      case "DELETE /bpb/v1/autosave":
-        return {};
       case "DELETE /bpb/v1/draft": {
         const id = url.searchParams.get("post_id") ?? "";
         await site.discard(id);
@@ -493,6 +489,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       url: p.address,
       type: "post",
       subtype: "page",
+      // Where the command palette opens it.
+      editUrl: `/sites/${encodeURIComponent(site.siteId)}/design/pages/${encodeURIComponent(p.id)}/builder`,
     }));
     let records: readonly { readonly recordId: string; readonly title: string }[] = [];
     try {

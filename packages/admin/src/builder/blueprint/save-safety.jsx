@@ -1,6 +1,7 @@
 /**
- * Saving safety: autosave, a local backup in the browser, the restore
- * prompt, the working draft of a live page, and the save-conflict dialog.
+ * Saving safety: a local backup in the browser, the restore prompt, the
+ * working draft of a live page, and the save-conflict dialog. (Oculus has no
+ * autosave on the server, so nothing here says one was made.)
  *
  * App calls useSaveSafety() once and wires its few hooks into its save():
  *   saveData( status, extra )  extra fields for /bpb/v1/save (target, base versions, force)
@@ -11,7 +12,7 @@
  * A header or footer opened in place from a page (App's openDoc) gets the
  * same safety: App calls beforeDoc() before switching, loadDoc( doc ) after
  * fetching it, and leaveDoc() when going back to the page. Each post keeps
- * its own versions, draft, browser backup and autosave.
+ * its own versions, draft and browser backup.
  */
 import { wp } from "./wp";
 import { config } from "./store";
@@ -34,7 +35,10 @@ function readJSON(key) {
 function writeJSON(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 function removeKey(key) {
   try {
@@ -113,8 +117,7 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   const versions = useRef({ [pageId]: { live: "", draft: "", ...(S.versions || {}) } });
   const [draft, setDraft] = useState(S.draft || null);
   const [savedAt, setSavedAt] = useState(() => Date.parse(S.savedAt || "") || 0);
-  const [autoAt, setAutoAt] = useState(0);
-  const [autoBusy, setAutoBusy] = useState(false);
+  // This browser wouldn't keep the copy (its storage is full or blocked).
   const [autoFailed, setAutoFailed] = useState(false);
   // The last save was made by itself (Oculus, S-2950).
   const [byItself, setByItself] = useState(false);
@@ -124,8 +127,6 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   const [offer, setOffer] = useState(null);
   const [clash, setClash] = useState(null);
   const [, setTick] = useState(0);
-  const lastAuto = useRef("");
-  const changedAt = useRef(0);
   const loaded = useRef(snapshot(config.elements, config.pageSettings, (config.post || {}).title));
   // The page's own save state while a header or footer is open in place.
   const pageSaved = useRef(null);
@@ -183,21 +184,24 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   /* ---- local backup, written shortly after each change ---- */
   const writeBackup = (id) => {
     const s = stateRef.current;
-    if (s.dirty && id === postId()) {
-      writeJSON(keyFor(id), {
+    if (!s.dirty || id !== postId()) {
+      return;
+    }
+    // Oculus: this copy is the only one there is of unsaved work, so what is said of it is true.
+    setAutoFailed(
+      !writeJSON(keyFor(id), {
         time: Date.now(),
         elements: s.elements,
         pageSettings: s.pageSettings,
         title: s.title,
         base: { ...(versions.current[id] || {}) },
-      });
-    }
+      }),
+    );
   };
   useEffect(() => {
     if (!state.dirty) {
       return;
     }
-    changedAt.current = Date.now();
     const id = postId();
     const write = () => writeBackup(id);
     const t = setTimeout(write, 1200);
@@ -209,59 +213,9 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     };
   }, [state.elements, state.pageSettings, state.title, state.dirty]);
 
-  /* ---- server autosave every ~minute while there are unsaved changes ---- */
-  const autosave = () => {
-    const s = stateRef.current;
-    if (!s.dirty || s.saving) {
-      return Promise.resolve(false);
-    }
-    const snap = snapshot(s.elements, s.pageSettings, s.title);
-    if (snap === lastAuto.current) {
-      return Promise.resolve(false);
-    }
-    setAutoBusy(true);
-    const id = postId();
-    const b = versions.current[id] || {};
-    return apiFetch({
-      path: "/bpb/v1/autosave",
-      method: "POST",
-      data: {
-        post_id: id,
-        elements: s.elements,
-        page_settings: s.pageSettings,
-        title: s.title,
-        base_live: b.live || "",
-        base_draft: b.draft || "",
-      },
-    })
-      .then(() => {
-        if (id !== postId()) {
-          setAutoBusy(false);
-          return true; // Went back to the page meanwhile.
-        }
-        lastAuto.current = snap;
-        setAutoAt(Date.now());
-        setAutoFailed(false);
-        setAutoBusy(false);
-        return true;
-      })
-      .catch(() => {
-        setAutoFailed(true);
-        setAutoBusy(false);
-        return false;
-      });
-  };
-  const autosaveRef = useRef(autosave);
-  autosaveRef.current = autosave;
+  // For tests and support.
   useEffect(() => {
-    const ms = Math.max(15, Number(S.interval) || 60) * 1000;
-    const t = setInterval(() => autosaveRef.current(), ms);
-    // For tests and support: run an autosave now.
-    window.BPBSaveSafety = {
-      autosaveNow: () => autosaveRef.current(),
-      versions: () => ({ ...base() }),
-    };
-    return () => clearInterval(t);
+    window.BPBSaveSafety = { versions: () => ({ ...base() }) };
   }, []);
 
   /* ---- hooks for App's save ---- */
@@ -288,10 +242,9 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     }
     setDraft(res && res.draft ? res.draft : null);
     setSavedAt(Date.now());
-    lastAuto.current = "";
-    setAutoAt(0);
     setAutoFailed(false);
-    setOffer(null);
+    // Work offered and not answered yet stays offered: a save, or a page saving itself, is no answer (Oculus).
+    setOffer((o) => o && { ...o, changedSince: true });
     if (!changedSince) {
       removeKey(keyFor(postId()));
     }
@@ -394,10 +347,10 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     pageSaved.current = {
       draft,
       savedAt,
-      autoAt,
-      lastAuto: lastAuto.current,
       loaded: loaded.current,
       offer,
+      byItself,
+      trouble,
     };
   };
 
@@ -412,9 +365,9 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     const at = Date.parse(sv.savedAt || "") || 0;
     setDraft(sv.draft || null);
     setSavedAt(at);
-    setAutoAt(0);
     setAutoFailed(false);
-    lastAuto.current = "";
+    setByItself(false);
+    setTrouble(false);
     offerRestore(doc.id, sv, at);
   };
 
@@ -427,19 +380,17 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     }
     setDraft(p.draft);
     setSavedAt(p.savedAt);
-    setAutoAt(p.autoAt);
     setAutoFailed(false);
-    lastAuto.current = p.lastAuto;
     loaded.current = p.loaded;
     setOffer(p.offer);
+    setByItself(p.byItself);
+    setTrouble(p.trouble);
   };
 
-  /** "Discard" when leaving a header or footer: drop its browser backup and autosave too. */
+  /** "Discard" when leaving a header or footer: drop its browser backup too. */
   const dropUnsaved = () => {
-    const id = postId();
-    removeKey(keyFor(id));
+    removeKey(keyFor(postId()));
     setOffer(null);
-    apiFetch({ path: "/bpb/v1/autosave?post_id=" + id, method: "DELETE" }).catch(() => {});
   };
 
   /* ---- what the ribbon shows ---- */
@@ -448,21 +399,17 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
   const hasDraft = !!draft && live;
   let saveText;
   let saveTip = "";
-  if (state.saving || autoBusy) {
+  if (state.saving) {
     saveText = __("Saving…", "blueprint-builder");
-  } else if (state.dirty && autoAt && changedAt.current <= autoAt && !autoFailed) {
-    /* translators: %s: how long ago, e.g. "2 min ago" */
-    saveText = sprintf(__("Autosaved %s", "blueprint-builder"), relTime(autoAt));
-    saveTip = __(
-      "A backup of your changes is kept. Save to keep them for good.",
-      "blueprint-builder",
-    );
   } else if (state.dirty) {
     saveText = config.savesItself && !trouble
       ? __("Saving in a moment…", "blueprint-builder")
       : __("Changes not saved", "blueprint-builder");
     saveTip = autoFailed
-      ? __("Autosave failed. Check your connection, then save.", "blueprint-builder")
+      ? __(
+          "This browser couldn't keep a copy of your changes. Save before you leave this page.",
+          "blueprint-builder",
+        )
       : __("Your changes are backed up in this browser until you save.", "blueprint-builder");
   } else if (savedAt && byItself) {
     /* translators: %s: the time, e.g. "8:02 PM" */
@@ -506,7 +453,7 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
         <span
           className={
             "bpb-savestate__auto" +
-            (state.dirty && !autoAt ? " is-unsaved" : "") +
+            (state.dirty ? " is-unsaved" : "") +
             (autoFailed ? " is-failed" : "")
           }
           title={saveTip}
@@ -538,7 +485,43 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
     );
   };
 
-  const discard = () => dropUnsaved();
+  const discard = () => {
+    dropUnsaved();
+    // What was typed since the page opened keeps its own copy.
+    writeBackup(postId());
+  };
+
+  // The conflict's question takes the keyboard; Escape leaves things as they are.
+  const clashBox = useRef(null);
+  useEffect(() => {
+    if (!clash) {
+      return undefined;
+    }
+    const prev = document.activeElement;
+    const buttons = () => Array.from(clashBox.current.querySelectorAll("button"));
+    buttons()[0].focus();
+    const key = (e) => {
+      const all = clashBox.current ? buttons() : [];
+      if ("Escape" === e.key) {
+        e.stopPropagation();
+        clash.resolve(false);
+        setClash(null);
+      } else if ("Tab" === e.key && all.length) {
+        const [first, last] = [all[0], all[all.length - 1]];
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      if (prev && prev.focus && document.body.contains(prev)) {
+        prev.focus();
+      }
+    };
+  }, [clash]);
 
   const clashTime = clash && clash.e.data && clash.e.data.time ? Date.parse(clash.e.data.time) : 0;
   const ui = (
@@ -579,6 +562,7 @@ export function useSaveSafety({ state, stateRef, dispatch, toast, docModeRef }) 
       {clash && (
         <div className="bpb-modal" role="presentation">
           <div
+            ref={clashBox}
             className="bpb-modal__box bpb-modal__box--small"
             role="alertdialog"
             aria-modal="true"
