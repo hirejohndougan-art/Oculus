@@ -16017,4 +16017,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_report.read.other_source":
     "Lo leído antes es de otro sitio de Omeka. Marque «Empezar de nuevo en lugar de continuar» para leer este en su lugar.",
   "omeka_report.read.unreadable_snapshot": "Lo leído antes está dañado. Empiece de nuevo.",
+  "omeka_report.read.disk_full":
+    "El servidor se quedó sin espacio en disco. Libere espacio y continuará donde estaba.",
 });

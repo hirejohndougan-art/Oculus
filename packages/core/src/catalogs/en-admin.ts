@@ -14177,4 +14177,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.read.other_source":
     "What was read before is from another Omeka site. Tick “Start over instead of carrying on” to read this one in its place.",
   "omeka_report.read.unreadable_snapshot": "What was read before is damaged. Start over.",
+  "omeka_report.read.disk_full":
+    "The server ran out of disk space. Make room, and it carries on where it was.",
 });
