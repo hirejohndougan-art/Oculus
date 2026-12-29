@@ -39,6 +39,7 @@ import {
   type DesignForAccessibility,
 } from "@oculus/core/site-accessibility";
 import {
+  behindOculusPages,
   exhibitLinks,
   cardPictures,
   exhibitPictures,
@@ -482,6 +483,7 @@ export async function checkWholePages(
     lost.push(...standardPageIssues(draft.value, result.value, { published }));
     before.push(draft.value);
   }
+  lost.push(...behindOculusPages(result.value, before));
   if (lost.length > 0) return refused(once(lost));
   const placed = placeWhole(result.value, before);
   if (placed.issues.length > 0) return refused(placed.issues);
@@ -774,6 +776,7 @@ export async function savePageChanges(
   // A mark visitors haven't seen can still be taken back (S-1030).
   const stood = await pagesById(tx, org, site, compared, false);
   lost.push(...standardPageIssues(stood, pages, { published }));
+  lost.push(...behindOculusPages(pages, [published, stood]));
   if (lost.length > 0) return refused(once(lost));
 
   const own = await othersOfExhibits(tx, org, site, [

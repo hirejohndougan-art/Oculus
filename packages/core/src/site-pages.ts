@@ -1927,6 +1927,32 @@ export function formsInGlobals(pages: SitePages): Issue[] {
   return issues;
 }
 
+/**
+ * Where Oculus answers with a list of its own before it looks for a page of
+ * the site's. Its other lists give way to one (Exhibits, Lessons and the rest).
+ */
+const OCULUS_FIRST: ReadonlySet<string> = new Set(["/books", "/dictionary"]);
+
+/**
+ * `reserved_address` for every page put where no visitor would ever see it
+ * (S-1928). Checked when the pages are saved, not when read, and never for one
+ * that is there already in `before`: it can still be changed, or moved.
+ */
+export function behindOculusPages(pages: SitePages, before: readonly SitePages[]): Issue[] {
+  const there = new Set(before.flatMap((b) => b.pages.map((p) => `${p.id} ${p.address}`)));
+  return pages.pages.flatMap((page, p) =>
+    OCULUS_FIRST.has(page.address) && !there.has(`${page.id} ${page.address}`)
+      ? [
+          issue(
+            ["pages", p, "address"],
+            "reserved_address",
+            `Oculus always shows its own list at ${page.address}, so nobody would see this page. Choose another address.`,
+          ),
+        ]
+      : [],
+  );
+}
+
 /** The IDs of the global blocks a page places, in order, each once. */
 export function placedGlobalIds(page: SitePage): readonly string[] {
   const ids = new Set<string>();

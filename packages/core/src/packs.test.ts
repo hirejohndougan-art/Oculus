@@ -120,6 +120,19 @@ describe("a pack that passes", () => {
     expect(r.value.pack).not.toBe(good);
   });
 
+  it("may hold a film strip and a map with several places to fill (S-1929)", () => {
+    const empty = Array.from({ length: 3 }, () => ({ recordId: "" }));
+    const widget = (id: string, name: string, settings: object) =>
+      widgetPreset({ id, kind: "widget", widget: name, settings }, name);
+    const several = pack([
+      widget("strip1", "filmstrip", { frames: empty, heading: "Along the line" }),
+      widget("map001", "map", { places: empty }),
+    ]);
+    const r = validatePack(several);
+    expect(r.ok ? [] : r.issues).toEqual([]);
+    expect(r.ok && r.value.pack).toEqual(several);
+  });
+
   it("reads a file's text the same way", () => {
     expect(parsePack(JSON.stringify(good)).ok).toBe(true);
   });

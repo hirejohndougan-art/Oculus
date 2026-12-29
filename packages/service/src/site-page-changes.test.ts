@@ -124,6 +124,19 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect(ok(await save({ pages: [b], versions: { [b.id]: 1 } })).versions).toEqual({ [b.id]: 1 });
   });
 
+  it("refuses a page where visitors would always get Oculus's own instead (S-1928)", async () => {
+    const [books, about] = [page("/books"), page("/about-us")];
+    expect(issuesOf(await save({ pages: [about, books], versions: news(about, books) }))).toEqual([
+      expect.objectContaining({ code: "reserved_address", path: ["pages", "pages", 1, "address"] }),
+    ]);
+    expect(
+      issuesOf(await service.saveSitePagesDraft(as, site, { pages: [books] }, { expectedVersion: 0 })),
+    ).toEqual([
+      expect.objectContaining({ code: "reserved_address", path: ["pages", "pages", 0, "address"] }),
+    ]);
+    expect(await drafted()).toBeUndefined();
+  });
+
   it("never writes over a change someone else made, and lets two people save two pages", async () => {
     const [a, b] = [page("/a"), page("/b")];
     ok(await save({ pages: [a, b], versions: news(a, b) }));
