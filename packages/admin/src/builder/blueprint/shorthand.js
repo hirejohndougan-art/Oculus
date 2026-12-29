@@ -15,13 +15,14 @@ const ALIASES = {
   h: "heading",
   title: "heading",
   img: "image",
-  btn: "button",
+  // Oculus's own names for these.
+  btn: "button-group",
+  button: "button-group",
   hr: "divider",
   space: "spacer",
   list: "icon-list",
-  video: "video",
-  map: "map",
-  form: "form",
+  map: "places-map",
+  form: "site-form",
 };
 
 function resolve(name) {
@@ -30,11 +31,11 @@ function resolve(name) {
     return { layout: n };
   }
   const w = config.widgets || {};
-  const key = ALIASES[n] || n;
   // Oculus: only what goes in the page, header or footer that is open, as the widget list has it.
   const place = (config.post || {}).templateType || "page";
   const offered = (x) => !!x && "widget" === x.type && false !== x.show && (!x.on || x.on[place]);
-  if (offered(w[key])) {
+  const key = [n, ALIASES[n]].find((name) => name && offered(w[name]));
+  if (key) {
     return { widget: key };
   }
   const byTitle = Object.values(w).find(
