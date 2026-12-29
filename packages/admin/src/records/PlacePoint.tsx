@@ -12,6 +12,7 @@ import { Button } from "../components/ui";
 import { t } from "../i18n";
 import { coordinate } from "./coordinate";
 import type { FieldDefinition, FieldTemplate } from "./model";
+import own from "./MapPicker.module.css";
 import styles from "./Records.module.css";
 
 const MapPicker = lazy(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
@@ -50,7 +51,7 @@ export function PlacePoint(props: {
   const lat = coordinate(props.latitude, 90);
   const lng = coordinate(props.longitude, 180);
   return (
-    <>
+    <div className={own.placePoint}>
       <div className={styles.actions}>
         <Button
           variant="secondary"
@@ -75,6 +76,6 @@ export function PlacePoint(props: {
       {props.template?.fields.some((f) => f.key === PLACE_CERTAINTY_KEY) === true ? null : (
         <p className={styles.meta}>{t("position.place.approximate")}</p>
       )}
-    </>
+    </div>
   );
 }
