@@ -62,7 +62,8 @@ export function RecordLinks(props: {
       >
         {open
           ? t("admin.settings.record_links.hide_replace", {
-              replace: props.label.replace(/^Show /, ""),
+              // What it shows, without its first word ("Show", "Mostrar").
+              replace: props.label.replace(/^\S+ /, ""),
             })
           : props.label}
       </Button>

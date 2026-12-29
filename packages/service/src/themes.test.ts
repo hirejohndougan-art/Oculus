@@ -598,6 +598,16 @@ describe("review fixes (T-079a, Stage 2, W9)", () => {
     expect(
       (ok(await service.readSiteTheme(as_(w, w.manager), w.site)) as SiteThemeView).themeKey,
     ).toBe(other);
+    // Installed again as a new one, since no list has it to say its revision (F44).
+    const again = ok(
+      await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 }),
+    );
+    expect(again.revision).toBe(3);
+    expect(ok(await service.listThemes(as_(w, w.root))).map((t) => t.theme.key)).toContain(key);
+    // One that can be read still asks which revision it replaces.
+    expect(
+      codes(await service.installTheme(as_(w, w.root), themeFile(key), { expectedRevision: 0 })),
+    ).toEqual(["version_conflict"]);
   });
 
   it("name a version conflict on install at one path, whichever check finds it", async () => {

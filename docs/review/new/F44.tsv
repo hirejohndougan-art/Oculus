@@ -1,0 +1,9 @@
+run	found_on	state	problem	could_have
+F44	2026-12-29	held	Taking a page off the site for more work and deleting the shared block it had used stopped the whole site's changes from being published, with a message about an exhibit that had nothing to do with it	Kept finished changes from reaching visitors, with no clue what to put right
+F44	2026-12-29	held	The site's own small icon could be replaced by any picture, however large or wide, from the Pictures screen	Made every visit load a file of up to 5 MB for a tiny icon, on a small shared server
+F44	2026-12-29	held	A theme that no longer passed the checks after an update couldn't be installed again, though the message said to do that	Left the site's look stuck until another theme was chosen
+F44	2026-12-29	held	An earlier version of the header couldn't be brought back when the site's pages had been arranged before an update gave a page a new part	Took away the way back from a header someone regretted
+F44	2026-12-29	held	Pressing Cancel on a change of a site's public address left the password box open, and filling it in still made the change	Moved the public site to an address someone had decided against
+F44	2026-12-29	held	Switching off "This page is a lesson" and on again emptied the whole lesson	Lost a teacher's goals and activities at one wrong press, before they were saved
+F44	2026-12-29	held	A request to delete a page by something that isn't a page's ID ended in a server error instead of a plain refusal	Filled the error log and told the person nothing useful
+F44	2026-12-29	held	In Spanish, the button that hides a list of records read "Hide Show these records"	Confused staff who use Oculus in Spanish

@@ -553,7 +553,7 @@ export function readPageChanges(input: unknown): PageChanges | undefined {
     pages === undefined ||
     globals === undefined ||
     exhibits === undefined ||
-    remove === undefined ||
+    remove?.every(isRecordId) !== true ||
     hide === undefined ||
     show === undefined ||
     !isObject(given)
@@ -1154,7 +1154,11 @@ export async function publishPages(
     org,
     site,
     globals.map((g) => g.id),
-    { live: true, except: [...plan.going, ...plan.removed.map((p) => p.id)] },
+    // Nor one marked as a draft again: visitors see none of it after this.
+    {
+      live: true,
+      except: [...plan.going, ...plan.removed.map((p) => p.id), ...plan.withdrawn],
+    },
   );
   if (showing.length > 0) {
     const [first] = await readPartStates(tx, org, site, showing.slice(0, 1));

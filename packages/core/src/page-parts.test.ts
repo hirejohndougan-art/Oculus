@@ -248,6 +248,10 @@ describe("a list being saved", () => {
       leftOutParts({ item: [...list, { part: "rights" }, { part: "subjects", off: true }] }, []),
     ).toEqual([]);
     expect(leftOutParts(null, [])).toEqual([]);
+    // One that draws nothing any more is on no screen, so nobody can name it (F44).
+    const offered = PAGE_PARTS.exhibits.filter((p) => p.retired !== true);
+    expect(offered.length).toBeLessThan(PAGE_PARTS.exhibits.length);
+    expect(leftOutParts({ exhibits: offered.map((p) => ({ part: p.key })) }, [])).toEqual([]);
     expect(leftOutParts({ item: "x", constructor: [] }, [])).toEqual([]);
   });
 

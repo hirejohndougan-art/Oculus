@@ -4,7 +4,7 @@
  * once "This page is a lesson" is chosen. The page's own content is made in
  * the page builder, as any page's. The server checks it whole (lessons.ts).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
@@ -93,6 +93,8 @@ export function LessonFields(props: {
   readonly onChange: (row: LessonRow | undefined) => void;
 }) {
   const { row, errors, onChange } = props;
+  /** The lesson as it was when it was switched off: switched on again, nothing typed is lost. */
+  const before = useRef<LessonRow>(EMPTY);
   const change = (part: Partial<LessonRow>) => {
     if (row !== undefined) onChange({ ...row, ...part });
   };
@@ -126,7 +128,8 @@ export function LessonFields(props: {
       <CheckboxField
         isSelected={row !== undefined}
         onChange={(isLesson) => {
-          onChange(isLesson ? EMPTY : undefined);
+          if (row !== undefined) before.current = row;
+          onChange(isLesson ? before.current : undefined);
         }}
       >
         <CheckboxButton className={settings.check}>

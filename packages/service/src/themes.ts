@@ -758,7 +758,6 @@ export function designDraftTag(
   ].join("-");
 }
 
-/** The drafts' tag a caller saw, when it gave one, matches: else `version_conflict`. */
 /** Where a built page, header or footer uses a value outside the theme (T-131f, T-199d). */
 async function outsideTheme(built: {
   readonly layout?: PageLayout;
@@ -773,6 +772,7 @@ async function outsideTheme(built: {
     : (await siteChecks()).customValuePaths(built.layout).map((p) => ["layout", ...p]);
 }
 
+/** The drafts' tag a caller saw, when it gave one, matches: else `version_conflict`. */
 function draftTagMatches(expected: unknown, drafts: Parameters<typeof designDraftTag>[0]): boolean {
   return expected === undefined || expected === designDraftTag(drafts);
 }
@@ -1958,10 +1958,16 @@ export function themeOperations(run: Runner): ThemeOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!permits(may.access, "system.plugins", { on: "organization" })) return NOT_PERMITTED();
-        const expected = counter(own(options, "expectedRevision"));
-        if (expected === undefined) return BAD_NUMBER("expectedRevision");
+        const asked = counter(own(options, "expectedRevision"));
+        if (asked === undefined) return BAD_NUMBER("expectedRevision");
         const theme = validateTheme(input);
         if (!theme.ok) return { ok: false, issues: theme.issues };
+        // One installed that core no longer accepts is on no list, so nobody can
+        // name its revision: installing it again puts it right.
+        const broken =
+          asked === 0 ? await readTheme(tx, theme.value.key, { lock: "update" }) : undefined;
+        const expected =
+          broken !== undefined && checked(broken.theme) === undefined ? broken.revision : asked;
         const report = contrastReport(theme.value.colors, theme.value.header.style);
         if (expected > 0) {
           // A new version: every site using it, with its adjustments, must still pass.
@@ -3084,7 +3090,9 @@ export function themeOperations(run: Runner): ThemeOperations {
             EMPTY_HEADER_FOOTER) as SiteHeaderFooter;
           const header = await draftHeaderFooter(
             where,
-            { ...now, header: kept.header },
+            // How the pages are arranged is kept by the save itself, which also takes one
+            // stored before Oculus had every part a page has now.
+            { ...versions.omit(now, "pageParts"), header: kept.header },
             hf?.version ?? 0,
           );
           if (!header.ok) return header;
