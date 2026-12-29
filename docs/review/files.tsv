@@ -1651,39 +1651,39 @@ F32	test	packages/db/src/ead-settings.test.ts	200
 F32	test	packages/service/src/ead-import.test.ts	1174		
 F32	test	packages/service/src/nomenclature.test.ts	253		
 F32	test	packages/service/src/omeka-details.test.ts	473		
-F33	code	packages/core/src/omeka-resources.ts	477		
-F33	code	packages/core/src/omeka-snapshot.ts	337		
-F33	code	packages/core/src/omeka.ts	12		
-F33	code	packages/core/src/pastperfect.ts	1598		
-F33	code	packages/core/src/spreadsheet-import.ts	1790		
-F33	code	packages/core/src/staff-dublin-core.ts	116		
-F33	code	packages/core/src/sync-plan.ts	522		
-F33	code	packages/core/src/xml-tree.ts	356		
-F33	code	packages/db/src/dublin-core-mappings.ts	149		
-F33	code	packages/db/src/ead-imports.ts	430		
-F33	code	packages/db/src/ead-settings.ts	139		
-F33	code	packages/db/src/finding-aids.ts	890		
-F33	code	packages/db/src/newspapers.ts	244		
-F33	code	packages/db/src/nomenclature-cli.ts	85		
-F33	code	packages/db/src/nomenclature.ts	242		
-F33	code	packages/db/src/pastperfect-imports.ts	230		
-F33	code	packages/db/src/spreadsheet-imports.ts	232		
-F33	code	packages/db/src/sync-keys.ts	123		
-F33	code	packages/db/src/sync-links.ts	837		
-F33	code	packages/service/src/ead-import-jobs.ts	250	2026-12-27	e8ebf7d8b9
-F33	code	packages/service/src/ead-import.ts	465		
-F33	code	packages/service/src/ead-offthread.ts	245		
-F33	code	packages/service/src/ead-worker.ts	115		
-F33	code	packages/service/src/newspaper-records.ts	117		
-F33	code	packages/service/src/omeka-details.ts	1038		
-F33	code	packages/service/src/omeka-import-entry.ts	23		
-F33	code	packages/service/src/omeka-import-port.ts	334		
-F33	code	packages/service/src/omeka-import.ts	527		
-F33	code	packages/service/src/pastperfect-imports.ts	216		
-F33	code	packages/service/src/record-sheets.ts	340		
-F33	code	packages/service/src/spreadsheet-imports.ts	401		
-F33	code	packages/service/src/sync-conflicts.ts	399		
-F33	code	packages/service/src/sync-keys.ts	172		
+F33	code	packages/core/src/omeka-resources.ts	477	2026-12-28	6705eeb6c1
+F33	code	packages/core/src/omeka-snapshot.ts	337	2026-12-28	12c92d853f
+F33	code	packages/core/src/omeka.ts	12	2026-12-28	f23da0a0b1
+F33	code	packages/core/src/pastperfect.ts	1598	2026-12-28	75151c04d2
+F33	code	packages/core/src/spreadsheet-import.ts	1790	2026-12-28	c2a149caa3
+F33	code	packages/core/src/staff-dublin-core.ts	116	2026-12-28	f6d663e4f5
+F33	code	packages/core/src/sync-plan.ts	522	2026-12-28	054e2878e3
+F33	code	packages/core/src/xml-tree.ts	356	2026-12-28	4e37102212
+F33	code	packages/db/src/dublin-core-mappings.ts	149	2026-12-28	df7877f1bb
+F33	code	packages/db/src/ead-imports.ts	430	2026-12-28	9752e43e7a
+F33	code	packages/db/src/ead-settings.ts	139	2026-12-28	dd3ac1a658
+F33	code	packages/db/src/finding-aids.ts	890	2026-12-28	f87d3ed52f
+F33	code	packages/db/src/newspapers.ts	244	2026-12-28	b364e3e107
+F33	code	packages/db/src/nomenclature-cli.ts	85	2026-12-28	2672f116f7
+F33	code	packages/db/src/nomenclature.ts	242	2026-12-28	d03ff8a150
+F33	code	packages/db/src/pastperfect-imports.ts	230	2026-12-28	816f148d2a
+F33	code	packages/db/src/spreadsheet-imports.ts	232	2026-12-28	8a1f8a7644
+F33	code	packages/db/src/sync-keys.ts	123	2026-12-28	b71e82d1d0
+F33	code	packages/db/src/sync-links.ts	837	2026-12-28	94998d4a8f
+F33	code	packages/service/src/ead-import-jobs.ts	250	2026-12-28	058657c88e
+F33	code	packages/service/src/ead-import.ts	465	2026-12-28	018e469595
+F33	code	packages/service/src/ead-offthread.ts	245	2026-12-28	842b9777d7
+F33	code	packages/service/src/ead-worker.ts	115	2026-12-28	7d3a76de6b
+F33	code	packages/service/src/newspaper-records.ts	117	2026-12-28	723ae2efe4
+F33	code	packages/service/src/omeka-details.ts	1038	2026-12-28	4467fdc6c5
+F33	code	packages/service/src/omeka-import-entry.ts	23	2026-12-28	5662bed431
+F33	code	packages/service/src/omeka-import-port.ts	334	2026-12-28	5e4375c2e5
+F33	code	packages/service/src/omeka-import.ts	527	2026-12-28	a47386f1e9
+F33	code	packages/service/src/pastperfect-imports.ts	216	2026-12-28	cb2fbe17f0
+F33	code	packages/service/src/record-sheets.ts	340	2026-12-28	5f4a4f3665
+F33	code	packages/service/src/spreadsheet-imports.ts	401	2026-12-28	e65ab57bc5
+F33	code	packages/service/src/sync-conflicts.ts	399	2026-12-28	9e7b5db3dd
+F33	code	packages/service/src/sync-keys.ts	172	2026-12-28	76b06a8287
 F33	test	packages/api/src/omeka-rehearsal.test.ts	289		
 F33	test	packages/api/src/omeka-site.fixtures.ts	444		
 F33	test	packages/api/src/pastperfect.fixtures.ts	301		

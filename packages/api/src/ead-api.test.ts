@@ -517,7 +517,7 @@ describe("creators linked as agent records take their kind from the record (S-23
     expect(reply.body).not.toContain("S238 Kept Creator");
     const units = readEad(reply.body);
     if (!units.ok) throw new Error(JSON.stringify(units.issues));
-    const below = Object.fromEntries(
+    const below: unknown = Object.fromEntries(
       units.value.findingAid.archdesc.children.map((c) => [
         c.title,
         c.creators.map((x) => x.label),
