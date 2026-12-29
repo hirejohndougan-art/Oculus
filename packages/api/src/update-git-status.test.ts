@@ -72,6 +72,14 @@ describe("the update script's status (D-229)", () => {
     }
   });
 
+  it("takes two requests made at the same moment (S-1869)", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "oculus-git-status-")), "status.json");
+    await expect(
+      Promise.all([requestGitUpdateCheck(file, AT), requestGitUpdateCheck(file, AT)]),
+    ).resolves.toEqual([GOOD.checkedAt, GOOD.checkedAt]);
+    expect(await readGitUpdateRequest(file, AT)).toBe(GOOD.checkedAt);
+  });
+
   it("reads the file: never run when it isn't there, unreadable when it's broken or too big", async () => {
     const dir = mkdtempSync(join(tmpdir(), "oculus-git-status-"));
     const file = join(dir, "status.json");

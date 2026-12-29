@@ -6,7 +6,7 @@
 // rollback only when the database wasn't changed, older releases removed,
 // and the refusals: older or same versions, a server not running from the
 // updates folder, a busy folder and bad settings.
-import { readFile, readdir, readlink, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -372,6 +372,47 @@ describe("installing", () => {
     expect((await readdir(join(home, "logs")))[0]).toMatch(/^grant-0\.2\.0-/);
   });
 
+  it("keeps the backup just made, however the versions sort as text (S-1860)", async () => {
+    const backups = join(home, "backups");
+    await mkdir(backups, { recursive: true });
+    const old = [5, 6, 7, 8, 9].map(
+      (n) => `before-0.${String(n)}.0-2026-0${String(n)}-01T00-00-00-000Z.oculus-backup`,
+    );
+    for (const name of old) await writeFile(join(backups, name), "old");
+    const writing: RunScript = async (script, args) => {
+      if (script.endsWith("backup-cli.js")) await writeFile(args[1] ?? "", "new");
+      return { code: 0, output: "" };
+    };
+    const m = manager({ runScript: writing });
+    await upload(m, testPackage(key, "0.10.0", ["0001_start.sql", "0002_more.sql"]));
+    m.startInstall("0.10.0", "user-1");
+    await m.idle();
+    const left = (await readdir(backups)).sort();
+    expect(left.some((name) => name.startsWith("before-0.10.0-"))).toBe(true);
+    // The oldest by time went, and five are left.
+    expect(left).not.toContain(old[0]);
+    expect(left).toHaveLength(5);
+  });
+
+  it("keeps the backup from before an update's first try, however often it fails (S-1860)", async () => {
+    let now = Date.parse("2026-12-01T00:00:00Z");
+    const failing: RunScript = async (script, args) => {
+      if (script.endsWith("backup-cli.js")) await writeFile(args[1] ?? "", "db");
+      return { code: script.endsWith("migrate-cli.js") ? 1 : 0, output: "" };
+    };
+    const m = manager({ runScript: failing, clock: () => now });
+    await upload(m, testPackage(key, "0.2.0", ["0001_start.sql", "0002_more.sql"]));
+    for (let i = 0; i < 8; i++) {
+      now += 60_000;
+      m.startInstall("0.2.0", "user-1");
+      await m.idle();
+    }
+    const left = (await readdir(join(home, "backups"))).sort();
+    expect(left[0]).toBe("before-0.2.0-2026-12-01T00-01-00-000Z.oculus-backup");
+    expect(left.at(-1)).toBe("before-0.2.0-2026-12-01T00-08-00-000Z.oculus-backup");
+    expect(left.length).toBeLessThanOrEqual(6);
+  });
+
   it("changes nothing when the backup fails", async () => {
     const m = manager();
     await upload(m, testPackage(key, "0.2.0", ["0001_start.sql", "0002_more.sql"]));
@@ -453,6 +494,36 @@ describe("installing", () => {
     other.startInstall("0.3.0", "user-1");
     await other.idle();
     expect((await other.status()).job).toMatchObject({ state: "done" });
+  });
+
+  it("takes over a lock left by an earlier process that had this one's number (S-1867)", async () => {
+    // In a container a restarted server has the same process number each time.
+    await writeFile(join(home, "update.lock"), `${String(process.pid)} ${"a".repeat(24)}`);
+    const m = manager();
+    const status = await upload(m, testPackage(key, "0.2.0"));
+    expect(status.pending?.version).toBe("0.2.0");
+    expect(await readdir(home)).not.toContain("update.lock");
+  });
+
+  it("still waits for a lock this process holds (S-1867)", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    const slow: RunScript = async () => {
+      await held;
+      return { code: 0, output: "" };
+    };
+    const first = manager({ runScript: slow });
+    await upload(first, testPackage(key, "0.2.0", ["0001_start.sql", "0002_more.sql"]));
+    first.startInstall("0.2.0", "user-1");
+    while ((await first.status()).job?.step !== "backing_up") {
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    expect(await refusal(manager().discardPending())).toBe("busy");
+    release();
+    await first.idle();
+    expect((await first.status()).job).toMatchObject({ state: "done" });
   });
 
   it("keeps only the newest releases besides current and the rollback target", async () => {
@@ -652,6 +723,15 @@ describe("the change log (T-060a)", () => {
 describe("settings", () => {
   it("is off without OCULUS_UPDATE_DIR", () => {
     expect(updateManagerFromEnv({})).toBeUndefined();
+  });
+
+  it("takes an empty restart setting as not set (S-1869)", () => {
+    const m = updateManagerFromEnv({
+      OCULUS_UPDATE_DIR: home,
+      OCULUS_UPDATE_KEYS: key.publicKey,
+      OCULUS_UPDATE_RESTART: "",
+    });
+    expect(m?.restart).toBe("none");
   });
 
   it("refuses bad settings, naming the variable only", () => {

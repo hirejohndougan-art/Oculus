@@ -12,6 +12,7 @@
  * write, shown to system managers): every field checked, anything else is
  * `unreadable`; at most 4 KiB. A missing file is `never_run`.
  */
+import { randomBytes } from "node:crypto";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
@@ -119,10 +120,10 @@ export async function requestGitUpdateCheck(
 ): Promise<string> {
   const at = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
   const file = gitUpdateRequestFile(statusFile);
-  await writeFile(`${file}.next`, `${at}\n${options.backup === true ? "backup\n" : ""}`, {
-    mode: 0o600,
-  });
-  await rename(`${file}.next`, file);
+  // Its own temporary name: two people may ask at the same moment (S-1869).
+  const temp = `${file}.${randomBytes(6).toString("hex")}.next`;
+  await writeFile(temp, `${at}\n${options.backup === true ? "backup\n" : ""}`, { mode: 0o600 });
+  await rename(temp, file);
   return at;
 }
 

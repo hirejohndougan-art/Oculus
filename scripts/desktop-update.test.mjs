@@ -1,13 +1,15 @@
 // start-oculus.cmd's install-and-build step (S-034e): `npm ci` only when
 // the lockfile changed, a build only when the sources changed, never two
 // updates at once, and no git needed. npm is faked: nothing is installed.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -320,4 +322,27 @@ describe("start-oculus.cmd (S-034e)", () => {
     const commands = cmd.split(/\r?\n/).filter((line) => !/^\s*rem\b/i.test(line));
     expect(commands.filter((line) => /\bgit\b|npm ci/.test(line))).toEqual([]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "runs when its folder is reached through a link (S-1862)",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "oculus-update-"));
+      const other = mkdtempSync(join(tmpdir(), "oculus-link-"));
+      roots.push(root, other);
+      mkdirSync(join(root, "scripts"));
+      copyFileSync(
+        new URL("./desktop-update.mjs", import.meta.url),
+        join(root, "scripts", "desktop-update.mjs"),
+      );
+      symlinkSync(root, join(other, "Oculus"));
+      const result = spawnSync(
+        process.execPath,
+        [join(other, "Oculus", "scripts", "desktop-update.mjs")],
+        { encoding: "utf8" },
+      );
+      // No package.json here, so it says so: it did run.
+      expect(result.stderr).toContain("is not the Oculus folder");
+      expect(result.status).toBe(1);
+    },
+  );
 });

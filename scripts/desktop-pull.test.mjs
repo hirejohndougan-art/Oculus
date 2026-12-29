@@ -3,7 +3,7 @@
 // Oculus from starting. git is faked, except in the last test, which pulls
 // between two real local repositories (no network).
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -83,6 +83,34 @@ describe("desktop-pull.mjs (D-221)", () => {
     expect(pullAllowed(folder)).toBe(false);
   });
 
+  it("reads a desktop.json saved by Notepad, which starts with a byte-order mark (S-1862)", () => {
+    const folder = temp("oculus-settings-");
+    writeFileSync(join(folder, "desktop.json"), '\uFEFF{"port": 4780}');
+    expect(pullAllowed(folder)).toBe(true);
+    writeFileSync(join(folder, "desktop.json"), '\uFEFF{"updateFromGitHub": false}');
+    expect(pullAllowed(folder)).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "runs when its folder is reached through a link (S-1862)",
+    () => {
+      const root = temp("oculus-pull-");
+      mkdirSync(join(root, "scripts"));
+      copyFileSync(
+        new URL("./desktop-pull.mjs", import.meta.url),
+        join(root, "scripts", "desktop-pull.mjs"),
+      );
+      const link = join(temp("oculus-link-"), "Oculus");
+      symlinkSync(root, link);
+      const result = spawnSync(process.execPath, [join(link, "scripts", "desktop-pull.mjs")], {
+        encoding: "utf8",
+        env: { ...process.env, OCULUS_DESKTOP_HOME: temp("oculus-settings-") },
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("isn't a git clone");
+    },
+  );
+
   it("starts the version it has, without pulling, when it can't or mustn't pull", () => {
     const root = temp("oculus-pull-");
     const cases = [
@@ -115,6 +143,11 @@ describe("desktop-pull.mjs (D-221)", () => {
     expect(settingsFolder({ OCULUS_DESKTOP_HOME: "/x/y" }, "win32")).toBe("/x/y");
     expect(settingsFolder({ APPDATA: "C:\\A" }, "win32")).toBe(join("C:\\A", "Oculus"));
     expect(settingsFolder({ XDG_CONFIG_HOME: "/cfg" }, "linux")).toBe(join("/cfg", "oculus"));
+    // Empty or relative settings count as not set, as in the launcher (S-1862).
+    const usual = settingsFolder({}, "linux");
+    expect(settingsFolder({ XDG_CONFIG_HOME: "" }, "linux")).toBe(usual);
+    expect(settingsFolder({ XDG_CONFIG_HOME: "cfg" }, "linux")).toBe(usual);
+    expect(settingsFolder({ OCULUS_DESKTOP_HOME: " " }, "linux")).toBe(usual);
   });
 
   it("really pulls a new commit from a local upstream", () => {

@@ -1239,6 +1239,11 @@ describe("the settings check: groups, drives without permissions, access lists (
     expect(aclWriterIn(" 0: group:staff inherited allow write,append\n", "alice")).toBe(
       "group:staff",
     );
+    // Names with spaces, as a Windows domain's groups have (S-1869).
+    expect(aclWriterIn(" 0: group:ARCHIVE\\Domain Users allow write\n", "alice")).toBe(
+      "group:ARCHIVE\\Domain Users",
+    );
+    expect(aclWriterIn(" 0: group:Office Staff inherited deny write\n", "alice")).toBeUndefined();
     expect(aclWriterIn(" 0: group:everyone deny write,delete\n", "alice")).toBeUndefined();
     expect(aclWriterIn("-rw-------  1 alice  staff  2 Dec  1 04:00 desktop.json\n", "alice")).toBe(
       undefined,

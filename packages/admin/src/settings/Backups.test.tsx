@@ -126,6 +126,28 @@ describe("Backups", () => {
     expect(await screen.findByText(/Saved\. Backups run on this schedule/)).toBeTruthy();
   });
 
+  it("lets the number of backups to keep be cleared and typed again (S-1865)", async () => {
+    const user = userEvent.setup();
+    const sent = server(VIEW, {
+      "PUT /api/system/backups": [200, { settings: VIEW.settings }],
+    });
+    renderAt("/settings/backups");
+    const keep = await screen.findByLabelText<HTMLInputElement>(/Backups to keep/);
+    await user.clear(keep);
+    expect(keep.value).toBe("");
+    // Nothing to save until there is a number.
+    expect(screen.getByRole("button", { name: "Save the schedule" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.type(keep, "12");
+    expect(keep.value).toBe("12");
+    await user.click(screen.getByRole("button", { name: "Save the schedule" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({ keep: 12 });
+    });
+  });
+
   it("asks for a backup now and says the background job makes it", async () => {
     const user = userEvent.setup();
     const sent = server(VIEW, {

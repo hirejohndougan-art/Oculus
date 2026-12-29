@@ -33,7 +33,9 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
+  accessSync,
   closeSync,
+  constants,
   lstatSync,
   mkdirSync,
   openSync,
@@ -143,6 +145,21 @@ function realish(path: string): string {
   }
 }
 
+/** Whether a missing folder could be made: its nearest parent there is a folder this account may write to. */
+function canBeMade(path: string): boolean {
+  for (let at = resolve(path, ".."); ; at = resolve(at, "..")) {
+    try {
+      if (!lstatSync(at).isDirectory()) return false;
+      accessSync(at, constants.W_OK | constants.X_OK);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || resolve(at, "..") === at) {
+        return false;
+      }
+    }
+  }
+}
+
 /**
  * Checks the backup folder, making it (0700) when it doesn't exist. The
  * `appDir` is Oculus's own code folder (the working folder by default).
@@ -170,7 +187,12 @@ export function backupPlace(
     try {
       stat = lstatSync(dir);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || options.make === false) throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      // The Backups tab only looks: no folder yet is fine when the job can
+      // make it at the first backup (S-1866).
+      if (options.make === false) {
+        return canBeMade(real) ? { dir: real } : { problem: "folder_unusable", dir };
+      }
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       stat = lstatSync(dir);
     }

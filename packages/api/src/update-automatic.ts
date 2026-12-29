@@ -16,13 +16,14 @@
  *
  * Every step is written to the change log (D-104) as `automatic`. A failed
  * step is recorded and not tried again for that version for a while, so a
- * broken release doesn't loop. Nothing here can make a package trusted: the
+ * broken release doesn't loop, and a release the server went back from is not
+ * installed again (S-1861). Nothing here can make a package trusted: the
  * update manager's own check and install are the only paths.
  */
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isVersion } from "./update-package.js";
+import { compareVersions, isVersion } from "./update-package.js";
 import { AUTOMATIC, UpdateRefusal, type UpdateManager } from "./update-manager.js";
 import type { UpdateChecker } from "./update-github.js";
 import type { AutomaticChangeLog } from "./update-change-log.js";
@@ -321,6 +322,11 @@ export class AutomaticUpdates {
     if (!status.runningFromCurrent) return;
     // A person's upload, check, install or rollback goes first.
     if (status.job?.state === "running" || status.upload !== null) return;
+    // A release someone went back from isn't put back, whoever installed it
+    // (S-1861); a person still can. Nor is a newer package they left waiting
+    // replaced by this older one.
+    if (status.history.some((h) => h.kind === "rollback" && h.from === version)) return;
+    if (status.pending !== null && compareVersions(status.pending.version, version) > 0) return;
     if (status.pending?.version !== version) {
       this.log("update_downloading", { version });
       try {

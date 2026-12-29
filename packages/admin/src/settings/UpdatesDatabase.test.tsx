@@ -390,6 +390,141 @@ describe("installing a held database update from the tab (T-126)", () => {
     ).toBe(0);
   });
 
+  describe("an install the server's courier held (S-1863, S-1864)", () => {
+    const REQUEST = {
+      at: "2026-12-07T05:01:00Z",
+      expiresAt: "2099-12-07T05:31:00Z",
+      commit: B,
+      hostBackupConfirmed: false,
+      mine: true,
+    };
+    const STARTED = "2026-12-07T05:01:05Z";
+    const holding = {
+      state: "holding",
+      at: STARTED,
+      startedAt: STARTED,
+      reason: null,
+      stale: false,
+    };
+    /** Asks for the install and gives the password, which the courier takes. */
+    async function hold(read: () => Reply) {
+      const user = userEvent.setup();
+      const state = { held: false };
+      const sent = server({
+        "GET /api/system/update": () =>
+          state.held ? read() : [200, status({ request: null, progress: null, courier: null })],
+        "POST /api/system/update/git-database": [
+          200,
+          { ticket: TICKET, at: REQUEST.at, expiresAt: REQUEST.expiresAt },
+        ],
+        "POST /api/system/update/git-database/password": () => {
+          state.held = true;
+          return [202, { accepted: false, held: true, courierStartedAt: STARTED }];
+        },
+        "DELETE /api/system/update/git-database": () => {
+          state.held = false;
+          return [200, { withdrawn: true }];
+        },
+      });
+      renderAt("/settings/updates");
+      await startInstall(user);
+      await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
+      await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
+      await user.click(screen.getByRole("button", { name: "Update" }));
+      await screen.findByText(/The server holds the owner's password in memory/);
+      return { user, sent };
+    }
+
+    it("offers Install again once it is withdrawn", async () => {
+      const { user } = await hold(() => [
+        200,
+        status({ request: REQUEST, progress: null, courier: holding }),
+      ]);
+      await user.click(screen.getByRole("button", { name: "Withdraw" }));
+      expect(await screen.findByRole("button", { name: "Install update" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+      // And it opens the form again.
+      await startInstall(user);
+      expect(await screen.findByLabelText(/The database owner's password/)).toBeTruthy();
+    });
+
+    it("offers Install again once it has failed", async () => {
+      let reads = 0;
+      await hold(() => {
+        reads += 1;
+        return reads < 2
+          ? [200, status({ request: REQUEST, progress: null, courier: holding })]
+          : [
+              200,
+              status(
+                {
+                  request: null,
+                  progress: {
+                    at: "2026-12-07T05:09:00Z",
+                    state: "failed",
+                    commit: B,
+                    step: "migrating",
+                    backup: null,
+                    kind: "database",
+                    steps: [],
+                  },
+                  courier: { ...holding, state: "delivered" },
+                },
+                { ...held, state: "failed" },
+              ),
+            ];
+      });
+      const again = await screen.findByRole(
+        "button",
+        { name: "Install update" },
+        { timeout: 9000 },
+      );
+      expect(again).toHaveProperty("disabled", false);
+      expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+    }, 15_000);
+
+    it("keeps the page as it is when one look at the status fails", async () => {
+      let reads = 0;
+      await hold(() => {
+        reads += 1;
+        return reads < 2
+          ? [200, status({ request: REQUEST, progress: null, courier: holding })]
+          : [400, { error: "bad_request" }];
+      });
+      await waitFor(
+        () => {
+          expect(reads).toBeGreaterThan(1);
+        },
+        { timeout: 9000 },
+      );
+      await waitFor(() => {
+        expect(screen.getByRole("alert")).toBeTruthy();
+      });
+      expect(screen.getByText(/The server holds the owner's password in memory/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Withdraw" })).toBeTruthy();
+    }, 15_000);
+  });
+
+  it("asks about the backup afresh each time Install is pressed (S-1869)", async () => {
+    const user = userEvent.setup();
+    server({ "GET /api/system/update": [200, status({ request: null, progress: null })] });
+    renderAt("/settings/updates");
+    await user.click(await screen.findByRole("button", { name: "Install update" }));
+    const first = await screen.findByRole("dialog", { name: "Back up the database first?" });
+    await user.click(within(first).getByRole("radio", { name: /No, install without a backup/ }));
+    await user.click(within(first).getByRole("checkbox"));
+    await user.click(within(first).getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Install update" }));
+    const again = await screen.findByRole("dialog", { name: "Back up the database first?" });
+    expect(within(again).getByRole("radio", { name: /Yes, back up first/ })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(within(again).queryByRole("checkbox")).toBeNull();
+  });
+
   it("says plainly to keep the page open when the server can't hold the password (S-330)", async () => {
     const user = userEvent.setup();
     server({

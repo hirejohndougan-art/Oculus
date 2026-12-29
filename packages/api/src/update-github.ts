@@ -98,6 +98,14 @@ const MAX_LOOKED_AT = RELEASES_PER_PAGE;
 const PROOF_MANIFEST = "github-check.manifest.json";
 const PROOF_SIGNATURE = "github-check.manifest.sig";
 
+/** A release's files that couldn't be fetched just now: nothing wrong with the release itself (S-1868). */
+const PASSING_TROUBLE: ReadonlySet<string> = new Set([
+  "timed_out",
+  "github_unreachable",
+  "github_unavailable",
+  "github_rate_limited",
+]);
+
 /** Dismissals kept (one per person). */
 const MAX_DISMISSALS = 1000;
 
@@ -1135,6 +1143,15 @@ export class UpdateChecker {
             error instanceof UpdateRefusal || error instanceof PackageError ? error.code : "failed";
           lastRefusal = code;
           this.log("update_release_refused", { version: release.version, code });
+          // The release found before is still listed, and only its files
+          // couldn't be fetched just now: it stays (S-1868).
+          const kept = this.stored.available;
+          const still = abort.signal.aborted ? candidates : [release];
+          if (PASSING_TROUBLE.has(code) && still.some((r) => r.version === kept?.version)) {
+            available = kept;
+            proof = this.proof;
+            break;
+          }
           if (abort.signal.aborted) break;
           // S-159: a key not trusted here (a test release) doesn't count.
           if (code !== "unknown_key") refused += 1;
@@ -1143,7 +1160,7 @@ export class UpdateChecker {
       }
       this.stored = {
         lastCheckedAt: at,
-        lastError: available === null ? lastRefusal : null,
+        lastError: available === null || available === this.stored.available ? lastRefusal : null,
         available,
       };
       this.proof = proof;

@@ -127,6 +127,11 @@ const STEP_TIMEOUT_MS = 20 * 60 * 1000;
 const HISTORY_LIMIT = 50;
 const UPLOAD_ID = /^[0-9a-f]{32}$/;
 const KEEP_BACKUPS = 5;
+/** A backup's name as `install` makes it: the version it was made before, and when. */
+const BACKUP_NAME =
+  /^before-(\d+\.\d+\.\d+)-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.oculus-backup$/;
+/** The update locks this process holds now, by their text (S-1867). */
+const heldLocks = new Set<string>();
 const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 /** The running code's own root: three folders above this file (packages/api/dist). */
@@ -358,7 +363,9 @@ export function updateManagerFromEnv(
       `${UPDATE_KEYS_ENV} must list the update signing keys (ed25519:…), or packages/api/update-keys.txt must.`,
     );
   }
-  const restartText = env[UPDATE_RESTART_ENV]?.trim() ?? "none";
+  const restartGiven = env[UPDATE_RESTART_ENV]?.trim() ?? "";
+  // Empty is not set, as for the other settings (S-1869).
+  const restartText = restartGiven === "" ? "none" : restartGiven;
   if (restartText !== "exit" && restartText !== "none") {
     throw new Error(`${UPDATE_RESTART_ENV} must be exit or none.`);
   }
@@ -611,7 +618,9 @@ export class UpdateManager {
    * A lock file for the folder, shared with the release command. It appears
    * whole (written under a temporary name, then hard-linked into place, which
    * fails if a lock exists), holds this process's ID and a random token, and
-   * is removed only by its holder. A lock whose process is gone is taken over.
+   * is removed only by its holder. A lock whose process is gone is taken over;
+   * so is one with this process's own number that this process doesn't hold:
+   * a container gives a restarted server the same number every time (S-1867).
    */
   private async lock(): Promise<() => Promise<void>> {
     await this.makeHome();
@@ -624,7 +633,9 @@ export class UpdateManager {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           await link(temp, file);
+          heldLocks.add(text);
           return async () => {
+            heldLocks.delete(text);
             const now = await readFile(file, "utf8").catch(() => "");
             if (now === text) await rm(file, { force: true });
           };
@@ -632,7 +643,9 @@ export class UpdateManager {
           const held = await readFile(file, "utf8").catch(() => "");
           const pid = Number(held.split(" ")[0]);
           let alive = true;
-          if (Number.isInteger(pid) && pid > 0) {
+          if (pid === process.pid && held.includes(" ") && !heldLocks.has(held)) {
+            alive = false;
+          } else if (Number.isInteger(pid) && pid > 0) {
             try {
               process.kill(pid, 0);
             } catch (error) {
@@ -1141,7 +1154,7 @@ export class UpdateManager {
               `The database backup before the update failed, so nothing was changed. Details are in logs/${log} in the updates folder.`,
             );
           }
-          await this.pruneBackups();
+          await this.pruneBackups(version, backupName);
         }
         step("migrating");
         const migrated = await this.runScript(
@@ -1268,13 +1281,28 @@ export class UpdateManager {
     }
   }
 
-  /** Keeps the newest few backups taken before updates. */
-  private async pruneBackups(): Promise<void> {
-    const names = (await readdir(this.path("backups")))
-      .filter((n) => n.startsWith("before-") && n.endsWith(".oculus-backup"))
-      .sort();
-    for (const name of names.slice(0, Math.max(0, names.length - KEEP_BACKUPS))) {
-      await rm(this.path("backups", name), { force: true });
+  /**
+   * Keeps the newest few backups taken before updates, by when they were
+   * made (S-1860: by name, 0.10.0 sorts before 0.9.0, and the backup just
+   * made went). Always kept too: the one just made, and the first made
+   * before this version, since a failed try may leave the database half
+   * changed and only the first try's backup holds it as it was.
+   */
+  private async pruneBackups(version: string, justMade: string): Promise<void> {
+    const ours: { name: string; version: string; at: string }[] = [];
+    for (const name of await readdir(this.path("backups"))) {
+      const match = BACKUP_NAME.exec(name);
+      if (match?.[1] !== undefined && match[2] !== undefined) {
+        ours.push({ name, version: match[1], at: match[2] });
+      }
+    }
+    ours.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const keep = new Set(ours.slice(-KEEP_BACKUPS).map((b) => b.name));
+    keep.add(justMade);
+    const first = ours.find((b) => b.version === version);
+    if (first !== undefined) keep.add(first.name);
+    for (const { name } of ours) {
+      if (!keep.has(name)) await rm(this.path("backups", name), { force: true });
     }
   }
 
