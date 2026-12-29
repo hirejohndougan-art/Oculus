@@ -59,7 +59,7 @@ The **sidebar** on the left has:
 - **The site selector** at the top ("Choose a site"). Everything you see below it is for the site you choose. If you have a role on only one site, it is already chosen.
 - **View public site**: opens the chosen site's public pages in a new tab. If it says "This site has no public address yet", the site hasn't been put online.
 - **Home**, where signing in takes you.
-- One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site**, **Reports** and **Settings**.
+- One link for each area of work: **Items**, **Collections**, **Names and places**, **Gifts and donors**, **Loans and visitors**, **Storage and care**, **Public site** and **Reports**.
 
 **Home** has four parts, each only when there is something in it:
 
@@ -68,7 +68,11 @@ The **sidebar** on the left has:
 - **Start something**: the first few things from the **Add** menu.
 - **Changed last**: the four records changed most recently, with their pictures, and a link to all item records.
 
-Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it. **Settings** has a list of its own beside the page instead of tabs: your account, people and access, this site, all your sites, records, files and safekeeping, and the system. Choose a group to unfold it. Type a word in **Find a setting** to go straight to one. You see only the settings you may open; on a phone, **All settings** opens the list.
+Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it.
+
+**Settings** is the cog at the top right, for people who have settings to open. It has two rows of tabs: the groups (your account, people and access, this site, all your sites, records, files and safekeeping, and the system), and under them the pages of the group you chose. You see only the settings you may open. The search box finds a setting by its name too.
+
+**Help** is the question mark beside your name. It opens these guides in a new tab.
 
 The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. People who may change the public site also get its pages, marked **Public page**, or **Public page, still a draft** when visitors can't see it yet; choosing one opens it to edit. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 

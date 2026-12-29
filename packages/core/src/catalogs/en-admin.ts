@@ -9392,9 +9392,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Words from N10 (merged by train-M3-9).
   // System settings › Sync conflicts (T-162d, D-492).
   "settings.tab.sync_conflicts": "Sync conflicts",
+  "help.new_tab": "Guides open in a new tab",
+  "help.cataloging": "Signing in and cataloging",
+  "help.publishing": "Publishing, review and history",
+  "help.builder": "The page builder",
+  "help.claude": "Working with Claude",
+  "help.all": "All staff guides",
+  "help.managers": "Guide for system managers",
   "settings.list": "All settings",
-  "settings.find": "Find a setting",
-  "settings.none_found": "No setting has that name.",
   "settings.category.account": "Your account",
   "settings.category.this_site": "This site",
   "settings.category.all_sites": "All your sites",

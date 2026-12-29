@@ -576,7 +576,14 @@ describe("Settings in the sidebar (T-204a)", () => {
     const { router } = renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
-    await userEvent.click(within(nav).getByRole("link", { name: "Settings" }));
+    expect(within(nav).queryByRole("link", { name: "Settings" })).toBeNull();
+    const bar = screen.getByRole("banner");
+    // Bell, cog, Help, then the account, in that order (S-3080).
+    const names = Array.from(bar.querySelectorAll("a, button")).map((b) =>
+      b.getAttribute("aria-label"),
+    );
+    expect(names.slice(-3)).toEqual(["Settings", "Help", expect.stringContaining("Account")]);
+    await userEvent.click(within(bar).getByRole("link", { name: "Settings" }));
     await waitFor(() => {
       expect(router.state.location.pathname).toMatch(/^\/settings(\/|$)/);
     });
@@ -587,6 +594,12 @@ describe("Settings in the sidebar (T-204a)", () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    // Help is for everyone; the managers' guide isn't offered here (S-3080).
+    await userEvent.click(screen.getByRole("button", { name: "Help" }));
+    const all = await screen.findByRole("menuitem", { name: "All staff guides" });
+    expect(all.getAttribute("href")).toMatch(/docs\/guide\/staff\/README\.md$/);
+    expect(all.getAttribute("target")).toBe("_blank");
+    expect(screen.queryByRole("menuitem", { name: "Guide for system managers" })).toBeNull();
   });
 });
 

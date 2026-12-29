@@ -76,15 +76,12 @@ async function typeInto(target: Locator, text: string): Promise<void> {
   await target.page().keyboard.type(text);
 }
 
-/**
- * Opens a page under People and access. Its group is pressed only while it is
- * shut: it may be open already, and shuts again as another page opens.
- */
+/** Opens a page under People and access, by its group's tab and then its own (S-3080). */
 async function openPeoplePage(list: Locator, name: string): Promise<void> {
-  const group = list.getByRole("button", { name: "People and access" });
+  const group = list.getByRole("link", { name: "People and access" });
   const link = list.getByRole("link", { name, exact: true });
   await expect(async () => {
-    if ((await group.getAttribute("aria-expanded")) !== "true") await press(group);
+    if ((await group.getAttribute("aria-current")) !== "true") await press(group);
     await expect(link).toBeVisible({ timeout: 1_000 });
     await link.focus({ timeout: 1_000 });
     await expect(link).toBeFocused({ timeout: 1_000 });

@@ -811,8 +811,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.exhibits": "Your exhibits",
   "frame.nav.submissions": "Public submissions",
   "frame.nav.review": "Waiting for review",
-  "frame.nav.found":
-    "{count, plural, =0 {No page matches} one {# page found} other {# pages found}}",
   "frame.nav.area.items": "Items",
   "frame.nav.area.collections": "Collections",
   "frame.nav.area.names": "Names and places",
@@ -832,6 +830,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.back_to_authenticator": "Back to setting up an authenticator app",
   "frame.menu": "Menu",
   "frame.settings": "Settings",
+  "frame.help": "Help",
   "frame.two_step_use_app": "Use an authenticator app",
   "frame.two_step_set_up": "Set up two-step sign-in",
   "frame.claude_connections": "Claude connections",

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-// System settings in five category tabs with sub-tabs (S-562, D-540): every
-// page in exactly one category, every old address still opening its page,
-// the ARIA tab pattern with arrow keys, Home, End and Space, and the
-// category and page in the browser's title.
+// Settings as two rows of tabs (S-3080): every page in exactly one group,
+// every old address still opening its page, only what the person may open,
+// and the group and page in the browser's title.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -71,15 +70,15 @@ async function list() {
   return screen.findByRole("navigation", { name: "All settings" });
 }
 
-const groups = (nav: HTMLElement) =>
-  Array.from(nav.querySelectorAll("button[id]")).map((group) => group.textContent);
+const row = (nav: HTMLElement, name: "groups" | "pages") =>
+  Array.from(nav.querySelectorAll(`[data-${name}] a`)).map((tab) => tab.textContent);
 
-describe("the list of settings (T-204h)", () => {
-  it("shows the groups with the page open marked, in place of the rows of tabs", async () => {
+describe("settings' tabs (S-3080)", () => {
+  it("shows a row of groups and the open group's pages under it, each marked", async () => {
     server();
     renderAt("/settings/health");
     const nav = await list();
-    expect(groups(nav)).toEqual([
+    expect(row(nav, "groups")).toEqual([
       "Your account",
       "People and access",
       "All your sites",
@@ -87,43 +86,24 @@ describe("the list of settings (T-204h)", () => {
       "Files and safekeeping",
       "System",
     ]);
-    const health = within(nav).getByRole("link", { name: "Health" });
-    expect(health.getAttribute("href")).toBe("/settings/health");
-    expect(health.getAttribute("aria-current")).toBe("page");
-    expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-    expect(screen.queryAllByRole("tab")).toHaveLength(0);
-    // Only the open page's group is open; another opens beside it.
-    expect(within(nav).queryByRole("link", { name: "Sites" })).toBeNull();
-    await userEvent.click(within(nav).getByRole("button", { name: "All your sites" }));
-    expect(within(nav).getByRole("link", { name: "Sites" })).toBeTruthy();
-    await userEvent.click(within(nav).getByRole("button", { name: "System" }));
-    expect(within(nav).queryByRole("link", { name: "Health" })).toBeNull();
+    expect(row(nav, "pages")).toContain("Backups");
+    expect(row(nav, "pages")).not.toContain("Sites");
+    expect(
+      Array.from(nav.querySelectorAll("[aria-current]")).map((tab) => tab.textContent),
+    ).toEqual(["System", "Health"]);
     await waitFor(() => {
       expect(document.title).toBe("Health · System · System settings · Oculus");
     });
   });
 
-  it("finds a setting by its name or its group's", async () => {
+  it("opens a group's first page from its tab", async () => {
     server();
-    renderAt("/settings/health");
-    const nav = await list();
-    const box = within(nav).getByRole("searchbox", { name: "Find a setting" });
-    await userEvent.type(box, "back");
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((l) => l.textContent),
-    ).toEqual(["Backups"]);
-    await userEvent.clear(box);
-    await userEvent.type(box, "your account");
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((l) => l.textContent),
-    ).toContain("My public profile");
-    await userEvent.clear(box);
-    await userEvent.type(box, "zeppelin");
-    expect(within(nav).getByText("No setting has that name.")).toBeTruthy();
+    const { router } = renderAt("/settings/health");
+    await userEvent.click(within(await list()).getByRole("link", { name: "Records" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/settings/templates");
+    });
+    expect(row(await list(), "pages")).toContain("Record types");
   });
 
   it("marks the page an old address belongs to", async () => {
@@ -142,7 +122,7 @@ describe("the list of settings (T-204h)", () => {
     });
     renderAt("/language");
     const nav = await list();
-    expect(groups(nav)).toEqual(["Your account"]);
+    expect(row(nav, "groups")).toEqual(["Your account"]);
     expect(within(nav).queryByRole("link", { name: "Backups" })).toBeNull();
   });
 });

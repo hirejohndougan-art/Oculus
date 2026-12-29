@@ -524,6 +524,7 @@ export const ES: MessageCatalog = Object.freeze({
   "frame.back_to_authenticator": "Volver a configurar una aplicación de autenticación",
   "frame.menu": "Menú",
   "frame.settings": "Ajustes",
+  "frame.help": "Ayuda",
   "frame.two_step_use_app": "Usar una aplicación de autenticación",
   "frame.two_step_set_up": "Configurar el inicio de sesión en dos pasos",
   "frame.claude_connections": "Conexiones de Claude",

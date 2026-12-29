@@ -1,7 +1,7 @@
 /**
- * System settings' pages, by the groups the list of settings shows them in
- * (T-204h, D-1020; they replace S-562's and D-781's tabs). Every page keeps its
- * address. The list adds what isn't a system setting to them: the person's own
+ * System settings' pages, by the groups the settings' tabs show them in
+ * (T-204h's groups, S-3080's tabs). Every page keeps its address. The tabs add
+ * what isn't a system setting to them: the person's own
  * account, people, and the site they work on (SettingsList.tsx).
  */
 import { t } from "../i18n";
