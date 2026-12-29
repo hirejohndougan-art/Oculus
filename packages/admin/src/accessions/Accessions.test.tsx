@@ -487,7 +487,7 @@ describe("a donor's contact details", () => {
     const estate = within(table).getByRole("link", { name: "Invented Estate" }).closest("tr");
     expect(estate?.textContent).toContain("None yet");
     expect(estate?.textContent).toContain("Saved");
-    expect(screen.getByText(/the oldest donors\s+may be missing here/)).toBeTruthy();
+    expect(screen.getByText(/those who gave longest ago\s+may be missing here/)).toBeTruthy();
     expect(sent.some((s) => s.path === "/api/donors")).toBe(true);
   });
 

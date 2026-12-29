@@ -848,8 +848,8 @@ describe("deaccessions (T-146a)", () => {
       }),
     );
     const make = async (draft: Record<string, unknown>) =>
-      ok(await service.createRecord(root, { templateKey: "t-more", fields: {}, ...draft } as never))
-        .record.id;
+      ok(await service.createRecord(root, { templateKey: "t-more", fields: {}, ...draft })).record
+        .id;
     const papers = await make({
       kind: "archival_unit",
       level: "collection",
