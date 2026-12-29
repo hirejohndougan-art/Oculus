@@ -110,6 +110,45 @@ describe("reminders to renew", () => {
   });
 });
 
+describe("lists cut short (S-1952)", () => {
+  it("says so under those due, and once a mailing list is downloaded", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/memberships/due?days=30": [
+        200,
+        {
+          due: [
+            {
+              membership: { id: "m1", expiresOn: "2027-01-10" },
+              agentTitle: "Invented Ada",
+              levelName: "Family",
+              hasEmail: true,
+            },
+          ],
+          more: true,
+        },
+      ],
+      "GET /api/mailing-list?who=members": [
+        200,
+        { people: [{ name: "Ada", level: "", email: "", phone: "", address: "" }], more: true },
+      ],
+    });
+    const address = vi.fn(() => "blob:invented");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: address, revokeObjectURL: vi.fn() }),
+    );
+    renderAt("/donors/giving");
+    const due = await screen.findByRole("region", { name: /due to renew/ });
+    expect(await within(due).findByText(/More are due than the 1 listed here/)).toBeTruthy();
+    const lists = screen.getByRole("region", { name: "Mailing lists" });
+    await userEvent.click(within(lists).getByRole("button", { name: /Download members/ }));
+    expect(
+      await within(lists).findByText(/there are more, and they are not in the file/),
+    ).toBeTruthy();
+  });
+});
+
 describe("the mailing list's CSV (T-142h)", () => {
   it("has a header, one line per person, addresses on one line, formulas made text", () => {
     expect(

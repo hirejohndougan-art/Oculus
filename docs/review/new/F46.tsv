@@ -1,0 +1,6 @@
+run	found_on	state	problem	could_have
+F46	2026-12-29	held	After someone asked for the text of every file to be read, the change log could not be opened past that line when a page happened to end there	Hidden everything older in the change log from whoever was looking for who changed what
+F46	2026-12-29	held	Two records for one person could never be joined once an old version of a rights record, a request for copies or a copy's details had named one of them, even after it was corrected as the message asked	Left the duplicate person in the catalog for good, with advice that did not work
+F46	2026-12-29	held	For staff who see one site's donors only, members due to renew and mailing lists were cut to the first few hundred of every site before their own were picked out, and no list said when it was cut short	Left members off the renewal reminders and off a printed mailing, with nobody told
+F46	2026-12-29	held	The reading room's lists of requests and of copies asked the database for each researcher's name one by one	Slowed the shared server as the lists grew
+F46	2026-12-29	held	With more than 20,000 people, places or events of one kind, one that search found past that number could not be opened	Told staff a record they had just found does not exist

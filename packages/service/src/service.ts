@@ -5967,7 +5967,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           const namedElsewhere: ServiceResult<AuthorityMerge> = refusal(
             ["mergedId"],
             "named_by_id",
-            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession, use of the collection or person tagged in a photo names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
+            "A loan, accession, donor's contact details, condition check, scan, membership, gift, pledge, volunteer record, collection event, storage place, intake, exit, deaccession, use of the collection, rights record, request for copies, copy's details or person tagged in a photo names it. Name the kept record there instead first (one you can't open: ask someone who can), then merge.",
           );
           if (await (await loadMerges()).namedOutsideFields(tx, org, mergedId)) {
             return namedElsewhere;

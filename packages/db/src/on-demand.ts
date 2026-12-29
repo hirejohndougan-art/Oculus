@@ -151,6 +151,7 @@ export {
 } from "./collections.js";
 export {
   MAX_MEMBERSHIP_VERSIONS,
+  agentsReachedFrom,
   countMembershipLevels,
   countMemberships,
   insertMembership,
@@ -173,6 +174,7 @@ export {
   updateMembership,
 } from "./memberships.js";
 export type {
+  ListPart,
   MembershipSaveOutcome,
   StoredMembership,
   StoredMembershipLevel,

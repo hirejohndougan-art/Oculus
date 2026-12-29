@@ -108,6 +108,20 @@ export async function readResearcher(
   return row === undefined ? undefined : researcherOf(row);
 }
 
+/** The names of these researchers of the organization, by ID, in one query (S-1953). */
+export async function researcherNames(
+  db: Queryable,
+  organizationId: string,
+  researcherIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const ids = [...new Set(researcherIds)].filter(isId);
+  if (!isId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; name: string }>(sql`
+    SELECT id::text AS id, definition ->> 'name' AS name FROM public.researchers
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY (${ids}::uuid[])`);
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
 /** Writes a new researcher (core-checked `definition`). */
 export async function insertResearcher(
   db: Queryable,

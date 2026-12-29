@@ -258,14 +258,49 @@ describe("the memberships due for renewal (S-1467)", () => {
       );
     };
     await add(1, true);
-    const one = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    const one = await asked(async () => done(await counted.membershipsDue(root(), 30)).due);
     expect(one.value).toHaveLength(1);
     for (let n = 2; n <= 9; n += 1) await add(n, n % 2 === 1);
-    const many = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    const many = await asked(async () => done(await counted.membershipsDue(root(), 30)).due);
     expect(many.value.map((m) => [m.agentTitle, m.hasEmail]).sort()).toEqual(
       Array.from({ length: 9 }, (_, i) => [`Invented Member ${String(i + 1)}`, i % 2 === 0]),
     );
     expect(many.questions).toBeLessThanOrEqual(one.questions + 1);
+  });
+});
+
+describe("the reading room's lists (S-1953)", () => {
+  it("ask as little for the requests and copies of many researchers as for one's", async () => {
+    const box = await c.record(c.w.a1, "Invented box of letters");
+    const add = async (n: number) => {
+      const made = done(
+        await c.w.service.addResearcher(root(), {
+          siteId: c.w.a1,
+          name: `Invented Reader ${String(n)}`,
+        }),
+      );
+      const id = made.researcher.id;
+      done(await c.w.service.requestItem(root(), id, { recordId: box }));
+      done(
+        await c.w.service.recordCopy(root(), id, {
+          recordId: box,
+          method: "scan",
+          madeBy: "staff",
+          count: 1,
+        }),
+      );
+    };
+    const requests = () => asked(async () => done(await counted.checkouts(root(), {})).checkouts);
+    const copies = () => asked(async () => done(await counted.copies(root(), {})).copies);
+    await add(1);
+    const [one, oneCopy] = [await requests(), await copies()];
+    for (let n = 2; n <= 8; n += 1) await add(n);
+    const [many, manyCopies] = [await requests(), await copies()];
+    const names = Array.from({ length: 8 }, (_, i) => `Invented Reader ${String(i + 1)}`);
+    expect(many.value.map((v) => v.researcherName).sort()).toEqual(names);
+    expect(manyCopies.value.map((v) => v.researcherName).sort()).toEqual(names);
+    expect(many.questions).toBe(one.questions);
+    expect(manyCopies.questions).toBe(oneCopy.questions);
   });
 });
 

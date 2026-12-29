@@ -33,6 +33,7 @@ import {
   type OrganizationId,
   type RecordId,
 } from "@oculus/core";
+import { oneBelow } from "./catalog.js";
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
@@ -328,23 +329,94 @@ export async function lockAgentMemberships(
   );
 }
 
-/** The most memberships `membershipsDue` reads. */
+/**
+ * Which of `agentIds` (at most 1,000) someone reaches whose donor sites are
+ * `sites`, in one statement (S-1952): the agent's home site, one of a record
+ * named by an accession it is the source of, or one of a record below any of
+ * those is among them, as `recordsNamedWithSource` and `sitesBelow` say of
+ * one agent (S-059a).
+ */
+export async function agentsReachedFrom(
+  db: Queryable,
+  organizationId: OrganizationId,
+  agentIds: readonly string[],
+  sites: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const ids = [...new Set(agentIds)].filter((id) => isRecordId(id));
+  const within = sites.filter((id) => isRecordId(id));
+  if (ids.length > 1_000) throw new RangeError("At most 1,000 agents at once.");
+  if (!isOrganizationId(organizationId) || ids.length === 0 || within.length === 0) {
+    return new Set();
+  }
+  const own = await db.rows<{ id: string }>(sql`
+    SELECT id::text AS id FROM public.records
+    WHERE organization_id = ${organizationId}::uuid AND id = ANY (${ids}::uuid[])
+      AND kind = 'agent' AND site_id = ANY (${within}::uuid[])`);
+  const reached = new Set(own.map((r) => r.id));
+  const left = ids.filter((id) => !reached.has(id));
+  if (left.length === 0) return reached;
+  const named = await db.rows<{ id: string }>(sql`
+    WITH RECURSIVE down(agent, id) AS (
+      SELECT * FROM (
+        SELECT a.id, a.id FROM unnest(${left}::uuid[]) AS a(id)
+        UNION
+        SELECT a.source_agent_id, ar.record_id
+        FROM public.accessions a
+        JOIN public.accession_records ar
+          ON ar.organization_id = a.organization_id AND ar.accession_id = a.id
+        WHERE a.organization_id = ${organizationId}::uuid
+          AND a.source_agent_id = ANY (${left}::uuid[])
+      ) AS first(agent, id)
+      UNION
+      SELECT down.agent, r.id
+      FROM down CROSS JOIN ${oneBelow(organizationId, sql`down.id`)} r
+    )
+    SELECT DISTINCT down.agent::text AS id
+    FROM down
+    JOIN public.records r ON r.organization_id = ${organizationId}::uuid AND r.id = down.id
+    JOIN public.records me
+      ON me.organization_id = ${organizationId}::uuid AND me.id = down.agent AND me.kind = 'agent'
+    WHERE r.site_id = ANY (${within}::uuid[])`);
+  for (const r of named) reached.add(r.id);
+  return reached;
+}
+
+/** Which rows of a list to read: at most `limit`, after the first `offset`. */
+export interface ListPart {
+  readonly offset?: number;
+  readonly limit?: number;
+}
+
+/** The most rows one part reads of a list that shows fewer. */
+const MAX_PART = 1_000;
+
+/** A part's numbers, whole and in bounds: a list's `most` and one more (to tell there are more), or `MAX_PART`. */
+function partOf(part: ListPart, most: number): { readonly offset: number; readonly limit: number } {
+  return {
+    offset: Math.max(0, Math.trunc(part.offset ?? 0)),
+    limit: Math.min(Math.max(most + 1, MAX_PART), Math.max(1, Math.trunc(part.limit ?? most))),
+  };
+}
+
+/** The most memberships the list of those due shows. */
 export const MAX_DUE_MEMBERSHIPS = 200;
 
 /**
  * Active memberships of the organization ending on or before `until`
- * (`YYYY-MM-DD`), soonest first, with their member's title (T-142g2): at
- * most `MAX_DUE_MEMBERSHIPS`. STAFF ONLY: the service keeps only those whose
- * member the person reaches.
+ * (`YYYY-MM-DD`), soonest first, with their member's title (T-142g2), a
+ * part at a time. STAFF ONLY: the service keeps only those whose member the
+ * person reaches.
  */
 export async function membershipsDue(
   db: Queryable,
   organizationId: OrganizationId,
   until: string,
+  part: ListPart = {},
 ): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
   if (!isOrganizationId(organizationId) || !/^\d{4}-\d{2}-\d{2}$/.test(until)) {
     return Object.freeze([]);
   }
+  const { offset, limit } = partOf(part, MAX_DUE_MEMBERSHIPS);
   const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
     SELECT m.definition, m.version, m.created_by::text AS created_by,
            to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
@@ -358,27 +430,29 @@ export async function membershipsDue(
       AND m.definition ? 'expiresOn'
       AND (m.definition ->> 'expiresOn') <= ${until}
     ORDER BY m.definition ->> 'expiresOn', m.id
-    LIMIT ${MAX_DUE_MEMBERSHIPS}::integer`);
+    OFFSET ${offset}::integer
+    LIMIT ${limit}::integer`);
   return Object.freeze(
     rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
   );
 }
 
-/** The most memberships `membershipRoster` reads. */
+/** The most memberships the roster lists. */
 export const MAX_ROSTER_MEMBERSHIPS = 2_000;
 
 /**
  * Every membership of the organization, whatever its status, with its
- * member's title, by title and then newest joined (T-143d2): at most
- * `limit` (and never more than `MAX_ROSTER_MEMBERSHIPS`). STAFF ONLY: the
- * service keeps only those whose member the person reaches.
+ * member's title, by title and then newest joined (T-143d2), a part at a
+ * time. STAFF ONLY: the service keeps only those whose member the person
+ * reaches.
  */
 export async function membershipRoster(
   db: Queryable,
   organizationId: OrganizationId,
-  limit: number = MAX_ROSTER_MEMBERSHIPS,
+  part: ListPart = {},
 ): Promise<readonly (StoredMembership & { readonly agentTitle: string })[]> {
   if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const { offset, limit } = partOf(part, MAX_ROSTER_MEMBERSHIPS);
   const rows = await db.rows<MembershipRow & { agent_title: string }>(sql`
     SELECT m.definition, m.version, m.created_by::text AS created_by,
            to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
@@ -389,28 +463,28 @@ export async function membershipRoster(
     JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.agent_id
     WHERE m.organization_id = ${organizationId}::uuid
     ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC, m.id
-    LIMIT ${Math.min(MAX_ROSTER_MEMBERSHIPS, Math.max(1, Math.trunc(limit)))}::integer`);
+    OFFSET ${offset}::integer
+    LIMIT ${limit}::integer`);
   return Object.freeze(
     rows.map((r) => Object.freeze({ ...storedMembership(r), agentTitle: r.agent_title })),
   );
 }
 
-/** The most people `mailingListRows` reads. */
+/** The most people a mailing list holds. */
 export const MAX_MAILING_LIST = 5_000;
 
 /**
  * One row per person for a mailing list (T-142h): `members`, every agent
  * with an active membership (and its level key); `contacts`, every agent
  * with saved contact details. Each with the agent's title and their saved
- * email, phone and address (empty when none), by title; at most
- * `MAX_MAILING_LIST`. STAFF ONLY: the service keeps only those the person
- * reaches.
+ * email, phone and address (empty when none), by title, a part at a time.
+ * STAFF ONLY: the service keeps only those the person reaches.
  */
 export async function mailingListRows(
   db: Queryable,
   organizationId: OrganizationId,
   who: "members" | "contacts",
-  limit: number = MAX_MAILING_LIST,
+  part: ListPart = {},
 ): Promise<
   readonly {
     readonly agentId: string;
@@ -420,6 +494,7 @@ export async function mailingListRows(
   }[]
 > {
   if (!isOrganizationId(organizationId)) return Object.freeze([]);
+  const { offset, limit } = partOf(part, MAX_MAILING_LIST);
   const rows =
     who === "members"
       ? await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
@@ -432,14 +507,16 @@ export async function mailingListRows(
           WHERE m.organization_id = ${organizationId}::uuid
             AND m.definition ->> 'status' = 'active'
           ORDER BY r.title, m.agent_id, m.definition ->> 'joinedOn' DESC
-          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`)
+          OFFSET ${offset}::integer
+          LIMIT ${limit}::integer`)
       : await db.rows<{ agent_id: string; title: string; level_key: string; contact: unknown }>(sql`
           SELECT c.agent_id::text AS agent_id, r.title, '' AS level_key, c.definition AS contact
           FROM public.donor_contacts c
           JOIN public.records r ON r.organization_id = c.organization_id AND r.id = c.agent_id
           WHERE c.organization_id = ${organizationId}::uuid
           ORDER BY r.title, c.agent_id
-          LIMIT ${Math.min(MAX_MAILING_LIST, Math.max(1, Math.trunc(limit)))}::integer`);
+          OFFSET ${offset}::integer
+          LIMIT ${limit}::integer`);
   return Object.freeze(
     rows.map((r) =>
       Object.freeze({

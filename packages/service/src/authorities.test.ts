@@ -16,7 +16,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
+import { MAX_AUTHORITIES, readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
 import {
   grantWriterRole,
   insertOrganization,
@@ -964,6 +964,68 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect((await read(w.o2)).version).toBe(o2.version);
   });
 
+  it("merges once rights, copy requests and copies name the kept record instead (S-1951)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const today = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-scan",
+        organizationId: w.org,
+        label: "Scans",
+        appliesTo: ["digital_asset"],
+        fields: [field("note", "text")],
+      }),
+    );
+    const scan = ok(
+      await service.createRecord(root, {
+        kind: "digital_asset",
+        title: "Invented scan",
+        templateKey: "t-scan",
+        mediaType: "image/tiff",
+        represents: w.o1,
+        fields: {},
+      }),
+    ).record.id;
+    const ask = async () => {
+      const read = async (id: RecordId) => ok(await service.readRecord(root, id)).version;
+      return service.mergeAuthorities(root, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: await read(w.smith),
+        mergedVersion: await read(w.smithAgain),
+      });
+    };
+    const request = (requesterId: RecordId) => ({
+      requester: "Invented Smith",
+      requesterId,
+      purpose: "publication",
+      askedOn: today,
+      items: [{ recordId: w.o1, what: "" }],
+    });
+    const right = (partyId: RecordId) => ({
+      kind: "right",
+      type: "copyright",
+      party: "Invented Smith",
+      partyId,
+      objects: [w.o1],
+    });
+    // Each names it, so each refuses; once each is changed as the refusal says, none does.
+    const asked = ok(await service.addReproductionRequest(root, w.s1, request(w.smithAgain)));
+    expect(codes(await ask())).toEqual(["named_by_id"]);
+    ok(await service.changeReproductionRequest(root, asked.id, request(w.smith), 1));
+    const held = ok(await service.addRightsRecord(root, w.s1, right(w.smithAgain)));
+    expect(codes(await ask())).toEqual(["named_by_id"]);
+    ok(await service.changeRightsRecord(root, held.id, right(w.smith), 1));
+    ok(await service.saveReproduction(root, scan, { makerId: w.smithAgain }, 0));
+    const refused = await ask();
+    expect(codes(refused)).toEqual(["named_by_id"]);
+    expect(JSON.stringify(refused)).toContain("request for copies");
+    ok(await service.saveReproduction(root, scan, { makerId: w.smith }, 1));
+    expect(ok(await ask())).toMatchObject({ keptId: w.smith, moved: 1 });
+  });
+
   it("refuses, naming nothing, when a record the person can't change links to it (S-241)", async () => {
     await ready();
     const w = await world();
@@ -1084,6 +1146,46 @@ describe("the name search in SQL (S-241)", () => {
     await expect(read(["josé"])).rejects.toThrow(TypeError);
     await expect(read(["x%"])).rejects.toThrow(TypeError);
   });
+});
+
+describe("past the most authorities read at once (S-1954)", () => {
+  it("opens the page of one that search finds there", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    await s.owner.transaction(async (tx) => {
+      const made = await tx.rows<{ id: string }>(sql`
+        INSERT INTO public.records (id, organization_id, site_id, kind, title, workflow_state,
+          template_key, fields, agent_type, version, created_at, updated_at)
+        SELECT gen_random_uuid(), r.organization_id, r.site_id, r.kind, 'Aardvark ' || n,
+          r.workflow_state, r.template_key, '{}'::jsonb, r.agent_type, 1, r.created_at, r.updated_at
+        FROM public.records r, generate_series(1, ${MAX_AUTHORITIES}::integer) AS n
+        WHERE r.id = ${w.smith}::uuid
+        RETURNING id::text AS id`);
+      await tx.execute(sql`
+        INSERT INTO public.record_versions (organization_id, record_id, version, record, actor)
+        SELECT organization_id, id, version, public.record_snapshot(r), 'system:direct_sql'
+        FROM public.records r WHERE id = ANY (${made.map((m) => m.id)}::uuid[])`);
+    });
+    const slow = createService(s.writer, { searchTimeoutMs: 30_000 });
+    const found = ok(await slow.listAuthorities(c, { query: "smith john" }));
+    expect(found.authorities.map((a) => a.recordId).sort()).toEqual([w.smith, w.smithAgain].sort());
+    const smith = ok(await slow.authorityUses(c, w.smith));
+    expect(smith.authority).toEqual(found.authorities.find((a) => a.recordId === w.smith));
+    expect(smith.records.map((r) => r.recordId).sort()).toEqual([w.o1, w.o2].sort());
+    // One whose name has no word the search in SQL takes opens too.
+    const other = ok(
+      await service.createRecord(at(w.org, folks.root, w.s1), {
+        kind: "agent",
+        agentType: "person",
+        title: "Чехов",
+        templateKey: "t-authority",
+        fields: {},
+      }),
+    ).record.id;
+    expect(ok(await slow.authorityUses(c, other)).authority.title).toBe("Чехов");
+    expect(codes(await slow.authorityUses(c, w.onOtherSite))).toEqual(["unknown_record"]);
+  }, 120_000);
 });
 
 describe("sheetMatches (T-116 part: names in a spreadsheet's columns)", () => {

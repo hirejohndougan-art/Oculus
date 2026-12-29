@@ -520,6 +520,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.giving_setup.volunteers": "Volunteers",
   "admin.accessions.giving_setup.members_due_to_renew_next": "Members due to renew (next 30 days)",
   "admin.accessions.giving_setup.memberships_aren_t_yours_to": "Memberships aren't yours to see.",
+  "admin.accessions.giving_setup.more_are_due_than_these":
+    "More are due than the {shown, number} listed here, those that ended first. Renew these, or mark them lapsed, to see the rest.",
   "admin.accessions.giving_setup.nobody_is_due_to_renew": "Nobody is due to renew.",
   "admin.accessions.giving_setup.no_email_saved": " · no email saved",
   "admin.accessions.giving_setup.a_note_for_the_reminder": "A note for the reminder (optional)",
@@ -568,6 +570,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.giving_setup.address": "Address",
   "admin.accessions.giving_setup.people_number_people_in_the_list":
     "{people, number} people in the list.",
+  "admin.accessions.giving_setup.list_cut_short":
+    "{people, number} people in the list. It stops there: there are more, and they are not in the file.",
   "admin.accessions.giving_setup.donors": "Donors",
   "admin.accessions.giving_setup.not_downloaded_role":
     "Not downloaded: your role doesn't include this (levels are system managers'; funds and campaigns need Finances).",

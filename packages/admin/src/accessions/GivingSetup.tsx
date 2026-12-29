@@ -317,7 +317,7 @@ function DueToRenew() {
     queryKey: ["giving-setup", "due"],
     queryFn: async () => {
       try {
-        return (await api<{ due: DueRow[] }>("/api/memberships/due?days=30")).due;
+        return await api<{ due: DueRow[]; more?: boolean }>("/api/memberships/due?days=30");
       } catch (error) {
         if (error instanceof ApiError && error.status === 403) return null;
         throw error;
@@ -327,7 +327,7 @@ function DueToRenew() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
-  const withEmail = (due.data ?? []).filter((d) => d.hasEmail);
+  const withEmail = (due.data?.due ?? []).filter((d) => d.hasEmail);
   return (
     <section className={styles.panel} aria-labelledby="giving-setup-due">
       <h2 id="giving-setup-due" className={styles.sectionTitle}>
@@ -343,12 +343,12 @@ function DueToRenew() {
         <p className={styles.meta}>
           {t("admin.accessions.giving_setup.memberships_aren_t_yours_to")}
         </p>
-      ) : due.data.length === 0 ? (
+      ) : due.data.due.length === 0 ? (
         <p className={styles.meta}>{t("admin.accessions.giving_setup.nobody_is_due_to_renew")}</p>
       ) : (
         <>
           <ul>
-            {due.data.map((d) => (
+            {due.data.due.map((d) => (
               <li key={d.membership.id}>
                 {d.agentTitle} · {d.levelName}
                 {d.membership.expiresOn === undefined
@@ -361,6 +361,13 @@ function DueToRenew() {
               </li>
             ))}
           </ul>
+          {due.data.more === true ? (
+            <Note tone="amber">
+              {t("admin.accessions.giving_setup.more_are_due_than_these", {
+                shown: due.data.due.length,
+              })}
+            </Note>
+          ) : null}
           <TextInput
             label={t("admin.accessions.giving_setup.a_note_for_the_reminder")}
             multiline
@@ -454,6 +461,7 @@ function MailingLists() {
     setOutcome(undefined);
     api<{
       people: { name: string; level: string; email: string; phone: string; address: string }[];
+      more?: boolean;
     }>(`/api/mailing-list?who=${who}`)
       .then((r) => {
         const blob = new Blob([mailingListCsv(r.people)], { type: "text/csv;charset=utf-8" });
@@ -464,9 +472,12 @@ function MailingLists() {
         a.click();
         URL.revokeObjectURL(url);
         setOutcome(
-          t("admin.accessions.giving_setup.people_number_people_in_the_list", {
-            people: r.people.length,
-          }),
+          t(
+            r.more === true
+              ? "admin.accessions.giving_setup.list_cut_short"
+              : "admin.accessions.giving_setup.people_number_people_in_the_list",
+            { people: r.people.length },
+          ),
         );
       })
       .catch((error: unknown) => {

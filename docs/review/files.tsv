@@ -2377,33 +2377,33 @@ F45	test	packages/admin/src/sitesettings/SiteSettings.test.tsx	298
 F45	test	packages/admin/src/sitesettings/VisitorProviders.test.tsx	110		
 F45	test	packages/api/src/exhibits-together.test.ts	354		
 F45	test	scripts/site-check-version.test.mjs	57		
-F46	code	packages/core/src/authorities.ts	157		
-F46	code	packages/core/src/authority-names.ts	213		
-F46	code	packages/core/src/authority-relations.ts	179		
-F46	code	packages/core/src/memberships.ts	384		
-F46	code	packages/core/src/personnel.ts	463		
-F46	code	packages/core/src/reproductions.ts	394		
-F46	code	packages/core/src/researchers.ts	483		
-F46	code	packages/core/src/volunteers.ts	191		
-F46	code	packages/db/src/authorities.ts	500		
-F46	code	packages/db/src/authority-merges.ts	251		
-F46	code	packages/db/src/free-text-names.ts	157		
-F46	code	packages/db/src/memberships.ts	519		
-F46	code	packages/db/src/people.ts	3026		
-F46	code	packages/db/src/personnel.ts	263		
-F46	code	packages/db/src/reproductions.ts	189		
-F46	code	packages/db/src/researchers.ts	707		
-F46	code	packages/db/src/volunteers.ts	203		
-F46	code	packages/service/src/authorities.ts	496		
-F46	code	packages/service/src/free-text-names.ts	332		
-F46	code	packages/service/src/memberships.ts	833		
-F46	code	packages/service/src/people.ts	1455		
-F46	code	packages/service/src/personnel.ts	595		
-F46	code	packages/service/src/reproductions.ts	608		
-F46	code	packages/service/src/researchers.ts	1282		
-F46	code	packages/service/src/volunteers.ts	295		
-F46	code	packages/api/src/authorities-api.ts	218		
-F46	code	packages/api/src/authority-merge-api.ts	63		
+F46	code	packages/core/src/authorities.ts	157	2026-12-29	5a9c8a380e
+F46	code	packages/core/src/authority-names.ts	213	2026-12-29	ce568a48bf
+F46	code	packages/core/src/authority-relations.ts	179	2026-12-29	7285fe2411
+F46	code	packages/core/src/memberships.ts	384	2026-12-29	017afcf761
+F46	code	packages/core/src/personnel.ts	463	2026-12-29	ed84847a96
+F46	code	packages/core/src/reproductions.ts	394	2026-12-29	215daf9256
+F46	code	packages/core/src/researchers.ts	483	2026-12-29	ca1a125187
+F46	code	packages/core/src/volunteers.ts	191	2026-12-29	e35511f85e
+F46	code	packages/db/src/authorities.ts	500	2026-12-29	7ea33409a1
+F46	code	packages/db/src/authority-merges.ts	251	2026-12-29	aaded5bfcc
+F46	code	packages/db/src/free-text-names.ts	157	2026-12-29	9d9c146cde
+F46	code	packages/db/src/memberships.ts	519	2026-12-29	06480b8c5b
+F46	code	packages/db/src/people.ts	3026	2026-12-29	9f16ae684e
+F46	code	packages/db/src/personnel.ts	263	2026-12-29	255284be10
+F46	code	packages/db/src/reproductions.ts	189	2026-12-29	02b2ae44a8
+F46	code	packages/db/src/researchers.ts	707	2026-12-29	9661dd3296
+F46	code	packages/db/src/volunteers.ts	203	2026-12-29	2c3d17e433
+F46	code	packages/service/src/authorities.ts	496	2026-12-29	9bf6fa3b8b
+F46	code	packages/service/src/free-text-names.ts	332	2026-12-29	737b4c84a0
+F46	code	packages/service/src/memberships.ts	833	2026-12-29	d16bb4457d
+F46	code	packages/service/src/people.ts	1455	2026-12-29	a86a50669c
+F46	code	packages/service/src/personnel.ts	595	2026-12-29	f4ac7d9c35
+F46	code	packages/service/src/reproductions.ts	608	2026-12-29	ebcefde1f8
+F46	code	packages/service/src/researchers.ts	1282	2026-12-29	6d9f439c2a
+F46	code	packages/service/src/volunteers.ts	295	2026-12-29	6630ef4099
+F46	code	packages/api/src/authorities-api.ts	218	2026-12-29	771adae3e8
+F46	code	packages/api/src/authority-merge-api.ts	63	2026-12-29	5f30f317a0
 F46	test	packages/admin/e2e/people.spec.ts	209		
 F46	test	packages/admin/src/authorities/Authorities.test.tsx	364		
 F46	test	packages/admin/src/people/People.test.tsx	1344		

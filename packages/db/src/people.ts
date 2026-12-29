@@ -1279,10 +1279,11 @@ export interface AuditPage {
  * shown or hidden; `u`: an asset hidden from the public or shown again, T-132b; `t`: a recording's track change, its log's number in 20 digits, S-361;
  * `z` and `w` accepted since S-367; `rc`: a site's rights choices, accepted since T-132b;
  * `l`: a two-step sign-in reset by emailed link, S-422; `q`: a sign-in picture's change, S-420;
- * `sl`: a site's languages changed, T-139a4b).
+ * `sl`: a site's languages changed, T-139a4b; `xa`: every unread file's text
+ * asked for, accepted since S-1950).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|vg|vp)[0-9a-f-]{36})|(?:[tx]\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|vg|vp)[0-9a-f-]{36})|(?:(?:t|xa?)\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;

@@ -274,6 +274,21 @@ describe("Read the text of every file not read yet (S-619)", () => {
     });
   });
 
+  it("leaves the change log readable past its own line (S-1950)", async () => {
+    await addFile(one);
+    await call("POST", "/api/system/page-text/read", {});
+    const root = { organizationId: w.a, actor: actorOf(w.root) };
+    const whole = ok(await w.service.auditTrail(root, { limit: 100 })).entries;
+    const at = whole.findIndex((e) => e.type === "page_text_all");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(whole.length).toBeGreaterThan(at + 1);
+    // A page that ends at that line, and the one after it.
+    const page = ok(await w.service.auditTrail(root, { limit: at + 1 }));
+    expect(page.entries.at(-1)?.type).toBe("page_text_all");
+    const next = ok(await w.service.auditTrail(root, { limit: 1, after: page.next }));
+    expect(next.entries).toEqual([whole[at + 1]]);
+  });
+
   it("is for system managers, and refuses what it doesn't know", async () => {
     await addFile(one);
     expect((await call("GET", "/api/system/page-text", undefined, "manager")).status).toBe(403);

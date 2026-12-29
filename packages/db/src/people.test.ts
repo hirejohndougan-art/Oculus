@@ -3,13 +3,14 @@
 // or emptied, even by the owner or in replica mode; the last active system
 // admin can't be disabled; every 0020 trigger is ALWAYS. Every name and
 // address is invented (example.org).
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newOrganizationId, newRecordId, type UserId } from "@oculus/core";
 import { createFirstSystemAdmin } from "./accounts.js";
 import { insertOrganization } from "./catalog.js";
 import { openDatabase, type Database } from "./client.js";
 import { migrate } from "./migrate.js";
-import { insertPeopleEvent, setAccountDisabled } from "./people.js";
+import { insertPeopleEvent, isAuditCursor, setAccountDisabled } from "./people.js";
 import { sql } from "./sql.js";
 import { freshDatabase, type TestDatabase } from "./test-database.fixtures.js";
 
@@ -118,5 +119,28 @@ describe("the last system admin", () => {
       sql`SELECT disabled_at IS NOT NULL AS disabled FROM public.users WHERE id = ${admin}::uuid`,
     );
     expect(row?.disabled).toBe(false);
+  });
+});
+
+describe("where a page of the change log ends", () => {
+  it("is taken back for every kind of line, whatever its key starts with (S-1950)", () => {
+    // The keys as readAuditTrail's own statement makes them.
+    const source = readFileSync(new URL("./people.ts", import.meta.url), "utf8");
+    const id = newRecordId();
+    const keys = [
+      ...source.matchAll(
+        /'([a-z]{1,2})' \|\| (lpad\()?\w+\.\w+::text(?:, 20, '0'\)| \|\| '(:\w?)' ?(\|\| lpad)?)?/g,
+      ),
+    ].map(([, letters = "", digits, end = "", version]) =>
+      digits !== undefined
+        ? `${letters}${"7".padStart(20, "0")}`
+        : `${letters}${id}${end}${version === undefined ? "" : "7".padStart(10, "0")}`,
+    );
+    expect(new Set(keys).size).toBeGreaterThan(35);
+    const refused = keys
+      // A share's step is a letter the statement adds from a list.
+      .map((key) => (key === `h${id}:` ? `h${id}:o` : key))
+      .filter((key) => !isAuditCursor(`2026-12-28T10:00:00.000001_${key}`));
+    expect(refused).toEqual([]);
   });
 });

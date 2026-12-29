@@ -504,7 +504,7 @@ const memberships: NotificationSource = {
   kinds: ["memberships_ending"],
   may: (access) => holdsAnywhere(access, "donors.view"),
   async find({ context, read }) {
-    return from(await read.membershipsDue(context, ENDING_DAYS), (due) => {
+    return from(await read.membershipsDue(context, ENDING_DAYS), ({ due }) => {
       const newest = due
         .map((d) => d.membership.expiresOn)
         .filter((day) => day !== undefined)

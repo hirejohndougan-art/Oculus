@@ -25,6 +25,7 @@ import {
   AUTHORITY_RELATIONS,
   CARRIED_OUT_BY_FIELD,
   MAX_EAC_CPF_FUNCTIONS,
+  authorityNameKey,
   authorityRelations,
   type AuthorityRelation,
   type FieldValue,
@@ -47,6 +48,7 @@ import {
   readRecordPlace,
   sql,
   type AuthorityRow,
+  type AuthorityRows,
   type AuthoritySites,
   type LinkingRecord,
   type Queryable,
@@ -248,6 +250,11 @@ function matches(name: string, words: readonly string[]): boolean {
   return words.every((w) => have.some((h) => h.startsWith(w)));
 }
 
+/** The words the search in SQL takes (db's `readAuthorities`), at most 20. */
+function asciiWords(words: readonly string[]): readonly string[] {
+  return words.filter((w) => /^[a-z0-9]{1,100}$/.test(w)).slice(0, 20);
+}
+
 function timedOut(error: unknown): boolean {
   return (
     typeof error === "object" && error !== null && (error as { code?: unknown }).code === "57014"
@@ -280,6 +287,38 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
     if (read.truncated && words.length > 0) {
       read = await readAuthorities(tx, org, kind, sites, words);
     }
+    return withAttention(read);
+  }
+
+  /**
+   * One authority of `kind` on `sites` with what needs attention, past the
+   * first MAX_AUTHORITIES too (S-1954): then it is read by its ID, beside
+   * those that share its words, which any likely duplicate is among.
+   */
+  async function listedOne(
+    tx: Queryable,
+    org: OrganizationId,
+    kind: AuthorityKind,
+    sites: AuthoritySites,
+    recordId: RecordId,
+  ): Promise<ListedAuthority | undefined> {
+    const all = await listed(tx, org, kind, sites);
+    const found = all.authorities.find((a) => a.recordId === recordId);
+    if (found !== undefined || !all.truncated) return found;
+    const [alone] = (await readAuthorities(tx, org, kind, sites, [], recordId)).authorities;
+    if (alone === undefined) return undefined;
+    const words = asciiWords(authorityNameKey(alone.title).split(" "));
+    const near =
+      words.length === 0
+        ? { authorities: [alone], truncated: false }
+        : await readAuthorities(tx, org, kind, sites, words, recordId);
+    return withAttention(near).authorities.find((a) => a.recordId === recordId);
+  }
+
+  function withAttention(read: AuthorityRows): {
+    readonly authorities: readonly ListedAuthority[];
+    readonly truncated: boolean;
+  } {
     const duplicates = likelyDuplicates(
       read.authorities.map((a) => ({ id: a.recordId, kind: a.kind, title: a.title })),
     );
@@ -327,13 +366,7 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
         try {
           const counts = await countAuthorities(tx, who.organizationId, sites.value);
           const words = query === undefined ? [] : foldName(query).split(" ").filter(Boolean);
-          const all = await listed(
-            tx,
-            who.organizationId,
-            kind,
-            sites.value,
-            words.filter((w) => /^[a-z0-9]{1,100}$/.test(w)).slice(0, 20),
-          );
+          const all = await listed(tx, who.organizationId, kind, sites.value, asciiWords(words));
           const attentionCounts: Record<AuthorityAttention, number> = {
             no_uri: 0,
             stale_label: 0,
@@ -438,8 +471,13 @@ export function authorityOperations(run: SiteRunner, searchTimeoutMs: number): A
         }
         await limitTime(tx);
         try {
-          const all = await listed(tx, who.organizationId, place.kind, sites.value);
-          const authority = all.authorities.find((a) => a.recordId === recordId);
+          const authority = await listedOne(
+            tx,
+            who.organizationId,
+            place.kind,
+            sites.value,
+            recordId,
+          );
           if (authority === undefined) return noSuchRecord();
           const found = await recordsLinkingTo(
             tx,
