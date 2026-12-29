@@ -54,6 +54,7 @@ beforeAll(async () => {
       fields: [
         field("creator", "record_link"),
         field("subjects", "controlled_term", { repeatable: true }),
+        field("item_number", "text", { repeatable: true }),
       ],
     },
   ]) {
@@ -92,6 +93,19 @@ beforeAll(async () => {
     ["Invented timetable", [railroads]],
   ] as const) {
     await create(w.a1, { kind: "object", title, templateKey: "t-obj", fields: { subjects } });
+  }
+  // Numbers for S-3090: site one's are built up, a range among them; site two's are plain.
+  for (const [site, title, numbers] of [
+    [w.a1, "Invented ledger", ["AB1C2N0101"]],
+    [w.a1, "Invented slides", ["AB7C9N0102 - AB7C9N0140", "no number"]],
+    [w.a2, "Invented book", ["LIB-900"]],
+  ] as const) {
+    await create(site, {
+      kind: "object",
+      title,
+      templateKey: "t-obj",
+      fields: { item_number: numbers },
+    });
   }
   await create(w.a2, {
     kind: "object",
@@ -285,6 +299,26 @@ describe("GET /api/term-suggestions (S-576)", () => {
     }
     expect((await get("/api/term-suggestions?field=subjects", "donor", w.a1)).status).toBe(403);
     expect((await get("/api/term-suggestions?field=subjects", undefined, w.a1)).status).toBe(401);
+  });
+});
+
+describe("GET /api/next-number (S-3090)", () => {
+  const next = (query: string, as: string | undefined = "cataloger", site: string = w.a1) =>
+    get(`/api/next-number?field=item_number${query}`, as, site);
+
+  it("goes on from the working site's own numbers, never another site's", async () => {
+    expect((await next("")).json).toEqual({ example: "AB7C9N" });
+    expect((await next("&start=AB3C3N")).json).toEqual({ value: "AB3C3N0141" });
+    expect((await next("&start=LIB-")).json).toEqual({});
+    expect((await next("", "other", w.a2)).json).toEqual({ value: "LIB-901" });
+  });
+
+  it("refuses malformed queries, and answers 403 and 401 as the other routes", async () => {
+    expect((await get("/api/next-number", "cataloger", w.a1)).status).toBe(400);
+    expect((await get("/api/next-number?field=Bad-Key", "cataloger", w.a1)).status).toBe(422);
+    expect((await next(`&start=${"x".repeat(201)}`)).status).toBe(422);
+    expect((await next("", "donor")).status).toBe(403);
+    expect((await get("/api/next-number?field=item_number", undefined, w.a1)).status).toBe(401);
   });
 });
 

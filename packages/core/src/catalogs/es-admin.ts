@@ -3302,6 +3302,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.field_input.field_index_of_list_number": "{field} {index} de {list, number}",
   "admin.records.field_input.remove_field_index": "Quitar {field} {index}",
   "admin.records.field_input.add_another_field": "Agregar otro: {field}",
+  "records.next_number.fill": "Completar con el número siguiente",
+  "records.next_number.filled": "Oculus completó el número siguiente. Cámbielo si no es correcto.",
+  "records.next_number.how_it_starts":
+    "Escriba cómo empieza el número, por ejemplo {example}. Oculus agrega el número siguiente.",
+  "records.next_number.none": "Oculus no pudo calcular el número siguiente. Escríbalo usted.",
   "admin.records.file_hold_queue.someone_who_may_publish_this":
     "Alguien que pueda publicar este registro lo aprueba o lo rechaza.",
   "admin.records.file_hold_queue.it_is_taken_off_its":
