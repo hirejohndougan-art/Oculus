@@ -177,7 +177,10 @@ const DeaccessionList = lazyScreen(() =>
 const DeaccessionScreen = lazyScreen(() =>
   import("./deaccessions/DeaccessionScreen").then((m) => m.DeaccessionScreen),
 );
-const StorageScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.StorageScreen));
+const StorageScreen = lazyScreen(() =>
+  import("./storage/StoragePlaces").then((m) => m.StorageScreen),
+);
+const BoxSizesScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.BoxSizesScreen));
 const ContainerScreen = lazyScreen(() =>
   import("./storage/Container").then((m) => m.ContainerScreen),
 );
@@ -601,6 +604,7 @@ export const ROUTES: RouteObject[] = [
           { path: "deaccessions/:deaccessionId", element: <DeaccessionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
+          { path: "storage/box-sizes", element: <BoxSizesScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },
           { path: "storage/locations/:locationId", element: <ContainerScreen /> },
           // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).

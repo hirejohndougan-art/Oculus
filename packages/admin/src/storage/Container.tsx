@@ -3,84 +3,29 @@
  * type, indicator, barcode and profile, the places inside it (folders in a
  * box), and the records in it with the folder or position each sits in,
  * optionally with everything in the places inside it too. Only records the
- * person may see are listed (the server decides). Also the barcode finder:
- * a scanner types the code and Enter, and the container's page opens.
- * Label sheets for the container and the records in it (T-133d).
+ * person may see are listed (the server decides). Label sheets for the container and the records in it (T-133d).
  * Staff-only.
  */
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { Note, TextLink } from "../components/ui";
 import { CarePanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
-import { Choice, TextInput } from "../records/controls";
+import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { LabelPrinter } from "./Labels";
-import { STORAGE_NOT_PERMITTED, findBarcode, sizeText, useContents } from "./queries";
+import { STORAGE_NOT_PERMITTED, sizeText, useContents } from "./queries";
 import { ReportSharesLazy } from "../reportshares/lazy";
 import { TargetAssessments } from "../assessments/Assessments";
 import { t } from "../i18n";
 
+/** The place on the Storage screen, where it is found among the others (S-3200). */
+export const placePath = (id: string): string => `/storage?place=${encodeURIComponent(id)}`;
+
 export const containerPath = (id: string): string => `/storage/locations/${encodeURIComponent(id)}`;
-
-/** A barcode box: a scanner types into it and presses Enter. */
-export function BarcodeFinder() {
-  const navigate = useNavigate();
-  const [code, setCode] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function find(event: { preventDefault: () => void }) {
-    event.preventDefault();
-    if (code.trim() === "") return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const found = await findBarcode(code);
-      void navigate(containerPath(found.location.id));
-    } catch (error) {
-      setProblem(
-        error instanceof ApiError && error.status === 404
-          ? t("admin.storage.container.no_container_has_the_barcode_code", { code: code.trim() })
-          : problemText(error),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form
-      className={styles.filters}
-      onSubmit={(e) => void find(e)}
-      role="search"
-      aria-label={t("admin.storage.container.find_a_container")}
-    >
-      <div className={styles.search}>
-        <TextInput
-          className={styles.searchField}
-          label={t("admin.storage.container.find_a_container_by_barcode")}
-          help={t("admin.storage.container.scan_the_label_or_type")}
-          value={code}
-          onChange={setCode}
-          maxLength={64}
-          name="barcode"
-        />
-        <Button variant="dark" type="submit" isDisabled={busy}>
-          {t("admin.storage.container.find")}
-        </Button>
-      </div>
-      {problem === null ? null : (
-        <Note tone="amber" alert>
-          {problem}
-        </Note>
-      )}
-    </form>
-  );
-}
 
 export function ContainerScreen() {
   const id = useParams().locationId ?? "";
@@ -95,7 +40,7 @@ export function ContainerScreen() {
   return (
     <>
       <p>
-        <TextLink href="/storage">{t("admin.storage.container.back_to_storage")}</TextLink>
+        <TextLink href={placePath(id)}>{t("admin.storage.container.back_to_storage")}</TextLink>
       </p>
       {contents.error === null ? null : (
         <Note tone="amber" alert>

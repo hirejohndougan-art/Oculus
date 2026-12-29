@@ -27,6 +27,11 @@ export function useStorageLinks(): NavEntry[] {
       label: t("admin.storage.storage_nav.all_containers"),
       icon: "archive-box-teal",
     },
+    {
+      to: "/storage/box-sizes",
+      label: t("admin.storage.places.box_sizes"),
+      icon: "archive-box",
+    },
     // What a treatment or a valuation says to look at again (S-634).
     { to: "/storage/care-due", label: t("care_due.title"), icon: "hourglass" },
   ];

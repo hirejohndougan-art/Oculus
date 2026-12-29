@@ -1,0 +1,30 @@
+// The class names of StoragePlaces.module.css (checked by css-modules.test.ts).
+declare const styles: {
+  readonly alone: string;
+  readonly bar: string;
+  readonly batch: string;
+  readonly beside: string;
+  readonly count: string;
+  readonly crumbs: string;
+  readonly find: string;
+  readonly found: string;
+  readonly here: string;
+  readonly holds: string;
+  readonly name: string;
+  readonly open: string;
+  readonly pane: string;
+  readonly pick: string;
+  readonly pickAll: string;
+  readonly picked: string;
+  readonly row: string;
+  readonly side: string;
+  readonly sideTitle: string;
+  readonly split: string;
+  readonly tile: string;
+  readonly tiles: string;
+  readonly title: string;
+  readonly toggle: string;
+  readonly top: string;
+  readonly tree: string;
+};
+export default styles;
