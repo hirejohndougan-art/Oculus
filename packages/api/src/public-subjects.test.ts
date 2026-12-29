@@ -250,6 +250,71 @@ describe("GET /subjects on a public host", () => {
     await gap.stop();
   });
 
+  it("writes the search index again soon after a write that failed, once, not an hour later (S-1585)", async () => {
+    const away = () =>
+      w.db.execute(sql`ALTER TABLE public.public_search_documents RENAME TO documents_away`);
+    const back = () =>
+      w.db.execute(sql`ALTER TABLE public.documents_away RENAME TO public_search_documents`);
+    const failures: string[] = [];
+    const run = (mode: "count" | "store") =>
+      new PublicSubjects({
+        db: counts,
+        sites: [site],
+        clock: () => now,
+        minGapMs: 60_000,
+        searchIndex: true,
+        mode,
+        log: (r) => failures.push("operation" in r ? String(r.operation) : r.event),
+      });
+    const indexed = async () =>
+      (
+        await w.db.rows<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM public.public_search_documents WHERE site_id = ${w.a1}::uuid`,
+        )
+      )[0]?.n ?? 0;
+    for (const mode of ["count", "store"] as const) {
+      now += 7_200_000;
+      failures.length = 0;
+      await w.db.execute(sql`DELETE FROM public.public_search_documents`);
+      let own = run(mode);
+      const next = async () => {
+        now += 61_000;
+        // On shared hosting each run is a process of its own.
+        if (mode === "store") {
+          await own.stop();
+          own = run(mode);
+        }
+        await own.check();
+      };
+      await away();
+      try {
+        await own.check();
+        expect(failures).toEqual(["publicSearchIndex"]);
+        await next();
+        expect(failures.length).toBe(2);
+        // A write that always fails is not tried at every pass.
+        await next();
+        expect(failures.length).toBe(2);
+      } finally {
+        await back();
+      }
+      // A change, whose write fails once: the next pass puts it right.
+      await subjectRecord(w.a1, `An invented bell, ${mode}`, [term("Bells")]);
+      await away();
+      try {
+        await next();
+        expect(failures.length).toBe(3);
+      } finally {
+        await back();
+      }
+      expect(await indexed()).toBe(0);
+      await next();
+      expect(await indexed()).toBeGreaterThan(0);
+      expect(failures.length).toBe(3);
+      await own.stop();
+    }
+  });
+
   it("keeps the last good result when a count fails, and says so to staff", async () => {
     const pool = openDatabase(w.testDb.url, { max: 1 });
     const logged: string[] = [];
