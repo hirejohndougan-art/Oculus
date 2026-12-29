@@ -333,4 +333,138 @@ describe("what the registers take", () => {
     ]);
     expect(got.loanItems).toEqual([{ row: 2, number: "7.1", of: "L1" }]);
   });
+
+  it("keeps what a pledge's schedule, a gift's payment and a receipt say past the plain word (S-1820)", () => {
+    const pledges = read(
+      "pledges",
+      table(
+        "pledges.csv",
+        ["NAME", "PLEDGEAMT", "PERIOD", "PAYMENTS"],
+        ["Ada Madeup", "120", "Monthly", ""],
+        ["Ada Madeup", "120", "Semi-annual", "4"],
+        ["Ada Madeup", "120", "Quarterly", "4"],
+      ),
+    ).pledges;
+    expect(pledges.map((p) => [p.schedule, p.installments, p.note])).toEqual([
+      ["once", 1, "Schedule: Monthly"],
+      ["once", 1, "Schedule: Semi-annual\nPayments: 4"],
+      ["quarterly", 4, ""],
+    ]);
+    const gifts = read(
+      "donations",
+      table(
+        "donations.csv",
+        ["NAME", "AMOUNT", "PAYTYPE", "FUND"],
+        ["Ada Madeup", "5", "Check from her sister", "Roof"],
+        ["Ada Madeup", "5", "Check", "Roof"],
+        ["Ada Madeup", "5", "Visa 4111 1111 1111 1111", "Roof"],
+      ),
+    ).gifts;
+    expect(gifts.map((g) => [g.method, g.fund, g.note])).toEqual([
+      ["cheque", "Roof", "Paid by: Check from her sister"],
+      ["cheque", "Roof", ""],
+      ["card", "Roof", ""],
+    ]);
+    const received = read(
+      "accessions",
+      table(
+        "accessions.csv",
+        ["ACCESSNO", "RECAS", "RECDATE"],
+        ["1", "Gift of Will Jones, on conditions", "5/12/1998 or later"],
+        ["2", "Gift", "5/12/1998 12:00:00 AM"],
+        ["3", "Left in her will", ""],
+      ),
+    ).accessions;
+    expect(received.map((a) => [a.method, a.receivedOn, a.note])).toEqual([
+      [
+        "gift",
+        undefined,
+        "Received as: Gift of Will Jones, on conditions\nRECDATE: 5/12/1998 or later",
+      ],
+      ["gift", "1998-05-12", ""],
+      ["bequest", undefined, "Received as: Left in her will"],
+    ]);
+  });
+});
+
+describe("nothing is lost on the way (S-1820)", () => {
+  it("reads a middle initial F, and a shelf F, as words", () => {
+    const [person] = read(
+      "contacts",
+      table("contacts.csv", ["FIRSTNAME", "MI", "LASTNAME"], ["John", "F", "Madeup"]),
+    ).contacts;
+    expect(person?.name).toBe("John F Madeup");
+    const header = ["OBJECTID", "OBJNAME", "ROOM", "SHELF", "FOUND"];
+    const [chair] = read(
+      "objects",
+      table("objects.csv", header, ["1", "Chair", "Two", "F", "F"]),
+    ).items;
+    expect(chair?.home).toEqual(["Two", "Shelf F"]);
+    expect(chair?.rest).toEqual([]);
+    const [other] = read(
+      "objects",
+      table("objects.csv", [...header, "HOMELOC"], ["1", "Chair", "Two", "F", "F", "Annex"]),
+    ).items;
+    expect(other?.home).toEqual(["Annex"]);
+    expect(other?.rest).toEqual([
+      ["ROOM", "Two"],
+      ["SHELF", "F"],
+    ]);
+  });
+
+  it("keeps both of two columns whose headings differ only in their marks", () => {
+    const [item] = read(
+      "objects",
+      table(
+        "objects.csv",
+        [
+          "OBJECTID",
+          "OBJNAME",
+          "NOTES",
+          "Notes.",
+          "SSN",
+          "S.S.N.",
+          "CURVAL",
+          "VALNOTES",
+          "Val notes",
+        ],
+        ["1", "Bell", "Cracked", "Rings", "123456789", "123456789", "5", "Low", "High"],
+      ),
+    ).items;
+    expect(item?.rest).toEqual([
+      ["NOTES", "Cracked"],
+      ["Notes.", "Rings"],
+    ]);
+    expect(item?.valuation?.note).toBe("VALNOTES: Low\nVal notes: High");
+    expect(item?.moneyLeft).toEqual([]);
+  });
+
+  it("puts a column the person sent somewhere there and nowhere else, and never a number not read", () => {
+    const [item] = read(
+      "objects",
+      table(
+        "objects.csv",
+        ["OBJECTID", "OBJNAME", "MATERIAL", "TECHNIQUE", "SSN"],
+        ["1", "Bell", "Brass", "Cast", "123456789"],
+      ),
+      { objects: { MATERIAL: "", TECHNIQUE: "subjects", SSN: "subjects" } },
+    ).items;
+    expect(item?.rest).toEqual([["MATERIAL", "Brass"]]);
+    expect(item?.roles).toEqual({ object_name: "Bell" });
+    expect(item?.chosen).toEqual({ subjects: "Cast" });
+  });
+
+  it("says once which contacts look the same, however many do", () => {
+    const rows = Array.from({ length: 20_000 }, (_, i) => {
+      const n = String(Math.floor(i / 2));
+      return ["Ada", `Madeup${n}`, `a${n}@example.org`];
+    });
+    const { contacts } = read(
+      "contacts",
+      table("c.csv", ["FIRSTNAME", "LASTNAME", "EMAIL"], ...rows),
+    );
+    const from = performance.now();
+    expect(sameContacts(contacts)).toHaveLength(10_000);
+    expect(performance.now() - from).toBeLessThan(2_000);
+  });
 });

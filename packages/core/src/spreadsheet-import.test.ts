@@ -58,6 +58,17 @@ const TEMPLATE: FieldTemplate = ok(
 const table = (csv: string): SheetTable => ok(parseCsv(csv));
 
 describe("parseCsv", () => {
+  it("leaves out a line of empty cells, as Excel ends a sheet with (S-1827)", () => {
+    const got = parseCsv('Title,Note\nLamp,Tin\n,\n ,""\nBowl,Clay\n,,,\n,\n');
+    if (!got.ok) throw new Error(JSON.stringify(got.issues));
+    expect(got.value.rows).toEqual([
+      ["Lamp", "Tin"],
+      ["Bowl", "Clay"],
+    ]);
+    expect(got.value.rowNumbers).toEqual([2, 5]);
+    expect(parseCsv(",,\n , \n")).toMatchObject({ ok: false, issues: [{ code: "empty" }] });
+  });
+
   it("reads quoted cells, doubled quotes, line breaks inside quotes and a BOM", () => {
     const t = table('﻿Title,Notes\r\n"Hall, ""Main""","two\nlines"\n\nPlain,\n');
     expect(t.header).toEqual(["Title", "Notes"]);

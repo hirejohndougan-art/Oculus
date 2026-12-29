@@ -182,7 +182,13 @@ function dateTime(value: unknown): string | undefined {
   return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
 }
 
+/** HTML's names for the characters 160 to 255, in order. */
+const LATIN_NAMES =
+  "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml";
+
 const NAMED_CHARACTERS: Readonly<Record<string, string>> = Object.freeze({
+  ...Object.fromEntries(LATIN_NAMES.split(" ").map((n, i) => [n, String.fromCodePoint(160 + i)])),
+  shy: "",
   lt: "<",
   gt: ">",
   quot: '"',
@@ -195,48 +201,80 @@ const NAMED_CHARACTERS: Readonly<Record<string, string>> = Object.freeze({
   ndash: "\u2013",
   mdash: "\u2014",
   hellip: "\u2026",
-  middot: "\u00b7",
-  deg: "\u00b0",
-  copy: "\u00a9",
-  reg: "\u00ae",
-  frac12: "\u00bd",
-  aacute: "\u00e1",
-  eacute: "\u00e9",
-  iacute: "\u00ed",
-  oacute: "\u00f3",
-  uacute: "\u00fa",
-  ntilde: "\u00f1",
-  uuml: "\u00fc",
-  ouml: "\u00f6",
-  auml: "\u00e4",
-  egrave: "\u00e8",
-  agrave: "\u00e0",
-  ccedil: "\u00e7",
+  bull: "\u2022",
   amp: "&",
 });
+
+/** Tags inside a sentence, which leave no space ("<b>horses</b>."); the others do. */
+const INLINE_TAG = /^<\/?(?:a|abbr|b|em|i|s|small|span|strong|sub|sup|u)(?:\s[^>]*)?>$/iu;
+
+/**
+ * HTML without its tags, comments, scripts and styles, in one pass: a page of
+ * `<` or of comments never closed costs no more than any other (S-1829).
+ */
+function withoutTags(html: string): string {
+  // Where each closing is searched from; past the last one, never again.
+  const ends = { script: /<\/script\s*>/giu, style: /<\/style\s*>/giu, comment: /-->/gu };
+  const none = new Set<keyof typeof ends>();
+  const after = (what: keyof typeof ends, from: number): number | undefined => {
+    if (none.has(what)) return undefined;
+    ends[what].lastIndex = from;
+    if (ends[what].test(html)) return ends[what].lastIndex;
+    none.add(what);
+    return undefined;
+  };
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf("<", at);
+    if (open === -1) break;
+    // Only a letter or one of these begins a mark: "2 < 3" is words.
+    if (!/[a-z/!?]/iu.test(html.charAt(open + 1))) {
+      out.push(html.slice(at, open + 1));
+      at = open + 1;
+      continue;
+    }
+    const close = html.indexOf(">", open);
+    if (close === -1) break;
+    out.push(html.slice(at, open));
+    const tag = html.slice(open, close + 1);
+    const block = /^<(script|style)\b/iu.exec(tag.slice(0, 8))?.[1]?.toLowerCase();
+    at =
+      (tag.startsWith("<!--")
+        ? after("comment", open + 4)
+        : block === "script" || block === "style"
+          ? after(block, close + 1)
+          : undefined) ?? close + 1;
+    if (!INLINE_TAG.test(tag)) out.push(" ");
+  }
+  out.push(html.slice(at));
+  return out.join("");
+}
+
+/** The character `&#…;` names; 128 to 159 are Windows' own, as every browser reads them. */
+function characterAt(code: number): string | undefined {
+  if (!(code > 0 && code <= 0x10ffff)) return undefined;
+  return code >= 0x80 && code <= 0x9f
+    ? new TextDecoder("windows-1252").decode(Uint8Array.of(code))
+    : String.fromCodePoint(code);
+}
 
 /**
  * HTML's words only: tags, comments, scripts and styles taken out, and the
  * characters editors write as `&…;` read once.
  */
 export function omekaHtmlText(html: string): string {
-  const words = html
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, " ")
-    .replace(/<!--[\s\S]*?-->/gu, " ")
-    // Tags inside a sentence leave no space ("<b>horses</b>."); the others do.
-    .replace(/<\/?(?:a|abbr|b|em|i|s|small|span|strong|sub|sup|u)(?:\s[^>]*)?>/giu, "")
-    .replace(/<[^>]*>/gu, " ")
-    .replace(
-      /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,15}));/giu,
-      (all, dec, hex, name) => {
-        if (typeof name === "string") {
-          return Object.hasOwn(NAMED_CHARACTERS, name) ? (NAMED_CHARACTERS[name] ?? all) : all;
-        }
-        const code =
-          typeof dec === "string" ? Number.parseInt(dec, 10) : Number.parseInt(String(hex), 16);
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all;
-      },
-    );
+  const words = withoutTags(html).replace(
+    /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z][a-z0-9]{1,15}));/giu,
+    (all, dec, hex, name) => {
+      if (typeof name === "string") {
+        return Object.hasOwn(NAMED_CHARACTERS, name) ? (NAMED_CHARACTERS[name] ?? all) : all;
+      }
+      const code =
+        typeof dec === "string" ? Number.parseInt(dec, 10) : Number.parseInt(String(hex), 16);
+      return characterAt(code) ?? all;
+    },
+  );
   return withoutBadText(words).replace(/\s+/gu, " ").trim();
 }
 

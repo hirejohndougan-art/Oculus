@@ -161,6 +161,7 @@ export function serviceOmekaImportPort(options: OmekaPortOptions): OmekaImportPo
         title: record.title,
         fields: record.fields,
         published: read.value.state === "published",
+        ...(read.value.state === "withdrawn" ? { withdrawn: true } : {}),
         ...("parentId" in record ? { parentId: record.parentId } : {}),
         ...(record.kind === "digital_asset" && record.represents !== undefined
           ? { represents: record.represents }

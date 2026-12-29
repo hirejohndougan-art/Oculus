@@ -182,34 +182,73 @@ const MONEY =
   /^(CURVAL\w*|VALUE|VALUEMIN|VALUEMAX|VALUATION\w*|INSVALUE|INSPREMIUM|INSURANCE\w*|INSREP|INSPHONE|INSCOMP|INSDATE|POLICYNO|APPRAIS\w*|APPNOTES|VALNOTES|VALUENOTES|PRICE|COST|PURCHASEPRICE|PURCHPRICE|ACQVALUE|DISPVALUE)$/;
 const GIVING =
   /^(TOTAL(GIVEN|GIFTS?|DONATED|DONATIONS?|PLEDGED|DUES)|LAST(GIFT|DONATION)(AMT|AMOUNT)|LASTAMT|YTD\w*|DUESAMT|BALANCE(DUE)?|PLEDGEBAL\w*)$/;
+const isMoney = (heading: string): boolean =>
+  MONEY.test(upper(heading)) || GIVING.test(upper(heading));
 
 /** PastPerfect's way of saying nothing: a zero, a "no", a blank date. */
 const NOTHING = /^(?:0+(?:\.0+)?|\.F\.|F|FALSE|\/\s*\/|\s*\/\s*\/\s*|-\s*-)$/i;
+/** The same, where a letter F says something: a middle initial, shelf F (S-1820). */
+const saysNothing = (text: string): boolean => NOTHING.test(text) && !/^F$/i.test(text);
 
 /** One row's cells, noting which were used so the rest can be kept. */
 class Row {
   readonly number: number;
   private readonly cells: Map<string, { readonly heading: string; readonly text: string }>;
   private readonly used = new Set<string>();
+  /** Columns the person sent somewhere themselves: read nowhere else. */
+  private readonly sent = new Set<string>();
+  /** Cells kept for the notes though they are a letter F. */
+  private readonly letters = new Set<string>();
 
   constructor(table: PastPerfectTable, index: number) {
     this.number = table.rowNumbers[index] ?? index + 2;
     this.cells = new Map();
     table.header.forEach((heading, i) => {
       const text = (table.rows[index]?.[i] ?? "").trim();
-      if (text !== "") this.cells.set(upper(heading), { heading, text });
+      if (text === "") return;
+      // Two headings alike but for their marks ("Notes" and "Notes.") are two columns.
+      const key = upper(heading);
+      this.cells.set(this.cells.has(key) ? `${key} ${String(i)}` : key, { heading, text });
     });
   }
 
   /** The first of these columns that says something, used. */
   take(...keys: readonly string[]): string {
+    return this.first(keys, (text) => NOTHING.test(text));
+  }
+
+  /** As `take`, for a name or a place, where a letter F says something. */
+  takeWords(...keys: readonly string[]): string {
+    return this.first(keys, saysNothing);
+  }
+
+  private first(keys: readonly string[], empty: (text: string) => boolean): string {
     for (const key of keys) {
-      const cell = this.cells.get(key);
-      if (cell === undefined || NOTHING.test(cell.text)) continue;
+      const cell = this.cell(key);
+      if (cell === undefined || empty(cell.text)) continue;
       this.used.add(key);
       return cell.text;
     }
     return "";
+  }
+
+  /** A column's cell, unless the person sent the column somewhere themselves. */
+  private cell(key: string): { readonly text: string } | undefined {
+    return this.sent.has(key) ? undefined : this.cells.get(key);
+  }
+
+  /**
+   * The cells of a column the person sent to a field, or to the notes
+   * (`toNotes`): nothing else reads it. A number never read stays unread.
+   */
+  send(column: string, toNotes: boolean): string {
+    const key = upper(column);
+    const cell = this.cells.get(key);
+    if (cell === undefined || NOTHING.test(cell.text) || NEVER.test(key)) return "";
+    this.sent.add(key);
+    if (toNotes) this.used.delete(key);
+    else this.used.add(key);
+    return cell.text;
   }
 
   /** Every one of these columns that says something, used. */
@@ -220,7 +259,7 @@ class Row {
   /** A day from these columns; one that can't be read is left for the notes. */
   day(...keys: readonly string[]): string | undefined {
     for (const key of keys) {
-      const cell = this.cells.get(key);
+      const cell = this.cell(key);
       const day = cell === undefined ? undefined : pastPerfectDay(cell.text);
       if (day === undefined) continue;
       this.used.add(key);
@@ -232,7 +271,7 @@ class Row {
   /** An amount above zero from these columns, `"1250.00"`. */
   amount(...keys: readonly string[]): string | undefined {
     for (const key of keys) {
-      const amount = pastPerfectAmount(this.cells.get(key)?.text ?? "");
+      const amount = pastPerfectAmount(this.cell(key)?.text ?? "");
       if (amount === undefined) continue;
       this.used.add(key);
       return amount;
@@ -242,19 +281,24 @@ class Row {
 
   /** Says a used cell's words must be kept in the notes as well. */
   keep(key: string): void {
-    this.used.delete(key);
+    if (!this.sent.has(key)) this.used.delete(key);
+  }
+
+  /** As `keep`, for a place, where a letter F says something. */
+  keepWords(key: string): void {
+    this.keep(key);
+    this.letters.add(key);
   }
 
   /** The cells not used, but for the kinds left out, as `[heading, text]`. */
   rest(): readonly (readonly [string, string])[] {
     return [...this.cells]
       .filter(
-        ([key, { text }]) =>
+        ([key, { heading, text }]) =>
           !this.used.has(key) &&
-          !NOTHING.test(text) &&
-          !NEVER.test(key) &&
-          !MONEY.test(key) &&
-          !GIVING.test(key),
+          !(this.letters.has(key) ? saysNothing(text) : NOTHING.test(text)) &&
+          !NEVER.test(upper(heading)) &&
+          !isMoney(heading),
       )
       .map(([, { heading, text }]) => [heading, text] as const);
   }
@@ -263,10 +307,17 @@ class Row {
   money(): readonly (readonly [string, string])[] {
     return [...this.cells]
       .filter(
-        ([key, { text }]) =>
-          !this.used.has(key) && !NOTHING.test(text) && (MONEY.test(key) || GIVING.test(key)),
+        ([key, { heading, text }]) =>
+          !this.used.has(key) && !NOTHING.test(text) && isMoney(heading),
       )
       .map(([, { heading, text }]) => [heading, text] as const);
+  }
+
+  /** The same cells, used. */
+  takeMoney(): readonly (readonly [string, string])[] {
+    const about = this.money();
+    for (const [key, { heading }] of this.cells) if (isMoney(heading)) this.used.add(key);
+    return about;
   }
 
   get empty(): boolean {
@@ -278,14 +329,21 @@ class Row {
 export const keptLines = (rest: readonly (readonly [string, string])[]): string =>
   rest.map(([heading, text]) => `${heading}: ${text}`).join("\n");
 
+/** The time of day that may follow a day. */
+const TIME = String.raw`[T ]\s*\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[AaPp]\.?[Mm]\.?)?\s*(?:Z|[+-]\d{2}:?\d{2})?`;
+const ISO_DAY = new RegExp(`^(\\d{4})-(\\d{2})-(\\d{2})(?:${TIME})?$`);
+const US_DAY = new RegExp(`^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})(?:${TIME})?$`);
+
 /**
  * A day as PastPerfect writes one: `1998-05-12`, or month first with a
- * four-digit year. A two-digit year isn't guessed (undefined).
+ * four-digit year, a time after it left out. A two-digit year isn't guessed,
+ * and a day with other words after it isn't read (undefined: its words are
+ * kept in the notes, S-1820).
  */
 export function pastPerfectDay(text: string): string | undefined {
   const t = text.trim();
-  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(t);
-  const us = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s.*)?$/.exec(t);
+  const iso = ISO_DAY.exec(t);
+  const us = US_DAY.exec(t);
   const [y, m, d] =
     iso !== null
       ? [Number(iso[1]), Number(iso[2]), Number(iso[3])]
@@ -668,14 +726,13 @@ function readItem(
   catalog: PastPerfectCatalog,
   overrides: Readonly<Record<string, string>>,
 ): PastPerfectItem {
-  const chosen: Record<string, string> = {};
-  for (const [column, field] of Object.entries(overrides)) {
-    const text = row.take(upper(column));
-    if (text !== "" && field !== "") chosen[field] = text;
-    else if (text !== "") row.keep(upper(column));
-  }
   const number = line(row.take("OBJECTID", "OBJECTNO", "CATALOGNO", "CATNO"));
   const pastPerfectId = line(row.take("PPID", "RECORDID", "RECID"));
+  const chosen: Record<string, string> = {};
+  for (const [column, field] of Object.entries(overrides)) {
+    const text = row.send(column, field === "");
+    if (text !== "" && field !== "") chosen[field] = text;
+  }
   const roles: Record<string, string> = {};
   for (const { role, columns } of CATALOG_ROLES) {
     const text = row.take(...columns);
@@ -711,9 +768,9 @@ function readItem(
   );
   if (files.length > 0) roles.files = files.join("|");
   const homeText = row.take("HOMELOC", "HOMELOCATION", "LOCATION");
-  const parts = row.takeAll(...HOME_FIELDS);
+  const parts = HOME_FIELDS.map((k) => row.takeWords(k)).filter((t) => t !== "");
   const named = HOME_PARTS.map((k): string => {
-    const text = line(row.take(k));
+    const text = line(row.takeWords(k));
     const word =
       k === "BOXNO" || k === "CONTAINER" ? "Box" : k.charAt(0) + k.slice(1).toLowerCase();
     return text === "" || /\s|[A-Za-z]{3}/.test(text) ? text : `${word} ${text}`;
@@ -721,7 +778,7 @@ function readItem(
   const home = homeText !== "" ? placesIn(homeText) : parts.length > 0 ? parts.map(line) : named;
   if (homeText !== "")
     [...HOME_FIELDS, ...HOME_PARTS].forEach((k) => {
-      row.keep(k);
+      row.keepWords(k);
     });
   if (home.length > 0) roles.home = homeText === "" ? home.join(": ") : line(homeText);
 
@@ -754,8 +811,7 @@ function readItem(
   if (amount !== undefined) {
     const valuedOn = row.day("VALUEDATE", "VALUATIONDATE", "APPRAISALDATE", "APPDATE");
     const valuer = line(row.take("APPRAISER", "APPRAISOR", "APPRAISEDBY"));
-    const about = row.money();
-    about.forEach(([heading]) => row.take(upper(heading)));
+    const about = row.takeMoney();
     valuation = {
       amount,
       ...(valuedOn === undefined ? {} : { valuedOn }),
@@ -811,9 +867,9 @@ function partyOf(row: Row, ...names: readonly string[]): PastPerfectParty {
 function personName(row: Row): string {
   const name = line(
     [
-      row.take("FIRSTNAME", "FIRST", "FNAME"),
-      row.take("MIDDLENAME", "MIDDLE", "MI"),
-      row.take("LASTNAME", "LAST", "LNAME"),
+      row.takeWords("FIRSTNAME", "FIRST", "FNAME"),
+      row.takeWords("MIDDLENAME", "MIDDLE", "MI"),
+      row.takeWords("LASTNAME", "LAST", "LNAME"),
       row.take("SUFFIX"),
     ].join(" "),
   );
@@ -860,7 +916,9 @@ function readContact(row: Row): PastPerfectContact {
   const key = `contacts:${String(row.number)}`;
   const pastPerfectId = line(row.take(...CONTACT_ID));
   const person = line(
-    [row.take("FIRSTNAME", "FIRST", "FNAME"), row.take("LASTNAME", "LAST", "LNAME")].join(" "),
+    [row.takeWords("FIRSTNAME", "FIRST", "FNAME"), row.takeWords("LASTNAME", "LAST", "LNAME")].join(
+      " ",
+    ),
   );
   const name = personName(row) || line(row.take("NAME", "FULLNAME", "CONTACT"));
   const email = line(row.take("EMAIL", "EMAIL1", "EMAILADDRESS"));
@@ -913,6 +971,12 @@ function readContact(row: Row): PastPerfectContact {
   };
 }
 
+/** Words that say how a gift was paid and nothing more. */
+const PLAIN_PAYMENT =
+  /^(?:cash|che(?:ck|que)|ck|(?:credit |debit )?card|visa|master ?card|amex|american express|discover|(?:wire|bank)(?: transfer)?|transfer|ach|eft|online|web|paypal|in.?kind(?: gift)?)$/i;
+/** A run of digits long enough to be a card's or an account's number. */
+const LONG_NUMBER = /(?:\d[ -]?){12}/;
+
 function methodOf(words: string, inKind: boolean): PastPerfectGift["method"] {
   const w = words.toLowerCase();
   if (inKind || /in.?kind/.test(w)) return "in_kind";
@@ -949,8 +1013,12 @@ function readGift(row: Row, kind: "dues" | "donations", inKindTable: boolean): P
   const chequeFits = /^[A-Za-z0-9-]{1,20}$/.test(cheque) && !/\d{12}/.test(cheque);
   const method = cheque !== "" && how === "" ? "cheque" : methodOf(how, inKindTable);
   const acknowledgedOn = row.day("ACKDATE", "THANKDATE", "ACKNOWLEDGED", "DATEACK");
+  const fund = line(row.take("FUND", "FUNDNAME")) || (kind === "dues" ? "Membership dues" : "");
+  const campaign = line(row.take("CAMPAIGN", "APPEAL"));
   const rest = [
-    ...(how !== "" && method === "other" ? [["Paid by", how] as const] : []),
+    ...(how !== "" && !PLAIN_PAYMENT.test(line(how)) && !LONG_NUMBER.test(how)
+      ? [["Paid by", how] as const]
+      : []),
     ...(cheque !== "" && !(chequeFits && method === "cheque") && !/\d{12}/.test(cheque)
       ? [["Check number", cheque] as const]
       : []),
@@ -964,26 +1032,37 @@ function readGift(row: Row, kind: "dues" | "donations", inKindTable: boolean): P
     ...(amount === undefined ? {} : { amount }),
     method,
     ...(chequeFits && method === "cheque" ? { chequeNumber: cheque } : {}),
-    fund: line(row.take("FUND", "FUNDNAME")) || (kind === "dues" ? "Membership dues" : ""),
-    campaign: line(row.take("CAMPAIGN", "APPEAL")),
+    fund,
+    campaign,
     ...(acknowledgedOn === undefined ? {} : { acknowledgedOn }),
     note: keptLines(rest),
   };
 }
 
+/** Words that say how often a pledge is paid and nothing more. */
+const PLAIN_PERIOD =
+  /^(?:once|one.?time|single|month(?:ly)?|quarter(?:ly)?|year(?:ly)?|annual(?:ly)?)$/i;
+
 function readPledge(row: Row): PastPerfectPledge {
   const from = partyOf(row, "DONOR");
   const pledgedOn = row.day("PLEDGEDATE", "PLEDGED", "DATE");
   const amount = row.amount("PLEDGEAMT", "AMOUNT", "TOTAL", "PLEDGE");
-  const often = line(row.take("PERIOD", "SCHEDULE", "FREQUENCY")).toLowerCase();
-  const n = Number(row.take("PAYMENTS", "INSTALLMENTS", "NUMPAYMENTS"));
-  const schedule = often.includes("month")
-    ? ("monthly" as const)
-    : often.includes("quarter")
-      ? ("quarterly" as const)
-      : /year|annual/.test(often)
-        ? ("yearly" as const)
-        : ("once" as const);
+  const period = line(row.take("PERIOD", "SCHEDULE", "FREQUENCY"));
+  const often = period.toLowerCase();
+  const payments = line(row.take("PAYMENTS", "INSTALLMENTS", "NUMPAYMENTS"));
+  const n = Number(payments);
+  // Twice a year, or every other month, is none of the schedules there are.
+  const schedule = /semi|half|twice|\bbi-?(?:month|annual|year|week)|every (?:\d|two|other)/.test(
+    often,
+  )
+    ? ("once" as const)
+    : often.includes("month")
+      ? ("monthly" as const)
+      : often.includes("quarter")
+        ? ("quarterly" as const)
+        : /year|annual/.test(often)
+          ? ("yearly" as const)
+          : ("once" as const);
   const installments = schedule !== "once" && Number.isInteger(n) && n >= 1 && n <= 120 ? n : 1;
   const firstDueOn = row.day("FIRSTDUE", "DUEDATE", "STARTDATE") ?? pledgedOn;
   const paid = row.take("PAID", "PAIDINFULL", "FULFILLED", "STATUS");
@@ -992,6 +1071,11 @@ function readPledge(row: Row): PastPerfectPledge {
     ["PAID", "PAIDINFULL", "FULFILLED", "STATUS"].forEach((k) => {
       row.keep(k);
     });
+  // What the schedule saved doesn't say of when it was to be paid (S-1820).
+  const said: (readonly [string, string])[] = [];
+  const same = installments > 1 || schedule === "once";
+  if (period !== "" && !(same && PLAIN_PERIOD.test(period))) said.push(["Schedule", period]);
+  if (payments !== "" && installments !== n) said.push(["Payments", payments]);
   return {
     key: `pledges:${String(row.number)}`,
     row: row.number,
@@ -1004,18 +1088,23 @@ function readPledge(row: Row): PastPerfectPledge {
     fund: line(row.take("FUND", "FUNDNAME")),
     campaign: line(row.take("CAMPAIGN", "APPEAL")),
     fulfilled,
-    note: keptLines(row.rest()),
+    note: keptLines([...said, ...row.rest()]),
   };
 }
+
+/** Words that say how something came in and nothing more. */
+const PLAIN_RECEIPT =
+  /^(?:gift|donat(?:ion|ed)|purchased?|bequest|transfer(?:red)?|found in (?:the )?collection|field collection)$/i;
 
 function acquiredAs(words: string): PastPerfectAccession["method"] {
   const w = words.toLowerCase();
   if (/purchas|bought/.test(w)) return "purchase";
-  if (/bequest|estate|will\b/.test(w)) return "bequest";
+  if (/bequest|bequeath|estate/.test(w)) return "bequest";
   if (/transfer|exchange/.test(w)) return "transfer";
   if (w.includes("found")) return "found_in_collection";
   if (/field|excavat/.test(w)) return "field_collection";
   if (/gift|donat/.test(w)) return "gift";
+  if (/\bwill\b/.test(w)) return "bequest";
   return "other";
 }
 
@@ -1040,7 +1129,7 @@ function readAccession(row: Row): PastPerfectAccession {
     restrictions,
     ...(deedSignedOn === undefined ? {} : { deedSignedOn }),
     note: keptLines([
-      ...(how !== "" && method === "other" ? [["Received as", how] as const] : []),
+      ...(how !== "" && !PLAIN_RECEIPT.test(line(how)) ? [["Received as", how] as const] : []),
       ...row.rest(),
     ]),
     moneyLeft,
@@ -1561,15 +1650,21 @@ export function sameContacts(
   contacts: readonly PastPerfectContact[],
 ): readonly { readonly rows: readonly number[]; readonly by: "name" | "email" }[] {
   const groups: { rows: number[]; by: "name" | "email" }[] = [];
+  const told = new Set<string>();
   for (const by of ["name", "email"] as const) {
     const seen = new Map<string, number[]>();
     for (const c of contacts) {
       const key = nameKey(c[by]);
-      if (key !== "") seen.set(key, [...(seen.get(key) ?? []), c.row]);
+      if (key === "") continue;
+      const rows = seen.get(key);
+      if (rows === undefined) seen.set(key, [c.row]);
+      else rows.push(c.row);
     }
     for (const rows of seen.values()) {
       if (rows.length < 2) continue;
-      if (groups.some((g) => g.rows.join() === rows.join())) continue;
+      const same = rows.join();
+      if (told.has(same)) continue;
+      told.add(same);
       groups.push({ rows, by });
     }
   }

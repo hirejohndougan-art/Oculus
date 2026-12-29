@@ -383,7 +383,11 @@ export {
   saveSheetMapping,
   setSheetUpdateSteps,
 } from "./spreadsheet-imports.js";
-export type { StoredSheetMapping, StoredSheetUpdate } from "./spreadsheet-imports.js";
+export type {
+  ListedSheetUpdate,
+  StoredSheetMapping,
+  StoredSheetUpdate,
+} from "./spreadsheet-imports.js";
 export {
   MAX_LISTED_WIZARD_DRAFTS,
   countOwnWizardDrafts,

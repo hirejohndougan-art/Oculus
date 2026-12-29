@@ -331,6 +331,33 @@ describe("serviceOmekaImportPort (T-093c)", () => {
       redirects: 0,
     });
     expect(again.failures).toEqual([]);
+
+    // Staff take one off the public site and put another in a collection of
+    // their own: a third run leaves both as they are (S-1823).
+    ok(await service.withdraw(context, main.recordId as never, { expectedVersion: main.version }));
+    const own = ok(
+      await service.createRecord(context, {
+        kind: "archival_unit",
+        level: "series",
+        title: "Invented staff series",
+        templateKey: "item",
+        fields: {},
+      }),
+    ).record.id;
+    const before = ok(await service.readRecord(context, letter.recordId as never));
+    ok(
+      await service.updateRecord(
+        context,
+        letter.recordId as never,
+        { ...before.record, parentId: own },
+        { expectedVersion: before.version },
+      ),
+    );
+    const third = await runOmekaImport(plan, port, options);
+    expect(third).toMatchObject({ updated: 0, unchanged: 6, published: 0 });
+    expect(third.failures).toEqual([{ omekaId: 10, step: "publish", code: "withdrawn_here" }]);
+    expect((await find(10)).published).toBe(false);
+    expect((await find(11)).parentId).toBe(own);
   });
 
   it("refuses an original whose checksum isn't the snapshot's, and goes on", async () => {

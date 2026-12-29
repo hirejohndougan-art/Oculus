@@ -387,6 +387,23 @@ describe("omekaHtmlText", () => {
     ).toBe("Floats & horses. It\u2019s \u00e9t\u00e9");
     // Read once: what was written as text stays text.
     expect(omekaHtmlText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+    expect(omekaHtmlText("a < b <SCRIPT>x<b></script >c<!-- > --> d <!-- e")).toBe(
+      "a < b c d <!-- e",
+    );
+  });
+
+  it("reads the old Windows characters and capital letters as a browser does (S-1829)", () => {
+    expect(omekaHtmlText("1900&#150;1910, &#147;&Ntilde;&#x94; &pound;5 &Eacute;t&eacute;")).toBe(
+      "1900\u20131910, \u201c\u00d1\u201d \u00a35 \u00c9t\u00e9",
+    );
+  });
+
+  it("takes no longer over marks never closed than over any other text (S-1829)", () => {
+    const from = performance.now();
+    for (const mark of ["<", "<!--", "<!-->", "<script>", "<style>"]) {
+      omekaHtmlText(mark.repeat(200_000));
+    }
+    expect(performance.now() - from).toBeLessThan(3_000);
   });
 });
 

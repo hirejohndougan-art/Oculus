@@ -69,6 +69,7 @@ const PLAN: OmekaPlan = {
   notesField: "staff_notes",
   fieldsToAdd: ["identifier", "spatial", "subject_uri"],
   fieldsInTheWay: [],
+  fieldsHeld: ["publisher"],
   mappingToAdd: [
     { field: "identifier", term: "identifier" },
     { field: "spatial", term: "spatial" },
@@ -164,6 +165,9 @@ describe("the Omeka details screen", () => {
     const { container } = renderAt("/settings/templates/item/omeka-details");
     expect(await screen.findByRole("heading", { name: "Omeka details for item" })).toBeTruthy();
     expect(screen.getByText("Identifier, Place covered, Subject heading (LCSH)")).toBeTruthy();
+    // A field records still hold values under is said, not offered (S-1824).
+    expect(screen.getByText(/Held: records still hold values/)).toBeTruthy();
+    expect(screen.getByText("Publisher")).toBeTruthy();
     const first = screen.getByRole("listitem", { name: "Depot <b>at</b> dusk (invented)" });
     // Text, never markup.
     expect(container.querySelector("b")).toBeNull();
