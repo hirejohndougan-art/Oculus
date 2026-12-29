@@ -8,7 +8,7 @@
 // finished by the next run (never held as a conflict), and bytes that aren't
 // the content named are refused. Every file, name and install is invented.
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -38,7 +38,11 @@ import {
   field,
 } from "./staff-api.fixtures.js";
 import { runDueSync } from "./sync-runner.js";
-import type { SyncFileTransport, SyncTransport } from "./sync-transport.js";
+import {
+  SyncTransportError,
+  type SyncFileTransport,
+  type SyncTransport,
+} from "./sync-transport.js";
 import { TEST_ENV } from "./test-server.fixtures.js";
 
 const THERE = "https://there.example.org/oculus";
@@ -55,6 +59,11 @@ let secretThere = "";
 let linkId = "";
 /** Fetches of a file from there that fail, for the part-way copy. */
 let failGets = 0;
+/** Fetches whose bytes stop half-way, and sends the line drops (S-1830). */
+let breakGets = 0;
+let breakPuts = 0;
+/** What the other install answers instead, by request (S-1830); undefined lets it through. */
+let instead: ((line: string) => SyncTransportError | number | undefined) | undefined;
 const asked: string[] = [];
 
 const at = (org: OrganizationId, siteId: SiteId) => ({
@@ -73,6 +82,9 @@ const path = (url: URL) => `${url.pathname.slice("/oculus".length)}${url.search}
 const transport: SyncTransport = async (method, url, headers, body) => {
   expect(url.host).toBe("there.example.org");
   asked.push(`${method} ${url.pathname.slice("/oculus".length)}`);
+  const other = instead?.(`${method} ${path(url)}`);
+  if (typeof other === "number") return { status: other, json: { error: "rate_limited" } };
+  if (other !== undefined) throw other;
   const res = await staff.inject({
     method,
     url: path(url),
@@ -105,6 +117,16 @@ const fileTransport: SyncFileTransport = {
     const res = await staff.inject({ method: "GET", url: path(url), headers: { ...headers } });
     if (res.statusCode !== 200) return { status: res.statusCode };
     const bytes = res.rawPayload;
+    if (breakGets > 0) {
+      breakGets--;
+      return {
+        status: 200,
+        chunks: (async function* () {
+          yield await Promise.resolve(new Uint8Array(bytes.subarray(0, 20)));
+          throw new SyncTransportError("timeout");
+        })(),
+      };
+    }
     return {
       status: 200,
       chunks: Readable.from([new Uint8Array(bytes)]),
@@ -115,6 +137,12 @@ const fileTransport: SyncFileTransport = {
     asked.push(`PUT ${url.pathname.slice("/oculus".length)}`);
     const bytes = await readAll(body());
     expect(bytes.length).toBe(size);
+    if (breakPuts > 0) {
+      breakPuts--;
+      throw new SyncTransportError("unreachable");
+    }
+    const other = instead?.(`PUT ${path(url)}`);
+    if (typeof other === "number") return { status: other, json: { error: "rate_limited" } };
     const res = await staff.inject({
       method: "PUT",
       url: path(url),
@@ -186,6 +214,13 @@ async function filesOf(org: OrganizationId, site: SiteId, id: string) {
 async function partials() {
   return w.db.rows<{ record_id: string; side: string }>(sql`
     SELECT record_id::text, side FROM public.sync_partial_copies WHERE link_id = ${linkId}::uuid`);
+}
+
+/** The records of the set here. */
+async function setIds(): Promise<string[]> {
+  const [row] = await w.db.rows<{ definition: { recordIds: string[] } }>(sql`
+    SELECT definition FROM public.record_sets WHERE id = ${setHere}::uuid`);
+  return row?.definition.recordIds ?? [];
 }
 
 const first = png();
@@ -342,6 +377,100 @@ describe("a digital asset's files in a sync (T-162c4a, D-490)", () => {
     expect(await filesOf(w.a, w.a1, asset)).toEqual(await filesOf(w.b, w.b1, asset));
     expect(await partials()).toEqual([]);
     expect((await run())?.pulled).toBe(0);
+  });
+
+  it("finishes next run a copy whose bytes stopped half-way, either way (S-1830)", async () => {
+    const [bow, mast] = [png(), png()];
+    await attach(w.b, w.b1, asset, bow, "ferry-bow.png");
+    breakGets = 1;
+    expect(await run()).toMatchObject({ pulled: 1, conflicts: 0, failed: 1 });
+    expect(await partials()).toEqual([{ record_id: asset, side: "here" }]);
+    expect(await run()).toMatchObject({ pulled: 1, conflicts: 0, failed: 0 });
+    await attach(w.a, w.a1, asset, mast, "ferry-mast.png");
+    breakPuts = 1;
+    expect(await run()).toMatchObject({ pushed: 1, conflicts: 0, failed: 1 });
+    expect(await partials()).toEqual([{ record_id: asset, side: "there" }]);
+    expect(await run()).toMatchObject({ pushed: 1, conflicts: 0, failed: 0 });
+    expect(await filesOf(w.b, w.b1, asset)).toEqual(await filesOf(w.a, w.a1, asset));
+    expect(await partials()).toEqual([]);
+  });
+
+  it("keeps what it did when the line drops later in the run (S-1830)", async () => {
+    await attach(w.b, w.b1, asset, png(), "ferry-wheel.png");
+    const [setRow] = await w.db.rows<{ version: number }>(sql`
+      SELECT version FROM public.record_sets WHERE id = ${setHere}::uuid`);
+    const added = (await makeObject(w, w.a, w.a1, "An invented ticket stub")).id;
+    ok(
+      await w.service.saveRecordSet(at(w.a, w.a1), setHere, {
+        name: "Invented shared photographs",
+        shared: false,
+        contents: { recordIds: [...(await setIds()), added] },
+        expectedVersion: setRow?.version,
+      }),
+    );
+    // The pulled copy's file doesn't come, then the pushed one finds no line.
+    failGets = 1;
+    instead = (line) =>
+      line === `PUT /api/sync/records/${added}` ? new SyncTransportError("unreachable") : undefined;
+    expect(await run()).toMatchObject({ pulled: 1, pushed: 0, failed: 2, stopped: "unreachable" });
+    expect(await partials()).toEqual([{ record_id: asset, side: "here" }]);
+    // A copy that can never be sent is left out after three runs.
+    await run();
+    await run();
+    expect(await run()).toMatchObject({ pushed: 0, skipped: 1, conflicts: 0, failed: 0 });
+    instead = undefined;
+    await w.db.execute(sql`DELETE FROM public.sync_failures WHERE link_id = ${linkId}::uuid`);
+    expect(await run()).toMatchObject({ pushed: 1, conflicts: 0, failed: 0 });
+    expect(await filesOf(w.a, w.a1, asset)).toEqual(await filesOf(w.b, w.b1, asset));
+  });
+
+  it("waits, without a failure, when the other install asks it to slow down (S-1830)", async () => {
+    await attach(w.a, w.a1, asset, png(), "ferry-stack.png");
+    instead = (line) => (/^PUT .*\/files\//.test(line) ? 429 : undefined);
+    expect(await run()).toMatchObject({ pushed: 1, conflicts: 0, failed: 0 });
+    const [link] = await w.db.rows<{ last_outcome: string }>(sql`
+      SELECT last_outcome FROM public.sync_links WHERE id = ${linkId}::uuid`);
+    expect(link?.last_outcome).toBe("more");
+    instead = (line) => (line.startsWith("PUT ") ? 429 : undefined);
+    expect(await run()).toMatchObject({ pushed: 0, conflicts: 0, failed: 0 });
+    instead = undefined;
+    expect(await run()).toMatchObject({ pushed: 1, conflicts: 0, failed: 0 });
+    expect(await filesOf(w.b, w.b1, asset)).toEqual(await filesOf(w.a, w.a1, asset));
+  });
+
+  it("asks again in halves when a reply is too large to read (S-1830)", async () => {
+    const ids = await setIds();
+    for (const id of ids) {
+      const now = ok(await w.service.readRecord(at(w.b, w.b1), id as RecordId));
+      ok(
+        await w.service.updateRecord(
+          at(w.b, w.b1),
+          id as RecordId,
+          { ...now.record, title: `${now.record.title}, retold there` },
+          { expectedVersion: now.version },
+        ),
+      );
+    }
+    instead = (line) =>
+      line.startsWith("GET /api/sync/contents") && line.includes(",")
+        ? new SyncTransportError("reply_too_large")
+        : undefined;
+    expect(ids.length).toBeGreaterThan(1);
+    expect(await run()).toMatchObject({ pulled: ids.length, conflicts: 0, failed: 0 });
+    instead = undefined;
+  });
+
+  it("leaves the saved public pages alone when nothing here changed (S-1830)", async () => {
+    const web = mkdtempSync(join(tmpdir(), "oculus-sync-web-"));
+    const card = join(web, "oculus-cache", "archives", "card");
+    mkdirSync(card, { recursive: true });
+    await w.db.execute(sql`
+      UPDATE public.sync_links SET next_run_at = clock_timestamp() - interval '1 second'
+      WHERE id = ${linkId}::uuid`);
+    const done = await runDueSync({ ...deps(), env: { ...ENV, OCULUS_WEB_DIR: web } });
+    expect(done?.report).toMatchObject({ pulled: 0, pushed: 0, failed: 0 });
+    expect(existsSync(card)).toBe(true);
+    rmSync(web, { recursive: true, force: true });
   });
 
   it("forgets a part-way copy when the receiver changed meanwhile: a conflict", async () => {

@@ -93,6 +93,30 @@ function* groups<T>(list: readonly T[], size: number): Generator<readonly T[]> {
   for (let i = 0; i < list.length; i += size) yield list.slice(i, i + size);
 }
 
+/**
+ * A list by its keys, so naming a row's own is one look, not a look through
+ * the whole list for each (S-1833): these tasks are worked out on every call.
+ */
+function indexed<T>(list: readonly T[], keysOf: (one: T) => readonly string[]) {
+  const by = new Map<string, number[]>();
+  list.forEach((one, i) => {
+    for (const key of new Set(keysOf(one))) {
+      const at = by.get(key);
+      if (at === undefined) by.set(key, [i]);
+      else at.push(i);
+    }
+  });
+  /** Those with any of the keys, each once, in the list's order. */
+  return (keys: readonly string[]): readonly T[] =>
+    [...new Set(keys.flatMap((key) => by.get(key) ?? []))]
+      .sort((a, b) => a - b)
+      .flatMap((i) => list.slice(i, i + 1));
+}
+
+/** Everything before each full stop of a number: `1998.4.2` is under `1998` and `1998.4`. */
+const stems = (number: string): readonly string[] =>
+  [...number.matchAll(/\./g)].map((dot) => number.slice(0, dot.index));
+
 const UNKNOWN_SOURCE = "Unknown source (PastPerfect)";
 const LONGEST_LINE = 200;
 
@@ -113,6 +137,7 @@ export class PastPerfectImport {
   private readonly ids = new Map<string, { targetId: string | null; made: boolean }>();
   private readonly mine = new Set<string>();
   private readonly contactsById = new Map<string, PastPerfectContact>();
+  private readonly contactsByKey = new Map<string, PastPerfectContact>();
   private readonly contactsByName = new Map<string, PastPerfectContact[]>();
   private readonly itemsByNumber = new Map<string, PastPerfectItem>();
   private agents: {
@@ -132,6 +157,7 @@ export class PastPerfectImport {
     private readonly repository: string,
   ) {
     for (const contact of found.read.contacts) {
+      if (!this.contactsByKey.has(contact.key)) this.contactsByKey.set(contact.key, contact);
       if (contact.pastPerfectId !== "" && !this.contactsById.has(contact.pastPerfectId)) {
         this.contactsById.set(contact.pastPerfectId, contact);
       }
@@ -627,6 +653,10 @@ export class PastPerfectImport {
 
     // Accessions, with the records their numbers name.
     const accessionTypes = types.filter((t) => t.public !== true);
+    const itemsOf = indexed(read.items, (i) => [
+      `accession ${identifierKey(i.accessionNumber)}`,
+      ...(i.accessionNumber === "" ? stems(i.number).map((stem) => `stem ${stem}`) : []),
+    ]);
     for (const a of read.accessions) {
       const from =
         a.from.name === "" && a.from.contactId === ""
@@ -638,12 +668,7 @@ export class PastPerfectImport {
           a.number,
           accessionTypes.filter((t) => t.key.includes("accession")),
         ) ?? numberTypeFor(a.number, accessionTypes);
-      const own = identifierKey(a.number);
-      const items = read.items.filter(
-        (i) =>
-          identifierKey(i.accessionNumber) === own ||
-          (i.accessionNumber === "" && i.number.startsWith(`${a.number}.`)),
-      );
+      const items = itemsOf([`accession ${identifierKey(a.number)}`, `stem ${a.number}`]);
       tasks.push({
         key: a.key,
         thing: "accession",
@@ -1021,13 +1046,13 @@ export class PastPerfectImport {
     }
 
     // Exhibitions, with the objects either side names.
+    const shownIn = indexed(read.exhibitItems, (x) => [nameKey(x.of)]);
+    const itemsShownIn = indexed(read.items, (i) => i.exhibits.map(nameKey));
     for (const e of read.exhibits) {
       const own = [e.number, e.title].map(nameKey).filter((n) => n !== "");
       const numbers = [
-        ...read.exhibitItems.filter((x) => own.includes(nameKey(x.of))).map((x) => x.number),
-        ...read.items
-          .filter((i) => i.exhibits.some((x) => own.includes(nameKey(x))))
-          .map((i) => i.number),
+        ...shownIn(own).map((x) => x.number),
+        ...itemsShownIn(own).map((i) => i.number),
       ];
       const closed = e.closesOn !== undefined && e.closesOn < today;
       tasks.push({
@@ -1062,11 +1087,10 @@ export class PastPerfectImport {
       });
     }
     // Loans come in as requests: a loan under way needs its objects' moves, which PastPerfect doesn't have.
+    const lentOn = indexed(read.loanItems, (x) => [nameKey(x.of)]);
     for (const l of read.loans) {
       const who = this.agentOf(l.to);
-      const numbers = read.loanItems
-        .filter((x) => nameKey(x.of) === nameKey(l.number))
-        .map((x) => x.number);
+      const numbers = lentOn([nameKey(l.number)]).map((x) => x.number);
       tasks.push({
         key: l.key,
         thing: "loan",
@@ -1121,7 +1145,7 @@ export class PastPerfectImport {
 
   private labelOf(key: string | undefined, name: string): string {
     if (name !== "") return name;
-    return this.found.read.contacts.find((c) => c.key === key)?.name ?? "";
+    return key === undefined ? "" : (this.contactsByKey.get(key)?.name ?? "");
   }
 
   /** The storage places the locations name, outermost first, then each object's moves through them. */

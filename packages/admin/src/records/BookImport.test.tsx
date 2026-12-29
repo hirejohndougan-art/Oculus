@@ -8,7 +8,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me } from "../testing.fixtures";
+import { ORG_A, SITE_1, fakeServer, holdAnswers, me } from "../testing.fixtures";
 import { BookImport } from "./BookImport";
 
 afterEach(() => {
@@ -131,5 +131,48 @@ describe("BookImport", () => {
     await userEvent.click(go);
     await screen.findByRole("link", { name: "Record 1: made" });
     expect(sent.at(-1)?.path).toBe("/api/book-imports?template=library-book&again=1");
+  });
+
+  it("keeps the file and the template still while it checks, and says when there are too many (S-1834)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([site])],
+      "GET /api/templates": [200, { templates }],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "POST /api/book-imports/plan?template=library-book": [
+        200,
+        {
+          wouldCreate: 600,
+          refused: 0,
+          recordCount: 600,
+          rows: [{ record: 1, status: "create", title: "Invented", problems: [] }],
+        },
+      ],
+      "POST /api/book-imports?template=library-book": [
+        413,
+        { error: "too_many_records", max: 500, wouldCreate: 600 },
+      ],
+    });
+    const release = holdAnswers("/plan");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <BookImport siteId={SITE_1} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findAllByText("Library book (MARC 21)");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, new File(["<collection/>"], "books.xml", { type: "text/xml" }));
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    const still = () => [
+      screen.getByRole<HTMLButtonElement>("button", { name: /Library book/ }).disabled,
+      screen.getByRole<HTMLButtonElement>("button", { name: /Choose/ }).disabled,
+    ];
+    expect(still()).toEqual([true, true]);
+    release();
+    await userEvent.click(await screen.findByRole("button", { name: /^Import 600 books/ }));
+    expect(await screen.findByText(/at most 500 books/)).toBeTruthy();
+    expect(still()).toEqual([false, false]);
   });
 });

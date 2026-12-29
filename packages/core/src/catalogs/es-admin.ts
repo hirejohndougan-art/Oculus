@@ -14865,6 +14865,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "books.import_row_made": "Registro {n}: creado",
   "books.import_row_failed": "Registro {n}: no se creó. {why}",
   "books.import_too_big": "El archivo supera los 4 MB. Divídalo en archivos más pequeños.",
+  "books.import_too_many":
+    "Una importación crea como máximo {most, number} libros. Divida el archivo en otros más pequeños e importe cada uno.",
   "labels.kind": "Tipo de etiqueta",
   "labels.kind_usual": "Número de ID, título y lugar",
   "labels.kind_spine": "Etiquetas de lomo: la signatura topográfica, línea por línea",
@@ -16078,4 +16080,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_report.read.other_source":
     "Lo leído antes es de otro sitio de Omeka. Marque «Empezar de nuevo en lugar de continuar» para leer este en su lugar.",
   "omeka_report.read.unreadable_snapshot": "Lo leído antes está dañado. Empiece de nuevo.",
+  "omeka_report.read.disk_full":
+    "El servidor se quedó sin espacio en disco. Libere espacio y continuará donde estaba.",
 });

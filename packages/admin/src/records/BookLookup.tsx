@@ -19,6 +19,7 @@ import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
 import { Choice, TextInput } from "./controls";
+import { onEnter } from "./lookup-enter";
 import type { FieldTemplate, FormValue } from "./model";
 import styles from "./Records.module.css";
 
@@ -151,6 +152,7 @@ export function BookLookup(props: {
       <Choice
         label={t("books.lookup_source")}
         value={source}
+        isDisabled={busy}
         options={[
           { id: "openlibrary", label: t("books.lookup_source.openlibrary") },
           { id: "loc", label: t("books.lookup_source.loc") },
@@ -162,7 +164,13 @@ export function BookLookup(props: {
           setProblem(undefined);
         }}
       />
-      <TextInput label={t("books.lookup_isbn")} value={isbn} onChange={setIsbn} maxLength={40} />
+      <div
+        onKeyDown={onEnter(() => {
+          if (!busy && isbn.trim() !== "") void byIsbn(isbn);
+        })}
+      >
+        <TextInput label={t("books.lookup_isbn")} value={isbn} onChange={setIsbn} maxLength={40} />
+      </div>
       <div className={styles.actions}>
         <Button
           variant="secondary"
@@ -172,12 +180,18 @@ export function BookLookup(props: {
           {t("books.lookup_by_isbn")}
         </Button>
       </div>
-      <TextInput
-        label={t("books.lookup_words")}
-        value={title}
-        onChange={setTitle}
-        maxLength={200}
-      />
+      <div
+        onKeyDown={onEnter(() => {
+          if (!busy && title.trim() !== "") void byTitle();
+        })}
+      >
+        <TextInput
+          label={t("books.lookup_words")}
+          value={title}
+          onChange={setTitle}
+          maxLength={200}
+        />
+      </div>
       <div className={styles.actions}>
         <Button
           variant="secondary"

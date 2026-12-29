@@ -412,6 +412,37 @@ describe("omekaImports (T-099a)", () => {
     expect(made?.n).toBe(6);
   });
 
+  it("keeps a read begun again when the next try's address or key is mistyped (S-1832)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const root = mkdtempSync(join(tmpdir(), "oculus-s1832-imports-"));
+    s.dirs.push(root);
+    const dir = join(root, w.org);
+    mkdirSync(join(dir, "earlier"), { recursive: true });
+    mkdirSync(join(dir, "snapshot"));
+    const partly = (source: string) =>
+      JSON.stringify(newOmekaManifest(source, "2026-12-14T10:00:00.000Z"));
+    writeFileSync(join(dir, "earlier", "snapshot.json"), partly("https://omeka.invalid/earlier"));
+    writeFileSync(join(dir, "snapshot", "snapshot.json"), partly("https://omeka.invalid/omeka"));
+    const jobs = omekaImports({
+      root,
+      service,
+      files: s.store,
+      read: () => Promise.resolve({ ok: false, code: "key_incomplete" }),
+    });
+    ok(await jobs.startRead(context, { address: "https://omeka.invalid/omeka" }));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.status(context))).toMatchObject({
+      snapshot: { source: "https://omeka.invalid/omeka" },
+      job: { state: "failed", code: "key_incomplete" },
+    });
+    // Refused as it started over, the earlier one is put back.
+    ok(await jobs.startRead(context, { address: "https://omeka.invalid/omeka", fresh: true }));
+    await jobs.settled(w.org);
+    expect(ok(await jobs.status(context)).snapshot?.source).toBe("https://omeka.invalid/earlier");
+  });
+
   it("asks about records copied by hand before, and never adds them again (S-1005)", async () => {
     await ready();
     const w = await world();

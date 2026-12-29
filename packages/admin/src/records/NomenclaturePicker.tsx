@@ -15,6 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button } from "../components/ui";
 import { TextInput } from "./controls";
+import { onEnter } from "./lookup-enter";
 import styles from "./Records.module.css";
 import { t } from "../i18n";
 
@@ -104,13 +105,10 @@ export function NomenclaturePicker(props: {
     >
       {/* Inside the record's own form: no form of its own; Enter searches, never saves. */}
       <div
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
-            event.preventDefault();
-            setLikely(false);
-            setAsked(typed.trim());
-          }
-        }}
+        onKeyDown={onEnter(() => {
+          setLikely(false);
+          setAsked(typed.trim());
+        })}
       >
         <TextInput
           label={t("nomenclature.search_label")}

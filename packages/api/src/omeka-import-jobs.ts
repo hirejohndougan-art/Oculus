@@ -973,9 +973,13 @@ export function omekaImports(options: OmekaImportsOptions): OmekaImports {
       return;
     }
     // Turned away before it read an item: the snapshot there was is better than none.
-    if (result.code !== "stopped" && (result.manifest?.resources.items.count ?? 0) === 0) {
-      await putBack(dir);
-    }
+    // Refused before it looked (a mistyped address or key), what an earlier read got to
+    // is still there and is kept (S-1832).
+    const nothingRead =
+      result.manifest === undefined
+        ? !(await exists(join(dir, SNAPSHOT, OMEKA_MANIFEST_FILE)))
+        : result.manifest.resources.items.count === 0;
+    if (result.code !== "stopped" && nothingRead) await putBack(dir);
     job.state = result.code === "stopped" ? "stopped" : "failed";
     job.code = result.code;
   };

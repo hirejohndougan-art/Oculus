@@ -30,7 +30,6 @@
  * far server said.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { createWriteStream } from "node:fs";
 import {
   copyFile,
   link,
@@ -96,6 +95,7 @@ export type OmekaReadRefusal =
   | "too_many_pages"
   | "redirected_away"
   | "unreachable"
+  | "disk_full"
   | "stopped";
 
 export interface OmekaReadOptions {
@@ -146,6 +146,14 @@ class ReadStop extends Error {
   constructor(readonly code: OmekaReadRefusal) {
     super(code);
     this.name = "ReadStop";
+  }
+}
+
+/** Something this server's own disk refused, never the far one. */
+class LocalError extends Error {
+  constructor(cause: unknown) {
+    super("local", { cause });
+    this.name = "LocalError";
   }
 }
 
@@ -370,7 +378,11 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
         typeof totalText === "string" && /^\d{1,15}$/u.test(totalText)
           ? Number(totalText)
           : undefined;
-      const bytes = await readBody(reply, MAX_OMEKA_PAGE_BYTES);
+      const bytes = await readBody(reply, MAX_OMEKA_PAGE_BYTES).catch((error: unknown) => {
+        // The line dropped inside the page: nothing kept here is damaged (S-1831).
+        if (error instanceof ReadStop) throw error;
+        throw new ReadStop(signal.aborted ? "stopped" : "unreachable");
+      });
       try {
         return { body: JSON.parse(bytes.toString("utf8")) as unknown, total };
       } catch {
@@ -419,6 +431,25 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
       await mkdir(join(dir, "files"), { recursive: true, mode: 0o700 });
       let sinceSave = 0;
       let tried = 0;
+      // One list added to, not copied for each original.
+      const files: Record<string, { readonly bytes: number; readonly sha256: string }> = {
+        ...manifest.files,
+      };
+      manifest = { ...manifest, files };
+      const troubled = new Set(
+        manifest.problems.flatMap((p) =>
+          p.resource === "media" && p.id !== undefined ? [p.id] : [],
+        ),
+      );
+      /** After one original: saved now and then, so a read cut off goes on from here. */
+      const handled = async (page: number): Promise<void> => {
+        sinceSave += 1;
+        if (sinceSave >= FILES_PER_SAVE) {
+          sinceSave = 0;
+          await save();
+        }
+        options.onProgress?.({ resource: "files", pages: page, count: tried });
+      };
       for (let page = 1; page <= manifest.resources.media.pages; page += 1) {
         let entries: unknown;
         try {
@@ -432,10 +463,12 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
           const id = ownId(entry as Record<string, unknown>);
           const address = ownString(entry as Record<string, unknown>, "o:original_url");
           if (id === undefined || address === undefined) continue;
+          // Heeded between originals used again too, which ask the site for nothing (S-1831).
+          if (signal.aborted) throw new ReadStop("stopped");
           tried += 1;
           const expected = ownString(entry as Record<string, unknown>, "o:sha256")?.toLowerCase();
           const target = join(dir, omekaOriginalFile(id));
-          const known = manifest.files[String(id)];
+          const known = files[String(id)];
           if (known !== undefined) {
             const there = await stat(target).catch(() => undefined);
             if (there?.size === known.bytes) continue;
@@ -443,7 +476,9 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
             // Kept before the manifest was saved (a stop between the two).
             const there = await sha256Of(target);
             if (there !== undefined && (expected === undefined || there.sha256 === expected)) {
-              manifest = { ...manifest, files: { ...manifest.files, [String(id)]: there } };
+              files[String(id)] = there;
+              manifest = withoutFileProblem(manifest, troubled, id);
+              await handled(page);
               continue;
             }
           }
@@ -452,7 +487,9 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
               ? undefined
               : await useAgain(join(options.earlierFiles, String(id)), target, expected);
           if (again !== undefined) {
-            manifest = { ...manifest, files: { ...manifest.files, [String(id)]: again } };
+            files[String(id)] = again;
+            manifest = withoutFileProblem(manifest, troubled, id);
+            await handled(page);
             continue;
           }
           const problem = await downloadOriginal(
@@ -465,21 +502,14 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
             options.get,
             pace,
           );
+          // What this try found takes the place of what an earlier one did (S-1831).
+          manifest = withoutFileProblem(manifest, troubled, id);
           if ("code" in problem) {
             manifest = withOmekaProblem(manifest, { code: problem.code, resource: "media", id });
           } else {
-            manifest = { ...manifest, files: { ...manifest.files, [String(id)]: problem } };
+            files[String(id)] = problem;
           }
-          sinceSave += 1;
-          if (sinceSave >= FILES_PER_SAVE) {
-            sinceSave = 0;
-            await save();
-          }
-          options.onProgress?.({
-            resource: "files",
-            pages: page,
-            count: tried,
-          });
+          await handled(page);
         }
       }
       manifest = { ...manifest, filesDone: true };
@@ -495,7 +525,9 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
           ? toRefusal(error)
           : signal.aborted
             ? "stopped"
-            : "unreadable_snapshot";
+            : noSpace(error)
+              ? "disk_full"
+              : "unreadable_snapshot";
     try {
       await save();
     } catch {
@@ -503,6 +535,23 @@ export async function readOmekaSnapshot(options: OmekaReadOptions): Promise<Omek
     }
     return { ok: false, code, manifest };
   }
+}
+
+/** The disk, or this account's share of it, is full. */
+function noSpace(error: unknown): boolean {
+  return ["ENOSPC", "EDQUOT"].includes(String((error as { code?: unknown }).code));
+}
+
+/** The manifest without the problem an earlier try at this original left. */
+function withoutFileProblem(
+  manifest: OmekaSnapshotManifest,
+  troubled: Set<number>,
+  id: number,
+): OmekaSnapshotManifest {
+  if (!troubled.delete(id)) return manifest;
+  const problems = manifest.problems.filter((p) => p.resource !== "media" || p.id !== id);
+  const gone = manifest.problems.length - problems.length;
+  return { ...manifest, problems, problemCount: manifest.problemCount - gone };
 }
 
 function toRefusal(error: DownloadError): OmekaReadRefusal {
@@ -520,7 +569,8 @@ function toRefusal(error: DownloadError): OmekaReadRefusal {
 
 /**
  * Downloads one original to `target` through a temporary file, checking
- * its SHA-256; answers its entry or a problem code. Throws only to stop.
+ * its SHA-256; answers its entry or a problem code. Throws to stop, and
+ * when it can't be written here: a full disk is no fault of the file's.
  */
 async function downloadOriginal(
   address: string,
@@ -543,7 +593,13 @@ async function downloadOriginal(
     });
     const hash = createHash("sha256");
     let bytes = 0;
-    const out = createWriteStream(temporary, { mode: 0o600 });
+    const local = (error: unknown): never => {
+      throw new LocalError(error);
+    };
+    const out = await open(temporary, "wx", 0o600).catch((error: unknown) => {
+      download.close();
+      return local(error);
+    });
     try {
       for await (const chunk of download.chunks) {
         bytes += chunk.length;
@@ -552,12 +608,10 @@ async function downloadOriginal(
           throw new DownloadError("too_large");
         }
         hash.update(chunk);
-        if (!out.write(chunk)) {
-          await new Promise<void>((resolve) => out.once("drain", resolve));
-        }
+        await out.writeFile(chunk).catch(local);
       }
     } finally {
-      await new Promise<void>((resolve) => out.end(resolve));
+      await out.close();
     }
     const sha256 = hash.digest("hex");
     if (expected !== undefined && sha256 !== expected) {
@@ -582,6 +636,7 @@ async function downloadOriginal(
       }
     }
     if (error instanceof ReadStop) throw error;
+    if (error instanceof LocalError) throw error.cause;
     return { code: "file_unreachable" };
   }
 }

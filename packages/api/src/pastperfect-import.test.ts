@@ -13,6 +13,8 @@ import {
 import type { FastifyInstance } from "fastify";
 import { sql } from "@oculus/db";
 import { inventedPastPerfect, pastPerfectBody } from "./pastperfect.fixtures.js";
+import { readPastPerfectUpload } from "./pastperfect-files.js";
+import { PastPerfectImport } from "./pastperfect-import.js";
 import { pastPerfectImportApiRoutes } from "./pastperfect-import-api.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -515,4 +517,42 @@ describe("PastPerfect import", () => {
     await undoAll(id);
     expect(ok(await w.service.readRecord(ctx(), eve)).version).toBe(1);
   });
+
+  it("works out a big museum's registers with one look at each row (S-1833)", async () => {
+    const [accessions, each] = [4000, 5];
+    const lines = (n: number, of: (i: number) => string) =>
+      Array.from({ length: n }, (_, i) => of(i)).join("\n");
+    const files = {
+      "ACCESSION.csv": Buffer.from(
+        `ACCESSNO,RECDATE,RECFROM\n${lines(accessions, (i) => `A${String(i)},1998-05-12,Otto Pretend`)}\n`,
+      ),
+      // Half name their accession; half only have its number before a full stop.
+      "OBJECTS.csv": Buffer.from(
+        `OBJECTID,OBJNAME,ACCESSNO\n${lines(
+          accessions * each,
+          (i) =>
+            `A${String(Math.floor(i / each))}.${String(i % each)},Kettle,${i % 2 === 0 ? `A${String(Math.floor(i / each))}` : ""}`,
+        )}\n`,
+      ),
+    };
+    const { head, body } = pastPerfectBody(files, CHOICES);
+    const upload = readPastPerfectUpload(body, head);
+    const opened = await PastPerfectImport.open(
+      w.service,
+      ctx(),
+      upload,
+      { today: "2026-12-29", repository: "Invented Museum" },
+      [],
+    );
+    if (!opened.ok) throw new Error(JSON.stringify(opened.issues));
+    const before = performance.now();
+    const done = await opened.value.run(randomUUID(), "registers", 10_000_000, {
+      perCall: 1,
+      budgetMs: 60_000,
+    });
+    const took = performance.now() - before;
+    expect(done).toMatchObject({ ok: true, value: { made: 0, total: accessions } });
+    // Every object looked at for every accession took many times this.
+    expect(took).toBeLessThan(4_000);
+  }, 120_000);
 });
