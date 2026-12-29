@@ -21,7 +21,6 @@ declare const styles: {
   readonly frame: string;
   readonly helpItem: string;
   readonly icon: string;
-  readonly initials: string;
   readonly lead: string;
   readonly listbox: string;
   readonly loading: string;

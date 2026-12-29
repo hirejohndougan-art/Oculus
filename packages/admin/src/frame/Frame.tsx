@@ -44,6 +44,7 @@ import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
+import { Avatar } from "../colleagues/Avatar";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
@@ -84,16 +85,6 @@ const systemPages = (): NavGroup => ({
     })),
   ),
 });
-
-/** Up to two initials for the round account button. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return letters
-    .map((w) => Array.from(w ?? "")[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
 
 export interface FrameContext {
   readonly me: Me;
@@ -317,6 +308,8 @@ export function Frame() {
   const onlyExhibits = may?.exhibits === true && (may.roles?.length ?? 0) === 0;
   // The person's own (T-204h): everyone has these, also in their menu.
   const accountLinks: NavEntry[] = [
+    { to: "/profile", label: t("colleagues.mine"), icon: "address-book" },
+    { to: "/directory", label: t("colleagues.menu"), icon: "address-book" },
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
     { to: "/language", label: t("language.menu"), icon: "ledger" },
     { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
@@ -842,9 +835,7 @@ export function Frame() {
                 displayName: person.displayName,
               })}
             >
-              <span className={styles.initials} aria-hidden="true">
-                {initials(person.displayName)}
-              </span>
+              <Avatar person={{ ...person, photo: person.photo ?? null }} size="small" />
               <span className={styles.accountName}>{person.displayName}</span>
             </AriaButton>
             <Popover className={styles.popover} placement="bottom end">
@@ -859,6 +850,8 @@ export function Frame() {
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
+                  if (key === "profile") void navigate("/profile");
+                  if (key === "directory") void navigate("/directory");
                   if (key === "my-profile") void navigate("/my-profile");
                 }}
               >
@@ -866,6 +859,12 @@ export function Frame() {
                   {person.email}
                 </MenuItem>
                 <Separator className={styles.separator} />
+                <MenuItem id="profile" className={styles.menuItem}>
+                  {t("colleagues.mine")}
+                </MenuItem>
+                <MenuItem id="directory" className={styles.menuItem}>
+                  {t("colleagues.menu")}
+                </MenuItem>
                 {person.twoStepMove === "offered" ? (
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>

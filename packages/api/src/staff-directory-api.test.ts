@@ -8,6 +8,7 @@ import { EMPTY_STAFF_PROFILE } from "@oculus/core/staff-profile";
 import { sql } from "@oculus/db";
 import type { DirectoryPerson, EditableStaffProfile, StaffDirectory } from "@oculus/service";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
+import { actorOf, ok } from "./staff-api.fixtures.js";
 import {
   codesOf,
   makeStaffCaller,
@@ -139,7 +140,7 @@ describe("a profile", () => {
       "Ada Renamed",
     );
     // A page at a time, so its place in the log is one the next page starts from.
-    const logOf = async (who: string) => {
+    const logOf = async (who: Parameters<typeof actorOf>[0]) => {
       const out: string[] = [];
       let after: string | undefined;
       for (;;) {

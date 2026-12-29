@@ -99,6 +99,7 @@ import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
 import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
+import { ColleagueLazy, DirectoryLazy, EditProfileLazy } from "./colleagues/lazy";
 import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
 import { IncidentsLazy } from "./incidents/lazy";
 import { PlanningLazy } from "./planning/lazy";
@@ -621,6 +622,11 @@ export const ROUTES: RouteObject[] = [
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
+          // The people who sign in, for each other, and one's own profile (S-3170).
+          { path: "directory", element: <DirectoryLazy /> },
+          { path: "directory/:userId", element: <ColleagueLazy /> },
+          { path: "profile", element: <EditProfileLazy /> },
+          { path: "profile/:userId", element: <EditProfileLazy /> },
           { path: "my-profile", element: <MyProfileLazy /> },
           { path: "notifications", element: <NotificationsLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).

@@ -264,17 +264,6 @@
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
-.initials {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--frame-dark);
-  color: #ffffff;
-  font: 600 var(--size-caption) var(--font-heading);
-}
 .content {
   padding: 28px;
   display: flex;
