@@ -39,6 +39,8 @@ export function OmekaUpload(props: {
   readonly isDisabled: boolean;
   /** Runs the work with a recent sign-in, then reads the status again. */
   readonly run: (work: () => Promise<void>) => Promise<void>;
+  /** Told when the choice changes: an upload waiting for the password was for the one before. */
+  readonly onChange: () => void;
 }) {
   const [file, setFile] = useState<File>();
   const [sent, setSent] = useState<number>();
@@ -79,6 +81,7 @@ export function OmekaUpload(props: {
           onSelect={(chosen) => {
             const first = chosen?.[0];
             if (first === undefined) return;
+            props.onChange();
             setFile(first);
             setProblem(undefined);
           }}
@@ -99,6 +102,7 @@ export function OmekaUpload(props: {
             type="checkbox"
             checked={replace}
             onChange={(e) => {
+              props.onChange();
               setReplace(e.target.checked);
             }}
           />{" "}

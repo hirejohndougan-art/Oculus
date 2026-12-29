@@ -21,7 +21,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice } from "../records/controls";
@@ -312,77 +312,64 @@ export function Reconcile(props: { readonly siteId: string }) {
         continue;
       }
       const listed = queue.current[position.current];
+      if (listed === undefined) return { done: true };
+      let found: Current | undefined;
+      try {
+        found = await examine(listed);
+      } catch (error) {
+        // Gone, or closed to this person, since it was listed: passed over.
+        // Any other failure leaves it next, to be tried again (S-1840).
+        if (!(error instanceof ApiError && (error.status === 404 || error.status === 403))) {
+          throw error;
+        }
+      }
       position.current += 1;
-      if (listed === undefined) continue;
       setLooked((n) => n + 1);
-      if (listed.kind === "agent" && lookFor !== "duplicate") continue;
-      if (lookFor === "review") {
-        // A set's record says its state once it is opened.
-        if (listed.state !== "" && !neverReviewed(listed)) continue;
-        const reply = await api<ReadRecordReply>(
-          `/api/records/${encodeURIComponent(listed.recordId)}`,
-          {
-            site: siteId,
-          },
-        );
-        if (!reply.can.edit || !neverReviewed(reply)) continue;
-        return {
-          done: false,
-          current: {
-            listed,
-            reply,
-            template: templateOf(reply.record.templateKey),
-            field: undefined,
-            twins: [],
-          },
-        };
-      }
-      if (lookFor === "duplicate") {
-        const found = await api<{ records: ListedRecord[] }>(
-          `/api/records?${new URLSearchParams({ q: listed.title.slice(0, 200), limit: "5" }).toString()}`,
-          { site: siteId },
-        );
-        const twins = found.records.filter(
-          (r) =>
-            r.recordId !== listed.recordId &&
-            r.kind === listed.kind &&
-            r.title.trim().toLowerCase() === listed.title.trim().toLowerCase(),
-        );
-        // Each pair is shown once: from the one listed first.
-        const first = twins.filter(
-          (r) =>
-            !queue.current.slice(0, position.current - 1).some((q) => q.recordId === r.recordId),
-        );
-        if (first.length === 0) continue;
-        const reply = await api<ReadRecordReply>(
-          `/api/records/${encodeURIComponent(listed.recordId)}`,
-          {
-            site: siteId,
-          },
-        );
-        return {
-          done: false,
-          current: {
-            listed,
-            reply,
-            template: templateOf(reply.record.templateKey),
-            field: undefined,
-            twins: first,
-          },
-        };
-      }
-      const reply = await api<ReadRecordReply>(
-        `/api/records/${encodeURIComponent(listed.recordId)}`,
-        {
-          site: siteId,
-        },
-      );
-      if (!reply.can.edit) continue;
-      const template = templateOf(reply.record.templateKey);
-      const field = missingField(lookFor, reply, template);
-      if (field === undefined) continue;
-      return { done: false, current: { listed, reply, template, field, twins: [] } };
+      if (found !== undefined) return { done: false, current: found };
     }
+  }
+
+  /** One listed record opened: what to ask about it, or undefined when it hasn't the problem. */
+  async function examine(listed: ListedRecord): Promise<Current | undefined> {
+    if (listed.kind === "agent" && lookFor !== "duplicate") return undefined;
+    const open = () =>
+      api<ReadRecordReply>(`/api/records/${encodeURIComponent(listed.recordId)}`, { site: siteId });
+    const shown = (
+      reply: ReadRecordReply,
+      more: Partial<Pick<Current, "field" | "twins">> = {},
+    ): Current => ({
+      listed,
+      reply,
+      template: templateOf(reply.record.templateKey),
+      field: more.field,
+      twins: more.twins ?? [],
+    });
+    if (lookFor === "review") {
+      // A set's record says its state once it is opened.
+      if (listed.state !== "" && !neverReviewed(listed)) return undefined;
+      const reply = await open();
+      return reply.can.edit && neverReviewed(reply) ? shown(reply) : undefined;
+    }
+    if (lookFor === "duplicate") {
+      const found = await api<{ records: ListedRecord[] }>(
+        `/api/records?${new URLSearchParams({ q: listed.title.slice(0, 200), limit: "5" }).toString()}`,
+        { site: siteId },
+      );
+      // Each pair is shown once: from the one listed first.
+      const before = new Set(queue.current.slice(0, position.current).map((q) => q.recordId));
+      const twins = found.records.filter(
+        (r) =>
+          r.recordId !== listed.recordId &&
+          !before.has(r.recordId) &&
+          r.kind === listed.kind &&
+          r.title.trim().toLowerCase() === listed.title.trim().toLowerCase(),
+      );
+      return twins.length === 0 ? undefined : shown(await open(), { twins });
+    }
+    const reply = await open();
+    if (!reply.can.edit) return undefined;
+    const field = missingField(lookFor, reply, templateOf(reply.record.templateKey));
+    return field === undefined ? undefined : shown(reply, { field });
   }
 
   async function show() {
@@ -400,7 +387,9 @@ export function Reconcile(props: { readonly siteId: string }) {
         );
       }
     } catch (error) {
-      setProblem(problemText(error));
+      // The record before is done with: it isn't left on the screen to be saved again.
+      setCurrent(undefined);
+      setProblem(serverWords(error));
     } finally {
       setBusy(false);
     }
@@ -451,7 +440,7 @@ export function Reconcile(props: { readonly siteId: string }) {
       setProblem(
         error instanceof ApiError && error.status === 412
           ? t("admin.wizard.reconcile.someone_changed_this_record_since_you")
-          : problemText(error),
+          : serverWords(error),
       );
     }
   }
@@ -576,9 +565,16 @@ export function Reconcile(props: { readonly siteId: string }) {
         </Note>
       )}
       {current === undefined || record === undefined ? (
-        <p role="status">{t("common.loading")}</p>
+        problem === undefined ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : (
+          <Button variant="primary" isDisabled={busy} onPress={() => void show()}>
+            {t("frame.try_again")}
+          </Button>
+        )
       ) : (
-        <section aria-label={record.title}>
+        // Made afresh for each record: words typed for one never wait at the next.
+        <section key={record.id} aria-label={record.title}>
           <h2>
             <TextLink href={path}>{record.title || record.id}</TextLink>
           </h2>

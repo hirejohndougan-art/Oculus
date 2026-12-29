@@ -191,6 +191,8 @@ export function SyncLinks() {
     readonly id: string;
     readonly direction: Direction;
     readonly minutes: string;
+    /** The link as it was when the form was opened: a change since is said, not written over. */
+    readonly version: number;
   }>();
 
   /** One change: the last secret and messages put away, a recent sign-in asked for when needed. */
@@ -216,6 +218,14 @@ export function SyncLinks() {
       setBusy(false);
     }
   }
+
+  /** A form's box: a change waiting for the password was for what it said before (S-1843). */
+  const typed =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      reauth.cancel();
+      set(value);
+    };
 
   function makeKey(event: SubmitEvent) {
     event.preventDefault();
@@ -251,13 +261,27 @@ export function SyncLinks() {
     });
   }
 
-  function change(link: SyncLinkView, body: Record<string, unknown>, done: string) {
+  function change(
+    link: Pick<SyncLinkView, "id" | "version">,
+    body: Record<string, unknown>,
+    done: string,
+  ) {
     void send(async () => {
-      await api(`/api/system/sync-links/${encodeURIComponent(link.id)}`, {
-        method: "POST",
-        body: { version: link.version, ...body },
-      });
-      setEditing(undefined);
+      // Another link's form, half filled in, stays.
+      const close = () => {
+        setEditing((now) => (now?.id === link.id ? undefined : now));
+      };
+      try {
+        await api(`/api/system/sync-links/${encodeURIComponent(link.id)}`, {
+          method: "POST",
+          body: { version: link.version, ...body },
+        });
+      } catch (error) {
+        // Opened again, the form starts from the link as it is now.
+        if (error instanceof ApiError && error.code === "version_conflict") close();
+        throw error;
+      }
+      close();
       return done;
     });
   }
@@ -477,6 +501,7 @@ export function SyncLinks() {
                                   id: l.id,
                                   direction: l.direction,
                                   minutes: String(l.everyMinutes),
+                                  version: l.version,
                                 },
                           );
                         }}
@@ -510,7 +535,7 @@ export function SyncLinks() {
               onSubmit={(event) => {
                 event.preventDefault();
                 change(
-                  l,
+                  { id: l.id, version: editing.version },
                   { direction: editing.direction, everyMinutes: Number(editing.minutes) },
                   t("sync.links.changed", { name: l.name }),
                 );
@@ -557,7 +582,7 @@ export function SyncLinks() {
             <TextInput
               label={t("sync.links.name")}
               value={name}
-              onChange={setName}
+              onChange={typed(setName)}
               maxLength={100}
               isRequired
             />
@@ -565,7 +590,7 @@ export function SyncLinks() {
               label={t("sync.links.url")}
               help={t("sync.links.url_help")}
               value={url}
-              onChange={setUrl}
+              onChange={typed(setUrl)}
               maxLength={300}
               isRequired
             />
@@ -577,7 +602,7 @@ export function SyncLinks() {
               label={t("sync.links.remote_key")}
               help={t("sync.links.remote_key_help")}
               value={remoteKey}
-              onChange={setRemoteKey}
+              onChange={typed(setRemoteKey)}
               maxLength={100}
               isRequired
             />
@@ -585,7 +610,7 @@ export function SyncLinks() {
               label={t("sync.links.local_key")}
               help={t("sync.links.local_key_help")}
               value={localKey}
-              onChange={setLocalKey}
+              onChange={typed(setLocalKey)}
               placeholder={t("sync.links.choose")}
               options={myKeys.map((k) => ({
                 id: k.id,
@@ -598,15 +623,15 @@ export function SyncLinks() {
             <Choice
               label={t("sync.links.direction")}
               value={direction}
-              onChange={(value) => {
+              onChange={typed((value: string) => {
                 setDirection(value as Direction);
-              }}
+              })}
               options={DIRECTIONS.map((d) => ({ id: d, label: t(DIRECTION_WORDS[d]) }))}
             />
             <Choice
               label={t("sync.links.interval")}
               value={minutes}
-              onChange={setMinutes}
+              onChange={typed(setMinutes)}
               options={intervalOptions(60)}
             />
             <p>{t("sync.links.as_you")}</p>
@@ -685,7 +710,7 @@ export function SyncLinks() {
             <TextInput
               label={t("sync.links.key_name")}
               value={keyName}
-              onChange={setKeyName}
+              onChange={typed(setKeyName)}
               maxLength={200}
               isRequired
             />
@@ -693,7 +718,7 @@ export function SyncLinks() {
               label={t("sync.links.key_set")}
               help={t("sync.links.key_set_help")}
               value={keySet}
-              onChange={setKeySet}
+              onChange={typed(setKeySet)}
               placeholder={t("sync.links.choose")}
               options={mySets.map((s) => ({ id: s.id, label: s.name }))}
             />

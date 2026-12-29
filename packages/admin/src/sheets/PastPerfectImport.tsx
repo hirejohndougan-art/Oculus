@@ -49,6 +49,15 @@ interface Refused {
   readonly why: string;
 }
 
+/** A contact likely here already: linked to that person, unless kept apart. */
+interface Matched {
+  readonly row: number;
+  readonly name: string;
+  readonly recordId: string;
+  readonly title: string;
+  readonly by: "name" | "email";
+}
+
 interface Checked {
   readonly importId: string;
   readonly begun: { readonly startedAt: string; readonly made: number } | null;
@@ -75,13 +84,7 @@ interface Checked {
     }[];
     readonly people: {
       readonly make: number;
-      readonly matched: readonly {
-        readonly row: number;
-        readonly name: string;
-        readonly recordId: string;
-        readonly title: string;
-        readonly by: "name" | "email";
-      }[];
+      readonly matched: readonly Matched[];
       readonly alike: readonly { readonly rows: readonly number[]; readonly by: string }[];
     };
     readonly counts: Readonly<Record<string, number>>;
@@ -142,7 +145,8 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
   const [chosen, setChosen] = useState<Readonly<Partial<Record<Catalog | "agents", string>>>>({});
   const [kinds, setKinds] = useState<Readonly<Record<string, string>>>({});
   const [columns, setColumns] = useState<Columns>({});
-  const [separate, setSeparate] = useState<ReadonlySet<number>>(new Set());
+  /** The contacts made people of their own, by row. */
+  const [separate, setSeparate] = useState<ReadonlyMap<number, Matched>>(new Map());
   const [level, setLevel] = useState("collection");
   const [currency, setCurrency] = useState("USD");
   const [checked, setChecked] = useState<Checked>();
@@ -164,7 +168,7 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
         templates: chosen,
         kinds,
         columns,
-        separate: [...separate],
+        separate: [...separate.keys()],
         level,
         currency: currency.trim().toUpperCase(),
       }),
@@ -177,6 +181,7 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
   }
 
   async function check() {
+    reauth.cancel();
     setBusy("check");
     setProblem(undefined);
     setRan({});
@@ -232,6 +237,8 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
   }
 
   function change(work: () => void) {
+    // An import waiting for the password was for the choices before: dropped (S-1843).
+    reauth.cancel();
     work();
     setStale(true);
   }
@@ -261,6 +268,11 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
       (c) => c.goes === "notes" && !sent.some((s) => s.kind === c.kind && s.column === c.column),
     ),
   ];
+  // The same for a contact kept apart: a check no longer matches it (S-1844).
+  const matched = [
+    ...(plan?.people.matched ?? []),
+    ...[...separate.values()].filter((m) => plan?.people.matched.every((x) => x.row !== m.row)),
+  ].sort((a, b) => a.row - b.row);
   const listOf = (goes: "left" | "never") =>
     (plan?.columns ?? [])
       .filter((c) => c.goes === goes)
@@ -333,11 +345,12 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
           accept=".dbf,.fpt,.csv,.txt,.tab,.tsv,.xlsx"
           disabled={busy !== undefined}
           onChange={(event) => {
+            reauth.cancel();
             setFiles([...(event.currentTarget.files ?? [])]);
             setChecked(undefined);
             setKinds({});
             setColumns({});
-            setSeparate(new Set());
+            setSeparate(new Map());
             setRan({});
             setProblem(undefined);
           }}
@@ -425,12 +438,13 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
                 options={templateOptions(kindOf(c.catalog))}
                 isDisabled={busy !== undefined}
                 onChange={(v) => {
-                  setChosen((x) => ({ ...x, [c.catalog]: v }));
-                  setChecked({
-                    ...checked,
-                    plan: { ...plan, templates: { ...plan.templates, [c.catalog]: v } },
+                  change(() => {
+                    setChosen((x) => ({ ...x, [c.catalog]: v }));
+                    setChecked({
+                      ...checked,
+                      plan: { ...plan, templates: { ...plan.templates, [c.catalog]: v } },
+                    });
                   });
-                  setStale(true);
                 }}
               />
               {c.catalog === "archives" ? (
@@ -472,12 +486,12 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
             </div>
           ))}
 
-          {plan.people.matched.length === 0 ? null : (
+          {matched.length === 0 ? null : (
             <>
               <h3 className={styles.sectionTitle}>{t("admin.pastperfect.matched")}</h3>
               <p>{t("admin.pastperfect.matched_help")}</p>
               <ul aria-label={t("admin.pastperfect.matched")}>
-                {plan.people.matched.map((m) => {
+                {matched.map((m) => {
                   const path = recordPath(siteId, m.recordId);
                   return (
                     <li key={m.row}>
@@ -487,8 +501,8 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
                           checked={separate.has(m.row)}
                           disabled={busy !== undefined}
                           onChange={(event) => {
-                            const next = new Set(separate);
-                            if (event.currentTarget.checked) next.add(m.row);
+                            const next = new Map(separate);
+                            if (event.currentTarget.checked) next.set(m.row, m);
                             else next.delete(m.row);
                             change(() => {
                               setSeparate(next);

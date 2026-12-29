@@ -14,6 +14,7 @@ export function BoxPlace(props: {
   readonly placeId: string;
   readonly movedOn: string;
   readonly boxes: BoxesPlanned | undefined;
+  readonly isDisabled?: boolean;
   readonly onPlace: (id: string) => void;
   readonly onDay: (day: string) => void;
 }) {
@@ -31,6 +32,7 @@ export function BoxPlace(props: {
           label={t("admin.sheets.boxes.place")}
           value={props.placeId}
           options={places}
+          isDisabled={props.isDisabled === true}
           onChange={props.onPlace}
         />
       )}
@@ -39,6 +41,7 @@ export function BoxPlace(props: {
         value={props.movedOn}
         onChange={props.onDay}
         maxLength={10}
+        isReadOnly={props.isDisabled === true}
         help={t("admin.storage.storage_panel.yyyy_mm_dd")}
       />
       {boxes === undefined ? null : boxes.placeNeeded ? (

@@ -191,6 +191,8 @@ export function UpdateChanges(props: {
     more: readonly string[],
   ) => Promise<{ readonly results: readonly UpdateResult[] }>;
   readonly isDisabled: boolean;
+  /** Told when a save starts and ends: what it saves may not change meanwhile. */
+  readonly onBusy: (busy: boolean) => void;
   readonly onSaved: (results: readonly UpdateResult[]) => void;
 }) {
   const { siteId, page } = props;
@@ -206,11 +208,13 @@ export function UpdateChanges(props: {
 
   async function save() {
     setBusy(true);
+    props.onBusy(true);
     setProblem(undefined);
     const done = await saveUpdateRows(saving, page.limit, props.send, setResults);
     setProblem(done.problem);
     setFinished(true);
     setBusy(false);
+    props.onBusy(false);
     props.onSaved(done.results);
     await queries.invalidateQueries({ queryKey: ["sheet-updates", siteId] });
   }
