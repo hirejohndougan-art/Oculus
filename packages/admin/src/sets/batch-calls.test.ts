@@ -63,6 +63,18 @@ describe("sendInCalls", () => {
     expect(out.every((r) => r.outcome === "saved")).toBe(true);
   });
 
+  it("tells the screen of one it gave up on too (S-2000)", async () => {
+    const told: string[] = [];
+    await sendInCalls(
+      items.slice(0, 1),
+      2,
+      (chunk: readonly Item[]) =>
+        Promise.resolve(chunk.map((i): Result => ({ id: i.id, outcome: "not_reached" }))),
+      (done) => told.push(...done.map((r) => `${r.id} ${r.outcome}`)),
+    );
+    expect(told).toEqual(["a not_reached"]);
+  });
+
   it("keeps what was done when a later call fails", async () => {
     const progress: string[] = [];
     await expect(

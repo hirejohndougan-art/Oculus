@@ -849,6 +849,8 @@ describe("classifyMailError", () => {
     expect(classifyMailError({ code: "ECONNECTION" })).toBe("network");
     expect(classifyMailError({ code: "ETIMEDOUT" })).toBe("timeout");
     expect(classifyMailError({ code: "EAUTH", responseCode: 535 })).toBe("auth");
+    // RFC 4954's "Temporary authentication failure" says nothing of the password (S-2004).
+    expect(classifyMailError({ code: "EAUTH", responseCode: 454 })).toBe("rejected_temporary");
     expect(classifyMailError({ code: "EENVELOPE", responseCode: 550 })).toBe("rejected_permanent");
     expect(classifyMailError({ code: "EMESSAGE", responseCode: 451 })).toBe("rejected_temporary");
     expect(classifyMailError({ code: "EPROTOCOL", responseCode: 503 })).toBe("rejected_temporary");

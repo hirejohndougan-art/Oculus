@@ -153,6 +153,36 @@ describe("the notifications page", () => {
     });
   });
 
+  it("keeps what is ticked when it can't be done, and reads the list again (S-2005)", async () => {
+    const { sent } = open([note(), SECOND_SITE]);
+    const answer = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) =>
+      down && input === "/api/notifications/changes"
+        ? Promise.reject(new TypeError("down"))
+        : answer(input, init),
+    );
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Select all/ }));
+    const reads = () => sent.filter((r) => r.path === "/api/notifications").length;
+    const before = reads();
+    await userEvent.click(main().getAllByRole("button", { name: "Clear" })[0] as HTMLElement);
+    // A part of it may have been done.
+    await waitFor(() => {
+      expect(reads()).toBe(before + 1);
+    });
+    expect(await screen.findByText("2 selected")).toBeTruthy();
+    down = false;
+    await userEvent.click(main().getAllByRole("button", { name: "Clear" })[0] as HTMLElement);
+    expect(await screen.findByText("None selected")).toBeTruthy();
+    // An undo that fails can be asked for again.
+    down = true;
+    await userEvent.click(await main().findByRole("button", { name: "Undo" }));
+    await waitFor(() => {
+      expect(reads()).toBe(before + 3);
+    });
+    expect(main().getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+
   it("shows a long group a part at a time", async () => {
     open(
       Array.from({ length: PAGE + 7 }, (_, i) =>

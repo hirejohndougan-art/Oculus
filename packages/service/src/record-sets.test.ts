@@ -209,6 +209,15 @@ describe("saved sets (T-147a)", () => {
       }),
     );
     expect(made.name).toBe("Invented things");
+    // Its owner is told, on another site, that it is shared elsewhere (S-2003).
+    expect(made).not.toHaveProperty("sharedElsewhere");
+    expect(ok(await service.readRecordSet(at(w.org, w.root, w.s2), id))).toMatchObject({
+      shared: true,
+      sharedElsewhere: true,
+    });
+    expect(ok(await service.listRecordSets(at(w.org, w.root, w.s2)))[0]?.sharedElsewhere).toBe(
+      true,
+    );
     // Read in the working site (s1): its records only, the rest counted as hidden.
     expect(made.records.map((r) => r.id)).toEqual([w.vase]);
     expect(made.hidden).toBe(1);
