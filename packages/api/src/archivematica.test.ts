@@ -19,6 +19,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -659,6 +660,80 @@ describe("when things go wrong", () => {
     expect(readdirSync(join(transferDir, w.a))).not.toContain(`${bagName}--${id}.zip`);
   }, 60_000);
 
+  it("tries again to delete a transfer file it couldn't, and never says it is gone (S-1870)", async () => {
+    const fake = new FakeArchivematica();
+    fake.sendErrors.push(new ArchivematicaTransportError("timeout"));
+    await fresh(fake);
+    await pass(fake);
+    const id = (await transferIds())[0] ?? "";
+    const zip = join(transferDir, w.a, `${bagName}--${id}.zip`);
+    const bytes = readFileSync(zip);
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers SET finished_at = clock_timestamp() - interval '15 days'
+      WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`);
+    const removedAt = async () =>
+      (
+        await w.db.rows<{ at: string | null }>(sql`
+          SELECT file_removed_at::text AS at FROM public.archivematica_transfers
+          WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`)
+      )[0]?.at;
+    // A name that can't be deleted now (a folder in its place).
+    rmSync(zip);
+    mkdirSync(zip);
+    await pass(fake);
+    expect(await removedAt()).toBeNull();
+    rmSync(zip, { recursive: true });
+    writeFileSync(zip, bytes);
+    await pass(fake);
+    expect(existsSync(zip)).toBe(false);
+    expect(await removedAt()).not.toBeNull();
+  }, 60_000);
+
+  it("ends a transfer whose runs are killed again and again, so the next can be sent (S-1871)", async () => {
+    const fake = new FakeArchivematica();
+    const killed = async (id: string) => {
+      // As runs that took it up and were stopped before they could say anything.
+      await w.db.execute(sql`
+        UPDATE public.archivematica_transfers SET attempts = 12
+        WHERE organization_id = ${w.a}::uuid AND id = ${id}::uuid`);
+      await pass(fake);
+      return transferRow();
+    };
+    expect(await killed(await send())).toMatchObject({ state: "failed", failure: "no_progress" });
+    // One Archivematica has goes on: only its time ends it.
+    const sent = await send();
+    for (let i = 0; i < 40 && (await transferRow())?.state !== "transferring"; i++)
+      await pass(fake);
+    expect(await killed(sent)).toMatchObject({ failure: null });
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers
+      SET attempts = 12, sent_at = clock_timestamp() - interval '10 days',
+          next_at = clock_timestamp() - interval '1 second'
+      WHERE organization_id = ${w.a}::uuid AND id = ${sent}::uuid`);
+    const asked = fake.calls.length;
+    await service.runArchivematica({
+      dir: () => transferDir,
+      bagDir: () => bagDir,
+      client: fake,
+      keyring,
+      budgetMs: 60_000,
+    });
+    expect(await transferRow()).toMatchObject({ state: "failed", failure: "timed_out" });
+    expect(fake.calls).toHaveLength(asked);
+  }, 120_000);
+
+  it("waits out a page that isn't Archivematica's answer (S-1871)", async () => {
+    const fake = new FakeArchivematica();
+    await fresh(fake);
+    await pass(fake);
+    fake.transferAnswers = [undefined];
+    await pass(fake);
+    expect(await transferRow()).toMatchObject({ state: "transferring", failure: null });
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers SET state = 'failed', failure = 'unreachable', finished_at = clock_timestamp()
+      WHERE organization_id = ${w.a}::uuid AND state NOT IN ('done', 'failed')`);
+  }, 120_000);
+
   it("fails on a refused key, a failed transfer, or Archivematica turned off", async () => {
     const refused = new FakeArchivematica();
     refused.sendStatus = 403;
@@ -776,6 +851,19 @@ describe("when things go wrong", () => {
     expect(on.ok).toBe(true);
     expect(await codes(false)).toEqual(["two_step_required"]);
     expect(await codes(true)).toEqual([]);
+  });
+
+  it("doesn't send a full bag once full bags are turned off (S-1872)", async () => {
+    // Asked for in the test above, while they were on; its file is ready to be sent.
+    const fake = new FakeArchivematica();
+    await w.db.execute(sql`
+      UPDATE public.archivematica_transfers SET state = 'sending'
+      WHERE organization_id = ${w.a}::uuid AND state NOT IN ('done', 'failed')`);
+    const off = await service.saveBagSettings(ctx(), { fullBags: false, version: 1 });
+    expect(off.ok).toBe(true);
+    await pass(fake);
+    expect(fake.calls).toEqual([]);
+    expect(await transferRow()).toMatchObject({ state: "failed", failure: "full_bags_off" });
   });
 
   it("asks for a key again when its address changes", async () => {

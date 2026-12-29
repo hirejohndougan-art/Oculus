@@ -224,6 +224,12 @@ beforeAll(async () => {
   await attach(TEXT, "transcription.txt");
   await publishAs(w, w.a, unit);
   await publishAs(w, w.a, asset, await version(asset));
+  // Copied off-site before: the note names the organization's storage (S-1873).
+  await w.db.execute(sql`
+    INSERT INTO public.file_preservation_events
+      (organization_id, sha256, event_type, outcome, agent, note)
+    VALUES (${w.a}::uuid, ${sha(JPEG)}, 'replication', 'success', 'system:offsite-copy',
+      'Copied to the organization''s off-site storage (s3.invented-storage.example).')`);
 }, 120_000);
 
 afterAll(async () => {
@@ -350,6 +356,11 @@ describe("a public bag of a collection", () => {
     expect(all).not.toContain("harbor scan");
     expect(all).not.toContain("transcription.txt");
     expect(all).not.toContain(w.root);
+    // Nor where its other copies are kept, though that there is one is said (S-1873).
+    expect(all).not.toContain("invented-storage");
+    expect(readFileSync(join(out, `data/${asset}/premis.xml`), "utf8")).toContain(
+      "<eventType>replication</eventType>",
+    );
     const info = readFileSync(join(out, "bag-info.txt"), "utf8");
     expect(info).toContain("Oculus-Bag-Contents: public\n");
     expect(info).toContain(`External-Identifier: oculus:record:${unit}\n`);
@@ -420,6 +431,40 @@ describe("full bags", () => {
       SELECT kind FROM public.bag_export_events WHERE organization_id = ${w.a}::uuid
       ORDER BY occurred_at`);
     expect(events.map((e) => e.kind)).toEqual(["asked", "full_bags_on", "asked"]);
+  }, 120_000);
+
+  it("hold a record that no longer reads, as the database has it, and say so (S-1874)", async () => {
+    const [was] = await w.db.rows<{ fields: string }>(sql`
+      SELECT fields::text FROM public.records WHERE organization_id = ${w.a}::uuid AND id = ${asset}::uuid`);
+    // Past the database's own checks, as a row written under older rules.
+    const fields = (value: string) =>
+      w.db.transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+        await tx.execute(sql`
+          UPDATE public.records SET fields = ${value}::jsonb
+          WHERE organization_id = ${w.a}::uuid AND id = ${asset}::uuid`);
+      });
+    await fields('{"Not A Key!": "An invented value"}');
+    try {
+      const bag = await ask({ scope: "record", recordId: asset, contents: "full" });
+      await build();
+      const out = unpack(bag.name);
+      await checkBag(out);
+      const files = filesUnder(out);
+      expect(files).toContain(`data/${asset}/files/transcription.txt`);
+      expect(readFileSync(join(out, "mets.xml"), "utf8")).toContain(`data/${asset}/mets.xml`);
+      const record = JSON.parse(readFileSync(join(out, `data/${asset}/record.json`), "utf8")) as {
+        unreadable: { code: string }[];
+        row: { title: string; fields: unknown };
+      };
+      expect(record.unreadable.length).toBeGreaterThan(0);
+      expect(record.row).toMatchObject({
+        title: "An invented scan",
+        fields: { "Not A Key!": "An invented value" },
+      });
+    } finally {
+      await fields(was?.fields ?? "{}");
+    }
   }, 120_000);
 
   it("leave out a file whose stored copy no longer matches its checksum", async () => {
