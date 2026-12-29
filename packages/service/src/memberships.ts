@@ -52,6 +52,7 @@ import {
   type Queryable,
 } from "@oculus/db";
 import {
+  agentsReachedFrom,
   countMembershipLevels,
   countMemberships,
   MAX_DUE_MEMBERSHIPS,
@@ -72,6 +73,7 @@ import {
   readMemberships,
   saveMembershipLevel,
   updateMembership,
+  type ListPart,
   type StoredMembership,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
@@ -94,8 +96,13 @@ export interface MembershipView {
   readonly updatedAt: string;
 }
 
-/** The most rows read for someone whose donor sites aren't every site (each checked one by one). */
-export const MAX_SCOPED_MAILING_LIST = 500;
+/**
+ * The most rows looked through, a part of `PART_ROWS` at a time, for someone
+ * whose donor sites aren't every site: who they reach is asked of a whole
+ * part at once (S-1952).
+ */
+const MAX_LOOKED_THROUGH = 20_000;
+const PART_ROWS = 500;
 
 /** A membership is reminded again only this many days after its last reminder (S-303). */
 export const REMIND_AGAIN_AFTER_DAYS = 7;
@@ -113,6 +120,18 @@ export interface RosterMembership {
 export interface MemberRoster {
   readonly memberships: readonly RosterMembership[];
   readonly complete: boolean;
+}
+
+/** Memberships due to renew, and whether there are more than the list holds. */
+export interface DueMemberships {
+  readonly due: readonly DueMembership[];
+  readonly more: boolean;
+}
+
+/** A mailing list, and whether there are more people than it holds. */
+export interface MailingList {
+  readonly people: readonly MailingListRow[];
+  readonly more: boolean;
 }
 
 /** One person on a mailing list. */
@@ -189,12 +208,9 @@ export interface MembershipOperations {
    * Active memberships ending within `withinDays` (0 to 366) of the
    * organization's day, soonest first, whose member the person reaches with
    * `donors.view` (T-142g2), with the member's name, the level's and whether
-   * a contact email is saved.
+   * a contact email is saved: at most 200, and whether there are more.
    */
-  membershipsDue(
-    context: unknown,
-    withinDays: unknown,
-  ): Promise<ServiceResult<readonly DueMembership[]>>;
+  membershipsDue(context: unknown, withinDays: unknown): Promise<ServiceResult<DueMemberships>>;
   /**
    * Who a renewal reminder for each of `membershipIds` (1 to 200) goes to
    * (T-142g2): only memberships whose member the person reaches with
@@ -214,9 +230,10 @@ export interface MembershipOperations {
    * A mailing list (T-142h): `members` (active memberships) or `contacts`
    * (saved contact details), each person the person reaches with
    * `donors.view` once, with their saved email, phone and address. Oculus
-   * sends nothing: the admin turns it into a CSV.
+   * sends nothing: the admin turns it into a CSV. At most 5,000, and
+   * whether there are more.
    */
-  mailingList(context: unknown, who: unknown): Promise<ServiceResult<readonly MailingListRow[]>>;
+  mailingList(context: unknown, who: unknown): Promise<ServiceResult<MailingList>>;
   /**
    * Records that reminders went to `membershipIds` (1 to 200, each one the
    * person reaches with `donors.edit`), sent by the person now (S-303). The
@@ -235,7 +252,7 @@ export interface MembershipOperations {
    * Every membership, whatever its status, whose member the person reaches
    * with `donors.view` (T-143d2, for a report over members), by member,
    * with the member's name and the level's; the level's dues only with
-   * `finances.view` (D-338). Bounded as the mailing list is.
+   * `finances.view` (D-338). At most 2,000, and whether that is all.
    */
   memberRoster(context: unknown): Promise<ServiceResult<MemberRoster>>;
   /** A membership's saved versions, oldest first. */
@@ -310,6 +327,38 @@ export async function reaches(
     if (site !== null && sites.has(site)) return true;
   }
   return false;
+}
+
+/**
+ * The first `most` rows of a list whose agent the person reaches with
+ * `permission`, and whether there are more. Someone who reaches every site
+ * reads it once; anyone else a part at a time, so a list is never cut
+ * before the rows they may see are found (S-1952).
+ */
+async function reachedRows<T>(
+  tx: Queryable,
+  org: OrganizationId,
+  access: Access,
+  permission: RolePermission,
+  most: number,
+  read: (part: ListPart) => Promise<readonly T[]>,
+  agentOf: (row: T) => string,
+): Promise<{ readonly rows: readonly T[]; readonly more: boolean }> {
+  const sites = donorSites(access, permission);
+  if (sites === "all") {
+    const rows = await read({ limit: most + 1 });
+    return { rows: rows.slice(0, most), more: rows.length > most };
+  }
+  const out: T[] = [];
+  const within = [...sites];
+  for (let offset = 0; offset < MAX_LOOKED_THROUGH; offset += PART_ROWS) {
+    const rows = await read({ offset, limit: PART_ROWS });
+    const reached = await agentsReachedFrom(tx, org, rows.map(agentOf), within);
+    for (const row of rows) if (reached.has(agentOf(row))) out.push(row);
+    if (out.length > most) return { rows: out.slice(0, most), more: true };
+    if (rows.length < PART_ROWS) return { rows: out, more: false };
+  }
+  return { rows: out, more: true };
 }
 
 export function membershipOperations(run: Runner): MembershipOperations {
@@ -572,14 +621,21 @@ export function membershipOperations(run: Runner): MembershipOperations {
           }),
         );
         const due: DueMembership[] = [];
-        const rows = await membershipsDue(tx, who.organizationId, until);
+        const { rows, more } = await reachedRows(
+          tx,
+          who.organizationId,
+          may.access,
+          "donors.view",
+          MAX_DUE_MEMBERSHIPS,
+          (part) => membershipsDue(tx, who.organizationId, until, part),
+          (row) => (row.definition as Membership).agentId,
+        );
         const reminded = await lastReminded(
           tx,
           who.organizationId,
           rows.map((r) => (r.definition as Membership).id),
         );
-        // Read together (S-1467); reach is asked only of someone who doesn't reach everyone.
-        const everyone = donorSites(may.access, "donors.view") === "all";
+        // Read together (S-1467).
         const emails = new Set(
           (
             await tx.rows<{ agent_id: string }>(sql`
@@ -591,12 +647,6 @@ export function membershipOperations(run: Runner): MembershipOperations {
         );
         for (const m of rows) {
           const membership = m.definition as Membership;
-          if (
-            !everyone &&
-            !(await reaches(tx, who.organizationId, may.access, "donors.view", membership.agentId))
-          ) {
-            continue;
-          }
           due.push(
             Object.freeze({
               membership,
@@ -609,7 +659,7 @@ export function membershipOperations(run: Runner): MembershipOperations {
             }),
           );
         }
-        return { ok: true, value: Object.freeze(due) };
+        return { ok: true, value: Object.freeze({ due: Object.freeze(due), more }) };
       });
     },
 
@@ -702,23 +752,17 @@ export function membershipOperations(run: Runner): MembershipOperations {
             return [level.key, level.label] as const;
           }),
         );
-        const everyone = donorSites(may.access, "donors.view") === "all";
-        // Reach is checked person by person (a few queries each), so someone who
-        // sees only some sites reads fewer rows: a shared host's request stays
-        // bounded (T-142h's review).
-        const out: MailingListRow[] = [];
-        for (const row of await mailingListRows(
+        const { rows, more } = await reachedRows(
           tx,
           actor.organizationId,
-          who,
-          everyone ? MAX_MAILING_LIST : MAX_SCOPED_MAILING_LIST,
-        )) {
-          if (
-            !everyone &&
-            !(await reaches(tx, actor.organizationId, may.access, "donors.view", row.agentId))
-          ) {
-            continue;
-          }
+          may.access,
+          "donors.view",
+          MAX_MAILING_LIST,
+          (part) => mailingListRows(tx, actor.organizationId, who, part),
+          (row) => row.agentId,
+        );
+        const out: MailingListRow[] = [];
+        for (const row of rows) {
           const contact = (row.contact ?? {}) as {
             email?: unknown;
             phone?: unknown;
@@ -735,7 +779,7 @@ export function membershipOperations(run: Runner): MembershipOperations {
             }),
           );
         }
-        return { ok: true, value: Object.freeze(out) };
+        return { ok: true, value: Object.freeze({ people: Object.freeze(out), more }) };
       });
     },
 
@@ -750,29 +794,18 @@ export function membershipOperations(run: Runner): MembershipOperations {
             return [level.key, level] as const;
           }),
         );
-        const everyone = donorSites(may.access, "donors.view") === "all";
-        // As the mailing list: reach is checked member by member, so someone
-        // who sees only some sites reads fewer rows.
-        const limit = everyone ? MAX_ROSTER_MEMBERSHIPS : MAX_SCOPED_MAILING_LIST;
-        const rows = await membershipRoster(tx, actor.organizationId, limit);
-        const reached = new Map<string, boolean>();
+        const { rows, more } = await reachedRows(
+          tx,
+          actor.organizationId,
+          may.access,
+          "donors.view",
+          MAX_ROSTER_MEMBERSHIPS,
+          (part) => membershipRoster(tx, actor.organizationId, part),
+          (row) => (row.definition as Membership).agentId,
+        );
         const out: RosterMembership[] = [];
         for (const row of rows) {
           const membership = row.definition as Membership;
-          if (!everyone) {
-            let ok = reached.get(membership.agentId);
-            if (ok === undefined) {
-              ok = await reaches(
-                tx,
-                actor.organizationId,
-                may.access,
-                "donors.view",
-                membership.agentId,
-              );
-              reached.set(membership.agentId, ok);
-            }
-            if (!ok) continue;
-          }
           const level = levels.get(membership.levelKey);
           out.push(
             Object.freeze({
@@ -785,7 +818,7 @@ export function membershipOperations(run: Runner): MembershipOperations {
         }
         return {
           ok: true,
-          value: Object.freeze({ memberships: Object.freeze(out), complete: rows.length < limit }),
+          value: Object.freeze({ memberships: Object.freeze(out), complete: !more }),
         };
       });
     },

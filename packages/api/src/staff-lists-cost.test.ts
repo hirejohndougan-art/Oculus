@@ -258,10 +258,10 @@ describe("the memberships due for renewal (S-1467)", () => {
       );
     };
     await add(1, true);
-    const one = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    const one = await asked(async () => done(await counted.membershipsDue(root(), 30)).due);
     expect(one.value).toHaveLength(1);
     for (let n = 2; n <= 9; n += 1) await add(n, n % 2 === 1);
-    const many = await asked(async () => done(await counted.membershipsDue(root(), 30)));
+    const many = await asked(async () => done(await counted.membershipsDue(root(), 30)).due);
     expect(many.value.map((m) => [m.agentTitle, m.hasEmail]).sort()).toEqual(
       Array.from({ length: 9 }, (_, i) => [`Invented Member ${String(i + 1)}`, i % 2 === 0]),
     );

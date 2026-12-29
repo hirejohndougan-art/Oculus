@@ -17,6 +17,7 @@ import {
 } from "@oculus/core";
 import {
   grantWriterRole,
+  insertIdentifierType,
   insertOrganization,
   insertTemplateVersion,
   migrate,
@@ -468,12 +469,12 @@ describe("renewal reminders (T-142g2)", () => {
         { expectedVersion: 0 },
       ),
     );
-    const listed = ok(await service.membershipsDue(at(w.org, w.donor1), 30));
+    const listed = ok(await service.membershipsDue(at(w.org, w.donor1), 30)).due;
     expect(listed.map((d) => [d.membership.id, d.levelName, d.hasEmail])).toEqual([
       [due.membership.id, "Family", true],
     ]);
     // s2's site manager reaches neither Ada nor her membership.
-    expect(ok(await service.membershipsDue(at(w.org, w.manager2), 30))).toEqual([]);
+    expect(ok(await service.membershipsDue(at(w.org, w.manager2), 30)).due).toEqual([]);
     expect(codes(await service.membershipsDue(at(w.org, w.donor1), 999))).toEqual(["invalid_days"]);
     const recipients = ok(
       await service.reminderRecipients(at(w.org, w.donor1), [
@@ -525,7 +526,7 @@ describe("mailing lists (T-142h)", () => {
         { expectedVersion: 0 },
       ),
     );
-    const members = ok(await service.mailingList(at(w.org, w.donor1), "members"));
+    const members = ok(await service.mailingList(at(w.org, w.donor1), "members")).people;
     expect(members).toEqual([
       {
         name: "Invented Ada Member",
@@ -535,11 +536,10 @@ describe("mailing lists (T-142h)", () => {
         address: "",
       },
     ]);
-    expect(ok(await service.mailingList(at(w.org, w.root), "members")).map((m) => m.name)).toEqual([
-      "Invented Ada Member",
-      "Invented Bob Member",
-    ]);
-    expect(ok(await service.mailingList(at(w.org, w.manager2), "contacts"))).toEqual([]);
+    expect(
+      ok(await service.mailingList(at(w.org, w.root), "members")).people.map((m) => m.name),
+    ).toEqual(["Invented Ada Member", "Invented Bob Member"]);
+    expect(ok(await service.mailingList(at(w.org, w.manager2), "contacts")).people).toEqual([]);
     expect(codes(await service.mailingList(at(w.org, w.donor1), "everyone"))).toEqual([
       "invalid_list",
     ]);
@@ -603,4 +603,92 @@ describe("the member roster and a report over members (T-143d2)", () => {
       "not_permitted",
     ]);
   });
+});
+
+describe("lists longer than one part (S-1952)", () => {
+  it("hold everyone the person reaches, wherever in the list they come, and say when they are cut short", async () => {
+    const w = await world();
+    const root = at(w.org, w.root);
+    ok(await service.saveMembershipLevel(root, "family", LEVEL, { expectedVersion: 0 }));
+    // Many members of another site, all before Ada by name and by day.
+    const others = Array.from({ length: 600 }, () => newRecordId());
+    await s.owner.transaction(async (tx) => {
+      await tx.execute(sql`
+        INSERT INTO public.records
+          (id, organization_id, site_id, kind, title, workflow_state, template_key,
+           fields, agent_type, version, created_at, updated_at)
+        SELECT n.id, r.organization_id, r.site_id, r.kind, 'Invented Aardvark ' || n.id,
+               r.workflow_state, r.template_key, r.fields, r.agent_type, 1, r.created_at,
+               r.updated_at
+        FROM public.records r, unnest(${others}::uuid[]) AS n(id)
+        WHERE r.id = ${w.bob}::uuid`);
+      await tx.execute(sql`
+        INSERT INTO public.record_versions (organization_id, record_id, version, record, actor)
+        SELECT organization_id, id, version, public.record_snapshot(r), 'system:direct_sql'
+        FROM public.records r WHERE id = ANY (${others}::uuid[])`);
+      await tx.execute(sql`
+        INSERT INTO public.memberships
+          (organization_id, id, agent_id, level_key, definition, created_by, updated_by)
+        SELECT ${w.org}::uuid, m.id, m.agent, 'family',
+               jsonb_build_object('id', m.id, 'organizationId', ${w.org}::text, 'agentId', m.agent,
+                 'levelKey', 'family', 'joinedOn', '2020-01-01', 'expiresOn', '2020-12-31',
+                 'status', 'active'),
+               ${w.root}::uuid, ${w.root}::uuid
+        FROM (SELECT gen_random_uuid() AS id, agent FROM unnest(${others}::uuid[]) AS a(agent)) AS m`);
+    });
+    ok(
+      await s.owner.transaction((q) =>
+        insertIdentifierType(q, {
+          organizationId: w.org,
+          key: "accession_number",
+          label: "Accession number",
+          uniqueness: "all_time",
+          public: false,
+        }),
+      ),
+    );
+    // Ada, and someone of the other site who gave a thing kept on Ada's.
+    for (const agentId of [w.ada, w.bob]) {
+      ok(
+        await service.saveMembership(
+          root,
+          null,
+          {
+            agentId,
+            levelKey: "family",
+            joinedOn: "2020-01-01",
+            expiresOn: "2021-06-30",
+            status: "active",
+          },
+          { expectedVersion: 0 },
+        ),
+      );
+    }
+    ok(
+      await service.createAccession(root, {
+        number: { type: "accession_number", value: "2026.001" },
+        sourceAgent: { recordId: w.bob, label: "Invented Bob Member" },
+        receivedOn: "2026-01-02",
+        method: "gift",
+        materials: "One invented vase",
+        deedStatus: "missing",
+        records: [{ recordId: w.vase, label: "Vase" }],
+      }),
+    );
+    const donor = at(w.org, w.donor1);
+    const both = ["Invented Ada Member", "Invented Bob Member"];
+    const due = ok(await service.membershipsDue(donor, 30));
+    expect(due.due.map((d) => d.agentTitle).sort()).toEqual(both);
+    expect(due.more).toBe(false);
+    const list = ok(await service.mailingList(donor, "members"));
+    expect(list.people.map((p) => p.name)).toEqual(both);
+    expect(list.more).toBe(false);
+    const roster = ok(await service.memberRoster(donor));
+    expect(roster.memberships.map((m) => m.agentTitle)).toEqual(both);
+    expect(roster.complete).toBe(true);
+    // Everyone: the first 200 due, and that there are more.
+    const all = ok(await service.membershipsDue(root, 30));
+    expect([all.due.length, all.more]).toEqual([200, true]);
+    expect(ok(await service.mailingList(root, "members")).people).toHaveLength(602);
+  }, 60_000);
 });

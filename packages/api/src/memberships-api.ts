@@ -145,7 +145,7 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const who = (request.query as Record<string, unknown>).who ?? "members";
         const result = await service.mailingList(context, who);
-        return result.ok ? { people: result.value } : refused(result, reply, log);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {
@@ -170,7 +170,7 @@ export function membershipApiRoutes(shared: Shared): OculusRoute[] {
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const days = Number((request.query as Record<string, unknown>).days ?? "30");
         const result = await service.membershipsDue(context, days);
-        return result.ok ? { due: result.value } : refused(result, reply, log);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     },
     {
