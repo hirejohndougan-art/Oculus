@@ -1,8 +1,0 @@
-run	found_on	state	problem	could_have
-F07	2026-12-29	held	A date written as a decade, such as 195X for "1950s", counted for no year at all: the item was in no decade in Browse and Search, was missed by a search from one year to another, and came last when sorted by date	Hid every photo known only by its decade from anyone looking by date
-F07	2026-12-29	held	On a site that shows an item kept on another of the organization's sites, each of its scans was listed in Browse, on the home page and in the counts as an item of its own, and a scan's page didn't say which item it belongs to	Filled that site's lists with loose scan pages
-F07	2026-12-29	held	A collection shown on another site was left out of that site's Collections block, what is in it had no "More from this collection", and people and places shown there weren't linked from exhibit text	Made a shared collection hard to find on the site it is shared with
-F07	2026-12-29	held	The visitor report and click maps gave only an address, not a title, for an item kept on another site, and looked through every record for each page they named	Left staff guessing which item was viewed, and slowed the report as the collection grows
-F07	2026-12-29	held	A dictionary page's link for a letter whose capital is written as two characters led to Page not found	Kept visitors from words starting with that letter
-F07	2026-12-29	held	A map of records tried every close-up view in full before drawing: 5,000 records spread over a state took about two seconds a visit	Slowed the whole site while such a map was opened
-F07	2026-12-29	held	One record with a position at the very top of the world left a records map with no pins at all	Emptied a map because of one mistyped position
