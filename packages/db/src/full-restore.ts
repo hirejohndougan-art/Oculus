@@ -438,13 +438,16 @@ export async function restoreFullBackup(options: FullRestoreOptions): Promise<Fu
           await bindRestoredFiles(options.connectionString, options.filesInto);
         }
       } catch (error) {
+        const { code } = error as { code?: unknown };
         const why =
           signal?.aborted === true
             ? "the restore was stopped"
-            : ((error as { code?: unknown }).code ?? (error as Error).message);
+            : typeof code === "string"
+              ? code
+              : (error as Error).message;
         throw new FullBackupError(
           "files_unfinished",
-          `the database was restored and checked, but its stored files were not all put back into ${options.filesInto} (${String(why)}). Don't start Oculus on them: drop the database and create a new empty one, empty that folder, and restore again`,
+          `the database was restored and checked, but its stored files were not all put back into ${options.filesInto} (${why}). Don't start Oculus on them: drop the database and create a new empty one, empty that folder, and restore again`,
           { cause: error },
         );
       }
