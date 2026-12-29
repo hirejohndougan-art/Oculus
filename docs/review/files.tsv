@@ -2075,34 +2075,34 @@ F40	test	packages/core/src/builder-revisions.test.ts	152
 F40	test	packages/core/src/builder-styles.test.ts	148		
 F40	test	packages/core/src/rich-text.test.ts	110		
 F41	code	packages/api/src/public-page-parts.ts	309	2026-12-27	d3dca4ae25
-F41	code	packages/admin/src/builder/blueprint/App.d.ts	4		
-F41	code	packages/admin/src/builder/blueprint/App.jsx	2794		
-F41	code	packages/admin/src/builder/blueprint/a11y.jsx	152		
-F41	code	packages/admin/src/builder/blueprint/adapter/EditorScreen.tsx	235		
+F41	code	packages/admin/src/builder/blueprint/App.d.ts	4	2026-12-29	6bef602480
+F41	code	packages/admin/src/builder/blueprint/App.jsx	2794	2026-12-29	b51bd6eb6d
+F41	code	packages/admin/src/builder/blueprint/a11y.jsx	152	2026-12-29	ba997c0e05
+F41	code	packages/admin/src/builder/blueprint/adapter/EditorScreen.tsx	235	2026-12-29	630f160b21
 F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.module.css	69		
-F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.tsx	206		
-F41	code	packages/admin/src/builder/blueprint/adapter/check.ts	79		
-F41	code	packages/admin/src/builder/blueprint/adapter/config.ts	391		
-F41	code	packages/admin/src/builder/blueprint/adapter/files.d.ts	5		
-F41	code	packages/admin/src/builder/blueprint/adapter/host.ts	607		
-F41	code	packages/admin/src/builder/blueprint/adapter/own.ts	144		
-F41	code	packages/admin/src/builder/blueprint/adapter/pictures.ts	86		
-F41	code	packages/admin/src/builder/blueprint/adapter/site.ts	580		
-F41	code	packages/admin/src/builder/blueprint/adapter/values.ts	372		
-F41	code	packages/admin/src/builder/blueprint/canvas/a11y-audit.js	274		
-F41	code	packages/admin/src/builder/blueprint/canvas/canvas.css	870		
-F41	code	packages/admin/src/builder/blueprint/canvas/canvas.js	2174		
-F41	code	packages/admin/src/builder/blueprint/clipboard-data.js	44		
-F41	code	packages/admin/src/builder/blueprint/clipboard.js	265		
-F41	code	packages/admin/src/builder/blueprint/color-math.js	155		
-F41	code	packages/admin/src/builder/blueprint/compare.jsx	497		
-F41	code	packages/admin/src/builder/blueprint/components.jsx	548		
-F41	code	packages/admin/src/builder/blueprint/context-menu.d.ts	7		
-F41	code	packages/admin/src/builder/blueprint/context-menu.jsx	498		
-F41	code	packages/admin/src/builder/blueprint/controls.jsx	3193		
-F41	code	packages/admin/src/builder/blueprint/device-changes.js	167		
-F41	code	packages/admin/src/builder/blueprint/device-preview.jsx	638		
-F41	code	packages/admin/src/builder/blueprint/editor-hidden.js	77		
+F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.tsx	206	2026-12-29	8699924c9e
+F41	code	packages/admin/src/builder/blueprint/adapter/check.ts	79	2026-12-29	f381475b41
+F41	code	packages/admin/src/builder/blueprint/adapter/config.ts	391	2026-12-29	8c7333c0d4
+F41	code	packages/admin/src/builder/blueprint/adapter/files.d.ts	5	2026-12-29	58c9b120ef
+F41	code	packages/admin/src/builder/blueprint/adapter/host.ts	607	2026-12-29	2976016a3d
+F41	code	packages/admin/src/builder/blueprint/adapter/own.ts	144	2026-12-29	538f034520
+F41	code	packages/admin/src/builder/blueprint/adapter/pictures.ts	86	2026-12-29	4347dbcf74
+F41	code	packages/admin/src/builder/blueprint/adapter/site.ts	580	2026-12-29	c1537317f0
+F41	code	packages/admin/src/builder/blueprint/adapter/values.ts	372	2026-12-29	120e9d1381
+F41	code	packages/admin/src/builder/blueprint/canvas/a11y-audit.js	274	2026-12-29	9cd5304926
+F41	code	packages/admin/src/builder/blueprint/canvas/canvas.css	870	2026-12-29	cc132fec8c
+F41	code	packages/admin/src/builder/blueprint/canvas/canvas.js	2174	2026-12-29	01301b8998
+F41	code	packages/admin/src/builder/blueprint/clipboard-data.js	44	2026-12-29	a1676d979c
+F41	code	packages/admin/src/builder/blueprint/clipboard.js	265	2026-12-29	93bb9859b2
+F41	code	packages/admin/src/builder/blueprint/color-math.js	155	2026-12-29	34cbba2fd3
+F41	code	packages/admin/src/builder/blueprint/compare.jsx	497	2026-12-29	8417e1d30b
+F41	code	packages/admin/src/builder/blueprint/components.jsx	548	2026-12-29	844eb1a703
+F41	code	packages/admin/src/builder/blueprint/context-menu.d.ts	7	2026-12-29	efb390e561
+F41	code	packages/admin/src/builder/blueprint/context-menu.jsx	498	2026-12-29	4dfe5e239e
+F41	code	packages/admin/src/builder/blueprint/controls.jsx	3193	2026-12-29	b701697261
+F41	code	packages/admin/src/builder/blueprint/device-changes.js	167	2026-12-29	b123f57ba6
+F41	code	packages/admin/src/builder/blueprint/device-preview.jsx	638	2026-12-29	df1c389f78
+F41	code	packages/admin/src/builder/blueprint/editor-hidden.js	77	2026-12-29	6a0023a135
 F41	test	packages/admin/e2e/site-lock.spec.ts	54		
 F41	test	packages/admin/src/builder/blueprint/adapter/host.test.ts	605		
 F41	test	packages/admin/src/builder/blueprint/adapter/own.test.ts	109		
@@ -3528,3 +3528,6 @@ F49	test	packages/admin/src/care/openForms.test.tsx	294
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
+F41	code	packages/admin/src/builder/blueprint/tree.d.ts	3	2026-12-29	e517f32c9a
+F41	code	packages/admin/src/builder/blueprint/compare.d.ts	3	2026-12-29	0a61360a15
+F41	code	packages/admin/src/builder/blueprint/controls.d.ts	15	2026-12-29	26eba74c52
