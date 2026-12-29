@@ -964,6 +964,68 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect((await read(w.o2)).version).toBe(o2.version);
   });
 
+  it("merges once rights, copy requests and copies name the kept record instead (S-1951)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const today = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-scan",
+        organizationId: w.org,
+        label: "Scans",
+        appliesTo: ["digital_asset"],
+        fields: [field("note", "text")],
+      }),
+    );
+    const scan = ok(
+      await service.createRecord(root, {
+        kind: "digital_asset",
+        title: "Invented scan",
+        templateKey: "t-scan",
+        mediaType: "image/tiff",
+        represents: w.o1,
+        fields: {},
+      }),
+    ).record.id;
+    const ask = async () => {
+      const read = async (id: RecordId) => ok(await service.readRecord(root, id)).version;
+      return service.mergeAuthorities(root, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: await read(w.smith),
+        mergedVersion: await read(w.smithAgain),
+      });
+    };
+    const request = (requesterId: RecordId) => ({
+      requester: "Invented Smith",
+      requesterId,
+      purpose: "publication",
+      askedOn: today,
+      items: [{ recordId: w.o1, what: "" }],
+    });
+    const right = (partyId: RecordId) => ({
+      kind: "right",
+      type: "copyright",
+      party: "Invented Smith",
+      partyId,
+      objects: [w.o1],
+    });
+    // Each names it, so each refuses; once each is changed as the refusal says, none does.
+    const asked = ok(await service.addReproductionRequest(root, w.s1, request(w.smithAgain)));
+    expect(codes(await ask())).toEqual(["named_by_id"]);
+    ok(await service.changeReproductionRequest(root, asked.id, request(w.smith), 1));
+    const held = ok(await service.addRightsRecord(root, w.s1, right(w.smithAgain)));
+    expect(codes(await ask())).toEqual(["named_by_id"]);
+    ok(await service.changeRightsRecord(root, held.id, right(w.smith), 1));
+    ok(await service.saveReproduction(root, scan, { makerId: w.smithAgain }, 0));
+    const refused = await ask();
+    expect(codes(refused)).toEqual(["named_by_id"]);
+    expect(JSON.stringify(refused)).toContain("request for copies");
+    ok(await service.saveReproduction(root, scan, { makerId: w.smith }, 1));
+    expect(ok(await ask())).toMatchObject({ keptId: w.smith, moved: 1 });
+  });
+
   it("refuses, naming nothing, when a record the person can't change links to it (S-241)", async () => {
     await ready();
     const w = await world();

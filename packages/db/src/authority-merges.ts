@@ -85,8 +85,9 @@ export async function namedAsCurator(
  * pledge, volunteer or volunteer hours (their person, or the event they
  * were logged for), a collection event's person, a storage place's holder,
  * an intake's owner or depositor, an exit's recipient or authoriser, a
- * deaccession's recipient, a use of the collection's people (S-616), or a
- * person tagged in a photo (S-1671). These keep their agent by ID in their own
+ * deaccession's recipient, a use of the collection's people (S-616), a
+ * rights record's party, a request for copies' requester, a copy's maker, or
+ * a person tagged in a photo (S-1671). These keep their agent by ID in their own
  * tables, not as links in fields, so a merge can't move them: the service
  * refuses while one does, as for exhibition curators (S-275). Call after
  * `namedAsCurator`, which locks the record's row FOR UPDATE: each of these
@@ -141,12 +142,26 @@ export async function namedOutsideFields(
                    AND definition #>> '{disposal,recipientId}' = ${id}::text)
       OR EXISTS (SELECT 1 FROM public.collection_uses
                  WHERE organization_id = ${org}::uuid AND ${id}::uuid = ANY (people))
-      OR EXISTS (SELECT 1 FROM public.rights_records
-                 WHERE organization_id = ${org}::uuid AND party_id = ${id}::uuid)
-      OR EXISTS (SELECT 1 FROM public.reproduction_request_records
-                 WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid)
-      OR EXISTS (SELECT 1 FROM public.reproduction_details
-                 WHERE organization_id = ${org}::uuid AND definition ->> 'makerId' = ${id}::text)
+      -- Rights records, requests for copies and copies' own details keep every
+      -- version: only the one in force counts (S-1951). Changing it to name
+      -- the kept record is what the refusal asks for, and an older version
+      -- stays true, as the merged record stays.
+      OR EXISTS (SELECT 1 FROM public.rights_records v
+                 WHERE v.organization_id = ${org}::uuid AND v.party_id = ${id}::uuid
+                   AND NOT EXISTS (SELECT 1 FROM public.rights_records n
+                                   WHERE n.organization_id = v.organization_id AND n.id = v.id
+                                     AND n.version > v.version))
+      OR EXISTS (SELECT 1 FROM public.reproduction_request_records v
+                 WHERE v.organization_id = ${org}::uuid AND v.record_id = ${id}::uuid
+                   AND NOT EXISTS (SELECT 1 FROM public.reproduction_requests n
+                                   WHERE n.organization_id = v.organization_id
+                                     AND n.id = v.request_id AND n.version > v.version))
+      OR EXISTS (SELECT 1 FROM public.reproduction_details v
+                 WHERE v.organization_id = ${org}::uuid
+                   AND v.definition ->> 'makerId' = ${id}::text
+                   AND NOT EXISTS (SELECT 1 FROM public.reproduction_details n
+                                   WHERE n.organization_id = v.organization_id
+                                     AND n.record_id = v.record_id AND n.version > v.version))
       OR EXISTS (SELECT 1 FROM public.photo_tags
                  WHERE organization_id = ${org}::uuid AND person_id = ${id}::uuid)
     ) AS named`);
