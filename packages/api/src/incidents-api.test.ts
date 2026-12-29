@@ -396,7 +396,7 @@ describe("the missing flag (S-3210)", () => {
     }
     await c.call("POST", "/api/missing-records", "cataloger", { recordId: jug, missing: true });
     const list = (await c.call("GET", "/api/missing-records?details=1", "reader")).json
-      .missing as unknown as { recordId: string; picture: unknown }[];
+      .missing as { recordId: string; picture: unknown }[];
     expect(list.find((m) => m.recordId === jug)?.picture).toEqual(pictures[1]);
   });
 
