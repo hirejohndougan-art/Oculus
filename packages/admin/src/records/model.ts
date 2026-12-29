@@ -1136,3 +1136,10 @@ export function whenText(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
+
+/**
+ * The key of a place's list saying how sure its map position is: core's
+ * `PLACE_CERTAINTY_KEY`, written again so the page doesn't load core's
+ * presets for it (a test holds the two together).
+ */
+export const PLACE_CERTAINTY_KEY = "location_certainty";

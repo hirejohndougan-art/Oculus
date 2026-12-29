@@ -12427,6 +12427,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "position.map.zoom_out": "Zoom out",
   "position.map.pick_middle": "Pick the middle of the map",
   "position.map.picked": "Picked {latitude}, {longitude}. Save the position to keep it.",
+  "position.map.picked_place": "Picked {latitude}, {longitude}. Save the record to keep it.",
+  "position.no_certainty":
+    "This place's template doesn't ask how sure the position is, so public maps show it as approximate.",
   "position.map.no_pictures":
     "The map's pictures didn't load. Reload the page if the map provider was just changed in System settings; you can still type the latitude and longitude.",
   "position.save": "Save the position",

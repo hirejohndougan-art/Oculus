@@ -12486,6 +12486,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "position.map.zoom_out": "Alejar",
   "position.map.pick_middle": "Elegir el centro del mapa",
   "position.map.picked": "Elegido: {latitude}, {longitude}. Guarde la posición para conservarlo.",
+  "position.map.picked_place":
+    "Elegido: {latitude}, {longitude}. Guarde el registro para conservarlo.",
+  "position.no_certainty":
+    "La plantilla de este lugar no pregunta qué tan segura es la posición, así que los mapas públicos la muestran como aproximada.",
   "position.map.no_pictures":
     "No se cargaron las imágenes del mapa. Vuelva a cargar la página si el proveedor de mapas se acaba de cambiar en Configuración del sistema; aún puede escribir la latitud y la longitud.",
   "position.save": "Guardar la posición",
