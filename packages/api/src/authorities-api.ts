@@ -13,6 +13,8 @@
  * - `GET /api/data-cleaning?report=terms|labels&after=&limit=` (T-138e1,
  *   D-298): `{ report, entries, total, next }`, LC terms with no URI or
  *   link labels that differ, on the working site.
+ * - `GET /api/next-number?field=&start=` (S-3090): `{ value }`, the number
+ *   to fill in, `{ example }` when its start must be typed first, or `{}`.
  * - `GET /api/name-groups?template=&text=&link=&all=1&after=&limit=`
  *   (T-138e2, D-318): `{ groups, next, truncated, linkKinds }`, names
  *   typed in a text field grouped by likely match. Reads only: the admin
@@ -132,6 +134,22 @@ export function authorityApiRoutes(shared: Shared): OculusRoute[] {
           field,
           ...(vocabulary === undefined ? {} : { vocabulary }),
           ...(words === undefined ? {} : { words }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
+      }),
+    },
+    {
+      // The next ID number for a plain text field, from those in use (S-3090).
+      method: "GET",
+      path: "/api/next-number",
+      handler: signedIn("search", false, async (request, reply, { context }) => {
+        const field = queryText(request, "field");
+        const start = queryText(request, "start");
+        if (field === undefined) throw new Refusal(400, "bad_query");
+        const result = await service.nextNumber(context, {
+          field,
+          ...(start === undefined ? {} : { start }),
         });
         if (!result.ok) return refused(result, reply, log);
         return result.value;

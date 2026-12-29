@@ -2998,6 +2998,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.field_input.field_index_of_list_number": "{field} {index} of {list, number}",
   "admin.records.field_input.remove_field_index": "Remove {field} {index}",
   "admin.records.field_input.add_another_field": "Add another {field}",
+  "records.next_number.fill": "Fill in the next number",
+  "records.next_number.filled": "Oculus filled in the next number. Change it if it isn't right.",
+  "records.next_number.how_it_starts":
+    "Type how the number starts, such as {example}. Oculus adds the next number.",
+  "records.next_number.none": "Oculus couldn't work out the next number. Type it yourself.",
   "admin.records.file_hold_queue.someone_who_may_publish_this":
     "Someone who may publish this record approves or rejects it.",
   "admin.records.file_hold_queue.it_is_taken_off_its":

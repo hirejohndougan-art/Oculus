@@ -251,6 +251,7 @@ export interface UsedTermRow {
 export const MAX_USED_TERMS = 30;
 
 const TERM_FIELD = /^[a-z][a-z0-9_]{0,63}$/;
+const NUMBER_TEXTS = 'lax $[*] ? (@.type() == "string" && @ like_regex "[0-9]")';
 const TERM_VALUES = 'lax $[*] ? (@.label.type() == "string" && @.label != "")';
 
 /**
@@ -302,6 +303,36 @@ export async function termsUsedInField(
         }),
       ),
   );
+}
+
+/**
+ * STAFF ONLY: the different texts in template field `field` of records on
+ * `sites` (one organization), a repeatable field's each on its own (S-3090:
+ * what the next ID number is worked out from). Texts with no digit are left
+ * out, and very long ones.
+ */
+export async function numberTextsInField(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: CleaningSites,
+  field: string,
+): Promise<readonly string[]> {
+  if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
+  if (sites !== "all" && (!Array.isArray(sites) || !sites.every((s) => isSiteId(s)))) {
+    throw new TypeError('sites is "all" or a list of site IDs.');
+  }
+  if (!TERM_FIELD.test(field)) throw new TypeError("Not a field key.");
+  if (sites !== "all" && sites.length === 0) return Object.freeze([]);
+  const all = sites === "all";
+  const rows = await db.rows<{ text: string }>(sql`
+    SELECT DISTINCT v #>> '{}' AS text
+    FROM public.records r
+    CROSS JOIN LATERAL jsonb_path_query(r.fields -> ${field}::text, ${NUMBER_TEXTS}::jsonpath) AS v
+    WHERE r.organization_id = ${organizationId}::uuid
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND r.fields ? ${field}::text
+      AND length(v #>> '{}') <= 500`);
+  return Object.freeze(rows.map((r) => r.text));
 }
 
 // ---------------------------------------------------------------------------

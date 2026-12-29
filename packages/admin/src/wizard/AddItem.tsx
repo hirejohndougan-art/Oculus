@@ -1023,6 +1023,7 @@ export function AddItem(props: { readonly siteId: string }) {
             siteId={siteId}
             isReadOnly={false}
             stepTitled
+            numbering="fill"
           />
         );
         // S-187: "not sure" of a date: say it in words and see the date it makes.
