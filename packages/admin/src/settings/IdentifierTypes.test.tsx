@@ -673,6 +673,19 @@ describe("Settings › ID numbers", () => {
     });
   });
 
+  it("names a new type's key that is already in use, with no newer version to load (S-2016)", async () => {
+    server({
+      "PUT /api/identifier-types/box": [412, { error: "version_conflict", issues: [] }],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/new-identifier-type");
+    await user.type(await screen.findByRole("textbox", { name: /^Key/ }), "box");
+    await user.type(screen.getByRole("textbox", { name: /^Name/ }), "Box");
+    await user.click(screen.getByRole("button", { name: "Create ID number type" }));
+    expect(await screen.findByText(/Another ID number type already has that key/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load the latest version" })).toBeNull();
+  });
+
   it("an address that isn't a type key, or a key that isn't there, asks nothing more", async () => {
     const sent = server();
     renderAt("/settings/identifier-types/Not%20a%20key");

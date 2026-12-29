@@ -5246,6 +5246,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.identifier_types.save": "Save",
   "admin.settings.identifier_types.the_server_checks_the_type":
     "The server checks the type before saving. Changes that affect numbers records already have, numbers that would show at once on published records, and published records a new format would take off the public sites are listed for you to confirm first.",
+  "admin.settings.identifier_types.key_taken":
+    "Another ID number type already has that key. Choose another key.",
   "admin.settings.identifier_types.someone_else_changed_this_id":
     "Someone else changed this ID number type while you were editing. Your changes weren't saved.",
   "admin.settings.identifier_types.load_the_latest_version": "Load the latest version",
@@ -5475,6 +5477,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.record_types.save": "Save",
   "admin.settings.record_types.the_server_checks_the_type":
     "The server checks the type before saving. The name, description and template change nothing in records that already have this type.",
+  "admin.settings.record_types.this_record_type_was_changed":
+    "This record type was changed somewhere else since this page read it. What you have typed is still here, but it can't be saved over the newer version.",
+  "admin.settings.record_types.load_the_latest_version_and":
+    "Load the latest version and discard my changes",
+  "admin.settings.record_types.key_taken":
+    "Another record type already has that key. Choose another key.",
   "admin.settings.record_types.someone_else_changed_this_record":
     "Someone else changed this record type while you were editing. Your changes weren't saved.",
   "admin.settings.record_types.load_the_latest_version": "Load the latest version",
@@ -5533,6 +5541,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.relationship_types.events": "Events",
   "admin.settings.relationship_types.only_system_managers_change_relationship_types":
     "Only system managers change relationship types.",
+  "admin.settings.relationship_types.changed_somewhere_else":
+    "This relationship type was changed somewhere else since you opened it. What you have typed is still here, but it can't be saved over the newer version.",
+  "admin.settings.relationship_types.load_the_latest_version_and":
+    "Load the latest version and discard my changes",
+  "admin.settings.relationship_types.key_taken":
+    "Another relationship type already has that key. Choose another key.",
   "admin.settings.relationship_types.someone_else_saved_this_since_you":
     "Someone else saved this since you opened it. Reload it.",
   "admin.settings.relationship_types.any_record": "any record",

@@ -5366,6 +5366,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.identifier_types.save": "Guardar",
   "admin.settings.identifier_types.the_server_checks_the_type":
     "El servidor comprueba el tipo antes de guardar. Los cambios que afectan números que ya tienen los registros, los números que aparecerían de inmediato en registros publicados y los registros publicados que un formato nuevo retiraría de los sitios públicos se enumeran primero para que usted los confirme.",
+  "admin.settings.identifier_types.key_taken":
+    "Otro tipo de número de identificación ya tiene esa clave. Elija otra.",
   "admin.settings.identifier_types.someone_else_changed_this_id":
     "Otra persona cambió este tipo de número de ID mientras usted lo editaba. Sus cambios no se guardaron.",
   "admin.settings.identifier_types.load_the_latest_version": "Cargar la versión más reciente",
@@ -5602,6 +5604,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.record_types.save": "Guardar",
   "admin.settings.record_types.the_server_checks_the_type":
     "El servidor revisa el tipo antes de guardarlo. El nombre, la descripción y la plantilla no cambian nada en los registros que ya tienen este tipo.",
+  "admin.settings.record_types.this_record_type_was_changed":
+    "Este tipo de registro se cambió en otro lugar desde que esta página lo leyó. Lo que usted escribió sigue aquí, pero no se puede guardar sobre la versión más reciente.",
+  "admin.settings.record_types.load_the_latest_version_and":
+    "Cargar la versión más reciente y descartar mis cambios",
+  "admin.settings.record_types.key_taken": "Otro tipo de registro ya tiene esa clave. Elija otra.",
   "admin.settings.record_types.someone_else_changed_this_record":
     "Otra persona cambió este tipo de registro mientras usted lo editaba. No se guardaron sus cambios.",
   "admin.settings.record_types.load_the_latest_version": "Cargar la versión más reciente",
@@ -5662,6 +5669,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.relationship_types.events": "Eventos",
   "admin.settings.relationship_types.only_system_managers_change_relationship_types":
     "Solo los administradores del sistema cambian los tipos de relación.",
+  "admin.settings.relationship_types.changed_somewhere_else":
+    "Este tipo de relación se cambió en otro lugar desde que usted lo abrió. Lo que usted escribió sigue aquí, pero no se puede guardar sobre la versión más reciente.",
+  "admin.settings.relationship_types.load_the_latest_version_and":
+    "Cargar la versión más reciente y descartar mis cambios",
+  "admin.settings.relationship_types.key_taken":
+    "Otro tipo de relación ya tiene esa clave. Elija otra.",
   "admin.settings.relationship_types.someone_else_saved_this_since_you":
     "Otra persona guardó esto después de que usted lo abrió. Vuelva a cargarlo.",
   "admin.settings.relationship_types.any_record": "cualquier registro",
