@@ -4,9 +4,11 @@
 // asking for the password and a code again when the server says so; the
 // server's refusals in plain words; and nothing for people who aren't
 // system managers.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyAdminLanguage, loadAdminCatalog } from "../i18n";
 import {
   ORG_A,
   SITE_1,
@@ -16,6 +18,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { FileCleanup } from "./FileCleanup";
 
 afterEach(() => {
   cleanup();
@@ -136,5 +139,22 @@ describe("Clean up removed files", () => {
     expect(
       await screen.findByText("Only system managers can clean up removed files."),
     ).toBeTruthy();
+  });
+
+  it("says there is nothing in the admin's language, not always in English (S-1739)", async () => {
+    server({ ...STATUS, trashed: none });
+    await loadAdminCatalog("es");
+    applyAdminLanguage("es");
+    try {
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <FileCleanup />
+        </QueryClientProvider>,
+      );
+      expect((await screen.findAllByText(/\(nada\)/)).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/nothing/)).toBeNull();
+    } finally {
+      applyAdminLanguage("en");
+    }
   });
 });

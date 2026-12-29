@@ -80,4 +80,25 @@ describe("PositionPanel", () => {
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save the position" })).toBeNull();
   });
+
+  it("keeps what was typed, and says why, when saving and reading again fail (S-1731)", async () => {
+    let up = true;
+    fakeServer({
+      [`GET ${PATH}`]: () =>
+        up
+          ? [200, { recordId: RECORD, position: null, canChange: true }]
+          : [401, { error: "unauthenticated" }],
+      [`PUT ${PATH}`]: () => {
+        up = false;
+        return [401, { error: "unauthenticated" }];
+      },
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Type the coordinates" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Latitude/ }), "29.46");
+    await userEvent.type(screen.getByRole("textbox", { name: /Longitude/ }), "-95.05");
+    await userEvent.click(screen.getByRole("button", { name: "Save the position" }));
+    expect(await screen.findByText(/sign-in has ended/)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Latitude/ }).value).toBe("29.46");
+  });
 });

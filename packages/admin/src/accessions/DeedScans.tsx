@@ -214,7 +214,7 @@ export function AccessionScans(props: { readonly accessionId: string }) {
     setNotice(undefined);
     const problems: string[] = [];
     let added = 0;
-    for (const file of selected) {
+    for (const [i, file] of selected.entries()) {
       if (max !== null && file.size > max) {
         problems.push(
           t("admin.accessions.deed_scans.file_it_is_larger_than_this", {
@@ -238,7 +238,10 @@ export function AccessionScans(props: { readonly accessionId: string }) {
         added++;
       } catch (error) {
         if (error instanceof ApiError && error.code === "cancelled") {
-          problems.push(t("admin.accessions.deed_scans.file_cancelled", { file: file.name }));
+          // Those after it aren't sent either: each is named, so none is thought added (S-1739).
+          for (const { name } of selected.slice(i)) {
+            problems.push(t("admin.accessions.deed_scans.file_cancelled", { file: name }));
+          }
           break;
         }
         problems.push(`${file.name}: ${uploadFailure(error)}`);

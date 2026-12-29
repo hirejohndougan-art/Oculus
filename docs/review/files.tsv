@@ -1228,41 +1228,41 @@ F23	test	packages/service/src/thumbnails-in-process.test.ts	566
 F23	test	packages/service/src/thumbnails.test.ts	1946		
 F23	test	packages/service/src/tiff-scaled.test.ts	169		
 F23	test	packages/service/src/wanted-thumbnails.test.ts	541		
-F24	code	packages/admin/src/accessions/DeedScans.tsx	431		
-F24	code	packages/admin/src/inventories/CameraScan.module.css	36		
-F24	code	packages/admin/src/inventories/CameraScan.tsx	181		
-F24	code	packages/admin/src/records/BatchUpload.tsx	739		
-F24	code	packages/admin/src/records/CaptureQueuePanel.tsx	92		
-F24	code	packages/admin/src/records/DeleteWithFiles.tsx	159		
-F24	code	packages/admin/src/records/ExistingScans.tsx	313		
-F24	code	packages/admin/src/records/FileHoldQueue.tsx	235		
-F24	code	packages/admin/src/records/FileViewer.tsx	148		
-F24	code	packages/admin/src/records/FilesPanel.tsx	1107		
-F24	code	packages/admin/src/records/ImageAdjustmentsPanel.tsx	505		
-F24	code	packages/admin/src/records/ImageRightsPanel.tsx	293		
-F24	code	packages/admin/src/records/ItemFiles.tsx	450		
-F24	code	packages/admin/src/records/OmekaFiles.tsx	288		
-F24	code	packages/admin/src/records/PositionPanel.tsx	221		
-F24	code	packages/admin/src/records/QuickCapture.tsx	439		
-F24	code	packages/admin/src/records/RecordingPlayer.tsx	441		
-F24	code	packages/admin/src/records/RecordingTop.tsx	60		
+F24	code	packages/admin/src/accessions/DeedScans.tsx	431	2026-12-29	10a2720b2e
+F24	code	packages/admin/src/inventories/CameraScan.module.css	36	2026-12-29	ae9584584a
+F24	code	packages/admin/src/inventories/CameraScan.tsx	181	2026-12-29	57797d59a6
+F24	code	packages/admin/src/records/BatchUpload.tsx	739	2026-12-29	824c3eac6a
+F24	code	packages/admin/src/records/CaptureQueuePanel.tsx	92	2026-12-29	770e25a510
+F24	code	packages/admin/src/records/DeleteWithFiles.tsx	159	2026-12-29	adfb2b343a
+F24	code	packages/admin/src/records/ExistingScans.tsx	313	2026-12-29	6500fe5b54
+F24	code	packages/admin/src/records/FileHoldQueue.tsx	235	2026-12-29	e05d39c3c1
+F24	code	packages/admin/src/records/FileViewer.tsx	148	2026-12-29	478a32054d
+F24	code	packages/admin/src/records/FilesPanel.tsx	1107	2026-12-29	ac04b62b72
+F24	code	packages/admin/src/records/ImageAdjustmentsPanel.tsx	505	2026-12-29	6ac48c70c7
+F24	code	packages/admin/src/records/ImageRightsPanel.tsx	293	2026-12-29	3b05102131
+F24	code	packages/admin/src/records/ItemFiles.tsx	450	2026-12-29	2e60ae1acd
+F24	code	packages/admin/src/records/OmekaFiles.tsx	288	2026-12-29	ab4e52e4af
+F24	code	packages/admin/src/records/PositionPanel.tsx	221	2026-12-29	86abcb78ec
+F24	code	packages/admin/src/records/QuickCapture.tsx	439	2026-12-29	7997995c3a
+F24	code	packages/admin/src/records/RecordingPlayer.tsx	441	2026-12-29	3038ce8653
+F24	code	packages/admin/src/records/RecordingTop.tsx	60	2026-12-29	0b989910f9
 F24	code	packages/admin/src/records/ScanFlow.tsx	395		
-F24	code	packages/admin/src/records/TechnicalDetails.tsx	158		
-F24	code	packages/admin/src/records/addFile.ts	139		
-F24	code	packages/admin/src/records/captureQueue.ts	674		
-F24	code	packages/admin/src/records/photoMetadata.ts	590		
-F24	code	packages/admin/src/records/useCaptureQueue.ts	160		
-F24	code	packages/admin/src/settings/FileCleanup.tsx	229		
-F24	code	packages/admin/src/settings/FileScans.tsx	405		
-F24	code	packages/admin/src/settings/PrintedFonts.tsx	162		
-F24	code	packages/admin/src/settings/PrintedFontsLazy.tsx	15		
-F24	code	packages/admin/src/settings/Profiles.tsx	242		
-F24	code	packages/admin/src/settings/ProfilesLazy.tsx	13		
-F24	code	packages/admin/src/sheets/SheetFiles.tsx	199		
-F24	code	packages/admin/src/sheets/matchFiles.ts	61		
-F24	code	packages/admin/src/storage/MoveByScanning.tsx	209		
-F24	code	packages/admin/src/styles/fonts.css	37		
-F24	code	packages/admin/src/wizard/itemFiles.ts	41		
+F24	code	packages/admin/src/records/TechnicalDetails.tsx	158	2026-12-29	1f4e80cee4
+F24	code	packages/admin/src/records/addFile.ts	139	2026-12-29	5e0c06bdce
+F24	code	packages/admin/src/records/captureQueue.ts	674	2026-12-29	12f818ee16
+F24	code	packages/admin/src/records/photoMetadata.ts	590	2026-12-29	f52da981dc
+F24	code	packages/admin/src/records/useCaptureQueue.ts	160	2026-12-29	2e1d118f58
+F24	code	packages/admin/src/settings/FileCleanup.tsx	229	2026-12-29	7bc6d31823
+F24	code	packages/admin/src/settings/FileScans.tsx	405	2026-12-29	62cec01864
+F24	code	packages/admin/src/settings/PrintedFonts.tsx	162	2026-12-29	df98343815
+F24	code	packages/admin/src/settings/PrintedFontsLazy.tsx	15	2026-12-29	8c23ad4f3e
+F24	code	packages/admin/src/settings/Profiles.tsx	242	2026-12-29	ace1c2cf5d
+F24	code	packages/admin/src/settings/ProfilesLazy.tsx	13	2026-12-29	e2455b73e3
+F24	code	packages/admin/src/sheets/SheetFiles.tsx	199	2026-12-29	b8c06a762c
+F24	code	packages/admin/src/sheets/matchFiles.ts	61	2026-12-29	512064e601
+F24	code	packages/admin/src/storage/MoveByScanning.tsx	209	2026-12-29	f89c963c70
+F24	code	packages/admin/src/styles/fonts.css	37	2026-12-29	86de3bc7cf
+F24	code	packages/admin/src/wizard/itemFiles.ts	41	2026-12-29	dfc517573e
 F24	test	packages/admin/src/accessions/DeedScans.test.tsx	278		
 F24	test	packages/admin/src/records/BatchUpload.test.tsx	432		
 F24	test	packages/admin/src/records/ExistingScans.test.tsx	131		

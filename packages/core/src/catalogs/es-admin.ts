@@ -3051,8 +3051,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Listo. Los borradores nuevos y sus archivos esperan entre los registros de objetos de este sitio; publique cada uno cuando esté listo.",
   "admin.records.batch_upload.done_but_some_files_failed":
     "Listo, pero algunos archivos fallaron: cada uno dice por qué. Abra su registro para intentar de nuevo.",
-  "admin.records.batch_upload.the_file_is_empty": "El archivo está vacío.",
   "admin.records.batch_upload.its_name_holds_value": "Su nombre contiene {value}.",
+  "admin.records.batch_upload.the_computers_own_file":
+    "Un archivo que la computadora guarda para sí misma, no uno suyo.",
   "admin.records.batch_upload.value_is_a_kind_record_which":
     "{value} es un registro de tipo {kind}, que no admite los archivos de un objeto. Ábralo para agregar el archivo allí, o cree un borrador nuevo.",
   "admin.records.batch_upload.ambiguous_is_held_by_records_number":
@@ -3130,6 +3131,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.capture_queue_panel.this_draft": "este borrador",
   "admin.records.capture_queue_panel.this_photo": "esta foto",
   "admin.records.capture_queue_panel.delete_what": "Eliminar {what}",
+  "admin.records.capture_queue_panel.delete_it_title": "¿Eliminar «{what}»?",
+  "admin.records.capture_queue_panel.delete_it": "Eliminarlo",
+  "admin.records.capture_queue_panel.only_on_this_phone":
+    "{photos, plural, =0 {No se ha enviado. Se conserva solo en este teléfono, así que no se puede recuperar.} one {Ni esto ni su # foto se han enviado. Se conservan solo en este teléfono, así que no se pueden recuperar.} other {Ni esto ni sus # fotos se han enviado. Se conservan solo en este teléfono, así que no se pueden recuperar.}}",
   "admin.records.controls.choose_one": "Elija uno",
   "admin.records.controls.marked_staff_only_read_before":
     "Marcado solo para el personal: léalo antes de publicar",
@@ -3584,7 +3589,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_files.image": "Imagen",
   "admin.records.item_files.published": "Publicado",
   "admin.records.item_files.draft": "Borrador",
-  "admin.records.item_files.the_file_is_empty": "El archivo está vacío.",
   "admin.records.item_files.untitled_file": "Archivo sin título",
   "admin.records.item_files.you_may_not_add_records_here": "No puede agregar registros aquí.",
   "admin.records.item_files.its_record_couldn_t_be_made": "No se pudo crear su registro: {problem}",
@@ -4056,6 +4060,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.recording_player.removed_track": "Se quitó {track}.",
   "admin.records.recording_player.track_wasn_t_removed_problem": "No se quitó {track}. {problem}",
   "admin.records.recording_player.remove_label": "Quitar {label}",
+  "admin.records.recording_player.remove_label_title": "¿Quitar {label}?",
+  "admin.records.recording_player.remove_it": "Quitarlo",
+  "admin.records.recording_player.its_text_isn_t_kept":
+    "Sus palabras y tiempos se eliminan y no se pueden recuperar. Para tenerlos otra vez, agregue el archivo de nuevo.",
   "admin.records.recording_player.a_web_vtt_vtt_or_sub": "Un archivo WebVTT (.vtt) o SubRip (.srt)",
   "admin.records.recording_player.n_chapters":
     "{count, plural, one {# capítulo} other {# capítulos}}",
@@ -4159,6 +4167,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.capture_queue.this_browser_couldn_t_keep_it":
     "Este navegador no pudo conservarlo.",
   "admin.records.capture_queue.this_browser_couldn_t_send_it": "este navegador no pudo enviarlo.",
+  "admin.records.capture_queue.already_holds_the_most":
+    "Este teléfono ya guarda {most} cosas que esperan enviarse. Envíelas antes de agregar más.",
+  "admin.records.capture_queue.no_room_left":
+    "Este teléfono no tiene espacio para conservarlo. Envíe lo que está esperando o libere espacio.",
+  "admin.records.capture_queue.the_server_kept_failing": "el servidor siguió fallando con ello.",
   "admin.records.capture_queue.the_server_didn_t_take_this":
     "El servidor no aceptó este borrador: {why}",
   "admin.records.capture_queue.its_record_couldn_t_be_made": "No se pudo crear su registro: {why}",
@@ -5259,6 +5272,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.file_cleanup.to_fixed_gb": "{toFixed} GB",
   "admin.settings.file_cleanup.n_files_bytes":
     "{n, plural, one {# archivo} other {# archivos}} ({bytes})",
+  "admin.settings.file_cleanup.nothing": "nada",
   "admin.settings.file_cleanup.to_clean_up_removed_files": "Para limpiar los archivos quitados",
   "admin.settings.file_cleanup.done_moved_to_the_trash_trashed":
     "Listo. Pasados a la papelera: {trashed}. Eliminados: {deleted}. Recuperados: {restored}.{what}",

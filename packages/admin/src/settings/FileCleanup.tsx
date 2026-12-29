@@ -63,7 +63,7 @@ const PROBLEMS: Readonly<Record<string, string>> = {
 };
 
 function size(bytes: number): string {
-  if (bytes === 0) return "nothing";
+  if (bytes === 0) return t("admin.settings.file_cleanup.nothing");
   if (bytes < 1024 * 1024)
     return t("admin.settings.file_cleanup.value_kb", {
       value: Math.max(1, Math.round(bytes / 1024)),

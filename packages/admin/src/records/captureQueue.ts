@@ -21,7 +21,7 @@
  * step (the draft's new record, a photo's scan record), so a page closed
  * half-way never makes the same record twice.
  */
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, serverWords, uploadFile } from "../api";
 import { t } from "../i18n";
 
 /** How far in the future an entry may be dated (a clock set back) before it counts as wrong. */
@@ -348,18 +348,22 @@ export async function enqueue(store: QueueStore, entry: NewEntry): Promise<numbe
   if (kept === undefined) throw new StorageUnavailableError();
   if (kept.filter((e) => e.state !== "sent").length >= MAX_ENTRIES) {
     throw new QueueFullError(
-      `This phone already holds ${String(MAX_ENTRIES)} things waiting to be sent. Send them before adding more.`,
+      t("admin.records.capture_queue.already_holds_the_most", { most: MAX_ENTRIES }),
     );
   }
   try {
-    const key = await within(store.add(entry), ADD_MS);
-    if (key === undefined) throw new Error("timeout");
+    const adding = store.add(entry);
+    const key = await within(adding, ADD_MS);
+    if (key === undefined) {
+      // Told "not kept", the screen sends it straight away: if this browser
+      // keeps it after all, a little later, it would be added twice (S-1730).
+      adding.then((late) => store.remove(late)).catch(() => undefined);
+      throw new Error("timeout");
+    }
     return key;
   } catch (error) {
     if (error instanceof DOMException && error.name === "QuotaExceededError") {
-      throw new QueueFullError(
-        "This phone has no room left to keep it. Send what is waiting, or free some space.",
-      );
+      throw new QueueFullError(t("admin.records.capture_queue.no_room_left"));
     }
     throw new StorageUnavailableError();
   }
@@ -461,7 +465,10 @@ async function sendAll(store: QueueStore, owner: string): Promise<SendResult> {
             ...e,
             failures,
             state: "refused",
-            message: refusalText(e, new Error("the server kept failing on it.")),
+            message: refusalText(
+              e,
+              new Error(t("admin.records.capture_queue.the_server_kept_failing")),
+            ),
           }
         : { ...e, failures };
     });
@@ -515,7 +522,7 @@ async function sendAll(store: QueueStore, owner: string): Promise<SendResult> {
 function refusalText(entry: QueueEntry, error: unknown): string {
   const why =
     error instanceof ApiError
-      ? problemText(error)
+      ? serverWords(error)
       : error instanceof Error && error.message !== ""
         ? error.message
         : t("admin.records.capture_queue.this_browser_couldn_t_send_it");

@@ -50,7 +50,9 @@ export function PositionPanel(props: { readonly siteId: string; readonly recordI
   });
   // Kept here: the form below starts again once a change is saved.
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
-  if (read.isError || read.isPending) return null;
+  // Once read, the form stays though reading again fails: a save without
+  // signal would otherwise take what was typed, and why it failed, with it (S-1731).
+  if (read.data === undefined) return null;
   const view = read.data;
   if (!view.canChange && view.position === null) return null;
   // Keyed by the stored position, so the form starts again from what was saved.

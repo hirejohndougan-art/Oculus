@@ -77,12 +77,10 @@ describe("choosing files already in Oculus (T-120)", () => {
     const sent = fakeServer({
       "GET /api/me": [200, me([A1])],
       "GET /api/record-types": [200, { recordTypes: [] }],
-      "GET /api/records?q=ledger&limit=100": [
+      // Scans only, so a common word's items never fill the list (S-1732).
+      "GET /api/records?q=ledger&kind=digital_asset&limit=100": [
         200,
-        {
-          records: [listed(FREE, "Ledger scan"), listed(OTHER_ITEM, "An object", "object")],
-          next: null,
-        },
+        { records: [listed(FREE, "Ledger scan")], next: null },
       ],
       [`GET /api/records/${FREE}`]: [200, stored(FREE)],
       [`GET /api/records/${FREE}/files`]: [200, { files: [], maxFileBytes: 4096 }],
@@ -92,12 +90,15 @@ describe("choosing files already in Oculus (T-120)", () => {
     await userEvent.type(screen.getByLabelText(/Search this site/), "ledger");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     expect(await screen.findByText("Ledger scan")).toBeTruthy();
-    expect(screen.queryByText("An object")).toBeNull();
     await userEvent.click(screen.getByRole("checkbox", { name: "Ledger scan" }));
     await userEvent.click(screen.getByRole("button", { name: "Link 1 file to this item" }));
     await waitFor(() => {
       expect(screen.getByText("Linked.")).toBeTruthy();
     });
+    // Named by its title, though it has left the list it was ticked in (S-1732).
+    expect(screen.getByRole("list", { name: "Result of linking" }).textContent).toBe(
+      "Ledger scanLinked.",
+    );
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.headers["if-match"]).toBe('"v3"');
     expect(put?.body).toMatchObject({ record: { represents: RECORD_ID } });
@@ -108,7 +109,7 @@ describe("choosing files already in Oculus (T-120)", () => {
     const sent = fakeServer({
       "GET /api/me": [200, me([A1])],
       "GET /api/record-types": [200, { recordTypes: [] }],
-      "GET /api/records?q=photo&limit=100": [
+      "GET /api/records?q=photo&kind=digital_asset&limit=100": [
         200,
         { records: [listed(TAKEN, "Photo scan")], next: null },
       ],
@@ -127,5 +128,46 @@ describe("choosing files already in Oculus (T-120)", () => {
     await waitFor(() => {
       expect(sent.some((s) => s.method === "PUT")).toBe(true);
     });
+  });
+
+  it("lists the newest scans without words, whatever their record type (S-1732)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "GET /api/records?kind=digital_asset&limit=100": [
+        200,
+        { records: [listed(FREE, "Ledger scan")], next: null },
+      ],
+      [`GET /api/records/${FREE}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+    });
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("checkbox", { name: "Ledger scan" })).toBeTruthy();
+    expect(sent.filter((s) => s.path.startsWith("/api/records?"))).toHaveLength(1);
+  });
+
+  it("asks again when another scan is ticked after the warning (S-1732)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "GET /api/records?kind=digital_asset&limit=100": [
+        200,
+        { records: [listed(TAKEN, "Photo scan"), listed(FREE, "Ledger scan")], next: null },
+      ],
+      [`GET /api/records/${TAKEN}`]: [200, stored(TAKEN, OTHER_ITEM)],
+      [`GET /api/records/${FREE}`]: [200, stored(FREE, OTHER_ITEM)],
+      [`GET /api/records/${TAKEN}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+      [`GET /api/records/${FREE}/files`]: [200, { files: [], maxFileBytes: 4096 }],
+    });
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Photo scan" }));
+    await userEvent.click(screen.getByRole("button", { name: "Link 1 file to this item" }));
+    expect(await screen.findByText(/"Photo scan" already shows another item/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Ledger scan" }));
+    expect(screen.queryByRole("button", { name: "Move and link" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Link 2 files to this item" }));
+    expect(await screen.findByText(/2 of these already show other items/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "PUT")).toBe(false);
   });
 });

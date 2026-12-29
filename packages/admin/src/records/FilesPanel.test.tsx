@@ -4,7 +4,7 @@
 // after another with If-Match, the site and the name header, progress,
 // cancelling, a file too large refused before it is sent, and the server's
 // refusals in plain words. Every name and byte is invented.
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -251,6 +251,40 @@ describe("viewing and downloading (M-003)", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(open);
     });
+  });
+
+  it("tries an image again when the viewer is opened again, and leaves Alt and an arrow to the browser (S-1738)", async () => {
+    const answers = fakeServer({
+      [LIST]: [200, { files: [PHOTO, SKY], maxFileBytes: 1000 }],
+      [`HEAD /api/records/${RECORD_ID}/files/${PHOTO.id}/view`]: [429, null],
+    });
+    show(false);
+    const open = await screen.findByRole("button", { name: "Preview photo.jpg" });
+    await userEvent.click(open);
+    fireEvent.error(await screen.findByRole("img", { name: "photo.jpg" }));
+    expect(await screen.findByText(/Too many files are open at once/)).toBeTruthy();
+    expect(answers.some((s) => s.method === "HEAD")).toBe(true);
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(screen.getByRole("region", { name: "Preview of photo.jpg" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await userEvent.click(open);
+    expect(await screen.findByRole("img", { name: "photo.jpg" })).toBeTruthy();
+    expect(screen.queryByText(/Too many files are open at once/)).toBeNull();
+  });
+
+  it("keeps showing the same image when the list changes under the viewer (S-1738)", async () => {
+    let files = [PHOTO, SKY];
+    fakeServer({ [LIST]: () => [200, { files, maxFileBytes: 1000 }] });
+    fakeXhr(() => [201, { created: true }]);
+    show(true);
+    await userEvent.click(await screen.findByRole("button", { name: "Preview sky.webp" }));
+    expect(await screen.findByText("Image 2 of 2")).toBeTruthy();
+    files = [{ ...PHOTO, id: FILE.id, name: "another.jpg" }, PHOTO, SKY];
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, file("another.jpg", 10, "image/jpeg"));
+    expect(await screen.findByText("Image 3 of 3")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Preview of sky.webp" })).toBeTruthy();
   });
 });
 
