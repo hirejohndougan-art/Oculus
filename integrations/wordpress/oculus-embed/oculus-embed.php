@@ -52,11 +52,11 @@ function oculus_embed_render( $choices ) {
 		array(
 			'site'       => $site,
 			'kind'       => is_string( $kind ) ? $kind : 'search',
-			'collection' => isset( $choices['collection'] ) ? $choices['collection'] : '',
+			'collection' => isset( $choices['collection'] ) ? oculus_embed_typed( $choices['collection'] ) : '',
 			'item'       => isset( $choices['item'] ) ? $choices['item'] : '',
 			'height'     => isset( $choices['height'] ) ? $choices['height'] : '',
 			'title'      => isset( $choices['title'] ) && '' !== $choices['title']
-				? $choices['title']
+				? oculus_embed_typed( $choices['title'] )
 				: __( 'The collection', 'oculus-embed' ),
 		)
 	);
@@ -98,7 +98,9 @@ add_action(
 			__DIR__ . '/block',
 			array(
 				'render_callback' => static function ( $attributes ) {
-					return oculus_embed_render( is_array( $attributes ) ? $attributes : array() );
+					$html = oculus_embed_render( is_array( $attributes ) ? $attributes : array() );
+					// The width, class and anchor chosen in the editor (S-2035).
+					return '' === $html ? '' : '<div ' . get_block_wrapper_attributes() . '>' . $html . '</div>';
 				},
 			)
 		);
@@ -117,14 +119,16 @@ add_action(
 				'sanitize_callback' => static function ( $value ) {
 					$address = oculus_embed_site_address( $value );
 					if ( null === $address ) {
-						if ( '' !== trim( (string) $value ) ) {
-							add_settings_error(
-								OCULUS_EMBED_OPTION,
-								'oculus_embed_site',
-								__( 'The Oculus site\'s address is its https address, such as https://archive.example.org.', 'oculus-embed' )
-							);
+						if ( '' === trim( is_string( $value ) ? $value : '' ) ) {
+							return '';
 						}
-						return '';
+						add_settings_error(
+							OCULUS_EMBED_OPTION,
+							'oculus_embed_site',
+							__( 'Not saved: the Oculus site\'s address is its https address, such as https://archive.example.org.', 'oculus-embed' )
+						);
+						// The address in use stays: a slip here must not empty every page showing the collection (S-2036).
+						return get_option( OCULUS_EMBED_OPTION, '' );
 					}
 					return rtrim( $address, '/' );
 				},

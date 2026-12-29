@@ -132,6 +132,18 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
     expect(out[12]).toBe("");
   });
 
+  it("measures a collection's name in characters, as Oculus does (S-2034)", () => {
+    const out = run(`<?php require ${phpString(join(plugin, "includes", "embed.php"))};
+      $site = 'https://archive.example.org';
+      echo json_encode(array(
+        null !== oculus_embed_src($site, 'set', str_repeat('\u00e9', 200)),
+        null !== oculus_embed_src($site, 'set', str_repeat('\u00e9', 201)),
+        null !== oculus_embed_src($site, 'set', "a\\nb"),
+        null !== oculus_embed_src($site, 'set', "\\xff"),
+      ));`);
+    expect(out).toEqual([true, false, false, false]);
+  });
+
   it("registers its shortcode, block and setting, and draws the frame from the saved address", () => {
     const out = run(`<?php
       define('ABSPATH', '/');
@@ -144,6 +156,7 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
       function shortcode_atts($defaults, $atts) { return array_merge($defaults, array_intersect_key((array) $atts, $defaults)); }
       function get_option($name, $default = '') { return $name === 'oculus_embed_site' ? 'https://archive.example.org' : $default; }
       function current_user_can($cap) { return $GLOBALS['t167']['can']; }
+      function get_block_wrapper_attributes() { return 'class="wp-block-oculus-collection alignwide"'; }
       function __($text) { return $text; }
       function esc_html__($text) { return htmlspecialchars($text, ENT_QUOTES); }
       require ${phpString(join(plugin, "oculus-embed.php"))};
@@ -153,15 +166,20 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
       $block = $GLOBALS['t167']['blocks']['block']['render_callback'];
       $sanitize = $GLOBALS['t167']['settings']['oculus_embed_site']['sanitize_callback'];
       $visitor = $short(array('show' => 'set', 'collection' => ''));
+      $visitorBlock = $block(array('show' => 'set', 'collection' => ''));
       $GLOBALS['t167']['can'] = true;
       echo json_encode(array(
         'shortcode' => $short(array('show' => 'browse', 'height' => '700', 'title' => 'Harbour finds')),
         'other' => $short(array('show' => 'search', 'site' => 'https://other.example.org')),
         'block' => $block(array('show' => 'item', 'item' => '${ITEM}')),
+        'named' => $short(array('show' => 'set', 'collection' => 'Letters &amp; Diaries', 'title' => 'Letters &amp; Diaries')),
         'visitor' => $visitor,
+        'visitorBlock' => $visitorBlock,
         'editor' => $short(array('show' => 'set', 'collection' => '')),
         'saved' => $sanitize(' https://Archive.example.org/ '),
-        'refused' => $sanitize('http://archive.example.org'),
+        'cleared' => $sanitize(' '),
+        'quiet' => !isset($GLOBALS['t167']['error']),
+        'refused' => $sanitize('http://slip.example.org'),
         'error' => isset($GLOBALS['t167']['error']),
       ));`);
     expect(out.shortcode).toBe(
@@ -169,10 +187,21 @@ describe.skipIf(!hasPhp)("the WordPress plugin's PHP", () => {
     );
     expect(out.other).toContain('src="https://other.example.org/embed/search"');
     expect(out.block).toContain(`src="https://archive.example.org/embed/records/${ITEM}"`);
+    // The width and class chosen in the editor reach the page (S-2035).
+    expect(out.block).toMatch(
+      /^<div class="wp-block-oculus-collection alignwide"><iframe [^>]*><\/iframe><\/div>$/,
+    );
+    // The editors keep "&" as "&amp;" (S-2034).
+    expect(out.named).toContain('/embed/search?collection=Letters+%26+Diaries" ');
+    expect(out.named).toContain('title="Letters &amp; Diaries"');
     expect(out.visitor).toBe("");
+    expect(out.visitorBlock).toBe("");
     expect(out.editor).toContain('class="oculus-embed-missing"');
     expect(out.saved).toBe("https://archive.example.org");
-    expect(out.refused).toBe("");
+    expect(out.cleared).toBe("");
+    expect(out.quiet).toBe(true);
+    // A slip leaves the address in use, and says so (S-2036).
+    expect(out.refused).toBe("https://archive.example.org");
     expect(out.error).toBe(true);
   });
 });

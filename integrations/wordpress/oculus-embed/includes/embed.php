@@ -15,8 +15,33 @@
 /** The kinds of embed page, as the shortcode and the block name them. */
 const OCULUS_EMBED_KINDS = array( 'search', 'browse', 'set', 'item' );
 
-/** The longest collection name an embed address carries (Oculus's MAX_EMBED_TEXT). */
+/** The longest collection name an embed address carries, in characters (Oculus's MAX_EMBED_TEXT). */
 const OCULUS_EMBED_MAX_TEXT = 200;
+
+/**
+ * A choice as it was typed: WordPress's editors keep "&" as "&amp;" in a
+ * shortcode, and in a block saved by someone who may not write raw HTML, so
+ * "Letters & Diaries" would look for a collection of another name and be
+ * read aloud as "amp" (S-2034). What is drawn is escaped again after this.
+ *
+ * @param mixed $text The value as WordPress hands it over.
+ * @return mixed
+ */
+function oculus_embed_typed( $text ) {
+	return is_string( $text ) ? html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : $text;
+}
+
+/**
+ * Whether a collection's name is one an embed address can carry: 1 to 200
+ * characters (not bytes: an accented letter is two of those, S-2034), none
+ * of them a control character.
+ *
+ * @param string $name The name.
+ * @return bool
+ */
+function oculus_embed_name_fits( $name ) {
+	return 1 === preg_match( '/^[^\x00-\x1f\x7f]{1,' . OCULUS_EMBED_MAX_TEXT . '}$/Du', $name );
+}
 
 /**
  * The Oculus site's public address as the plugin keeps it: https only, a
@@ -64,7 +89,7 @@ function oculus_embed_src( $site, $kind, $collection = '', $item = '' ) {
 	}
 	if ( 'set' === $kind ) {
 		$name = is_string( $collection ) ? trim( $collection ) : '';
-		if ( '' === $name || strlen( $name ) > OCULUS_EMBED_MAX_TEXT || 1 === preg_match( '/[\x00-\x1f\x7f]/', $name ) ) {
+		if ( ! oculus_embed_name_fits( $name ) ) {
 			return null;
 		}
 		return $home . 'embed/search?' . http_build_query( array( 'collection' => $name ), '', '&', PHP_QUERY_RFC1738 );
