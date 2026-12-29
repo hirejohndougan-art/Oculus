@@ -44,6 +44,7 @@
 | B26 | S-3160, the templates organizations need (John, 2026-12-29: "go through and ensure that all the templates that organizations will need are built and ready") | chat with John. **READY, for the next merge run** (John, 4:56 PM CT: "yes") | main | none | none | none |
 | B28 | S-3121, records maps and tours that zoom and drag (John, 2026-12-29, 4:48 PM CT: "start building and merge when safe") | chat with John. **READY, for the next merge run**, with or after B23 | `list-b23` | none | none | none |
 | B29 | S-3180, Copy beside a page's move buttons, and deleting or removing a page asks first (John, 2026-12-29, 5:08 PM CT: "yes", to adding it to the merge) | chat with John. **READY, for the next merge run** | main | none | none | none |
+| B31 | S-3210 and S-3220, an item marked missing or found from its own page, loss reports setting the same flag, and a list of missing items to print (John, 2026-12-29, 5:08 PM CT: "yes and build now", then "merge when done") | chat with John. **READY, for the next merge run** | main | none | 1510, renumbered if B27 or B32 needs it | none |
 | B32 | S-3190, a backup shows how far it is, and can be paused, resumed and stopped (John, 2026-12-29, 5:09 PM CT: "build and merge when safe") | chat with John. **READY, for the next merge run** | main | none | 1485, renumbered above B27's 1500 if that is merged first | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
@@ -62,7 +63,7 @@ The rules in REVIEW-FULL.md hold, except: a run is claimed by its branch `autopi
 
 - **First, any order from the top:** F02 to F06, F08, F11 to F19, F21 to F23, F25 to F33, F35, F37 to F39, F46, F48, F49, F51 to F54.
 - **Only once these build groups are on main,** since they change the same files: F07, F09, F10 after B10 and B12, F07 after B20 and F10 after B21 too; F20, F24 after B8, B7 and B19; F34, F36, F50 after B11; F40 to F45 after B1 to B7; F47 after B9.
-- **F55** after all of those, B14 to B26, B28, B29 and B32, whose new files it adds to a run and reads. **F56** last, when F01 to F55 are merged: the checker says nothing is left, everything changed since it was read is read again, `npm audit`, and anything found fixed.
+- **F55** after all of those, B14 to B26, B28, B29, B31 and B32, whose new files it adds to a run and reads. **F56** last, when F01 to F55 are merged: the checker says nothing is left, everything changed since it was read is read again, `npm audit`, and anything found fixed.
 - Take the first run in that order that has no branch, or one that stopped early.
 
 ## The merge run
@@ -72,7 +73,7 @@ The rules in REVIEW-FULL.md hold, except: a run is claimed by its branch `autopi
 3. **Join** them on `autopilot/merge-run`, made new from main (delete nothing; if the branch exists from an earlier merge, fast-forward it to main first). Keep both sides of every clash. A migration must sort above main's highest: renumber the new ones in order (never one on main), then `npm run db:fingerprints`. Run typecheck, lint, build and budgets here, and look for two branches changing the same screen.
 4. **Full test:** last commit with `[gate]`; wait for it in the foreground (about 80 minutes). It must pass on both PostgreSQL versions. A failure you can fix quickly: fix it with a test. Otherwise take the branch at fault out, push `FIX: <what failed>` to it, and test the rest again. Never merge without a pass.
 5. **Merge** fast-forward only. In the same push: `gate-baseline.json` raised, never lowered; each task `[x] <ID> MERGED, NOT REVIEWED (John's list, <date>): <under 30 words>`; review runs' rows Done with the date and problems fixed; `docs/review/new/*` moved into problems.tsv as `merged`; a short PROGRESS.md note; MERGE-LOCK.md "MERGED WITH JOHN'S LEAVE: ..." then his hold line again. Then John's review page, as REVIEW-FULL.md says.
-6. **Then look again** (step 2) and carry on while something is ready and you have room. When B1 to B12 and B14 to B16 are merged, do B13. When B17 to B26, B28, B29, B32 and F56 are merged too, turn off every scheduled task of this section whose name starts "Oculus build:", "Oculus review:" or "Oculus: merge run".
+6. **Then look again** (step 2) and carry on while something is ready and you have room. When B1 to B12 and B14 to B16 are merged, do B13. When B17 to B26, B28, B29, B31, B32 and F56 are merged too, turn off every scheduled task of this section whose name starts "Oculus build:", "Oculus review:" or "Oculus: merge run".
 
 **John's live site installs a merge by itself unless it has a database change.** So main must never be broken, a half-built screen is never merged, and the report says which of the two it is. **Never,** in any of these chats: deploy, use the Oculus connector, change a live site, menu, page or record, force-push, use git stash, delete what you didn't create, handle real passwords or keys, or weaken a test.
 
