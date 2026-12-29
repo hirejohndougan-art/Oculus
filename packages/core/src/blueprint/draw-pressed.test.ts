@@ -292,7 +292,7 @@ describe("widgets that are pressed, pointed at and scrolled, with no script (T-2
     expect(cell("(https://example.org/a)")).toContain('<a href="https://example.org/a">');
   });
 
-  it("leaves no empty bar for a notice that is only a button leading nowhere (S-1899)", () => {
+  it("leaves no empty bar for a notice that is only a button leading nowhere (S-1898)", () => {
     expect(draw("notification-bar", { text: "", button_text: "Go", link: hidden })).toBe("");
     expect(draw("notification-bar", { text: "", button_text: "Go", link: home })).toContain("<a ");
   });

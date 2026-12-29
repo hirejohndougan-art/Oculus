@@ -246,7 +246,7 @@ describe("blueprintCss (T-199e)", () => {
     expect(css({ _draft: "yes" })).toBe("");
   });
 
-  it("names an icon by its words as typed (S-1899)", () => {
+  it("names an icon by its words as typed (S-1898)", () => {
     expect(draw(widget("icon", { icon: "star", label: "US$& more" }))).toContain(
       'role="img" aria-label="US$&amp; more">',
     );

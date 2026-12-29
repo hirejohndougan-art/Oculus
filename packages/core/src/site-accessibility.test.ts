@@ -320,6 +320,24 @@ describe("pages of Blueprint's editor at publish (T-199f)", () => {
     expect(found(design({ theme, pages: page(faint("#1d3557")) }))).toEqual([]);
   });
 
+  it("warns of the site's own picture with nothing that says what it shows (S-1899)", () => {
+    const own = (settings: object): BlueprintPage => ({
+      v: 1,
+      elements: [
+        {
+          ...{ id: "b1", elType: "container", settings: {} },
+          elements: [{ id: "w1", elType: "widget", widgetType: "image", settings }],
+        },
+      ] as unknown as BlueprintPage["elements"],
+    });
+    const checked = (alt: string, more = {}) =>
+      found(design({ theme, pages: page(own({ image: { mediaId: pageId, alt }, ...more })) }));
+    expect(checked("IMG_1234.jpg")).toEqual(["minor:image_description_unhelpful"]);
+    expect(checked("")).toEqual(["minor:image_description_unhelpful"]);
+    expect(checked("", { decorative: "yes" })).toEqual([]);
+    expect(checked("The reading room in 1912")).toEqual([]);
+  });
+
   it("waits for what is hidden on the live site until it is shown there (S-1895)", () => {
     const unfinished = (settings: object): BlueprintPage => ({
       v: 1,

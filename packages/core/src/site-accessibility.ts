@@ -372,11 +372,14 @@ function checkBlocks(
         });
         return;
       }
+      // One of the site's own pictures only warns: pages were published with
+      // some before they were checked (S-1899).
+      case "media":
       case "image": {
         const why = unhelpfulDescription(block.description);
         if (why !== undefined) {
           out.add(
-            "serious",
+            block.type === "media" ? "minor" : "serious",
             "image_description_unhelpful",
             [...at, "description"],
             atKey,
