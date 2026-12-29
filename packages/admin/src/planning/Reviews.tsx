@@ -157,6 +157,34 @@ function AddResult(props: {
   );
 }
 
+/** Changes or finishes a review, from what it said when the form was opened (S-1980). */
+function ReviewForm(props: {
+  readonly review: Review;
+  readonly today: string;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+}) {
+  const [review] = useState(props.review);
+  const save = (finish: boolean) => (v: Readonly<Record<string, string>>) =>
+    api(`${REVIEWS}/${enc(review.id)}`, {
+      method: "PUT",
+      body: { review: reviewBody(v), expectedVersion: review.version, finish },
+    });
+  return (
+    <PlanningForm
+      title={t("planning.change_one", { what: review.title })}
+      fields={reviewFields()}
+      start={reviewValues(review, props.today)}
+      actions={[
+        { label: t("planning.save"), send: save(false) },
+        { label: t("planning.review.finish"), send: save(true) },
+      ]}
+      onDone={props.onDone}
+      onCancel={props.onCancel}
+    />
+  );
+}
+
 function OneReview(props: {
   readonly siteId: string;
   readonly reviewId: string;
@@ -175,14 +203,8 @@ function OneReview(props: {
   const open = view.mayEdit && review.finishedOn === null;
   const onSaved = () => {
     setSaved(true);
-    setChanging(false);
     void queries.invalidateQueries({ queryKey: PLANNING_KEY });
   };
-  const save = (finish: boolean) => (v: Readonly<Record<string, string>>) =>
-    api(`${REVIEWS}/${enc(review.id)}`, {
-      method: "PUT",
-      body: { review: reviewBody(v), expectedVersion: review.version, finish },
-    });
   return (
     <>
       <div className={styles.actions}>
@@ -214,15 +236,14 @@ function OneReview(props: {
           </p>
         )}
         {changing ? (
-          <PlanningForm
-            title={t("planning.change_one", { what: review.title })}
-            fields={reviewFields()}
-            start={reviewValues(review, view.today)}
-            actions={[
-              { label: t("planning.save"), send: save(false) },
-              { label: t("planning.review.finish"), send: save(true) },
-            ]}
-            onDone={onSaved}
+          // A result saved below leaves this form as it is (S-1986).
+          <ReviewForm
+            review={review}
+            today={view.today}
+            onDone={() => {
+              setChanging(false);
+              onSaved();
+            }}
             onCancel={() => {
               setChanging(false);
             }}

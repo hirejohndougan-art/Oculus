@@ -143,20 +143,23 @@ function StageFields(props: {
 
 function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () => void }) {
   const queries = useQueryClient();
-  const [draft, setDraft] = useState<StageSetDraft>(() => draftOf(props.existing?.definition));
+  // As it was when the form was opened: read again meanwhile, a newer
+  // version is someone else's change, never to be saved over (S-1980).
+  const [existing] = useState(props.existing);
+  // One ID for a new set, however often its save is tried.
+  const [id] = useState(() => existing?.id ?? newStageSetId());
+  const [draft, setDraft] = useState<StageSetDraft>(() => draftOf(existing?.definition));
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
-  const known = new Set(props.existing?.definition.stages.map((s) => s.key) ?? []);
-  const id = props.existing?.id;
 
   async function save() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api(`/api/stage-sets/${encodeURIComponent(id ?? newStageSetId())}`, {
+      await api(`/api/stage-sets/${encodeURIComponent(id)}`, {
         method: "PUT",
-        body: { definition: definitionOf(draft), expectedVersion: props.existing?.version ?? 0 },
+        body: { definition: definitionOf(draft), expectedVersion: existing?.version ?? 0 },
       });
       await queries.invalidateQueries({ queryKey: stageSetsKey });
       props.onDone();
@@ -168,12 +171,12 @@ function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () 
   }
 
   async function remove() {
-    if (props.existing === undefined) return;
+    if (existing === undefined) return;
     setBusy(true);
     setProblem(undefined);
     try {
       await api(
-        `/api/stage-sets/${encodeURIComponent(props.existing.id)}?version=${String(props.existing.version)}`,
+        `/api/stage-sets/${encodeURIComponent(existing.id)}?version=${String(existing.version)}`,
         { method: "DELETE" },
       );
       await queries.invalidateQueries({ queryKey: stageSetsKey });
@@ -193,9 +196,9 @@ function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () 
   return (
     <fieldset className={records.fieldset}>
       <legend className={records.legend}>
-        {props.existing === undefined
+        {existing === undefined
           ? t("stages.edit.new_title")
-          : t("stages.edit.change_title", { set: props.existing.definition.label })}
+          : t("stages.edit.change_title", { set: existing.definition.label })}
       </legend>
       <TextInput
         label={t("stages.edit.label")}
@@ -230,7 +233,7 @@ function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () 
           index={i}
           count={draft.stages.length}
           stage={s}
-          isNew={!known.has(s.key) || s.key === ""}
+          isNew={s.kept !== true}
           onChange={(stage) => {
             setStage(i, stage);
           }}
@@ -253,7 +256,7 @@ function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () 
           {t("stages.edit.add_stage")}
         </Button>
       </div>
-      {props.existing === undefined ? null : (
+      {existing === undefined ? null : (
         <p className={records.meta}>{t("stages.edit.removed_note")}</p>
       )}
       {problem === undefined ? null : (
@@ -268,7 +271,7 @@ function SetForm(props: { readonly existing?: StageSetView; readonly onDone: () 
         <Button variant="secondary" onPress={props.onDone} isDisabled={busy}>
           {t("common.cancel")}
         </Button>
-        {props.existing === undefined ? null : (
+        {existing === undefined ? null : (
           <Button
             variant="link"
             onPress={() => {

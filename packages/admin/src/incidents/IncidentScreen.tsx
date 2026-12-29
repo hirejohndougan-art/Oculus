@@ -14,11 +14,18 @@ import { Problem, problemOf } from "../care/parts";
 import { Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
 import { IncidentForm } from "./IncidentForm";
-import { INCIDENTS_KEY, MAX_DRAWN, OBJECT_ID_KEYS, type IncidentView } from "./incident-words";
+import {
+  INCIDENTS_KEY,
+  MAX_CHOSEN,
+  MAX_DRAWN,
+  OBJECT_ID_KEYS,
+  type IncidentView,
+} from "./incident-words";
 import { Pictures } from "./pictures";
 
 const enc = encodeURIComponent;
@@ -121,6 +128,7 @@ function ReportForm(props: {
         recordId={recordId}
         siteId={view.siteId}
         chosen={form.photos}
+        most={MAX_CHOSEN}
         onChange={(photos) => {
           setForm({ ...form, photos });
         }}
@@ -170,7 +178,7 @@ function PoliceForm(props: {
     try {
       await save(`${path}.pdf`, "object-description.pdf", {
         fields,
-        photos: photos.slice(0, MAX_DRAWN),
+        photos,
       });
     } catch (error) {
       setProblem(problemOf(error));
@@ -199,6 +207,7 @@ function PoliceForm(props: {
         recordId={props.recordId}
         siteId={props.view.siteId}
         chosen={photos}
+        most={MAX_DRAWN}
         onChange={setPhotos}
       />
       <Problem>{problem}</Problem>
@@ -421,7 +430,7 @@ export default function IncidentScreen() {
         <ol>
           {view.history.map((v) => (
             <li key={v.version}>
-              {t("care.done_line", { when: v.savedAt.slice(0, 10), who: v.savedBy })}
+              {t("care.done_line", { when: localDayOf(v.savedAt), who: v.savedBy })}
             </li>
           ))}
         </ol>

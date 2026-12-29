@@ -10,6 +10,7 @@ export function SignaturePanelLazy(props: {
   readonly id: string;
   readonly suggested?: string;
   readonly receipt?: boolean;
+  readonly unsaved?: boolean;
 }) {
   return (
     <Suspense fallback={null}>

@@ -193,3 +193,42 @@ describe("Move objects (S-475)", () => {
     });
   });
 });
+
+describe("moving many boxes (S-1988)", () => {
+  it("reads the places once, whatever the number of boxes, and says why one was refused", async () => {
+    const sent = fakeServer({
+      "GET /api/storage": () => [200, VIEW],
+      [`PUT /api/storage/locations/${BOX}`]: () => [
+        422,
+        { error: "invalid", issues: [{ message: "That shelf holds no boxes." }] },
+      ],
+      [`PUT /api/storage/locations/${SHELF}`]: () => [200, {}],
+    });
+    const a = decodeMove({
+      moving: [
+        { kind: "box", locationId: BOX, name: "Box 1" },
+        { kind: "box", locationId: SHELF, name: "Shelf A" },
+      ],
+      toId: OTHER_SHELF,
+      reason: "rehousing",
+    });
+    if (a === undefined) throw new Error("expected answers");
+    const outcome = await carryOut(a, [], "2026-12-22", VIEW);
+    expect(outcome).toEqual({
+      moved: ["Shelf A"],
+      refused: [{ name: "Box 1", problem: "That shelf holds no boxes." }],
+    });
+    expect(sent.filter((s) => s.method === "GET")).toHaveLength(1);
+  });
+
+  it("sends no longer a position than storage keeps", () => {
+    const a = decodeMove({
+      moving: [{ kind: "item", recordId: ITEM, title: "Invented Lamp" }],
+      toId: OTHER_SHELF,
+      reason: "rehousing",
+      position: "x".repeat(150),
+    });
+    if (a === undefined) throw new Error("expected answers");
+    expect(String(itemMoves(a, [], "2026-12-22")[0]?.position)).toHaveLength(100);
+  });
+});

@@ -4,16 +4,18 @@
  * whether it is still for what the intake or exit says now. `receipt` shows
  * only the latest that is, as the printed receipt does.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
 import { SignatureImage, SignaturePad } from "./SignaturePad";
-import { signaturesKey, type Signature, type Signatures } from "./signing";
+import { type Signature, type Signatures } from "./signing";
+import { useSignatures } from "./useSignatures";
 
 function SignForm(props: {
   readonly kind: "intake" | "exit";
@@ -22,7 +24,10 @@ function SignForm(props: {
   readonly suggested: string;
   readonly onDone: () => void;
 }) {
-  const { view, kind } = props;
+  const { kind } = props;
+  // What they are shown and sign for, though it is read again meanwhile: the
+  // server refuses a signature for what has changed since (S-1980).
+  const [view] = useState(props.view);
   const queries = useQueryClient();
   const [name, setName] = useState(props.suggested);
   const [signature, setSignature] = useState<Signature>();
@@ -97,14 +102,12 @@ export default function SignaturePanel(props: {
   /** Who is expected to sign: the depositor, owner or recipient. */
   readonly suggested?: string;
   readonly receipt?: boolean;
+  /** The form above has changes not saved yet, which signing would lose. */
+  readonly unsaved?: boolean;
 }) {
   const { kind, id } = props;
   const [signing, setSigning] = useState(false);
-  const read = useQuery({
-    queryKey: signaturesKey(kind, id),
-    queryFn: () => api<Signatures>(`/api/${kind}s/${encodeURIComponent(id)}/signatures`),
-    retry: false,
-  });
+  const read = useSignatures(kind, id);
   const view = read.data;
   if (view === undefined) return null;
   if (props.receipt === true) {
@@ -122,7 +125,7 @@ export default function SignaturePanel(props: {
           <section aria-label={t("signing.title")}>
             <SignatureImage signature={latest.signature} name={latest.signerName} />
             <p>
-              {t("signing.line", { name: latest.signerName, when: latest.signedAt.slice(0, 10) })}
+              {t("signing.line", { name: latest.signerName, when: localDayOf(latest.signedAt) })}
             </p>
           </section>
         )}
@@ -142,7 +145,7 @@ export default function SignaturePanel(props: {
             <li key={s.id}>
               <SignatureImage signature={s.signature} name={s.signerName} />
               <p>
-                {t("signing.line", { name: s.signerName, when: s.signedAt.slice(0, 10) })}{" "}
+                {t("signing.line", { name: s.signerName, when: localDayOf(s.signedAt) })}{" "}
                 <span className={styles.meta}>{t("signing.taken_by", { name: s.takenBy })}</span>
               </p>
               {s.current ? null : <Note tone="amber">{t("signing.changed")}</Note>}
@@ -171,6 +174,7 @@ export default function SignaturePanel(props: {
           <p className={styles.meta}>{t("signing.save_first")}</p>
           <Button
             variant="secondary"
+            isDisabled={props.unsaved === true}
             onPress={() => {
               setSigning(true);
             }}

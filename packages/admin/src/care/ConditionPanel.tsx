@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -39,7 +40,10 @@ function NeedsForm(props: {
   readonly onDone: () => void;
 }) {
   const queries = useQueryClient();
-  const [form, setForm] = useState<CareNeeds>(props.view.needs);
+  // As they were when the form was opened: read again meanwhile, a newer
+  // version is someone else's change, never to be saved over (S-1980).
+  const [view] = useState(props.view);
+  const [form, setForm] = useState<CareNeeds>(view.needs);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
 
@@ -52,7 +56,7 @@ function NeedsForm(props: {
         method: "PUT",
         body: {
           needs: { ...form, nextCheckOn: next === "" ? null : next },
-          expectedVersion: props.view.version,
+          expectedVersion: view.version,
         },
       });
       await queries.invalidateQueries({ queryKey: CARE_KEY });
@@ -330,7 +334,7 @@ export default function ConditionPanel(props: { readonly recordId: string }) {
           <ol>
             {view.history.map((v) => (
               <li key={v.version}>
-                {t("care.done_line", { when: v.savedAt.slice(0, 10), who: v.savedBy })}
+                {t("care.done_line", { when: localDayOf(v.savedAt), who: v.savedBy })}
                 {NEED_KEYS.filter((key) => v[key] !== "").map((key) => (
                   <span key={key}>{` · ${t(`condition.needs.${key}`)}: ${v[key]}`}</span>
                 ))}

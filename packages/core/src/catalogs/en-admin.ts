@@ -1648,6 +1648,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.left_where_they_were_left_out":
     "left where they were: {leftOut}",
   "admin.exhibitions.exhibition_screen.nothing_moved_problem": "Nothing moved. {problem}",
+  "admin.exhibitions.exhibition_screen.save_first":
+    "Nothing moved. Save your changes first, then try again.",
   "admin.exhibitions.exhibition_screen.saved": "Saved.",
   "admin.exhibitions.exhibition_screen.someone_else_saved_this_exhibition_since":
     "Someone else saved this exhibition since you opened it. Reload it to see their changes.",
@@ -2195,7 +2197,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.movements.movements.recipient": "Recipient",
   "admin.movements.movements.authorised_by": "Authorised by",
   "admin.movements.movements.new_title": "New {title}",
-  "admin.movements.movements.no_list_yet": "No {list} yet.",
   "admin.movements.movements.a_day_such_as_2026_12": "A day such as 2026-12-08.",
   "admin.movements.movements.entry_number": "Entry number",
   "admin.movements.movements.exit_number": "Exit number",
@@ -11461,6 +11462,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.guided_move.a_folder_a_drawer_or_a":
     "A folder, a drawer or a slot, so the next person finds it without searching. Not used for boxes: their contents keep their places.",
   "admin.wizard.guided_move.anything_to_note_about_the_move": "Anything to note about the move?",
+  "admin.wizard.guided_move.authorised_by_name": "authorised by {name}",
   "admin.wizard.guided_move.who_moved_it_how_it_was":
     "Who authorised it, who moved it, how it was packed, or why, kept with each item's move.",
   "admin.wizard.guided_move.name_a_box_with_everything_in": "{name} (a box, with everything in it)",
@@ -12917,6 +12919,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "care.remind.send": "Email reminders",
   "care.remind.sent":
     "{sent, plural, =0 {No one was emailed} one {# person emailed} other {# people emailed}} about {reminded, plural, =0 {nothing} one {# task} other {# tasks}}; {skipped, plural, =0 {none left out} other {# left out}}.",
+  "care.remind.at_once":
+    "At most {most} go at a time, those not reminded of yet first. There are {count}: send again later for the rest.",
+  "care.checks_unread": "The planned condition checks couldn't be read. {problem}",
   "care.remind.no_mail": "Not sent: Oculus has no email set up.",
   "care.stale":
     "Someone else changed this since you opened it. Close it, look again, then change it.",
@@ -13094,6 +13099,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "incidents.history": "{count, plural, one {# saved version} other {# saved versions}}",
   "incidents.download": "Download the incident (PDF)",
   "incidents.pictures": "Pictures",
+  "incidents.pictures_most": "{most} at most",
   "incidents.pictures_none": "Its record has no pictures. Add them on its page first.",
   "incidents.report.add": "Add a condition report",
   "incidents.report.add_one": "Add a condition report: {title}",

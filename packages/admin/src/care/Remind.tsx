@@ -1,7 +1,9 @@
 /**
  * Emails staff about dates that are due (S-555, S-629): an optional note, a
  * button, and how many people were emailed about how much. The server says
- * who is emailed; the same thing is reminded of again only a week later.
+ * who is emailed; the same thing is reminded of again only a week later. At
+ * most a hundred go at a time, those not reminded of yet first, so sending
+ * again reaches the rest (S-1982).
  */
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,8 +15,21 @@ import { TextInput } from "../records/controls";
 import { MAX_REMIND } from "./care-words";
 import { problemOf } from "./parts";
 
+export interface Remindable {
+  readonly id: string;
+  readonly remindedAt?: string | null | undefined;
+}
+
+/** The IDs one sending names: never reminded of first, then the longest ago (S-1982). */
+export function nextToRemind(items: readonly Remindable[]): readonly string[] {
+  return [...items]
+    .sort((a, b) => (a.remindedAt ?? "").localeCompare(b.remindedAt ?? ""))
+    .slice(0, MAX_REMIND)
+    .map((i) => i.id);
+}
+
 export function Remind(props: {
-  readonly itemIds: readonly string[];
+  readonly items: readonly Remindable[];
   /** Where the reminders are asked for. */
   readonly path: string;
   /** Who is emailed, in a sentence. */
@@ -28,7 +43,7 @@ export function Remind(props: {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
-  const itemIds = props.itemIds.slice(0, MAX_REMIND);
+  const itemIds = nextToRemind(props.items);
 
   async function send() {
     setBusy(true);
@@ -59,6 +74,11 @@ export function Remind(props: {
   return (
     <div role="group" aria-label={t("care.remind.title")}>
       <p className={styles.meta}>{props.lead}</p>
+      {props.items.length <= MAX_REMIND ? null : (
+        <p className={styles.meta}>
+          {t("care.remind.at_once", { most: MAX_REMIND, count: props.items.length })}
+        </p>
+      )}
       <TextInput
         label={t("care.remind.note")}
         value={note}

@@ -2409,6 +2409,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.exhibitions.exhibition_screen.left_where_they_were_left_out":
     "se quedaron donde estaban: {leftOut}",
   "admin.exhibitions.exhibition_screen.nothing_moved_problem": "No se movió nada. {problem}",
+  "admin.exhibitions.exhibition_screen.save_first":
+    "No se movió nada. Guarde primero sus cambios y vuelva a intentarlo.",
   "admin.exhibitions.exhibition_screen.saved": "Guardado.",
   "admin.exhibitions.exhibition_screen.someone_else_saved_this_exhibition_since":
     "Otra persona guardó esta exposición después de que usted la abrió. Vuelva a cargarla para ver sus cambios.",
@@ -2820,7 +2822,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.movements.movements.recipient": "Destinatario",
   "admin.movements.movements.authorised_by": "Autorizado por",
   "admin.movements.movements.new_title": "Nuevo: {title}",
-  "admin.movements.movements.no_list_yet": "Aún no hay {list}.",
   "admin.movements.movements.a_day_such_as_2026_12": "Un día, como 2026-12-08.",
   "admin.movements.movements.entry_number": "Número de entrada",
   "admin.movements.movements.exit_number": "Número de salida",
@@ -11505,6 +11506,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.wizard.guided_move.a_folder_a_drawer_or_a":
     "Una carpeta, un cajón o una ranura, para que la siguiente persona lo encuentre sin buscar. No se usa con cajas: su contenido conserva sus lugares.",
   "admin.wizard.guided_move.anything_to_note_about_the_move": "¿Algo que anotar sobre el traslado?",
+  "admin.wizard.guided_move.authorised_by_name": "autorizado por {name}",
   "admin.wizard.guided_move.who_moved_it_how_it_was":
     "Quién lo autorizó, quién lo movió, cómo se embaló o por qué, conservado con el traslado de cada objeto.",
   "admin.wizard.guided_move.name_a_box_with_everything_in":
@@ -12955,6 +12957,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "care.remind.send": "Enviar avisos por correo",
   "care.remind.sent":
     "{sent, plural, =0 {No se envió correo a nadie} one {Se envió correo a # persona} other {Se envió correo a # personas}} sobre {reminded, plural, =0 {nada} one {# tarea} other {# tareas}}; {skipped, plural, =0 {no se omitió ninguna} other {se omitieron #}}.",
+  "care.remind.at_once":
+    "Se envían como máximo {most} a la vez, primero los que aún no se han recordado. Hay {count}: vuelva a enviar más tarde para los demás.",
+  "care.checks_unread":
+    "No se pudieron leer las revisiones de estado de conservación previstas. {problem}",
   "care.remind.no_mail": "No se envió: Oculus no tiene el correo configurado.",
   "care.stale":
     "Otra persona cambió esto después de que usted lo abrió. Ciérrelo, revíselo otra vez y luego cámbielo.",
@@ -13134,6 +13140,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "incidents.history": "{count, plural, one {# versión guardada} other {# versiones guardadas}}",
   "incidents.download": "Descargar el incidente (PDF)",
   "incidents.pictures": "Imágenes",
+  "incidents.pictures_most": "{most} como máximo",
   "incidents.pictures_none": "Su registro no tiene imágenes. Agréguelas primero en su página.",
   "incidents.report.add": "Agregar un informe de estado de conservación",
   "incidents.report.add_one": "Agregar un informe de estado de conservación: {title}",
@@ -13962,6 +13969,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "readingroom.stats.researchers": "Investigadores",
   "readingroom.stats.none": "No hay nada en estos meses.",
   "readingroom.stats.hidden": "Un registro que usted no puede abrir",
+  "movements.none_yet.intake": "Aún no hay recepciones.",
+  "movements.none_yet.exit": "Aún no hay salidas.",
+  "movements.save_first":
+    "Guarde primero los cambios de arriba: firmar, registrar la salida de un objeto o crear una incorporación vuelve a leer esta página.",
+  "movements.signatures_unread":
+    "No se pudieron leer las condiciones ni la firma, así que faltan abajo. Vuelva a abrir esta página antes de imprimir.",
   "movements.party_record": "{label}: un registro de persona, familia u organización",
   "movements.object_record": "Registro del objeto {number}",
   "movements.intake": "La recepción que devuelve esta salida",
@@ -15218,6 +15231,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "conservation.treatment.save_work": "Guardar el trabajo hasta ahora",
   "conservation.treatment.complete": "Marcar como completado",
   "conservation.treatment.cancel": "Cancelar este tratamiento",
+  "conservation.treatment.cancel_sure": "¿Cancelar este tratamiento?",
+  "conservation.treatment.cancel_text":
+    "Queda en el historial del registro como cancelado, y no se puede cambiar ni volver a abrir.",
+  "conservation.treatment.keep": "Conservarlo",
   "conservation.treatment.history": "Mostrar su historial",
   "conservation.treatment.hide_history": "Ocultar su historial",
   "conservation.treatment.version": "Versión {version}: {status}, guardada {when}",

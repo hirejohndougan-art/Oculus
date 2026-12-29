@@ -346,3 +346,81 @@ describe("what the forms send", () => {
     ).toHaveLength(1);
   });
 });
+
+describe("reminders past the first hundred (S-1982)", () => {
+  it("names a hundred at a time, those not reminded of yet first, and says there are more", async () => {
+    const id = (n: number) => `77777777-7777-4777-8777-${String(n).padStart(12, "0")}`;
+    const tasks = Array.from({ length: 130 }, (_, n) =>
+      task({
+        id: id(n),
+        what: `Care ${String(n)}`,
+        remindedAt: n < 100 ? "2026-12-22T10:00:00.000Z" : null,
+      }),
+    );
+    const sent = fakeServer({
+      [SITE_LIST]: [200, list(tasks)],
+      "POST /api/care-reminders": [200, { sent: 1, reminded: 100, skipped: [] }],
+    });
+    schedule();
+    expect(await screen.findByText(/At most 100 go at a time.*There are 130/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /Send|Email|Remind/ }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "POST")).toBe(true);
+    });
+    const { itemIds } = sent.find((s) => s.method === "POST")?.body as { itemIds: string[] };
+    expect(itemIds).toHaveLength(100);
+    expect(itemIds.slice(0, 30)).toEqual(tasks.slice(100).map((x) => x.id));
+  }, 20_000);
+});
+
+describe("care that can't be read, or is added for another site (S-1989)", () => {
+  it("says so when a task's history or the planned checks can't be read", async () => {
+    fakeServer({
+      [SITE_LIST]: [200, list([task()])],
+      [`GET /api/planned-checks?siteId=${SITE_1}`]: [500, { error: "server_error" }],
+      [`GET /api/care-tasks/${TASK}`]: [500, { error: "server_error" }],
+    });
+    schedule();
+    expect(await screen.findByText(/planned condition checks couldn't be read/)).toBeTruthy();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Times done: Oil the leather" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByText("Loading…")).toBeNull();
+    });
+    expect(screen.getAllByRole("alert").length).toBeGreaterThan(1);
+  });
+
+  it("starts on the site last worked in, and keeps what was typed when another is chosen", async () => {
+    const second = "99999999-9999-4999-8999-999999999999";
+    const site = (siteId: string, siteName: string) => ({
+      siteId,
+      siteName,
+      organizationId: ORG_A,
+      organizationName: "Invented Archive",
+    });
+    const person = me([site(SITE_1, "First site"), site(second, "Second site")]);
+    window.localStorage.setItem(`oculus.site.${person.userId}`, second);
+    try {
+      fakeServer({
+        "GET /api/me": [200, person],
+        [`GET /api/care-tasks?locationId=${BOX}`]: [200, list([])],
+        ...STAFF,
+        [`GET /api/care-staff?siteId=${second}`]: [200, { people: [] }],
+      });
+      show(<CarePanel locationId={BOX} />);
+      await userEvent.click(await screen.findByRole("button", { name: "Add recurring care" }));
+      const which = await screen.findByRole("button", { name: /Which site looks after it/ });
+      expect(which.textContent).toContain("Second site");
+      const what = screen.getByRole<HTMLInputElement>("textbox", { name: /What/ });
+      await userEvent.type(what, "Change the gel");
+      await userEvent.click(which);
+      await userEvent.click(await screen.findByRole("option", { name: "First site" }));
+      expect(screen.getByRole<HTMLInputElement>("textbox", { name: /What/ }).value).toBe(
+        "Change the gel",
+      );
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+});

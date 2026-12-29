@@ -119,6 +119,23 @@ describe("moving to an authenticator app", () => {
     });
   });
 
+  it("forgets that a code couldn't be sent once one is (S-1989)", async () => {
+    let mail = false;
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), twoStepMove: "required" }],
+      "POST /api/two-step/move": [200, SECRET],
+      "POST /api/two-step/send-code": () =>
+        mail ? [200, { sentTo: "a…@example.org" }] : [409, { error: "method_not_allowed" }],
+    });
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    expect(await screen.findByText(/type one of your recovery codes instead/)).toBeTruthy();
+    mail = true;
+    await userEvent.click(screen.getByRole("button", { name: /new code/ }));
+    expect(await screen.findByText(/We sent a code to/)).toBeTruthy();
+    expect(screen.queryByText(/type one of your recovery codes instead/)).toBeNull();
+  });
+
   it("asks for the password and a code again when the last entry is old", async () => {
     let entered = false;
     const sent = fakeServer({

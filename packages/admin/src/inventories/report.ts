@@ -5,6 +5,7 @@
  * title or note can't run as one when the file is opened.
  */
 import { csvCell } from "../accessions/printoutData";
+import { localDayOf } from "../localDay";
 import type { InventoryEntry, InventoryView } from "./queries";
 
 /** The outcomes in the report's order: the ones to act on first. */
@@ -48,7 +49,7 @@ export function inventoryFileName(view: InventoryView): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 60)
     .toLowerCase();
-  const day = (view.finishedAt ?? view.startedAt).slice(0, 10);
+  const day = localDayOf(view.finishedAt ?? view.startedAt);
   return `inventory-${slug === "" ? "check" : slug}-${day}.csv`;
 }
 

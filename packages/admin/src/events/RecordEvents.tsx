@@ -11,7 +11,7 @@
  * Staff-only. The panel is shown only when the server answers (it decides
  * who may read). Every value is rendered as text by React, never as HTML.
  */
-import { localToday } from "../localDay";
+import { localDayOf, localToday } from "../localDay";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../api";
@@ -373,7 +373,7 @@ export function RecordEvents(props: {
                 {e.note === undefined ? null : <div>{e.note}</div>}
                 <div className={styles.meta}>
                   {t("admin.events.record_events.written_down_recorded_at_what", {
-                    recordedAt: v.recordedAt.slice(0, 10),
+                    recordedAt: localDayOf(v.recordedAt),
                     what:
                       props.userId !== undefined && v.recordedBy === props.userId
                         ? t("admin.events.record_events.by_you")

@@ -2573,65 +2573,65 @@ F48	test	packages/service/src/inventories.test.ts	617
 F48	test	packages/service/src/spectrum-checks.test.ts	424		
 F48	test	packages/service/src/treatments.test.ts	858		
 F48	test	packages/service/src/work-stages.test.ts	483		
-F49	code	packages/api/src/treatments-api.ts	393		
-F49	code	packages/api/src/work-stages-api.ts	156		
-F49	code	packages/admin/src/assessments/Assessments.tsx	644		
-F49	code	packages/admin/src/care/CareDue.tsx	65		
-F49	code	packages/admin/src/care/CarePanel.tsx	90		
-F49	code	packages/admin/src/care/CareSchedule.tsx	231		
-F49	code	packages/admin/src/care/CareTasks.tsx	406		
-F49	code	packages/admin/src/care/ConditionPanel.tsx	345		
-F49	code	packages/admin/src/care/Remind.tsx	79		
-F49	code	packages/admin/src/care/care-words.ts	226		
-F49	code	packages/admin/src/care/lazy.tsx	46		
-F49	code	packages/admin/src/care/parts.tsx	35		
-F49	code	packages/admin/src/care/places.ts	20		
-F49	code	packages/admin/src/conservation/Conservation.tsx	915		
-F49	code	packages/admin/src/conservation/Insurance.tsx	630		
-F49	code	packages/admin/src/conservation/lazy.tsx	41		
-F49	code	packages/admin/src/emergency/EmergencyPlan.tsx	411		
-F49	code	packages/admin/src/emergency/SalvagePanel.tsx	141		
-F49	code	packages/admin/src/emergency/lazy.tsx	26		
-F49	code	packages/admin/src/emergency/plan-words.ts	126		
-F49	code	packages/admin/src/events/RecordEvents.tsx	415		
-F49	code	packages/admin/src/exhibitions/ExhibitionNav.ts	18		
-F49	code	packages/admin/src/exhibitions/ExhibitionScreen.tsx	534		
-F49	code	packages/admin/src/exhibitions/Exhibitions.tsx	148		
-F49	code	packages/admin/src/exhibitions/queries.ts	146		
-F49	code	packages/admin/src/incidents/IncidentForm.tsx	287		
-F49	code	packages/admin/src/incidents/IncidentList.tsx	90		
-F49	code	packages/admin/src/incidents/IncidentScreen.tsx	431		
-F49	code	packages/admin/src/incidents/RecordIncidents.tsx	37		
-F49	code	packages/admin/src/incidents/incident-words.ts	156		
-F49	code	packages/admin/src/incidents/lazy.tsx	24		
-F49	code	packages/admin/src/incidents/pictures.tsx	50		
-F49	code	packages/admin/src/inventories/InventoryList.tsx	222		
-F49	code	packages/admin/src/inventories/InventoryScreen.tsx	462		
-F49	code	packages/admin/src/inventories/MissingNote.tsx	65		
-F49	code	packages/admin/src/inventories/queries.ts	133		
-F49	code	packages/admin/src/inventories/report.ts	69		
-F49	code	packages/admin/src/inventories/usePhone.ts	19		
-F49	code	packages/admin/src/movements/EntryTerms.tsx	134		
-F49	code	packages/admin/src/movements/Movements.tsx	1028		
-F49	code	packages/admin/src/movements/ReturnsDue.tsx	75		
-F49	code	packages/admin/src/movements/SignaturePad.tsx	154		
-F49	code	packages/admin/src/movements/SignaturePanel.tsx	184		
-F49	code	packages/admin/src/movements/lazy.tsx	38		
-F49	code	packages/admin/src/planning/Audits.tsx	470		
-F49	code	packages/admin/src/planning/Planning.tsx	46		
-F49	code	packages/admin/src/planning/Plans.tsx	363		
-F49	code	packages/admin/src/planning/Reviews.tsx	393		
-F49	code	packages/admin/src/planning/lazy.tsx	14		
-F49	code	packages/admin/src/planning/model.ts	238		
-F49	code	packages/admin/src/planning/parts.tsx	149		
-F49	code	packages/admin/src/screens/MoveToAuthenticator.tsx	411		
-F49	code	packages/admin/src/stages/StageBatch.tsx	145		
-F49	code	packages/admin/src/stages/StagePanel.tsx	194		
-F49	code	packages/admin/src/stages/StageQueue.tsx	205		
-F49	code	packages/admin/src/stages/StageSets.tsx	369		
-F49	code	packages/admin/src/stages/model.ts	267		
-F49	code	packages/admin/src/wizard/GuidedMove.tsx	820		
-F49	code	packages/admin/src/wizard/ObjectMovement.tsx	1238		
+F49	code	packages/api/src/treatments-api.ts	393	2026-12-29	23379aa7e1
+F49	code	packages/api/src/work-stages-api.ts	156	2026-12-29	3116997171
+F49	code	packages/admin/src/assessments/Assessments.tsx	644	2026-12-29	b263e9133e
+F49	code	packages/admin/src/care/CareDue.tsx	65	2026-12-29	6cd7e8eb85
+F49	code	packages/admin/src/care/CarePanel.tsx	90	2026-12-29	a977b27d83
+F49	code	packages/admin/src/care/CareSchedule.tsx	231	2026-12-29	adc4490a90
+F49	code	packages/admin/src/care/CareTasks.tsx	406	2026-12-29	ab9a8fc4a4
+F49	code	packages/admin/src/care/ConditionPanel.tsx	345	2026-12-29	1d8f377de5
+F49	code	packages/admin/src/care/Remind.tsx	79	2026-12-29	11c70abcbc
+F49	code	packages/admin/src/care/care-words.ts	226	2026-12-29	9707396304
+F49	code	packages/admin/src/care/lazy.tsx	46	2026-12-29	987755da90
+F49	code	packages/admin/src/care/parts.tsx	35	2026-12-29	41a90c983d
+F49	code	packages/admin/src/care/places.ts	20	2026-12-29	763c10db19
+F49	code	packages/admin/src/conservation/Conservation.tsx	915	2026-12-29	164badc197
+F49	code	packages/admin/src/conservation/Insurance.tsx	630	2026-12-29	657a5801d3
+F49	code	packages/admin/src/conservation/lazy.tsx	41	2026-12-29	7b56d9790d
+F49	code	packages/admin/src/emergency/EmergencyPlan.tsx	411	2026-12-29	935485a7ca
+F49	code	packages/admin/src/emergency/SalvagePanel.tsx	141	2026-12-29	11cbf72c34
+F49	code	packages/admin/src/emergency/lazy.tsx	26	2026-12-29	3e943fb995
+F49	code	packages/admin/src/emergency/plan-words.ts	126	2026-12-29	2216b8175f
+F49	code	packages/admin/src/events/RecordEvents.tsx	415	2026-12-29	6640508bde
+F49	code	packages/admin/src/exhibitions/ExhibitionNav.ts	18	2026-12-29	e4e58a7c03
+F49	code	packages/admin/src/exhibitions/ExhibitionScreen.tsx	534	2026-12-29	6f2d0c484b
+F49	code	packages/admin/src/exhibitions/Exhibitions.tsx	148	2026-12-29	ba51b62c8c
+F49	code	packages/admin/src/exhibitions/queries.ts	146	2026-12-29	6c8783dc05
+F49	code	packages/admin/src/incidents/IncidentForm.tsx	287	2026-12-29	5e500116cd
+F49	code	packages/admin/src/incidents/IncidentList.tsx	90	2026-12-29	cc8e1fd7db
+F49	code	packages/admin/src/incidents/IncidentScreen.tsx	431	2026-12-29	b161d1f88c
+F49	code	packages/admin/src/incidents/RecordIncidents.tsx	37	2026-12-29	3a80c821f9
+F49	code	packages/admin/src/incidents/incident-words.ts	156	2026-12-29	f0472840ee
+F49	code	packages/admin/src/incidents/lazy.tsx	24	2026-12-29	d313938738
+F49	code	packages/admin/src/incidents/pictures.tsx	50	2026-12-29	9f3e2c65a9
+F49	code	packages/admin/src/inventories/InventoryList.tsx	222	2026-12-29	df54cd5167
+F49	code	packages/admin/src/inventories/InventoryScreen.tsx	462	2026-12-29	7e5c2640b9
+F49	code	packages/admin/src/inventories/MissingNote.tsx	65	2026-12-29	e9b525480a
+F49	code	packages/admin/src/inventories/queries.ts	133	2026-12-29	a004d5705f
+F49	code	packages/admin/src/inventories/report.ts	69	2026-12-29	260b1bdfc2
+F49	code	packages/admin/src/inventories/usePhone.ts	19	2026-12-29	5b1043832b
+F49	code	packages/admin/src/movements/EntryTerms.tsx	134	2026-12-29	967e454bc6
+F49	code	packages/admin/src/movements/Movements.tsx	1028	2026-12-29	7f54cd2311
+F49	code	packages/admin/src/movements/ReturnsDue.tsx	75	2026-12-29	f6e5172011
+F49	code	packages/admin/src/movements/SignaturePad.tsx	154	2026-12-29	f11a51cca2
+F49	code	packages/admin/src/movements/SignaturePanel.tsx	184	2026-12-29	625b5b259c
+F49	code	packages/admin/src/movements/lazy.tsx	38	2026-12-29	c8f402af10
+F49	code	packages/admin/src/planning/Audits.tsx	470	2026-12-29	48f154e18a
+F49	code	packages/admin/src/planning/Planning.tsx	46	2026-12-29	f21715174b
+F49	code	packages/admin/src/planning/Plans.tsx	363	2026-12-29	f55873bdf2
+F49	code	packages/admin/src/planning/Reviews.tsx	393	2026-12-29	650a960bf4
+F49	code	packages/admin/src/planning/lazy.tsx	14	2026-12-29	1ec08551d5
+F49	code	packages/admin/src/planning/model.ts	238	2026-12-29	6647bdb594
+F49	code	packages/admin/src/planning/parts.tsx	149	2026-12-29	ca2061cb8f
+F49	code	packages/admin/src/screens/MoveToAuthenticator.tsx	411	2026-12-29	d096ae3147
+F49	code	packages/admin/src/stages/StageBatch.tsx	145	2026-12-29	f0e7b744a6
+F49	code	packages/admin/src/stages/StagePanel.tsx	194	2026-12-29	a50d5fd4ec
+F49	code	packages/admin/src/stages/StageQueue.tsx	205	2026-12-29	8cbd9848ec
+F49	code	packages/admin/src/stages/StageSets.tsx	369	2026-12-29	e52007d239
+F49	code	packages/admin/src/stages/model.ts	267	2026-12-29	9435642270
+F49	code	packages/admin/src/wizard/GuidedMove.tsx	820	2026-12-29	14ab9f13a0
+F49	code	packages/admin/src/wizard/ObjectMovement.tsx	1238	2026-12-29	813e9cce96
 F49	test	packages/admin/src/conservation/Conservation.test.ts	78		
 F49	test	packages/admin/src/conservation/Insurance.test.tsx	120		
 F49	test	packages/admin/src/events/RecordEvents.test.tsx	184		
@@ -3518,3 +3518,7 @@ F06	test	packages/api/src/static-cache.sweep.test.ts	45
 F22	test	packages/api/src/asset-pictures-limits.test.ts	145		
 F23	test	packages/api/src/pastperfect-files.test.ts	28		
 F31	code	packages/admin/src/loans/useLoanSite.ts	15	2026-12-28	044e7bd073
+F49	code	packages/admin/src/movements/useSignatures.ts	12	2026-12-29	154f4fc7a7
+F49	test	packages/admin/src/care/openForms.test.tsx	294		
+F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
+F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		

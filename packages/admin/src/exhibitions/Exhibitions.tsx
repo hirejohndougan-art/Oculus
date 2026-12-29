@@ -80,7 +80,7 @@ export function ExhibitionList() {
       </div>
       {list.isPending ? (
         <p role="status">{t("admin.exhibitions.exhibitions.loading_exhibitions")}</p>
-      ) : list.isError ? (
+      ) : list.data === undefined ? (
         <Note tone="amber" alert>
           {t("admin.exhibitions.exhibitions.the_exhibitions_couldn_t_be_loaded", {
             problem: problemText(list.error),

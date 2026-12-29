@@ -86,12 +86,16 @@ describe("signing", () => {
     if (pad === null) throw new Error("no pad");
     pad.setPointerCapture = () => undefined;
     pad.getBoundingClientRect = () => new DOMRect(0, 0, 500, 150);
-    fireEvent.pointerMove(pad, { clientX: 9, clientY: 9 });
+    fireEvent.pointerMove(pad, { clientX: 9, clientY: 9, pointerId: 1 });
     fireEvent.pointerDown(pad, { clientX: 10, clientY: 10, pointerId: 1 });
-    fireEvent.pointerMove(pad, { clientX: 100, clientY: 60 });
-    fireEvent.pointerMove(pad, { clientX: 900, clientY: 60 });
-    fireEvent.pointerUp(pad);
-    fireEvent.pointerMove(pad, { clientX: 200, clientY: 20 });
+    fireEvent.pointerMove(pad, { clientX: 100, clientY: 60, pointerId: 1 });
+    // A palm resting on the box meanwhile draws nothing (S-1983).
+    fireEvent.pointerDown(pad, { clientX: 400, clientY: 140, pointerId: 2 });
+    fireEvent.pointerMove(pad, { clientX: 410, clientY: 145, pointerId: 2 });
+    fireEvent.pointerUp(pad, { pointerId: 2 });
+    fireEvent.pointerMove(pad, { clientX: 900, clientY: 60, pointerId: 1 });
+    fireEvent.pointerUp(pad, { pointerId: 1 });
+    fireEvent.pointerMove(pad, { clientX: 200, clientY: 20, pointerId: 1 });
     await userEvent.click(screen.getByRole("button", { name: "Keep the signature" }));
     await waitFor(() => {
       expect(sent.find((s) => s.method === "POST")?.body).toEqual({
@@ -214,5 +218,26 @@ describe("what is due back", () => {
     await waitFor(() => {
       expect(container.querySelector("main")?.textContent).toBe("");
     });
+  });
+});
+
+describe("a day signed in the evening (S-1983)", () => {
+  it("is the day where the reader is, not the next one", async () => {
+    const before = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      fakeServer({
+        [`GET ${URL}`]: [
+          200,
+          view({ signatures: [signature({ signedAt: "2026-12-21T01:30:00.000Z" })] }),
+        ],
+      });
+      show(<SignaturePanel kind="intake" id={IN1} receipt />);
+      expect(await screen.findByText(/2026-12-20/)).toBeTruthy();
+      expect(screen.queryByText(/2026-12-21/)).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
   });
 });

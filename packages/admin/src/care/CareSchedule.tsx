@@ -11,6 +11,7 @@ import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
 import { Choice } from "../records/controls";
@@ -43,7 +44,7 @@ function PlannedChecks(props: {
                 : ` · ${t("condition.last_check", { when: c.lastCheckOn })}`}
               {c.remindedAt === null
                 ? ""
-                : ` · ${t("care.reminded", { when: c.remindedAt.slice(0, 10) })}`}
+                : ` · ${t("care.reminded", { when: localDayOf(c.remindedAt) })}`}
             </li>
           );
         })}
@@ -158,8 +159,12 @@ export default function CareSchedule() {
   const checks = planned.data ?? [];
   const checksDue = checks.filter((c) => c.state !== "later");
   const remind = [
-    ...due.filter((task) => task.mayEdit).map((task) => task.id),
-    ...checksDue.filter((c) => c.mayEdit).map((c) => c.recordId),
+    ...due
+      .filter((task) => task.mayEdit)
+      .map((task) => ({ id: task.id, remindedAt: task.remindedAt })),
+    ...checksDue
+      .filter((c) => c.mayEdit)
+      .map((c) => ({ id: c.recordId, remindedAt: c.remindedAt })),
   ];
   const others = data.tasks.filter((task) => !due.includes(task));
   return (
@@ -167,6 +172,11 @@ export default function CareSchedule() {
       {heading}
       <div aria-live="polite">{saved ? <Note tone="green">{t("care.saved")}</Note> : null}</div>
       <MoreNote more={data.more} />
+      {planned.error === null || planned.data !== undefined ? null : (
+        <Note tone="amber" alert>
+          {t("care.checks_unread", { problem: problemText(planned.error) })}
+        </Note>
+      )}
       {!data.mayAdd ? null : adding ? (
         <NewTask
           siteId={siteId}
@@ -202,7 +212,7 @@ export default function CareSchedule() {
         <PlannedChecks checks={checksDue} label={t("condition.checks_due")} />
         {remind.length === 0 ? null : (
           <Remind
-            itemIds={remind}
+            items={remind}
             path="/api/care-reminders"
             lead={t("care.remind.lead")}
             sent={(counts) => t("care.remind.sent", counts)}

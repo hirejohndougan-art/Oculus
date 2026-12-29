@@ -128,6 +128,7 @@ export default function SalvagePanel(props: {
               variant="secondary"
               onPress={() => {
                 setForm(undefined);
+                setProblem(undefined);
               }}
             >
               {t("common.cancel")}

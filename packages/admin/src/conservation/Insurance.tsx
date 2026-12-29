@@ -16,8 +16,11 @@ import { useState } from "react";
 import { ApiError, api } from "../api";
 import { Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
+import { siteToStart } from "../frame/workingSite";
 import { t } from "../i18n";
-import { listLoans } from "../loans/queries";
+import { nextToRemind } from "../care/Remind";
+import { localDayOf } from "../localDay";
+import { listLoans, useRecordTitles } from "../loans/queries";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -190,12 +193,20 @@ function ValueAtRisk() {
 function PolicyEditor(props: { readonly view?: PolicyView; readonly onDone: () => void }) {
   const queries = useQueryClient();
   const me = useMe();
-  const sites = me.data?.sites ?? [];
+  // As everywhere, the sites of the organization the person is in.
+  const sites = (me.data?.sites ?? []).filter((s) => s.organizationId === me.data?.organizationId);
   const [siteChoice, setSiteChoice] = useState("");
-  const siteId = siteChoice !== "" ? siteChoice : (sites[0]?.siteId ?? "");
+  const siteId =
+    siteChoice !== ""
+      ? siteChoice
+      : (siteToStart(me.data === undefined ? undefined : { userId: me.data.userId, sites }) ?? "");
   const loans = useQuery({ queryKey: ["loans"], queryFn: listLoans, retry: false });
   const [form, setForm] = useState<PolicyForm>(() => policyForm(props.view?.policy));
   const [titles, setTitles] = useState<Readonly<Record<string, string>>>({});
+  // What the policy named already is called; its ID would say nothing (S-1989).
+  const stored = useRecordTitles(props.view?.policy.recordIds ?? []);
+  const titleOf = (id: string) =>
+    titles[id] ?? stored.get(id) ?? t("admin.storage.container.a_record");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<PolicyForm>) => {
@@ -273,14 +284,14 @@ function PolicyEditor(props: { readonly view?: PolicyView; readonly onDone: () =
         <ul aria-label={t("insurance.policy.records")}>
           {form.recordIds.map((id) => (
             <li key={id}>
-              {titles[id] ?? id}{" "}
+              {titleOf(id)}{" "}
               <Button
                 variant="link"
                 onPress={() => {
                   set({ recordIds: form.recordIds.filter((x) => x !== id) });
                 }}
               >
-                {t("insurance.policy.remove", { name: titles[id] ?? id })}
+                {t("insurance.policy.remove", { name: titleOf(id) })}
               </Button>
             </li>
           ))}
@@ -395,7 +406,13 @@ function PolicyHistory(props: { readonly policyId: string }) {
       ),
     retry: false,
   });
-  if (history.data === undefined) return null;
+  if (history.data === undefined) {
+    return history.error === null ? null : (
+      <Note tone="amber" alert>
+        {errorText(history.error)}
+      </Note>
+    );
+  }
   return (
     <>
       <ol aria-label={t("insurance.policy.history")}>
@@ -403,7 +420,7 @@ function PolicyHistory(props: { readonly policyId: string }) {
           <li key={v.version}>
             {t("insurance.policy.version", {
               version: v.version,
-              when: v.savedAt.slice(0, 10),
+              when: localDayOf(v.savedAt),
               ends: v.policy.endsOn,
             })}
           </li>
@@ -418,22 +435,27 @@ function PolicyHistory(props: { readonly policyId: string }) {
   );
 }
 
-/** The most policies one reminder names (the server's limit). */
-const MAX_REMIND = 100;
-
 /** Reminds the staff who may read the due policies (T-170c2b). */
 function RemindStaff(props: { readonly policies: readonly PolicyView[] }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string }>();
-  const ids = props.policies.slice(0, MAX_REMIND).map((v) => v.policy.id);
+  // At most a hundred at a time, those not reminded of yet first (S-1982).
+  const ids = nextToRemind(
+    props.policies.map((v) => ({ id: v.policy.id, remindedAt: v.remindedAt })),
+  );
   return (
     <section aria-labelledby="remind-title">
       <h3 id="remind-title" className={styles.sectionTitle}>
         {t("insurance.remind.title")}
       </h3>
       <p className={styles.meta}>{t("insurance.remind.lead")}</p>
+      {props.policies.length === ids.length ? null : (
+        <p className={styles.meta}>
+          {t("care.remind.at_once", { most: ids.length, count: props.policies.length })}
+        </p>
+      )}
       <TextInput
         label={t("insurance.remind.note")}
         multiline
@@ -533,7 +555,7 @@ function Policies() {
               <PolicyLines policy={v.policy} />
               {v.remindedAt === undefined ? null : (
                 <p className={styles.meta}>
-                  {t("insurance.remind.reminded", { when: v.remindedAt.slice(0, 10) })}
+                  {t("insurance.remind.reminded", { when: localDayOf(v.remindedAt) })}
                 </p>
               )}
               <Button

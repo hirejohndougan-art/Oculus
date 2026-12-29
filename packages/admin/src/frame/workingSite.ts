@@ -44,6 +44,24 @@ export function keptSiteId(personId: string): string | undefined {
 }
 
 /**
+ * Of a person's sites (those `GET /api/me` lists in the organization they
+ * are in), the one a screen of the whole organization starts from: the one
+ * last worked in, else their first (S-1984).
+ */
+export function siteToStart(
+  me:
+    | {
+        readonly userId: string;
+        readonly sites: readonly { readonly siteId: string }[];
+      }
+    | undefined,
+): string | undefined {
+  if (me === undefined) return undefined;
+  const last = keptSiteId(me.userId);
+  return (me.sites.find((s) => s.siteId === last) ?? me.sites[0])?.siteId;
+}
+
+/**
  * The ID of the site this person last worked in; `openSiteId` is the site
  * whose page is open now, if one of theirs is.
  */

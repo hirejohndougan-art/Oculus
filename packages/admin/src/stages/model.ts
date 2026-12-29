@@ -129,6 +129,8 @@ export function stageLabel(definition: StageSetDefinition | undefined, key: stri
 
 /** One stage as the form holds it: lists as comma-separated text. */
 export interface StageDraft {
+  /** Whether the set has it already: its key is kept then (S-1987). */
+  readonly kept?: boolean;
   readonly key: string;
   readonly label: string;
   readonly movers: string;
@@ -162,6 +164,7 @@ export function draftOf(definition: StageSetDefinition | undefined): StageSetDra
     kind: definition.appliesTo.kind,
     recordType: definition.appliesTo.recordType ?? "",
     stages: definition.stages.map((s) => ({
+      kept: true,
       key: s.key,
       label: s.label,
       movers: s.movers.join(", "),
@@ -198,7 +201,8 @@ export function keyFromLabel(label: string): string {
 
 /** What a save sends as the definition. The server checks it again. */
 export function definitionOf(draft: StageSetDraft): StageSetDefinition {
-  const used = new Set<string>();
+  // Every key given, wherever it comes in the list: one made from a name is never one of them.
+  const used = new Set(draft.stages.map((s) => s.key.trim()).filter((key) => key !== ""));
   const stages = draft.stages.map((s) => {
     let key = s.key.trim();
     if (key === "") {

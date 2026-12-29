@@ -14,9 +14,9 @@
  * when nothing moved. The order follows Spectrum 5.1's location and movement
  * control procedure (a reference only; no text is copied).
  */
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
-import { api, ApiError, problemText } from "../api";
+import { api, ApiError, problemText, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
@@ -38,6 +38,8 @@ import { useStartItem } from "./startItem";
 export const MOVE_OBJECTS = "move-objects";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The longest place within a place (core's `MAX_POSITION_LENGTH`). */
+const MAX_POSITION = 100;
 
 /** Something that moves: a catalogued item, or a box with everything in it. */
 export type Moving =
@@ -273,7 +275,7 @@ export function itemMoves(
     };
     if (isTemporary(a.reason) && DAY.test(a.returnOn)) move.expectedReturnOn = a.returnOn;
     if (!notSure.includes("position") && a.position.trim() !== "") {
-      move.position = a.position.trim().slice(0, 200);
+      move.position = a.position.trim().slice(0, MAX_POSITION);
     }
     if (!notSure.includes("note")) {
       if (a.note.trim() !== "") move.note = a.note.trim().slice(0, 2000);
@@ -340,7 +342,9 @@ export function moveAnswerText(step: WizardStep, a: MoveAnswers): string {
     case "note":
       return [
         a.note.trim(),
-        a.authorisedBy.trim() === "" ? "" : `authorised by ${a.authorisedBy.trim()}`,
+        a.authorisedBy.trim() === ""
+          ? ""
+          : t("admin.wizard.guided_move.authorised_by_name", { name: a.authorisedBy.trim() }),
       ]
         .filter((x) => x !== "")
         .join("; ");
@@ -374,13 +378,20 @@ function WhatStep(props: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [choices, setChoices] = useState<readonly { recordId: string; title: string }[]>([]);
+  // The answers as they are when a code's answer arrives, not as they were
+  // when it was asked: something may have been picked meanwhile (S-1988).
+  const latest = useRef(a);
+  useEffect(() => {
+    latest.current = a;
+  }, [a]);
   const add = (m: Moving) => {
+    const now = latest.current;
     const same = (x: Moving) =>
       x.kind === m.kind &&
       (x.kind === "box" && m.kind === "box"
         ? x.locationId === m.locationId
         : x.kind === "item" && m.kind === "item" && x.recordId === m.recordId);
-    if (!a.moving.some(same)) set({ ...a, moving: [...a.moving, m] });
+    if (!now.moving.some(same)) set({ ...now, moving: [...now.moving, m] });
   };
   const scan = () => {
     const text = code.trim();
@@ -422,7 +433,13 @@ function WhatStep(props: {
   };
   return (
     <>
-      <div role="group" aria-label={t("admin.wizard.move.scan_form")} onKeyDown={onEnter(scan)}>
+      <div
+        role="group"
+        aria-label={t("admin.wizard.move.scan_form")}
+        onKeyDown={(event) => {
+          onEnter(scan)(event);
+        }}
+      >
         <TextInput
           label={t("admin.wizard.move.scan_what")}
           value={code}
@@ -608,9 +625,10 @@ export interface MoveOutcome {
 }
 
 /**
- * Moves each item and box, one at a time, through the ordinary routes. A
- * box is read again first, for its current version and fields, so only its
- * parent place changes.
+ * Moves each item and box, one at a time, through the ordinary routes. The
+ * places are read again once first, for each box's current version and
+ * fields, so only its parent place changes: all of storage, so never once a
+ * box (S-1988).
  */
 export async function carryOut(
   a: MoveAnswers,
@@ -622,6 +640,7 @@ export async function carryOut(
   const refused: { name: string; problem: string }[] = [];
   const moves = itemMoves(a, notSure, today);
   let i = 0;
+  let fresh: StorageView | undefined;
   for (const m of a.moving) {
     if (m.kind === "item") {
       const move = moves[i];
@@ -630,7 +649,7 @@ export async function carryOut(
         await api("/api/storage/moves", { method: "POST", body: { move } });
         moved.push(m.title);
       } catch (error) {
-        refused.push({ name: m.title, problem: problemText(error) });
+        refused.push({ name: m.title, problem: serverWords(error) });
       }
       continue;
     }
@@ -639,9 +658,12 @@ export async function carryOut(
       continue;
     }
     try {
-      const fresh = await api<StorageView>("/api/storage");
+      fresh ??= await api<StorageView>("/api/storage");
       const stored = fresh.locations.find((l) => l.location.id === m.locationId);
-      if (stored === undefined) throw new Error(t("admin.wizard.move.box_gone"));
+      if (stored === undefined) {
+        refused.push({ name: m.name, problem: t("admin.wizard.move.box_gone") });
+        continue;
+      }
       const { id, ...fields } = stored.location;
       await api(`/api/storage/locations/${encodeURIComponent(id)}`, {
         method: "PUT",
@@ -650,7 +672,7 @@ export async function carryOut(
       });
       moved.push(m.name);
     } catch (error) {
-      refused.push({ name: m.name, problem: problemText(error) });
+      refused.push({ name: m.name, problem: serverWords(error) });
     }
   }
   return { moved, refused };
@@ -680,11 +702,15 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
   const start = useStartItem(siteId, props.draftId);
   if (me.isPending || storage.isPending || start.pending)
     return <p role="status">{t("common.loading")}</p>;
-  if (me.data?.organizationId === undefined || storage.isError) {
+  // Only when nothing was read: a later miss never takes the answers away (S-1988).
+  if (me.data?.organizationId === undefined || storage.data === undefined) {
+    const refused = !(storage.error instanceof ApiError) || storage.error.status === 403;
     return (
       <>
         <h1 className={styles.pageTitle}>{t("admin.wizard.move.title")}</h1>
-        <Note tone="blue">{t("admin.wizard.move.no_rights")}</Note>
+        <Note tone="blue">
+          {refused ? t("admin.wizard.move.no_rights") : problemText(storage.error)}
+        </Note>
       </>
     );
   }
@@ -754,7 +780,7 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
               <TextInput
                 label={t("admin.wizard.move.position")}
                 value={a.position}
-                maxLength={200}
+                maxLength={MAX_POSITION}
                 onChange={(v) => {
                   set({ ...a, position: v });
                 }}

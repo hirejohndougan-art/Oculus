@@ -385,3 +385,57 @@ describe("an inventory's report (S-501)", () => {
     expect(inventoryFileName(view)).toBe("inventory-room-a-2026-12-15.csv");
   });
 });
+
+describe("a code that can't be looked up (S-1985)", () => {
+  it("says so, and never takes a place's code for an item", async () => {
+    const sent = server({
+      [`GET /api/inventories/${INV}`]: [200, { inventory: open() }],
+      "GET /api/storage/barcodes/ROOM-B": [429, { error: "rate_limited" }],
+      "GET /api/records?q=ROOM-B&limit=5": [
+        200,
+        { records: [{ recordId: R1, title: "Invented jug" }], next: null },
+      ],
+      [`POST /api/inventories/${INV}/marks`]: [200, { inventory: open() }],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    await user.type(await screen.findByRole("textbox", { name: /Scan or type/ }), "ROOM-B{Enter}");
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+  });
+
+  it("takes away what an earlier code matched", async () => {
+    server({
+      [`GET /api/inventories/${INV}`]: [200, { inventory: open() }],
+      "GET /api/storage/barcodes/jar": [404, { error: "not_found" }],
+      "GET /api/records?q=jar&limit=5": [
+        200,
+        {
+          records: [
+            { recordId: R1, title: "Invented jug" },
+            { recordId: R2, title: "Invented bowl" },
+          ],
+          next: null,
+        },
+      ],
+      "GET /api/storage/barcodes/ROOM-B": [
+        200,
+        {
+          location: { id: ROOM_B, kind: "storage", name: "Invented Room B" },
+          label: "Invented Room B",
+          version: 1,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/inventories/${INV}`);
+    const box = await screen.findByRole("textbox", { name: /Scan or type/ });
+    await user.type(box, "jar{Enter}");
+    expect(await screen.findByRole("button", { name: "Invented jug" })).toBeTruthy();
+    await user.clear(box);
+    await user.type(box, "ROOM-B{Enter}");
+    expect(await screen.findByText("You are at Invented Room B.")).toBeTruthy();
+    // Pressed now it would be marked in the wrong room.
+    expect(screen.queryByRole("button", { name: "Invented jug" })).toBeNull();
+  });
+});

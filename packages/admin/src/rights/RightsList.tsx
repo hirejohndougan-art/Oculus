@@ -29,7 +29,7 @@ export default function RightsList() {
   const data = list.data;
   const shown = (data?.rights ?? []).filter((r) => kind === "" || r.kind === kind);
   const due = shown.filter(isDue);
-  const remind = due.filter((r) => r.mayEdit).map((r) => r.id);
+  const remind = due.filter((r) => r.mayEdit).map((r) => ({ id: r.id, remindedAt: r.remindedAt }));
   const now = shown.filter((r) => !isDue(r) && r.state !== "closed");
   const closed = shown.filter((r) => r.state === "closed");
   return (
@@ -90,7 +90,7 @@ export default function RightsList() {
                   <RightsLines label={t("rights.due")} rights={due} />
                   {remind.length === 0 ? null : (
                     <Remind
-                      itemIds={remind}
+                      items={remind}
                       path="/api/rights-reminders"
                       lead={t("rights.remind.lead")}
                       sent={(counts) => t("rights.remind.sent", counts)}

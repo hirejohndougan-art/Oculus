@@ -303,3 +303,50 @@ describe("on a record's page", () => {
     expect(screen.getByRole("main").textContent).toBe("");
   });
 });
+
+describe("pictures for the police (S-1989)", () => {
+  it("can't choose more than one PDF draws, and says how many", async () => {
+    const path = `${ONE}/objects/${CUP}/description`;
+    fakeServer({
+      [`GET ${ONE}`]: [200, view()],
+      [`GET ${path}`]: [200, { number: "2026.1", fields: {} }],
+      [`GET /api/records/${CUP}/scans`]: [
+        200,
+        {
+          scans: Array.from({ length: 12 }, (_, n) => ({
+            id: `p${String(n)}`,
+            title: `Picture ${String(n + 1)}`,
+            mediaType: "image/jpeg",
+          })),
+        },
+      ],
+    });
+    openOne();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Description for the police: Invented cup" }),
+    );
+    expect(await screen.findByText(/10 at most/)).toBeTruthy();
+    for (let n = 1; n <= 10; n += 1) {
+      await userEvent.click(screen.getByRole("checkbox", { name: `Picture ${String(n)}` }));
+    }
+    const eleventh = screen.getByRole<HTMLInputElement>("checkbox", { name: "Picture 11" });
+    expect(eleventh.disabled).toBe(true);
+    await userEvent.click(screen.getByRole("checkbox", { name: "Picture 1" }));
+    expect(eleventh.disabled).toBe(false);
+  });
+
+  it("says when a record's pictures couldn't be read, not that it has none", async () => {
+    const path = `${ONE}/objects/${CUP}/description`;
+    fakeServer({
+      [`GET ${ONE}`]: [200, view()],
+      [`GET ${path}`]: [200, { number: "2026.1", fields: {} }],
+      [`GET /api/records/${CUP}/scans`]: [429, { error: "rate_limited" }],
+    });
+    openOne();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Description for the police: Invented cup" }),
+    );
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+    expect(screen.queryByText(/has no pictures/)).toBeNull();
+  });
+});

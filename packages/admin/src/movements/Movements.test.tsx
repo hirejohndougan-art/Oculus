@@ -271,3 +271,124 @@ describe("intake and exit (T-168c)", () => {
     expect(screen.queryByRole("button", { name: "Record the move out" })).toBeNull();
   });
 });
+
+describe("an exit's form and an intake's receipt (S-1983, S-1984)", () => {
+  const OBJ = "d1111111-1111-4111-8111-111111111111";
+  const AG = "c1111111-1111-4111-8111-111111111111";
+  const exit = (extra: Record<string, unknown> = {}) => ({
+    exit: {
+      id: EX1,
+      siteId: SITE_1,
+      number: "X-1",
+      status: "planned",
+      reason: "return_to_owner",
+      recipient: { name: "Sam Invented" },
+      notes: "First line\nSecond line",
+      objects: [{ description: "A tin lantern", recordId: OBJ }],
+      ...extra,
+    },
+    version: 4,
+    overdue: false,
+  });
+  const place = (id: string, kind: string, name: string, parentId?: string) => ({
+    location: { id, kind, name, ...(parentId === undefined ? {} : { parentId }) },
+    version: 1,
+  });
+
+  it("asks for the day it left only once it has, and keeps notes of several lines", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/intakes": [200, { intakes: [] }],
+      [`GET /api/exits/${EX1}`]: [200, exit()],
+    });
+    renderAt(`/exits/${EX1}`);
+    const notes = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
+    expect(notes.value).toBe("First line\nSecond line");
+    expect(notes.maxLength).toBe(2_000);
+    expect(screen.queryByRole("textbox", { name: "Day it left" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Status/ }));
+    await userEvent.click(await screen.findByRole("option", { name: /Done/ }));
+    expect(screen.getByRole("textbox", { name: "Day it left" })).toBeTruthy();
+  });
+
+  it("fills in no place an object went to when there are several, and waits for unsaved changes", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/intakes": [200, { intakes: [] }],
+      [`GET /api/exits/${EX1}`]: [200, exit({ status: "done", exitedOn: "2026-12-05" })],
+      "GET /api/storage": [
+        200,
+        {
+          levels: { levels: [] },
+          levelsVersion: 1,
+          locations: [
+            place("e1111111-1111-4111-8111-111111111111", "storage", "Room A"),
+            place(
+              "e2222222-2222-4222-8222-222222222222",
+              "storage",
+              "Shelf 1",
+              "e1111111-1111-4111-8111-111111111111",
+            ),
+            place("e3333333-3333-4333-8333-333333333333", "external", "The owner"),
+            place("e4444444-4444-4444-8444-444444444444", "external", "A conservator"),
+          ],
+          profiles: [],
+        },
+      ],
+      [`POST /api/exits/${EX1}/moves`]: [201, { move: {}, exit: exit() }],
+    });
+    renderAt(`/exits/${EX1}`);
+    const record = await screen.findByRole<HTMLButtonElement>("button", { name: /^Record/ });
+    expect(record.disabled).toBe(true);
+    await userEvent.click(await screen.findByRole("button", { name: /Where object 1 went/ }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "A conservator",
+      "The owner",
+      "Room A",
+      "Room A › Shelf 1",
+    ]);
+    await userEvent.click(screen.getByRole("option", { name: "The owner" }));
+    expect(record.disabled).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: "Notes" }), " more");
+    expect(screen.getByText(/Save your changes above first/)).toBeTruthy();
+    expect(record.disabled).toBe(true);
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+  });
+
+  it("names someone linked by their record alone, on the form and the receipt", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      [`GET /api/intakes/${IN1}`]: [
+        200,
+        { ...intakeView, intake: { ...intake, owner: { recordId: AG } } },
+      ],
+      [`GET /api/record-titles?ids=${AG}`]: [200, { titles: { [AG]: "Invented Family" } }],
+      [`GET /api/intakes/${IN1}/signatures`]: [
+        200,
+        { signatures: [], version: 2, terms: null, maySign: false },
+      ],
+    });
+    renderAt(`/intakes/${IN1}`);
+    expect(await screen.findByText(/Invented Family/)).toBeTruthy();
+    cleanup();
+    renderAt(`/intakes/${IN1}/receipt`);
+    expect(await screen.findByRole("cell", { name: "Invented Family" })).toBeTruthy();
+  });
+
+  it("offers the receipt to print only with its terms and signature, or says they are missing", async () => {
+    let asked = 0;
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      [`GET /api/intakes/${IN1}`]: [200, intakeView],
+      [`GET /api/intakes/${IN1}/signatures`]: () => {
+        asked += 1;
+        return [500, { error: "server_error" }];
+      },
+    });
+    renderAt(`/intakes/${IN1}/receipt`);
+    expect(await screen.findByText(/signature couldn't be read/)).toBeTruthy();
+    await new Promise((done) => setTimeout(done, 300));
+    // And it doesn't go on asking.
+    expect(asked).toBeLessThan(4);
+  });
+});

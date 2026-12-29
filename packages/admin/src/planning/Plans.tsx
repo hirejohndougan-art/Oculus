@@ -79,7 +79,9 @@ function ProjectForm(props: {
   readonly onDone: () => void;
   readonly onCancel: () => void;
 }) {
-  const { project } = props;
+  // As it was when the form was opened: read again meanwhile, a newer
+  // version is someone else's change, never to be saved over (S-1980).
+  const [project] = useState(props.project);
   const staff = useQuery({
     queryKey: ["planning-staff", props.siteId],
     queryFn: async () =>
@@ -183,6 +185,37 @@ export function progressWords(p: Project): string {
   ].join(" · ");
 }
 
+/** Changes a plan, from what it said when the form was opened (S-1980). */
+function PlanForm(props: {
+  readonly plan: Plan;
+  readonly today: string;
+  readonly onDone: () => void;
+  readonly onCancel: () => void;
+}) {
+  const [plan] = useState(props.plan);
+  const save = (closed: boolean) => (v: Readonly<Record<string, string>>) =>
+    api(`${PLANS}/${enc(plan.id)}`, {
+      method: "PUT",
+      body: { plan: planBody(v, closed), expectedVersion: plan.version },
+    });
+  return (
+    <PlanningForm
+      title={t("planning.change_one", { what: plan.title })}
+      fields={planFields()}
+      start={planValues(plan, props.today)}
+      actions={[
+        { label: t("planning.save"), send: save(plan.closed) },
+        {
+          label: plan.closed ? t("planning.plan.open_again") : t("planning.plan.close"),
+          send: save(!plan.closed),
+        },
+      ]}
+      onDone={props.onDone}
+      onCancel={props.onCancel}
+    />
+  );
+}
+
 function PlanPanel(props: {
   readonly siteId: string;
   readonly plan: Plan;
@@ -196,11 +229,6 @@ function PlanPanel(props: {
   const close = () => {
     setOpen(undefined);
   };
-  const save = (closed: boolean) => (v: Readonly<Record<string, string>>) =>
-    api(`${PLANS}/${enc(plan.id)}`, {
-      method: "PUT",
-      body: { plan: planBody(v, closed), expectedVersion: plan.version },
-    });
   const done = () => {
     close();
     props.onSaved();
@@ -255,20 +283,7 @@ function PlanPanel(props: {
         </ul>
       )}
       {!props.mayEdit ? null : open === "plan" ? (
-        <PlanningForm
-          title={t("planning.change_one", { what: plan.title })}
-          fields={planFields()}
-          start={planValues(plan, props.today)}
-          actions={[
-            { label: t("planning.save"), send: save(plan.closed) },
-            {
-              label: plan.closed ? t("planning.plan.open_again") : t("planning.plan.close"),
-              send: save(!plan.closed),
-            },
-          ]}
-          onDone={done}
-          onCancel={close}
-        />
+        <PlanForm plan={plan} today={props.today} onDone={done} onCancel={close} />
       ) : open === "new" ? (
         <ProjectForm siteId={props.siteId} plan={plan} onDone={done} onCancel={close} />
       ) : (

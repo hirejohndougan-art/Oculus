@@ -32,6 +32,8 @@ import type { WizardStep } from "./model";
 export const ADD_OBJECT_ENTRY = "add-object-entry";
 export const ADD_OBJECT_EXIT = "add-object-exit";
 
+/** The longest notes (core's `MAX_STORAGE_NOTE_LENGTH`). */
+const MAX_NOTES = 2_000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface Thing {
@@ -788,6 +790,7 @@ export function AddObjectEntry(props: {
                 label={t("admin.wizard.entry.said")}
                 value={a.notes}
                 multiline
+                maxLength={MAX_NOTES}
                 onChange={(v) => {
                   set({ ...a, notes: v });
                 }}
@@ -1171,6 +1174,7 @@ export function AddObjectExit(props: {
                 label={t("admin.wizard.exit.notes")}
                 value={a.notes}
                 multiline
+                maxLength={MAX_NOTES}
                 onChange={(v) => {
                   set({ ...a, notes: v });
                 }}

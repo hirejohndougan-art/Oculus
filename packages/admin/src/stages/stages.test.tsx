@@ -363,3 +363,81 @@ describe("StageBatchPanel", () => {
     expect(posts).toEqual([{ to: "needs_photo" }, { to: "needs_photo", after: "100" }]);
   });
 });
+
+describe("stage sets and queues (S-1987)", () => {
+  it("never makes a new stage's key one the set already has", () => {
+    const draft = draftOf(DEFINITION);
+    const blank = {
+      key: "",
+      label: "Cataloged",
+      movers: "",
+      requiredFields: "",
+      needsImage: false,
+      note: "",
+    };
+    const def = definitionOf({ ...draft, stages: [blank, ...draft.stages] });
+    expect(def.stages.map((s) => s.key)).toEqual([
+      "cataloged_2",
+      "needs_photo",
+      "photographed",
+      "cataloged",
+    ]);
+  });
+
+  it("keeps a new stage's key box while an existing key is typed in it", async () => {
+    fakeServer({ "GET /api/stage-sets": [200, { sets: [{ ...VIEW, counts: {} }] }] });
+    wrap(<StageSets />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Photography/ }));
+    await user.click(screen.getByRole("button", { name: "Add a stage" }));
+    const box = screen.getByRole<HTMLInputElement>("textbox", { name: /key/i });
+    await user.type(box, "cataloged_by_two");
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /key/i }).value).toBe(
+      "cataloged_by_two",
+    );
+  });
+
+  it("lists nothing twice when Show more is pressed twice", async () => {
+    const entry = (id: string, title: string) => ({
+      id,
+      kind: "object",
+      title,
+      workflowState: "draft",
+      stageKey: "photographed",
+      enteredAt: "2026-12-13T10:00:00.000Z",
+    });
+    let answer: (() => void) | undefined;
+    fakeServer({ "GET /api/stage-sets": [200, { sets: [{ ...VIEW, counts: {} }] }] });
+    const others = globalThis.fetch;
+    const page = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+      if (!path.includes("/queue")) return others(path, init);
+      asked.push(path);
+      return path.includes("after=")
+        ? new Promise<Response>((done) => {
+            const before = answer;
+            answer = () => {
+              before?.();
+              done(page({ records: [entry(REC2, "Invented cup")] }));
+            };
+          })
+        : Promise.resolve(page({ records: [entry(REC, "Invented teapot")], next: "x" }));
+    });
+    wrap(<StageQueue siteId={SITE} />);
+    const more = await screen.findByRole("button", { name: /more/i });
+    more.click();
+    more.click();
+    await waitFor(() => {
+      expect(answer).toBeDefined();
+    });
+    answer?.();
+    await screen.findByRole("link", { name: "Invented cup" });
+    expect(screen.getAllByRole("link", { name: "Invented cup" })).toHaveLength(1);
+    expect(asked.filter((p) => p.includes("after="))).toHaveLength(1);
+  });
+});
