@@ -75,7 +75,7 @@ function Needs(props: { readonly siteId: string }) {
                     isDisabled={busy}
                     aria-label={t("home.not_today_one", { what: text })}
                     onPress={() => {
-                      act("snooze", [n], "tomorrow");
+                      void act("snooze", [n], "tomorrow");
                     }}
                   >
                     {t("home.not_today")}
