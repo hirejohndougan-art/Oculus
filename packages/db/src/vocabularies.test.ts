@@ -143,8 +143,12 @@ async function organization(name = "Invented Historical Society"): Promise<Organ
   return org;
 }
 
-async function record(org: OrganizationId, fields: Record<string, JsonValue>): Promise<RecordId> {
-  const made = ok(
+async function record(
+  org: OrganizationId,
+  fields: Record<string, JsonValue>,
+  id?: RecordId,
+): Promise<RecordId> {
+  const created = ok(
     createRecord(
       {
         organizationId: org,
@@ -156,6 +160,7 @@ async function record(org: OrganizationId, fields: Record<string, JsonValue>): P
       new Date(T),
     ),
   );
+  const made = id === undefined ? created : { ...created, id };
   ok(await db.transaction((tx) => insertRecord(tx, made, { actor: "system:test" })));
   return made.id;
 }
@@ -750,13 +755,14 @@ describe("stale records", () => {
       expect((await refresh(org, id)).ok).toBe(false);
       broken.push(id);
     }
-    // ...and one good stale record, after all of them by ID.
-    const highest = [...broken].sort().at(-1) ?? "";
-    let good = await record(org, { subjects: [LCSH] });
-    while (good < highest) {
-      await tx((q) => deleteRecordDirectly(q, org, good));
-      good = await record(org, { subjects: [LCSH] });
-    }
+    // ...and one good stale record, after all of them by ID: the ID is given,
+    // since drawing random ones until one sorts last can take any number of tries.
+    const good = await record(
+      org,
+      { subjects: [LCSH] },
+      "ffffffff-ffff-4fff-bfff-ffffffffffff" as RecordId,
+    );
+    expect([...broken, good].sort().at(-1)).toBe(good);
 
     // A job refreshing everything stale, a page of 3 at a time.
     const seen: RecordId[] = [];
