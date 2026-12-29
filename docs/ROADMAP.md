@@ -528,6 +528,7 @@ Goal: pick a place in Dickinson and see its past. John: "Do all of part 1 and me
   - [x] **T-210f** A place both written and linked on an item shows once.
   - [ ] **T-210g** (needs John) On the live site, once updated: add the fields, map `broader_place`, review the links group by group, then make `place_link` public as `spatial`. Question: may Claude start with the list of links?
   - [ ] **T-210h** (needs John) Map points from the building map, with its certainty labels. Question: can you add `dickinson-building-map.md` to this project?
+  - [ ] **T-210i** (John, 2026-12-28 7:43 PM CT: "Add it") **Pick a place's point on a map.** `deps: S-493b, T-210b` A place record gets the same map picker other records have (`MapPicker`): a click, tap or Enter fills its latitude and longitude, which can still be typed. The location's certainty (exact, approximate or area) is chosen beside it when the template has `location_certainty`; when it doesn't, the panel says the point shows as approximate. Works by keyboard and on a phone. Today only typed numbers work, because `RecordEditor` leaves places out of `PositionPanel`.
 
 ### Part 2 (approved: T-211 to T-214 on 2026-12-27, T-215 to T-218 on 2026-12-28)
 
