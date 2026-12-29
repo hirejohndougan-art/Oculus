@@ -42,16 +42,16 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F27 | NAGPRA, cultural rules and holds (data) | 21 | 9,272 | 19 | S-1760 to S-1769 | 1278 to 1280 | Jan 2, 6:40 AM | Done, 2026-12-28: 4 problems fixed |
 | F28 | NAGPRA, cultural rules and holds (screens) | 34 | 8,488 | 12 | S-1770 to S-1779 | 1281 to 1283 | Jan 2, 11:40 AM | Done, 2026-12-28: 10 problems fixed |
 | F29 | Accessions, deeds, loans and removals (rules) | 19 | 12,520 | 27 | S-1780 to S-1789 | 1284 to 1286 | Jan 2, 4:40 PM | Done, 2026-12-28: 8 problems fixed |
-| F30 | Accessions, deeds, loans and removals (saving, forms) | 34 | 12,821 | 10 | S-1790 to S-1799 | 1287 to 1289 | Jan 2, 9:40 PM | Not started |
-| F31 | Accessions, deeds, loans and removals (guided steps) | 28 | 10,344 | 10 | S-1800 to S-1809 | 1290 to 1292 | Jan 3, 1:40 AM | Not started |
-| F32 | Imports and exports: finding aids, library, Omeka rules | 24 | 13,736 | 35 | S-1810 to S-1819 | 1293 to 1295 | Jan 3, 6:40 AM | Not started |
-| F33 | Imports and exports: spreadsheets, PastPerfect, sync rules | 33 | 13,451 | 20 | S-1820 to S-1829 | 1296 to 1298 | Jan 3, 11:40 AM | Not started |
+| F30 | Accessions, deeds, loans and removals (saving, forms) | 34 | 12,821 | 10 | S-1790 to S-1799 | 1287 to 1289 | Jan 2, 9:40 PM | Done, 2026-12-29: 10 problems fixed |
+| F31 | Accessions, deeds, loans and removals (guided steps) | 28 | 10,344 | 10 | S-1800 to S-1809 | 1290 to 1292 | Jan 3, 1:40 AM | Done, 2026-12-29: 18 problems fixed |
+| F32 | Imports and exports: finding aids, library, Omeka rules | 24 | 13,736 | 35 | S-1810 to S-1819 | 1293 to 1295 | Jan 3, 6:40 AM | Done, 2026-12-29: 14 problems fixed |
+| F33 | Imports and exports: spreadsheets, PastPerfect, sync rules | 33 | 13,451 | 20 | S-1820 to S-1829 | 1296 to 1298 | Jan 3, 11:40 AM | Done, 2026-12-29: 12 problems fixed |
 | F34 | Imports and exports: the jobs that run them | 33 | 13,576 | 20 | S-1830 to S-1839 | 1299 to 1301 | Jan 3, 4:40 PM | Not started |
-| F35 | Import and sync screens | 24 | 8,596 | 12 | S-1840 to S-1849 | 1302 to 1304 | Jan 3, 9:40 PM | Not started |
+| F35 | Import and sync screens | 24 | 8,596 | 12 | S-1840 to S-1849 | 1302 to 1304 | Jan 3, 9:40 PM | Done, 2026-12-29: 10 problems fixed |
 | F36 | Backups, restores and database upkeep | 27 | 14,929 | 21 | S-1850 to S-1859 | 1305 to 1307 | Jan 4, 1:40 AM | Not started |
-| F37 | Desktop version and updates | 30 | 15,180 | 28 | S-1860 to S-1869 | 1308 to 1310 | Jan 4, 6:40 AM | Not started |
-| F38 | Preservation: bags, exits and copies elsewhere (data) | 24 | 11,914 | 19 | S-1870 to S-1879 | 1311 to 1313 | Jan 4, 11:40 AM | Not started |
-| F39 | Preservation: file checks, copies and screens | 41 | 10,286 | 18 | S-1880 to S-1889 | 1314 to 1316 | Jan 4, 4:40 PM | Not started |
+| F37 | Desktop version and updates | 30 | 15,180 | 28 | S-1860 to S-1869 | 1308 to 1310 | Jan 4, 6:40 AM | Done, 2026-12-29: 17 problems fixed |
+| F38 | Preservation: bags, exits and copies elsewhere (data) | 24 | 11,914 | 19 | S-1870 to S-1879 | 1311 to 1313 | Jan 4, 11:40 AM | Done, 2026-12-29: 9 problems fixed |
+| F39 | Preservation: file checks, copies and screens | 41 | 10,286 | 18 | S-1880 to S-1889 | 1314 to 1316 | Jan 4, 4:40 PM | Done, 2026-12-29: 10 problems fixed |
 | F40 | Page builder: rules and drawing | 41 | 13,513 | 30 | S-1890 to S-1899 | 1317 to 1319 | Jan 4, 9:40 PM | Not started |
 | F41 | Page builder: editing canvas and controls | 29 | 15,440 | 9 | S-1900 to S-1909 | 1320 to 1322 | Jan 5, 1:40 AM | Not started |
 | F42 | Page builder: panels, saving and styles | 45 | 14,435 | 12 | S-1910 to S-1919 | 1323 to 1325 | Jan 5, 6:40 AM | Not started |

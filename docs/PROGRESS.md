@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-29 3:14 AM CT · Merge run · Merged: full review runs F30 to F33, F35 and F37 to F39 (John's list)
+
+- 100 problems fixed by the review, under S-1790 to S-1889. The full test passed on PostgreSQL 15 and 19 (run 52475179401): 15,439 tests and 72 in the browser. Baseline 15,300 to 15,439. 32 of the 56 review runs are merged. No database update.
+- The first full test failed on one test only, on PostgreSQL 19: the stale records test drew random IDs until one sorted last and ran out of time; its last record is now given an ID.
+- F30 and F31 both changed the guided deed of gift's list of accessions: it asks for those still waiting for a deed, and reads older ones when asked.
+
 ## 2026-12-28 11:46 PM CT · Merge run · Merged: B18 (S-3090), B19 (T-210i) and B20 (S-1559) (John's list)
 
 - A new item's next ID number, a place's point on a map, and steady names for records collected from a site at a path. The full test passed on PostgreSQL 15 and 19 (run 52447559425): 15,300 tests and 72 in the browser. Baseline 15,280 to 15,300. All 20 build groups and 24 of the 56 review runs are merged. No database update.

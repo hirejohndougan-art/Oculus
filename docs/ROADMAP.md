@@ -481,6 +481,81 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] S-1785 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F29): the list of deed forms reads titles only, in one question.
   - [x] S-1786 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F29): of two requests at once for the same deed form translation, the second is told it exists.
   - [x] S-1787 MERGED, NOT REVIEWED (John's list, 2026-12-28; full review run F29): the Caribbean guilder (XCG) is taken as a loan's currency; the older ANG stays.
+  - [x] S-1790 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): loans due, saving a loan, and object entries' lists and saves read their records and loans at once, not one at a time.
+  - [x] S-1791 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a condition check reads only its own record's checks; one naming no loan reads no loans or moves and waits for no storage save.
+  - [x] S-1792 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a loan-out warning never names a loan the person may not see; a record added later to an object entry must be on its loan.
+  - [x] S-1793 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): catalog and record pickers ask the server for the kinds they want, so a donor isn't crowded out by items naming them.
+  - [x] S-1794 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a signed form is filed on its link's accession however old, and older accessions can be shown to choose from.
+  - [x] S-1795 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a donor's page, the Deeds list and the guided deed of gift ask for that donor's, or the waiting, accessions, however old.
+  - [x] S-1796 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a removal or a donor's contact details are saved only over the version they were typed on.
+  - [x] S-1797 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): a gift letter names someone who gave only money, from their own record; a voided gift gets no receipt.
+  - [x] S-1798 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): donor links offer at most 30 days, show the day here, and say when the forms couldn't be read.
+  - [x] S-1799 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F30): the printed register names only a range that narrows it.
+  - [x] S-1800 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): "Start another" after a donation begins without the last donor's photos, which were attached to the next donor's gift.
+  - [x] S-1801 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): after a loan's items move, "Start another" starts blank and offers only what can still move; a loan's steps open on the site last worked in.
+  - [x] S-1802 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): a loan screen asks for its items' names 50 at a time, not one request each; unexplained moves that can't be read are never shown as 0.
+  - [x] S-1803 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): the deed form builder lets a condition on a removed question be put right, and asks before leaving unsaved changes.
+  - [x] S-1804 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): the deaccession steps keep a planned disposal in the proposal's notes, name no recipient for a destroyed item, and say why a step wasn't taken.
+  - [x] S-1805 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): "Get a deed of gift signed" looks past the newest 100 accessions; its link opens on the site in use and shows local days.
+  - [x] S-1806 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): a loan receipt prints only once its conditions are read; a saved agreement wording says so, and a clash says why.
+  - [x] S-1807 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): loan reminders keep loans past the first hundred ticked, and name each loan left out by its number.
+  - [x] S-1808 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): a loan's status and steps read in the person's language, refusals give the reason, and an assessment being written survives other saves.
+  - [x] S-1809 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F31): a new deed form takes the chosen form's name and previews what is saved; a new loan's review shows who authorised it.
+  - [x] S-1810 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): a MARC import keeps a library's own fields (59X, 9XX), its holdings and a link's nonpublic note staff-only.
+  - [x] S-1811 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): a MARC import reads files with a byte order mark, 008's dates and language, old joined language codes, each keyword, and keeps subject parts.
+  - [x] S-1812 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): two spaces in a row in the finding aid settings no longer stop every finding aid file.
+  - [x] S-1813 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): an EAC-CPF import keeps approximate dates and half-read dates' words, says which dates it leaves out, and adds no stray spaces.
+  - [x] S-1814 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): MODS titles keep their part number and name; the MODS a record offers keeps letters outside the basic plane.
+  - [x] S-1815 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): the Omeka import keeps what Omeka says of media with no file of their own in the item's staff notes.
+  - [x] S-1816 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): newspaper batches written by CCS's software (file://./ paths) are read, and a thumbnail is never the page's picture.
+  - [x] S-1817 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): a book import keeps a heading's name whole, and says when a date of publication is left out.
+  - [x] S-1818 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F32): a MARC export writes railroads and firms named for places as organizations.
+  - [x] S-1820 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a PastPerfect import keeps a middle initial or shelf F, near-alike columns, a pledge's schedule, and words after a date or a way of receiving; a column sent by hand goes only there.
+  - [x] S-1821 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a person or business here whose name has a full stop or a comma (Jr., Co.) is recognized by a PastPerfect import.
+  - [x] S-1822 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a public finding aid names creators once, on the unit they are given to, and reads each creator once.
+  - [x] S-1823 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): an Omeka import run again leaves records filed where staff put them, and never republishes one staff withdrew (reported as withdrawn_here).
+  - [x] S-1824 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): the Omeka details move leaves out a field records still hold old values under, says so, and moves the rest.
+  - [x] S-1825 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): the list of a person's spreadsheet updates is counted by the database, no step read.
+  - [x] S-1826 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a printed copy without staff details names only linked records that are published.
+  - [x] S-1827 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a spreadsheet's lines of empty cells are left out, as blank lines are.
+  - [x] S-1828 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): a sync asked for more often is next due within its new interval; a key's name with a control character is refused in words.
+  - [x] S-1829 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F33): Omeka's HTML is read in one pass, with old Windows dashes and quotes and every accented letter's name.
+  - [x] S-1840 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): sorting records tries again after a missed answer, skips nothing unsaid, carries no typed date to the next record, and gives the server's words for a refusal.
+  - [x] S-1841 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): a spreadsheet and its choices can't be changed while it is being checked or saved.
+  - [x] S-1842 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): saved columns never replace another template's of the same name, and are read again after a refusal.
+  - [x] S-1843 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): an import, upload or sync link waiting for the password is dropped when a choice it was made from changes.
+  - [x] S-1844 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): a PastPerfect contact kept as a separate person can be linked again after another check.
+  - [x] S-1845 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): the Omeka and newspaper import screens stay up when one answer is missed.
+  - [x] S-1846 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): a report that can't be downloaded says so, and "Saved" goes once a mapping is refused.
+  - [x] S-1847 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): a sync link's open form stays when another link changes, and doesn't write over a change made meanwhile.
+  - [x] S-1848 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F35): the guided import names every column with the same mistake in one row.
+  - [x] S-1860 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): backups made before an update are kept by when they were made, always with the one just made and the first before that version.
+  - [x] S-1861 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): automatic updates never put back a version someone went back from, nor replace a newer package left waiting.
+  - [x] S-1862 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): the desktop version reads settings saved by Notepad, finds them where the launcher does, and updates when its folder is a link.
+  - [x] S-1863 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): Install is offered again once a database update held by the server fails or is withdrawn.
+  - [x] S-1864 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): one failed look at an update's progress leaves the Updates page, and a password being offered, as they are.
+  - [x] S-1865 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): the number of backups to keep can be cleared and typed again; the schedule isn't saved without one.
+  - [x] S-1866 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): the Backups page no longer warns about a folder that will be made at the first backup.
+  - [x] S-1867 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): an update lock left by a stopped server with this one's process number is taken over.
+  - [x] S-1868 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): a release already found stays offered when GitHub can't give its files just then.
+  - [x] S-1869 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F37): two requests at once, a fresh backup question each time, an empty restart setting, Mac group names with spaces, problem states in Spanish.
+  - [x] S-1870 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): an Archivematica transfer file that can't be deleted is tried again, never recorded as gone.
+  - [x] S-1871 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): a transfer whose runs are stopped each time ends after 12 (or at its time limit once sent); a page that isn't Archivematica's answer is waited out.
+  - [x] S-1872 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): a full bag waiting to be sent isn't, once full bags are turned off.
+  - [x] S-1873 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): a public bag's history no longer names the organization's storage.
+  - [x] S-1874 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): a full bag holds a record that no longer reads, as the database has it, with its files, and says why.
+  - [x] S-1875 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): the exits list, and an exit's history, ask for the intakes they return once, not one by one.
+  - [x] S-1876 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F38): quicker matching and naming of many files; Windows device names with a second dot; a bag check follows ./ and ../; a second location that doesn't answer is said; an impossible date is refused.
+  - [x] S-1880 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a server that stays up warns that file checks are overdue; its short passes keep a fifth of their time for it.
+  - [x] S-1881 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a preservation copy slower than one run waits its turn, and a missing temporary folder no longer stops the format pass or the JHOVE checks.
+  - [x] S-1882 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a purged file's second copy whose folder is gone counts as removed; odd ones are said once a run and don't hold up new copies.
+  - [x] S-1883 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): an off-site object already there is compared by size first, and hashing it stops at the copy's time limit.
+  - [x] S-1884 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a container's page gets every record's name and site in one answer, not one request each.
+  - [x] S-1885 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a storage or box-size form saves with the version it opened with, so a colleague's newer change is refused, not overwritten.
+  - [x] S-1886 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): the storage tree, All containers and an inventory's places work out every path once, not once for each place and key press.
+  - [x] S-1887 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): a failed next page or repeat look keeps the lists, the Bags and the Archivematica settings on screen; bags that can't be listed say so.
+  - [x] S-1888 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): correcting an off-site or Archivematica setting while the password is asked for cancels the older save.
+  - [x] S-1889 MERGED, NOT REVIEWED (John's list, 2026-12-29; full review run F39): "Make the bag" on a record comes back by itself once the bag being made is done.
   - [x] S-1270 MERGED, REVIEWED (review run 4, 2026-12-27: the search index's reads and browse-filters.ts; John's redesign chat, 2026-12-26): search's and the home page's lists and counts leave out a withdrawn or held back record at once.
   - [x] S-1320 MERGED, NOT REVIEWED (John's exhibit chat, 2026-12-26: "Merge when safe"): each exhibit has a card, made on its Card tab; the Exhibit Card element shows one or fades between several. No database update.
   - [x] S-2400 MERGED, NOT REVIEWED (John's exhibit chat, 2026-12-27). **A side-by-side exhibit card changes shape when pointed at** (found by John): it turned photo-on-top under the mouse. It keeps its shape now, with a slight shadow. No database update.
