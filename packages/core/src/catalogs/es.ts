@@ -1628,7 +1628,7 @@ export const ES: MessageCatalog = Object.freeze({
     "No se puede leer el archivo de estado de la tarea de actualización, así que este sitio de Oculus no sabe si se actualiza solo.",
   "mail.job_stopped.subject": "Oculus ya no se actualiza solo",
   "mail.job_stopped.fix":
-    "Revise las tareas programadas del proveedor de alojamiento (en SiteGround: Site Tools > Devs > Cron Jobs): debe estar `bash ~/oculus-app/deploy/siteground/update.sh --when-due` cada 5 minutos, y lea ~/oculus-update.log.",
+    "Revise en las tareas programadas de su alojamiento (cron) la que ejecuta update.sh --when-due cada 5 minutos, y lea ~/oculus-update.log.",
   "mail.job_stopped.daily":
     "La pantalla Problemas muestra la misma comprobación. Este correo llega una vez al día mientras falle.",
   "mail.changed.subject": "Se cambió su contraseña de Oculus",

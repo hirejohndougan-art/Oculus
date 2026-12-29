@@ -383,7 +383,7 @@ function oaiFinding(input: ServerCheckInput, settings: Env): ServerFinding {
   const path = input.settingsPath;
   const name = OAI_ADMIN_EMAIL_ENV;
   const restart =
-    "If the always-running app is on, restart it in Site Tools > Devs > Node.js. Then run this check again.";
+    "If the always-running app is on, restart it in your host's Node.js settings. Then run this check again.";
   const at = findSettingLine(input.settingsText, name);
   if (at.kind === "missing") {
     return {
@@ -433,7 +433,7 @@ function oaiFinding(input: ServerCheckInput, settings: Env): ServerFinding {
       label,
       status: "do",
       detail: `${name} is right, but ${PUBLIC_DATABASE_URL_ENV} isn't set, so there are no public pages to share from.`,
-      steps: ['Follow "Public sites at a path" in deploy/siteground/README.md.'],
+      steps: ['Follow "Public sites at a path" in the shared hosting guide.'],
     };
   }
   return {
@@ -597,9 +597,9 @@ async function alwaysOnFinding(
       probe.fix === ALWAYS_ON_SETUP
         ? [
             "Optional: pages are faster with it, and the site works without it.",
-            'Follow "The always-running app" in deploy/siteground/README.md (about 15 minutes, or step by step with Claude).',
+            'Follow "The always-running app" in the shared hosting guide (about 15 minutes, or step by step with Claude).',
           ]
-        : [probe.fix ?? "Restart it in Site Tools > Devs > Node.js."],
+        : [probe.fix ?? "Restart it in your host's Node.js settings."],
   };
 }
 
@@ -619,7 +619,7 @@ export async function runServerCheck(input: ServerCheckInput): Promise<ServerFin
       label: "PostgreSQL's version",
       status: "do",
       detail: `${DATABASE_URL} isn't in ${input.settingsPath}, so the database couldn't be asked.`,
-      steps: ['Follow "Set up" in deploy/siteground/README.md.'],
+      steps: ['Follow "Set up" in the shared hosting guide.'],
     });
   } else {
     try {

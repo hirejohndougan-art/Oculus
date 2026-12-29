@@ -81,7 +81,12 @@
  * (fresh entry, as installing).
  */
 import { issue, type UserId } from "@oculus/core";
-import { insertOwnerSignInEvent, type Queryable, type SecretKeyring } from "@oculus/db";
+import {
+  insertOwnerSignInEvent,
+  insertSystemEvent,
+  type Queryable,
+  type SecretKeyring,
+} from "@oculus/db";
 import type { PeopleContext, RecordService, ServiceContext, ServiceResult } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
@@ -108,6 +113,8 @@ import {
 import { runningVersionOf, type UpdateChecker } from "./update-github.js";
 import {
   readGitUpdateRequest,
+  setUpdatesInstallThemselves,
+  updatesInstallThemselves,
   readGitUpdateStatus,
   requestGitUpdateCheck,
 } from "./update-git-status.js";
@@ -414,6 +421,10 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
         const who = await allowed(request, reply, context, false);
         if ("refusal" in who) return who.refusal;
         if (manager === undefined) {
+          const asked =
+            options.gitStatusFile === undefined
+              ? null
+              : await readGitUpdateRequest(options.gitStatusFile);
           return {
             configured: false,
             // Shown only: a copy run from the repository (shared hosting's git
@@ -426,10 +437,19 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
               options.gitStatusFile === undefined
                 ? null
                 : await readGitUpdateStatus(options.gitStatusFile),
-            gitCheckRequestedAt:
+            // "Check for updates" (`gitCheckOnly`) or Update, not taken by the job yet.
+            gitCheckRequestedAt: asked?.at ?? null,
+            gitCheckOnly: asked?.check ?? false,
+            // S-3130: whether updates install by themselves, and the last ones.
+            gitAutomatic:
               options.gitStatusFile === undefined
                 ? null
-                : await readGitUpdateRequest(options.gitStatusFile),
+                : await updatesInstallThemselves(options.gitStatusFile),
+            gitHistory:
+              options.gitStatusFile === undefined
+                ? null
+                : ((await (await versionsModule()).readUpdateHistory(options.gitStatusFile))
+                    ?.updates ?? []),
             // The last "Check now" (T-125a).
             gitCheckNow:
               options.gitStatusFile === undefined
@@ -473,21 +493,53 @@ export function updateApiRoutes(options: UpdateApiOptions, shared: Shared): Ocul
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const who = await allowed(request, reply, context, false);
         if ("refusal" in who) return who.refusal;
-        const read = body(request, reply, ["backup"]);
+        const read = body(request, reply, ["backup", "check"]);
         if ("refusal" in read) return read.refusal;
+        // Only looks, installing nothing (S-3130).
+        const check = read.value.check ?? false;
         // Install asks whether to back up first (S-365): for an update with
         // no database changes, the job then backs up before switching.
         const backup = read.value.backup ?? false;
-        if (typeof backup !== "boolean") throw new Refusal(400, "bad_body");
+        if (typeof backup !== "boolean" || typeof check !== "boolean") {
+          throw new Refusal(400, "bad_body");
+        }
         const file = options.gitStatusFile;
         if (file === undefined) throw new Refusal(503, "update_check_off");
-        const gitCheckRequestedAt = await requestGitUpdateCheck(file, Date.now(), { backup });
+        const gitCheckRequestedAt = await requestGitUpdateCheck(file, Date.now(), {
+          backup,
+          check,
+        });
         // Started at once where the host lets it (T-125b); cron takes it otherwise.
         const startedNow =
           options.startJobNow === undefined
             ? false
             : await options.startJobNow(file).catch(() => false);
         return { gitCheckRequestedAt, startedNow };
+      }),
+    },
+    {
+      // Updates install by themselves, or every one waits for a person (S-3130).
+      method: "PUT",
+      path: "/api/system/update/git-automatic",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        // Turning them on or off needs the password and a fresh code (D-084).
+        const who = await allowed(request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const read = body(request, reply, ["enabled"]);
+        if ("refusal" in read) return read.refusal;
+        const { enabled } = read.value;
+        if (typeof enabled !== "boolean") throw new Refusal(400, "bad_body");
+        const file = gitFile();
+        await setUpdatesInstallThemselves(file, enabled);
+        try {
+          await insertSystemEvent(shared.db, {
+            actorId: who.userId as UserId,
+            kind: enabled ? "automatic_updates_on" : "automatic_updates_off",
+          });
+        } catch (error) {
+          log({ event: "service_error", operation: "updateChoiceLog", ...redactedError(error) });
+        }
+        return { gitAutomatic: enabled };
       }),
     },
     {

@@ -75,12 +75,16 @@ export async function updateFacts(
     // when cron has stopped altogether; email that can't go never costs the bell.
     await updates.emailJobStopped?.(file).catch(() => undefined);
   } else if (status.state === "held") {
+    // How many things it brings, when that is known (S-3130).
+    const { readUpdateVersions } = await import("./update-versions.js");
+    const versions = await readUpdateVersions(file);
+    const known = versions !== null && versions.latest.commit === status.latest ? versions : null;
     facts.push({
       kind: "update_waiting",
       id: idOf(status.latest),
       level: 0,
       at: null,
-      count: status.migrations,
+      count: known === null ? 0 : known.changes.length + known.more,
       link: LINK,
     });
   } else if (status.state === "failed" && install?.commit !== status.latest) {

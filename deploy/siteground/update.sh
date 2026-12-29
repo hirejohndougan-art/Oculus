@@ -63,8 +63,10 @@ LOCK="$STATE/.oculus-update.lock"
 # What the last run did, for the admin's Updates tab (D-229): the server reads
 # it from the path in its OCULUS_GIT_UPDATES_STATUS.
 STATUS_FILE="${OCULUS_GIT_UPDATES_STATUS:-$STATE/oculus-update-status.json}"
-# "Check for updates now" in the admin leaves this file; the next run takes it.
+# "Check for updates" and Update in the admin leave this file; the next run takes it.
 REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-request"
+# There while a system manager wants every update to wait for them (S-3130).
+ASK_FIRST_FILE="$(dirname "$STATUS_FILE")/oculus-update-ask-first"
 # "Install the database update" in the admin (T-126): the request (no
 # password in it) and what this script tells the tab while installing it.
 DB_REQUEST_FILE="$(dirname "$STATUS_FILE")/oculus-update-db-request"
@@ -282,25 +284,33 @@ printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || true
 # This run answers any "Check for updates now" waiting. Asked for in the
 # admin, it is a person's run (S-328): no waiting for a published build, and
 # its progress goes to the tab (S-330).
-ASKED_IN_ADMIN="" CODE_BACKUP="" SKIP_BACKUP=""
-[ -f "$REQUEST_FILE" ] && ASKED_IN_ADMIN=yes
+# "Check for updates" (S-3130) only looks: its second line is "check", and
+# what it finds waits in the tab, with what it brings, until Update is
+# pressed there (or cron's next ordinary run installs it).
+ASKED_IN_ADMIN="" CODE_BACKUP="" SKIP_BACKUP="" CHECK_ONLY=""
+if [ -f "$REQUEST_FILE" ]; then
+  if grep -qx check "$REQUEST_FILE" 2>/dev/null; then CHECK_ONLY=yes; else ASKED_IN_ADMIN=yes; fi
+fi
 # Install asked to back up first (S-365): a second line, "backup".
 [ -n "$ASKED_IN_ADMIN" ] && grep -qx backup "$REQUEST_FILE" 2>/dev/null && CODE_BACKUP=yes
 rm -f "$REQUEST_FILE"
 RESULT="" CUR="" NEW="" MIGRATIONS=0
 # From the admin (T-126): the owner's settings, in memory only.
 FROM_ADMIN="" OWNER_ENV="" STEP="" BACKUP_SHOWN=""
-# Progress for the tab (T-126, S-330): an install from the admin, or an
-# update without database changes asked for there ("Update now"). Each step
+# Progress for the tab (T-126, S-330): every update, whoever or whatever
+# started it (S-3130; only those asked for in the admin before). Each step
 # with when it began, and a heartbeat: the file is touched every 15 seconds
 # while the run works, so a long build or backup still shows it is alive.
-PROGRESS_CODE="" STARTED_AT="" STEPS_JSON="" LAST_STEP="" HEART=""
+PROGRESS="" STARTED_AT="" STEPS_JSON="" LAST_STEP="" HEART=""
+# What the file said before this run, put back when this run ends without
+# news: its build isn't published yet, or cron met the same failure again.
+PROGRESS_BEFORE=""
 db_progress() {
-  [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ] || return 0
+  [ -n "$PROGRESS" ] || return 0
   local now kind=database step="${2:-$1}"
   now="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   [ -n "$STARTED_AT" ] || STARTED_AT="$now"
-  [ -n "$PROGRESS_CODE" ] && kind=code
+  [ "$MIGRATIONS" -eq 0 ] && kind=code
   case "$1" in
     failed | updated) ;;
     *)
@@ -341,10 +351,23 @@ owner_text() {
   if [ -n "$FROM_ADMIN" ]; then printf '%s' "$OWNER_ENV"; else cat "$MIGRATE_ENV"; fi
 }
 finish_db() {
-  if [ -n "$FROM_ADMIN" ] || [ -n "$PROGRESS_CODE" ]; then
-    [ "$RESULT" = updated ] || db_progress failed "$STEP"
-  fi
+  # The heartbeat first, or it could touch the file put back below.
   [ -n "$HEART" ] && kill "$HEART" 2>/dev/null
+  if [ -n "$PROGRESS" ] && [ "$RESULT" != updated ]; then
+    if [ "$RESULT" = waiting_for_build ] ||
+      { [ -z "$FROM_ADMIN$ASKED_IN_ADMIN$MIGRATE_ENV" ] &&
+        [[ "$PROGRESS_BEFORE" == *'"state":"failed","commit":"'"$NEW"'"'* ]]; }; then
+      if [ -n "$PROGRESS_BEFORE" ]; then
+        printf '%s\n' "$PROGRESS_BEFORE" > "$DB_PROGRESS_FILE.next" 2>/dev/null &&
+          chmod 600 "$DB_PROGRESS_FILE.next" && mv -f "$DB_PROGRESS_FILE.next" "$DB_PROGRESS_FILE"
+      else
+        rm -f "$DB_PROGRESS_FILE"
+      fi
+    else
+      HEART=done
+      db_progress failed "$STEP"
+    fi
+  fi
   OWNER_ENV=""
 }
 write_status() {
@@ -363,7 +386,7 @@ write_status() {
     script="$copy/packages/api/dist/update-versions.js"
     if [ -n "$copy" ] && [ -f "$script" ] &&
       "$NODE" "$script" --repo "$copy" --running "$running" --latest "${NEW:-$CUR}" \
-        --status "$STATUS_FILE" >>"$LOG" 2>&1; then
+        --status "$STATUS_FILE" --log "$LOG" >>"$LOG" 2>&1; then
       printf '%s' "$key" > "$VERSIONS_KEY" 2>/dev/null
     fi
   fi
@@ -461,14 +484,23 @@ if [ "$MIGRATIONS" -gt 0 ] && [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ]; the
   fi
   exit 0
 fi
+# Only looking, or every update waits for a person (S-3130): it is shown in
+# the tab and the bell. One that changes nothing but the project's own notes
+# is nothing to choose, so it goes in as before.
+if [ -z "$MIGRATE_ENV" ] && [ -z "$FROM_ADMIN" ] && [ -z "$ASKED_IN_ADMIN" ] &&
+  { [ -n "$CHECK_ONLY" ] || { [ -n "$WHEN_DUE" ] && [ -f "$ASK_FIRST_FILE" ]; }; } &&
+  [ -n "$(git diff --name-only "$CUR" "$NEW" | grep -vE '^(docs|design)/|\.md$' | head -n 1)" ]; then
+  RESULT=held
+  exit 0
+fi
 
 # From here, any exit before the switch is a failure.
 RESULT=failed
 # An admin request for an update with no database changes is moot.
 [ -z "$FROM_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && rm -f "$DB_REQUEST_FILE"
-# "Update now" in the admin, for an update without database changes: the tab
-# shows its progress too (S-330).
-[ -z "$FROM_ADMIN" ] && [ -n "$ASKED_IN_ADMIN" ] && [ "$MIGRATIONS" -eq 0 ] && PROGRESS_CODE=yes
+# The tab shows every update's progress, cron's and a run by hand's too (S-3130).
+PROGRESS_BEFORE="$(head -c 4096 "$DB_PROGRESS_FILE" 2>/dev/null)"
+PROGRESS=yes
 STEP=building
 db_progress building
 say "update: building ${NEW:0:8} in $NEXT (now ${CUR:0:8})."
@@ -632,7 +664,7 @@ if [ -n "$MIGRATE_ENV" ] || [ -n "$FROM_ADMIN" ]; then
     say "update: granting the writer failed (above); the site stays on ${CUR:0:8}."
     exit 1
   fi
-elif [ -n "$PROGRESS_CODE" ] && [ -n "$CODE_BACKUP" ]; then
+elif [ -n "$CODE_BACKUP" ]; then
   # Install, for an update with no database changes, asked to back up
   # first (S-365): over the connection the scheduled backups use (T-130),
   # since the site's own database user may not read every sequence and
@@ -718,15 +750,6 @@ if ! { ln -sfn "$NEXT" "$APP.next" && mv -Tf "$APP.next" "$APP"; }; then
 fi
 RESULT=updated
 db_progress updated
-# An update run by hand or by cron writes no progress of its own: an
-# earlier failed install's word would otherwise stay on every system
-# manager's screen ("The update to … didn't finish") after the site has
-# moved past it (S-348, John 2026-12-07). Once a newer version is running,
-# that failure is old news.
-if [ -z "$FROM_ADMIN" ] && [ -z "$PROGRESS_CODE" ] && [ -f "$DB_PROGRESS_FILE" ] \
-  && grep -q '"state":"failed"' "$DB_PROGRESS_FILE" 2>/dev/null; then
-  rm -f "$DB_PROGRESS_FILE"
-fi
 rm -f "$HELD"
 prune_backups
 say "update: now running ${NEW:0:8} (was ${CUR:0:8})."

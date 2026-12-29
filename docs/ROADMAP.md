@@ -210,6 +210,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 ## Requests from the live site (John, 2026-12-07 afternoon)
 
+- [~] S-3130 BUILT, NOT MERGED (chat with John, 2026-12-29; group B24, for the next merge run), branch autopilot/list-b24. **The Updates page in one short card: one Update button for everything, every update's progress, what each brought, and no host named.** deps: none
 - [~] S-3150 BUILT, NOT MERGED (chat with John, 2026-12-29; group B25, for the next merge run), branch autopilot/list-b25. **Check my setup, Health and Problems are one Health tab, with the server's checks as a compact list.** deps: none
 - [~] S-3140 BUILT, NOT MERGED (chat with John, 2026-12-29; group B25, for the next merge run), branch autopilot/list-b25. **A building or place with no photo shows a drawing that fits it, and "No photo yet".** deps: none
 - [~] S-3130 BUILT, NOT MERGED (chat with John, 2026-12-29; group B24, for the next merge run), branch autopilot/list-b24. **The Updates page in one short card: one Update button for everything, every update's progress, what each brought, and no host named.** deps: none

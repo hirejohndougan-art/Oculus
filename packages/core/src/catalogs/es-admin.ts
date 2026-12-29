@@ -47,7 +47,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.frame.site_lock.open_site": "Abrir el sitio",
   "admin.frame.site_selector.choose_a_site": "Elija un sitio",
   "admin.frame.site_selector.site": "Sitio",
-  "admin.frame.update_notice.close_this_notice": "Cerrar este aviso",
   "admin.frame.update_notice.hide_this_notice": "Ocultar este aviso",
   "admin.frame.update_notice.it_doesn_t_change_the":
     "No cambia la base de datos. Se ha descargado y comprobado, y puede instalarse desde la pestaña Actualizaciones.",
@@ -285,28 +284,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Cambia la base de datos. Ya se descargó y se verificó, y está lista para instalarse con npm run release -- install en el servidor.",
   "admin.frame.update_notice.it_changes_the_database_so":
     "Cambia la base de datos, así que nunca se instala automáticamente: después de descargarla y verificarla, instálela con npm run release -- install en el servidor.",
-  "admin.frame.update_notice.getting_the_new_version_ready": "preparando la nueva versión",
-  "admin.frame.update_notice.backing_up_the_database":
-    "haciendo la copia de seguridad de la base de datos",
-  "admin.frame.update_notice.applying_the_database_changes":
-    "aplicando los cambios a la base de datos",
-  "admin.frame.update_notice.giving_the_site_s_database_user":
-    "otorgando sus permisos al usuario de la base de datos del sitio",
-  "admin.frame.update_notice.copying_the_admin_s_files_into":
-    "copiando en su lugar los archivos de la administración",
-  "admin.frame.update_notice.switching_to_the_new_version": "cambiando a la nueva versión",
-  "admin.frame.update_notice.commit_commit": "commit {commit}",
-  "admin.frame.update_notice.version_version": "versión {version}",
-  "admin.frame.update_notice.oculus_was_updated_to_what": "Oculus se actualizó a {what}.",
-  "admin.frame.update_notice.the_update_to_what_didn_t": "La actualización a {what} no terminó.",
-  "admin.frame.update_notice.it_finished_at": "Terminó {at}.",
-  "admin.frame.update_notice.updating": "actualizando",
-  "admin.frame.update_notice.the_database_was_backed_up_first":
-    "Primero se hizo una copia de seguridad de la base de datos, en {backup}.",
-  "admin.frame.update_notice.it_stopped_at_while_step_so":
-    "Se detuvo {at} mientras estaba {step}, así que el sitio sigue en su versión.{what}",
-  "admin.frame.update_notice.what_only_system_managers_see_this":
-    "{what} Solo los administradores del sistema ven esto.",
   "admin.frame.update_notice.oculus_version_is_available": "Oculus {version} está disponible.",
   "admin.frame.update_notice.published_published_at": "publicada {publishedAt}",
   "admin.frame.update_notice.built_built_at_what_only_system":
@@ -4878,9 +4855,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.backups.no_connection_for_backups_is_set":
     "No hay una conexión configurada para las copias de seguridad. Pida a quien administra el servidor que defina OCULUS_BACKUP_DATABASE_URL con la conexión del propietario de la base de datos (la que usan las actualizaciones).",
   "admin.settings.backups.this_server_has_no_postgre_sql":
-    "Este servidor no tiene herramientas de copia de PostgreSQL (pg_dump) tan nuevas como la base de datos. Hasta que las tenga, conserve las copias de su proveedor de alojamiento (en SiteGround: Site Tools › Security › Backups).",
+    "Este servidor no tiene herramientas de copia de PostgreSQL (pg_dump) tan nuevas como la base de datos. Hasta que las tenga, conserve las copias de su proveedor de alojamiento.",
   "admin.settings.backups.this_server_s_postgre_sql_backup":
-    "Las herramientas de copia de PostgreSQL de este servidor son más antiguas que la base de datos. Hasta que se encuentren unas más nuevas, conserve las copias de su proveedor de alojamiento (en SiteGround: Site Tools › Security › Backups).",
+    "Las herramientas de copia de PostgreSQL de este servidor son más antiguas que la base de datos. Hasta que se encuentren unas más nuevas, conserve las copias de su proveedor de alojamiento.",
   "admin.settings.backups.the_database_server_is_too_old":
     "El servidor de base de datos es demasiado antiguo para hacer copias de seguridad.",
   "admin.settings.backups.the_database_backup_tool_stopped_with":
@@ -6165,27 +6142,32 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "A partir de entonces, el día de {organizationName} comienza y termina en {target}. Un registro retenido hasta una fecha se hace público cuando ese día comienza allí, lo que puede ser algunas horas antes o después que ahora. Los registros ya públicos o retenidos se ajustan en la próxima comprobación diaria de las restricciones de acceso.",
   "admin.settings.updates.updates": "Actualizaciones",
   "admin.settings.updates.the_update_job_hasn_t":
-    "La tarea de actualización aún no se ha ejecutado. Agréguela a las tareas programadas del alojamiento (cron), como indica deploy/siteground/README.md, y en menos de media hora aparecerá aquí su primera comprobación.",
+    "La tarea de actualización aún no se ha ejecutado. Agréguela a las tareas programadas del alojamiento (cron), como indica la guía de instalación, y en menos de media hora aparecerá aquí su primera comprobación.",
   "admin.settings.updates.the_update_job_s_status":
     "No se puede leer el estado de la tarea de actualización. Revise ~/oculus-update.log en el servidor.",
+  "admin.settings.updates.exact_version":
+    "Commit {commit} en {branch}, versión de la base de datos {database}",
+  "admin.settings.updates.install_by_itself_off":
+    "Desactivado: todas las actualizaciones esperan aquí, y la campana le avisa, hasta que pulse Actualizar.",
+  "admin.settings.updates.install_by_itself_on":
+    "Activado: la mayoría de las actualizaciones se instalan en media hora, sin preguntar. Algunas esperan aquí hasta que pulse Actualizar.",
+  "admin.settings.updates.install_by_itself": "Instalar las actualizaciones automáticamente",
+  "admin.settings.updates.for_this_choice": "Para cambiar cómo se instalan las actualizaciones",
+  "admin.settings.updates.update_settings": "Opciones de actualización",
+  "admin.settings.updates.show_older": "Mostrar actualizaciones anteriores",
+  "admin.settings.updates.nothing_listed": "Pequeños cambios internos, sin nada en la lista.",
+  "admin.settings.updates.n_changes":
+    "{count, plural, =0 {Pequeños cambios internos} one {# cambio} other {# cambios}}",
+  "admin.settings.updates.recent_updates": "Actualizaciones recientes",
+  "admin.settings.updates.starts_soon":
+    "Iniciando la actualización. Empieza en menos de 5 minutos, normalmente al momento, y aquí se ve paso a paso.",
+  "admin.settings.updates.up_to_date": "Oculus está al día",
   "admin.settings.updates.the_update_job_hasn_t_2":
-    "La tarea de actualización no se ha ejecutado desde entonces, así que este sitio dejó de actualizarse solo. Compruebe en las tareas programadas del alojamiento (en SiteGround: Site Tools, Devs, Cron Jobs) que update.sh --when-due se ejecute cada 5 minutos, y lea ~/oculus-update.log en el servidor.",
-  "admin.settings.updates.up_to_date_with_github": "Al día con GitHub.",
-  "admin.settings.updates.updated_to_the_latest_version":
-    "Se actualizó a la versión más reciente de GitHub en la última comprobación.",
-  "admin.settings.updates.github_is_still_building_this":
-    "GitHub aún está compilando esta versión. La tarea de actualización la instala sola cuando se publica la compilación (normalmente en unos minutos), o la compila en este servidor después de media hora. «Instalar actualización» la compila en este servidor de inmediato.",
+    "La tarea de actualización se ha detenido, así que Oculus no se actualiza. Compruebe en las tareas programadas del alojamiento (cron) que update.sh --when-due se ejecute cada 5 minutos, y lea ~/oculus-update.log en el servidor.",
   "admin.settings.updates.github_couldn_t_be_reached":
     "No se pudo conectar con GitHub en la última comprobación. La tarea lo intenta de nuevo en media hora.",
   "admin.settings.updates.the_version_on_github_doesn":
     "La versión de GitHub no es continuación de esta (se reescribió su historial), así que no se actualiza nada hasta que una persona lo revise. Vea ~/oculus-update.log en el servidor.",
-  "admin.settings.updates.running": "En ejecución",
-  "admin.settings.updates.available": "Disponible",
-  "admin.settings.updates.nothing_newer_this_is_the":
-    "nada más nuevo: esta es la versión más reciente",
-  "admin.settings.updates.update": "Actualizar",
-  "admin.settings.updates.check_for_updates_now": "Buscar actualizaciones ahora",
-  "admin.settings.updates.checking_for_updates": "Buscando actualizaciones",
   "admin.settings.updates.only_system_managers_can_update":
     "Solo los administradores del sistema pueden actualizar Oculus.",
   "admin.settings.updates.loading": "Cargando…",
@@ -6234,25 +6216,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates.save": "Guardar",
   "admin.settings.updates.saving_asks_for_your_password":
     "Al guardar se le pedirá de nuevo la contraseña y un código.",
-  "admin.settings.updates.this_server_is_running_running":
-    "Este servidor está ejecutando {running}",
-  "admin.settings.updates.commit_name": "(commit {name})",
-  "admin.settings.updates.it_updates_itself_from_git_hub":
-    "Se actualiza solo desde GitHub aproximadamente cada 30 minutos",
-  "admin.settings.updates.following_name": "siguiendo {name}",
-  "admin.settings.updates.last_checked_checked_at": "Última comprobación: {checkedAt}.",
   "admin.settings.updates.the_last_update_commit_name_failed":
     "La última actualización (commit {name}) falló, así que el sitio sigue en su versión. Los detalles están en ~/oculus-update.log en el servidor.",
-  "admin.settings.updates.database_version_database": "versión de la base de datos {database}",
-  "admin.settings.updates.website_version_version_what": "versión del sitio web {version}{what}",
-  "admin.settings.updates.no_database_changes": "sin cambios en la base de datos",
-  "admin.settings.updates.n_database_changes":
-    "{databaseChanges, plural, one {# cambio en la base de datos} other {# cambios en la base de datos}}",
-  "admin.settings.updates.running_commit_name": "{running} (commit {name})",
-  "admin.settings.updates.latest_commit_name_with_changes":
-    "{latest} (commit {name}), con {changes}",
-  "admin.settings.updates.what_you_asked_at_requested_at":
-    "{what}: usted lo pidió a las {requestedAt}. La tarea de actualización del servidor comienza en menos de 5 minutos e instala una versión más nueva, a menos que cambie la base de datos (la compila en este servidor si GitHub aún no publicó su compilación). Puede salir de esta página: el progreso se muestra aquí y verá un aviso cuando termine la próxima vez que inicie sesión.",
   "admin.settings.updates.starting": "Iniciando…",
   "admin.settings.updates.downloading_the_new_version_from_git":
     "Descargando la versión nueva de GitHub…",
@@ -6352,42 +6317,26 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates.install_updates_automatically":
     "Instalar actualizaciones automáticamente",
   "admin.settings.updates.from_time_zone": "Desde ({timeZone})",
-  "admin.settings.updates_card.a_new_version_is_ready": "Hay una versión nueva lista",
-  "admin.settings.updates_card.installing": "Instalando…",
-  "admin.settings.updates_card.install_update": "Instalar actualización",
-  "admin.settings.updates_card.install_asks_whether_to_back":
-    "«Instalar» pregunta primero si desea hacer una copia de seguridad de la base de datos y luego instala. El sitio sigue en línea mientras tanto.",
-  "admin.settings.updates_card.install_asks_whether_to_back_2":
-    "«Instalar» pregunta primero si desea hacer una copia de seguridad de la base de datos y luego pide la contraseña del propietario de la base de datos. El sitio sigue en línea mientras tanto.",
-  "admin.settings.updates_card.see_what_s_new": "Ver las novedades",
+  "admin.settings.updates_card.version_version": "Versión {version}",
+  "admin.settings.updates_card.see_all": "Ver los {count} cambios",
+  "admin.settings.updates_card.checking": "Buscando…",
+  "admin.settings.updates_card.check_for_updates": "Buscar actualizaciones",
+  "admin.settings.updates_card.updating": "Actualizando…",
+  "admin.settings.updates_card.update_now": "Actualizar ahora",
+  "admin.settings.updates_card.update": "Actualizar",
+  "admin.settings.updates_card.an_update_is_ready": "Hay una actualización lista",
   "admin.settings.updates_card.what_this_update_brings": "Lo que trae esta actualización",
   "admin.settings.updates_card.close": "Cerrar",
-  "admin.settings.updates_card.no_database_changes": " · sin cambios en la base de datos",
   "admin.settings.updates_card.the_changes": "Los cambios",
   "admin.settings.updates_card.back_up_the_database_first":
     "¿Hacer primero una copia de seguridad de la base de datos?",
   "admin.settings.updates_card.yes_back_up_first": "Sí, hacer primero la copia",
-  "admin.settings.updates_card.no_install_without_a_backup": "No, instalar sin copia de seguridad.",
-  "admin.settings.updates_card.this_update_changes_the_database":
-    "Esta actualización cambia la base de datos, así que hágalo solo si acaba de hacer una copia de seguridad con su proveedor de alojamiento.",
-  "admin.settings.updates_card.this_update_doesn_t_change":
-    "Esta actualización no cambia la base de datos.",
+  "admin.settings.updates_card.no_install_without_a_backup":
+    "No, actualizar sin copia de seguridad.",
   "admin.settings.updates_card.i_made_a_backup_with":
-    "Acabo de hacer una copia de seguridad con mi proveedor de alojamiento (SiteGround: Site Tools › Security › Backups › Create).",
+    "Acabo de hacer una copia de seguridad con mi proveedor de alojamiento.",
   "admin.settings.updates_card.cancel": "Cancelar",
-  "admin.settings.updates_card.continue": "Continuar",
-  "admin.settings.updates_card.n_improvements_and_fixes":
-    "{count, plural, one {# mejora o corrección} other {# mejoras y correcciones}}",
-  "admin.settings.updates_card.no_database_changes_2": "sin cambios en la base de datos",
-  "admin.settings.updates_card.includes_n_database_changes":
-    "incluye {migrations, plural, one {# cambio en la base de datos} other {# cambios en la base de datos}}",
   "admin.settings.updates_card.checked_checked_at": "comprobado: {checkedAt}",
-  "admin.settings.updates_card.commit_name": "Commit {name}",
-  "admin.settings.updates_card.version_version_commit_name": "Versión {version} (commit {name})",
-  "admin.settings.updates_card.n_database_changes":
-    "{databaseChanges, plural, one {# cambio en la base de datos} other {# cambios en la base de datos}}",
-  "admin.settings.updates_card.version_version_commit_name_n_improvements":
-    "Versión {version} (commit {name}) · {count, plural, one {# mejora o corrección} other {# mejoras y correcciones}}{what}",
   "admin.settings.updates_card.and_more_more_too_many_to":
     "Y {more} más, demasiados para enumerarlos aquí.",
   "admin.settings.updates_card.name_recommended_oculus_saves_a_copy":
@@ -6395,10 +6344,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_database.the_update_job_has_started":
     "La tarea de actualización comenzó y está lista para recibir la contraseña del propietario. Esta página se actualiza sola.",
   "admin.settings.updates_database.update_progress": "Progreso de la actualización",
+  "admin.settings.updates_database.updating_the_database": "Actualizando la base de datos",
+  "admin.settings.updates_database.updating_to_version": "Actualizando a la versión {version}",
+  "admin.settings.updates_database.updating_oculus": "Actualizando Oculus",
   "admin.settings.updates_database.updating": "Actualizando…",
   "admin.settings.updates_database.next": "Siguiente",
   "admin.settings.updates_database.you_can_leave_this_page":
-    "Puede salir de esta página: la actualización continúa, y verá cómo resultó aquí y en un aviso la próxima vez que inicie sesión. Si un paso falla, el sitio se queda en su versión actual.",
+    "Puede salir de esta página; la actualización continúa. Si falla un paso, Oculus se queda en su versión actual.",
   "admin.settings.updates_database.installing": "instalando",
   "admin.settings.updates_database.no_backup_had_been_made":
     "Oculus no había hecho ninguna copia de seguridad.",
@@ -6417,15 +6369,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_database.withdraw_their_request": "Retirar su solicitud",
   "admin.settings.updates_database.update": "Actualizar…",
   "admin.settings.updates_database.update_with_the_database_changes":
-    "Actualizar con los cambios en la base de datos",
-  "admin.settings.updates_database.oculus_doesn_t_back_up":
-    "Oculus no hace antes una copia de seguridad, según su elección (usted confirmó la copia de su proveedor de alojamiento). Aplica los cambios como propietario de la base de datos y cambia a la versión nueva.",
-  "admin.settings.updates_database.oculus_backs_up_the_database":
-    "Oculus hace primero una copia de seguridad de la base de datos, luego aplica los cambios como propietario de la base de datos y cambia a la versión nueva.",
+    "Contraseña de la base de datos para esta actualización",
   "admin.settings.updates_database.the_database_owner_s_user":
     "Nombre de usuario del propietario de la base de datos",
   "admin.settings.updates_database.the_postgresql_user_that_ran":
-    "El usuario de PostgreSQL que ejecutó la instalación de Oculus (en SiteGround, el que creó en Site Tools > Site > PostgreSQL), no el usuario de base de datos propio del sitio.",
+    "El usuario de PostgreSQL que ejecutó la instalación de Oculus, no el usuario de base de datos propio del sitio.",
   "admin.settings.updates_database.the_database_owner_s_password":
     "Contraseña del propietario de la base de datos",
   "admin.settings.updates_database.update_2": "Actualizar",
@@ -6443,15 +6391,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_database.waiting_for_the_server_s":
     "Esperando a que comience la tarea de actualización del servidor. La contraseña se entrega al servidor, que la mantiene en memoria hasta que la tarea la tome.",
   "admin.settings.updates_database.password_goes_to_job":
-    "La contraseña del propietario se entrega a la tarea de actualización del servidor (comienza en menos de 5 minutos), se mantiene solo en memoria hasta entonces y nunca se guarda, a menos que usted elija recordarla abajo. No necesita mantener abierta esta página.",
-  "admin.settings.updates_database.uses_saved_sign_in":
-    "Usa el inicio de sesión del propietario de la base de datos guardado en este servidor (usuario {owner}), así que no tiene que escribirlo. No necesita mantener abierta esta página.",
+    "Esta actualización necesita la contraseña del propietario de la base de datos. Se guarda solo en memoria hasta que empieza la actualización, y nunca se almacena si no lo elige abajo.",
   "admin.settings.updates_database.remember_sign_in":
-    "Recordar el inicio de sesión del propietario en este servidor, para que las próximas actualizaciones de la base de datos se instalen sin escribirlo",
+    "Recordarla en este servidor, para que las próximas actualizaciones no la pidan",
   "admin.settings.updates_database.remember_risk":
     "Se guarda cifrado con la clave secreta del servidor, nunca en la base de datos. Quien logre acceder a los archivos de su cuenta de alojamiento podría abrirlo y tomar el control total de la base de datos. Puede olvidarlo en cualquier momento en esta pestaña.",
   "admin.settings.updates_database.asked_with_saved":
-    "La tarea de actualización lo instalará con el inicio de sesión guardado (comienza en menos de 5 minutos, o de inmediato si el alojamiento lo permite). Esta página se actualiza sola.",
+    "Iniciando la actualización. Empieza en menos de 5 minutos, normalmente al momento, y aquí se ve paso a paso.",
   "admin.settings.updates_database.asked_waiting":
     "Pedido: {at}; la tarea de actualización lo toma en unos 5 minutos. La solicitud vence el {expires} si la tarea no la ha tomado para entonces. Esta página se actualiza sola.",
   "admin.settings.updates_database.asked_lapsed":
@@ -6462,27 +6408,23 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "El inicio de sesión guardado del propietario ya no está o no se puede abrir. Escriba la contraseña del propietario, o guárdela de nuevo.",
   "admin.settings.updates_database.database_unreachable":
     "No se pudo conectar con la base de datos para comprobar la contraseña del propietario. Intente de nuevo en un minuto.",
-  "admin.settings.updates_database.saved_sign_in_title":
-    "Inicio de sesión guardado del propietario de la base de datos",
+  "admin.settings.updates_database.saved_sign_in_title": "Contraseña de la base de datos",
   "admin.settings.updates_database.not_saved":
-    "No guardado: las actualizaciones de la base de datos piden la contraseña del propietario cada vez. Puede guardarlo para que no la pidan.",
-  "admin.settings.updates_database.save_sign_in_open":
-    "Guardar el inicio de sesión del propietario…",
+    "No está guardada, así que algunas actualizaciones la piden. Guárdela y Actualizar lo hará todo.",
+  "admin.settings.updates_database.save_sign_in_open": "Guardarla…",
   "admin.settings.updates_database.save_explained":
-    "Oculus comprueba primero el nombre de usuario y la contraseña en la base de datos, y los guarda solo si pertenecen al propietario de las tablas de Oculus. Las próximas actualizaciones de la base de datos se instalan sin pedirlos.",
+    "Oculus comprueba antes el usuario y la contraseña con la base de datos, y los guarda solo si son del propietario de las tablas de Oculus. Después, las actualizaciones no los piden.",
   "admin.settings.updates_database.save_sign_in": "Guardar",
   "admin.settings.updates_database.saved_since":
-    "El inicio de sesión del propietario de la base de datos (usuario {owner}) está guardado en este servidor desde el {when}, así que las actualizaciones de la base de datos se instalan sin escribirlo.",
+    "Guardada desde {when} para el usuario {owner}, así que las actualizaciones no la piden.",
   "admin.settings.updates_database.saved_does_not_open":
     "Hay un inicio de sesión guardado para el usuario {owner}, pero este servidor no puede abrirlo (cambió su clave secreta). Olvídelo y guárdelo de nuevo.",
-  "admin.settings.updates_database.forget_sign_in": "Olvidar el inicio de sesión guardado",
+  "admin.settings.updates_database.forget_sign_in": "Olvidarla",
   "admin.settings.updates_database.forget_confirm":
-    "¿Olvidarlo? Las próximas actualizaciones de la base de datos volverán a pedir la contraseña del propietario.",
-  "admin.settings.updates_database.forget_yes": "Olvidarlo",
+    "¿Olvidarla? Las actualizaciones la pedirán cuando la necesiten.",
+  "admin.settings.updates_database.forget_yes": "Sí, olvidarla",
   "admin.settings.updates_database.save_locked":
     "Demasiadas contraseñas de propietario incorrectas: para guardar hay que esperar una hora. Compruebe la contraseña del propietario en la configuración de la base de datos de su alojamiento.",
-  "admin.settings.updates_database.asked_again":
-    "Se le pedirá de nuevo su propia contraseña y un código.",
   "admin.settings.updates_database.building_the_new_version": "compilando la versión nueva",
   "admin.settings.updates_database.backing_up_the_database":
     "haciendo la copia de seguridad de la base de datos",
@@ -6506,17 +6448,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_database.getting_the_new_version_ready": "Preparando la versión nueva",
   "admin.settings.updates_database.backing_up_the_database_3":
     "Haciendo la copia de seguridad de la base de datos",
-  "admin.settings.updates_database.applying_the_database_changes_3":
-    "Aplicando los cambios a la base de datos",
-  "admin.settings.updates_database.giving_the_site_s_database_user_2":
-    "Dando sus permisos al usuario de base de datos del sitio",
-  "admin.settings.updates_database.copying_the_admin_s_files_into_2":
-    "Copiando los archivos de la administración en su lugar",
   "admin.settings.updates_database.switching_to_the_new_version_3": "Cambiando a la versión nueva",
-  "admin.settings.updates_database.commit_name": "commit {name}",
-  "admin.settings.updates_database.version_version_commit_name":
-    "versión {version} (commit {name})",
-  "admin.settings.updates_database.installing_target": "Instalando {target}",
   "admin.settings.updates_database.started_started_now_ago": "Iniciada: {started}, hace {now}",
   "admin.settings.updates_database.done_what": "Listo{what}",
   "admin.settings.updates_database.working_what": "En curso… {what}",
@@ -6524,7 +6456,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "La tarea de actualización no da señales de vida desde hace {now}: es posible que se haya detenido. Si nada cambia en unos minutos, revise ~/oculus-update.log en el servidor.",
   "admin.settings.updates_database.it_took_at": "(tardó {at})",
   "admin.settings.updates_database.the_update": "La actualización",
-  "admin.settings.updates_database.the_database_update": "La actualización de la base de datos",
   "admin.settings.updates_database.to_version_version": "a la versión {version}",
   "admin.settings.updates_database.what_what2_commit_commit_was_installed":
     "{what}{what2} (commit {commit}) se instaló: {at}{took}.",
@@ -6557,20 +6488,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_database.that_update_isn_t_the_one":
     "Esa actualización ya no es la que está en espera. Vuelva a cargar la página y revise de nuevo.",
   "admin.settings.updates_database.for_installing_a_database_update":
-    "Para instalar una actualización de la base de datos",
-  "admin.settings.updates_database.n_changes":
-    "{migrations, plural, one {# cambio} other {# cambios}}",
-  "admin.settings.updates_database.this_update_changes_the_database_changes":
-    "Esta actualización modifica la base de datos ({changes}), así que necesita la contraseña del propietario de la base de datos. También puede instalarla por SSH con {name}.",
-  "admin.settings.updates_database.version_version": "versión {version}",
-  "admin.settings.updates_database.a_newer_version_what_commit_name":
-    "Una versión más nueva ({what}commit {name}) modifica la base de datos ({changes}), así que espera por usted. Actualícela aquí con la contraseña del propietario de la base de datos, o por SSH con {name2}.",
+    "Para instalar una actualización",
   "admin.settings.updates_database.another_system_manager_asked_for_this":
     "Otro administrador del sistema solicitó esta instalación ({at}); espera su contraseña hasta: {expiresAt}.",
-  "admin.settings.updates_database.what_if_anything_fails_the_site":
-    "{what} Si algo falla, el sitio se queda en su versión. {what2} {what3}",
-  "admin.settings.updates_database.i_made_a_backup_with_my":
-    "Acabo de hacer una copia de seguridad con mi proveedor de alojamiento (SiteGround: Site Tools > Security > Backups > Create). Solo se necesita cuando Oculus no puede hacer él mismo la copia de la base de datos; sin ella, la actualización se detiene antes de cambiar nada.",
   "admin.settings.updates_database.for_saving_the_database_owner_s":
     "Para guardar el acceso del propietario de la base de datos",
   "admin.settings.updates_database.seconds": "{sec} s",
@@ -13875,7 +13795,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {# archivo guardado está} other {# archivos guardados están}} en un formato que corre el riesgo de quedar ilegible",
   "notifications.kind.update_available": "Oculus {name} está disponible",
   "notifications.kind.update_waiting":
-    "Una actualización con cambios en la base de datos espera que usted la instale",
+    "Hay una actualización lista para instalar{count, plural, =0 {} one { (# cambio)} other { (# cambios)}}",
   "notifications.kind.update_failed":
     "La actualización a {name} no terminó; el sitio sigue en su versión",
   "notifications.kind.update_installed": "Oculus se actualizó a {name}",
@@ -14632,30 +14552,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "image_rights.done": "Guardado. El público ve las imágenes así de inmediato.",
   "image_rights.problem.side": "El lado más largo es un número entero de píxeles de 200 a 30,000.",
   "image_rights.problem.watermark": "La intensidad es un porcentaje entero de 10 a 100.",
-  "updates.started_now":
-    "La tarea de actualización acaba de iniciar. Puede salir de esta página: el avance se muestra aquí y verá un aviso cuando termine la próxima vez que inicie sesión.",
   "updates.stopped":
     "La actualización no terminó: la tarea de actualización se detuvo a medias (es posible que el alojamiento la haya terminado) y el sitio sigue en su versión. Intente de nuevo o espere la próxima ejecución de la tarea; ~/oculus-update.log en el servidor dice más.",
-  "updates.check_now.button": "Preguntar a GitHub ahora",
-  "updates.check_now.asking": "Preguntando a GitHub…",
-  "updates.check_now.when": "Se consultó a GitHub a las {time}.",
-  "updates.check_now.kept":
-    "A GitHub se le pregunta como máximo una vez por minuto, así que esta es la última respuesta.",
-  "updates.check_now.newer":
-    "GitHub tiene en {branch} una versión más nueva (commit {commit}) que la que usa este sitio. La tarea de actualización la instala en su próxima ejecución; «Buscar actualizaciones ahora» la inicia en un plazo de 5 minutos.",
-  "updates.check_now.same": "Este sitio usa la versión más nueva de {branch} (commit {commit}).",
-  "updates.check_now.unknown":
-    "La versión más nueva de {branch} es el commit {commit}. La tarea de actualización aún no se ha ejecutado, así que no se sabe qué versión usa este sitio.",
-  "updates.check_now.github_unreachable":
-    "No se pudo conectar con GitHub. Intente de nuevo en un minuto.",
-  "updates.check_now.github_rate_limited":
-    "GitHub está rechazando las solicitudes de este servidor en este momento. Intente de nuevo más tarde.",
-  "updates.check_now.branch_not_found":
-    "GitHub no tiene la rama {branch} en el origen de las actualizaciones.",
-  "updates.check_now.bad_answer":
-    "La respuesta de GitHub no era una versión. Intente de nuevo más tarde.",
-  "updates.check_now.checking":
-    "Otra persona está consultando a GitHub en este momento. Vuelva a preguntar en un momento para ver la respuesta.",
   "frame.nav.work_stages": "Etapas de trabajo",
   "stages.none": "sin etapa",
   "stages.kind.object": "Objetos",
@@ -15461,7 +15359,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "preservation_settings.jobs_running":
     "Este servidor permanece en marcha y hace este trabajo por sí solo. Su proveedor de alojamiento no necesita líneas de cron.",
   "preservation_settings.jobs_lead":
-    "Nada de lo que hay en esta página ocurre si su proveedor de alojamiento no ejecuta estas líneas. En SiteGround, añada cada una en Site Tools › Devs › Cron Jobs, exactamente como está escrita.",
+    "Nada de lo que hay en esta página ocurre si su proveedor de alojamiento no ejecuta estas líneas. Añada cada una a las tareas programadas del alojamiento (cron), exactamente como está escrita.",
   "preservation_settings.job.jobs": "La tarea en segundo plano de Oculus",
   "preservation_settings.job.updates": "Actualizaciones desde GitHub",
   "preservation_settings.job_state":

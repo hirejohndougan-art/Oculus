@@ -289,7 +289,7 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
       status: "fallback",
       using: "one-request mode (SH-1)",
       detail:
-        "The host's web server starts Oculus for each request (deploy/siteground). The sign-in and deed form limits are counted in the database there, so they hold (T-111b). It is as safe, and slower.",
+        "The host's web server starts Oculus for each request. The sign-in and deed form limits are counted in the database there, so they hold (T-111b). It is as safe, and slower.",
       fix: "Nothing to do. A host that allows a port of its own (a VPS, or a Node.js app on a plan that has it) runs Oculus faster.",
     };
   }
@@ -309,7 +309,7 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
         status: "fallback",
         using: "one-request mode (SH-1)",
         detail: `This host refuses to let programs listen on a port (${code}), as shared hosting does.`,
-        fix: "Install with deploy/siteground (index.php and .htaccess in the site's folder, the cron line for background jobs). See its README.",
+        fix: "Follow the shared hosting guide (index.php and .htaccess in the site's folder, the cron line for background jobs).",
       };
     }
     return {
@@ -370,7 +370,7 @@ export async function jobsProbe(
     ...base,
     status: "fallback" as const,
     using: "the host's cron",
-    fix: `Nothing to do while it runs. The cron line, every ${String(every)} minutes: ${CRON_LINE} (deploy/siteground's README has it).`,
+    fix: `Nothing to do while it runs. The cron line, every ${String(every)} minutes: ${CRON_LINE}.`,
   };
   const about =
     "In one-request mode nothing runs between requests, so the cleanup, alert emails, automatic updates and the daily host check run from the host's cron.";
@@ -389,7 +389,7 @@ export async function jobsProbe(
   }
   const overdue = cronOverdueSeconds(input.env);
   const cronFix = (why: string) =>
-    `${why} In the host's cron settings (on SiteGround: Site Tools › Devs › Cron Jobs), run every ${String(every)} minutes: ${CRON_LINE}. If the host runs cron less often, set OCULUS_CRON_EVERY_MINUTES to match. The cron job's output (~/oculus-cron.log with the README's line) says why a run failed.`;
+    `${why} In your host's cron settings, run every ${String(every)} minutes: ${CRON_LINE}. If the host runs cron less often, set OCULUS_CRON_EVERY_MINUTES to match. The cron job's output (~/oculus-cron.log with the README's line) says why a run failed.`;
   if (runs === undefined) {
     return {
       ...base,
@@ -554,7 +554,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
               status: "warning",
               using: "none",
               detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
-              fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
+              fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (check that they include the PostgreSQL database) and make one by hand before a database update.`,
             },
     );
   } catch {
@@ -565,7 +565,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
       using: "none",
       detail:
         "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).",
-      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.",
+      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (check that they include the PostgreSQL database) and make one by hand before a database update.",
     });
   }
   return out;
@@ -990,11 +990,11 @@ export const SMALL_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 /** The fix when index.php spools bodies (S-199, D-282): only post_max_size counts. */
 const PHP_POST_FIX =
-  "Raise post_max_size in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+  "Raise post_max_size in the host's PHP settings for this site, then reload this page.";
 
 /** The fix for an index.php from before S-199, which holds uploads in memory. */
 const PHP_FIX =
-  "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+  "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site, then reload this page.";
 
 /**
  * The upload size limit (T-111g): on a port, Oculus's own; in one-request
@@ -1061,7 +1061,7 @@ export function uploadsProbe(
 
 /** The steps to set up the always-running app, for the health screen (S-186c). */
 export const ALWAYS_ON_SETUP =
-  'Set it up once (deploy/siteground/README.md, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in Site Tools > Devs > Node.js add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
+  'Set it up once (the shared hosting guide, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in the host’s Node.js settings add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
 
 /**
  * The always-running app (S-186c, D-254), in one-request mode only: whether
@@ -1115,7 +1115,7 @@ export async function alwaysOnProbe(
       status: "warning",
       using: "none: each request starts Oculus",
       detail: `The always-running app doesn't answer (${codeOf(error)}). Until it does, each request starts Oculus.`,
-      fix: "Start or restart it in Site Tools > Devs > Node.js. If it won't stay running, its log there says why.",
+      fix: "Start or restart it in your host's Node.js settings. If it won't stay running, its log there says why.",
     };
   }
   const body = (typeof health.body === "object" && health.body !== null ? health.body : {}) as {
@@ -1141,7 +1141,7 @@ export async function alwaysOnProbe(
       status: "warning",
       using: "none: each request starts Oculus",
       detail: `The always-running app runs version ${short(theirs)}, the site ${short(own)}. Until they match, each request starts Oculus (an update switches the site first).`,
-      fix: "Restart the app in Site Tools > Devs > Node.js (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
+      fix: "Restart the app in your host's Node.js settings (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
     };
   }
   const ownFiles = filesIdOf(input.env.OCULUS_FILES_DIR);

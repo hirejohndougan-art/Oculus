@@ -61,7 +61,7 @@ describe("Settings › Preservation settings", () => {
     expect(within(jobs).getByText(LINE)).toBeTruthy();
     expect(within(jobs).getByText(/Running\. It last started/)).toBeTruthy();
     expect(within(jobs).getByText("It has never run. Add the line below.")).toBeTruthy();
-    expect(within(jobs).getByText(/Site Tools › Devs › Cron Jobs/)).toBeTruthy();
+    expect(within(jobs).getByText(/scheduled jobs \(cron\)/)).toBeTruthy();
     const places = screen.getByRole("region", { name: "Where copies are kept" });
     expect(within(places).getByText(/no second storage location/)).toBeTruthy();
     expect(within(places).getByText(/Off-site copies are on\./)).toBeTruthy();
