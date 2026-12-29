@@ -311,7 +311,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.donors.saved": "Saved",
   "admin.accessions.donors.none": "None",
   "admin.accessions.donors.this_organization_has_more_accessions":
-    "This organization has more accessions than one list can gather: the oldest donors may be missing here. Find them from their accessions.",
+    "This organization has more donors than one list can show: those who gave longest ago may be missing here. Find them from their accessions.",
   "admin.accessions.donors.no_contact_details_are_saved":
     "No contact details are saved for this donor yet.",
   "admin.accessions.donors.email": "Email",

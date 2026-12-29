@@ -1040,7 +1040,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.donors.saved": "Guardado",
   "admin.accessions.donors.none": "Ninguno",
   "admin.accessions.donors.this_organization_has_more_accessions":
-    "Esta organización tiene más ingresos de los que una lista puede reunir: puede que aquí falten los donantes más antiguos. Búsquelos desde sus ingresos.",
+    "Esta organización tiene más donantes de los que una lista puede mostrar: puede que aquí falten los que donaron hace más tiempo. Búsquelos desde sus ingresos.",
   "admin.accessions.donors.no_contact_details_are_saved":
     "Todavía no hay datos de contacto guardados para este donante.",
   "admin.accessions.donors.email": "Correo electrónico",

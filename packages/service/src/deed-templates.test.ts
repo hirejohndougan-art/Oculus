@@ -24,6 +24,8 @@ import {
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import {
   freshDatabase,
@@ -123,6 +125,30 @@ function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
 
 function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
   return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+/** A service over the writer's pool that counts the statements its transactions send. */
+function countingService(): { service: RecordService; count: () => number } {
+  let n = 0;
+  const db: Database = {
+    rows: (q) => s.writer.rows(q),
+    execute: (q) => s.writer.execute(q),
+    close: () => Promise.resolve(),
+    transaction: (work) =>
+      s.writer.transaction((tx) =>
+        work({
+          rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+            n += 1;
+            return tx.rows<R>(q);
+          },
+          execute: (q) => {
+            n += 1;
+            return tx.execute(q);
+          },
+        }),
+      ),
+  };
+  return { service: createService(db), count: () => n };
 }
 
 interface World {
@@ -425,6 +451,52 @@ describe("deed template versions", () => {
 });
 
 describe("deed template translations (T-069f, D-146)", () => {
+  it("asked for twice at once, one is made and the other is told so (S-1786)", async () => {
+    await ready();
+    const w = await world();
+    const english = ok(
+      await service.createDeedTemplate(as_(w, w.donors), { copyOf: { starter: "standard-deed" } }),
+    );
+    const both = await Promise.all(
+      [1, 2].map(() =>
+        service.createDeedTranslation(as_(w, w.donors), english.id, { language: "es" }),
+      ),
+    );
+    expect(both.map((r) => codes(r)).sort()).toEqual([[], ["translation_exists"]]);
+  });
+
+  it("are listed with their titles, asking the database once however many there are (S-1785)", async () => {
+    await ready();
+    const w = await world();
+    const counting = countingService();
+    const asked = async () => {
+      const before = counting.count();
+      const list = ok(await counting.service.listDeedTemplates(as_(w, w.donors)));
+      return { asked: counting.count() - before, titles: list.map((t) => t.title) };
+    };
+    const make = async (starter: string) =>
+      ok(await service.createDeedTemplate(as_(w, w.donors), { copyOf: { starter } }));
+    const first = await make("standard-deed");
+    const one = await asked();
+    expect(one.titles).toEqual([first.title]);
+    // The title of the version it is at now.
+    ok(
+      await service.saveDeedTemplate(
+        as_(w, w.donors),
+        first.id,
+        { ...first.template, title: "Invented deed, second wording" },
+        { expectedVersion: 1 },
+      ),
+    );
+    const second = await make("temporary-receipt");
+    const third = await make("digital-files");
+    const more = await asked();
+    expect(more.asked).toBe(one.asked);
+    expect([...more.titles].sort()).toEqual(
+      ["Invented deed, second wording", second.title, third.title].sort(),
+    );
+  });
+
   it("are templates of their own in the family, each approved on its own, one per language", async () => {
     await ready();
     const w = await world();

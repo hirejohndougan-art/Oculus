@@ -806,9 +806,13 @@ describe("deaccessions (T-146a)", () => {
     const asReviewer = ok(await service.readDeaccession(c, made.deaccession.id));
     expect(asReviewer.deaccession.disposal?.method).toBe("sale");
     expect(JSON.stringify(asReviewer)).not.toContain("100.00");
+    // Nor can they be dropped by leaving the whole disposal out (S-1780).
+    expect(
+      codes(await service.saveDeaccession(c, made.deaccession.id, base, { expectedVersion: 3 })),
+    ).toEqual(["not_permitted"]);
     // Saving it again without the money keeps the stored proceeds.
     const { proceeds: _p, currency: _c, ...noMoney } = sale;
-    ok(
+    const kept = ok(
       await service.saveDeaccession(
         c,
         made.deaccession.id,
@@ -821,10 +825,121 @@ describe("deaccessions (T-146a)", () => {
         { expectedVersion: 3 },
       ),
     );
+    // The reply doesn't tell them either (S-1780).
+    expect(kept.deaccession.disposal?.disposedOn).toBe(today);
+    expect(JSON.stringify(kept)).not.toContain("100.00");
     expect(
       ok(await service.readDeaccession(root, made.deaccession.id)).deaccession.disposal?.proceeds,
     ).toBe("100.00");
     expect([_p, _c]).toEqual(["100.00", "USD"]);
+  });
+
+  it("asks for the restrictions of the deed of the collection a record is filed in (S-1784)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-more",
+        organizationId: w.org,
+        label: "More",
+        appliesTo: ["archival_unit", "digital_asset"],
+        fields: [field("note", "text")],
+      }),
+    );
+    const make = async (draft: Record<string, unknown>) =>
+      ok(await service.createRecord(root, { templateKey: "t-more", fields: {}, ...draft } as never))
+        .record.id;
+    const papers = await make({
+      kind: "archival_unit",
+      level: "collection",
+      title: "Invented family papers",
+    });
+    const letter = await make({
+      kind: "archival_unit",
+      level: "item",
+      title: "Invented letter",
+      parentId: papers,
+    });
+    const scan = await make({
+      kind: "digital_asset",
+      title: "Invented scan of the letter",
+      mediaType: "image/tiff",
+      represents: letter,
+    });
+    const accession = newRecordId();
+    await s.owner.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`INSERT INTO public.accessions
+          (organization_id, id, definition, number_key, created_by, updated_by)
+        VALUES (${w.org}::uuid, ${accession}::uuid,
+          jsonb_build_object('id', ${accession}::text, 'organizationId', ${w.org}::text,
+            'deedStatus', 'signed', 'records', '[]'::jsonb,
+            'restrictions', 'Invented: back to the family, never sold.'),
+          'acc-1', ${folks.root}::uuid, ${folks.root}::uuid)`);
+      await q.execute(sql`INSERT INTO public.accession_records (organization_id, accession_id, record_id)
+        VALUES (${w.org}::uuid, ${accession}::uuid, ${papers}::uuid)`);
+    });
+    const named = proposal(w, { recordIds: [letter, scan, w.ledger] });
+    const made = ok(
+      await service.saveDeaccession(at(w.org, w.reviewer, w.s1), null, named, {
+        expectedVersion: 0,
+      }),
+    );
+    expect(new Map(made.checks?.map((c) => [c.recordId, c.deedRestricted]))).toEqual(
+      new Map([
+        [letter, true],
+        [scan, true],
+        [w.ledger, false],
+      ]),
+    );
+    const approve = (extra: Record<string, unknown>) =>
+      service.saveDeaccession(
+        root,
+        made.deaccession.id,
+        {
+          ...named,
+          proposedBy: w.reviewer,
+          status: "approved",
+          approval: { kind: "person", by: folks.root, approvedOn: today },
+          ...extra,
+        },
+        { expectedVersion: 1 },
+      );
+    expect(codes(await approve({}))).toEqual(["deed_restrictions"]);
+    ok(await approve({ restrictionsReviewed: true }));
+  });
+
+  it("names a recipient chosen by their own record in the year's report (S-1782)", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.reviewer, w.s1);
+    const made = ok(await service.saveDeaccession(c, null, proposal(w), { expectedVersion: 0 }));
+    const base = {
+      ...proposal(w),
+      proposedBy: w.reviewer,
+      status: "approved",
+      approval: { kind: "person", by: w.reviewer2, approvedOn: today },
+    };
+    const id = made.deaccession.id;
+    const r2 = at(w.org, w.reviewer2, w.s1);
+    ok(await service.saveDeaccession(r2, id, base, { expectedVersion: 1 }));
+    ok(
+      await service.saveDeaccession(
+        c,
+        id,
+        {
+          ...base,
+          status: "completed",
+          completedOn: today,
+          disposal: { method: "transfer", recipientId: w.curator, disposedOn: today },
+        },
+        { expectedVersion: 2 },
+      ),
+    );
+    const report = ok(await service.deaccessionReport(c, 2026));
+    const column = report.columns.findIndex((x) => x.key === "recipient");
+    expect(report.rows.map((r) => r[column])).toEqual(["Invented Curator"]);
   });
 
   it("lists a unit's parts and scans, and refuses approval and completion while one it doesn't name is public (S-312)", async () => {

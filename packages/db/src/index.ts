@@ -762,7 +762,6 @@ export {
   accessionUses,
   accessionsProducing,
   deleteDonorContact,
-  listDonorContactAgents,
   listDonorSources,
   MAX_DONOR_SOURCES,
   insertAccession,

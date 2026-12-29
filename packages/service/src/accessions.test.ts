@@ -38,6 +38,8 @@ import {
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import {
   freshDatabase,
@@ -151,6 +153,30 @@ function ok<T>(result: Validated<T> | ServiceResult<T> | undefined): T {
 
 function codes(result: { ok: boolean; issues?: readonly Issue[] }): string[] {
   return result.ok ? [] : (result.issues ?? []).map((i) => i.code);
+}
+
+/** A service over the writer's pool that counts the statements its transactions send. */
+function countingService(): { service: RecordService; count: () => number } {
+  let n = 0;
+  const db: Database = {
+    rows: (q) => s.writer.rows(q),
+    execute: (q) => s.writer.execute(q),
+    close: () => Promise.resolve(),
+    transaction: (work) =>
+      s.writer.transaction((tx) =>
+        work({
+          rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+            n += 1;
+            return tx.rows<R>(q);
+          },
+          execute: (q) => {
+            n += 1;
+            return tx.execute(q);
+          },
+        }),
+      ),
+  };
+  return { service: createService(db), count: () => n };
 }
 
 interface World {
@@ -1625,5 +1651,44 @@ describe("the donor list (T-073c1)", () => {
       "2025-06-01",
       false,
     ]);
+  });
+
+  it("asks the database as much for a dozen accessions as for one (S-1781)", async () => {
+    await ready();
+    const w = await world();
+    const counting = countingService();
+    const asked = async () => {
+      const before = counting.count();
+      const list = ok(await counting.service.listDonors(ctx(w, w.donorStaff)));
+      return [counting.count() - before, list.donors[0]?.accessions];
+    };
+    const add = async () => {
+      count += 1;
+      ok(await service.createAccession(ctx(w, w.root), accessionInput(w)));
+    };
+    await add();
+    const [one, first] = await asked();
+    expect(first).toBe(1);
+    for (let i = 0; i < 11; i += 1) await add();
+    expect(await asked()).toEqual([one, 12]);
+  });
+
+  it("says what an accession holds back without a question for each record (S-1781)", async () => {
+    await ready();
+    const w = await world();
+    const counting = countingService();
+    const save = async (records: readonly CatalogRecord[]) => {
+      count += 1;
+      const before = counting.count();
+      const made = ok(
+        await counting.service.createAccession(
+          ctx(w, w.donorStaff),
+          accessionInput(w, { records: records.map((r) => ({ recordId: r.id, label: "One" })) }),
+        ),
+      );
+      expect([...made.nowHeld].sort()).toEqual(records.map((r) => r.id).sort());
+      return counting.count() - before;
+    };
+    expect(await save([w.vase, w.item])).toBe(await save([w.vase]));
   });
 });

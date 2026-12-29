@@ -607,6 +607,9 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
           } else if (!editsMoney && money(givenDisposal) !== money(keptMoney)) {
             return NOT_PERMITTED();
           }
+        } else if (!editsMoney && before?.disposal?.proceeds !== undefined) {
+          // Leaving the disposal out would take its proceeds with it (S-1780).
+          return NOT_PERMITTED();
         }
         // The ID, organization and proposer are the service's.
         for (const key of ["id", "organizationId", "proposedBy"] as const) {
@@ -737,7 +740,10 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
               return CONFLICT();
           }
         }
-        return { ok: true, value: await full(tx, org, may.access, viewOf(next, saved.value)) };
+        // As the person may see it, as when it is read: proceeds they never
+        // saw are kept with the rest, and not told in the reply (S-1780).
+        const now = viewOf(await shown(tx, org, may.access, next), saved.value);
+        return { ok: true, value: await full(tx, org, may.access, now) };
       });
     },
 
@@ -790,6 +796,19 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
           );
         const ids = done.flatMap((x) => x.deaccession.recordIds);
         const titles = await recordTitles(tx, org, ids);
+        // Recipients named by their own record, where the person may view it (S-1782).
+        const to = done.flatMap((x) => x.deaccession.disposal?.recipientId ?? []);
+        await places.load(tx, org, to);
+        const named = await recordTitles(tx, org, to);
+        const recipientOf = async (d: Deaccession): Promise<string> => {
+          const id = d.disposal?.recipientId;
+          if (d.disposal?.recipient !== undefined || id === undefined) {
+            return d.disposal?.recipient ?? "";
+          }
+          return (await mayAll(tx, org, may.access, [id], "records.view"))
+            ? (named.get(id) ?? "")
+            : "";
+        };
         const columns = [
           { key: "number", label: "Number" },
           { key: "completedOn", label: "Completed" },
@@ -812,7 +831,7 @@ export function deaccessionOperations(run: Runner): DeaccessionOperations {
             d.reason,
             d.disposal?.method ?? "",
             d.disposal?.disposedOn ?? "",
-            d.disposal?.recipient ?? "",
+            await recipientOf(d),
             a === undefined
               ? ""
               : a.kind === "board"

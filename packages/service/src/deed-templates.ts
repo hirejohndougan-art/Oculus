@@ -395,14 +395,11 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
         if (!holdsSomewhere(may.access, "donors.view")) return NOT_PERMITTED();
-        const summaries: DeedTemplateSummary[] = [];
-        for (const row of await listDeedTemplates(tx, who.organizationId)) {
-          const shown = await view(tx, who.organizationId, row);
-          // One core can no longer read is still listed, by its row.
-          summaries.push(
+        const summaries = (await listDeedTemplates(tx, who.organizationId)).map(
+          (row): DeedTemplateSummary =>
             Object.freeze({
               id: row.id,
-              title: shown.ok ? shown.value.title : "(unreadable)",
+              title: row.title ?? "(unreadable)",
               language: row.language,
               status: row.status,
               version: row.currentVersion,
@@ -411,8 +408,7 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
               changedAt: row.changedAt,
               familyId: row.familyId,
             }),
-          );
-        }
+        );
         return { ok: true, value: Object.freeze(summaries) };
       });
     },
@@ -524,6 +520,9 @@ export function deedTemplateOperations(run: Runner): DeedTemplateOperations {
             'A translation is { language }, such as "es".',
           );
         }
+        // The family's first template, locked: of two translations asked for
+        // at once, the second sees the first's and is told (S-1786).
+        await readDeedTemplateRow(tx, who.organizationId, source.familyId, { lock: true });
         const family = await listDeedTemplateFamily(tx, who.organizationId, source.familyId);
         if (family.some((t) => t.language === language)) {
           return refusal(

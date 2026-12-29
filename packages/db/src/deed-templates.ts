@@ -60,19 +60,32 @@ function stored(row: Row): StoredDeedTemplate {
   });
 }
 
-/** The organization's templates, newest change first (at most 500). */
+/** A template's row with its current version's title, or null if that can't be read. */
+export interface ListedDeedTemplate extends StoredDeedTemplate {
+  readonly title: string | null;
+}
+
+/**
+ * The organization's templates, newest change first (at most 500), with
+ * their titles: never their wording, which no list shows (S-1785).
+ */
 export async function listDeedTemplates(
   db: Queryable,
   organizationId: OrganizationId,
-): Promise<readonly StoredDeedTemplate[]> {
+): Promise<readonly ListedDeedTemplate[]> {
   if (!isOrganizationId(organizationId)) return [];
-  const rows = await db.rows<Row>(sql`
-    SELECT id::text AS id, status, current_version, approved_version, copied_from,
-           family_id::text AS family_id, language,
-           to_char(changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at
-    FROM public.deed_templates WHERE organization_id = ${organizationId}::uuid
-    ORDER BY changed_at DESC, id LIMIT 500`);
-  return Object.freeze(rows.map(stored));
+  const rows = await db.rows<Row & { title: string | null }>(sql`
+    SELECT t.id::text AS id, t.status, t.current_version, t.approved_version, t.copied_from,
+           t.family_id::text AS family_id, t.language,
+           to_char(t.changed_at AT TIME ZONE 'UTC', ${STAMP}) AS changed_at,
+           v.definition ->> 'title' AS title
+    FROM public.deed_templates t
+    LEFT JOIN public.deed_template_versions v
+      ON v.organization_id = t.organization_id AND v.template_id = t.id
+         AND v.version = t.current_version
+    WHERE t.organization_id = ${organizationId}::uuid
+    ORDER BY t.changed_at DESC, t.id LIMIT 500`);
+  return Object.freeze(rows.map((row) => Object.freeze({ ...stored(row), title: row.title })));
 }
 
 /** One template's row, or `undefined`; `lock` takes it FOR UPDATE. */
