@@ -383,7 +383,7 @@ describe("care that can't be read, or is added for another site (S-1989)", () =>
     schedule();
     expect(await screen.findByText(/planned condition checks couldn't be read/)).toBeTruthy();
     await userEvent.click(
-      await screen.findByRole("button", { name: /History.*Oil|Oil.*history/i }),
+      await screen.findByRole("button", { name: "Times done: Oil the leather" }),
     );
     await waitFor(() => {
       expect(screen.queryByText("Loading…")).toBeNull();

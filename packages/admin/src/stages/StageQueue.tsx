@@ -123,7 +123,7 @@ function QueueList(props: { readonly siteId: string; readonly set: StageSetView 
           <Button
             variant="secondary"
             isDisabled={read.isFetching}
-            onPress={() => void read.fetchNextPage()}
+            onPress={() => void read.fetchNextPage({ cancelRefetch: false })}
           >
             {t("stages.queue_more")}
           </Button>
