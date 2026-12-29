@@ -472,6 +472,10 @@ describe("the frame", () => {
     await signOut();
     expect(await screen.findByRole("heading", { name: "Sign out without saving?" })).toBeTruthy();
     expect(sent.some((s) => s.path === "/api/sign-out")).toBe(false);
+    // The menu it was asked from doesn't take the focus back.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement?.textContent).toContain("Sign out without saving?");
+    expect(document.activeElement?.tagName).toBe("SECTION");
     await userEvent.click(screen.getByRole("button", { name: "Stay here" }));
     expect(screen.queryByRole("heading", { name: "Sign out without saving?" })).toBeNull();
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^Note \(required\)/).value).toBe(
