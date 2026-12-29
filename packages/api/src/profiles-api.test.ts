@@ -74,7 +74,7 @@ interface ProfileRow {
 }
 
 describe("ready-made profiles", () => {
-  it("lists the six profiles, local history first, for anyone who reads templates", async () => {
+  it("lists the twelve profiles, local history first, for anyone who reads templates", async () => {
     const r = await call("GET", "/api/profiles", "cataloger");
     expect(r.status).toBe(200);
     expect(r.json.default).toBe("local-history");
@@ -86,6 +86,12 @@ describe("ready-made profiles", () => {
       "natural-history",
       "small-library",
       "language-materials",
+      "archives",
+      "archives-isadg",
+      "archives-rad",
+      "historic-house",
+      "cemeteries-family-history",
+      "newspapers",
     ]);
     expect(rows.find((p) => p.key === "fine-art")?.state).toBe("not_applied");
     const signedOut = await app.inject({ method: "GET", url: "/api/profiles" });
@@ -137,9 +143,9 @@ describe("ready-made profiles", () => {
       profiles: ["natural-history", "small-library"],
     });
     expect(r.status).toBe(201);
-    expect(r.json.createdTemplates).toEqual(["library-book"]);
+    expect(r.json.createdTemplates).toEqual(["library-book", "mods-item"]);
     expect(r.json.keptTemplates).toEqual(expect.arrayContaining(["place-authority"]));
-    expect(r.json.createdRecordTypes).toEqual(["book", "author"]);
+    expect(r.json.createdRecordTypes).toEqual(["book", "author", "digital-library-item"]);
     const again = await call("POST", "/api/profiles", "root", { profiles: ["small-library"] });
     expect(again.status).toBe(201);
     expect(again.json.createdTemplates).toEqual([]);

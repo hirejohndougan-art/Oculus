@@ -610,6 +610,10 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
     kindTemplates.find(
       (t) => t.key === kindTypes.find((x) => x.key === typeKey)?.defaultTemplateKey,
     ) ??
+    // The plain type of this kind ("Museum object", "Place") before a special one (S-3160).
+    kindTemplates.find(
+      (t) => t.key === kindTypes.find((x) => x.key === kind)?.defaultTemplateKey,
+    ) ??
     kindTemplates[0];
 
   return (

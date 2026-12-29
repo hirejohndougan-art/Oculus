@@ -210,6 +210,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 ## Requests from the live site (John, 2026-12-07 afternoon)
 
+- [~] S-3160 BUILT, NOT MERGED (held for John's yes; chat with John, 2026-12-29; group B26), branch autopilot/list-b26. **The templates organizations need.** deps: none John: "go through and ensure that all the templates that organizations will need are built and ready". Nine new forms (photograph, document, oral history, recording, map, clothing, grave, historic building, historic event) and six new collection profiles; ISAD(G), RAD, MODS and newspapers were built but in no profile. "Catalog an item" now opens each answer's own form, not the first one of its kind.
 - [~] S-3150 BUILT, NOT MERGED (chat with John, 2026-12-29; group B25, for the next merge run), branch autopilot/list-b25. **Check my setup, Health and Problems are one Health tab, with the server's checks as a compact list.** deps: none
 - [~] S-3140 BUILT, NOT MERGED (chat with John, 2026-12-29; group B25, for the next merge run), branch autopilot/list-b25. **A building or place with no photo shows a drawing that fits it, and "No photo yet".** deps: none
 - [~] S-3110 BUILT, NOT MERGED (chat with John, 2026-12-29; group B22, for the next merge run), branch autopilot/list-b22. **A record's large files sent in pieces, up to 2 GB, carrying on after a dropped connection.** deps: S-3100

@@ -26,7 +26,7 @@ import { validateStageSet } from "./work-stages.js";
 const NONE: ProfileHoldings = { templateKeys: new Set(), recordTypes: new Map() };
 
 describe("collection profiles", () => {
-  it("names the six kinds of collection, local history first and the default", () => {
+  it("names the twelve kinds of collection, local history first and the default", () => {
     expect(COLLECTION_PROFILES.map((p) => p.key)).toEqual([
       "local-history",
       "fine-art",
@@ -34,6 +34,12 @@ describe("collection profiles", () => {
       "natural-history",
       "small-library",
       "language-materials",
+      "archives",
+      "archives-isadg",
+      "archives-rad",
+      "historic-house",
+      "cemeteries-family-history",
+      "newspapers",
     ]);
     expect(DEFAULT_PROFILE_KEY).toBe("local-history");
     expect(collectionProfile("natural-history")?.label).toBe("Natural history");
@@ -43,6 +49,28 @@ describe("collection profiles", () => {
 
   it("uses only built-in presets, and each record type's template is the profile's own and fits its kind", () => {
     expect(profilesAreConsistent()).toBe(true);
+  });
+
+  // S-3160: ISAD(G), RAD, MODS and the newspaper forms were built but in no profile.
+  it("offers every built-in form in at least one profile, so setting up reaches them all", () => {
+    const offered = new Set(COLLECTION_PROFILES.flatMap((p) => p.templates));
+    expect(STANDARD_PRESETS.map((p) => p.key).filter((k) => !offered.has(k))).toEqual([]);
+    for (const p of COLLECTION_PROFILES) {
+      const used = new Set(p.recordTypes.map((t) => t.templateKey));
+      expect(
+        p.templates.filter((k) => !used.has(k)),
+        p.key,
+      ).toEqual([]);
+    }
+  });
+
+  it("can all be added at once", () => {
+    const all = planProfiles(
+      COLLECTION_PROFILES.map((p) => p.key),
+      NONE,
+    );
+    expect(all.ok && all.plan.templates.length).toBe(STANDARD_PRESETS.length);
+    expect(all.ok && all.plan.unfitReports).toEqual([]);
   });
 
   it("makes valid templates and record types for an organization from each profile", () => {
@@ -124,6 +152,13 @@ describe("planning profiles", () => {
     expect(plan.templates).toEqual([
       "dacs-archival-unit",
       "spectrum-object",
+      "photograph",
+      "document",
+      "oral-history",
+      "recording",
+      "map-or-plan",
+      "historic-building",
+      "historic-event",
       "dublin-core-digital-asset",
       "isaar-cpf-agent",
       "isdiah-institution",
@@ -180,7 +215,7 @@ describe("planning profiles", () => {
     expect(code(["nope"])).toBe("unknown_profile");
     expect(code(["__proto__"])).toBe("unknown_profile");
     expect(code(["fine-art", "fine-art"])).toBe("repeated_profile");
-    expect(code(new Array(11).fill("fine-art"))).toBe("too_many_profiles");
+    expect(code(new Array(21).fill("fine-art"))).toBe("too_many_profiles");
   });
 
   it("reports how far each profile is applied", () => {
@@ -265,7 +300,8 @@ describe("starter stage sets (S-483)", () => {
 describe("ready-made reports (S-489)", () => {
   it("are valid, named once, and fit their profile's own record types and forms", () => {
     expect(new Set(STARTER_REPORTS.map((r) => r.key)).size).toBe(STARTER_REPORTS.length);
-    const used = COLLECTION_PROFILES.flatMap((p) => p.reports);
+    // A report two profiles share is planned once (S-3160).
+    const used = new Set(COLLECTION_PROFILES.flatMap((p) => p.reports));
     expect([...used].sort()).toEqual(STARTER_REPORTS.map((r) => r.key).sort());
     for (const profile of COLLECTION_PROFILES) {
       expect(profile.reports.length, profile.key).toBeGreaterThan(0);

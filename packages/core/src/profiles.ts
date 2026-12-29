@@ -123,6 +123,10 @@ const PROFILE_STAGE_SETS: Readonly<Record<string, readonly string[]>> = {
   "fine-art": ["small-museum-photography"],
   "anthropology-archaeology": ["small-museum-photography"],
   "natural-history": ["small-museum-photography"],
+  archives: ["archival-processing"],
+  "archives-isadg": ["archival-processing"],
+  "archives-rad": ["archival-processing"],
+  "historic-house": ["small-museum-photography"],
 };
 
 /** A ready-made report a profile brings (S-489): a key, its name, and the report. */
@@ -262,6 +266,109 @@ export const STARTER_REPORTS: readonly StarterReport[] = Object.freeze([
       ...sorted("title"),
     },
   ),
+  // S-3160: the everyday forms' reports.
+  report(
+    "photographs-by-photographer",
+    "Photographs by photographer",
+    "photograph",
+    ["makers", "object_number", "title", "production_date", "photograph_type"],
+    by("makers"),
+  ),
+  report(
+    "photographs-with-nobody-named",
+    "Photographs with nobody named",
+    "photograph",
+    ["object_number", "title", "production_date", "associated_places"],
+    {
+      filters: Object.freeze([
+        Object.freeze({ column: "people_named", op: "empty" as const }),
+        Object.freeze({ column: "people", op: "empty" as const }),
+      ]),
+      ...sorted("object_number"),
+    },
+  ),
+  report(
+    "documents-by-kind",
+    "Letters and documents by kind",
+    "document",
+    ["document_type", "object_number", "title", "makers", "production_date"],
+    by("document_type"),
+  ),
+  report(
+    "interviews-by-release",
+    "Interviews by release form",
+    "oral-history",
+    ["release_status", "object_number", "title", "production_date", "transcript_status"],
+    by("release_status"),
+  ),
+  report(
+    "recordings-by-format",
+    "Recordings by format",
+    "recording",
+    ["materials", "object_number", "title", "recording_type", "playback"],
+    by("materials"),
+  ),
+  report(
+    "clothing-by-name",
+    "Clothing and textiles by object name",
+    "clothing-textile",
+    ["object_name", "object_number", "title", "production_date", "handling"],
+    by("object_name"),
+  ),
+  report(
+    "buildings-by-style",
+    "Historic buildings by style",
+    "historic-building",
+    ["architectural_style", "title", "opened", "building_type", "standing"],
+    by("architectural_style"),
+  ),
+  report(
+    "graves-by-condition",
+    "Grave markers by condition",
+    "grave-marker",
+    ["marker_condition", "object_number", "title", "plot", "survey_date"],
+    by("marker_condition"),
+  ),
+  report(
+    "graves-of-veterans",
+    "Graves of veterans",
+    "grave-marker",
+    ["title", "military_service", "death_date", "plot"],
+    {
+      filters: Object.freeze([
+        Object.freeze({ column: "military_service", op: "not_empty" as const }),
+      ]),
+      ...sorted("title"),
+    },
+  ),
+  report(
+    "newspaper-titles",
+    "Newspaper titles",
+    "newspaper",
+    ["title", "place_of_publication", "years_published", "frequency", "issues_held"],
+    sorted("title"),
+  ),
+  report(
+    "newspaper-issues-by-date",
+    "Newspaper issues by date",
+    "newspaper-issue",
+    ["issue_date", "title", "volume", "issue_number", "missing_pages"],
+    sorted("issue_date"),
+  ),
+  report(
+    "archival-collections-isadg",
+    "Archival descriptions (ISAD(G))",
+    "archival-description-isadg",
+    ["reference_code", "title", "date", "extent", "state"],
+    sorted("reference_code"),
+  ),
+  report(
+    "archival-collections-rad",
+    "Archival descriptions (RAD)",
+    "archival-description-rad",
+    ["reference_code", "title", "date", "extent", "state"],
+    sorted("reference_code"),
+  ),
 ]);
 
 /** The ready-made report with this key, or undefined. */
@@ -275,7 +382,16 @@ const PROFILE_REPORTS: Readonly<Record<string, readonly string[]>> = {
     "archival-collections",
     "museum-objects-by-name",
     "museum-objects-by-acquisition",
+    "photographs-by-photographer",
+    "photographs-with-nobody-named",
+    "interviews-by-release",
   ],
+  archives: ["archival-collections", "documents-by-kind", "recordings-by-format"],
+  "archives-isadg": ["archival-collections-isadg"],
+  "archives-rad": ["archival-collections-rad"],
+  "historic-house": ["clothing-by-name", "buildings-by-style"],
+  "cemeteries-family-history": ["graves-by-condition", "graves-of-veterans"],
+  newspapers: ["newspaper-titles", "newspaper-issues-by-date"],
   "fine-art": ["artworks-by-artist", "artworks-by-material"],
   "anthropology-archaeology": ["objects-by-culture", "objects-without-nagpra-note"],
   "natural-history": ["specimens-by-family", "type-specimens"],
@@ -343,7 +459,104 @@ const SHARED = {
     "dacs-archival-unit",
     "A collection, series, folder or item of papers and records, described with DACS.",
   ),
+  object: type(
+    "object",
+    "Museum object",
+    "object",
+    "spectrum-object",
+    "A three-dimensional object or artifact, described as Spectrum asks.",
+  ),
+  repository: type(
+    "repository",
+    "Holding institution",
+    "agent",
+    "isdiah-institution",
+    "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
+  ),
+  function: type(
+    "function",
+    "Function",
+    "event",
+    "isdf-function",
+    "What the organization or another body did, such as school administration (ISDF), linked to who did it and the records of it.",
+  ),
+  // S-3160: the everyday kinds.
+  photograph: type(
+    "photograph",
+    "Photograph",
+    "object",
+    "photograph",
+    "A print, slide, negative, postcard or album page.",
+  ),
+  document: type(
+    "document",
+    "Letter or document",
+    "object",
+    "document",
+    "One letter, diary, deed, minute book, certificate, program or other paper item.",
+  ),
+  oralHistory: type(
+    "oral-history",
+    "Oral history interview",
+    "object",
+    "oral-history",
+    "One interview, with its narrator, interviewer, releases, recordings and transcript.",
+  ),
+  recording: type(
+    "recording",
+    "Film, video or sound recording",
+    "object",
+    "recording",
+    "A home movie, film, videotape, record or audio tape.",
+  ),
+  map: type(
+    "map-or-plan",
+    "Map or plan",
+    "object",
+    "map-or-plan",
+    "A map, plat, survey, blueprint or architectural drawing.",
+  ),
+  building: type(
+    "historic-building",
+    "Historic building or site",
+    "place",
+    "historic-building",
+    "A house, church, school, business, bridge, cemetery or marker, with its architect, style, uses and changes.",
+  ),
+  event: type(
+    "historic-event",
+    "Historic event",
+    "event",
+    "historic-event",
+    "A storm, fire, founding, festival or other thing that happened.",
+  ),
 } as const;
+
+/** What an archive keeps beside its collections' own descriptions, whichever standard it follows. */
+const ARCHIVE_TEMPLATES = [
+  "document",
+  "photograph",
+  "recording",
+  "map-or-plan",
+  "dublin-core-digital-asset",
+  "isaar-cpf-agent",
+  "isdiah-institution",
+  "isdf-function",
+  "place-authority",
+] as const;
+const ARCHIVE_TYPES: readonly ProfileRecordType[] = [
+  SHARED.document,
+  SHARED.photograph,
+  SHARED.recording,
+  SHARED.map,
+  SHARED.digital,
+  SHARED.person,
+  SHARED.family,
+  SHARED.organization,
+  SHARED.repository,
+  SHARED.function,
+  SHARED.place,
+];
 
 const FROZEN: readonly CollectionProfile[] = (
   [
@@ -351,10 +564,17 @@ const FROZEN: readonly CollectionProfile[] = (
       key: "local-history",
       label: "Local history",
       description:
-        "A historical society or local archive: archival collections with finding aids, museum objects, photographs and scans, people, families, organizations and places.",
+        "A historical society or local archive: archival collections with finding aids, museum objects, photographs, letters, oral histories, recordings, maps, historic buildings and events, people, families, organizations and places.",
       templates: [
         "dacs-archival-unit",
         "spectrum-object",
+        "photograph",
+        "document",
+        "oral-history",
+        "recording",
+        "map-or-plan",
+        "historic-building",
+        "historic-event",
         "dublin-core-digital-asset",
         "isaar-cpf-agent",
         "isdiah-institution",
@@ -363,31 +583,20 @@ const FROZEN: readonly CollectionProfile[] = (
       ],
       recordTypes: [
         SHARED.collection,
-        type(
-          "object",
-          "Museum object",
-          "object",
-          "spectrum-object",
-          "A three-dimensional object or artifact, described as Spectrum asks.",
-        ),
+        SHARED.object,
+        SHARED.photograph,
+        SHARED.document,
+        SHARED.oralHistory,
+        SHARED.recording,
+        SHARED.map,
         SHARED.digital,
         SHARED.person,
         SHARED.family,
         SHARED.organization,
-        type(
-          "repository",
-          "Holding institution",
-          "agent",
-          "isdiah-institution",
-          "The organization or one of its sites described as an institution with archival holdings (ISDIAH): hours, access, services and holdings.",
-        ),
-        type(
-          "function",
-          "Function",
-          "event",
-          "isdf-function",
-          "What the organization or another body did, such as school administration (ISDF), linked to who did it and the records of it.",
-        ),
+        SHARED.repository,
+        SHARED.event,
+        SHARED.function,
+        SHARED.building,
         SHARED.place,
       ],
     },
@@ -515,8 +724,8 @@ const FROZEN: readonly CollectionProfile[] = (
       key: "small-library",
       label: "Small library",
       description:
-        "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, and their authors.",
-      templates: ["library-book", "isaar-cpf-agent"],
+        "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, their authors, and digital items described with MODS.",
+      templates: ["library-book", "mods-item", "isaar-cpf-agent"],
       recordTypes: [
         type(
           "book",
@@ -531,6 +740,13 @@ const FROZEN: readonly CollectionProfile[] = (
           "agent",
           "isaar-cpf-agent",
           "An author, editor, illustrator or publisher.",
+        ),
+        type(
+          "digital-library-item",
+          "Digital library item",
+          "digital_asset",
+          "mods-item",
+          "A digitized or born-digital item described as libraries do (MODS).",
         ),
       ],
     },
@@ -572,6 +788,156 @@ const FROZEN: readonly CollectionProfile[] = (
         SHARED.digital,
       ],
     },
+    // S-3160: the kinds of organization no profile served.
+    {
+      key: "archives",
+      label: "Archives (DACS)",
+      description:
+        "An archive of papers and records in the United States, such as a church's, school's, business's or city's: collections described with DACS, single letters, photographs, recordings and maps, and the people and bodies that made them. No museum objects.",
+      templates: ["dacs-archival-unit", ...ARCHIVE_TEMPLATES],
+      recordTypes: [SHARED.collection, ...ARCHIVE_TYPES],
+    },
+    {
+      key: "archives-isadg",
+      label: "Archives (ISAD(G), international)",
+      description:
+        "The same for an archive that follows the International Council on Archives' ISAD(G), as most outside the United States and Canada do.",
+      templates: ["isadg-archival-unit", ...ARCHIVE_TEMPLATES],
+      recordTypes: [
+        type(
+          "archival-description-isadg",
+          "Archival description (ISAD(G))",
+          "archival_unit",
+          "isadg-archival-unit",
+          "A fonds, series, file or item, described with ISAD(G).",
+        ),
+        ...ARCHIVE_TYPES,
+      ],
+    },
+    {
+      key: "archives-rad",
+      label: "Archives (RAD, Canada)",
+      description:
+        "The same for a Canadian archive that follows the Rules for Archival Description.",
+      templates: ["rad-archival-unit", ...ARCHIVE_TEMPLATES],
+      recordTypes: [
+        type(
+          "archival-description-rad",
+          "Archival description (RAD)",
+          "archival_unit",
+          "rad-archival-unit",
+          "A fonds, series, file or item, described with RAD.",
+        ),
+        ...ARCHIVE_TYPES,
+      ],
+    },
+    {
+      key: "historic-house",
+      label: "Historic house or site",
+      description:
+        "A house museum, historic village or landmark: its buildings with their architect, style and changes, the furnishings, clothing and textiles in them, photographs and letters, and the families and events of the place.",
+      templates: [
+        "historic-building",
+        "spectrum-object",
+        "clothing-textile",
+        "photograph",
+        "document",
+        "historic-event",
+        "isaar-cpf-agent",
+        "place-authority",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        SHARED.building,
+        SHARED.object,
+        type(
+          "clothing-textile",
+          "Clothing or textile",
+          "object",
+          "clothing-textile",
+          "A dress, uniform, hat, quilt, flag or other textile.",
+        ),
+        SHARED.photograph,
+        SHARED.document,
+        SHARED.event,
+        SHARED.person,
+        SHARED.family,
+        SHARED.organization,
+        SHARED.place,
+        SHARED.digital,
+      ],
+    },
+    {
+      key: "cemeteries-family-history",
+      label: "Cemeteries and family history",
+      description:
+        "A cemetery association or family history group: graves and markers, the cemeteries they are in, people and families, and the photographs, letters and interviews that tell their story. Names on markers are staff only to begin with, since a stone can name someone still living.",
+      templates: [
+        "grave-marker",
+        "historic-building",
+        "isaar-cpf-agent",
+        "photograph",
+        "document",
+        "oral-history",
+        "place-authority",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "grave-marker",
+          "Grave or marker",
+          "object",
+          "grave-marker",
+          "One burial or stone in a cemetery.",
+        ),
+        type(
+          "cemetery",
+          "Cemetery",
+          "place",
+          "historic-building",
+          "A cemetery or burying ground, with its history and designations.",
+        ),
+        SHARED.person,
+        SHARED.family,
+        SHARED.photograph,
+        SHARED.document,
+        SHARED.oralHistory,
+        SHARED.place,
+        SHARED.digital,
+      ],
+    },
+    {
+      key: "newspapers",
+      label: "Newspapers",
+      description:
+        "A newspaper collection: each title with its publishers and earlier names, and each issue with its pages.",
+      templates: [
+        "newspaper-title",
+        "newspaper-issue",
+        "isaar-cpf-agent",
+        "place-authority",
+        "dublin-core-digital-asset",
+      ],
+      recordTypes: [
+        type(
+          "newspaper",
+          "Newspaper",
+          "archival_unit",
+          "newspaper-title",
+          "A newspaper as a whole, with its issues filed under it.",
+        ),
+        type(
+          "newspaper-issue",
+          "Newspaper issue",
+          "archival_unit",
+          "newspaper-issue",
+          "One issue, with its pages as its files.",
+        ),
+        SHARED.organization,
+        SHARED.place,
+        SHARED.digital,
+      ],
+    },
   ] as Omit<CollectionProfile, "stageSets" | "reports">[]
 ).map((p) =>
   Object.freeze({
@@ -596,7 +962,7 @@ export function collectionProfile(key: unknown): CollectionProfile | undefined {
 }
 
 /** The most profiles one call may apply. */
-export const MAX_PROFILES_AT_ONCE = 10;
+export const MAX_PROFILES_AT_ONCE = 20;
 
 /** What the organization has already, by key. */
 export interface ProfileHoldings {

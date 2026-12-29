@@ -1128,6 +1128,39 @@ describe("a record that lives on another site (S-242)", () => {
   });
 });
 
+describe("the form a new record starts with (S-3160)", () => {
+  it("is the plain type's of that kind, not whichever form comes first", async () => {
+    const form = (key: string, label: string) => ({
+      key,
+      version: 1,
+      template: { key, label, appliesTo: ["object"], fields: [] },
+    });
+    server([200, recordReply()], {
+      "GET /api/templates": [
+        200,
+        { templates: [form("document", "Letter"), form("spectrum-object", "Museum object")] },
+      ],
+      "GET /api/record-types": [
+        200,
+        {
+          recordTypes: [
+            { key: "document", label: "Letter", kind: "object", defaultTemplateKey: "document" },
+            {
+              key: "object",
+              label: "Museum object",
+              kind: "object",
+              defaultTemplateKey: "spectrum-object",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/records/new?kind=object`);
+    const template = await screen.findByRole("button", { name: /Template/ });
+    expect(template.textContent).toContain("Museum object");
+  });
+});
+
 describe("authorities (T-138b2)", () => {
   const AGENT_TEMPLATE = {
     key: "t-agent",

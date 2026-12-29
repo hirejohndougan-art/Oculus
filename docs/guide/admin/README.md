@@ -17,6 +17,7 @@ Parts:
 11. **[Troubleshooting](troubleshooting.md)**: the self-checks and the common symptoms.
 12. **[Making themes and packs](themes-and-packs.md)**: the theme and pack files, what each may and may never hold, the checks before install, and sharing one through the directory.
 13. **[Reading handwriting](reading-handwriting.md)**: having a program on another computer read handwritten pages, and checking what it read.
+14. **[Ready-made templates](ready-made-templates.md)**: which set of forms suits which kind of organization, and what comes with them.
 
 Two things to know before anything else:
 

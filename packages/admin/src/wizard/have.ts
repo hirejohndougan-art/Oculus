@@ -11,7 +11,12 @@
  *
  * Pure: no React here.
  */
-import type { FieldDefinition, FieldTemplate, RecordTypeSummary } from "../records/model";
+import type {
+  FieldDefinition,
+  FieldTemplate,
+  RecordTypeSummary,
+  TemplateSummary,
+} from "../records/model";
 import { storedValueOf } from "../records/model";
 import { t } from "../i18n";
 
@@ -199,14 +204,61 @@ export function stillFilled(
 
 const TYPE_WORDS: Readonly<Partial<Record<Have, RegExp>>> = {
   photo: /photo|picture|slide|negative|postcard|\bimage|foto|imagen|diapositiva/,
-  document: /document|letter|manuscript|paper|\bdeed|\btext|carta|peri[oó]dico|escritura/,
+  document: /document|letter|manuscript|paper|\bdeed|\btexts?\b|carta|peri[oó]dico|escritura/,
   object: /\bobject|artifact|artefact|museum|\bthing|\btool|objeto|artefacto/,
   recording: /recording|phonograph|audio|video|film|\btape|oral histor|grabaci[oó]n|cinta/,
 };
 
+/** The same for the answers whose type is left to choose: used only to find the right form (S-3160). */
+const FORM_WORDS: Readonly<Partial<Record<Have, RegExp>>> = {
+  ...TYPE_WORDS,
+  container: /collection|archival|fonds|colecci[oó]n|archiv/,
+  person: /\bperson|\bpeople|agent/,
+  place: /\bplace\b|\blugar/,
+  event: /\bevents?\b|evento|acontecimiento/,
+};
+
+/** The first of `named` that reads like the answer: one named just that before one that only mentions it. */
+function reading<T extends { readonly key: string }>(
+  named: readonly T[],
+  have: Have | undefined,
+  words: Readonly<Partial<Record<Have, RegExp>>>,
+  labelOf: (x: T) => string,
+): T | undefined {
+  const like = have === undefined ? undefined : words[have];
+  if (like === undefined) return undefined;
+  return (
+    named.find((x) => x.key === have) ??
+    named.find((x) => like.test(`${x.key} ${labelOf(x)}`.toLowerCase()))
+  );
+}
+
 /** The site's own type of record that reads like the answer ("Photograph" for a photo), if one does. */
 export function typeFor(types: readonly RecordTypeSummary[], have: Have | undefined): string {
-  const words = have === undefined ? undefined : TYPE_WORDS[have];
-  if (words === undefined) return "";
-  return types.find((x) => words.test(`${x.key} ${x.label}`.toLowerCase()))?.key ?? "";
+  return reading(types, have, TYPE_WORDS, (x) => x.label)?.key ?? "";
+}
+
+/**
+ * The form for an answer (S-3160): the one its own type of record uses (a
+ * photo's the Photograph form, a letter's the Letter form), else a form that
+ * reads like it, else the first type's of that kind, else the first form.
+ */
+export function formFor(
+  templates: readonly TemplateSummary[],
+  types: readonly RecordTypeSummary[],
+  have: Have,
+): FieldTemplate | undefined {
+  const kind = KIND_OF[have];
+  const forms = templates.filter((x) => x.template.appliesTo.includes(kind));
+  const own = types.filter(
+    (x) => x.kind === kind && forms.some((f) => f.key === x.defaultTemplateKey),
+  );
+  const of = (type: RecordTypeSummary | undefined) =>
+    forms.find((f) => f.key === type?.defaultTemplateKey);
+  const found =
+    of(reading(own, have, FORM_WORDS, (x) => x.label)) ??
+    reading(forms, have, FORM_WORDS, (x) => x.template.label) ??
+    of(own[0]) ??
+    forms[0];
+  return found?.template;
 }

@@ -331,6 +331,36 @@ describe("adding many files (T-114)", () => {
     expect(screen.queryByText(/Digitized" event couldn't be added/)).toBeNull();
   });
 
+  it("starts a batch on the photograph form where there is one (S-3160)", async () => {
+    const form = (key: string, label: string, kind: string) => ({
+      key,
+      version: 1,
+      template: { key, label, appliesTo: [kind], fields: [] },
+    });
+    fakeServer(
+      base({
+        "GET /api/templates": [
+          200,
+          {
+            templates: [
+              form("document", "Letter", "object"),
+              form("photograph", "Photograph", "object"),
+              form("t-scan", "Scan", "digital_asset"),
+            ],
+          },
+        ],
+        "POST /api/batch-upload/matches": [
+          200,
+          { files: [{ fileName: "IMG_0001.jpg", title: "IMG 0001", candidates: [] }] },
+        ],
+      }),
+    );
+    show();
+    await pick([file("IMG_0001.jpg")]);
+    const template = await screen.findByRole("button", { name: /Template for new drafts/ });
+    expect(template.textContent).toContain("Photograph");
+  });
+
   it("waits and tries again when the server says too many requests", async () => {
     let calls = 0;
     fakeServer(

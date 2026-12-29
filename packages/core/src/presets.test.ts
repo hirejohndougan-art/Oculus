@@ -77,13 +77,28 @@ function record(kind: string, fields: Record<string, unknown>, templateKey: stri
   return r.value;
 }
 
+/** The everyday forms (S-3160). */
+const EVERYDAY = [
+  "historic-building",
+  "historic-event",
+  "photograph",
+  "document",
+  "oral-history",
+  "recording",
+  "map-or-plan",
+  "clothing-textile",
+  "grave-marker",
+];
+
 const RIGHTS = { uri: "http://rightsstatements.org/vocab/NoC-US/1.0/" };
 
 describe("standard presets", () => {
   // T-118 (D-444) added the newspaper title and issue presets after the library book;
   // T-177 (D-481) the ISDIAH, fine art, anthropology, natural history and MODS ones.
   // S-490 (D-633) the ISDF function preset after ISDIAH.
-  it("lists the seventeen presets, DACS first", () => {
+  // S-3160 the nine everyday forms: building, event, photograph, document, oral history,
+  // recording, map, clothing and grave.
+  it("lists the twenty-six presets, DACS first", () => {
     expect(STANDARD_PRESETS.map((p) => p.key)).toEqual([
       "dacs-archival-unit",
       "isadg-archival-unit",
@@ -92,7 +107,16 @@ describe("standard presets", () => {
       "isdiah-institution",
       "isdf-function",
       "place-authority",
+      "historic-building",
+      "historic-event",
+      "photograph",
+      "document",
+      "oral-history",
+      "recording",
+      "map-or-plan",
       "spectrum-object",
+      "clothing-textile",
+      "grave-marker",
       "fine-art-object",
       "anthropology-object",
       "natural-history-specimen",
@@ -213,6 +237,8 @@ describe("standard presets", () => {
       "natural-history-specimen",
       "mods-item",
       "isdiah-institution",
+      // S-3160: the everyday forms are choices beside the standards' own.
+      ...EVERYDAY,
     ]);
     const kinds = STANDARD_PRESETS.filter((p) => !alternatives.has(p.key))
       .flatMap((p) => p.appliesTo)
@@ -238,6 +264,111 @@ describe("standard presets", () => {
       expect(standardPreset(key)).toBeUndefined();
     }
   });
+});
+
+describe("the everyday forms (S-3160)", () => {
+  const forms = EVERYDAY.map((key) => {
+    const preset = standardPreset(key);
+    if (preset === undefined) throw new Error(`no ${key}`);
+    return [key, preset] as const;
+  });
+
+  it("are for items, but the building is a place's form and the event an event's", () => {
+    for (const [key, preset] of forms) {
+      const kind =
+        key === "historic-building" ? "place" : key === "historic-event" ? "event" : "object";
+      expect(preset.appliesTo, key).toEqual([kind]);
+    }
+  });
+
+  it.each(forms)("%s asks for no more than a description, so a beginner can save it", (key, p) => {
+    const required = p.fields.filter((f) => f.required).map((f) => f.key);
+    // Clothing is the Spectrum form with more fields: it asks what Spectrum does.
+    expect(required).toEqual(
+      key === "clothing-textile"
+        ? ["object_number", "object_name", "brief_description"]
+        : key.startsWith("historic-")
+          ? []
+          : ["brief_description"],
+    );
+  });
+
+  it.each(forms)("%s publishes every public field that has something to say", (key, preset) => {
+    const mapped = new Set(presetDublinCoreMapping(key)?.entries.map((e) => e.field));
+    const unmapped = preset.fields
+      .filter((f) => f.visibility === "public" && !mapped.has(f.key))
+      .map((f) => f.key);
+    // As the Spectrum and Place forms leave out: details that have no Dublin Core term.
+    const left: Record<string, string[]> = {
+      photograph: ["color"],
+      "clothing-textile": SPECTRUM_OBJECT_PRESET.fields
+        .filter((f) => f.visibility === "public")
+        .map((f) => f.key)
+        .filter(
+          (k) => !presetDublinCoreMapping("spectrum-object")?.entries.some((e) => e.field === k),
+        ),
+      "historic-building": ["opened", "closed", "standing", "moved"],
+    };
+    expect(unmapped).toEqual(left[key] ?? []);
+  });
+
+  it("keep names typed as text, and anything a stone says, staff only; linked records are public", () => {
+    for (const [key, preset] of forms) {
+      for (const f of preset.fields) {
+        if (/^(people_named|recipients)$/.test(f.key)) expect(f.visibility, key).toBe("staff");
+      }
+    }
+    const grave = forms.find(([key]) => key === "grave-marker")?.[1];
+    for (const key of ["people_named", "birth_date", "inscriptions", "plot"]) {
+      expect(grave?.fields.find((f) => f.key === key)?.visibility, key).toBe("staff");
+    }
+    expect(grave?.fields.find((f) => f.key === "people")).toMatchObject({
+      kind: "record_link",
+      visibility: "public",
+    });
+  });
+
+  it("the building keeps every field a place has, so the maps read it as one", () => {
+    const building = forms.find(([key]) => key === "historic-building")?.[1];
+    const keys = building?.fields.map((f) => f.key);
+    for (const f of PLACE_PRESET.fields) expect(keys).toContain(f.key);
+    expect(keys).toContain(PLACE_CERTAINTY_KEY);
+  });
+
+  it("a photograph and an interview with a few details pass their forms", () => {
+    const check = (key: string, fields: Record<string, unknown>) => {
+      const preset = standardPreset(key);
+      if (preset === undefined) throw new Error(key);
+      return checkRecordAgainstTemplate(record("object", fields, key), own(preset));
+    };
+    expect(
+      check("photograph", {
+        brief_description: "An invented depot with a crowd on the platform.",
+        photograph_type: "glass_plate",
+        production_date: "1909~",
+        people_named: ["Jane Example"],
+        [RIGHTS_FIELD_KEY]: RIGHTS,
+      }),
+    ).toEqual([]);
+    expect(
+      check("oral-history", {
+        brief_description: "An invented interview about shrimping.",
+        production_date: "1998-05-02",
+        release_status: "not_signed",
+      }),
+    ).toEqual([]);
+    expect(check("photograph", {}).map((i) => i.code)).toContain("required");
+  });
+});
+
+describe("every preset is ready to publish", () => {
+  it.each(STANDARD_PRESETS.map((p) => [p.key, p] as const))(
+    "%s comes with a Dublin Core mapping that fits it",
+    (key, preset) => {
+      const made = mappingFromPreset(presetDublinCoreMapping(key), own(preset));
+      expect(made.ok ? [] : made.issues).toEqual([]);
+    },
+  );
 });
 
 describe("standards citations", () => {
