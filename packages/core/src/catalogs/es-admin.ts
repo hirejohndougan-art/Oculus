@@ -1257,6 +1257,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.giving_setup.members_due_to_renew_next":
     "Miembros por renovar (próximos 30 días)",
   "admin.accessions.giving_setup.memberships_aren_t_yours_to": "Usted no puede ver las membresías.",
+  "admin.accessions.giving_setup.more_are_due_than_these":
+    "Hay más por renovar que las {shown, number} de esta lista, las que terminaron primero. Renuévelas, o márquelas como vencidas, para ver las demás.",
   "admin.accessions.giving_setup.nobody_is_due_to_renew": "Nadie tiene que renovar.",
   "admin.accessions.giving_setup.no_email_saved": " · sin correo guardado",
   "admin.accessions.giving_setup.a_note_for_the_reminder":
@@ -1308,6 +1310,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.giving_setup.address": "Dirección",
   "admin.accessions.giving_setup.people_number_people_in_the_list":
     "{people, number} personas en la lista.",
+  "admin.accessions.giving_setup.list_cut_short":
+    "{people, number} personas en la lista. Termina ahí: hay más, y no están en el archivo.",
   "admin.accessions.giving_setup.donors": "Donantes",
   "admin.accessions.giving_setup.not_downloaded_role":
     "No se descargó: su rol no incluye esto (los niveles son de los administradores del sistema; los fondos y las campañas requieren Finanzas).",

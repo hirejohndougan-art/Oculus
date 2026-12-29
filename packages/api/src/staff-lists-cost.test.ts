@@ -269,6 +269,41 @@ describe("the memberships due for renewal (S-1467)", () => {
   });
 });
 
+describe("the reading room's lists (S-1953)", () => {
+  it("ask as little for the requests and copies of many researchers as for one's", async () => {
+    const box = await c.record(c.w.a1, "Invented box of letters");
+    const add = async (n: number) => {
+      const made = done(
+        await c.w.service.addResearcher(root(), {
+          siteId: c.w.a1,
+          name: `Invented Reader ${String(n)}`,
+        }),
+      );
+      const id = made.researcher.id;
+      done(await c.w.service.requestItem(root(), id, { recordId: box }));
+      done(
+        await c.w.service.recordCopy(root(), id, {
+          recordId: box,
+          method: "scan",
+          madeBy: "staff",
+          count: 1,
+        }),
+      );
+    };
+    const requests = () => asked(async () => done(await counted.checkouts(root(), {})).checkouts);
+    const copies = () => asked(async () => done(await counted.copies(root(), {})).copies);
+    await add(1);
+    const [one, oneCopy] = [await requests(), await copies()];
+    for (let n = 2; n <= 8; n += 1) await add(n);
+    const [many, manyCopies] = [await requests(), await copies()];
+    const names = Array.from({ length: 8 }, (_, i) => `Invented Reader ${String(i + 1)}`);
+    expect(many.value.map((v) => v.researcherName).sort()).toEqual(names);
+    expect(manyCopies.value.map((v) => v.researcherName).sort()).toEqual(names);
+    expect(many.questions).toBe(one.questions);
+    expect(manyCopies.questions).toBe(oneCopy.questions);
+  });
+});
+
 describe("a shared report's questions to the database", () => {
   it("are as few for one photograph of many as for the only one", async () => {
     const quilt = await c.record(c.w.a1, "Invented quilt");

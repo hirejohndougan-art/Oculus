@@ -76,6 +76,7 @@ import {
   listResearchers,
   readResearcher,
   readResearcherVisit,
+  researcherNames,
   updateResearcher,
   type ResearcherEventKind,
   type StoredCheckout,
@@ -515,20 +516,9 @@ export function researcherOperations(run: Runner): ResearcherOperations {
     });
   }
 
-  /** The researcher's name, read once per list. */
-  async function nameOf(
-    tx: Queryable,
-    org: OrganizationId,
-    researcherId: string,
-    names: Map<string, string | undefined>,
-  ): Promise<string | undefined> {
-    if (names.has(researcherId)) return names.get(researcherId);
-    const stored = await readResearcher(tx, org, researcherId);
-    const valid = stored === undefined ? undefined : validateResearcher(stored.definition);
-    const name = valid?.ok === true ? valid.value.name : undefined;
-    names.set(researcherId, name);
-    return name;
-  }
+  /** The researcher a stored request or copies entry is of. */
+  const researcherOf = (row: { readonly definition: unknown }): string =>
+    String((row.definition as { researcherId?: unknown }).researcherId);
 
   /** Moves a checkout on, for someone who may change its reading room's researchers. */
   function step(
@@ -604,7 +594,8 @@ export function researcherOperations(run: Runner): ResearcherOperations {
         if (moved === undefined) return UNKNOWN_CHECKOUT();
         const researcherId = String(def.researcherId);
         await log(tx, org, researcherId, def.siteId, kind, a.userId);
-        const shown = checkoutView(moved, visible, await nameOf(tx, org, researcherId, new Map()));
+        const names = await researcherNames(tx, org, [researcherId]);
+        const shown = checkoutView(moved, visible, names.get(researcherId));
         if (shown === undefined) throw new Error("A saved request doesn't read back.");
         return { ok: true, value: shown };
       });
@@ -652,9 +643,9 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           },
           MAX_CHECKOUTS_LISTED + 1,
         );
-        const names = new Map<string, string | undefined>();
         const views: CheckoutView[] = [];
         const listed = rows.slice(0, MAX_CHECKOUTS_LISTED);
+        const names = await researcherNames(tx, org, listed.map(researcherOf));
         const visible = await viewableRecords(
           tx,
           org,
@@ -662,12 +653,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           listed.map((r) => String((r.definition as { recordId?: unknown }).recordId)),
         );
         for (const row of listed) {
-          const rid = (row.definition as { researcherId?: unknown }).researcherId;
-          const shown = checkoutView(
-            row,
-            visible,
-            typeof rid === "string" ? await nameOf(tx, org, rid, names) : undefined,
-          );
+          const shown = checkoutView(row, visible, names.get(researcherOf(row)));
           if (shown !== undefined) views.push(shown);
         }
         return {
@@ -768,15 +754,10 @@ export function researcherOperations(run: Runner): ResearcherOperations {
           a.access,
           listed.map((r) => String((r.definition as { recordId?: unknown }).recordId)),
         );
-        const names = new Map<string, string | undefined>();
+        const names = await researcherNames(tx, org, listed.map(researcherOf));
         const views: CopyView[] = [];
         for (const row of listed) {
-          const rid = (row.definition as { researcherId?: unknown }).researcherId;
-          const shown = copyView(
-            row,
-            visible,
-            typeof rid === "string" ? await nameOf(tx, org, rid, names) : undefined,
-          );
+          const shown = copyView(row, visible, names.get(researcherOf(row)));
           if (shown !== undefined) views.push(shown);
         }
         return {
@@ -871,7 +852,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
             typeof def.researcherId === "string" &&
             reaches(researcherSites(a.access, "researchers.view"), def.siteId)
           ) {
-            const name = await nameOf(tx, org, def.researcherId, new Map());
+            const name = (await researcherNames(tx, org, [def.researcherId])).get(def.researcherId);
             if (name !== undefined) researcher = { id: def.researcherId, name };
           }
           return {
