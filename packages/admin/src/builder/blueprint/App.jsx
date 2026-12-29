@@ -1595,7 +1595,6 @@ export default function App() {
     next();
   };
 
-  // Open a header or footer in this editor. The page is kept in memory and shown as static content.
   // A save on its way belongs to what is open now: its answer is let come first.
   const afterSave = (next) => {
     if (savingRef.current) {
@@ -1604,40 +1603,41 @@ export default function App() {
     }
     next();
   };
+  // Open a header or footer in this editor. The page is kept in memory.
   const openDoc = (id) => {
     const show = (doc) => {
-        if (!docModeRef.current) {
-          safety.beforeDoc();
-          pageStash.current = {
-            state: { ...stateRef.current, saving: false },
-            config: config.post,
-            canvasUrl: (config.post || {}).canvasUrl || "",
-          };
-        }
-        const page = pageStash.current;
-        const sep = page.canvasUrl.indexOf("?") >= 0 ? "&" : "?";
-        config.post = {
-          ...page.config,
-          id: doc.id,
-          title: doc.title,
-          status: doc.status,
-          postType: doc.postType,
-          templateType: doc.templateType,
-          canvasUrl: page.canvasUrl + sep + "bpb_edit_doc=" + doc.id,
-          // What a header always keeps, not what the page does.
-          kept: doc.kept || [],
-          toKeep: [],
+      if (!docModeRef.current) {
+        safety.beforeDoc();
+        pageStash.current = {
+          state: { ...stateRef.current, saving: false },
+          config: config.post,
+          canvasUrl: (config.post || {}).canvasUrl || "",
         };
-        docModeRef.current = { kind: doc.templateType, id: doc.id };
-        safety.loadDoc(doc);
-        canvasRef.current = null;
-        dispatch({
-          type: "LOAD_DOC",
-          elements: doc.elements,
-          pageSettings: doc.pageSettings,
-          title: doc.title,
-          status: doc.status,
-        });
+      }
+      const page = pageStash.current;
+      const sep = page.canvasUrl.indexOf("?") >= 0 ? "&" : "?";
+      config.post = {
+        ...page.config,
+        id: doc.id,
+        title: doc.title,
+        status: doc.status,
+        postType: doc.postType,
+        templateType: doc.templateType,
+        canvasUrl: page.canvasUrl + sep + "bpb_edit_doc=" + doc.id,
+        // What a header always keeps, not what the page does.
+        kept: doc.kept || [],
+        toKeep: [],
+      };
+      docModeRef.current = { kind: doc.templateType, id: doc.id };
+      safety.loadDoc(doc);
+      canvasRef.current = null;
+      dispatch({
+        type: "LOAD_DOC",
+        elements: doc.elements,
+        pageSettings: doc.pageSettings,
+        title: doc.title,
+        status: doc.status,
+      });
     };
     apiFetch({ path: "/bpb/v1/document/" + encodeURIComponent(id) })
       .then((doc) => afterSave(() => show(doc)))
@@ -2449,7 +2449,7 @@ export default function App() {
     );
     const right = (
       <>
-        {plainData && (
+        {plainData && !docModeRef.current && (
           <Button variant="secondary" onClick={() => setPlain(true)}>
             {t("builder.plain.plain")}
           </Button>
