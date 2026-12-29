@@ -1378,27 +1378,27 @@ F26	test	packages/api/src/item-messages-api.test.ts	166
 F26	test	packages/api/src/photo-tags-api.test.ts	148		
 F26	test	packages/api/src/site-form-page.test.ts	81		
 F26	test	packages/api/src/transcriptions-api.test.ts	203		
-F27	code	packages/core/src/cultural-labels.ts	312		
-F27	code	packages/core/src/cultural-protocols.ts	287		
-F27	code	packages/core/src/nagpra-requests.ts	1003		
-F27	code	packages/core/src/nagpra.ts	1191		
-F27	code	packages/core/src/rights-records.ts	374		
-F27	code	packages/core/src/rights.ts	557		
-F27	code	packages/db/src/access-holds.ts	304		
-F27	code	packages/db/src/cultural-labels.ts	196		
-F27	code	packages/db/src/cultural-protocols.ts	590		
-F27	code	packages/db/src/nagpra-consultations.ts	283		
-F27	code	packages/db/src/nagpra-documents.ts	590		
-F27	code	packages/db/src/nagpra-requests.ts	352		
-F27	code	packages/db/src/nagpra.ts	360		
-F27	code	packages/db/src/rights-records.ts	139		
-F27	code	packages/db/src/site-rights-choices.ts	107		
-F27	code	packages/service/src/access-holds.ts	408		
-F27	code	packages/service/src/cultural-labels.ts	236		
-F27	code	packages/service/src/cultural-protocols.ts	527		
-F27	code	packages/service/src/nagpra-consent.ts	52		
-F27	code	packages/service/src/nagpra-documents.ts	1248		
-F27	code	packages/service/src/nagpra-request-views.ts	156		
+F27	code	packages/core/src/cultural-labels.ts	312	2026-12-28	41c5c9b938
+F27	code	packages/core/src/cultural-protocols.ts	287	2026-12-28	2ad51d596d
+F27	code	packages/core/src/nagpra-requests.ts	1003	2026-12-28	cd1f197be3
+F27	code	packages/core/src/nagpra.ts	1191	2026-12-28	ea41c8907a
+F27	code	packages/core/src/rights-records.ts	374	2026-12-28	1ef6924101
+F27	code	packages/core/src/rights.ts	557	2026-12-28	f305e570cc
+F27	code	packages/db/src/access-holds.ts	304	2026-12-28	da04c9e47a
+F27	code	packages/db/src/cultural-labels.ts	196	2026-12-28	f17349bdc1
+F27	code	packages/db/src/cultural-protocols.ts	590	2026-12-28	9f7bb7af5a
+F27	code	packages/db/src/nagpra-consultations.ts	283	2026-12-28	f0c58b7ae3
+F27	code	packages/db/src/nagpra-documents.ts	590	2026-12-28	585d8e242c
+F27	code	packages/db/src/nagpra-requests.ts	352	2026-12-28	70969d787c
+F27	code	packages/db/src/nagpra.ts	360	2026-12-28	1b3aa8b050
+F27	code	packages/db/src/rights-records.ts	139	2026-12-28	72c1ea5c2c
+F27	code	packages/db/src/site-rights-choices.ts	107	2026-12-28	12840b5b03
+F27	code	packages/service/src/access-holds.ts	408	2026-12-28	b09d7723f1
+F27	code	packages/service/src/cultural-labels.ts	236	2026-12-28	dc7ce001b9
+F27	code	packages/service/src/cultural-protocols.ts	527	2026-12-28	fee79231d7
+F27	code	packages/service/src/nagpra-consent.ts	52	2026-12-28	1cafab3a6c
+F27	code	packages/service/src/nagpra-documents.ts	1248	2026-12-28	39b92a2e7a
+F27	code	packages/service/src/nagpra-request-views.ts	156	2026-12-28	b221d146cb
 F27	test	packages/admin/src/rights/Rights.test.tsx	271		
 F27	test	packages/api/src/nagpra-uses-api.test.ts	161		
 F27	test	packages/api/src/site-rights-choices-api.test.ts	194		

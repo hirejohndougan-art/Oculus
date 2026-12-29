@@ -23,6 +23,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  publicOutputMarker,
   readPublicRecord,
   sql,
   type Database,
@@ -275,6 +276,23 @@ describe("TK and BC Labels on records (T-173a)", () => {
       community: "Invented River People",
     });
     expect(history[0]?.actor).toBe(w.root);
+  });
+
+  it("tell the pass that keeps the public lists of every change (S-1762)", async () => {
+    await ready();
+    const w = await world();
+    const seen = [await publicOutputMarker(s.writer, w.org)];
+    for (const labels of [
+      [{ code: "notice_attribution_incomplete" }],
+      [{ code: "notice_tk" }],
+      [],
+    ]) {
+      ok(await service.setRecordLabels(who(w, w.root), w.basket, { labels }));
+      const now = await publicOutputMarker(s.writer, w.org);
+      expect(now).not.toBe(seen.at(-1));
+      expect(await publicOutputMarker(s.writer, w.org)).toBe(now);
+      seen.push(now);
+    }
   });
 
   it("are changed only by those who may edit or publish the record", async () => {

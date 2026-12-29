@@ -711,5 +711,35 @@ describe("NAGPRA repatriation requests (T-171e)", () => {
       latest: "2026-04-06",
       rule: "10.9(g)",
     });
+    // The summary's own words can still be put right, not the day its request counts from (S-1763).
+    const change = (version: number, situationOn: string, title = "Invented summary") =>
+      service.updateNagpraDocument(officer, summary.id, {
+        expectedVersion: version,
+        document: { title, situation: "acquired", situationOn },
+      });
+    const renamed = ok(await change(out.version, "2025-03-03", "Invented baskets"));
+    expect(codes(await change(renamed.version, "2025-02-03"))).toEqual(["clock_in_use"]);
+    // A deadline that was already past when it came changes nothing of it.
+    const other = ok(
+      await service.createNagpraDocument(officer, {
+        siteId: w.site,
+        kind: "summary",
+        document: { title: "Second summary", situation: "acquired", situationOn: "2024-03-04" },
+      }),
+    );
+    ok(await service.saveNagpraDocumentItem(officer, other.id, w.basket, { item: { objects: 1 } }));
+    ok(await service.saveNagpraParty(officer, other.id, tribe, { kind: "indian_tribe" }));
+    ok(
+      await service.recordNagpraRequest(officer, other.id, ask([tribe], [w.basket], "2025-08-01")),
+    );
+    const answered = await steps(w, other.id, 0, [
+      { kind: "answer", outcome: "not_met", doneOn: "2025-10-01", text: "Invented words." },
+    ]);
+    ok(
+      await service.updateNagpraDocument(officer, other.id, {
+        expectedVersion: answered.version,
+        document: { title: "Second summary", situation: "acquired", situationOn: "2024-02-05" },
+      }),
+    );
   });
 });

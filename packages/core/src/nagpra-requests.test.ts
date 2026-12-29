@@ -390,6 +390,56 @@ describe("a stay (10.9(i), 10.10(j))", () => {
   });
 });
 
+describe("a notice's last day after a stay or a decision (S-1761)", () => {
+  const meets = step("answer", "2026-04-15", "meets");
+  const study = step("stay", "2026-04-25", "study");
+  const ended = step("resolution", "2026-09-10", "study_ended", { resolvedOn: "2026-09-01" });
+
+  it("counts from the study's end, not from a return before the stay", () => {
+    const steps = [
+      meets,
+      step("notice_submitted", "2026-04-16"),
+      step("notice_returned", "2026-04-20"),
+      study,
+      ended,
+    ];
+    expect(through(summary(), steps)).toMatchObject({
+      status: "notice_due",
+      due: { latest: "2026-10-01", rule: "10.9(i)(3)(iii)" },
+    });
+    expect(refused(summary(), steps, step("notice_submitted", "2026-09-15"))).toBe("allowed");
+    // Returned after the study: 14 days from then.
+    expect(
+      through(summary(), [
+        ...steps,
+        step("notice_submitted", "2026-09-15"),
+        step("notice_returned", "2026-09-21"),
+      ]).due,
+    ).toMatchObject({ latest: "2026-10-05", rule: "10.9(f)(3)" });
+  });
+
+  it("counts from a decision or an answer made after the study ended", () => {
+    const ctx = summary({ rivals: [rival("2026-04-02")] });
+    expect(
+      through(ctx, [
+        step("answer", "2026-04-10", "competing"),
+        step("competing_letter", "2026-04-13"),
+        study,
+        ended,
+        step("determination", "2026-10-05", "chosen"),
+      ]),
+    ).toMatchObject({
+      status: "notice_due",
+      due: { latest: "2026-11-04", rule: "10.9(h)(4)(i)(B)" },
+    });
+    const late = step("answer", "2026-10-06", "meets", { lateReason: "The study stayed it." });
+    expect(through(summary(), [study, ended, late]).due).toMatchObject({
+      latest: "2026-11-05",
+      rule: "10.9(f)",
+    });
+  });
+});
+
 describe("what is sent is checked", () => {
   it("a request names its day, who asks and what for, each once", () => {
     const good = validateNagpraRequest({

@@ -518,10 +518,19 @@ function noticeWindow(m: Machine): NagpraWindow {
     latest: later(day, days),
     rule,
   });
-  if (m.returnedOn !== null) return by(m.returnedOn, NAGPRA_RESUBMIT_DAYS, "10.9(f)(3)");
-  if (m.studyEndedOn !== null) return by(m.studyEndedOn, NAGPRA_NOTICE_DAYS, "10.9(i)(3)(iii)");
-  if (m.picked !== null) return by(m.picked.on, NAGPRA_NOTICE_DAYS, "10.9(h)(4)(i)(B)");
-  return by(m.answer?.on ?? "2024-01-12", NAGPRA_NOTICE_DAYS, "10.9(f)");
+  // Whichever came last sets the days (S-1761): a notice returned before a
+  // stay is not late because of the stay, nor a decision made after a study.
+  let last = by(m.answer?.on ?? "2024-01-12", NAGPRA_NOTICE_DAYS, "10.9(f)");
+  let on = m.answer?.on ?? "";
+  const then = (day: string | undefined | null, days: number, rule: string): void => {
+    if (day === undefined || day === null || day < on) return;
+    last = by(day, days, rule);
+    on = day;
+  };
+  then(m.picked?.on, NAGPRA_NOTICE_DAYS, "10.9(h)(4)(i)(B)");
+  then(m.studyEndedOn, NAGPRA_NOTICE_DAYS, "10.9(i)(3)(iii)");
+  then(m.returnedOn, NAGPRA_RESUBMIT_DAYS, "10.9(f)(3)");
+  return last;
 }
 
 /** The window a step has now, or null when the rule gives it no day. */

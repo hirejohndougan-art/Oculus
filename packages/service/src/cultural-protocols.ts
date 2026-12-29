@@ -7,9 +7,10 @@
  *   by those holding `site.settings` on the site (its managers). Another
  *   organization's site, or one the person can't manage, answers
  *   `unknown_site`, like a missing one. Changing a protocol that records
- *   are under so that it hides less (to open, or a time of year taken away
- *   or changed) also takes `records.publish` for the whole site: it puts
- *   those records back before the public.
+ *   are under so that it hides less (to open, from named groups to any of
+ *   the site's, another group named, or a time of year taken away or
+ *   changed) also takes `records.publish` for the whole site: it puts those
+ *   records before the public, or visitors who couldn't see them (S-1760).
  * - The *protocols to choose from* are also listed for anyone who may edit
  *   or publish records on the site.
  * - Putting a record that has none *under a protocol* takes being able to
@@ -39,8 +40,10 @@ import {
 import {
   MAX_CULTURAL_PROTOCOLS,
   MAX_VISITOR_GROUPS,
+  PROTOCOL_ACCESS,
   validateCulturalProtocol,
   validateVisitorGroup,
+  type CulturalProtocolInput,
 } from "@oculus/core/cultural-protocols";
 import { lockRecord, readRecordPlace, siteOfOrganization, type Queryable } from "@oculus/db";
 import {
@@ -157,15 +160,22 @@ type Hook = (
   },
 ) => Promise<ServiceRefusal | undefined>;
 
-/** Whether `after` keeps from the public less than `before` did. */
+/**
+ * Whether anyone, signed in to one of the site's groups or not (T-172c), may
+ * see under `after` what `before` kept from them.
+ */
 function hidesLess(
   before: StoredCulturalProtocol,
-  after: { access: string; season: { from: string; to: string } | null },
+  after: Pick<CulturalProtocolInput, "access" | "groupIds" | "season">,
 ): boolean {
-  if (after.access !== "open") return false;
-  if (before.access !== "open") return true;
-  if (after.season === null) return before.season !== null;
-  return before.season?.from !== after.season.from || before.season.to !== after.season.to;
+  if (
+    before.season !== null &&
+    (before.season.from !== after.season?.from || before.season.to !== after.season.to)
+  ) {
+    return true;
+  }
+  if (PROTOCOL_ACCESS.indexOf(after.access) < PROTOCOL_ACCESS.indexOf(before.access)) return true;
+  return before.access === "strict" && after.groupIds.some((g) => !before.groupIds.includes(g));
 }
 
 export function culturalProtocolOperations(
@@ -395,7 +405,7 @@ export function culturalProtocolOperations(
             return refusal(
               ["access"],
               "not_permitted",
-              "Records are under this protocol, and this change would show them to the public. It takes permission to publish on this site.",
+              "Records are under this protocol, and this change would show them to more people. It takes permission to publish on this site.",
             );
           }
           // It puts every record under it back before the public: asked

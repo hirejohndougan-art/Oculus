@@ -702,7 +702,16 @@ async function markerIn(tx: Queryable, org: OrganizationId): Promise<string> {
          FROM public.organizations o
          WHERE o.id = ${org}::uuid
            AND EXISTS (SELECT 1 FROM public.cultural_protocols c
-                       WHERE c.organization_id = o.id AND c.season_from IS NOT NULL))
+                       WHERE c.organization_id = o.id AND c.season_from IS NOT NULL)),
+      -- S-1762: TK and BC Labels (in the rights every public form gives), the
+      -- NAGPRA marks (one taken off shows the record again) and the fields a
+      -- site hides, none of which writes a version of the record.
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.record_cultural_labels WHERE organization_id = ${org}::uuid),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.record_nagpra_marks WHERE organization_id = ${org}::uuid),
+      (SELECT count(*)::text || ':' || coalesce(sum(xmin::text::numeric), 0)::text
+         FROM public.site_field_displays WHERE organization_id = ${org}::uuid)
     ) AS marker`);
   return row?.marker ?? "";
 }
