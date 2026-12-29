@@ -6547,6 +6547,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The same map for a place that isn't saved yet (T-210i).
+      method: "GET",
+      path: "/api/new-place-map",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.newPlaceMap(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/records/:id/position",
       handler: signedIn("write", true, async (request, reply, { context }) => {

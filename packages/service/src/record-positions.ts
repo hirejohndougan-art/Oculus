@@ -20,7 +20,9 @@
  * **The map it is picked on** (S-493b, D-640). `recordPositionMap` gives the
  * System settings' tile provider (D-179; null for none) and, for a record
  * that links to a place with coordinates the person may see, that place as
- * where the map opens. Only for someone who may change the position.
+ * where the map opens. Only for someone who may change the position. A
+ * place's own point is picked on the same map (T-210i) and saved with its
+ * record; `newPlaceMap` is the map for a place that isn't saved yet.
  */
 import {
   isRecordId,
@@ -68,8 +70,10 @@ export interface RecordPositionMap {
 export interface RecordPositionOperations {
   /** The record's own position (or null), for anyone who may see the record. */
   recordPosition(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionView>>;
-  /** The map to pick the record's position on, for anyone who may change it. */
+  /** The map to pick the record's position on (a place's too), for anyone who may change it. */
   recordPositionMap(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionMap>>;
+  /** The map to pick a new place's point on, before it has a record: any staff member's. */
+  newPlaceMap(context: unknown): Promise<ServiceResult<RecordPositionMap>>;
   /**
    * `{ position: { latitude, longitude, precision? } }` sets or changes it
    * (precision `exact` when left out); `{ position: null }` takes it off.
@@ -155,6 +159,14 @@ type Hook = (
   },
 ) => Promise<ServiceRefusal | undefined>;
 
+/** The System settings' tile provider, or null for none that can be used. */
+async function currentTiles(tx: Queryable): Promise<MapTiles | null> {
+  const stored = await readSystemSettings(tx);
+  // Checked again in full: a provider stored before S-399's rule draws no map.
+  const tiles = stored.ok ? validateMapTiles(mapTilesOf(stored.value.settings)) : undefined;
+  return tiles?.ok === true ? tiles.value : null;
+}
+
 export function recordPositionOperations(
   run: Runner,
   mayChangePublicOutput?: Hook,
@@ -165,6 +177,7 @@ export function recordPositionOperations(
     who: { organizationId: OrganizationId; actor: string },
     recordId: unknown,
     mode: "read" | "write",
+    places: "refused" | "allowed" = "refused",
   ): Promise<
     | {
         ok: true;
@@ -204,7 +217,7 @@ export function recordPositionOperations(
     };
     const seen = await checker.onRecord(position, []);
     if (seen) return seen;
-    if (place.kind === "place") return A_PLACE();
+    if (place.kind === "place" && places === "refused") return A_PLACE();
     const edits = (await checker.onRecord(position, [], editPermissions(place.kind))) === undefined;
     const publishes = (await checker.onRecord(position, ["records.publish"])) === undefined;
     const published =
@@ -242,12 +255,9 @@ export function recordPositionOperations(
 
     recordPositionMap(context, recordId) {
       return run("recordPositionMap", context, async (tx, who) => {
-        const found = await recordFor(tx, who, recordId, "read");
+        const found = await recordFor(tx, who, recordId, "read", "allowed");
         if (!found.ok) return found;
         if (!found.edits) return NOT_PERMITTED();
-        const stored = await readSystemSettings(tx);
-        // Checked again in full: a provider stored before S-399's rule draws no map.
-        const tiles = stored.ok ? validateMapTiles(mapTilesOf(stored.value.settings)) : undefined;
         const places = await readLinkedPlacePoints(tx, who.organizationId, found.recordId);
         const seen = await found.checker.allowedAmongUnlocked(
           places.map((p) => p.placeId),
@@ -257,12 +267,23 @@ export function recordPositionOperations(
         return {
           ok: true,
           value: Object.freeze({
-            tiles: tiles?.ok === true ? tiles.value : null,
+            tiles: await currentTiles(tx),
             linkedPlace:
               place === undefined
                 ? null
                 : Object.freeze({ latitude: place.latitude, longitude: place.longitude }),
           }),
+        };
+      });
+    },
+
+    newPlaceMap(context) {
+      return run("newPlaceMap", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        return {
+          ok: true,
+          value: Object.freeze({ tiles: await currentTiles(tx), linkedPlace: null }),
         };
       });
     },

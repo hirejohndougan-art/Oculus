@@ -61,7 +61,10 @@ const STRAY = 5;
 
 interface Props {
   readonly siteId: string;
-  readonly recordId: string;
+  /** Left out for a place that isn't saved yet (T-210i). */
+  readonly recordId?: string | undefined;
+  /** A place's own point (T-210i): it is saved with the record, not by itself. */
+  readonly forPlace?: boolean;
   /** The point in the form's fields, when they hold one. */
   readonly point: MapPoint | undefined;
   readonly onPick: (point: MapPoint) => void;
@@ -69,11 +72,14 @@ interface Props {
 
 export function MapPicker(props: Props) {
   const read = useQuery({
-    queryKey: ["record-position-map", props.recordId],
+    queryKey: ["record-position-map", props.recordId ?? "new"],
     queryFn: () =>
-      api<PositionMap>(`/api/records/${encodeURIComponent(props.recordId)}/position/map`, {
-        site: props.siteId,
-      }),
+      api<PositionMap>(
+        props.recordId === undefined
+          ? "/api/new-place-map"
+          : `/api/records/${encodeURIComponent(props.recordId)}/position/map`,
+        { site: props.siteId },
+      ),
     retry: false,
     // Always as the settings are now; the map stays as it opened.
     gcTime: 0,
@@ -287,7 +293,7 @@ function PickerMap(
       <p className={styles.meta} aria-live="polite">
         {picked === undefined || picked.lat !== point?.lat || picked.lng !== point.lng
           ? ""
-          : t("position.map.picked", {
+          : t(props.forPlace === true ? "position.map.picked_place" : "position.map.picked", {
               latitude: String(picked.lat),
               longitude: String(picked.lng),
             })}

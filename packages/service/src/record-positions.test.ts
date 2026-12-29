@@ -474,16 +474,26 @@ describe("a record's own position on a map (S-493)", () => {
     expect(ok(await service.recordPositionMap(who(w, w.cataloger), w.draft)).linkedPlace).toBe(
       null,
     );
-    // Only for someone who may change the position, on a record of their own sites, not a place.
+    // Only for someone who may change the position, on a record of their own sites.
     expect(codes(await service.recordPositionMap(who(w, w.watcher), skiff))).toEqual([
       "not_permitted",
     ]);
     expect(codes(await service.recordPositionMap(who(w, w.stranger), skiff))).toEqual([
       "unknown_record",
     ]);
-    expect(codes(await service.recordPositionMap(who(w, w.root), landing))).toEqual([
+    // A place's own point is picked on it too (T-210i), but saved with the place.
+    const own = ok(await service.recordPositionMap(who(w, w.root), landing));
+    expect(own.tiles).toMatchObject(osm);
+    expect(own.linkedPlace).toBeNull();
+    expect(codes(await service.recordPositionMap(who(w, w.stranger), landing))).toEqual([
+      "unknown_record",
+    ]);
+    expect(codes(await service.recordPosition(who(w, w.root), landing))).toEqual([
       "place_has_coordinates",
     ]);
+    // So is a new place's, for anyone on the staff.
+    const fresh = ok(await service.newPlaceMap(who(w, w.cataloger)));
+    expect(fresh).toEqual({ tiles: own.tiles, linkedPlace: null });
 
     // The System settings' provider; none when maps are off or the stored one can't be used.
     const root = who(w, w.root);
