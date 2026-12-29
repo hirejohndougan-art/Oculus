@@ -206,6 +206,7 @@ describe("a held caption change in the player (S-523)", () => {
     const waiting = await screen.findByRole("region", { name: TITLE });
     expect(within(waiting).getByRole("button", { name: `Take back ${NAME}` })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Remove French" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove it" }));
     expect(await screen.findByText(/^Removing French is waiting for approval\./)).toBeTruthy();
     // The track itself is still there.
     expect(screen.getByText("Captions: French (fr), 1 line")).toBeTruthy();

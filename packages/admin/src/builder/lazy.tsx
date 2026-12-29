@@ -1,8 +1,9 @@
 /** The page builder (T-199), fetched when it is opened: its own chunk, never part of the first load. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Editor = lazy(() =>
+const Editor = lazyPart(() =>
   import("./blueprint/adapter/EditorScreen").then((m) => ({ default: m.EditorScreen })),
 );
 

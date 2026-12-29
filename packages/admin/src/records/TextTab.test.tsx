@@ -223,6 +223,51 @@ describe("the Text tab (S-624)", () => {
     ).toBeTruthy();
   });
 
+  it("asks before text that was typed goes with the file, the tab or the page (S-1696)", async () => {
+    server("digital_asset");
+    const { router } = renderAt(`${PATH}?tab=text&file=${PAGE_ID}`);
+    await opened();
+    const box = await screen.findByDisplayValue("Dear invented cousin");
+    const send = () => screen.getByRole("button", { name: "Send for review" });
+    expect(send().hasAttribute("disabled")).toBe(false);
+    await userEvent.type(box, ", and all");
+    // A status change draws the record again, so it waits for the text too.
+    expect(send().hasAttribute("disabled")).toBe(true);
+    const ways: (() => Promise<void>)[] = [
+      () => userEvent.click(screen.getByRole("button", { name: "Close the text" })),
+      () => userEvent.click(screen.getByRole("link", { name: "invented-ledger.pdf" })),
+      () => userEvent.click(screen.getByRole("tab", { name: "Files" })),
+      () => router.navigate(`/sites/${SITE_1}`),
+    ];
+    for (const go of ways) {
+      await go();
+      const asked = await screen.findByRole("region", { name: "Leave without saving?" });
+      await userEvent.click(within(asked).getByRole("button", { name: "Stay on this record" }));
+      expect(router.state.location.search).toBe(`?tab=text&file=${PAGE_ID}`);
+      expect(screen.getByDisplayValue("Dear invented cousin, and all")).toBeTruthy();
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Close the text" }));
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: "Leave without saving?" })).getByRole(
+        "button",
+        { name: "Leave and discard my changes" },
+      ),
+    );
+    expect(router.state.location.search).toBe("?tab=text");
+    // Nothing is left to ask about.
+    await userEvent.click(screen.getByRole("tab", { name: "Files" }));
+    expect(router.state.location.search).toBe("?tab=files");
+  });
+
+  it("says the states couldn't be read, never that every file is unread (S-1697)", async () => {
+    server("digital_asset", { [`GET ${API}/text`]: [500, { error: "internal" }] });
+    renderAt(`${PATH}?tab=text`);
+    await opened();
+    const list = await screen.findByRole("list", { name: "Files with pages" });
+    expect(await screen.findByRole("alert", undefined, { timeout: 15_000 })).toBeTruthy();
+    expect(within(list).queryByText("Not read")).toBeNull();
+  }, 20_000);
+
   it("opens from the Files tab's link at that file", async () => {
     server("digital_asset");
     const view = renderAt(`${PATH}?tab=files`);

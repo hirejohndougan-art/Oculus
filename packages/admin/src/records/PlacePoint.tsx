@@ -5,14 +5,15 @@
  * keeps its point in its record, saved with the rest of the form. The
  * provider is asked for nothing until someone opens the map.
  */
-import { Suspense, lazy, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import type { MapPoint } from "@oculus/core/map-picker";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
 import { typedCoordinate } from "./PositionPanel";
 import styles from "./Records.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const MapPicker = lazy(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
+const MapPicker = lazyPart(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
 
 export function PlacePoint(props: {
   readonly siteId: string;

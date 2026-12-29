@@ -296,41 +296,41 @@ F06	test	packages/api/src/static-cache.test.ts	298
 F06	test	packages/api/src/update.fixtures.ts	114		
 F06	test	packages/api/src/usage-counter.test.ts	157		
 F06	test	packages/api/src/with-env.test.ts	187		
-F07	code	packages/core/src/contrast.ts	33		
-F07	code	packages/core/src/iiif-image.ts	416		
+F07	code	packages/core/src/contrast.ts	33	2026-12-29	ab53a2ab95
+F07	code	packages/core/src/iiif-image.ts	416	2026-12-29	4ec87691d0
 F07	code	packages/core/src/lessons.ts	160	2026-12-27	f195a11288
-F07	code	packages/core/src/map-picker.ts	160		
-F07	code	packages/core/src/map-points.ts	250		
-F07	code	packages/core/src/map-tiles.ts	319		
-F07	code	packages/core/src/public-address.ts	54		
-F07	code	packages/core/src/public-output.ts	2330		
-F07	code	packages/core/src/reading-page.ts	46		
-F07	code	packages/core/src/record-link-brand.ts	102		
-F07	code	packages/core/src/record-links.ts	464		
-F07	code	packages/core/src/site-accessibility.ts	735		
-F07	code	packages/core/src/site-path-names.ts	193		
-F07	code	packages/core/src/translations.ts	180		
-F07	code	packages/db/src/browse-filters.ts	281	2026-12-27	d4e234558d
-F07	code	packages/db/src/exhibit-editors.ts	240		
-F07	code	packages/db/src/exhibit-previews.ts	149		
-F07	code	packages/db/src/exhibitions.ts	250		
-F07	code	packages/db/src/insights.ts	468		
+F07	code	packages/core/src/map-picker.ts	160	2026-12-29	b134658016
+F07	code	packages/core/src/map-points.ts	250	2026-12-29	4798f72bc6
+F07	code	packages/core/src/map-tiles.ts	319	2026-12-29	252c8f63fe
+F07	code	packages/core/src/public-address.ts	54	2026-12-29	4b8ed6f5a2
+F07	code	packages/core/src/public-output.ts	2330	2026-12-29	ca21570157
+F07	code	packages/core/src/reading-page.ts	46	2026-12-29	721b8154b2
+F07	code	packages/core/src/record-link-brand.ts	102	2026-12-29	4719f7fc21
+F07	code	packages/core/src/record-links.ts	464	2026-12-29	0d0dbcaa8c
+F07	code	packages/core/src/site-accessibility.ts	735	2026-12-29	e86a4de851
+F07	code	packages/core/src/site-path-names.ts	193	2026-12-29	6fbd6d04aa
+F07	code	packages/core/src/translations.ts	180	2026-12-29	0c985f554d
+F07	code	packages/db/src/browse-filters.ts	281	2026-12-29	829a88288b
+F07	code	packages/db/src/exhibit-editors.ts	240	2026-12-29	50ce4c0f7c
+F07	code	packages/db/src/exhibit-previews.ts	149	2026-12-29	1b039f8218
+F07	code	packages/db/src/exhibitions.ts	250	2026-12-29	a62c4333b5
+F07	code	packages/db/src/insights.ts	468	2026-12-29	62e5f804e5
 F07	code	packages/db/src/lessons.ts	80	2026-12-27	523c12c403
-F07	code	packages/db/src/oai.ts	1351		
-F07	code	packages/db/src/portal-sites.ts	82		
-F07	code	packages/db/src/public-contents.ts	423		
-F07	code	packages/db/src/public-day.ts	34		
-F07	code	packages/db/src/public-exhibits.ts	86		
-F07	code	packages/db/src/public-files.ts	460		
-F07	code	packages/db/src/public-look.ts	772		
-F07	code	packages/db/src/public-news.ts	165		
-F07	code	packages/db/src/public-scans.ts	169		
-F07	code	packages/db/src/public-search.ts	1269	2026-12-27	5115b57af4
-F07	code	packages/db/src/public-submissions.ts	290		
-F07	code	packages/db/src/public-terms.ts	863		
+F07	code	packages/db/src/oai.ts	1351	2026-12-29	bf0ed3874a
+F07	code	packages/db/src/portal-sites.ts	82	2026-12-29	bad1e61142
+F07	code	packages/db/src/public-contents.ts	423	2026-12-29	18b5855196
+F07	code	packages/db/src/public-day.ts	34	2026-12-29	fb7d514de3
+F07	code	packages/db/src/public-exhibits.ts	86	2026-12-29	840174a509
+F07	code	packages/db/src/public-files.ts	460	2026-12-29	2ee3bd7dac
+F07	code	packages/db/src/public-look.ts	772	2026-12-29	baa56e1bff
+F07	code	packages/db/src/public-news.ts	165	2026-12-29	aa5af76b8c
+F07	code	packages/db/src/public-scans.ts	169	2026-12-29	8784e186cd
+F07	code	packages/db/src/public-search.ts	1269	2026-12-29	297a6e8a43
+F07	code	packages/db/src/public-submissions.ts	290	2026-12-29	ee84a55be4
+F07	code	packages/db/src/public-terms.ts	863	2026-12-29	3b4c7b968e
 F07	code	packages/db/src/publish-dates.ts	276	2026-12-27	0848069221
-F07	code	packages/db/src/site-public-access.ts	306		
-F07	code	packages/db/src/site-public-paths.ts	189		
+F07	code	packages/db/src/site-public-access.ts	306	2026-12-29	8e2339a019
+F07	code	packages/db/src/site-public-paths.ts	189	2026-12-29	458542b955
 F07	test	packages/admin/src/exhibitions/Exhibitions.test.tsx	206		
 F07	test	packages/admin/src/settings/Translations.test.tsx	149		
 F07	test	packages/admin/src/statistics/insights.test.tsx	173		
@@ -467,26 +467,26 @@ F08	test	packages/api/src/public-fonts.test.ts	87
 F08	test	packages/api/src/public-home.test.ts	159		
 F08	test	packages/service/src/iiif-images.test.ts	356		
 F08	test	packages/service/src/iiif-render.test.ts	145		
-F09	code	packages/api/src/public-item-parts.ts	1156		
+F09	code	packages/api/src/public-item-parts.ts	1156	2026-12-29	86e478bf0d
 F09	code	packages/api/src/public-lessons.ts	250	2026-12-27	c9cde0a38d
-F09	code	packages/api/src/public-newspapers.ts	238		
+F09	code	packages/api/src/public-newspapers.ts	238	2026-12-29	76a33001ce
 F09	code	packages/api/src/public-personnel.ts	151	2026-12-27	0013fd09ad
-F09	code	packages/api/src/public-portal.ts	96		
+F09	code	packages/api/src/public-portal.ts	96	2026-12-29	dae76a17b6
 F09	code	packages/api/src/public-preview.ts	130	2026-12-27	2f6422654b
-F09	code	packages/api/src/public-record-files.ts	49		
-F09	code	packages/api/src/public-search-css.ts	76		
-F09	code	packages/api/src/public-search-page.ts	1612		
-F09	code	packages/api/src/public-sites.ts	243		
-F09	code	packages/api/src/public-standard-lists.ts	130	2026-12-27	342a5030b0
-F09	code	packages/api/src/public-subjects.ts	707		
+F09	code	packages/api/src/public-record-files.ts	49	2026-12-29	bf45b90f4c
+F09	code	packages/api/src/public-search-css.ts	76	2026-12-29	0b4b27e7ff
+F09	code	packages/api/src/public-search-page.ts	1612	2026-12-29	55aab69b73
+F09	code	packages/api/src/public-sites.ts	243	2026-12-29	640c91bf65
+F09	code	packages/api/src/public-standard-lists.ts	130	2026-12-29	4fef0c8969
+F09	code	packages/api/src/public-subjects.ts	707	2026-12-29	f5431ac2b1
 F09	code	packages/api/src/public-touch.ts	523	2026-12-27	cf59f28785
-F09	code	packages/api/src/public-words.ts	269		
+F09	code	packages/api/src/public-words.ts	269	2026-12-29	03334fbbe1
 F09	code	packages/api/src/publish-dates.ts	74	2026-12-27	e7c8ee0aa9
-F09	code	packages/api/src/record-map.ts	418		
-F09	code	packages/api/src/search-script.ts	228		
-F09	code	packages/api/src/theme-preview.ts	149		
+F09	code	packages/api/src/record-map.ts	418	2026-12-29	a90ac2ca01
+F09	code	packages/api/src/search-script.ts	228	2026-12-29	d57f65f000
+F09	code	packages/api/src/theme-preview.ts	149	2026-12-29	894a9b2932
 F09	code	packages/api/src/touch-script.ts	112	2026-12-27	6dfc2280b4
-F09	code	packages/api/src/zoom-script.ts	678		
+F09	code	packages/api/src/zoom-script.ts	678	2026-12-29	9e6a75c290
 F09	test	packages/api/src/public-item-parts.test.ts	149		
 F09	test	packages/api/src/public-newspapers.test.ts	66		
 F09	test	packages/api/src/public-record-files.test.ts	281		
@@ -499,7 +499,7 @@ F09	test	packages/api/src/search-script.test.ts	142
 F09	test	packages/api/src/theme-preview.test.ts	40		
 F09	test	packages/api/src/touch-script.test.ts	145		
 F09	test	packages/api/src/zoom-script.test.ts	622		
-F10	code	packages/api/src/public-pages.ts	13926		
+F10	code	packages/api/src/public-pages.ts	13926	2026-12-29	99efe5e24f
 F10	test	packages/api/src/public-pages.builder.test.ts	134		
 F10	test	packages/api/src/public-pages.embed.test.ts	285		
 F10	test	packages/api/src/public-pages.es.test.ts	57		
@@ -1047,26 +1047,26 @@ F19	test	packages/api/src/staff-api.submissions.test.ts	316
 F19	test	packages/api/src/staff-api.test.ts	1294		
 F19	test	packages/api/src/staff-api.themes-all.test.ts	157		
 F19	test	packages/api/src/staff-api.themes.test.ts	1273		
-F20	code	packages/admin/src/records/RecordEditor.tsx	2773		
-F20	code	packages/admin/src/records/RecordMenu.tsx	122		
-F20	code	packages/admin/src/records/RecordPanel.tsx	147		
-F20	code	packages/admin/src/records/RecordPicker.tsx	142		
-F20	code	packages/admin/src/records/Records.module.css	1291		
-F20	code	packages/admin/src/records/ReviewQueue.tsx	150		
-F20	code	packages/admin/src/records/TextPanel.tsx	341		
-F20	code	packages/admin/src/records/TextTab.tsx	223		
-F20	code	packages/admin/src/records/TranscriptionPanel.tsx	137		
-F20	code	packages/admin/src/records/ViewOnPublicSite.tsx	156		
-F20	code	packages/admin/src/records/controls.tsx	249		
-F20	code	packages/admin/src/records/listMemory.ts	42		
-F20	code	packages/admin/src/records/model.ts	1138		
-F20	code	packages/admin/src/records/moments.ts	17		
-F20	code	packages/admin/src/records/queries.ts	363		
-F20	code	packages/admin/src/records/smartFields.ts	248		
-F20	code	packages/admin/src/screens/pending.ts	35		
-F20	code	.github/workflows/gate.yml	171		
-F20	code	.github/workflows/server-build.yml	128		
-F20	code	.github/workflows/windows-window.yml	106		
+F20	code	packages/admin/src/records/RecordEditor.tsx	2773	2026-12-29	d39f936e0a
+F20	code	packages/admin/src/records/RecordMenu.tsx	122	2026-12-29	b7e4667ade
+F20	code	packages/admin/src/records/RecordPanel.tsx	147	2026-12-29	77c2ab6fdf
+F20	code	packages/admin/src/records/RecordPicker.tsx	142	2026-12-29	c95c86715a
+F20	code	packages/admin/src/records/Records.module.css	1291	2026-12-29	c96a259374
+F20	code	packages/admin/src/records/ReviewQueue.tsx	150	2026-12-29	a8f87fdf91
+F20	code	packages/admin/src/records/TextPanel.tsx	341	2026-12-29	ab8813c535
+F20	code	packages/admin/src/records/TextTab.tsx	223	2026-12-29	4fb8a1c2fa
+F20	code	packages/admin/src/records/TranscriptionPanel.tsx	137	2026-12-29	2196c6bb9c
+F20	code	packages/admin/src/records/ViewOnPublicSite.tsx	156	2026-12-29	37f6591b5c
+F20	code	packages/admin/src/records/controls.tsx	249	2026-12-29	3ba1010657
+F20	code	packages/admin/src/records/listMemory.ts	42	2026-12-29	8f8356644b
+F20	code	packages/admin/src/records/model.ts	1138	2026-12-29	c4b7daf108
+F20	code	packages/admin/src/records/moments.ts	17	2026-12-29	2850514ee5
+F20	code	packages/admin/src/records/queries.ts	363	2026-12-29	bad88915d5
+F20	code	packages/admin/src/records/smartFields.ts	248	2026-12-29	163dd63f7d
+F20	code	packages/admin/src/screens/pending.ts	35	2026-12-29	28ff3249aa
+F20	code	.github/workflows/gate.yml	171	2026-12-29	6d28218ad8
+F20	code	.github/workflows/server-build.yml	128	2026-12-29	f93931f2db
+F20	code	.github/workflows/windows-window.yml	106	2026-12-29	06f8155928
 F20	test	packages/admin/src/builder/blueprint/tests/controls-math.cases.d.ts	2		
 F20	test	packages/admin/src/builder/blueprint/tests/controls-math.cases.js	111		
 F20	test	packages/admin/src/records/RecordEditor.test.tsx	1357		
@@ -1076,6 +1076,8 @@ F20	test	packages/admin/src/records/TextTab.test.tsx	288
 F20	test	packages/admin/src/records/ViewOnPublicSite.test.tsx	198		
 F20	test	packages/admin/src/records/model.test.ts	383		
 F20	test	packages/admin/src/wizard/model.test.ts	116		
+F20	test	packages/admin/src/records/RecordTyping.test.tsx	351		
+F20	test	scripts/server-build-publish.test.mjs	106		
 F21	code	packages/core/src/file-formats.ts	844	2026-12-28	66ba86cf86
 F21	code	packages/core/src/file-name-identifiers.ts	259	2026-12-28	dc77660803
 F21	code	packages/core/src/files.ts	273	2026-12-28	58a08b024c
@@ -1226,41 +1228,41 @@ F23	test	packages/service/src/thumbnails-in-process.test.ts	566
 F23	test	packages/service/src/thumbnails.test.ts	1946		
 F23	test	packages/service/src/tiff-scaled.test.ts	169		
 F23	test	packages/service/src/wanted-thumbnails.test.ts	541		
-F24	code	packages/admin/src/accessions/DeedScans.tsx	431		
-F24	code	packages/admin/src/inventories/CameraScan.module.css	36		
-F24	code	packages/admin/src/inventories/CameraScan.tsx	181		
-F24	code	packages/admin/src/records/BatchUpload.tsx	739		
-F24	code	packages/admin/src/records/CaptureQueuePanel.tsx	92		
-F24	code	packages/admin/src/records/DeleteWithFiles.tsx	159		
-F24	code	packages/admin/src/records/ExistingScans.tsx	313		
-F24	code	packages/admin/src/records/FileHoldQueue.tsx	235		
-F24	code	packages/admin/src/records/FileViewer.tsx	148		
-F24	code	packages/admin/src/records/FilesPanel.tsx	1107		
-F24	code	packages/admin/src/records/ImageAdjustmentsPanel.tsx	505		
-F24	code	packages/admin/src/records/ImageRightsPanel.tsx	293		
-F24	code	packages/admin/src/records/ItemFiles.tsx	450		
-F24	code	packages/admin/src/records/OmekaFiles.tsx	288		
-F24	code	packages/admin/src/records/PositionPanel.tsx	221		
-F24	code	packages/admin/src/records/QuickCapture.tsx	439		
-F24	code	packages/admin/src/records/RecordingPlayer.tsx	441		
-F24	code	packages/admin/src/records/RecordingTop.tsx	60		
+F24	code	packages/admin/src/accessions/DeedScans.tsx	431	2026-12-29	10a2720b2e
+F24	code	packages/admin/src/inventories/CameraScan.module.css	36	2026-12-29	ae9584584a
+F24	code	packages/admin/src/inventories/CameraScan.tsx	181	2026-12-29	57797d59a6
+F24	code	packages/admin/src/records/BatchUpload.tsx	739	2026-12-29	824c3eac6a
+F24	code	packages/admin/src/records/CaptureQueuePanel.tsx	92	2026-12-29	770e25a510
+F24	code	packages/admin/src/records/DeleteWithFiles.tsx	159	2026-12-29	adfb2b343a
+F24	code	packages/admin/src/records/ExistingScans.tsx	313	2026-12-29	6500fe5b54
+F24	code	packages/admin/src/records/FileHoldQueue.tsx	235	2026-12-29	e05d39c3c1
+F24	code	packages/admin/src/records/FileViewer.tsx	148	2026-12-29	478a32054d
+F24	code	packages/admin/src/records/FilesPanel.tsx	1107	2026-12-29	ac04b62b72
+F24	code	packages/admin/src/records/ImageAdjustmentsPanel.tsx	505	2026-12-29	6ac48c70c7
+F24	code	packages/admin/src/records/ImageRightsPanel.tsx	293	2026-12-29	3b05102131
+F24	code	packages/admin/src/records/ItemFiles.tsx	450	2026-12-29	2e60ae1acd
+F24	code	packages/admin/src/records/OmekaFiles.tsx	288	2026-12-29	ab4e52e4af
+F24	code	packages/admin/src/records/PositionPanel.tsx	221	2026-12-29	86abcb78ec
+F24	code	packages/admin/src/records/QuickCapture.tsx	439	2026-12-29	7997995c3a
+F24	code	packages/admin/src/records/RecordingPlayer.tsx	441	2026-12-29	3038ce8653
+F24	code	packages/admin/src/records/RecordingTop.tsx	60	2026-12-29	0b989910f9
 F24	code	packages/admin/src/records/ScanFlow.tsx	395		
-F24	code	packages/admin/src/records/TechnicalDetails.tsx	158		
-F24	code	packages/admin/src/records/addFile.ts	139		
-F24	code	packages/admin/src/records/captureQueue.ts	674		
-F24	code	packages/admin/src/records/photoMetadata.ts	590		
-F24	code	packages/admin/src/records/useCaptureQueue.ts	160		
-F24	code	packages/admin/src/settings/FileCleanup.tsx	229		
-F24	code	packages/admin/src/settings/FileScans.tsx	405		
-F24	code	packages/admin/src/settings/PrintedFonts.tsx	162		
-F24	code	packages/admin/src/settings/PrintedFontsLazy.tsx	15		
-F24	code	packages/admin/src/settings/Profiles.tsx	242		
-F24	code	packages/admin/src/settings/ProfilesLazy.tsx	13		
-F24	code	packages/admin/src/sheets/SheetFiles.tsx	199		
-F24	code	packages/admin/src/sheets/matchFiles.ts	61		
-F24	code	packages/admin/src/storage/MoveByScanning.tsx	209		
-F24	code	packages/admin/src/styles/fonts.css	37		
-F24	code	packages/admin/src/wizard/itemFiles.ts	41		
+F24	code	packages/admin/src/records/TechnicalDetails.tsx	158	2026-12-29	1f4e80cee4
+F24	code	packages/admin/src/records/addFile.ts	139	2026-12-29	5e0c06bdce
+F24	code	packages/admin/src/records/captureQueue.ts	674	2026-12-29	12f818ee16
+F24	code	packages/admin/src/records/photoMetadata.ts	590	2026-12-29	f52da981dc
+F24	code	packages/admin/src/records/useCaptureQueue.ts	160	2026-12-29	2e1d118f58
+F24	code	packages/admin/src/settings/FileCleanup.tsx	229	2026-12-29	7bc6d31823
+F24	code	packages/admin/src/settings/FileScans.tsx	405	2026-12-29	62cec01864
+F24	code	packages/admin/src/settings/PrintedFonts.tsx	162	2026-12-29	df98343815
+F24	code	packages/admin/src/settings/PrintedFontsLazy.tsx	15	2026-12-29	8c23ad4f3e
+F24	code	packages/admin/src/settings/Profiles.tsx	242	2026-12-29	ace1c2cf5d
+F24	code	packages/admin/src/settings/ProfilesLazy.tsx	13	2026-12-29	e2455b73e3
+F24	code	packages/admin/src/sheets/SheetFiles.tsx	199	2026-12-29	b8c06a762c
+F24	code	packages/admin/src/sheets/matchFiles.ts	61	2026-12-29	512064e601
+F24	code	packages/admin/src/storage/MoveByScanning.tsx	209	2026-12-29	f89c963c70
+F24	code	packages/admin/src/styles/fonts.css	37	2026-12-29	86de3bc7cf
+F24	code	packages/admin/src/wizard/itemFiles.ts	41	2026-12-29	dfc517573e
 F24	test	packages/admin/src/accessions/DeedScans.test.tsx	278		
 F24	test	packages/admin/src/records/BatchUpload.test.tsx	432		
 F24	test	packages/admin/src/records/ExistingScans.test.tsx	131		
@@ -2739,58 +2741,58 @@ F51	test	packages/api/src/page-text-all.test.ts	291
 F51	test	packages/api/src/report-shares-api.test.ts	298		
 F51	test	packages/api/src/saved-reports-api.test.ts	247		
 F51	test	packages/api/src/shared-report-page.test.ts	157		
-F52	code	packages/admin/index.html	22		
-F52	code	packages/admin/playwright.config.ts	49		
-F52	code	packages/admin/public/react-aria.css	9		
-F52	code	packages/admin/public/sw.js	189		
-F52	code	packages/admin/src/App.tsx	711		
-F52	code	packages/admin/src/allWords.ts	2		
-F52	code	packages/admin/src/api.ts	428		
-F52	code	packages/admin/src/frame/AddMenu.tsx	37		
-F52	code	packages/admin/src/frame/FindAnything.module.css	109		
+F52	code	packages/admin/index.html	22	2026-12-29	25b44c4c3e
+F52	code	packages/admin/playwright.config.ts	49	2026-12-29	4ef07fa3c6
+F52	code	packages/admin/public/react-aria.css	9	2026-12-29	b6761c4538
+F52	code	packages/admin/public/sw.js	189	2026-12-29	3cb31279af
+F52	code	packages/admin/src/App.tsx	711	2026-12-29	8a9df615ad
+F52	code	packages/admin/src/allWords.ts	2	2026-12-29	64be336c8b
+F52	code	packages/admin/src/api.ts	428	2026-12-29	b475b25744
+F52	code	packages/admin/src/frame/AddMenu.tsx	37	2026-12-29	1ccefa1eee
+F52	code	packages/admin/src/frame/FindAnything.module.css	109	2026-12-29	17e68872ab
 F52	code	packages/admin/src/frame/FindAnything.tsx	276	2026-12-27	49dff578d6
-F52	code	packages/admin/src/frame/Frame.module.css	625		
-F52	code	packages/admin/src/frame/Frame.tsx	925		
-F52	code	packages/admin/src/frame/Home.tsx	65		
-F52	code	packages/admin/src/frame/HomeScreen.module.css	148		
+F52	code	packages/admin/src/frame/Frame.module.css	625	2026-12-29	706317c15f
+F52	code	packages/admin/src/frame/Frame.tsx	925	2026-12-29	3cfa2cc9d6
+F52	code	packages/admin/src/frame/Home.tsx	65	2026-12-29	90aaba3a46
+F52	code	packages/admin/src/frame/HomeScreen.module.css	148	2026-12-29	04584d95c9
 F52	code	packages/admin/src/frame/HomeScreen.tsx	320	2026-12-27	cc471d62c3
-F52	code	packages/admin/src/frame/Language.tsx	80		
-F52	code	packages/admin/src/frame/NotFound.tsx	94		
-F52	code	packages/admin/src/frame/SidebarNav.tsx	239		
-F52	code	packages/admin/src/frame/SiteHome.tsx	765		
-F52	code	packages/admin/src/frame/SiteLock.tsx	224		
-F52	code	packages/admin/src/frame/SiteSelector.tsx	72		
-F52	code	packages/admin/src/frame/UpdateNotice.tsx	193		
-F52	code	packages/admin/src/frame/ViewPublicSite.tsx	163		
-F52	code	packages/admin/src/frame/kept.ts	11		
-F52	code	packages/admin/src/frame/openPublic.ts	64		
-F52	code	packages/admin/src/frame/sitePagesNamed.ts	31		
-F52	code	packages/admin/src/frame/useMe.ts	26		
-F52	code	packages/admin/src/frame/workingSite.ts	67		
-F52	code	packages/admin/src/i18n.ts	193		
-F52	code	packages/admin/src/idle/Idle.module.css	45		
-F52	code	packages/admin/src/idle/IdleGuard.tsx	317		
-F52	code	packages/admin/src/idle/IdleTimer.ts	294		
-F52	code	packages/admin/src/idle/channel.ts	198		
-F52	code	packages/admin/src/idle/unsaved.ts	39		
-F52	code	packages/admin/src/languageNames.ts	52		
-F52	code	packages/admin/src/lazyScreen.tsx	77		
-F52	code	packages/admin/src/main.tsx	29		
-F52	code	packages/admin/src/screens/AcceptInvitation.tsx	307		
-F52	code	packages/admin/src/screens/Code.tsx	316		
-F52	code	packages/admin/src/screens/LostCode.tsx	101		
-F52	code	packages/admin/src/screens/ResetComplete.tsx	128		
-F52	code	packages/admin/src/screens/ResetRequest.tsx	73		
-F52	code	packages/admin/src/screens/SetUp.module.css	64		
-F52	code	packages/admin/src/screens/SetUp.tsx	401		
-F52	code	packages/admin/src/screens/SetUpFromAccount.tsx	351		
-F52	code	packages/admin/src/screens/TwoStep.tsx	20		
-F52	code	packages/admin/src/screens/sendProblem.ts	14		
-F52	code	packages/admin/src/serviceWorker.ts	46		
-F52	code	packages/admin/src/settings/IdentifierTypes.tsx	695		
-F52	code	packages/admin/src/settings/RecordTypes.tsx	597		
-F52	code	packages/admin/src/settings/RelationshipTypes.tsx	299		
-F52	code	packages/admin/src/settings/Settings.module.css	229		
+F52	code	packages/admin/src/frame/Language.tsx	80	2026-12-29	28f41fa566
+F52	code	packages/admin/src/frame/NotFound.tsx	94	2026-12-29	62e007db3d
+F52	code	packages/admin/src/frame/SidebarNav.tsx	239	2026-12-29	76fe922922
+F52	code	packages/admin/src/frame/SiteHome.tsx	765	2026-12-29	3276d97659
+F52	code	packages/admin/src/frame/SiteLock.tsx	224	2026-12-29	d03f8c572f
+F52	code	packages/admin/src/frame/SiteSelector.tsx	72	2026-12-29	50826510fa
+F52	code	packages/admin/src/frame/UpdateNotice.tsx	193	2026-12-29	1804fb72d5
+F52	code	packages/admin/src/frame/ViewPublicSite.tsx	163	2026-12-29	98a1500e1f
+F52	code	packages/admin/src/frame/kept.ts	11	2026-12-29	09f41b16ad
+F52	code	packages/admin/src/frame/openPublic.ts	64	2026-12-29	62dd61939f
+F52	code	packages/admin/src/frame/sitePagesNamed.ts	31	2026-12-29	20a2cd3af5
+F52	code	packages/admin/src/frame/useMe.ts	26	2026-12-29	71c5510e56
+F52	code	packages/admin/src/frame/workingSite.ts	67	2026-12-29	67416857fc
+F52	code	packages/admin/src/i18n.ts	193	2026-12-29	61c83cfbed
+F52	code	packages/admin/src/idle/Idle.module.css	45	2026-12-29	730aaf1fd6
+F52	code	packages/admin/src/idle/IdleGuard.tsx	317	2026-12-29	3a63612411
+F52	code	packages/admin/src/idle/IdleTimer.ts	294	2026-12-29	706e648d11
+F52	code	packages/admin/src/idle/channel.ts	198	2026-12-29	53a5451796
+F52	code	packages/admin/src/idle/unsaved.ts	39	2026-12-29	6366e74483
+F52	code	packages/admin/src/languageNames.ts	52	2026-12-29	81f0db39c3
+F52	code	packages/admin/src/lazyScreen.tsx	77	2026-12-29	7a6e8beabc
+F52	code	packages/admin/src/main.tsx	29	2026-12-29	7197840d1c
+F52	code	packages/admin/src/screens/AcceptInvitation.tsx	307	2026-12-29	9dbdff3c8a
+F52	code	packages/admin/src/screens/Code.tsx	316	2026-12-29	ed7e1eff86
+F52	code	packages/admin/src/screens/LostCode.tsx	101	2026-12-29	782d36eecc
+F52	code	packages/admin/src/screens/ResetComplete.tsx	128	2026-12-29	e9dbf031c4
+F52	code	packages/admin/src/screens/ResetRequest.tsx	73	2026-12-29	99a88a4949
+F52	code	packages/admin/src/screens/SetUp.module.css	64	2026-12-29	865de4b3eb
+F52	code	packages/admin/src/screens/SetUp.tsx	401	2026-12-29	3a8306d913
+F52	code	packages/admin/src/screens/SetUpFromAccount.tsx	351	2026-12-29	eb2106a5b0
+F52	code	packages/admin/src/screens/TwoStep.tsx	20	2026-12-29	8d2261103e
+F52	code	packages/admin/src/screens/sendProblem.ts	14	2026-12-29	1b1f580cde
+F52	code	packages/admin/src/serviceWorker.ts	46	2026-12-29	55a5a19f52
+F52	code	packages/admin/src/settings/IdentifierTypes.tsx	695	2026-12-29	a63c7b29c1
+F52	code	packages/admin/src/settings/RecordTypes.tsx	597	2026-12-29	a550445ce6
+F52	code	packages/admin/src/settings/RelationshipTypes.tsx	299	2026-12-29	48cef3489d
+F52	code	packages/admin/src/settings/Settings.module.css	229	2026-12-29	238df47cc6
 F52	test	packages/admin/e2e/idle.spec.ts	62		
 F52	test	packages/admin/src/api.test.ts	60		
 F52	test	packages/admin/src/frame/FindAnything.test.tsx	217		
@@ -2814,38 +2816,39 @@ F52	test	packages/admin/src/settings/RelationshipTypes.test.tsx	102
 F52	test	packages/admin/src/sw.test.ts	194		
 F52	test	packages/api/src/home-banner.test.ts	64		
 F52	test	packages/api/src/idle-sign-out.test.ts	375		
-F53	code	packages/admin/src/settings/Settings.tsx	756		
-F53	code	packages/admin/src/settings/SettingsList.tsx	152	2026-12-27	80f32491f5
-F53	code	packages/admin/src/settings/SettingsPageFrame.tsx	25	2026-12-27	0792252212
-F53	code	packages/admin/src/settings/TemplateEditor.tsx	1554		
-F53	code	packages/admin/src/settings/TimeZone.tsx	242		
-F53	code	packages/admin/src/settings/downloadParts.ts	155		
-F53	code	packages/admin/src/settings/identifierTypeForm.ts	241		
-F53	code	packages/admin/src/settings/settingsPages.ts	117	2026-12-27	0e0f7303ac
-F53	code	packages/admin/src/settings/templateForm.ts	677		
-F53	code	packages/admin/src/styles.d.ts	2		
-F53	code	packages/admin/src/styles/global.css	86		
-F53	code	packages/admin/src/styles/tokens.css	72		
-F53	code	packages/admin/src/tx.tsx	40		
-F53	code	packages/admin/src/types.ts	101		
-F53	code	packages/admin/src/wizard/AddItem.tsx	1106		
-F53	code	packages/admin/src/wizard/AreaWizards.tsx	180		
-F53	code	packages/admin/src/wizard/DateInWords.tsx	80		
-F53	code	packages/admin/src/wizard/DraftList.tsx	169		
-F53	code	packages/admin/src/wizard/ItemWizards.tsx	10		
-F53	code	packages/admin/src/wizard/PlainTerm.tsx	271		
-F53	code	packages/admin/src/wizard/UnfinishedWizards.tsx	57		
-F53	code	packages/admin/src/wizard/Wizard.tsx	752		
-F53	code	packages/admin/src/wizard/drafts.ts	107		
-F53	code	packages/admin/src/wizard/have.ts	212		
-F53	code	packages/admin/src/wizard/lazy.tsx	35		
-F53	code	packages/admin/src/wizard/model.ts	202		
-F53	code	packages/admin/src/wizard/plain.ts	234		
-F53	code	packages/admin/src/wizard/registry.ts	206		
-F53	code	packages/admin/src/wizard/startItem.ts	38		
-F53	code	packages/admin/src/wizard/way.ts	59		
-F53	code	packages/admin/vite.config.ts	125		
-F53	code	packages/admin/words-plugin.ts	283		
+F52	code	packages/admin/src/frame/AskLeaving.tsx	36	2026-12-29	8c7714cd90
+F53	code	packages/admin/src/settings/Settings.tsx	756	2026-12-29	bd7549ce43
+F53	code	packages/admin/src/settings/SettingsList.tsx	152	2026-12-29	5b56e226a6
+F53	code	packages/admin/src/settings/SettingsPageFrame.tsx	25	2026-12-29	0792252212
+F53	code	packages/admin/src/settings/TemplateEditor.tsx	1554	2026-12-29	df0b7bf2f2
+F53	code	packages/admin/src/settings/TimeZone.tsx	242	2026-12-29	a2762ac6c7
+F53	code	packages/admin/src/settings/downloadParts.ts	155	2026-12-29	17a39886b7
+F53	code	packages/admin/src/settings/identifierTypeForm.ts	241	2026-12-29	7fa51c946c
+F53	code	packages/admin/src/settings/settingsPages.ts	117	2026-12-29	7abbfaeabf
+F53	code	packages/admin/src/settings/templateForm.ts	677	2026-12-29	78150e126e
+F53	code	packages/admin/src/styles.d.ts	2	2026-12-29	5e55ecda7d
+F53	code	packages/admin/src/styles/global.css	86	2026-12-29	19b2bb76a6
+F53	code	packages/admin/src/styles/tokens.css	72	2026-12-29	4aef0bdaa9
+F53	code	packages/admin/src/tx.tsx	40	2026-12-29	ce5bd45d77
+F53	code	packages/admin/src/types.ts	101	2026-12-29	19303f4952
+F53	code	packages/admin/src/wizard/AddItem.tsx	1106	2026-12-29	b7e9bc8960
+F53	code	packages/admin/src/wizard/AreaWizards.tsx	180	2026-12-29	22681e01b2
+F53	code	packages/admin/src/wizard/DateInWords.tsx	80	2026-12-29	67763ba6d6
+F53	code	packages/admin/src/wizard/DraftList.tsx	169	2026-12-29	ad865fd0de
+F53	code	packages/admin/src/wizard/ItemWizards.tsx	10	2026-12-29	5121571968
+F53	code	packages/admin/src/wizard/PlainTerm.tsx	271	2026-12-29	56085be296
+F53	code	packages/admin/src/wizard/UnfinishedWizards.tsx	57	2026-12-29	3201c3a1bb
+F53	code	packages/admin/src/wizard/Wizard.tsx	752	2026-12-29	4ed0b0e67e
+F53	code	packages/admin/src/wizard/drafts.ts	107	2026-12-29	988fbf4683
+F53	code	packages/admin/src/wizard/have.ts	212	2026-12-29	6efaa34bb9
+F53	code	packages/admin/src/wizard/lazy.tsx	35	2026-12-29	22ffd25aec
+F53	code	packages/admin/src/wizard/model.ts	202	2026-12-29	c2a6b555ad
+F53	code	packages/admin/src/wizard/plain.ts	234	2026-12-29	cbda639f15
+F53	code	packages/admin/src/wizard/registry.ts	206	2026-12-29	68122e6591
+F53	code	packages/admin/src/wizard/startItem.ts	38	2026-12-29	bba24aa6d1
+F53	code	packages/admin/src/wizard/way.ts	59	2026-12-29	5c1e8c1469
+F53	code	packages/admin/vite.config.ts	125	2026-12-29	f955be4d0e
+F53	code	packages/admin/words-plugin.ts	283	2026-12-29	c05d7581f4
 F53	test	packages/admin/src/settings/SettingsList.test.tsx	148		
 F53	test	packages/admin/src/settings/TimeZone.test.tsx	237		
 F53	test	packages/admin/src/settings/downloadParts.test.ts	112		
@@ -2855,43 +2858,44 @@ F53	test	packages/admin/src/tx.test.tsx	56
 F53	test	packages/admin/src/wizard/AddItem.test.tsx	232		
 F53	test	packages/admin/src/wizard/Wizard.test.tsx	185		
 F53	test	packages/admin/src/wizard/plain.test.ts	196		
-F54	code	packages/db/exec.cmd	5		
-F54	code	packages/db/src/collection-uses.ts	254		
-F54	code	packages/db/src/wizard-drafts.ts	206		
-F54	code	packages/service/src/collection-uses.ts	685		
-F54	code	packages/service/src/wizard-drafts.ts	296		
-F54	code	packages/api/src/portal-api.ts	64		
-F54	code	packages/api/src/wizard-drafts-api.ts	100		
-F54	code	.github/ISSUE_TEMPLATE/config.yml	8		
-F54	code	.github/ISSUE_TEMPLATE/problem.yml	26		
-F54	code	.github/ISSUE_TEMPLATE/question.yml	15		
-F54	code	eslint.config.js	39		
-F54	code	eslint.db-rules.js	76		
-F54	code	exec.cmd	5		
-F54	code	integrations/wordpress/oculus-embed/block/editor.asset.php	6		
-F54	code	integrations/wordpress/oculus-embed/block/editor.js	74		
-F54	code	integrations/wordpress/oculus-embed/includes/embed.php	124		
-F54	code	integrations/wordpress/oculus-embed/oculus-embed.php	182		
-F54	code	scripts/bundle-cgi.mjs	118		
-F54	code	scripts/check-baseline.mjs	18		
-F54	code	scripts/check-budgets.mjs	342		
-F54	code	scripts/check-case.mjs	60		
-F54	code	scripts/check-licenses.mjs	274		
-F54	code	scripts/check-runtime-deps.mjs	79		
-F54	code	scripts/clean-build.mjs	20		
-F54	code	scripts/gate.mjs	118		
-F54	code	scripts/i18n-literals.mjs	376		
-F54	code	scripts/icons.mjs	40		
-F54	code	scripts/lint.mjs	32		
-F54	code	scripts/load-time.mjs	115		
-F54	code	scripts/many-pages.mjs	299		
-F54	code	scripts/shared-host.mjs	406		
-F54	code	scripts/start-oculus.cmd	77		
-F54	code	scripts/test-database.mjs	182		
-F54	code	scripts/translations.mjs	53		
-F54	code	scripts/windows-window-check.mjs	561		
-F54	code	scripts/windows-window.ps1	194		
-F54	code	vitest.config.js	334		
+F53	test	packages/admin/src/wizard/drafts.test.ts	78		
+F54	code	packages/db/exec.cmd	5	2026-12-29	98361e8226
+F54	code	packages/db/src/collection-uses.ts	254	2026-12-29	5271ce66f0
+F54	code	packages/db/src/wizard-drafts.ts	206	2026-12-29	d5e45699db
+F54	code	packages/service/src/collection-uses.ts	685	2026-12-29	6cbbc72f6a
+F54	code	packages/service/src/wizard-drafts.ts	296	2026-12-29	ee960b4745
+F54	code	packages/api/src/portal-api.ts	64	2026-12-29	e2f0e849d6
+F54	code	packages/api/src/wizard-drafts-api.ts	100	2026-12-29	94a0dc09bd
+F54	code	.github/ISSUE_TEMPLATE/config.yml	8	2026-12-29	0515ebc1a7
+F54	code	.github/ISSUE_TEMPLATE/problem.yml	26	2026-12-29	5d640be728
+F54	code	.github/ISSUE_TEMPLATE/question.yml	15	2026-12-29	4e97265a98
+F54	code	eslint.config.js	39	2026-12-29	e658498442
+F54	code	eslint.db-rules.js	76	2026-12-29	99706ab2b5
+F54	code	exec.cmd	5	2026-12-29	98361e8226
+F54	code	integrations/wordpress/oculus-embed/block/editor.asset.php	6	2026-12-29	74243daec1
+F54	code	integrations/wordpress/oculus-embed/block/editor.js	74	2026-12-29	33ce7c1b91
+F54	code	integrations/wordpress/oculus-embed/includes/embed.php	124	2026-12-29	b5db1371bd
+F54	code	integrations/wordpress/oculus-embed/oculus-embed.php	182	2026-12-29	93ba7b9152
+F54	code	scripts/bundle-cgi.mjs	118	2026-12-29	703d9105ff
+F54	code	scripts/check-baseline.mjs	18	2026-12-29	7738e4836f
+F54	code	scripts/check-budgets.mjs	342	2026-12-29	0de1ca49f6
+F54	code	scripts/check-case.mjs	60	2026-12-29	397bba464c
+F54	code	scripts/check-licenses.mjs	274	2026-12-29	0abfab129a
+F54	code	scripts/check-runtime-deps.mjs	79	2026-12-29	8528cfa711
+F54	code	scripts/clean-build.mjs	20	2026-12-29	c2662332c9
+F54	code	scripts/gate.mjs	118	2026-12-29	5267886627
+F54	code	scripts/i18n-literals.mjs	376	2026-12-29	c9e08718c1
+F54	code	scripts/icons.mjs	40	2026-12-29	975cab9b82
+F54	code	scripts/lint.mjs	32	2026-12-29	7995a75987
+F54	code	scripts/load-time.mjs	115	2026-12-29	138709d8a4
+F54	code	scripts/many-pages.mjs	299	2026-12-29	eef83499f5
+F54	code	scripts/shared-host.mjs	406	2026-12-29	94a712e091
+F54	code	scripts/start-oculus.cmd	77	2026-12-29	192d60bd17
+F54	code	scripts/test-database.mjs	182	2026-12-29	f2fed6a689
+F54	code	scripts/translations.mjs	53	2026-12-29	399732cde0
+F54	code	scripts/windows-window-check.mjs	561	2026-12-29	e29f1e11be
+F54	code	scripts/windows-window.ps1	194	2026-12-29	aaabe01ad8
+F54	code	vitest.config.js	334	2026-12-29	0f9e5c42eb
 F54	test	packages/admin/e2e/helpers.ts	555		
 F54	test	packages/admin/e2e/measure.ts	96		
 F54	test	packages/admin/e2e/phone.spec.ts	342		
@@ -3505,8 +3509,9 @@ F55	test	packages/service/make-jpeg-progressive-fixtures.py	90
 F55	test	packages/service/src/items-in-collections.test.ts	451		
 F55	test	packages/service/src/make-jpeg-dc-fixtures.py	109		
 F55	test	scripts/build-order.test.mjs	35		
-F54	code	docs/review/check.py	89		
-F54	code	docs/review/page.py	138		
+F54	code	docs/review/check.py	89	2026-12-29	57f958317c
+F54	code	docs/review/page.py	138	2026-12-29	d2271f34a4
+F54	test	scripts/check-runtime-deps.test.mjs	59		
 F05	test	packages/api/src/bad-database-address.test.ts	33		
 F05	test	packages/db/src/problems-full.test.ts	51		
 F05	test	packages/db/src/usage-counts.test.ts	97		
@@ -3522,3 +3527,4 @@ F49	code	packages/admin/src/movements/useSignatures.ts	12	2026-12-29	154f4fc7a7
 F49	test	packages/admin/src/care/openForms.test.tsx	294		
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
+F09	test	packages/api/src/public-portal.test.ts	29		

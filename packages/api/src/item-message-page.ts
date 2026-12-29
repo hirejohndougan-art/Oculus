@@ -230,7 +230,7 @@ export function itemMessageFormPage(
           ${kindHtml(language, state)} ${FIELDS.map((f) => fieldHtml(language, f, state))}
           ${state.files === true ? fileHtml(language, state) : ""}
           <div class="trap" aria-hidden="true">
-            <label for="m-website">Leave this empty</label>
+            <label for="m-website">${pt(language, "public.form.leave_empty")}</label>
             <input id="m-website" name="website" type="text" tabindex="-1" autocomplete="off" />
           </div>
           <p><button type="submit">${pt(language, "public.message.send")}</button></p>

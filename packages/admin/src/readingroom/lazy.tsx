@@ -1,9 +1,10 @@
 /** The reading room's Copies made and Statistics screens, fetched when one is opened (T-198e). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Copies = lazy(() => import("./CopiesAndStatistics").then((m) => ({ default: m.Copies })));
-const Statistics = lazy(() =>
+const Copies = lazyPart(() => import("./CopiesAndStatistics").then((m) => ({ default: m.Copies })));
+const Statistics = lazyPart(() =>
   import("./CopiesAndStatistics").then((m) => ({ default: m.ReadingRoomStatistics })),
 );
 

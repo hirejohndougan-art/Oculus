@@ -211,7 +211,9 @@ describe("a site's dictionary (T-175b)", () => {
     );
     const stamps = new Map<string, string>();
     let n = 1;
-    for (const key of ["list", "abuela", "babicka", "brot"]) {
+    // Its capital is two characters: its letter stays as it is written (S-1563).
+    ids.caron = await unit("ǰaku", "dictionary-entry", { language: "Invented" });
+    for (const key of ["list", "abuela", "babicka", "brot", "caron"]) {
       const id = ids[key];
       if (id !== undefined) stamps.set(id, (n++).toString(16).padStart(64, "0"));
     }
@@ -260,6 +262,12 @@ describe("a site's dictionary (T-175b)", () => {
     const z = await get("/dictionary?letter=Z", BROWSER);
     expect(z.statusCode).toBe(200);
     expect(z.body).toContain("No words start with Z.");
+    // Every letter the page links to answers with its words.
+    const all = (await get("/dictionary", BROWSER)).body;
+    expect(all).toContain(`<a href="/dictionary?letter=${encodeURIComponent("ǰ")}"`);
+    const caron = await get(`/dictionary?letter=${encodeURIComponent("ǰ")}`, BROWSER);
+    expect(caron.statusCode).toBe(200);
+    expect(caron.body).toContain("ǰaku");
   });
 
   it("refuses what isn't a page, a bad letter or a page past the last", async () => {

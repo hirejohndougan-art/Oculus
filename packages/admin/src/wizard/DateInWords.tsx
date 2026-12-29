@@ -5,7 +5,7 @@
  * beside the date when the person uses it. Anything not understood is
  * said plainly, never guessed. Pure helper first, small component second.
  */
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { edtfFromText } from "@oculus/core/edtf-text";
 import { t } from "../i18n";
 import { Button, Note } from "../components/ui";
@@ -29,6 +29,15 @@ export function dateInWords(words: string): DateInWords {
   return { ok: true, edtf: made.value.edtf, note: made.value.note };
 }
 
+/** Enter pressed in a text box (not on a button, and not to finish composing a character). */
+export function isEnterInBox(event: KeyboardEvent): boolean {
+  return (
+    event.key === "Enter" &&
+    !event.nativeEvent.isComposing &&
+    event.target instanceof HTMLInputElement
+  );
+}
+
 export function DateInWordsHelper(props: {
   /** Called with the date and the note to keep beside it, when the person uses what was made. */
   readonly onUse: (edtf: string, note: string | undefined) => void;
@@ -36,7 +45,15 @@ export function DateInWordsHelper(props: {
   const [words, setWords] = useState("");
   const [made, setMade] = useState<DateInWords>();
   return (
-    <div>
+    <div
+      onKeyDown={(event) => {
+        // Enter shows the date: it would otherwise go to the next question
+        // and lose the words (S-2026).
+        if (!isEnterInBox(event) || words.trim() === "") return;
+        event.preventDefault();
+        setMade(dateInWords(words));
+      }}
+    >
       <TextInput
         label={t("wizard.date_words.label")}
         value={words}

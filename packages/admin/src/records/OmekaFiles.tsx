@@ -47,6 +47,8 @@ export function OmekaFiles(props: Props) {
   const [identity, setIdentity] = useState("");
   const [credential, setCredential] = useState("");
   const [search, setSearch] = useState("");
+  /** The words the items shown were found with: "More" is their next page. */
+  const [found, setFound] = useState("");
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<{ items: readonly ItemRow[]; more: boolean }>();
   const [item, setItem] = useState<{ id: number; title: string; rights: string }>();
@@ -75,13 +77,23 @@ export function OmekaFiles(props: Props) {
     }
   }
 
-  const list = (to: number) =>
+  /** Another site: nothing listed or ticked is of it (its numbers name other files). */
+  function anotherSite() {
+    setItems(undefined);
+    setItem(undefined);
+    setMedia(undefined);
+    setChosen(new Set());
+    setResults(undefined);
+  }
+
+  const list = (to: number, words: string) =>
     step(async () => {
-      const found = await api<{ items: ItemRow[]; more: boolean }>("/api/omeka-files/items", {
-        body: { ...connection(), page: to, ...(search.trim() === "" ? {} : { search }) },
+      const reply = await api<{ items: ItemRow[]; more: boolean }>("/api/omeka-files/items", {
+        body: { ...connection(), page: to, ...(words.trim() === "" ? {} : { search: words }) },
         site: props.siteId,
       });
-      setItems(found);
+      setItems(reply);
+      setFound(words);
       setPage(to);
       setItem(undefined);
       setMedia(undefined);
@@ -90,32 +102,42 @@ export function OmekaFiles(props: Props) {
 
   const open = (id: number) =>
     step(async () => {
-      const found = await api<{
+      const opened = await api<{
         item: { id: number; title: string; rights: string };
         media: MediaRow[];
       }>("/api/omeka-files/media", { body: { ...connection(), itemId: id }, site: props.siteId });
-      setItem(found.item);
-      setMedia(found.media);
-      setChosen(new Set(found.media.filter((m) => m.copyable).map((m) => m.id)));
+      setItem(opened.item);
+      setMedia(opened.media);
+      setChosen(new Set(opened.media.filter((m) => m.copyable).map((m) => m.id)));
       setResults(undefined);
     });
 
   const copy = () =>
     step(async () => {
       if (item === undefined) return;
-      const done = await api<{ copied: number; results: CopyResult[] }>("/api/omeka-files/copy", {
-        body: {
-          ...connection(),
-          itemId: item.id,
-          mediaIds: [...chosen],
-          recordId: props.recordId,
-          templateKey: props.templateKey,
-          rights: { mode: statement ? "statement" : "note" },
-        },
-        site: props.siteId,
-      });
-      setResults(done.results);
-      props.onCopied();
+      try {
+        const done = await api<{ copied: number; results: CopyResult[] }>("/api/omeka-files/copy", {
+          body: {
+            ...connection(),
+            itemId: item.id,
+            mediaIds: [...chosen],
+            recordId: props.recordId,
+            templateKey: props.templateKey,
+            rights: { mode: statement ? "statement" : "note" },
+          },
+          site: props.siteId,
+        });
+        setResults(done.results);
+        // Copied ones are let go, so pressing again tries only those that
+        // failed and never copies a file twice (S-1737).
+        const copied = new Set(
+          done.results.filter((r) => r.fileId !== undefined).map((r) => r.mediaId),
+        );
+        setChosen((all) => new Set([...all].filter((id) => !copied.has(id))));
+      } finally {
+        // Some may have come though the answer didn't: the list shows which.
+        props.onCopied();
+      }
     });
 
   const titleOf = (id: number) => media?.find((m) => m.id === id)?.title ?? String(id);
@@ -128,7 +150,10 @@ export function OmekaFiles(props: Props) {
         label={t("omeka_files.address")}
         name="omeka-files-address"
         value={address}
-        onChange={setAddress}
+        onChange={(value) => {
+          setAddress(value);
+          anotherSite();
+        }}
         maxLength={2000}
       />
       <Field
@@ -160,7 +185,7 @@ export function OmekaFiles(props: Props) {
         <Button
           variant="secondary"
           isDisabled={busy || address.trim() === ""}
-          onPress={() => void list(1)}
+          onPress={() => void list(1, search)}
         >
           {t("omeka_files.find")}
         </Button>
@@ -188,12 +213,20 @@ export function OmekaFiles(props: Props) {
           </ul>
           <div className={styles.actions}>
             {page > 1 ? (
-              <Button variant="secondary" isDisabled={busy} onPress={() => void list(page - 1)}>
+              <Button
+                variant="secondary"
+                isDisabled={busy}
+                onPress={() => void list(page - 1, found)}
+              >
                 {t("omeka_files.previous")}
               </Button>
             ) : null}
             {items.more ? (
-              <Button variant="secondary" isDisabled={busy} onPress={() => void list(page + 1)}>
+              <Button
+                variant="secondary"
+                isDisabled={busy}
+                onPress={() => void list(page + 1, found)}
+              >
                 {t("omeka_files.more")}
               </Button>
             ) : null}

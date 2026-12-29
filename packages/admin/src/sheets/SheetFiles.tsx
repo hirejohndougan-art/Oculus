@@ -6,10 +6,11 @@
  */
 import { useMemo, useState } from "react";
 import { FileTrigger } from "react-aria-components";
-import { api } from "../api";
+import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { addDigitizedEvent, addFileTo, patiently, type MadeScan } from "../records/addFile";
+import { cannotAdd } from "../records/FilesPanel";
 import { useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
 import type { FileRow } from "./sheetApi";
@@ -47,7 +48,14 @@ export function SheetFiles(props: {
     ?.key;
   const id = (s: { readonly recordId?: string; readonly name: string }) =>
     `${s.recordId ?? ""}\u0000${s.name.toLowerCase()}`;
-  const left = match.sends.filter((s) => s.recordId !== undefined && !done.has(id(s)));
+  // A name two rows (or one row twice) give the same record goes once (S-1733).
+  const left = [
+    ...new Map(
+      match.sends
+        .filter((s) => s.recordId !== undefined && !done.has(id(s)))
+        .map((s) => [id(s), s] as const),
+    ).values(),
+  ];
 
   async function send() {
     if (scanTemplate === undefined || sending !== undefined) return;
@@ -57,20 +65,32 @@ export function SheetFiles(props: {
     const evented = new Set<string>();
     const titles = new Map<string, ReadonlySet<string>>();
     let already = had;
+    /** The largest file the server takes: told with a record's scans, new ones' once. */
+    let max: number | null | undefined;
     for (const one of left) {
       const { recordId, file, name, row } = one;
       if (recordId === undefined) continue;
       setSending(file.name);
-      if (existing && !titles.has(recordId)) {
+      const fail = (why: string) => {
+        problems.push({ row, name, why });
+        setFailed([...problems]);
+      };
+      if (existing ? !titles.has(recordId) : titles.size === 0) {
         try {
           const reply = await patiently(() =>
-            api<{ scans: { title: string }[] }>(
+            api<{ scans: { title: string }[]; maxFileBytes?: number | null }>(
               `/api/records/${encodeURIComponent(recordId)}/scans`,
               { site: siteId },
             ),
           );
           titles.set(recordId, new Set(reply.scans.map((s) => s.title.toLowerCase())));
-        } catch {
+          max = reply.maxFileBytes;
+        } catch (error) {
+          if (existing) {
+            // Which files it has isn't known: adding one now could add it twice (S-1733).
+            fail(problemText(error));
+            continue;
+          }
           titles.set(recordId, new Set());
         }
       }
@@ -83,11 +103,15 @@ export function SheetFiles(props: {
         already += 1;
         continue;
       }
+      const why = cannotAdd(file, max);
+      if (why !== undefined) {
+        fail(why);
+        continue;
+      }
       const added = await addFileTo(recordId, file, { siteId, scanTemplate, scan: resumed });
       if (!added.ok) {
         if (added.scan !== undefined) made.set(id(one), added.scan);
-        problems.push({ row, name, why: added.message });
-        setFailed([...problems]);
+        fail(added.message);
         continue;
       }
       made.delete(id(one));

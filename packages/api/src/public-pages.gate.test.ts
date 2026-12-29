@@ -12,9 +12,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { hashPassword, newSiteId } from "@oculus/core";
+import { hashPassword, newRecordId, newSiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
+  insertSiteMedia,
   openDatabase,
   readPublicAccess,
   sql,
@@ -109,6 +110,8 @@ beforeAll(async () => {
       OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY,
       OCULUS_PUBLIC_SITES: `${PUBLIC}=${w.a1}`,
       OCULUS_FILES_DIR: filesDir,
+      // A header is looked for as soon as it is published.
+      OCULUS_PUBLIC_LOOK_CACHE_MS: "0",
     },
     adminFiles: loadAdminFiles(dir),
     log: () => undefined,
@@ -331,6 +334,73 @@ describe("the gate", () => {
       });
       expect([value, r.statusCode]).toEqual([value, 403]);
     }
+  });
+
+  it("sends a visitor back to the whole address asked for, its query too (S-1595)", async () => {
+    await setPassword(SITE_PASSWORD);
+    await setAccess("password");
+    for (const url of [
+      "/search?q=lantern&type=Photograph",
+      "/site/language?lang=en&return=%2Fbrowse",
+    ]) {
+      const { body } = await get(url, { accept: HTML });
+      const back = /name="return" value="([^"]*)"/.exec(body)?.[1]?.replaceAll("&amp;", "&");
+      expect(back).toBe(url);
+      const done = await unlock(SITE_PASSWORD, back);
+      expect([done.statusCode, done.headers.location]).toEqual([303, url]);
+    }
+  });
+
+  it("shows someone kept out none of the site's pictures, which it wouldn't send (S-1595)", async () => {
+    const as = { organizationId: w.a, actor: actorOf(w.root) };
+    const media = newRecordId();
+    await insertSiteMedia(w.db, {
+      organizationId: w.a,
+      siteId: w.a1,
+      id: media,
+      sha256: "a".repeat(64),
+      size: 100,
+      mediaType: "image/png",
+      width: 300,
+      height: 300,
+      description: "An invented quay",
+      setBy: actorOf(w.root),
+    });
+    const picture = { kind: "image", mediaId: media, description: "An invented band" };
+    ok(
+      await w.service.saveSiteHeaderFooterDraft(
+        as,
+        w.a1,
+        { header: { blocks: [], picture }, footer: { blocks: [] } },
+        {
+          expectedVersion:
+            ok(await w.service.readSiteDesignDraft(as, w.a1)).headerFooter?.version ?? 0,
+        },
+      ),
+    );
+    ok(await w.service.publishSiteDesign(as, w.a1, { only: ["header_footer"] }));
+    ok(
+      await w.service.saveSiteSearch(
+        as,
+        w.a1,
+        { indexing: "allow", description: "", favicon: media },
+        { expectedVersion: 0 },
+      ),
+    );
+    await setPassword(SITE_PASSWORD);
+    for (const access of ["password", "restricted"] as const) {
+      await setAccess(access);
+      const { statusCode, body } = await get("/anything", { accept: HTML });
+      expect([access, statusCode]).toEqual([access, 403]);
+      expect(body).not.toContain("/site/media/");
+      expect(body).not.toContain("An invented band");
+      expect(body).toContain('href="/favicon.ico"');
+    }
+    // Everyone else has them.
+    await setAccess("open");
+    const { body } = await get("/browse", { accept: HTML });
+    expect(body).toContain(`src="/site/media/${media}?v=1"`);
+    expect(body).toMatch(new RegExp(`rel="icon" href="/site/media/${media}`));
   });
 
   it("closes a restricted site to everyone, the unlock form included", async () => {

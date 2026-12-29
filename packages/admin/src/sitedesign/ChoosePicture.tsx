@@ -3,7 +3,7 @@
  * (S-2950): the page builder's own picker behind a button, with what was
  * chosen beside it and a way to take it off again.
  */
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Pictures } from "../builder/blueprint/adapter/pictures";
 import { Button } from "../components/ui";
 import { screenWordsReady, t } from "../i18n";
@@ -12,9 +12,10 @@ import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import styles from "./ExhibitCard.module.css";
 import type { CardPhoto } from "./exhibits";
+import { lazyPart } from "../lazyScreen";
 
 // The page builder's own picker, loaded once a picture is to be chosen.
-const PicturePicker = lazy(async () => {
+const PicturePicker = lazyPart(async () => {
   const [picker] = await Promise.all([
     import("../builder/blueprint/adapter/PicturePicker"),
     // Its words are the builder's, which this screen has none of otherwise.

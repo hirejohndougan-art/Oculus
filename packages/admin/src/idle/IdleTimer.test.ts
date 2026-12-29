@@ -222,6 +222,20 @@ describe("on its own", () => {
     expect(stale.events.at(-1)).toBe("expire:here");
   });
 
+  it("says the new end when the server's time left is still inside the last minute (S-2012)", async () => {
+    const t = tab(server, tabs());
+    // Another tab's last use was 40 seconds after this one's, unheard here.
+    await vi.advanceTimersByTimeAsync(40_000);
+    server.use();
+    await vi.advanceTimersByTimeAsync(30 * MINUTE - 40_000);
+    expect(t.confirms).toBe(1);
+    // The countdown starts again at 40 seconds, never sits at 0.
+    expect(t.events).toEqual(["warn:60000", "warn:40000"]);
+    expect(t.timer.isWarning).toBe(true);
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(t.events.at(-1)).toBe("expire:here");
+  });
+
   it("asks the server on activity after its end (a laptop waking) and goes by its answer", async () => {
     const t = tab(server, tabs());
     vi.setSystemTime(Date.now() + 31 * MINUTE);
