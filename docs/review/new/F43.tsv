@@ -1,0 +1,11 @@
+run	found_on	state	problem	could_have
+F43	2026-12-29	held	Someone who changed all of a site's colours, fonts and page layouts at once was refused, with a message about too many values	Made it impossible to give a site a look entirely its own
+F43	2026-12-29	held	The arranged Exhibits page could never be saved: the server asked for a part that the screen no longer offers	Kept staff from changing that page's words, order or additions at all
+F43	2026-12-29	held	A site with as many full menus, or as many hidden fields, as the rules allow was refused	Stopped staff from saving a very large menu or field list for no reason they could see
+F43	2026-12-29	held	An earlier header and menu couldn't be brought back when the page above a drop-down had been removed and the menu was full	Left staff unable to undo a menu change
+F43	2026-12-29	held	Two or more redirects could send visitors round in a circle	Shown people who followed an old link a browser error instead of the page
+F43	2026-12-29	held	A page in an exhibit couldn't be copied when the exhibit's menu already had all the links it can hold	Refused the copy with a message about the menu, which nobody had touched
+F43	2026-12-29	held	A picture in a shared block was never checked to be one of the site's own, and a link in formatted words to a missing record was let through and hid other mistakes	Left an empty space or a dead link on every page that shows the block, with nobody told
+F43	2026-12-29	held	Events of a site that hides its Events page were still offered to other organizations to copy	Shown other organizations events that the public can't see
+F43	2026-12-29	held	A page could be made at the address of the Books or Dictionary list, where Oculus always shows its own list	Published a page that no visitor could ever see, with no warning
+F43	2026-12-29	held	An add-on pack couldn't hold a film strip or a map with more than one place to fill in	Refused useful add-ons as if they repeated a record
