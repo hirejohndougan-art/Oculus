@@ -314,16 +314,19 @@ describe("the Sync links settings", () => {
     const user = userEvent.setup();
     renderAt("/settings/sync-links");
     const form = await screen.findByRole("form", { name: "Make a link" });
-    const boxes = within(form).getAllByRole("textbox");
-    await user.type(boxes[0] as HTMLElement, "Invented museum");
-    await user.type(boxes[1] as HTMLElement, "https://museum.example.org");
+    const [named, address] = within(form).getAllByRole("textbox");
+    if (named === undefined || address === undefined) throw new Error("no boxes");
+    await user.type(named, "Invented museum");
+    await user.type(address, "https://museum.example.org");
     await user.type(within(form).getByLabelText(/key/i, { selector: "input" }), REMOTE);
     await user.click(within(form).getByRole("button", { name: /Choose/ }));
-    await user.click((await screen.findAllByRole("option"))[0] as HTMLElement);
+    await user.click(await screen.findByRole("option", { name: /Invented ferry records/ }));
     await user.click(within(form).getByRole("button", { name: "Make the link" }));
     expect(await screen.findByLabelText("Your password")).toBeTruthy();
     await user.click(within(form).getByRole("button", { name: /Which way/ }));
-    await user.click((await screen.findAllByRole("option"))[1] as HTMLElement);
+    await user.click(
+      await screen.findByRole("option", { name: "Only from the other install to here" }),
+    );
     expect(screen.queryByLabelText("Your password")).toBeNull();
   });
 

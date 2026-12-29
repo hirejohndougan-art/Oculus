@@ -369,7 +369,7 @@ describe("the files rows name", () => {
 describe("while a file is being checked or saved (S-1841)", () => {
   /** Holds every POST to addresses starting with `path` until it is let go. */
   function hold(path: string) {
-    let go = () => {};
+    let go: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       go = resolve;
     });
@@ -379,7 +379,7 @@ describe("while a file is being checked or saved (S-1841)", () => {
       return answer(input, init);
     });
     return () => {
-      go();
+      go?.();
     };
   }
   const file = () => screen.getByLabelText<HTMLInputElement>(/CSV file or Excel workbook/);
