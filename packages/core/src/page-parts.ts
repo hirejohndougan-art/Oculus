@@ -286,17 +286,19 @@ export function leftOutParts(value: unknown, path: Path): readonly Issue[] {
     const list = value[key];
     if (!isArrangedPageKey(key) || !Array.isArray(list)) return [];
     const has = new Set(list.map((e: unknown) => (isPlainObject(e) ? e.part : undefined)));
-    return partsOf(key)
-      // One that draws nothing any more isn't offered, so no list has to name it (S-1921).
-      .filter((p) => !has.has(p.key) && p.retired !== true)
-      .map((p) =>
-        p.locked === true
-          ? lockedIssue([...path, key], p.key, key)
-          : issue(
-              [...path, key],
-              "part_left_out",
-              `"${p.key}" isn't in the list for the page "${pageName(key)}". To leave it off the page, list it with off: true.`,
-            ),
-      );
+    return (
+      partsOf(key)
+        // One that draws nothing any more isn't offered, so no list has to name it (S-1921).
+        .filter((p) => !has.has(p.key) && p.retired !== true)
+        .map((p) =>
+          p.locked === true
+            ? lockedIssue([...path, key], p.key, key)
+            : issue(
+                [...path, key],
+                "part_left_out",
+                `"${p.key}" isn't in the list for the page "${pageName(key)}". To leave it off the page, list it with off: true.`,
+              ),
+        )
+    );
   });
 }

@@ -258,7 +258,10 @@ describe("the site's own (T-209b)", () => {
     await drafts(undefined, { main: [link("Home")], footer: [] });
     ok(await publish());
     ok(
-      await service.saveSitePageChanges(as, site, { remove: [gone.id], versions: { [gone.id]: 1 } }),
+      await service.saveSitePageChanges(as, site, {
+        remove: [gone.id],
+        versions: { [gone.id]: 1 },
+      }),
     );
     ok(await publish());
     // 32 links side by side would be more than a menu holds.

@@ -1,12 +1,7 @@
 // How a site arranges the pages Oculus draws itself (T-205f): what may move,
 // what always stays, and what a list from an older version still reads as.
 import { describe, expect, it } from "vitest";
-import {
-  PAGE_PARTS,
-  isArrangedPageKey,
-  type ArrangedPageKey,
-  type PagePart,
-} from "./page-part-list.js";
+import { PAGE_PARTS, isArrangedPageKey, type ArrangedPageKey } from "./page-part-list.js";
 import { leftOutParts, partPictures } from "./page-parts.js";
 import { headerFooterLinks, validateSiteHeaderFooter } from "./site-header-footer.js";
 import { STANDARD_PAGES } from "./site-page-parts.js";
@@ -257,7 +252,7 @@ describe("a list being saved", () => {
   });
 
   it("never asks for a part the arranging screen no longer offers (S-1921)", () => {
-    const offered = (PAGE_PARTS.exhibits as readonly PagePart[]).filter((p) => p.retired !== true);
+    const offered = PAGE_PARTS.exhibits.filter((p) => p.retired !== true);
     const list = offered.map((p) => ({ part: p.key }));
     expect(list.length).toBeLessThan(PAGE_PARTS.exhibits.length);
     expect(leftOutParts({ exhibits: list }, [])).toEqual([]);

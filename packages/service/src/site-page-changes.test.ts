@@ -130,7 +130,9 @@ describe("saving some of a site's pages (T-208a)", () => {
       expect.objectContaining({ code: "reserved_address", path: ["pages", "pages", 1, "address"] }),
     ]);
     expect(
-      issuesOf(await service.saveSitePagesDraft(as, site, { pages: [books] }, { expectedVersion: 0 })),
+      issuesOf(
+        await service.saveSitePagesDraft(as, site, { pages: [books] }, { expectedVersion: 0 }),
+      ),
     ).toEqual([
       expect.objectContaining({ code: "reserved_address", path: ["pages", "pages", 0, "address"] }),
     ]);
