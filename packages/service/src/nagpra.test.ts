@@ -25,6 +25,7 @@ import {
   insertTemplateVersion,
   migrate,
   openDatabase,
+  publicOutputMarker,
   readPublicRecord,
   sql,
   type Database,
@@ -322,7 +323,10 @@ describe("the NAGPRA mark (T-171b1)", () => {
     expect(ok(await service.nagpraMark(who(w, w.officer), w.basket)).canChange).toBe(false);
     ok(await service.setNagpraSettings(who(w, w.root), { enabled: true }));
     // Taken off: public again, and every change logged.
+    const marked = await publicOutputMarker(s.writer, w.org);
     ok(await service.setNagpraMark(who(w, w.root), w.basket, { mark: null }));
+    // The pass that keeps the public search is told, so it puts it back (S-1762).
+    expect(await publicOutputMarker(s.writer, w.org)).not.toBe(marked);
     expect(await isPublic(w, w.basket)).toBe(true);
     expect(await isPublic(w, w.scan)).toBe(true);
     const history = ok(await service.nagpraHistory(who(w, w.reader), w.basket));

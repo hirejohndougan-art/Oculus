@@ -39,6 +39,7 @@ import {
   NAGPRA_DOCUMENT_KINDS,
   isConsentDay,
   isNagpraPartyKind,
+  nagpraDeadlineDay,
   nagpraDueDay,
   nagpraResponseDue,
   validateNagpraConsultation,
@@ -99,6 +100,7 @@ import { organizationToday } from "./nagpra.js";
 import {
   requestViews,
   requestsSummary,
+  standingSteps,
   type NagpraRequestView,
   type NagpraRequestsSummary,
 } from "./nagpra-request-views.js";
@@ -700,6 +702,32 @@ export function nagpraDocumentOperations(run: Runner): NagpraDocumentOperations 
         }
         const doc = checked.value;
         if (doc.situationOn !== null && doc.situationOn > today) return CLOCK_LATER();
+        // A request that came before a summary's deadline is dated that day
+        // (10.9(d)(1)), so its steps' last days count from it (S-1763).
+        if (got.doc.kind === "summary") {
+          const was = nagpraDeadlineDay(
+            "summary",
+            got.doc.situation as NagpraSituation,
+            got.doc.situationOn,
+          );
+          const now = nagpraDeadlineDay("summary", doc.situation, doc.situationOn);
+          const dated = (day: string, receivedOn: string) => (day > receivedOn ? day : receivedOn);
+          if (
+            was !== now &&
+            (await readNagpraRequests(tx, who.organizationId, [got.doc.siteId])).some(
+              (q) =>
+                q.documentId === got.doc.id &&
+                standingSteps(q).length > 0 &&
+                dated(was, q.receivedOn) !== dated(now, q.receivedOn),
+            )
+          ) {
+            return refusal(
+              ["document", "situationOn"],
+              "clock_in_use",
+              "A request's steps count from this summary's deadline: take them back first.",
+            );
+          }
+        }
         const recomputed = workedOut({ kind: got.doc.kind, ...doc });
         let due: { dueOn: string; dueSource: NagpraDocumentFields["dueSource"] };
         if (typeof dueOn === "string") due = { dueOn, dueSource: "staff" };

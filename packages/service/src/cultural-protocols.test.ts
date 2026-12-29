@@ -413,6 +413,66 @@ describe("visitor groups and cultural protocols (T-172a, D-502)", () => {
     expect(await isPublic(w, w.vase)).toBe(true);
   });
 
+  it("take permission to publish to show a protocol's records to more visitors (S-1760)", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    // Manages the site, but may not publish.
+    const keeper = await folks.member(w.org, `keeper-${w.org.slice(0, 8)}`);
+    await s.owner.execute(sql`
+      INSERT INTO public.custom_roles (organization_id, key, label, permissions, updated_by)
+      VALUES (${w.org}::uuid, 'settings_keeper', 'Settings keeper',
+              ARRAY['records.view', 'site.settings']::text[], ${w.root}::uuid)`);
+    await grant(service, w.root, w.org, {
+      userId: keeper,
+      role: "settings_keeper",
+      siteId: w.site,
+    });
+    const groups = ["Elders", "Cousins"].map((name) => ({ name, kind: "family" }));
+    for (const g of groups) ok(await service.saveVisitorGroup(me, w.site, null, g));
+    const ids = Object.fromEntries(
+      ok(await service.listVisitorGroups(me, w.site)).map((g) => [g.name, g.id]),
+    );
+    const season = { from: "11-01", to: "02-28" };
+    const winter = {
+      name: "Told in winter",
+      access: "strict",
+      groupIds: [ids.Elders],
+      season,
+    };
+    const id = ok(await service.saveCulturalProtocol(me, w.site, null, winter))[0]?.id;
+    const wider = [
+      { name: winter.name, access: "open", season },
+      { name: winter.name, access: "group", season },
+      { ...winter, groupIds: [ids.Elders, ids.Cousins] },
+      { ...winter, groupIds: [ids.Cousins] },
+      { ...winter, season: null },
+      { ...winter, season: { from: "10-01", to: "02-28" } },
+    ];
+    // With no record under it, a manager changes it freely.
+    ok(await service.saveCulturalProtocol(as_(w, keeper), w.site, id, wider[1]));
+    ok(await service.saveCulturalProtocol(as_(w, keeper), w.site, id, winter));
+    ok(await service.setRecordProtocol(me, w.vase, { protocolId: id }));
+    for (const change of wider) {
+      expect(
+        codes(await service.saveCulturalProtocol(as_(w, keeper), w.site, id, change)),
+        JSON.stringify(change),
+      ).toEqual(["not_permitted"]);
+    }
+    // What shows it to nobody new is still the manager's to change, and a publisher does the rest.
+    ok(
+      await service.saveCulturalProtocol(as_(w, keeper), w.site, id, {
+        ...winter,
+        name: "Winter only",
+        description: "Told by the elders.",
+      }),
+    );
+    for (const change of wider) {
+      ok(await service.saveCulturalProtocol(me, w.site, id, change));
+      ok(await service.saveCulturalProtocol(me, w.site, id, winter));
+    }
+  });
+
   it("let an editor put a record under a protocol, but only a publisher take it off", async () => {
     await ready();
     const w = await world();
