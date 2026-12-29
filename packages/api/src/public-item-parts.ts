@@ -125,7 +125,8 @@ function joined(parts: readonly SafeHtml[]): SafeHtml {
 /** The first facts (S-204 part 1, T-204j): only those the public output holds. */
 export function itemFacts(dc: Values, language?: string): SafeHtml | "" {
   const facts: SafeHtml[] = [];
-  const creators = valuesOf(dc, "creator").slice(0, 6);
+  // One linked and written alike shows once, as a place does (T-210, S-1584).
+  const creators = [...new Set(valuesOf(dc, "creator"))].slice(0, 6);
   if (creators.length > 0) {
     facts.push(
       html`<div>
@@ -230,7 +231,8 @@ export function storyCut(text: string): number | undefined {
 
 /** The description in larger type, under the picture (S-2101); a long one's rest under "Read more". */
 export function itemStory(dc: Values, language?: string): SafeHtml | "" {
-  const description = valuesOf(dc, "description", "abstract");
+  // Text brought from other systems can end its lines as Windows does (S-1584).
+  const description = valuesOf(dc, "description", "abstract").map((d) => d.replace(/\r\n?/g, "\n"));
   const first = description[0];
   if (first === undefined) return "";
   const cut = storyCut(first);
@@ -748,7 +750,9 @@ export function personOf(name: string): CitedPerson | undefined {
 
 /** "John Allen" as "J. A."; "Jean-Paul" as "J.-P.". */
 function initials(given: string): string {
+  // "J.A." is two names, as "J. A." is (S-1584).
   return given
+    .replace(/\.(?=\p{L})/gu, ". ")
     .split(/\s+/)
     .filter((w) => /^\p{Lu}/u.test(w))
     .map((w) =>
