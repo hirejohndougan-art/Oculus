@@ -711,7 +711,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               return refusal(
                 ["applyMoves"],
                 "move_refused",
-                `Where "${e.title ?? e.recordId}" was found can't be written down: ${next.issues[0]?.message ?? "storage refused it"}`,
+                `Where "${e.title}" was found can't be written down: ${next.issues[0]?.message ?? "storage refused it"}`,
               );
             }
             log = next.value;
@@ -724,11 +724,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               made.value.recordedAt,
             );
             if (!saved.ok) {
-              return refusal(
-                ["applyMoves"],
-                "move_refused",
-                `"${e.title ?? e.recordId}" no longer exists.`,
-              );
+              return refusal(["applyMoves"], "move_refused", `"${e.title}" no longer exists.`);
             }
             done.push(e.recordId);
           }

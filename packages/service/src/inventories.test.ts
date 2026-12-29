@@ -494,22 +494,14 @@ describe("inventory checks (T-148a)", () => {
         scope: { kind: "location", locationId: a.id },
       }),
     );
-    let seen = started;
-    for (const recordId of [moved.id, kept.id, loose.id]) {
-      seen = ok(
-        await service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
-          recordId,
-          action: "found",
-          locationId: b.id,
-        }),
+    const mark = async (recordId: string, input: Record<string, unknown>) =>
+      ok(
+        await service.markInventoryRecord(ctx(w, w.cataloger), started.id, { recordId, ...input }),
       );
+    for (const recordId of [moved.id, kept.id, loose.id]) {
+      await mark(recordId, { action: "found", locationId: b.id });
     }
-    seen = ok(
-      await service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
-        recordId: lost.id,
-        action: "missing",
-      }),
-    );
+    const seen = await mark(lost.id, { action: "missing" });
     // Before the inventory is finished, someone moves the bowl on to Room C.
     ok(
       await service.recordMove(ctx(w, w.cataloger), {

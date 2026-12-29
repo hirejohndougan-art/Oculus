@@ -411,7 +411,7 @@ describe("custom working stages (T-193)", () => {
           service.recordStage(at(w.org, part, w.s1), unit),
           service.recordStage(at(w.org, w.reviewer, w.s1), w.lantern),
         ]),
-        new Promise<"waited">((done) => setTimeout(() => done("waited"), 3_000)),
+        new Promise<"waited">((done) => setTimeout(done, 3_000, "waited")),
       ]);
       expect(looked).not.toBe("waited");
     });
