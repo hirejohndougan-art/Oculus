@@ -8,7 +8,7 @@
  * problems show beside the field.
  */
 import { useRelationshipTypes } from "../settings/RelationshipTypes";
-import { lazy, Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Button, TextLink } from "../components/ui";
 import { Choice, TextInput } from "./controls";
 import {
@@ -30,7 +30,7 @@ import { AuthorityLookup } from "./AuthorityLookup";
 import { NextNumber, holdsItemNumber, useNextNumber, type Numbering } from "./NextNumber";
 
 /** The Nomenclature picker (S-558b): its own chunk, fetched when an Object name field shows. */
-const NomenclaturePicker = lazy(() =>
+const NomenclaturePicker = lazyPart(() =>
   import("./NomenclaturePicker").then((m) => ({ default: m.NomenclaturePicker })),
 );
 
@@ -58,6 +58,7 @@ function lookupSources(field: FieldDefinition): readonly string[] {
 }
 import styles from "./Records.module.css";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
 const DATE_HELP = () => t("admin.records.field_input.an_edtf_date_1909_1909_04");
 

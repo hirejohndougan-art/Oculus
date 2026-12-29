@@ -80,6 +80,10 @@ function NumberField(props: {
   readonly onChange: (value: number) => void;
 }) {
   const id = useId();
+  // What is being typed, as typed: a box emptied to write another number, a
+  // lone "-" or the "0" of "0.5" is not a number yet, and must not be put
+  // right under the person's hands (S-1735). Leaving the box shows what is used.
+  const [typed, setTyped] = useState<string>();
   return (
     <span className={styles.adjustField}>
       <label htmlFor={id}>{props.label}</label>
@@ -89,9 +93,13 @@ function NumberField(props: {
         min={props.min}
         max={props.max}
         step={props.step ?? 1}
-        value={props.value}
+        value={typed ?? props.value}
         disabled={props.disabled}
+        onBlur={() => {
+          setTyped(undefined);
+        }}
         onChange={(e) => {
+          setTyped(e.target.value);
           const n = Number(e.target.value);
           if (e.target.value.trim() !== "" && Number.isFinite(n)) {
             props.onChange(Math.min(props.max, Math.max(props.min, n)));
@@ -99,6 +107,40 @@ function NumberField(props: {
         }}
       />
     </span>
+  );
+}
+
+/** How long a recipe stays the same before its preview is asked for: the server draws each one. */
+export const PREVIEW_WAIT_MS = 400;
+
+/**
+ * The server's preview of the recipe. The first is asked for at once; while
+ * a number is typed or stepped, only the recipe it stops at is (S-1735), so
+ * a small host isn't given a picture to draw for every key.
+ */
+function Preview(props: { readonly url: string }) {
+  const { url } = props;
+  const [asked, setAsked] = useState(url);
+  // The preview address that failed to load, so a changed recipe tries again.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  useEffect(() => {
+    if (url === asked) return;
+    const timer = setTimeout(() => {
+      setAsked(url);
+    }, PREVIEW_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [url, asked]);
+  if (failedUrl === asked) return <Note tone="amber">{t("adjust.preview_failed")}</Note>;
+  return (
+    <img
+      src={asked}
+      alt={t("adjust.preview_alt")}
+      onError={() => {
+        setFailedUrl(asked);
+      }}
+    />
   );
 }
 
@@ -118,8 +160,6 @@ export function ImageAdjustmentsPanel(props: {
   const [picked, setPicked] = useState<string>();
   const [draft, setDraft] = useState<ImageAdjustment>(NO_IMAGE_ADJUSTMENT);
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
-  // The preview address that failed to load, so a changed recipe tries again.
-  const [failedUrl, setFailedUrl] = useState<string>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const statusRef = useRef<HTMLDivElement>(null);
@@ -221,7 +261,7 @@ export function ImageAdjustmentsPanel(props: {
       </div>
       {read.isPending ? (
         <p role="status">{t("common.loading")}</p>
-      ) : read.isError ? (
+      ) : read.isError && read.data === undefined ? (
         <Note tone="amber" alert>
           {t("adjust.unreadable", { problem: problemText(read.error) })}
         </Note>
@@ -411,16 +451,8 @@ export function ImageAdjustmentsPanel(props: {
           <figure className={styles.adjustPreview}>
             {!checked.ok ? (
               <Note tone="amber">{t("adjust.not_a_recipe")}</Note>
-            ) : failedUrl === url ? (
-              <Note tone="amber">{t("adjust.preview_failed")}</Note>
             ) : (
-              <img
-                src={url}
-                alt={t("adjust.preview_alt")}
-                onError={() => {
-                  setFailedUrl(url);
-                }}
-              />
+              <Preview key={current.fileId} url={url} />
             )}
             <figcaption className={styles.meta}>
               {t(changed ? "adjust.preview_unsaved" : "adjust.preview_saved")}

@@ -16,6 +16,8 @@
  *   (`X-Oculus-Live-Version`, S-1459a).
  * - A reply `{ "error": code, ... }` becomes an `ApiError` carrying the
  *   status, the code and the rest of the body; nothing is retried here.
+ *   A success that isn't JSON is a web host's own page, not an answer: an
+ *   `ApiError` too (`unexpected_reply`, S-2010).
  * - `background` marks a read the person didn't ask for (polling, checking
  *   the session is still alive) with `X-Oculus-Background: 1`, so it isn't a
  *   use of the session and never holds off the idle limit (T-062, D-098).
@@ -145,6 +147,41 @@ function rememberCsrf(body: unknown): void {
   }
 }
 
+/** The JSON in a reply's text: `null` for no text, `undefined` for text that isn't JSON. */
+function readJson(text: string): unknown {
+  if (text === "") return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tells the listeners of a request that counted as a use of the session. */
+function reportUse(sentAt: number): void {
+  for (const listener of [...useListeners]) listener(sentAt);
+}
+
+/** Tells the listeners of a refusal. */
+function reportRefusal(refusal: ApiError, path: string): void {
+  for (const listener of [...refusalListeners]) {
+    try {
+      listener(refusal, path);
+    } catch {
+      // A listener's own failure never changes what the caller is told.
+    }
+  }
+}
+
+/**
+ * A success whose body isn't JSON didn't come from Oculus: a web host's own
+ * page ("checking your browser", a maintenance page) sent with 200 or 202.
+ * Nothing was saved or read, so it is never taken for an answer (S-2010).
+ */
+function notOurs(status: number): ApiError {
+  return new ApiError(status, "unexpected_reply", {});
+}
+
 /** Sends one request to the API and returns its JSON body, or throws an `ApiError`. */
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!path.startsWith("/api/")) throw new Error("api() reaches /api/ paths only");
@@ -182,6 +219,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   const sentAt = Date.now();
   let response: Response;
+  let text: string;
   try {
     response = await fetch(path, {
       method,
@@ -193,34 +231,19 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       ...(file === undefined ? {} : { body: file.content }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     });
+    // The connection can also drop part way through the answer.
+    text = await response.text();
   } catch {
     throw new ApiError(0, "network_error", {});
   }
-  let body: unknown = null;
-  const text = await response.text();
-  if (text !== "") {
-    try {
-      body = JSON.parse(text) as unknown;
-    } catch {
-      body = null;
-    }
-  }
+  const body = readJson(text);
+  if (response.ok && body === undefined) throw notOurs(response.status);
   const record = isRecord(body) ? body : {};
   const code = typeof record.error === "string" ? record.error : undefined;
-  if (!background && countedUse(response.status, code)) {
-    for (const listener of [...useListeners]) listener(sentAt);
-  }
+  if (!background && countedUse(response.status, code)) reportUse(sentAt);
   if (!response.ok) {
     const refusal = new ApiError(response.status, code ?? "unexpected_reply", record);
-    if (!background) {
-      for (const listener of [...refusalListeners]) {
-        try {
-          listener(refusal, path);
-        } catch {
-          // A listener's own failure never changes what the caller is told.
-        }
-      }
-    }
+    if (!background) reportRefusal(refusal, path);
     throw refusal;
   }
   rememberCsrf(body);
@@ -266,29 +289,21 @@ export async function apiFile(
     throw new ApiError(0, "network_error", {});
   }
   if (response.ok) {
-    for (const listener of [...useListeners]) listener(sentAt);
-    const bytes = await response.arrayBuffer();
+    reportUse(sentAt);
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await response.arrayBuffer();
+    } catch {
+      throw new ApiError(0, "network_error", {});
+    }
     return new Blob([bytes], { type: options.type ?? "application/octet-stream" });
   }
-  let body: unknown;
-  try {
-    body = JSON.parse(await response.text()) as unknown;
-  } catch {
-    body = null;
-  }
+  const body = readJson(await response.text().catch(() => ""));
   const record = isRecord(body) ? body : {};
   const code = typeof record.error === "string" ? record.error : undefined;
-  if (countedUse(response.status, code)) {
-    for (const listener of [...useListeners]) listener(sentAt);
-  }
+  if (countedUse(response.status, code)) reportUse(sentAt);
   const refusal = new ApiError(response.status, code ?? "unexpected_reply", record);
-  for (const listener of [...refusalListeners]) {
-    try {
-      listener(refusal, path);
-    } catch {
-      // A listener's own failure never changes what the caller is told.
-    }
-  }
+  reportRefusal(refusal, path);
   throw refusal;
 }
 
@@ -380,6 +395,7 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
   if (!path.startsWith("/api/")) throw new Error("uploadFile() reaches /api/ paths only");
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    let sentAt = Date.now();
     xhr.open("POST", path);
     xhr.setRequestHeader("accept", "application/json");
     xhr.setRequestHeader("content-type", "application/octet-stream");
@@ -412,16 +428,21 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
     };
     xhr.onload = () => {
       done();
-      let body: unknown;
-      try {
-        body = xhr.responseText === "" ? null : (JSON.parse(xhr.responseText) as unknown);
-      } catch {
-        body = null;
+      const body = readJson(xhr.responseText);
+      const record = isRecord(body) ? body : {};
+      const code = typeof record.error === "string" ? record.error : undefined;
+      const ok = xhr.status >= 200 && xhr.status <= 299;
+      if (ok && body === undefined) {
+        reject(notOurs(xhr.status));
+        return;
       }
-      if (xhr.status < 200 || xhr.status > 299) {
-        const record = isRecord(body) ? body : {};
-        const code = typeof record.error === "string" ? record.error : "unexpected_reply";
-        reject(new ApiError(xhr.status, code, record));
+      // An upload is the person's use of the session and is refused as any
+      // other request is (a site locked meanwhile, S-099): said the same way.
+      if (countedUse(xhr.status, code)) reportUse(sentAt);
+      if (!ok) {
+        const refusal = new ApiError(xhr.status, code ?? "unexpected_reply", record);
+        reportRefusal(refusal, path);
+        reject(refusal);
         return;
       }
       resolve(body as T);
@@ -430,6 +451,7 @@ export function uploadFile<T>(path: string, file: File, options: UploadOptions):
       reject(new ApiError(0, "cancelled", {}));
       return;
     }
+    sentAt = Date.now();
     xhr.send(file);
   });
 }

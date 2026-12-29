@@ -1,8 +1,9 @@
 /** Settings › Fonts for printed forms (S-127d, D-840), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const PrintedFonts = lazy(() =>
+const PrintedFonts = lazyPart(() =>
   import("./PrintedFonts").then((m) => ({ default: m.PrintedFonts })),
 );
 

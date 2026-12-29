@@ -1,11 +1,12 @@
 /** Rights records (S-629): the list, one, a record's panel and what ends soon, each fetched when shown. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const List = lazy(() => import("./RightsList"));
-const One = lazy(() => import("./RightsScreen"));
-const OfRecord = lazy(() => import("./RecordRights"));
-const Due = lazy(() => import("./RightsDue"));
+const List = lazyPart(() => import("./RightsList"));
+const One = lazyPart(() => import("./RightsScreen"));
+const OfRecord = lazyPart(() => import("./RecordRights"));
+const Due = lazyPart(() => import("./RightsDue"));
 
 /** `/sites/:siteId/rights` and `/sites/:siteId/rights/:rightsId`. */
 export function RightsLazy(props: { readonly one?: boolean }) {

@@ -1,8 +1,9 @@
 /** Settings › NAGPRA tools (T-171b3, D-602), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const NagpraSettings = lazy(() =>
+const NagpraSettings = lazyPart(() =>
   import("./NagpraSettings").then((m) => ({ default: m.NagpraSettings })),
 );
 

@@ -36,7 +36,10 @@ export function optionsFrom(args) {
   };
   const pages = number("pages", 10_000, 100_000);
   const exhibits = number("exhibits", 1000, 10_000);
-  if (exhibits * 5 > pages) throw new Error("Each exhibit takes five of the pages.");
+  // The steps use pages of the site's own: an exhibit's are published with it (T-207b, S-2036).
+  if (exhibits * 5 > pages - 10) {
+    throw new Error("Each exhibit takes five of the pages, and ten are left of the site's own.");
+  }
   return { pages, exhibits, kb: number("kb", 20, 400) };
 }
 
@@ -130,7 +133,7 @@ async function fill(url, options) {
       INSERT INTO public.site_exhibit_pages
         (organization_id, site_id, live, page_id, exhibit_id, position)
       SELECT ${organizationId}::uuid, ${site.id}::uuid, l.live,
-             (lpad(to_hex(n), 8, '0') || '-9a9e-4000-8000-0123456789ab')::uuid,
+             (lpad(to_hex(${options.pages - options.exhibits * 5}::integer + n), 8, '0') || '-9a9e-4000-8000-0123456789ab')::uuid,
              (lpad(to_hex((n - 1) / 5 + 1), 8, '0') || '-e8b1-4000-8000-0123456789ab')::uuid,
              (n - 1) % 5
       FROM generate_series(1, ${options.exhibits * 5}::integer) AS n
@@ -165,12 +168,20 @@ const STEPS = {
       }),
     ),
   "that page published": async ({ service, as, site }) => must(await publish(service, as, site)),
-  "every page drafted and published at once": async ({ service, as, site, db, sql }) => {
+  "every page outside the exhibits drafted and published at once": async ({
+    service,
+    as,
+    site,
+    db,
+    sql,
+  }) => {
     await db.execute(sql`
       UPDATE public.site_page_parts
       SET draft = live || jsonb_build_object('title', (live ->> 'title') || ' (new)'),
           draft_based_on = live_version, version = version + 1
-      WHERE site_id = ${site}::uuid AND kind = 'page' AND live_address <> '/p/7'`);
+      WHERE site_id = ${site}::uuid AND kind = 'page' AND live_address <> '/p/7'
+        AND id NOT IN (SELECT e.page_id FROM public.site_exhibit_pages e
+                       WHERE e.site_id = ${site}::uuid)`);
     const page = must(await service.readSitePage(as, site, pageId(7)));
     must(
       await service.saveSitePageChanges(as, site, {

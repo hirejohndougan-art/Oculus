@@ -21,7 +21,7 @@ import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems } from "./Settings";
-import { t } from "../i18n";
+import { adminLanguage, t } from "../i18n";
 
 interface ScanStatus {
   readonly scanning: boolean;
@@ -242,7 +242,7 @@ export function FileScanSettings() {
 }
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", {
+  new Date(iso).toLocaleString(adminLanguage(), {
     dateStyle: "medium",
     timeStyle: "short",
   });

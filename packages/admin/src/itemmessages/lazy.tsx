@@ -4,15 +4,16 @@
  * managers get a count above zero (the server counts their sites only), so
  * nobody else sees the line.
  */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const Screen = lazy(() => import("./ItemMessages").then((m) => ({ default: m.ItemMessages })));
-const BesideScreen = lazy(() => import("./Beside").then((m) => ({ default: m.Beside })));
+const Screen = lazyPart(() => import("./ItemMessages").then((m) => ({ default: m.ItemMessages })));
+const BesideScreen = lazyPart(() => import("./Beside").then((m) => ({ default: m.Beside })));
 
 /** The message beside the photo tagger on a record's page (T-196c4), fetched when opened. */
 export function ItemMessageBeside(props: {

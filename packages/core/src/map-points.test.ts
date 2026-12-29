@@ -177,6 +177,36 @@ describe("clusters for a map (S-494)", () => {
     expect(got?.clusters.reduce((n, c) => n + c.count, 0)).toBe(3000);
   });
 
+  it("gives up on a zoom with too many clusters, so thousands of points stay quick (S-1564)", () => {
+    const many: RecordPoint[] = [];
+    for (let i = 0; i < 3000; i++) {
+      many.push(P(`r${String(i)}`, 27 + ((i * 37) % 800) / 100, -100 + ((i * 53) % 790) / 100));
+    }
+    // Counted by hand: a spy would keep every one of millions of calls.
+    const { hypot } = Math;
+    let measured = 0;
+    Math.hypot = (...sides) => {
+      measured += 1;
+      return hypot(...sides);
+    };
+    try {
+      expect(clustersForMap(many, 19)?.clusters.length).toBeLessThanOrEqual(MAX_MAP_POINTS);
+      // At most every point against every cluster a map holds, at each zoom.
+      expect(measured).toBeLessThan(many.length * MAX_MAP_POINTS * 5);
+    } finally {
+      Math.hypot = hypot;
+    }
+  });
+
+  it("never loses the whole map to one point at the map's edge (S-1564)", () => {
+    const edge = [P("north", 85.03, 10), P("a", 29.46, -95.05), P("b", 29.47, -95.06)];
+    const got = clustersForMap(edge, 16);
+    expect(got === undefined ? undefined : mapLayout(got.clusters, got.zoom)).toBeDefined();
+    const [line] = applyPrecision([P("line", 10, 180, { precision: "blurred" })]);
+    expect(line?.lng).toBeCloseTo(179.995, 5);
+    expect(clustersForMap(line === undefined ? [] : [line], 16)?.clusters.length).toBe(1);
+  });
+
   it("gives the same clusters in any order", () => {
     const pts = [P("a", 29.46, -95.05), P("b", 40.7, -74), P("c", 29.461, -95.051)];
     expect(clustersForMap(pts, 16)).toEqual(clustersForMap([...pts].reverse(), 16));

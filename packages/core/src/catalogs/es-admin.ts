@@ -252,6 +252,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.frame.frame.oculus": "Oculus",
   "admin.frame.frame.you_are_still_signed_in_problem": "Su sesión sigue iniciada: {problem}",
   "admin.frame.frame.you_are_signed_out": "Su sesión está cerrada.",
+  "admin.frame.frame.sign_out_without_saving": "¿Cerrar sesión sin guardar?",
+  "admin.frame.frame.leave_without_saving": "¿Salir sin guardar?",
+  "admin.frame.frame.sign_out_and_lose_my_changes": "Cerrar sesión y perder mis cambios",
+  "admin.frame.frame.leave_and_lose_my_changes": "Salir y perder mis cambios",
+  "admin.frame.frame.stay_here": "Quedarme aquí",
+  "admin.frame.frame.changes_here_aren_t_saved":
+    "Tiene cambios sin guardar en esta página. Se perderán.",
   "admin.frame.frame.you_weren_t_signed_in_anywhere": "No tenía ninguna otra sesión iniciada.",
   "admin.frame.frame.signed_out_of_n_other_sessions":
     "Se cerró {ended, plural, one {# sesión más} other {# sesiones más}}. Esta sigue iniciada.",
@@ -3044,8 +3051,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Listo. Los borradores nuevos y sus archivos esperan entre los registros de objetos de este sitio; publique cada uno cuando esté listo.",
   "admin.records.batch_upload.done_but_some_files_failed":
     "Listo, pero algunos archivos fallaron: cada uno dice por qué. Abra su registro para intentar de nuevo.",
-  "admin.records.batch_upload.the_file_is_empty": "El archivo está vacío.",
   "admin.records.batch_upload.its_name_holds_value": "Su nombre contiene {value}.",
+  "admin.records.batch_upload.the_computers_own_file":
+    "Un archivo que la computadora guarda para sí misma, no uno suyo.",
   "admin.records.batch_upload.value_is_a_kind_record_which":
     "{value} es un registro de tipo {kind}, que no admite los archivos de un objeto. Ábralo para agregar el archivo allí, o cree un borrador nuevo.",
   "admin.records.batch_upload.ambiguous_is_held_by_records_number":
@@ -3123,6 +3131,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.capture_queue_panel.this_draft": "este borrador",
   "admin.records.capture_queue_panel.this_photo": "esta foto",
   "admin.records.capture_queue_panel.delete_what": "Eliminar {what}",
+  "admin.records.capture_queue_panel.delete_it_title": "¿Eliminar «{what}»?",
+  "admin.records.capture_queue_panel.delete_it": "Eliminarlo",
+  "admin.records.capture_queue_panel.only_on_this_phone":
+    "{photos, plural, =0 {No se ha enviado. Se conserva solo en este teléfono, así que no se puede recuperar.} one {Ni esto ni su # foto se han enviado. Se conservan solo en este teléfono, así que no se pueden recuperar.} other {Ni esto ni sus # fotos se han enviado. Se conservan solo en este teléfono, así que no se pueden recuperar.}}",
   "admin.records.controls.choose_one": "Elija uno",
   "admin.records.controls.marked_staff_only_read_before":
     "Marcado solo para el personal: léalo antes de publicar",
@@ -3577,7 +3589,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_files.image": "Imagen",
   "admin.records.item_files.published": "Publicado",
   "admin.records.item_files.draft": "Borrador",
-  "admin.records.item_files.the_file_is_empty": "El archivo está vacío.",
   "admin.records.item_files.untitled_file": "Archivo sin título",
   "admin.records.item_files.you_may_not_add_records_here": "No puede agregar registros aquí.",
   "admin.records.item_files.its_record_couldn_t_be_made": "No se pudo crear su registro: {problem}",
@@ -3931,7 +3942,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.record_editor.saved_the_public_site_shows_the":
     "Guardado. El sitio público ya muestra el cambio.",
   "admin.records.record_editor.saved": "Guardado.",
-  "admin.records.record_editor.id_numbers_n": "Números de ID ({n})",
   "admin.records.record_editor.not_saved_changes_to_this_published":
     "No se guardó: los cambios a este registro publicado se revisan antes de publicarse.",
   "admin.records.record_editor.not_saved_fix_the_problems_marked":
@@ -4050,6 +4060,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.recording_player.removed_track": "Se quitó {track}.",
   "admin.records.recording_player.track_wasn_t_removed_problem": "No se quitó {track}. {problem}",
   "admin.records.recording_player.remove_label": "Quitar {label}",
+  "admin.records.recording_player.remove_label_title": "¿Quitar {label}?",
+  "admin.records.recording_player.remove_it": "Quitarlo",
+  "admin.records.recording_player.its_text_isn_t_kept":
+    "Sus palabras y tiempos se eliminan y no se pueden recuperar. Para tenerlos otra vez, agregue el archivo de nuevo.",
   "admin.records.recording_player.a_web_vtt_vtt_or_sub": "Un archivo WebVTT (.vtt) o SubRip (.srt)",
   "admin.records.recording_player.n_chapters":
     "{count, plural, one {# capítulo} other {# capítulos}}",
@@ -4153,6 +4167,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.capture_queue.this_browser_couldn_t_keep_it":
     "Este navegador no pudo conservarlo.",
   "admin.records.capture_queue.this_browser_couldn_t_send_it": "este navegador no pudo enviarlo.",
+  "admin.records.capture_queue.already_holds_the_most":
+    "Este teléfono ya guarda {most} cosas que esperan enviarse. Envíelas antes de agregar más.",
+  "admin.records.capture_queue.no_room_left":
+    "Este teléfono no tiene espacio para conservarlo. Envíe lo que está esperando o libere espacio.",
+  "admin.records.capture_queue.the_server_kept_failing": "el servidor siguió fallando con ello.",
   "admin.records.capture_queue.the_server_didn_t_take_this":
     "El servidor no aceptó este borrador: {why}",
   "admin.records.capture_queue.its_record_couldn_t_be_made": "No se pudo crear su registro: {why}",
@@ -5255,6 +5274,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.file_cleanup.to_fixed_gb": "{toFixed} GB",
   "admin.settings.file_cleanup.n_files_bytes":
     "{n, plural, one {# archivo} other {# archivos}} ({bytes})",
+  "admin.settings.file_cleanup.nothing": "nada",
   "admin.settings.file_cleanup.to_clean_up_removed_files": "Para limpiar los archivos quitados",
   "admin.settings.file_cleanup.done_moved_to_the_trash_trashed":
     "Listo. Pasados a la papelera: {trashed}. Eliminados: {deleted}. Recuperados: {restored}.{what}",
@@ -5372,6 +5392,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.identifier_types.save": "Guardar",
   "admin.settings.identifier_types.the_server_checks_the_type":
     "El servidor comprueba el tipo antes de guardar. Los cambios que afectan números que ya tienen los registros, los números que aparecerían de inmediato en registros publicados y los registros publicados que un formato nuevo retiraría de los sitios públicos se enumeran primero para que usted los confirme.",
+  "admin.settings.identifier_types.key_taken":
+    "Otro tipo de número de identificación ya tiene esa clave. Elija otra.",
   "admin.settings.identifier_types.someone_else_changed_this_id":
     "Otra persona cambió este tipo de número de ID mientras usted lo editaba. Sus cambios no se guardaron.",
   "admin.settings.identifier_types.load_the_latest_version": "Cargar la versión más reciente",
@@ -5608,6 +5630,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.record_types.save": "Guardar",
   "admin.settings.record_types.the_server_checks_the_type":
     "El servidor revisa el tipo antes de guardarlo. El nombre, la descripción y la plantilla no cambian nada en los registros que ya tienen este tipo.",
+  "admin.settings.record_types.this_record_type_was_changed":
+    "Este tipo de registro se cambió en otro lugar desde que esta página lo leyó. Lo que usted escribió sigue aquí, pero no se puede guardar sobre la versión más reciente.",
+  "admin.settings.record_types.load_the_latest_version_and":
+    "Cargar la versión más reciente y descartar mis cambios",
+  "admin.settings.record_types.key_taken": "Otro tipo de registro ya tiene esa clave. Elija otra.",
   "admin.settings.record_types.someone_else_changed_this_record":
     "Otra persona cambió este tipo de registro mientras usted lo editaba. No se guardaron sus cambios.",
   "admin.settings.record_types.load_the_latest_version": "Cargar la versión más reciente",
@@ -5668,6 +5695,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.relationship_types.events": "Eventos",
   "admin.settings.relationship_types.only_system_managers_change_relationship_types":
     "Solo los administradores del sistema cambian los tipos de relación.",
+  "admin.settings.relationship_types.changed_somewhere_else":
+    "Este tipo de relación se cambió en otro lugar desde que usted lo abrió. Lo que usted escribió sigue aquí, pero no se puede guardar sobre la versión más reciente.",
+  "admin.settings.relationship_types.load_the_latest_version_and":
+    "Cargar la versión más reciente y descartar mis cambios",
+  "admin.settings.relationship_types.key_taken":
+    "Otro tipo de relación ya tiene esa clave. Elija otra.",
   "admin.settings.relationship_types.someone_else_saved_this_since_you":
     "Otra persona guardó esto después de que usted lo abrió. Vuelva a cargarlo.",
   "admin.settings.relationship_types.any_record": "cualquier registro",
@@ -5746,6 +5779,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.settings.load_their_version": "Cargar su versión",
   "admin.settings.settings.saved": "Guardado.",
   "admin.settings.settings.save_sign_in_rules": "Guardar reglas de inicio de sesión",
+  "admin.settings.settings.key_taken":
+    "Ya existe uno con esta clave, así que no se guardó nada. Elija otra clave.",
   "admin.settings.settings.only_system_managers_can_change_this":
     "Solo los administradores del sistema pueden cambiar esto.",
   "admin.settings.settings.that_isn_t_there_any_more":
@@ -6083,6 +6118,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.template_editor.roles_using_name": "Roles que usan {name}",
   "admin.settings.template_editor.fields_on_name": "Campos en {name}",
   "admin.settings.template_editor.field_value": "Campo {value}",
+  "admin.settings.template_editor.name_required": "{name} (obligatorio)",
   "admin.settings.template_editor.add_a_screen": "Agregar una pantalla",
   "admin.settings.time_zone.loading": "Cargando…",
   "admin.settings.time_zone.time_zone": "Zona horaria",
@@ -10730,6 +10766,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "wizard.add_item.batch_saved": "{count, plural, one {# objeto} other {# objetos}}",
   "wizard.add_item.saved_draft": "un registro en borrador",
   "wizard.add_item.saved_drafts": "registros en borrador",
+  "wizard.add_item.files_limit":
+    "Se pueden agregar como máximo {max} archivos a la vez: {count, plural, one {se dejó fuera # archivo} other {se dejaron fuera # archivos}}.",
+  "wizard.add_item.not_sent":
+    "un registro en borrador, pero no se envió a aprobación ({problem}): ábralo y envíelo desde allí",
+  "wizard.add_item.not_sent_many":
+    "registros en borrador, pero {count, plural, one {# de ellos no se envió} other {# de ellos no se enviaron}} a aprobación ({problem}): ábralos y envíelos desde allí",
   "wizard.add_item.saved_for_approval_many": "registros enviados para aprobación",
   "wizard.add_item.files_failed":
     "{what}; no se pudieron agregar {names}: abra el registro y agréguelos desde Archivos",

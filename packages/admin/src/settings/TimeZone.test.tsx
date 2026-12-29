@@ -15,6 +15,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { applyAdminLanguage, loadAdminCatalog } from "../i18n";
 import { looksLikeTimeZone } from "./TimeZone";
 
 afterEach(() => {
@@ -86,6 +87,21 @@ describe("time zone settings", () => {
       ),
     ).toBeTruthy();
     expect((field() as HTMLInputElement).value).toBe("");
+  });
+
+  it("writes the day in the admin's language (S-2028)", async () => {
+    await loadAdminCatalog("es");
+    browserIn("UTC");
+    server(
+      { "GET /api/organization/time-zone": [200, UTC] },
+      { ...admin, language: "es", draftLanguages: true },
+    );
+    try {
+      renderAt("/settings/time-zone");
+      expect(await screen.findByText(/martes, 1 de diciembre de 2026/)).toBeTruthy();
+    } finally {
+      applyAdminLanguage("en");
+    }
   });
 
   it("cancelling sends nothing, and a name that can't be a zone is never asked about", async () => {

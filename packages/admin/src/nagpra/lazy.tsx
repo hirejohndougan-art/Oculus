@@ -1,9 +1,12 @@
 /** NAGPRA summaries and inventories (T-171c2), fetched when opened, outside the admin's first load. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const List = lazy(() => import("./NagpraDocuments").then((m) => ({ default: m.NagpraDocuments })));
-const One = lazy(() => import("./NagpraDocument").then((m) => ({ default: m.NagpraDocument })));
+const List = lazyPart(() =>
+  import("./NagpraDocuments").then((m) => ({ default: m.NagpraDocuments })),
+);
+const One = lazyPart(() => import("./NagpraDocument").then((m) => ({ default: m.NagpraDocument })));
 
 export function NagpraDocumentsLazy() {
   return (

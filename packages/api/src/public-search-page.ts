@@ -352,6 +352,53 @@ function parseRanges(
   return Object.freeze(found);
 }
 
+/** How much of a limit left out is said back, and how many of them. */
+const LEFT_OUT_TEXT = 40;
+const LEFT_OUT_MOST = 6;
+
+/**
+ * The limits a visitor typed, made ready for `parseSearchState` (S-1581): a
+ * From after its To is turned round, and what isn't a year or a number
+ * ("1950s", "about 1920") is left out and said, never a page not found.
+ * Anything no box could send (a value given twice, a control character) is
+ * passed on as it is, to be refused.
+ */
+export function tidyLimits(query: Readonly<Record<string, unknown>>): {
+  readonly query: Readonly<Record<string, unknown>>;
+  readonly leftOut: readonly string[];
+} {
+  const out: Record<string, unknown> = { ...query };
+  const leftOut: string[] = [];
+  const pairs = new Map<string, { unit: RangeUnit; min: string; max: string }>();
+  pairs.set("", { unit: "date", min: "from", max: "to" });
+  for (const name of Object.keys(query)) {
+    const m = RANGE_NAME.exec(name);
+    const unit = RANGE_PREFIX[m?.[1] ?? ""];
+    if (m === null || unit === undefined) continue;
+    const base = `${m[1] ?? ""}.${m[2] ?? ""}`;
+    pairs.set(base, { unit, min: `${base}.min`, max: `${base}.max` });
+  }
+  for (const { unit, min, max } of pairs.values()) {
+    const read = (name: string, which: "min" | "max"): number | undefined => {
+      const raw = out[name];
+      if (typeof raw !== "string" || raw === "" || CONTROL.test(raw)) return undefined;
+      const typed = raw.trim();
+      const bound = rangeBoundOf(unit, which, typed);
+      if (bound === undefined && typed !== "") {
+        leftOut.push(typed.length > LEFT_OUT_TEXT ? `${typed.slice(0, LEFT_OUT_TEXT)}…` : typed);
+      }
+      out[name] = bound === undefined ? "" : typed;
+      return bound;
+    };
+    const low = read(min, "min");
+    const high = read(max, "max");
+    if (low !== undefined && high !== undefined && high < low) {
+      [out[min], out[max]] = [out[max], out[min]];
+    }
+  }
+  return { query: out, leftOut: leftOut.slice(0, LEFT_OUT_MOST) };
+}
+
 /** The words the index is asked for (S-203): the box's, as one phrase when Exact, then the conditions. */
 export function searchWordsOf(state: SearchState): SearchWords {
   const phrase = state.q.replace(/"/g, " ").trim();
@@ -644,6 +691,8 @@ export interface SearchDrawing {
   readonly cards: (cards: readonly ResultEntry[]) => SafeHtml;
   readonly pageNumbers: (page: number, pages: number, href: (n: number) => string) => SafeHtml;
   readonly scriptSrc: string;
+  /** Limits typed that couldn't be used, said under the box (S-1581). */
+  readonly leftOut?: readonly string[];
   /** The site's whole advanced search (S-2103), open or shut. */
   readonly advanced?: (open: boolean, siteFacets?: SearchFacets) => SafeHtml;
   /** How the site arranged this page (T-205e); undefined when it is drawn as usual. */
@@ -961,7 +1010,12 @@ function rangeBox(label: string, name: string, value: string): SafeHtml {
 
 function rangeFilters(results: SearchResults, say: Say): SafeHtml {
   const { state } = results;
-  const fields = (results.sortFields ?? []).slice(0, 10);
+  const limited = state.filters.ranges ?? {};
+  // A search takes so many of these at once: past that, only those in use (S-1581).
+  const full = Object.keys(limited).length >= MAX_RANGE_FIELDS;
+  const fields = (results.sortFields ?? [])
+    .slice(0, 10)
+    .filter((f) => !full || Object.hasOwn(limited, f.key));
   return html`${fields.map((f) => {
     const unit: RangeUnit =
       f.kind === "duration" ? "duration" : f.kind === undefined ? "date" : "number";
@@ -1119,7 +1173,7 @@ function researchTable(entries: readonly ResultEntry[], language?: string): Safe
           <td>${e.collection ?? ""}</td>
           <td class="rt-links">
             <a
-              href="/records/${e.id}?tab=details#cite"
+              href="/records/${e.id}?tab=citations#item-panel-citations"
               aria-label="${say("public.search.cite_title", { title: e.title })}"
               >${say("public.search.cite")}</a
             >
@@ -1226,7 +1280,8 @@ function noResultsHtml(results: SearchResults, language?: string): SafeHtml {
               </li>`,
           )}
         </ul>`;
-  const narrowed = chipsOf(state).length > 0;
+  // Without words there is nothing to search alone.
+  const narrowed = chipsOf(state).length > 0 && state.q.trim() !== "";
   return html`<section class="no-results" aria-label="${say("public.search.other_ways")}">
     ${
       help?.suggestion === undefined
@@ -1337,6 +1392,15 @@ export function searchResultsPage(
       ${hiddenFields(withState(keep, { view: state.view }))}
       <button type="submit">${say("public.search.submit")}</button>
     </form>
+    ${
+      draw.leftOut === undefined || draw.leftOut.length === 0
+        ? ""
+        : html`<p class="change-line" role="status">
+            ${say("public.search.limits_left_out", {
+              values: draw.leftOut.map((v) => `“${v}”`).join(", "),
+            })}
+          </p>`
+    }
     ${draw.advanced?.(results === undefined, options.siteFacets) ?? ""}`;
   let body: SafeHtml | string;
   /** The same, part by part, for a page the site arranged (T-205e). */
@@ -1524,7 +1588,8 @@ export function resultsCsv(
       .map(csvCell)
       .join(","),
   );
-  return `${[head.map(csvCell).join(","), ...rows].join("\r\n")}\r\n`;
+  // The mark at the start tells Excel the letters are UTF-8, so "José" stays José (S-1582).
+  return `\uFEFF${[head.map(csvCell).join(","), ...rows].join("\r\n")}\r\n`;
 }
 
 /** The edit distance between two short words, or `max + 1` once it passes `max`. */
@@ -1561,8 +1626,9 @@ export function spellingSuggestion(
   const out = typed
     .trim()
     .split(/\s+/)
-    .slice(0, 12)
-    .map((word) => {
+    .map((word, place) => {
+      // Only so many are looked up; the rest stay as they were typed.
+      if (place >= 12) return word;
       // The site's words have no accents (S-1433), so neither has this one here.
       const lower = word
         .normalize("NFKD")

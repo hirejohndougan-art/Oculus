@@ -127,12 +127,28 @@ export function saveIntoFolder(folder: FolderHandle): SavePart {
     const file = await folder.getFileHandle(part.fileName, { create: true });
     const writable = await file.createWritable();
     if (response.body === null) {
-      await writable.write(await response.blob());
+      const blob = await response.blob();
+      if (blob.size !== part.bytes) {
+        await writable.abort();
+        throw new Error("the part was cut off");
+      }
+      await writable.write(blob);
       await writable.close();
       return;
     }
-    // pipeTo closes the file when the part ends, and aborts it if cut off.
-    await response.body.pipeTo(writable);
+    // pipeTo closes the file when the part ends, and aborts it if cut off: a
+    // part that ends early without the connection failing is one too (S-2023).
+    let bytes = 0;
+    const whole = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+      transform(chunk, out) {
+        bytes += chunk.byteLength;
+        out.enqueue(chunk);
+      },
+      flush(out) {
+        if (bytes !== part.bytes) out.error(new Error("the part was cut off"));
+      },
+    });
+    await response.body.pipeThrough(whole).pipeTo(writable);
   };
 }
 

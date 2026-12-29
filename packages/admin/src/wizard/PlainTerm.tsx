@@ -13,7 +13,7 @@
  * of Congress terms without an address (T-009a) shows a staff member to
  * match later.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { t } from "../i18n";
@@ -22,6 +22,7 @@ import { TextInput } from "../records/controls";
 import { useLookupSources } from "../records/AuthorityLookup";
 import type { FieldDefinition, FormValue, PartValue } from "../records/model";
 import styles from "../records/Records.module.css";
+import { isEnterInBox } from "./DateInWords";
 
 const LC = ["lcsh", "lcgft", "lcnaf"] as const;
 
@@ -100,6 +101,8 @@ export function PlainTerm(props: {
   const [found, setFound] = useState<readonly Found[]>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  /** The latest look-up asked for: an answer for words since changed isn't shown. */
+  const asked = useRef(0);
   const chosen = chosenTerms(props.value);
   const suggestions = useQuery({
     queryKey: ["term-suggestions", props.siteId ?? "", field.key, source],
@@ -119,6 +122,7 @@ export function PlainTerm(props: {
 
   function add(term: PartValue) {
     props.onChange(withTerm(field, props.value, term));
+    asked.current += 1;
     setWords("");
     setFound(undefined);
   }
@@ -128,11 +132,14 @@ export function PlainTerm(props: {
     if (typed === "" || busy) return;
     setBusy(true);
     setProblem(false);
+    asked.current += 1;
+    const mine = asked.current;
     try {
       const query = new URLSearchParams({ source, q: typed.slice(0, 200) });
       const reply = await api<{ results: Found[] }>(`/api/authority-lookup?${query.toString()}`);
-      setFound(reply.results.slice(0, 8));
+      if (asked.current === mine) setFound(reply.results.slice(0, 8));
     } catch {
+      if (asked.current !== mine) return;
       setFound(undefined);
       setProblem(true);
     } finally {
@@ -141,7 +148,17 @@ export function PlainTerm(props: {
   }
 
   return (
-    <div className={styles.parts}>
+    <div
+      className={styles.parts}
+      onKeyDown={(event) => {
+        // Enter in the box looks the words up, or keeps them: it would
+        // otherwise go to the next question and lose them (S-2026).
+        if (!isEnterInBox(event) || words.trim() === "") return;
+        event.preventDefault();
+        if (lookups) void find();
+        else add(ownWordsTerm(field, words));
+      }}
+    >
       {chosen.length === 0 ? null : (
         <div>
           <p className={styles.meta}>{t("wizard.term.chosen")}</p>
@@ -215,6 +232,7 @@ export function PlainTerm(props: {
         label={t("wizard.term.search")}
         value={words}
         onChange={(v) => {
+          asked.current += 1;
           setWords(v);
           setFound(undefined);
         }}

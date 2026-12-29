@@ -18,7 +18,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cueText, readWebVtt, type Cue } from "@oculus/core/webvtt";
 import { api, apiFile, problemText } from "../api";
 import { Button, Note } from "../components/ui";
-import { Choice, TextInput } from "./controls";
+import { Choice, ConfirmPanel, TextInput } from "./controls";
 import type { StoredFileEntry } from "./FilesPanel";
 import { clock } from "./moments";
 import styles from "./Records.module.css";
@@ -50,6 +50,21 @@ const KIND_WORDS: Readonly<Record<TrackSummary["kind"], string>> = {
 
 const base = (recordId: string, fileId: string) =>
   `/api/records/${encodeURIComponent(recordId)}/files/${encodeURIComponent(fileId)}`;
+
+/**
+ * A caption file's words: UTF-8, else what older Windows programs write
+ * (UTF-16 with its mark, or Windows-1252), so an accent never becomes "�".
+ */
+export function captionText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    const [a, b] = bytes;
+    if (a === 0xff && b === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+    if (a === 0xfe && b === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
 
 /** A track's cues, read from its WebVTT as the server wrote it out. */
 function useCues(recordId: string, fileId: string, track: TrackSummary | undefined) {
@@ -99,14 +114,16 @@ export default function RecordingPlayer(props: Props) {
 
   useEffect(() => {
     const element = media.current;
-    if (element !== null && props.startAt !== undefined && props.startAt > 0) {
+    if (element !== null && props.startAt !== undefined) {
       element.currentTime = props.startAt;
     }
   }, [props.startAt]);
 
   const lines = useMemo(
     () =>
-      (transcript.data ?? []).map((cue) => ({
+      (transcript.data ?? []).map((cue, n) => ({
+        // Two people talking at once have the same times: its place tells lines apart.
+        n,
         start: cue.start / 1000,
         end: cue.end / 1000,
         text: cueText(cue.text),
@@ -204,8 +221,8 @@ export default function RecordingPlayer(props: Props) {
         <nav aria-label={tr("admin.records.recording_player.chapters")}>
           <h4 className={styles.meta}>{tr("admin.records.recording_player.chapters")}</h4>
           <ol className={styles.cues}>
-            {(chapters.data ?? []).map((c) => (
-              <li key={`${String(c.start)}-${String(c.end)}`}>
+            {(chapters.data ?? []).map((c, n) => (
+              <li key={n}>
                 <Button
                   variant="link"
                   onPress={() => {
@@ -243,7 +260,7 @@ export default function RecordingPlayer(props: Props) {
               const current = now >= l.start && now < l.end;
               return (
                 <li
-                  key={`${String(l.start)}-${String(l.end)}`}
+                  key={l.n}
                   className={current ? styles.cueNow : undefined}
                   {...(current ? { "aria-current": "true" as const } : {})}
                 >
@@ -291,6 +308,8 @@ function TrackList(props: {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "green" | "amber"; text: string } | undefined>();
+  /** Asked before it is removed: its text, often typed by hand, isn't kept (S-1738). */
+  const [removing, setRemoving] = useState<TrackSummary>();
   const path = `${base(props.recordId, props.fileId)}/tracks`;
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
@@ -303,7 +322,7 @@ function TrackList(props: {
       });
       return;
     }
-    setText(await chosen.text());
+    setText(captionText(new Uint8Array(await chosen.arrayBuffer())));
   }
 
   async function save() {
@@ -359,6 +378,7 @@ function TrackList(props: {
       });
     } finally {
       setBusy(false);
+      setRemoving(undefined);
     }
   }
 
@@ -379,7 +399,10 @@ function TrackList(props: {
                   variant="link"
                   isDisabled={busy}
                   aria-label={tr("admin.records.recording_player.remove_label", { label: t.label })}
-                  onPress={() => void remove(t)}
+                  onPress={() => {
+                    setNotice(undefined);
+                    setRemoving(t);
+                  }}
                 >
                   {tr("admin.records.recording_player.remove")}
                 </Button>
@@ -388,6 +411,23 @@ function TrackList(props: {
           ))}
         </ul>
       )}
+      <ConfirmPanel
+        isOpen={removing !== undefined}
+        title={tr("admin.records.recording_player.remove_label_title", {
+          label: removing?.label ?? "",
+        })}
+        confirmLabel={tr("admin.records.recording_player.remove_it")}
+        danger
+        busy={busy}
+        onCancel={() => {
+          setRemoving(undefined);
+        }}
+        onConfirm={() => {
+          if (removing !== undefined) void remove(removing);
+        }}
+      >
+        <p>{tr("admin.records.recording_player.its_text_isn_t_kept")}</p>
+      </ConfirmPanel>
       {notice === undefined ? null : (
         <Note tone={notice.tone} alert={notice.tone === "amber"}>
           {notice.text}

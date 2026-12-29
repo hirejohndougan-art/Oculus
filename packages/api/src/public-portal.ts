@@ -92,5 +92,8 @@ export async function readPortal(
       }),
     );
   }
-  return { results: Object.freeze(results), more: candidates.length === PORTAL_PAGE };
+  return {
+    results: Object.freeze(results),
+    more: page < MAX_PORTAL_PAGE && candidates.length === PORTAL_PAGE,
+  };
 }

@@ -1,9 +1,10 @@
 /** Emergency planning (S-627): a site's plan, and a record's or place's salvage priority, each fetched when shown. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Plan = lazy(() => import("./EmergencyPlan"));
-const Salvage = lazy(() => import("./SalvagePanel"));
+const Plan = lazyPart(() => import("./EmergencyPlan"));
+const Salvage = lazyPart(() => import("./SalvagePanel"));
 
 /** `/sites/:siteId/emergency`. */
 export function EmergencyPlanLazy() {

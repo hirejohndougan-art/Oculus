@@ -65,7 +65,7 @@ function server(extra: Record<string, (s: Sent) => readonly [number, unknown]> =
         ],
       },
     ],
-    "GET /api/records?q=Invented+view&limit=5": () => [200, { records: [], next: null }],
+    "GET /api/records?q=Invented+view&*": () => [200, { records: [], next: null }],
     "POST /api/records": () => [201, { record: { id: NEW_ID }, version: 1 }],
     ...extra,
   });
@@ -228,5 +228,81 @@ describe("Catalog an item (T-180)", () => {
     expect(dateInWords("about 1920")).toMatchObject({ ok: true, edtf: "1920~" });
     expect(dateInWords("   ")).toMatchObject({ ok: false });
     expect(dateInWords("whenever")).toMatchObject({ ok: false });
+  });
+});
+
+describe("Catalog an item: what the full review found", () => {
+  const MEASURED: FieldTemplate = {
+    ...ITEM,
+    fields: [
+      f("dimensions", "Dimensions", { kind: "measurement" }),
+      f("extent", "Extent", { kind: "number", repeatable: true }),
+      f("dated", "Is it dated?", { kind: "yes_no" }),
+    ],
+  };
+
+  it("reads back a measurement, numbers and a yes or no as they were kept (S-2024)", () => {
+    const back = decodeItem(
+      {
+        typeKey: "",
+        title: "T",
+        fields: { dimensions: { dimensions: [8, 10], unit: "in" }, extent: [3, 4], dated: false },
+      },
+      MEASURED,
+    );
+    expect(back?.fields).toEqual({
+      dimensions: { d1: "8", d2: "10", d3: "", unit: "in" },
+      extent: ["3", "4"],
+      dated: "no",
+    });
+  });
+
+  it("keeps the item it saved when sending it for approval is refused, and never makes a second (S-2025)", async () => {
+    const user = userEvent.setup();
+    const sent = server({
+      [`POST /api/records/${NEW_ID}/submit-for-review`]: () => [
+        422,
+        { error: "invalid", issues: [{ path: [], code: "x", message: "It needs a date." }] },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    for (const name of ["Description", "Date", "Storage location"]) {
+      await screen.findByRole("heading", { name });
+      await user.click(screen.getByRole("button", { name: "Not sure" }));
+    }
+    await user.click(await screen.findByRole("button", { name: "Save and send for approval" }));
+    expect(
+      await screen.findByText(
+        /Saved Invented view as a draft record, but it wasn't sent for approval \(It needs a date\.\)/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save and send for approval" })).toBeNull();
+    expect(sent.filter((s) => s.method === "POST" && s.path === "/api/records")).toHaveLength(1);
+    // Looked for among items only: scans and places of that name don't crowd it out.
+    expect(sent.some((s) => s.path.includes("q=Invented+view&kind=object&"))).toBe(true);
+  });
+
+  it("shows the date for the words when Enter is pressed, never going on without them (S-2026)", async () => {
+    const user = userEvent.setup();
+    server();
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await screen.findByRole("heading", { name: "Which type is it?" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented view");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Description" });
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await user.type(
+      await screen.findByRole("textbox", { name: /Say it in words/ }),
+      "about 1920{Enter}",
+    );
+    expect(screen.getByRole("heading", { name: "Date" })).toBeTruthy();
+    expect(await screen.findByText("1920~")).toBeTruthy();
   });
 });

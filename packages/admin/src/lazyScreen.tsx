@@ -13,7 +13,13 @@
  * page says so and offers to load again, which fetches the new version. The
  * rest of the admin stays as it is.
  */
-import { Suspense, lazy, type ComponentType, type ReactNode } from "react";
+import {
+  Suspense,
+  lazy,
+  type ComponentType,
+  type LazyExoticComponent,
+  type ReactNode,
+} from "react";
 import { Button, Note } from "./components/ui";
 import { screenWordsReady, t } from "./i18n";
 
@@ -42,14 +48,15 @@ function NotLoaded() {
   );
 }
 
-async function fetchScreen<P extends object>(
-  load: () => Promise<ComponentType<P>>,
-): Promise<{ default: ComponentType<P> }> {
+/** Fetches a file's component, asking twice; what says it couldn't be had when it can't. */
+async function fetchPart<C>(load: () => Promise<{ default: C }>): Promise<{
+  default: C | typeof NotLoaded;
+}> {
   const ready = async () => {
-    const screen = await load();
+    const part = await load();
     // Its words in the person's language too (S-553), so it isn't first drawn in English.
     await screenWordsReady();
-    return { default: screen };
+    return part;
   };
   try {
     return await ready();
@@ -63,10 +70,26 @@ async function fetchScreen<P extends object>(
   }
 }
 
+/**
+ * React's `lazy` for a part of a screen, or a screen with a loading line of
+ * its own (S-2011): use this one, never React's. With React's, a file that
+ * can't be fetched (the server was updated while this page was open) is an
+ * error that takes the whole admin off the screen, with whatever was typed
+ * and not saved. This asks twice as `lazyScreen` does, then says so in the
+ * part's own place.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as React's own `lazy`: any component's props
+export function lazyPart<C extends ComponentType<any>>(
+  load: () => Promise<{ default: C }>,
+): LazyExoticComponent<C> {
+  // What stands in for it takes no props, so it fits wherever the part does.
+  return lazy(async () => (await fetchPart(load)) as { default: C });
+}
+
 export function lazyScreen<P extends object>(
   load: () => Promise<ComponentType<P>>,
 ): (props: P) => ReactNode {
-  const Screen = lazy(() => fetchScreen(load));
+  const Screen = lazyPart(async () => ({ default: await load() }));
   return function LazyScreen(props: P) {
     return (
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>

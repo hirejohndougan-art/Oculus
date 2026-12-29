@@ -2,7 +2,7 @@
 // another, a part cut off asked for again once, a link gone for good not
 // asked again, stopping, and carrying on from a part.
 import { describe, expect, it } from "vitest";
-import { downloadParts, PartsStopped, type Part } from "./downloadParts";
+import { downloadParts, PartsStopped, saveIntoFolder, type Part } from "./downloadParts";
 
 const parts: Part[] = [1, 2, 3].map((n) => ({
   part: n,
@@ -108,5 +108,49 @@ describe("downloadParts (S-227)", () => {
       ),
     ).rejects.toMatchObject({ code: "stopped", part: 3 });
     expect(asked).toEqual([u(1)]);
+  });
+});
+
+describe("saving into a folder (S-2023)", () => {
+  function folder() {
+    const files: string[] = [];
+    let aborted = 0;
+    return {
+      files,
+      aborted: () => aborted,
+      handle: {
+        getFileHandle: () =>
+          Promise.resolve({
+            createWritable: () => {
+              let text = "";
+              const stream = new WritableStream<Uint8Array>({
+                write(chunk) {
+                  text += new TextDecoder().decode(chunk);
+                },
+                close() {
+                  files.push(text);
+                },
+                abort() {
+                  aborted += 1;
+                },
+              });
+              return Promise.resolve(stream as never);
+            },
+          }),
+      },
+    };
+  }
+
+  it("never keeps a part that ended early as a whole one: it is asked for again", async () => {
+    const { asked, fetcher } = answers({
+      [u(0)]: [() => new Response("ab"), ok],
+      [u(1)]: [ok],
+      [u(2)]: [ok],
+    });
+    const f = folder();
+    await downloadParts(parts, saveIntoFolder(f.handle), { fetch: fetcher });
+    expect(asked).toEqual([u(0), u(0), u(1), u(2)]);
+    expect(f.files).toEqual(["abcd", "abcd", "abcd"]);
+    expect(f.aborted()).toBe(1);
   });
 });

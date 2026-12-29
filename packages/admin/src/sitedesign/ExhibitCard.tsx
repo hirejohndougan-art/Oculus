@@ -6,7 +6,7 @@
  * is drafted and published with it; the Exhibit Card element shows it. Only
  * what is chosen is kept, so the rest follows the exhibit's own words.
  */
-import { Suspense, lazy, useEffect, useState, type CSSProperties, type SubmitEvent } from "react";
+import { Suspense, useEffect, useState, type CSSProperties, type SubmitEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Pictures } from "../builder/blueprint/adapter/pictures";
 import { Button } from "../components/ui";
@@ -20,9 +20,10 @@ import styles from "./ExhibitCard.module.css";
 import { without, type CardPhoto, type ExhibitCard } from "./exhibits";
 import { Saving, type ExhibitWork } from "./exhibitWork";
 import { reasonsAt } from "./links";
+import { lazyPart } from "../lazyScreen";
 
 // The page builder's own picker, loaded once a photo is to be chosen.
-const PicturePicker = lazy(async () => {
+const PicturePicker = lazyPart(async () => {
   const [picker] = await Promise.all([
     import("../builder/blueprint/adapter/PicturePicker"),
     // Its words are the builder's, which this screen has none of otherwise.
