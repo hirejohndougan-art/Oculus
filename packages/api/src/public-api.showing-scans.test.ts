@@ -13,15 +13,23 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newSiteId, type OrganizationId, type SiteId } from "@oculus/core";
 import {
   checkPublicReaderConnection,
+  countShownOnSite,
   grantPublicReaderRole,
+  listRandomShownOnSite,
   listScanCandidates,
+  listShownOnSite,
   openDatabase,
+  publicSearchDocument,
   queueScan,
   recordScanResult,
+  representedCandidate,
   sql,
+  writeOaiStamps,
+  writePublicSearchDocuments,
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { browseFiltered } from "@oculus/db/browse-filters";
 import {
   createService,
   createThumbnailRenderer,
@@ -303,6 +311,51 @@ describe("scans follow an item shown on other sites (S-230)", () => {
     expect(await status(`/records/${t.scans.elsewhere}`, H3)).toBe(200);
     // The home site is unchanged.
     expect(fileIds(await pageView(t.item, H1))).toEqual([t.files.picture, t.files.text]);
+  });
+
+  it("lists them on the item's page there, never as cards of their own, and each names its item (S-1561)", async () => {
+    const t = await itemWithScans("An invented ferry ledger browsed");
+    const shown = [t.item, t.scans.one, t.scans.two];
+    const lists = async (site: SiteId) => {
+      await writeOaiStamps(
+        w.db,
+        w.a,
+        site,
+        new Map(shown.map((id, i) => [id, String(i + 1).padStart(64, "0")])),
+      );
+      await writePublicSearchDocuments(
+        w.db,
+        w.a,
+        site,
+        new Map(shown.map((id) => [id, publicSearchDocument({ title: ["An invented ledger"] })])),
+      );
+      return {
+        cards: (
+          await listShownOnSite(w.db, w.a, site, { limit: 10, skipScans: true, items: true })
+        ).map((r) => r.id),
+        counted: await countShownOnSite(w.db, w.a, site, { skipScans: true, items: true }),
+        random: await listRandomShownOnSite(w.db, w.a, site, 10),
+        filtered: (await browseFiltered(w.db, w.a, site, {}, { limit: 10 })).ids,
+        itsItem: await representedCandidate(w.db, w.a, site, t.scans.one),
+      };
+    };
+    const once = {
+      cards: [t.item],
+      counted: 1,
+      random: [t.item],
+      filtered: [t.item],
+      itsItem: t.item,
+    };
+    ok(await w.service.showOnSite(as(), t.item, { siteId: w.a2 }));
+    expect(await lists(w.a1)).toEqual(once);
+    expect(await lists(w.a2)).toEqual(once);
+    const page = await get(`/records/${t.scans.one}`, H2, "text/html");
+    expect(page.statusCode).toBe(200);
+    expect(views.at(-1)?.partOf?.url).toBe(`${PUBLIC2}/records/${t.item}`);
+    // A site the item isn't shown on is told nothing of it.
+    expect(await representedCandidate(w.db, w.a, a3, t.scans.one)).toBeUndefined();
+    ok(await w.service.stopShowingOnSite(as(), t.item, { siteId: w.a2 }));
+    expect(await representedCandidate(w.db, w.a, w.a2, t.scans.one)).toBeUndefined();
   });
 
   it("stopping the showing takes the scans off at once", async () => {

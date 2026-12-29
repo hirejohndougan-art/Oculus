@@ -12,6 +12,7 @@
  */
 import { isOrganizationId, isRecordId, isSiteId, type RecordId } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import { publishedOn } from "./oai.js";
 import { sql } from "./sql.js";
 
 /** The most scans one item's page lists. */
@@ -87,7 +88,7 @@ export async function listFirstScanCandidates(
   return found;
 }
 
-/** The record a digital asset represents, when it is published on the same site. */
+/** The record a digital asset represents, when it is published on the site, or shown there (S-1561). */
 export async function representedCandidate(
   db: Queryable,
   organizationId: string,
@@ -102,8 +103,7 @@ export async function representedCandidate(
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.id = ${recordId}::uuid
       AND r.kind = 'digital_asset'
-      AND p.workflow_state = 'published'
-      AND p.site_id = ${siteId}::uuid`);
+      AND ${publishedOn(sql`${siteId}::uuid`)}`);
   const id = rows[0]?.id;
   return id !== undefined && isRecordId(id) ? id : undefined;
 }
