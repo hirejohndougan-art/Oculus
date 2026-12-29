@@ -2,6 +2,13 @@
 declare const styles: {
   readonly box: string;
   readonly check: string;
+  readonly checkAmber: string;
+  readonly checkBlue: string;
+  readonly checkBody: string;
+  readonly checkGreen: string;
+  readonly checkName: string;
+  readonly checkRows: string;
+  readonly checkWord: string;
   readonly checks: string;
   readonly fieldCard: string;
   readonly fieldHead: string;

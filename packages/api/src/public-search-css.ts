@@ -107,6 +107,8 @@ function listsCss(h: CssHelpers): string[] {
     // A name's page as a card: a photo print in its frame, or the same frame empty.
     `.name-card{${box};padding:${unit(1.25)};display:grid;gap:${unit(1.5)};margin:0 0 ${unit(1.5)}}@media (min-width:48rem){.name-card{grid-template-columns:17rem minmax(0,1fr);padding:${unit(2)};gap:${unit(2.25)}}}.name-card-words{min-width:0;overflow-wrap:anywhere}.name-card-words h1{margin:0}.name-years{font-size:1.25rem;color:${c("muted")};margin:0 0 ${unit(0.75)}}.name-card .item-facts{border-top:1px solid ${c("border")};padding-top:${unit(1)};margin-top:${unit(1)}}`,
     `.name-frame{width:100%;max-width:17rem;aspect-ratio:4/5;box-sizing:border-box;border:8px solid ${c("surface")};outline:1px solid ${c("border")};background:${c("page")};justify-self:center}.name-frame a{display:block;width:100%;height:100%}.name-frame img,.name-frame svg{display:block;width:100%;height:100%;object-fit:cover;object-position:center 25%}`,
+    // A place with no photo (S-3140): the drawing that fits it, and the words under it.
+    `.name-frame-place{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${unit(0.75)};color:${c("muted")}}.name-frame-place img{width:54%;height:auto;object-fit:contain}`,
     ...[0, 1, 2, 3, 4].map(
       (n) =>
         `.spot-x${String(n)}{--spot-x:${String(n * 25)}%}.spot-y${String(n)}{--spot-y:${String(n * 25)}%}`,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // System settings › Health (T-111c, D-238): the host check's results, what
-// stops Oculus first, each with the way in use and the fix; "Check again"
+// stops Oculus first, each a line with the way in use and the fix; "Check again"
 // asks the server again; a refusal in plain words. Names are invented.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -62,6 +62,15 @@ const PROBES: readonly HostProbe[] = [
   },
 ];
 
+const FACTS = {
+  secretKeySet: true,
+  previousSecretKeySet: false,
+  publicReaderSet: true,
+  mailAvailable: true,
+  systemManagers: 2,
+  organizationName: "Invented Archive",
+};
+
 const saved = (probes: readonly HostProbe[]): readonly SavedHostCheck[] =>
   probes.map((p) => ({ ...p, checkedAt: "2026-12-03T18:00:00.000Z", version: "1.4.0" }));
 
@@ -73,6 +82,14 @@ function server(
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
+    "GET /api/system/setup": [200, FACTS],
+    "GET /api/organization/time-zone": [200, { timeZone: "America/Chicago", today: "2026-12-29" }],
+    "GET /api/system-settings": [
+      200,
+      { settings: { sessionIdleMinutes: 30, sessionAbsoluteMinutes: 720 }, version: 1 },
+    ],
+    "GET /api/system/problems": [200, { problems: [] }],
+    "POST /api/system/setup/test-email": [200, {}],
     "GET /api/system/health": reply,
     "POST /api/system/health": check,
   });
@@ -91,10 +108,17 @@ describe("System settings › Health", () => {
       await screen.findByText("1 thing stops Oculus from working fully here. Fix it first."),
     ).toBeTruthy();
     const list = screen.getByRole("list", { name: "Each feature" });
-    const headings = within(list)
-      .getAllByRole("heading", { level: 3 })
-      .map((h) => h.textContent);
-    expect(headings).toEqual(["Image work", "Email", "Serving pages", "Files folder"]);
+    await within(list).findByText("The secret key");
+    const lines = Array.from(list.querySelectorAll("details"));
+    // One line each, those needing attention first and open, the rest closed (S-3150).
+    expect(lines.map((d) => [d.querySelector("summary")?.textContent, d.open])).toEqual([
+      ["Image workCan't work here", true],
+      ["EmailSomething is missing", true],
+      ["Serving pagesWorks another way", false],
+      ["The secret keyWorks", false],
+      ["The public readerWorks", false],
+      ["Files folderWorks", false],
+    ]);
     expect(within(list).getByText(/This host won't start a child process/)).toBeTruthy();
     expect(
       within(list).getByText("Ask your host to allow Node.js to start child processes."),
@@ -151,7 +175,56 @@ describe("System settings › Health", () => {
   it("says so in plain words when the server refuses", async () => {
     server([403, { error: "not_permitted" }]);
     renderAt("/settings/health");
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    const health = await screen.findByRole("region", { name: "Health" });
+    expect(await within(health).findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("Check my setup, Health and Problems on one page (S-3150)", () => {
+  const TITLES = ["Check my setup", "Health", "Problems"];
+
+  it.each(["health", "setup", "problems"])("opens from /settings/%s, under one tab", async (at) => {
+    server([200, { checks: saved(PROBES) }]);
+    renderAt(`/settings/${at}`);
+    await screen.findByRole("list", { name: "Each feature" });
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(titles.filter((title) => TITLES.includes(title))).toEqual(TITLES);
+    const tabs = screen.getByRole("navigation", { name: "All settings" });
+    expect(within(tabs).getByRole("link", { name: "Health" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    for (const old of ["Check my setup", "Problems"]) {
+      expect(within(tabs).queryByRole("link", { name: old })).toBeNull();
+    }
+    // The Problems list's old address goes to that part.
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("aria-labelledby") === "problems-title").toBe(
+        at === "problems",
+      );
+    });
+  });
+
+  it("sends the test message from Email's line", async () => {
+    const sent = server([200, { checks: saved(PROBES) }]);
+    renderAt("/settings/health");
+    await userEvent.click(await screen.findByRole("button", { name: "Send me a test message" }));
+    expect(await screen.findByText(/^Sent\. Check your inbox/)).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/system/setup/test-email")).toBe(true);
+  });
+
+  it("says in the setup's server step how many need attention, and lists them once", async () => {
+    server([200, { checks: saved(PROBES) }]);
+    renderAt("/settings/setup");
+    await userEvent.click(await screen.findByRole("button", { name: "Start" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next" }));
+    expect(await screen.findByText("2 things need attention, 4 work.")).toBeTruthy();
+    expect(screen.getAllByText("Files folder")).toHaveLength(1);
+  });
+
+  it("counts a missing secret key among what is missing", () => {
+    expect(summaryOf(PROBES.slice(0, 2), { ...FACTS, secretKeySet: false }).text).toBe(
+      "Oculus works here; 2 things are missing.",
+    );
   });
 });
 

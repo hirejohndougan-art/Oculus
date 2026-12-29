@@ -525,9 +525,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "This unit has very many parts, so they are in title order, not identifier order.",
   // "Check my setup" (T-189, D-407).
   "setup.title": "Check my setup",
-  "setup.menu": "Check my setup",
   "setup.step": "Step {step, number} of {steps, number}",
-  "setup.welcome_title": "Welcome to Oculus",
   "setup.welcome_lead":
     "This checks that Oculus is set up well on this server, one thing at a time, and says plainly what to change. Server settings stay in the server’s settings: nothing secret is typed here.",
   "setup.start": "Start",
@@ -555,8 +553,13 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.org_saved": "Saved.",
   "setup.reauth": "To change the address and email",
   "setup.server_title": "What is set on the server",
-  "setup.server_lead":
-    "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.server_needs":
+    "{count, plural, one {# thing needs} other {# things need}} attention, {works, plural, one {# works} other {# work}}.",
+  "setup.server_ok":
+    "{count, plural, one {The # thing} other {All # things}} checked on this server work.",
+  "setup.server_below":
+    "Each one is in the list below, under Health, with its fix. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.close": "Close",
   "setup.checking": "Checking…",
   "setup.secret_key": "The secret key",
   "setup.secret_key_ok":
@@ -577,11 +580,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "Mail isn’t set up, so sign-in codes, invitations and resets can’t be emailed. Set the OCULUS_SMTP_ settings (or an email service) and OCULUS_MAIL_FROM, and restart Oculus.",
   "setup.email_send": "Send me a test message",
   "setup.email_sent": "Sent. Check your inbox (and spam folder) in a minute.",
-  "setup.host_checks": "What this host lets Oculus do",
   "setup.backups_reminder":
-    "Backups: the host check above says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
+    "Backups: the list below says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
   "setup.second_location_reminder":
-    "Keep a second copy of every stored file in another place: set a second storage location (OCULUS_SECOND_COPY_DIR, on another disk, a network share or a mounted storage bucket; or OCULUS_SECOND_COPY_BUCKET, an S3-compatible bucket reached over HTTPS). Until one is set, its check above stays a warning, and so does the Problems list. With one, Oculus copies every file there, checks those copies too, and can say which copy is good when one is damaged.",
+    "Keep a second copy of every stored file in another place: set a second storage location (OCULUS_SECOND_COPY_DIR, on another disk, a network share or a mounted storage bucket; or OCULUS_SECOND_COPY_BUCKET, an S3-compatible bucket reached over HTTPS). Until one is set, its line in the list below stays a warning, and so does the Problems list. With one, Oculus copies every file there, checks those copies too, and can say which copy is good when one is damaged.",
   "setup.sites_title": "Public addresses",
   "setup.sites_lead": "Every site needs a public address, or visitors can’t see its pages.",
   "setup.site_ok": "{site}: {address}",
@@ -1728,6 +1730,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.names.lead": "The people, families, businesses, groups and places in our records.",
   "public.names.find": "Find a person, family, group or place",
   "public.names.lists": "People and places",
+  "public.place.no_photo": "No photo yet",
   "public.names.pictured": "Start with a photograph",
   "public.names.people": "People",
   "public.names.families": "Families",

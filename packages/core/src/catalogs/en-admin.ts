@@ -5605,7 +5605,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.removed_files": "Removed files",
   "admin.settings.settings.backups": "Backups",
   "admin.settings.settings.claude": "Claude",
-  "admin.settings.settings.problems": "Problems",
   "admin.settings.settings.health": "Health",
   "admin.settings.settings.save_name": "Save name",
   "admin.settings.settings.cancel": "Cancel",
