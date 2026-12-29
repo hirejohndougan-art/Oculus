@@ -724,7 +724,7 @@ export function runReport(
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
   const rowsWithSort = kept.map((record) => ({
     record,
-    key: sort === undefined ? ("" as SortKey) : sortKey(sort.column, record, byKey),
+    key: sort === undefined ? "" : sortKey(sort.column, record, byKey),
   }));
   if (sort !== undefined) {
     rowsWithSort.sort((a, b) => {

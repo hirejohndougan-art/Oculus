@@ -102,10 +102,17 @@ export async function listRecordSets(
     ORDER BY lower(name), name, id
     LIMIT ${MAX_LISTED_SETS}::integer`);
   return Object.freeze(
-    rows.map((row) => {
-      const { definition: _unread, ...set } = stored({ ...row, definition: null });
-      return Object.freeze({ ...set, size: row.size });
-    }),
+    rows.map((row) =>
+      Object.freeze({
+        id: row.id,
+        ownerId: row.owner_id,
+        sharedSiteId: row.shared_site_id,
+        name: row.name,
+        size: row.size,
+        version: row.version,
+        updatedAt: row.updated_at,
+      }),
+    ),
   );
 }
 
