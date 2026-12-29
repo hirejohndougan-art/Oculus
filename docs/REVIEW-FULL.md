@@ -19,10 +19,10 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F04 | Sign-in screens and setup steps | 31 | 9,598 | 29 | S-1530 to S-1539 | 1209 to 1211 | Dec 28, 4:40 PM | Done, 2026-12-28: 15 problems fixed |
 | F05 | Web server: requests, limits and database connections | 39 | 14,739 | 34 | S-1540 to S-1549 | 1212 to 1214 | Dec 28, 9:40 PM | Done, 2026-12-28: 7 problems fixed |
 | F06 | Web server: start-up, hosting files and address rules | 27 | 10,891 | 24 | S-1550 to S-1559 | 1215 to 1217 | Dec 29, 1:40 AM | Done, 2026-12-28: 12 problems fixed |
-| F07 | Public data: what visitors may see, search and feeds | 35 | 13,645 | 42 | S-1560 to S-1569 | 1218 to 1220 | Dec 29, 6:40 AM | Not started |
+| F07 | Public data: what visitors may see, search and feeds | 35 | 13,645 | 42 | S-1560 to S-1569 | 1218 to 1220 | Dec 29, 6:40 AM | Done, 2026-12-29: 7 problems fixed |
 | F08 | Public data: addresses other sites and pages call | 37 | 13,816 | 57 | S-1570 to S-1579 | 1221 to 1223 | Dec 29, 11:40 AM | Done, 2026-12-28: 7 problems fixed |
-| F09 | Public search page, item parts and touch screens | 20 | 7,289 | 12 | S-1580 to S-1589 | 1224 to 1226 | Dec 29, 4:40 PM | Not started |
-| F10 | Public pages (one very large file) | 1 | 13,926 | 12 | S-1590 to S-1599 | 1227 to 1229 | Dec 29, 9:40 PM | Not started |
+| F09 | Public search page, item parts and touch screens | 20 | 7,289 | 12 | S-1580 to S-1589 | 1224 to 1226 | Dec 29, 4:40 PM | Done, 2026-12-29: 11 problems fixed |
+| F10 | Public pages (one very large file) | 1 | 13,926 | 12 | S-1590 to S-1599 | 1227 to 1229 | Dec 29, 9:40 PM | Done, 2026-12-29: 10 problems fixed |
 | F11 | Database changes 1 of 4 | 74 | 10,151 |  | S-1600 to S-1609 | 1230 to 1232 | Dec 30, 1:40 AM | Done, 2026-12-28: 5 problems fixed |
 | F12 | Database changes 2 of 4 | 84 | 9,693 |  | S-1610 to S-1619 | 1233 to 1235 | Dec 30, 6:40 AM | Done, 2026-12-28: 3 problems fixed |
 | F13 | Database changes 3 of 4 | 95 | 10,336 |  | S-1620 to S-1629 | 1236 to 1238 | Dec 30, 11:40 AM | Done, 2026-12-28: 3 problems fixed |
@@ -32,11 +32,11 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F17 | Approval steps, definitions and data cleaning | 9 | 6,448 |  | S-1660 to S-1669 | 1248 to 1250 | Dec 31, 6:40 AM | Done, 2026-12-28: 6 problems fixed |
 | F18 | Saving and publishing records, bulk changes | 2 | 10,596 | 7 | S-1670 to S-1679 | 1251 to 1253 | Dec 31, 11:40 AM | Done, 2026-12-28: 6 problems fixed |
 | F19 | Staff requests, collections and record lists | 27 | 13,124 | 45 | S-1680 to S-1689 | 1254 to 1256 | Dec 31, 4:40 PM | Done, 2026-12-28: 11 problems fixed |
-| F20 | The record editing screen | 20 | 7,979 | 9 | S-1690 to S-1699 | 1257 to 1259 | Dec 31, 9:40 PM | Not started |
+| F20 | The record editing screen | 20 | 7,979 | 9 | S-1690 to S-1699 | 1257 to 1259 | Dec 31, 9:40 PM | Done, 2026-12-29: 13 problems fixed |
 | F21 | File rules: storage, formats, text and scans | 27 | 14,997 | 29 | S-1700 to S-1709 | 1260 to 1262 | Jan 1, 1:40 AM | Done, 2026-12-28: 8 problems fixed |
 | F22 | File handling: saving, purging, PDFs and labels | 22 | 14,899 | 18 | S-1710 to S-1719 | 1263 to 1265 | Jan 1, 6:40 AM | Done, 2026-12-28: 8 problems fixed |
 | F23 | Pictures, thumbnails, reading text and cloud copies | 32 | 14,827 | 22 | S-1720 to S-1729 | 1266 to 1268 | Jan 1, 11:40 AM | Done, 2026-12-28: 13 problems fixed |
-| F24 | File, upload and scanning screens | 35 | 9,867 | 19 | S-1730 to S-1739 | 1269 to 1271 | Jan 1, 4:40 PM | Not started |
+| F24 | File, upload and scanning screens | 35 | 9,867 | 19 | S-1730 to S-1739 | 1269 to 1271 | Jan 1, 4:40 PM | Done, 2026-12-29: 25 problems fixed |
 | F25 | Public forms: gifts, messages and transcriptions (data) | 26 | 11,310 | 16 | S-1740 to S-1749 | 1272 to 1274 | Jan 1, 9:40 PM | Done, 2026-12-28: 6 problems fixed |
 | F26 | Public forms: gifts, messages and transcriptions (screens) | 44 | 10,501 | 12 | S-1750 to S-1759 | 1275 to 1277 | Jan 2, 1:40 AM | Done, 2026-12-28: 10 problems fixed |
 | F27 | NAGPRA, cultural rules and holds (data) | 21 | 9,272 | 19 | S-1760 to S-1769 | 1278 to 1280 | Jan 2, 6:40 AM | Done, 2026-12-28: 4 problems fixed |
@@ -64,9 +64,9 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F49 | Care, storage moves and exhibitions (screens) | 59 | 15,267 | 11 | S-1980 to S-1989 | 1344 to 1346 | Jan 6, 4:40 PM | Done, 2026-12-29: 18 problems fixed |
 | F50 | Reports, sharing and notices (data) | 27 | 9,561 | 18 | S-1990 to S-1999 | 1347 to 1349 | Jan 6, 9:40 PM | Not started |
 | F51 | Email, reports and notice screens | 31 | 8,461 | 20 | S-2000 to S-2009 | 1350 to 1352 | Jan 7, 1:40 AM | Done, 2026-12-29: 10 problems fixed |
-| F52 | Admin frame, home and set-up screens | 52 | 10,829 | 23 | S-2010 to S-2019 | 1353 to 1355 | Jan 7, 6:40 AM | Not started |
-| F53 | Settings, templates and guided steps | 32 | 8,346 | 9 | S-2020 to S-2029 | 1356 to 1358 | Jan 7, 11:40 AM | Not started |
-| F54 | WordPress plugin, scripts and build set-up | 37 | 5,863 | 209 | S-2030 to S-2039 | 1359 to 1361 | Jan 7, 4:40 PM | Not started |
+| F52 | Admin frame, home and set-up screens | 52 | 10,829 | 23 | S-2010 to S-2019 | 1353 to 1355 | Jan 7, 6:40 AM | Done, 2026-12-29: 10 problems fixed |
+| F53 | Settings, templates and guided steps | 32 | 8,346 | 9 | S-2020 to S-2029 | 1356 to 1358 | Jan 7, 11:40 AM | Done, 2026-12-29: 11 problems fixed |
+| F54 | WordPress plugin, scripts and build set-up | 37 | 5,863 | 209 | S-2030 to S-2039 | 1359 to 1361 | Jan 7, 4:40 PM | Done, 2026-12-29: 11 problems fixed |
 | F55 | Light check: mockups, translations, icons and lists | 392 | 72,140 | 12 | S-2040 to S-2049 | 1362 to 1364 | Jan 7, 9:40 PM | Not started |
 | F56 | Final check: anything changed or missed, all fixes joined, full test |  |  |  | S-2050 to S-2059 | 1365 to 1367 | Jan 8, 1:40 AM | Not started |
 

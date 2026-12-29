@@ -86,7 +86,7 @@ function server(
       { templates: templates.map((x) => ({ key: x.key, version: 1, template: x })) },
     ],
     "GET /api/record-types": () => [200, { recordTypes: [] }],
-    "GET /api/records?q=Invented+thing&limit=5": () => [200, { records: [], next: null }],
+    "GET /api/records?q=Invented+thing&*": () => [200, { records: [], next: null }],
     "POST /api/records": () => [201, { record: { id: NEW_ID }, version: 1 }],
     ...extra,
   });

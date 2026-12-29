@@ -262,6 +262,56 @@ describe("Settings › Record types", () => {
     expect(sent.filter((s) => s.method === "PUT")).toHaveLength(1);
   });
 
+  it("keeps what was typed when a newer version arrives, and saves nothing over it (S-2016)", async () => {
+    let type: typeof LANTERN = LANTERN;
+    server({ "GET /api/record-types": () => [200, { recordTypes: [ORAL, type] }] });
+    const user = userEvent.setup();
+    const { queries } = renderAt("/settings/record-types/lantern");
+    await user.type(await screen.findByLabelText(/^Name/), " slide");
+    // Renamed elsewhere; the list is read again.
+    type = { ...LANTERN, label: "Lantern, renamed elsewhere", version: 2 };
+    await queries.invalidateQueries({ queryKey: ["system-record-types"] });
+    expect(await screen.findByText(/This record type was changed somewhere else/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe("Lantern slide");
+    await user.click(
+      screen.getByRole("button", { name: "Load the latest version and discard my changes" }),
+    );
+    expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe(
+      "Lantern, renamed elsewhere",
+    );
+    expect(screen.queryByText(/was changed somewhere else/)).toBeNull();
+  });
+
+  it("loads the latest after a refused save, and names a key already in use (S-2016)", async () => {
+    let type: typeof LANTERN = LANTERN;
+    server({
+      "GET /api/record-types": () => [200, { recordTypes: [ORAL, type] }],
+      "PUT /api/record-types/lantern": () => {
+        type = { ...LANTERN, label: "Lantern, renamed elsewhere", version: 2 };
+        return [412, { error: "version_conflict", issues: [] }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/record-types/lantern");
+    await user.type(await screen.findByLabelText(/^Name/), "s");
+    await user.click(screen.getByRole("button", { name: "Save record type" }));
+    await user.click(await screen.findByRole("button", { name: "Load the latest version" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>(/^Name/).value).toBe(
+        "Lantern, renamed elsewhere",
+      );
+    });
+    cleanup();
+    renderAt("/settings/new-record-type");
+    await user.type(await screen.findByLabelText(/^Key/), "lantern");
+    await user.type(screen.getByLabelText(/^Name/), "Lantern");
+    await user.click(await screen.findByRole("button", { name: /Starts from template/ }));
+    await user.click(await screen.findByRole("option", { name: "Object" }));
+    await user.click(screen.getByRole("button", { name: "Create record type" }));
+    expect(await screen.findByText(/Another record type already has that key/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load the latest version" })).toBeNull();
+  });
+
   it("says there is no such type for an unknown or malformed key", async () => {
     server();
     renderAt("/settings/record-types/never-made");

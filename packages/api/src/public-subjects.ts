@@ -179,6 +179,14 @@ interface SiteState {
   oaiProblem?: { code: string; at: number } | undefined;
   /** The marker the last refused count was tried at: not tried again at it until maxAgeMs. */
   refusedAt?: string | undefined;
+  /**
+   * The marker whose counts are good but whose search index, datestamps or
+   * sitemap days couldn't be written (S-1585): counted once more after
+   * `minGapMs`, instead of at the hourly recount.
+   */
+  rewrite?: string | undefined;
+  /** The marker that second go was used for: one each, so a write that always fails costs no more. */
+  rewritten?: string | undefined;
   counting: boolean;
   /** `store` mode: whether the stored counts were read in (S-447). */
   seeded?: boolean;
@@ -344,12 +352,15 @@ export class PublicSubjects {
     }
     state.seeded = true;
     if (stored === undefined || state.good !== undefined) return;
+    const again = stored.marker.startsWith(REWRITE);
+    const marker = again ? stored.marker.slice(REWRITE.length) : stored.marker;
+    if (again) state.rewrite = marker;
     state.good = Object.freeze({
       counts: stored.counts,
       recordsCounted: stored.recordsCounted,
       asOf: stored.asOf,
       at: stored.countedAt,
-      marker: stored.marker,
+      marker,
       leftOut: stored.leftOut,
       recordsLeftOut: stored.recordsLeftOut,
       // Not stored: only the in-process sitemap fallback reads it.
@@ -371,7 +382,8 @@ export class PublicSubjects {
         leftOut: good.leftOut,
         asOf: good.asOf,
         countedAt: good.at,
-        marker: good.marker,
+        // The next cron run is another process: it is told here (S-1585).
+        marker: state.rewrite === good.marker ? `${REWRITE}${good.marker}` : good.marker,
         checkedAt: readAt,
         changedSince: state.changedSince ?? null,
       });
@@ -411,8 +423,10 @@ export class PublicSubjects {
           ? // A change: count again, at most once every minGap, but a count
             // refused at this same marker only once it is maxAgeMs old.
             since >= (state.refusedAt === marker ? this.maxAgeMs : this.minGapMs)
-          : // No change: only once the counts are old.
-            now - good.at >= this.maxAgeMs && since >= this.minGapMs;
+          : // No change: only once the counts are old, or what a write lost is due again.
+            since >= this.minGapMs &&
+            (now - good.at >= this.maxAgeMs ||
+              (state.rewrite === marker && now - good.at >= this.minGapMs));
     if (!due) return;
     state.counting = true;
     state.lastAttempt = now;
@@ -432,6 +446,7 @@ export class PublicSubjects {
         return;
       }
       let moved = 0;
+      let lost = false;
       if (this.options.oaiStamps === true) {
         // From the same snapshot the counts came from: a record whose
         // oai_dc changed gets a new datestamp, one no longer shown is marked.
@@ -449,6 +464,7 @@ export class PublicSubjects {
           state.oaiStamped = done;
           await this.options.recovered?.save?.(state.site);
         } catch (error) {
+          lost = true;
           this.options.recovered?.putBack(state.site, restamp);
           state.oaiProblem = { code: "unavailable", at: this.clock() };
           this.log({
@@ -463,6 +479,7 @@ export class PublicSubjects {
         try {
           await writeSitemapDays(this.options.db, organizationId, siteId, result.value.pagePrints);
         } catch (error) {
+          lost = true;
           this.log({
             event: "service_error",
             operation: "sitemapDays",
@@ -482,6 +499,7 @@ export class PublicSubjects {
             result.value.searchDocuments,
           );
         } catch (error) {
+          lost = true;
           this.log({
             event: "service_error",
             operation: "publicSearchIndex",
@@ -506,6 +524,9 @@ export class PublicSubjects {
         recordsLeftOut: result.value.recordsLeftOut,
         shown: Object.freeze([...result.value.fingerprints.keys()].sort()),
       });
+      state.rewrite =
+        lost && state.rewrite !== marker && state.rewritten !== marker ? marker : undefined;
+      if (lost) state.rewritten = marker;
       state.problem = undefined;
       state.refusedAt = undefined;
       state.changedSince = undefined;
@@ -648,6 +669,9 @@ export class PublicSubjects {
 
 /** The marker's own time limit (it is cheap; past this something holds it up). */
 const MARKER_TIME_LIMIT_MS = 30_000;
+
+/** Before a stored marker whose lists couldn't all be written (S-1585). */
+const REWRITE = "again:";
 
 /** Counts older than this are never shown, whatever happened since (a day). */
 const MAX_SERVED_MS = 86_400_000;

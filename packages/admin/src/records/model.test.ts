@@ -366,6 +366,68 @@ describe("the new field kinds' form values (T-192b, D-335)", () => {
   });
 });
 
+describe("numbers and places as they are typed (full review F20)", () => {
+  it("never takes a comma for thousands where it can't be one (S-1692)", () => {
+    const num = field("n", "number");
+    expect(storedValueOf(num, "12,5")).toBe("12,5");
+    expect(storedValueOf(num, "1,25")).toBe("1,25");
+    expect(storedValueOf(num, "1,234,567.5")).toBe(1234567.5);
+    expect(storedValueOf(num, "-1,250")).toBe(-1250);
+    expect(storedValueOf(field("m", "money"), { amount: "12,50", currency: "usd" })).toEqual({
+      amount: "12,50",
+      currency: "USD",
+    });
+    expect(storedValueOf(field("c", "coordinates"), { lat: "9,5", lon: "-95" })).toEqual({
+      lat: "9,5",
+      lon: -95,
+    });
+  });
+
+  it("leaves out half of a place's position rather than calling it 0 (S-1691)", () => {
+    const place = { ...newDraft("place", { ...TEMPLATE, fields: [] }), lat: "29.46" };
+    expect(recordDraft(place, undefined).coordinates).toEqual({ lat: 29.46 });
+    expect(recordDraft({ ...place, lat: " ", lng: "-95" }, undefined).coordinates).toEqual({
+      lng: -95,
+    });
+    expect(recordDraft({ ...place, lat: "0", lng: "0" }, undefined).coordinates).toEqual({
+      lat: 0,
+      lng: 0,
+    });
+    expect(recordDraft({ ...place, lat: "" }, undefined)).not.toHaveProperty("coordinates");
+  });
+});
+
+describe("a value from before its field was changed (S-1693)", () => {
+  it("keeps its words, in sight, when the field takes values with parts now", () => {
+    const words = (kind: FieldDefinition["kind"], stored: unknown) =>
+      Object.entries(formValueOf(field("f", kind), stored)).filter(([, v]) => v !== "");
+    expect(words("controlled_term", "Lanterns")).toEqual([["label", "Lanterns"]]);
+    expect(words("link", "https://example.org/")).toEqual([["url", "https://example.org/"]]);
+    expect(words("identifier", "AB 12")).toEqual([["value", "AB 12"]]);
+    expect(words("rights", "Ask first")).toEqual([["note", "Ask first"]]);
+    expect(words("measurement", "12 cm")).toEqual([["d1", "12 cm"]]);
+    expect(words("duration", "an hour")).toEqual([["hours", "an hour"]]);
+    // A value of the right shape is read as before, and nothing stays nothing.
+    expect(words("controlled_term", { label: "Tin", uri: "urn:x" })).toEqual([
+      ["label", "Tin"],
+      ["uri", "urn:x"],
+    ]);
+    expect(words("controlled_term", undefined)).toEqual([]);
+  });
+
+  it("is itself, not a program's list of it, when the field stopped repeating", () => {
+    expect(formValueOf(field("f", "text"), ["Brass"])).toBe("Brass");
+    expect(formValueOf(field("f", "text"), ["Brass", "Tin"])).toBe("Brass; Tin");
+    expect(formValueOf(field("f", "text"), [])).toBe("");
+    expect(formValueOf(field("f", "controlled_term"), [{ label: "Tin" }])).toEqual({
+      label: "Tin",
+      uri: "",
+      vocabulary: "",
+    });
+    expect(formValueOf(field("f", "text"), { label: "Brass" })).toBe("Brass");
+  });
+});
+
 describe("shortWhenText (S-544)", () => {
   const now = new Date(2026, 11, 15, 12, 0);
   it("leaves out this year", () => {

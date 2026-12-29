@@ -1672,6 +1672,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.frame.oculus": "Oculus",
   "admin.frame.frame.you_are_still_signed_in_problem": "You are still signed in: {problem}",
   "admin.frame.frame.you_are_signed_out": "You are signed out.",
+  "admin.frame.frame.sign_out_without_saving": "Sign out without saving?",
+  "admin.frame.frame.leave_without_saving": "Leave without saving?",
+  "admin.frame.frame.sign_out_and_lose_my_changes": "Sign out and lose my changes",
+  "admin.frame.frame.leave_and_lose_my_changes": "Leave and lose my changes",
+  "admin.frame.frame.stay_here": "Stay here",
+  "admin.frame.frame.changes_here_aren_t_saved":
+    "You have changes on this page that aren't saved. They will be lost.",
   "admin.frame.frame.you_weren_t_signed_in_anywhere": "You weren't signed in anywhere else.",
   "admin.frame.frame.signed_out_of_n_other_sessions":
     "Signed out of {ended, plural, one {# other session} other {# other sessions}}. This one stays signed in.",
@@ -2749,8 +2756,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Done. New drafts and their files wait on this site's item records; publish each one when it is ready.",
   "admin.records.batch_upload.done_but_some_files_failed":
     "Done, but some files failed: each says why. Open its record to try again.",
-  "admin.records.batch_upload.the_file_is_empty": "The file is empty.",
   "admin.records.batch_upload.its_name_holds_value": "Its name holds {value}.",
+  "admin.records.batch_upload.the_computers_own_file":
+    "A file the computer keeps for itself, not one of yours.",
   "admin.records.batch_upload.value_is_a_kind_record_which":
     "{value} is a {kind} record, which doesn't take an item's files. Open it to add the file there, or make a new draft.",
   "admin.records.batch_upload.ambiguous_is_held_by_records_number":
@@ -2825,6 +2833,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.capture_queue_panel.this_draft": "this draft",
   "admin.records.capture_queue_panel.this_photo": "this photo",
   "admin.records.capture_queue_panel.delete_what": "Delete {what}",
+  "admin.records.capture_queue_panel.delete_it_title": "Delete “{what}”?",
+  "admin.records.capture_queue_panel.delete_it": "Delete it",
+  "admin.records.capture_queue_panel.only_on_this_phone":
+    "{photos, plural, =0 {It hasn't been sent. It is kept only on this phone, so it can't be brought back.} one {It and its # photo haven't been sent. They are kept only on this phone, so they can't be brought back.} other {It and its # photos haven't been sent. They are kept only on this phone, so they can't be brought back.}}",
   "admin.records.controls.choose_one": "Choose one",
   "admin.records.controls.marked_staff_only_read_before":
     "Marked staff-only: read before publishing",
@@ -3259,7 +3271,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_files.image": "Image",
   "admin.records.item_files.published": "Published",
   "admin.records.item_files.draft": "Draft",
-  "admin.records.item_files.the_file_is_empty": "The file is empty.",
   "admin.records.item_files.untitled_file": "Untitled file",
   "admin.records.item_files.you_may_not_add_records_here": "You may not add records here.",
   "admin.records.item_files.its_record_couldn_t_be_made": "Its record couldn't be made: {problem}",
@@ -3629,7 +3640,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.saved_the_public_site_shows_the":
     "Saved. The public site shows the change now.",
   "admin.records.record_editor.saved": "Saved.",
-  "admin.records.record_editor.id_numbers_n": "ID numbers ({n})",
   "admin.records.record_editor.not_saved_changes_to_this_published":
     "Not saved: changes to this published record are reviewed before they are published.",
   "admin.records.record_editor.not_saved_fix_the_problems_marked":
@@ -3968,6 +3978,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.recording_player.track_wasn_t_removed_problem":
     "{track} wasn't removed. {problem}",
   "admin.records.recording_player.remove_label": "Remove {label}",
+  "admin.records.recording_player.remove_label_title": "Remove {label}?",
+  "admin.records.recording_player.remove_it": "Remove it",
+  "admin.records.recording_player.its_text_isn_t_kept":
+    "Its words and times are deleted and can't be brought back. To have them again, add the file again.",
   "admin.records.recording_player.a_web_vtt_vtt_or_sub": "A WebVTT (.vtt) or SubRip (.srt) file",
   "admin.records.recording_player.n_chapters":
     "{count, plural, one {# chapter} other {# chapters}}",
@@ -4070,6 +4084,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.model.number": "Number",
   "admin.records.capture_queue.this_browser_couldn_t_keep_it": "This browser couldn't keep it.",
   "admin.records.capture_queue.this_browser_couldn_t_send_it": "this browser couldn't send it.",
+  "admin.records.capture_queue.already_holds_the_most":
+    "This phone already holds {most} things waiting to be sent. Send them before adding more.",
+  "admin.records.capture_queue.no_room_left":
+    "This phone has no room left to keep it. Send what is waiting, or free some space.",
+  "admin.records.capture_queue.the_server_kept_failing": "the server kept failing on it.",
   "admin.records.capture_queue.the_server_didn_t_take_this":
     "The server didn't take this draft: {why}",
   "admin.records.capture_queue.its_record_couldn_t_be_made": "Its record couldn't be made: {why}",
@@ -5153,6 +5172,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.file_cleanup.to_fixed_gb": "{toFixed} GB",
   "admin.settings.file_cleanup.n_files_bytes":
     "{n, plural, one {# file} other {# files}} ({bytes})",
+  "admin.settings.file_cleanup.nothing": "nothing",
   "admin.settings.file_cleanup.to_clean_up_removed_files": "To clean up removed files",
   "admin.settings.file_cleanup.done_moved_to_the_trash_trashed":
     "Done. Moved to the trash: {trashed}. Deleted: {deleted}. Put back: {restored}.{what}",
@@ -5269,6 +5289,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.identifier_types.save": "Save",
   "admin.settings.identifier_types.the_server_checks_the_type":
     "The server checks the type before saving. Changes that affect numbers records already have, numbers that would show at once on published records, and published records a new format would take off the public sites are listed for you to confirm first.",
+  "admin.settings.identifier_types.key_taken":
+    "Another ID number type already has that key. Choose another key.",
   "admin.settings.identifier_types.someone_else_changed_this_id":
     "Someone else changed this ID number type while you were editing. Your changes weren't saved.",
   "admin.settings.identifier_types.load_the_latest_version": "Load the latest version",
@@ -5498,6 +5520,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.record_types.save": "Save",
   "admin.settings.record_types.the_server_checks_the_type":
     "The server checks the type before saving. The name, description and template change nothing in records that already have this type.",
+  "admin.settings.record_types.this_record_type_was_changed":
+    "This record type was changed somewhere else since this page read it. What you have typed is still here, but it can't be saved over the newer version.",
+  "admin.settings.record_types.load_the_latest_version_and":
+    "Load the latest version and discard my changes",
+  "admin.settings.record_types.key_taken":
+    "Another record type already has that key. Choose another key.",
   "admin.settings.record_types.someone_else_changed_this_record":
     "Someone else changed this record type while you were editing. Your changes weren't saved.",
   "admin.settings.record_types.load_the_latest_version": "Load the latest version",
@@ -5556,6 +5584,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.relationship_types.events": "Events",
   "admin.settings.relationship_types.only_system_managers_change_relationship_types":
     "Only system managers change relationship types.",
+  "admin.settings.relationship_types.changed_somewhere_else":
+    "This relationship type was changed somewhere else since you opened it. What you have typed is still here, but it can't be saved over the newer version.",
+  "admin.settings.relationship_types.load_the_latest_version_and":
+    "Load the latest version and discard my changes",
+  "admin.settings.relationship_types.key_taken":
+    "Another relationship type already has that key. Choose another key.",
   "admin.settings.relationship_types.someone_else_saved_this_since_you":
     "Someone else saved this since you opened it. Reload it.",
   "admin.settings.relationship_types.any_record": "any record",
@@ -5631,6 +5665,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.load_their_version": "Load their version",
   "admin.settings.settings.saved": "Saved.",
   "admin.settings.settings.save_sign_in_rules": "Save sign-in rules",
+  "admin.settings.settings.key_taken":
+    "There is already one with this key, so nothing was saved. Choose another key.",
   "admin.settings.settings.only_system_managers_can_change_this":
     "Only system managers can change this.",
   "admin.settings.settings.that_isn_t_there_any_more":
@@ -5959,6 +5995,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.template_editor.roles_using_name": "Roles using {name}",
   "admin.settings.template_editor.fields_on_name": "Fields on {name}",
   "admin.settings.template_editor.field_value": "Field {value}",
+  "admin.settings.template_editor.name_required": "{name} (required)",
   "admin.settings.template_editor.add_a_screen": "Add a screen",
   "admin.settings.time_zone.loading": "Loading…",
   "admin.settings.time_zone.time_zone": "Time zone",
@@ -10718,6 +10755,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.add_item.batch_saved": "{count, plural, one {# item} other {# items}}",
   "wizard.add_item.saved_draft": "a draft record",
   "wizard.add_item.saved_drafts": "draft records",
+  "wizard.add_item.files_limit":
+    "At most {max} files can be added at once: {count, plural, one {# file was} other {# files were}} left out.",
+  "wizard.add_item.not_sent":
+    "a draft record, but it wasn't sent for approval ({problem}): open it and send it from there",
+  "wizard.add_item.not_sent_many":
+    "draft records, but {count, plural, one {# of them wasn't} other {# of them weren't}} sent for approval ({problem}): open them and send them from there",
   "wizard.add_item.saved_for_approval_many": "records sent for approval",
   "wizard.add_item.files_failed":
     "{what}; {names} couldn't be added: open the record and add it from Files",

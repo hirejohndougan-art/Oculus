@@ -39,6 +39,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A build takes a few minutes. One that hangs would hold every newer build
+    # back for GitHub's own six hours (S-1698).
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -90,6 +93,7 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -117,8 +121,10 @@ jobs:
               --notes "Built copies of Oculus for shared hosting, one per commit on main (S-188c, D-309). deploy/siteground/update.sh downloads these; they are not releases."
           fi
           # The checksum first, so a host never finds an archive without one.
-          gh release upload server-builds "out/$name.sha256"
-          gh release upload server-builds "out/$name"
+          # Replaced when an earlier try stopped between the two (S-1698): there is
+          # no archive yet (checked above), so no host is using it.
+          gh release upload server-builds "out/$name.sha256" --clobber
+          gh release upload server-builds "out/$name" --clobber
           # Keep the 100 newest archives (and their checksums).
           gh release view server-builds --json assets \
             --jq '.assets | map(select(.name | endswith(".tar.gz"))) | sort_by(.createdAt) | reverse | .[100:] | .[].name' |

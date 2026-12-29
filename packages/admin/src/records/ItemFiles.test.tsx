@@ -298,4 +298,22 @@ describe("an item's files (D-224)", () => {
       "application/octet-stream",
     );
   });
+
+  it("makes no scan record for a file the server won't take (S-1733)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/templates": [200, ASSETS],
+      [SCANS]: [200, { scans: [], maxFileBytes: 1024 }],
+    });
+    const uploads = fakeXhr();
+    show();
+    await screen.findByText("No files yet.");
+    await screen.findByRole("button", { name: "Add files" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, new File([new Uint8Array(2000)], "Big.tif"));
+    expect(await screen.findByText("It is larger than this server takes (1.0 KB).")).toBeTruthy();
+    expect(sent.filter((s) => s.method === "POST")).toEqual([]);
+    expect(uploads).toEqual([]);
+  });
 });

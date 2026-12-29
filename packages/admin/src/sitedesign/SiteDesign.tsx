@@ -53,7 +53,6 @@ import { NoPublicAddressNote } from "../frame/ViewPublicSite";
 import {
   Fragment,
   Suspense,
-  lazy,
   useEffect,
   useRef,
   useState,
@@ -87,8 +86,8 @@ import { StarterThemes } from "./StarterThemes";
 
 // Packs and the directory (T-123b, T-123c): system managers only, loaded when shown.
 // Which of them the site's page builder offers (S-520): its managers.
-const SitePacks = lazy(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
-const Packs = lazy(() => import("./Packs").then((m) => ({ default: m.Packs })));
+const SitePacks = lazyPart(() => import("./SitePacks").then((m) => ({ default: m.SitePacks })));
+const Packs = lazyPart(() => import("./Packs").then((m) => ({ default: m.Packs })));
 import { DesignChanges } from "./DesignChanges";
 import {
   designDraftKey,
@@ -130,6 +129,7 @@ import {
   type ThemeAdjustments,
 } from "./types";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
 /** Sites › Design: the page and its tabs. */
 export function SiteDesign() {

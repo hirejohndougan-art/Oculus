@@ -34,7 +34,7 @@ import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { PERMISSION_NAMES, ROLE_NAMES } from "../people/types";
-import { Problems, type SettingsContext } from "./Settings";
+import { KeyTaken, Problems, type SettingsContext } from "./Settings";
 import { issuesOf, type Issue } from "./templateForm";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
@@ -518,7 +518,9 @@ function RoleForm(props: {
               <Note tone="green">{t("admin.settings.custom_roles.saved")}</Note>
             ) : null}
           </div>
-          {conflict ? (
+          {conflict && stored === undefined ? (
+            <KeyTaken />
+          ) : conflict ? (
             <div role="alert">
               <Note tone="amber">
                 {t("admin.settings.custom_roles.someone_else_changed_this_role")}{" "}

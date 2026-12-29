@@ -71,7 +71,7 @@ export function SetUp() {
   // so a reload or a restored session doesn't hold it.
   const location = useLocation();
   const held = (location.state as LostCodeState | null)?.lostCodeLink;
-  const [linkFromEmail] = useState(() =>
+  const [linkFromEmail, setLinkFromEmail] = useState(() =>
     typeof held === "string" && held !== "" ? held : undefined,
   );
   useEffect(() => {
@@ -103,7 +103,17 @@ export function SetUp() {
     if (!(error instanceof ApiError)) {
       setProblem(problemText(error));
     } else if (error.code === "set_up_link_required") {
+      // The emailed link ran out: ask for a set-up code, and offer a new link (S-2015).
+      setLinkFromEmail(undefined);
       setProblem(t("auth.setup.link_wrong"));
+    } else if (error.code === "set_up_required") {
+      // The set-up being confirmed has ended (started again in another tab,
+      // say): back to the start, not the same refusal for good (S-2015).
+      setSecret(undefined);
+      setSent(undefined);
+      setOrganizations(undefined);
+      setCode("");
+      setProblem(t("admin.screens.set_up_from_account.that_set_up_has_ended_start"));
     } else if (error.code === "already_set_up") {
       await navigate("/sign-in/code", { replace: true });
     } else if (error.code === "invalid_code" && organizations !== undefined) {

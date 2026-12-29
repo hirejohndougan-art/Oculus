@@ -19,12 +19,9 @@ import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
 import styles from "../records/Records.module.css";
+import { METHOD_LABELS, NOTICE_LABELS, REASON_LABELS, STATUS_LABELS } from "./labels";
 import {
   DEACCESSIONS_KEY,
-  METHOD_LABELS,
-  NOTICE_LABELS,
-  REASON_LABELS,
-  STATUS_LABELS,
   deaccessionKey,
   saveDeaccession,
   useDeaccession,

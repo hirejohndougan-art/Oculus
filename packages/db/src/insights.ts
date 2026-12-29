@@ -361,6 +361,9 @@ export async function insightReport(
   };
 }
 
+/** A record's page address, as the pages count it. */
+const RECORD_PAGE = "^/records/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
+
 /** Pages with their titles now: the site's own live page there, or its record's while visitors can see it. */
 async function insightPages(
   db: Queryable,
@@ -374,9 +377,10 @@ async function insightPages(
              (SELECT p.live_name FROM public.site_page_parts p
               WHERE p.organization_id = ${org}::uuid AND p.site_id = ${site}::uuid
                 AND p.live_address = u.page),
+             -- By its ID, so only that record is read (S-1562), whichever site it is kept on.
              (SELECT r.title FROM public.records r
-              WHERE r.organization_id = ${org}::uuid AND r.site_id = ${site}::uuid
-                AND '/records/' || r.id::text = u.page
+              WHERE r.organization_id = ${org}::uuid
+                AND r.id = CASE WHEN u.page ~ ${RECORD_PAGE} THEN substr(u.page, 10)::uuid END
                 AND public.record_public_on_site(r, ${site}::uuid))) AS title
     FROM (${counted}) u
     ORDER BY u.n DESC, u.page`);

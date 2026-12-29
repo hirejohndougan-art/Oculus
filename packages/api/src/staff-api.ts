@@ -3480,7 +3480,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       path: "/api/records/:id/scans",
       handler: signedIn("read", false, async (request, reply, { context }) => {
         const result = await service.listScansOf(context, recordId(request));
-        return answer(result, reply, (value) => ({ scans: value.scans }));
+        return answer(result, reply, (value) => ({
+          scans: value.scans,
+          // So the admin refuses a file that's too large before it makes the
+          // file's scan record (S-1733).
+          maxFileBytes: service.fileUploadLimit() ?? null,
+        }));
       }),
     },
     {
@@ -3898,7 +3903,11 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["fileNames"], reply);
         if (extra) return extra;
         const result = await service.matchFileNames(context, body.fileNames);
-        return answer(result, reply, (value) => ({ files: value.files }));
+        return answer(result, reply, (value) => ({
+          files: value.files,
+          // So the plan leaves out a file too large for this server (S-1734).
+          maxFileBytes: service.fileUploadLimit() ?? null,
+        }));
       }),
     },
     {

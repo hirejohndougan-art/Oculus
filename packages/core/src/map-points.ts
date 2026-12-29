@@ -32,7 +32,8 @@ export const BLUR_CELL_DEGREES = 0.01;
 /** The most points one map is drawn from; more are refused, never cut off silently. */
 export const MAX_RECORD_POINTS = 5000;
 
-const MAX_LATITUDE = 85.0511287798;
+/** As map-tiles.ts's maps: past it `mapLayout` draws nothing (S-1564). */
+const MAX_LATITUDE = 85;
 
 export interface RecordPoint {
   readonly recordId: string;
@@ -106,9 +107,13 @@ export function decadesOf(points: readonly RecordPoint[]): number[] {
 
 /** The middle of the cell a point falls in. */
 export function blurredPoint(point: { lat: number; lng: number }): { lat: number; lng: number } {
-  const snap = (value: number): number =>
-    Number(((Math.floor(value / BLUR_CELL_DEGREES) + 0.5) * BLUR_CELL_DEGREES).toFixed(6));
-  return { lat: snap(point.lat), lng: snap(point.lng) };
+  // A point on the map's very edge is in the last cell inside it.
+  const snap = (value: number, most: number): number =>
+    Math.min(
+      Number((most - BLUR_CELL_DEGREES / 2).toFixed(6)),
+      Number(((Math.floor(value / BLUR_CELL_DEGREES) + 0.5) * BLUR_CELL_DEGREES).toFixed(6)),
+    );
+  return { lat: snap(point.lat, MAX_LATITUDE), lng: snap(point.lng, 180) };
 }
 
 /**
@@ -152,12 +157,14 @@ function pixel(lat: number, lng: number, zoom: number): { x: number; y: number }
 /**
  * Groups points closer together than `radiusPx` at `zoom` into clusters, each at
  * the mean of its points, or `undefined` when there are more than
- * `MAX_RECORD_POINTS`. The same points give the same clusters in any order.
+ * `MAX_RECORD_POINTS`, or as soon as there would be more than `most`
+ * clusters. The same points give the same clusters in any order.
  */
 export function clusterPoints(
   points: readonly RecordPoint[],
   zoom: number,
   radiusPx = 36,
+  most = Infinity,
 ): PointCluster[] | undefined {
   if (points.length > MAX_RECORD_POINTS) return undefined;
   const z = Math.max(0, Math.min(20, Math.trunc(Number.isFinite(zoom) ? zoom : 0)));
@@ -181,11 +188,12 @@ export function clusterPoints(
       }
     }
     if (into === undefined) {
+      if (groups.length >= most) return undefined;
       groups.push({ x: item.x, y: item.y, members: [item] });
     } else {
       into.members.push(item);
-      into.x = into.members.reduce((s, m) => s + m.x, 0) / into.members.length;
-      into.y = into.members.reduce((s, m) => s + m.y, 0) / into.members.length;
+      into.x += (item.x - into.x) / into.members.length;
+      into.y += (item.y - into.y) / into.members.length;
     }
   }
   return groups.map((g) => {
@@ -238,14 +246,16 @@ export function clustersForMap(
     Math.min(MAP_MAX_ZOOM, Math.trunc(Number.isFinite(maxZoom) ? maxZoom : 0)),
   );
   for (let z = top; z > 0; z--) {
-    const clusters = clusterPoints(valid, z);
-    if (clusters === undefined || clusters.length > MAX_MAP_POINTS) continue;
+    // Given up at one cluster too many: thousands of points far apart cost
+    // seconds a page at the closest zooms otherwise (S-1564).
+    const clusters = clusterPoints(valid, z, 36, MAX_MAP_POINTS);
+    if (clusters === undefined) continue;
     if (mapLayout(clusters, z)?.zoom === z)
       return Object.freeze({ zoom: z, clusters: Object.freeze(clusters) });
   }
   for (let radius = 36; ; radius *= 2) {
-    const clusters = clusterPoints(valid, 0, radius);
-    if (clusters !== undefined && clusters.length <= MAX_MAP_POINTS) {
+    const clusters = clusterPoints(valid, 0, radius, MAX_MAP_POINTS);
+    if (clusters !== undefined) {
       return Object.freeze({ zoom: 0, clusters: Object.freeze(clusters) });
     }
   }

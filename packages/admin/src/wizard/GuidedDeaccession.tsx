@@ -25,12 +25,8 @@ import { useNavigate } from "react-router";
 import { api, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note } from "../components/ui";
-import {
-  METHOD_LABELS,
-  REASON_LABELS,
-  type Deaccession,
-  type DeaccessionView,
-} from "../deaccessions/queries";
+import { METHOD_LABELS, REASON_LABELS } from "../deaccessions/labels";
+import { type Deaccession, type DeaccessionView } from "../deaccessions/queries";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
 import { Choice, TextInput } from "../records/controls";

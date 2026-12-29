@@ -1,8 +1,9 @@
 /** Settings › Page text (S-619), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const PageText = lazy(() => import("./PageText").then((m) => ({ default: m.PageText })));
+const PageText = lazyPart(() => import("./PageText").then((m) => ({ default: m.PageText })));
 
 export function PageTextLazy() {
   return (

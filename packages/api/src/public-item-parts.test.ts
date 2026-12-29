@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   aboutPanel,
+  apaCitation,
   detailsPanel,
+  itemFacts,
   itemStory,
   readableSubjects,
   rightsPanel,
@@ -145,5 +147,37 @@ describe('"Print this finding aid" (T-152d)', () => {
     expect(String(detailsPanel({ ...base, ead: false, printLabel: "Print" }))).not.toContain(
       "finding-aid.pdf",
     );
+  });
+});
+
+describe("what the full review found (S-1584)", () => {
+  it("keeps the paragraphs and facts of text whose lines end as Windows ends them", () => {
+    const out = String(
+      itemStory({ description: ["The first.\r\n\r\nDates: 1955.\r\n\r\nThe last\r\nline."] }),
+    );
+    expect(out).toContain("<p>The first.</p>");
+    expect(out).toMatch(/<dt>Dates<\/dt>\s*<dd>1955\.<\/dd>/);
+    expect(out).toMatch(/<p>The last\s*<br \/>line\.<\/p>/);
+  });
+
+  it("names a creator written and linked alike once", () => {
+    const out = String(itemFacts({ creator: ["Ng, Ada", "Ng, Ada", "Ruiz, Bo"] }));
+    expect(out.match(/>Ng, Ada</g)?.length).toBe(1);
+    expect(out).toContain(">Ruiz, Bo<");
+  });
+
+  it("cites every initial of a name written J.A.", () => {
+    const cite = (name: string) =>
+      String(
+        apaCitation({
+          title: "An invented depot",
+          creators: [name],
+          siteName: "Invented Archives",
+          accessed: "2026-12-29",
+        }),
+      );
+    expect(cite("Smith, J.A.")).toMatch(/^Smith, J\. A\. /);
+    expect(cite("Smith, J. A.")).toMatch(/^Smith, J\. A\. /);
+    expect(cite("Smith, Jean-Paul")).toMatch(/^Smith, J\.-P\. /);
   });
 });

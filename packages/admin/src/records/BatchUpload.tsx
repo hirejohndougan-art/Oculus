@@ -18,10 +18,11 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { addDigitizedEvent, addFileTo, patiently } from "./addFile";
 import { Choice } from "./controls";
+import { cannotAdd } from "./FilesPanel";
 import { KIND_LABELS, recordPath } from "./model";
 import {
   NEEDS_CONVERTING,
@@ -41,6 +42,10 @@ import { tx } from "../tx";
 export const MAX_BATCH_FILES = 500;
 /** Kinds of record an item's files can be added to (as the record screen's "Files"). */
 const ITEM_KINDS: ReadonlySet<string> = new Set(["object", "archival_unit"]);
+/** The longest title the server takes; a file's own title may be longer. */
+const MAX_TITLE = 1000;
+/** Files a computer leaves in folders for itself (macOS, Windows), which a chosen folder brings along. */
+const SYSTEM_FILE = /^(\.|~\$)|^(thumbs\.db|ehthumbs\.db|desktop\.ini)$/i;
 /** How many files' own details are read at once. */
 const READ_AT_ONCE = 4;
 
@@ -86,12 +91,16 @@ interface Row {
 export function planFor(
   file: { readonly size: number },
   found: FileMatch,
+  /** The largest file the server takes, when it said. */
+  maxFileBytes?: number | null,
 ): {
   action: Action;
   note: string;
 } {
-  if (file.size === 0)
-    return { action: "skip", note: t("admin.records.batch_upload.the_file_is_empty") };
+  const why = cannotAdd(file, maxFileBytes);
+  if (why !== undefined) return { action: "skip", note: why };
+  if (SYSTEM_FILE.test(found.fileName))
+    return { action: "skip", note: t("admin.records.batch_upload.the_computers_own_file") };
   if (found.match !== undefined) {
     const { record, value } = found.match;
     if (ITEM_KINDS.has(record.kind)) {
@@ -151,6 +160,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
   const [useDetails, setUseDetails] = useState(true);
   const [readingDetails, setReadingDetails] = useState(false);
   const nextKey = useRef(1);
+  /** The files chosen last: what an earlier choice was still reading is dropped. */
+  const choice = useRef(0);
+  const [maxFileBytes, setMaxFileBytes] = useState<number | null>();
 
   const canCreate = abilities.data?.createKinds.includes("object") === true;
   const objectTypes = (types.data ?? []).filter((t) => t.kind === "object");
@@ -194,16 +206,18 @@ export function BatchUpload(props: { readonly siteId: string }) {
       );
       return;
     }
+    const mine = ++choice.current;
     setReading(true);
     try {
-      const reply = await api<{ files: FileMatch[] }>("/api/batch-upload/matches", {
-        body: { fileNames: files.map((f) => f.name) },
-        site: siteId,
-      });
+      const reply = await api<{ files: FileMatch[]; maxFileBytes?: number | null }>(
+        "/api/batch-upload/matches",
+        { body: { fileNames: files.map((f) => f.name) }, site: siteId },
+      );
+      setMaxFileBytes(reply.maxFileBytes);
       setRows(
         files.map((file, i) => {
           const found = reply.files[i] ?? { fileName: file.name, title: file.name, candidates: [] };
-          const plan = planFor(file, found);
+          const plan = planFor(file, found, reply.maxFileBytes);
           return {
             key: nextKey.current++,
             file,
@@ -217,6 +231,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
       );
     } catch (error) {
       setRows([]);
+      setReadingDetails(false);
       setProblem(
         t("admin.records.batch_upload.the_files_names_couldn_t_be", {
           problem: problemText(error),
@@ -226,21 +241,23 @@ export function BatchUpload(props: { readonly siteId: string }) {
     } finally {
       setReading(false);
     }
-    await readAllDetails(files);
+    await readAllDetails(files, mine);
   }
 
   /** Reads each file's own details (T-115) in this browser, a few at a time. */
-  async function readAllDetails(files: readonly File[]) {
+  async function readAllDetails(files: readonly File[], mine: number) {
     setReadingDetails(true);
     const read = new Map<File, PhotoDetails>();
     let next = 0;
     const worker = async () => {
-      while (next < files.length) {
+      while (next < files.length && choice.current === mine) {
         const file = files[next++];
         if (file !== undefined) read.set(file, await readPhotoDetails(file));
       }
     };
     await Promise.all(Array.from({ length: READ_AT_ONCE }, worker));
+    // Other files were chosen meanwhile: theirs are still being read (S-1734).
+    if (choice.current !== mine) return;
     setRows((all) =>
       all.map((r) => {
         const details = read.get(r.file);
@@ -251,7 +268,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
   }
 
   const titleOf = (row: Row) =>
-    useDetails && row.details?.title !== undefined ? row.details.title : row.found.title;
+    (useDetails && row.details?.title !== undefined ? row.details.title : row.found.title)
+      .slice(0, MAX_TITLE)
+      .trim();
 
   async function makeDraft(
     row: Row,
@@ -311,6 +330,12 @@ export function BatchUpload(props: { readonly siteId: string }) {
   }
 
   async function addOne(row: Row): Promise<string | undefined> {
+    // Asked for against the plan's advice: said before a draft is made for it.
+    const why = cannotAdd(row.file, maxFileBytes);
+    if (why !== undefined) {
+      update(row.key, { status: "failed", message: why });
+      return undefined;
+    }
     let itemId: string;
     let made = false;
     let numbered = false;
@@ -333,7 +358,7 @@ export function BatchUpload(props: { readonly siteId: string }) {
             error instanceof ApiError && error.code === "not_permitted"
               ? t("admin.records.batch_upload.you_may_not_make_records_here")
               : t("admin.records.batch_upload.its_draft_couldn_t_be_made", {
-                  problem: problemText(error),
+                  problem: serverWords(error),
                 }),
         });
         return undefined;
@@ -695,6 +720,9 @@ export function BatchUpload(props: { readonly siteId: string }) {
                 variant="secondary"
                 isDisabled={running}
                 onPress={() => {
+                  // Files still being read are let go too.
+                  choice.current++;
+                  setReadingDetails(false);
                   setRows([]);
                 }}
               >

@@ -1,17 +1,24 @@
 /** The loan screens added by S-472, each fetched when first shown. */
-import { lazy, Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { t } from "../i18n";
 import type { LoanDetail, LoanItemState, OnSaid } from "./model";
+import { lazyPart } from "../lazyScreen";
 
-const Steps = lazy(() => import("./LoanSteps").then((m) => ({ default: m.LoanSteps })));
-const Assess = lazy(() => import("./LoanAssessment").then((m) => ({ default: m.LoanAssessment })));
-const ItemActions = lazy(() =>
+const Steps = lazyPart(() => import("./LoanSteps").then((m) => ({ default: m.LoanSteps })));
+const Assess = lazyPart(() =>
+  import("./LoanAssessment").then((m) => ({ default: m.LoanAssessment })),
+);
+const ItemActions = lazyPart(() =>
   import("./LoanItemActions").then((m) => ({ default: m.LoanItemActions })),
 );
-const Due = lazy(() => import("./DueLoans").then((m) => ({ default: m.DueLoans })));
-const Agreement = lazy(() => import("./LoanPapers").then((m) => ({ default: m.LoanAgreement })));
-const Receipt = lazy(() => import("./LoanPapers").then((m) => ({ default: m.LoanReceipt })));
-const Wording = lazy(() => import("./LoanPapers").then((m) => ({ default: m.AgreementWording })));
+const Due = lazyPart(() => import("./DueLoans").then((m) => ({ default: m.DueLoans })));
+const Agreement = lazyPart(() =>
+  import("./LoanPapers").then((m) => ({ default: m.LoanAgreement })),
+);
+const Receipt = lazyPart(() => import("./LoanPapers").then((m) => ({ default: m.LoanReceipt })));
+const Wording = lazyPart(() =>
+  import("./LoanPapers").then((m) => ({ default: m.AgreementWording })),
+);
 
 function Loading(props: { readonly children: ReactNode }) {
   return (

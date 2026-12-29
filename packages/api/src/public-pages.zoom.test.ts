@@ -12,7 +12,7 @@ import {
 } from "@oculus/core/image-adjustments";
 import { watermarkLayout, watermarkPaths } from "@oculus/core/watermark";
 import type { PublicImageService } from "./public-api.js";
-import { DEFAULT_LOOK, PAGE_PICTURE_SIDE, itemPage } from "./public-pages.js";
+import { DEFAULT_LOOK, PAGE_PICTURE_SIDE, itemPage, siteCss } from "./public-pages.js";
 
 const RECORD = "0b0e0c4a-1111-4222-8333-444455556666";
 const FILE = "1c1e1d4b-2222-4333-8444-555566667777";
@@ -231,5 +231,15 @@ describe("the item page's pictures (T-058d)", () => {
       /has-picture">\s*<div class="item-pictures">\s*<section\s+class="item-images"/,
     );
     expect(top).toMatch(/class="book-link">[\s\S]*<\/p>\s*<\/div>\s*<div class="item-head">/);
+  });
+});
+
+describe("the small pictures under a picture (S-1592)", () => {
+  it("mark the one shown in a color of the theme, never one the stylesheet doesn't have", () => {
+    const css = siteCss({ ...DEFAULT_LOOK, siteName: "Invented Archive", logo: undefined });
+    expect(css).toContain(
+      `.gallery-thumbs button[aria-current=true]{border-color:${DEFAULT_LOOK.colors.accent}}`,
+    );
+    expect(css).not.toContain("var(--accent)");
   });
 });

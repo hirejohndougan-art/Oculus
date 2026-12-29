@@ -72,6 +72,44 @@ describe("the emailed link", () => {
     });
   });
 
+  it("asks for a set-up code, and offers a new link, when the emailed one ran out before setting up (S-2015)", async () => {
+    window.history.replaceState(null, "", `/lost-code#${TOKEN}`);
+    fakeServer({
+      "GET /api/sign-in/pending": [
+        200,
+        { ...PENDING, next: "set_up", setUpLinkRequired: true, lostCode: true },
+      ],
+      "POST /api/sign-in/lost-code/use": [200, { setUpBy: "2026-12-14T09:00:00.000Z" }],
+      "POST /api/sign-in/set-up": [403, { error: "set_up_link_required" }],
+    });
+    renderAt("/lost-code");
+    await screen.findByText(/was reset by the link from your email/);
+    await userEvent.click(screen.getByRole("button", { name: "Start setting up" }));
+    expect(await screen.findByText(/That set-up code isn't right or has expired/)).toBeTruthy();
+    expect(screen.getByLabelText(/Set-up code/)).toBeTruthy();
+    expect(screen.queryByText(/was reset by the link from your email/)).toBeNull();
+  });
+
+  it("goes back to the start when the set-up being confirmed has ended (S-2015)", async () => {
+    fakeServer({
+      "GET /api/sign-in/pending": [200, { ...PENDING, next: "set_up", setUpLinkRequired: false }],
+      "POST /api/sign-in/set-up": [
+        200,
+        {
+          secret: "JBSWY3DPEHPK3PXP",
+          otpauthUri: "otpauth://totp/Oculus:x?secret=JBSWY3DPEHPK3PXP",
+        },
+      ],
+      "POST /api/sign-in/set-up/confirm": [409, { error: "set_up_required" }],
+    });
+    renderAt("/sign-in/set-up");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    await userEvent.type(await screen.findByLabelText(/6-digit code/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: /Confirm/ }));
+    expect(await screen.findByText("That set-up has ended. Start again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start setting up" })).toBeTruthy();
+  });
+
   it("sends someone not signed in to sign in first, then goes on", async () => {
     window.history.replaceState(null, "", `/lost-code#${TOKEN}`);
     let signedIn = false;

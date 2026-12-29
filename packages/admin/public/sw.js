@@ -14,7 +14,9 @@
 // network (their names change with their content). Other built files: the
 // network first, the copy kept when it fails. Any trouble with the cache
 // falls back to the network. A message "oculus-clear" (sent when a session
-// ends) empties everything kept, then fetches the start page again.
+// ends) empties everything kept, then fetches the start page again, with the
+// scripts and styles it names: a start page without them is a blank window
+// (S-2014), so it is kept, and shown, only while they are kept too.
 /* global self, caches, fetch, Response, URL */
 "use strict";
 
@@ -50,9 +52,25 @@ function kindOf(request) {
   return null;
 }
 
+/** The built scripts and styles a start page names. */
+function filesOf(html) {
+  const named = html.matchAll(/\s(?:src|href)="(\/assets\/[^"]+)"/g);
+  return [...new Set([...named].map((m) => m[1]))].filter((path) => HASHED.test(path));
+}
+
+/** Drops the oldest files past the most kept, but never the start page or its own files. */
 async function trim(cache) {
   const keys = await cache.keys();
-  for (let i = 0; i < keys.length - MAX_ENTRIES; i += 1) await cache.delete(keys[i]);
+  let over = keys.length - MAX_ENTRIES;
+  if (over <= 0) return;
+  const shell = await cache.match(SHELL);
+  const own = new Set(shell === undefined ? [] : [SHELL, ...filesOf(await shell.text())]);
+  for (const key of keys) {
+    if (over <= 0) return;
+    if (own.has(new URL(key.url).pathname)) continue;
+    await cache.delete(key);
+    over -= 1;
+  }
 }
 
 /** Only a whole, plain, same-origin reply is kept. */
@@ -90,14 +108,21 @@ async function kept(request) {
   }
 }
 
-/** Fetches the start page by name and keeps it. */
+/** Fetches the start page by name and keeps it, once the files it names are kept. */
 async function keepShell() {
   try {
     const response = await fetch(SHELL, { credentials: "omit", cache: "no-store" });
-    if (keepable(response)) {
-      const cache = await caches.open(CACHE);
-      await cache.put(SHELL, response);
+    if (!keepable(response)) return;
+    const files = filesOf(await response.clone().text());
+    const cache = await caches.open(CACHE);
+    for (const path of files) {
+      if ((await cache.match(path)) !== undefined) continue;
+      // Their names change with their content, so the browser's own copy will do.
+      const file = await fetch(path, { credentials: "omit" });
+      if (!keepable(file)) return;
+      await cache.put(path, file);
     }
+    await cache.put(SHELL, response);
   } catch {
     // Offline or no room: the next install or session end tries again.
   }
@@ -115,11 +140,21 @@ const OFFLINE_PAGE =
   '<!doctype html><html lang="en"><meta charset="utf-8"><title>Oculus</title>' +
   "<p>Oculus can't reach the server. Check your connection and try again.</p></html>";
 
+/** The start page kept, if every file it names is too. */
+async function wholeShell() {
+  const shell = await kept(SHELL);
+  if (shell === undefined) return undefined;
+  for (const path of filesOf(await shell.clone().text())) {
+    if ((await kept(path)) === undefined) return undefined;
+  }
+  return shell;
+}
+
 async function page(request) {
   try {
     return await fetch(request);
   } catch {
-    const shell = await kept(SHELL);
+    const shell = await wholeShell();
     return shell ?? new Response(OFFLINE_PAGE, { status: 503, headers: OFFLINE_HEADERS });
   }
 }

@@ -17,11 +17,12 @@
 //   labels, a helper or a message: a string given to a property people read
 //   (label, title, message …), and any string that reads as a sentence or a
 //   title (a capital letter first, then more than one word);
-// - public pages (packages/api/src/public-*.ts): the text between tags in
-//   `html` templates, with a letter in it.
+// - public pages (packages/api/src/public-*.ts, and any other file there with
+//   an `html` template): the text between tags in those templates, with a
+//   letter in it.
 // Tests and fixtures are left out.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -40,15 +41,15 @@ const READ_ATTRIBUTES = new Set([
   "heading",
 ]);
 const LETTER = /\p{L}/u;
-/** The api modules that make pages visitors read (S-397). */
+/** The api modules that make pages visitors read (S-397): by name, words built apart included. */
 const PUBLIC_MODULE = /^public-.*\.ts$/;
-const OTHER_PUBLIC_MODULES = new Set([
-  "deed-form-page.ts",
-  "site-form-page.ts",
-  "editor-bar.ts",
-  "path-sites.ts",
-  "pages.ts",
-]);
+/** And any other that writes markup, so a new page can't be missed for its name (S-2039). */
+const WRITES_MARKUP = /\bhtml`/;
+
+/** Whether an api file is one of them. */
+export function makesPages(name, source) {
+  return PUBLIC_MODULE.test(name) || WRITES_MARKUP.test(source);
+}
 
 function files(dir, test) {
   const out = [];
@@ -312,9 +313,11 @@ export function countAll() {
   }
   for (const path of files(
     join(ROOT, "packages/api/src"),
-    (n) => (PUBLIC_MODULE.test(n) || OTHER_PUBLIC_MODULES.has(n)) && notTest(n),
+    (n) => n.endsWith(".ts") && notTest(n),
   )) {
-    const n = publicLiterals(readFileSync(path, "utf8"), path);
+    const text = readFileSync(path, "utf8");
+    if (!makesPages(basename(path), text)) continue;
+    const n = publicLiterals(text, path);
     if (n > 0) counts[relative(ROOT, path).split(sep).join("/")] = n;
   }
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));

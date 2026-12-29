@@ -155,4 +155,56 @@ describe("setting up two-step sign-in from the account", () => {
       setUpLink: "invented-set-up-code",
     });
   });
+
+  it("starts over in words when the set-up it was confirming has ended (S-2015)", async () => {
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), twoStepMove: null, twoStepSetUp: ["authenticator"] }],
+      "POST /api/two-step/set-up": [200, SECRET],
+      // What the server really answers (sign-in-api.ts, SECOND_STEP_ANSWERS).
+      "POST /api/two-step/set-up/confirm": [409, { error: "set_up_required" }],
+    });
+    renderAt("/two-step");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    await userEvent.type(await screen.findByLabelText(/^6-digit code from the app/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByText("That set-up has ended. Start again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start setting up" })).toBeTruthy();
+  });
+
+  it("goes on to Oculus when it was set up meanwhile in another tab (S-2015)", async () => {
+    let done = false;
+    fakeServer({
+      "GET /api/me": () => [
+        200,
+        { ...me([A1]), twoStepMove: null, twoStepSetUp: done ? [] : ["authenticator"] },
+      ],
+      "POST /api/two-step/set-up": () => {
+        done = true;
+        return [409, { error: "already_set_up" }];
+      },
+    });
+    const { router } = renderAt("/two-step");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).not.toBe("/two-step");
+    });
+  });
+
+  it("asks for the password again when a new emailed code needs it (S-2015)", async () => {
+    let starts = 0;
+    fakeServer({
+      "GET /api/me": [200, { ...me([A1]), twoStepMove: null, twoStepSetUp: ["email"] }],
+      "POST /api/two-step/set-up": () => {
+        starts += 1;
+        // Ten minutes on, sending another needs the password again.
+        return starts === 2
+          ? [403, { error: "reauthentication_required" }]
+          : [200, { method: "email", sentTo: "a…@example.org", expiresAt: "2026-11-24T18:00:00Z" }];
+      },
+    });
+    renderAt("/two-step");
+    await userEvent.click(await screen.findByRole("button", { name: "Start setting up" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Send a new code" }));
+    expect(await screen.findByText(/To set up two-step sign-in/)).toBeTruthy();
+  });
 });
