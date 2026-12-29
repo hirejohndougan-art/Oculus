@@ -277,7 +277,8 @@ export function partPictures(value: {
 
 /**
  * The parts a list being saved left out, as reasons to refuse it: a locked
- * one always stays, and any other is left out by saying so. For a document
+ * one always stays, and any other is left out by saying so. A retired one
+ * draws nothing and isn't offered, so nobody has to name it. For a document
  * not yet checked, so anything odd in it is left for the check.
  */
 export function leftOutParts(value: unknown, path: Path): readonly Issue[] {
@@ -287,7 +288,7 @@ export function leftOutParts(value: unknown, path: Path): readonly Issue[] {
     if (!isArrangedPageKey(key) || !Array.isArray(list)) return [];
     const has = new Set(list.map((e: unknown) => (isPlainObject(e) ? e.part : undefined)));
     return partsOf(key)
-      .filter((p) => !has.has(p.key))
+      .filter((p) => p.retired !== true && !has.has(p.key))
       .map((p) =>
         p.locked === true
           ? lockedIssue([...path, key], p.key, key)

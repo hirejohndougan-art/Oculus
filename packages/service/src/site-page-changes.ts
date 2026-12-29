@@ -189,18 +189,21 @@ async function outsideTheSite(
   const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(pages)));
   if (notHere.size === 0) return [];
   const none = "This site has no such image. Add it under Pictures first.";
-  return pages.pages.flatMap((page, p): Issue[] => {
-    if (page.blocks.length > 0) {
-      return page.blocks.flatMap((block, b) =>
-        block.type === "media" && notHere.has(block.mediaId)
-          ? [issue(["pages", p, "blocks", b, "mediaId"], "unknown_media", none)]
-          : [],
-      );
-    }
-    return pageMediaIds({ pages: [page] }).some((id) => notHere.has(id))
-      ? [issue(["pages", p], "unknown_media", `The page "${page.title}": ${none}`)]
-      : [];
-  });
+  const inBlocks = (blocks: readonly SitePageBlock[], ...at: readonly (string | number)[]) =>
+    blocks.flatMap((block, b) =>
+      block.type === "media" && notHere.has(block.mediaId)
+        ? [issue([...at, "blocks", b, "mediaId"], "unknown_media", none)]
+        : [],
+    );
+  return [
+    ...pages.pages.flatMap((page, p): Issue[] => {
+      if (page.blocks.length > 0) return inBlocks(page.blocks, "pages", p);
+      return pageMediaIds({ pages: [page] }).some((id) => notHere.has(id))
+        ? [issue(["pages", p], "unknown_media", `The page "${page.title}": ${none}`)]
+        : [];
+    }),
+    ...(pages.globals ?? []).flatMap((global, g) => inBlocks(global.blocks, "globals", g)),
+  ];
 }
 
 /** The same for what exhibits' own headers and menus link to and show (T-207c). */
@@ -541,7 +544,7 @@ export function readPageChanges(input: unknown): PageChanges | undefined {
     pages === undefined ||
     globals === undefined ||
     exhibits === undefined ||
-    remove === undefined ||
+    remove?.every(isRecordId) !== true ||
     hide === undefined ||
     show === undefined ||
     !isObject(given)
@@ -1141,7 +1144,11 @@ export async function publishPages(
     org,
     site,
     globals.map((g) => g.id),
-    { live: true, except: [...plan.going, ...plan.removed.map((p) => p.id)] },
+    // Nor one marked as a draft again: visitors see none of it after this.
+    {
+      live: true,
+      except: [...plan.going, ...plan.removed.map((p) => p.id), ...plan.withdrawn],
+    },
   );
   if (showing.length > 0) {
     const [first] = await readPartStates(tx, org, site, showing.slice(0, 1));

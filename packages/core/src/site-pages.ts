@@ -1978,9 +1978,12 @@ export function pageRecordIds(pages: SitePages): readonly string[] {
   return [...ids];
 }
 
-/** The site media IDs the pages' media blocks show (each must be one of the site's, D-171). */
+/** The site media IDs the pages' and global blocks' media blocks show (each must be one of the site's, D-171). */
 export function pageMediaIds(pages: SitePages): readonly string[] {
   const ids = new Set<string>();
+  for (const global of pages.globals ?? []) {
+    for (const block of global.blocks) if (block.type === "media") ids.add(block.mediaId);
+  }
   for (const page of pages.pages) {
     for (const block of pageBlocks(page)) {
       if (block.type === "media") ids.add(block.mediaId);
