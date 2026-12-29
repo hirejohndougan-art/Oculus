@@ -499,7 +499,7 @@ F09	test	packages/api/src/search-script.test.ts	142
 F09	test	packages/api/src/theme-preview.test.ts	40		
 F09	test	packages/api/src/touch-script.test.ts	145		
 F09	test	packages/api/src/zoom-script.test.ts	622		
-F10	code	packages/api/src/public-pages.ts	13926		
+F10	code	packages/api/src/public-pages.ts	13926	2026-12-29	99efe5e24f
 F10	test	packages/api/src/public-pages.builder.test.ts	134		
 F10	test	packages/api/src/public-pages.embed.test.ts	285		
 F10	test	packages/api/src/public-pages.es.test.ts	57		
