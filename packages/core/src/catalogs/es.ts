@@ -1145,6 +1145,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.names.lead": "Las personas, familias, negocios, grupos y lugares de nuestros registros.",
   "public.names.find": "Buscar una persona, familia, grupo o lugar",
   "public.names.lists": "Personas y lugares",
+  "public.place.no_photo": "Aún no hay foto",
   "public.names.pictured": "Empiece por una fotografía",
   "public.names.people": "Personas",
   "public.names.families": "Familias",

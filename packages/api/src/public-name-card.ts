@@ -2,7 +2,7 @@
  * The public page of a person, family, organization or place as a card
  * (S-2910; John, 2026-12-27): its main picture in a photo-print frame, or the
  * same frame empty ("a person with no photo should have the exact same
- * card"), its name as it is said, its years, its story and what is known of
+ * card"; a place's has a drawing, S-3140), its name as it is said, its years, its story and what is known of
  * it; then the records that name it, the people beside it and its places and
  * subjects. Drawn without a script; every value is escaped (D-147). Loaded
  * on first use.
@@ -40,6 +40,7 @@ import { nameWords, saidName, yearsWords } from "./public-name-words.js";
 import { pageNumbers, type HomeCard } from "./public-pages.js";
 import type { PublicSite } from "./public-sites.js";
 import { subjectHref } from "./public-subject-pages.js";
+import { placeIconFor } from "./public-place-icon.js";
 import { pt } from "./public-words.js";
 
 /** How many of its records the card's page shows before "See all". */
@@ -109,8 +110,25 @@ function calledBy(name: string, noun: NameNoun): string {
 const saidOf = (name: string, noun: NameNoun): string =>
   noun === "person" ? saidName(name) : name;
 
-/** The frame, with its picture or empty: no words, icon or outline of a person in it. */
-export function frameHtml(picture: NamePicture | undefined): SafeHtml {
+/**
+ * The frame with its picture. Without one: a person's, family's or group's is
+ * empty, with no words, icon or outline in it (John, 2026-12-27); a place's
+ * has the drawing that fits it and "No photo yet" (S-3140, John, 2026-12-29).
+ */
+export function frameHtml(
+  picture: NamePicture | undefined,
+  place?: { readonly title: string; readonly language?: string | undefined },
+): SafeHtml {
+  if (picture === undefined && place !== undefined) {
+    return html`<div class="name-frame name-frame-place">
+      <img
+        src="/site/artifact-icons/${placeIconFor(place.title)}.svg"
+        alt=""
+        width="64"
+        height="64"
+      /><span>${pt(place.language, "public.place.no_photo")}</span>
+    </div>`;
+  }
   if (picture === undefined) return html`<div class="name-frame"></div>`;
   const { part, src, alt, href } = picture;
   // The part staff chose has the frame's shape (S-2880), so the picture as a
@@ -506,7 +524,10 @@ export function nameCards(deps: NameCardDeps) {
           >${say("public.names.back")}</a
         >
       </p>`,
-      frame: frameHtml(await deps.picture(site, id).catch(() => undefined)),
+      frame: frameHtml(
+        await deps.picture(site, id).catch(() => undefined),
+        noun === "place" ? { title: name, language } : undefined,
+      ),
       title: html`<h1>${said}</h1>
         ${years === undefined ? "" : html`<p class="name-years">${yearsWords(years, language)}</p>`}`,
       facts: factsHtml(view, noun, language),

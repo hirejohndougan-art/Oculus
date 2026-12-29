@@ -92,9 +92,12 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: "system",
     label: () => t("settings.category.system"),
     pages: [
-      { path: "setup", label: () => t("setup.menu") },
-      { path: "health", label: () => t("admin.settings.settings.health") },
-      { path: "problems", label: () => t("admin.settings.settings.problems") },
+      {
+        path: "health",
+        label: () => t("admin.settings.settings.health"),
+        // "Check my setup" and Problems are on it (S-3150).
+        also: ["setup", "problems"],
+      },
       { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
       { path: "updates", label: () => t("admin.settings.settings.updates") },
       { path: "backups", label: () => t("admin.settings.settings.backups") },

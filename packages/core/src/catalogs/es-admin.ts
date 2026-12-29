@@ -5733,7 +5733,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.settings.removed_files": "Archivos quitados",
   "admin.settings.settings.backups": "Copias de seguridad",
   "admin.settings.settings.claude": "Claude",
-  "admin.settings.settings.problems": "Problemas",
   "admin.settings.settings.health": "Estado del sistema",
   "admin.settings.settings.save_name": "Guardar nombre",
   "admin.settings.settings.cancel": "Cancelar",
@@ -14317,9 +14316,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "collections.sorted_by_title":
     "Esta unidad tiene muchísimas partes, así que están ordenadas por título, no por identificador.",
   "setup.title": "Revisar mi configuración",
-  "setup.menu": "Revisar mi configuración",
   "setup.step": "Paso {step, number} de {steps, number}",
-  "setup.welcome_title": "Le damos la bienvenida a Oculus",
   "setup.welcome_lead":
     "Esto revisa que Oculus esté bien configurado en este servidor, una cosa a la vez, y dice claramente qué cambiar. Los ajustes del servidor quedan en la configuración del servidor: aquí no se escribe nada secreto.",
   "setup.start": "Comenzar",
@@ -14348,8 +14345,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "setup.org_saved": "Guardado.",
   "setup.reauth": "Para cambiar la dirección y el correo",
   "setup.server_title": "Lo que está definido en el servidor",
-  "setup.server_lead":
-    "Cada cosa que Oculus necesita de este servidor, revisada ahora. Una solución nombra el ajuste que se debe cambiar en la configuración del servidor; reinicie Oculus después de cambiar alguno.",
+  "setup.server_needs":
+    "{count, plural, one {# cosa necesita} other {# cosas necesitan}} atención; {works, plural, one {# funciona} other {# funcionan}}.",
+  "setup.server_ok":
+    "{count, plural, one {La # cosa revisada en este servidor funciona} other {Las # cosas revisadas en este servidor funcionan}}.",
+  "setup.server_below":
+    "Cada una está en la lista de abajo, en Estado del sistema, con su solución. Una solución nombra el ajuste que se debe cambiar en la configuración del servidor; reinicie Oculus después de cambiar alguno.",
+  "setup.close": "Cerrar",
   "setup.checking": "Revisando…",
   "setup.secret_key": "La clave secreta",
   "setup.secret_key_ok":
@@ -14372,11 +14374,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "setup.email_send": "Enviarme un mensaje de prueba",
   "setup.email_sent":
     "Enviado. Revise en un minuto su bandeja de entrada (y la carpeta de correo no deseado).",
-  "setup.host_checks": "Lo que este alojamiento permite hacer a Oculus",
   "setup.backups_reminder":
-    "Copias de seguridad: la revisión del alojamiento de arriba dice cuándo se ejecutó la última. Prográmelas en Configuración del sistema › Copias de seguridad y pruebe restaurar una de vez en cuando.",
+    "Copias de seguridad: la lista de abajo dice cuándo se ejecutó la última. Prográmelas en Configuración del sistema › Copias de seguridad y pruebe restaurar una de vez en cuando.",
   "setup.second_location_reminder":
-    "Guarde una segunda copia de cada archivo en otro lugar: defina una segunda ubicación de almacenamiento (OCULUS_SECOND_COPY_DIR, en otro disco, un recurso compartido de red o un depósito de almacenamiento montado; o OCULUS_SECOND_COPY_BUCKET, un depósito compatible con S3 al que se accede por HTTPS). Hasta que se defina una, su revisión de arriba sigue como advertencia, igual que la lista de Problemas. Con una, Oculus copia allí cada archivo, también comprueba esas copias y puede decir cuál copia está bien cuando una se daña.",
+    "Guarde una segunda copia de cada archivo en otro lugar: defina una segunda ubicación de almacenamiento (OCULUS_SECOND_COPY_DIR, en otro disco, un recurso compartido de red o un depósito de almacenamiento montado; o OCULUS_SECOND_COPY_BUCKET, un depósito compatible con S3 al que se accede por HTTPS). Hasta que se defina una, su línea en la lista de abajo sigue como advertencia, igual que la lista de Problemas. Con una, Oculus copia allí cada archivo, también comprueba esas copias y puede decir cuál copia está bien cuando una se daña.",
   "setup.sites_title": "Direcciones públicas",
   "setup.sites_lead":
     "Cada sitio necesita una dirección pública; de lo contrario, los visitantes no pueden ver sus páginas.",

@@ -20,6 +20,10 @@
  * address and contact email; the sign-in step shows the sign-in rules'
  * current values; "Finish setup" on the last step stops the admin offering
  * the check above every screen.
+ *
+ * S-3150 (John, 2026-12-29): the top of the Health page, closed until it is
+ * started. The server step says how the server stands; its checks are the
+ * list just below, not said twice.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -33,64 +37,9 @@ import { useReauthenticated } from "../people/Reauth";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems as Refusals, SETTINGS_KEY, type StoredSettings } from "./Settings";
-import type { SavedHostCheck } from "./SystemHealth";
-
-export interface SetupFacts {
-  readonly secretKeySet: boolean;
-  readonly previousSecretKeySet: boolean;
-  readonly publicReaderSet: boolean;
-  readonly mailAvailable: boolean;
-  readonly systemManagers: number;
-  readonly organizationName: string;
-  /** The organization's postal address and contact email, null when not given (T-189b). */
-  readonly contactAddress?: string | null;
-  readonly contactEmail?: string | null;
-  /** When a system manager finished the setup, or null (T-189b). */
-  readonly setupFinishedAt?: string | null;
-}
-
-export type CheckState = "passed" | "warning" | "failed";
-
-export interface SetupCheck {
-  readonly key: string;
-  readonly label: string;
-  readonly state: CheckState;
-  readonly detail: string;
-  readonly fix?: string;
-}
-
-/** The server's own facts as checks (the host check's come with their own words). */
-export function factChecks(facts: SetupFacts): readonly SetupCheck[] {
-  const out: SetupCheck[] = [
-    {
-      key: "secret-key",
-      label: t("setup.secret_key"),
-      state: facts.secretKeySet ? "passed" : "failed",
-      detail: t(facts.secretKeySet ? "setup.secret_key_ok" : "setup.secret_key_missing"),
-    },
-    {
-      key: "public-reader",
-      label: t("setup.public_reader"),
-      state: facts.publicReaderSet ? "passed" : "failed",
-      detail: t(facts.publicReaderSet ? "setup.public_reader_ok" : "setup.public_reader_missing"),
-    },
-    {
-      key: "email",
-      label: t("setup.email"),
-      state: facts.mailAvailable ? "passed" : "warning",
-      detail: t(facts.mailAvailable ? "setup.email_ok" : "setup.email_missing"),
-    },
-  ];
-  if (facts.previousSecretKeySet) {
-    out.push({
-      key: "old-key",
-      label: t("setup.old_key"),
-      state: "warning",
-      detail: t("setup.old_key_set"),
-    });
-  }
-  return out;
-}
+import { CheckRows } from "./CheckRows";
+import { factChecks, type CheckState, type SetupCheck, type SetupFacts } from "./setupFacts";
+import { HEALTH_KEY, type SavedHostCheck } from "./SystemHealth";
 
 /** The host check's results as setup checks: a stop fails, a warning warns. */
 export function hostChecks(saved: readonly SavedHostCheck[]): readonly SetupCheck[] {
@@ -200,22 +149,24 @@ const STATE_WORD: Readonly<Record<CheckState, string>> = {
 
 function CheckList(props: { readonly checks: readonly SetupCheck[] }) {
   return (
-    <ul className={records.parts}>
-      {props.checks.map((c) => (
-        <li key={c.key}>
-          <strong>{c.label}</strong>: {t(STATE_WORD[c.state])}
-          <div>{c.detail}</div>
-          {c.fix === undefined ? null : (
-            <div className={records.meta}>{t("setup.fix", { fix: c.fix })}</div>
-          )}
-        </li>
-      ))}
-    </ul>
+    <CheckRows
+      rows={props.checks.map((c) => ({
+        key: c.key,
+        label: c.label,
+        word: t(STATE_WORD[c.state]),
+        tone: c.state === "passed" ? "green" : "amber",
+        body: (
+          <>
+            <p>{c.detail}</p>
+            {c.fix === undefined ? null : <p>{t("setup.fix", { fix: c.fix })}</p>}
+          </>
+        ),
+      }))}
+    />
   );
 }
 
 const STEPS = [
-  "welcome",
   "organization",
   "server",
   "sites",
@@ -229,10 +180,11 @@ type Step = (typeof STEPS)[number];
 export function SystemSetup() {
   const me = useMe();
   const queries = useQueryClient();
-  const [at, setAt] = useState(0);
+  const [at, setAt] = useState<number>();
   const [address, setAddress] = useState<string>();
   const [email, setEmail] = useState<string>();
-  const step: Step = STEPS[at] ?? "welcome";
+  /** The step open, or none: the check is closed until it is started. */
+  const step: Step | undefined = at === undefined ? undefined : STEPS[at];
   const heading = useRef<HTMLHeadingElement>(null);
   const facts = useQuery({
     queryKey: ["system-setup"],
@@ -246,6 +198,10 @@ export function SystemSetup() {
   const host = useMutation({
     mutationFn: () =>
       api<{ checks: readonly SavedHostCheck[] }>("/api/system/health", { method: "POST" }),
+    // The list further down the page is the same check.
+    onSuccess: (data) => {
+      queries.setQueryData(HEALTH_KEY, data);
+    },
   });
   const rules = useQuery({
     queryKey: SETTINGS_KEY,
@@ -267,16 +223,13 @@ export function SystemSetup() {
       await Promise.all([facts.refetch(), queries.invalidateQueries({ queryKey: ME_KEY })]);
     },
   });
-  const test = useMutation({
-    mutationFn: () => api("/api/system/setup/test-email", { method: "POST", body: {} }),
-  });
   const hostRun = host.mutate;
   const hostIdle = host.isIdle;
   useEffect(() => {
     if (step === "server" && hostIdle) hostRun();
   }, [step, hostIdle, hostRun]);
   useEffect(() => {
-    if (at > 0) heading.current?.focus();
+    if (at !== undefined) heading.current?.focus();
   }, [at]);
 
   // Only when they never came: a later reading that fails keeps what is typed.
@@ -286,7 +239,10 @@ export function SystemSetup() {
   }
   const f = facts.data;
   const sites = me.data.sites.filter((s) => s.organizationId === me.data.organizationId);
-  const server = [...factChecks(f), ...hostChecks(host.data?.checks ?? [])];
+  const hostNow = hostChecks(host.data?.checks ?? []);
+  // The host check tries email for real: the bare fact would count it twice.
+  const triesEmail = hostNow.some((c) => c.key === "host-email");
+  const server = [...factChecks(f).filter((c) => c.key !== "email" || !triesEmail), ...hostNow];
   const addresses = siteChecks(sites);
   const managers: SetupCheck = {
     key: "managers",
@@ -315,8 +271,9 @@ export function SystemSetup() {
   const unchecked = host.data === undefined || rules.data === undefined || zone.data === undefined;
   const needing = all.filter((c) => c.state !== "passed").length;
 
+  const serverNeeds = server.filter((c) => c.state !== "passed").length;
+
   const titles: Readonly<Record<Step, string>> = {
-    welcome: t("setup.welcome_title"),
     organization: t("setup.org_title"),
     server: t("setup.server_title"),
     sites: t("setup.sites_title"),
@@ -326,10 +283,9 @@ export function SystemSetup() {
     finish: t("setup.finish_title"),
   };
 
-  let body: ReactNode;
+  let body: ReactNode = null;
   switch (step) {
-    case "welcome":
-      body = <p className={records.lead}>{t("setup.welcome_lead")}</p>;
+    case undefined:
       break;
     case "organization":
       body = (
@@ -384,27 +340,19 @@ export function SystemSetup() {
     case "server":
       body = (
         <>
-          <p className={records.meta}>{t("setup.server_lead")}</p>
-          <CheckList checks={factChecks(f)} />
-          {f.mailAvailable ? (
-            <p>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  test.mutate();
-                }}
-                isDisabled={test.isPending}
-              >
-                {t("setup.email_send")}
-              </Button>
-            </p>
-          ) : null}
-          {test.isSuccess ? <p role="status">{t("setup.email_sent")}</p> : null}
-          <Refusals error={test.error} />
-          <h3>{t("setup.host_checks")}</h3>
           {host.isPending ? <p role="status">{t("setup.checking")}</p> : null}
           <Refusals error={host.error} />
-          <CheckList checks={hostChecks(host.data?.checks ?? [])} />
+          {host.data === undefined ? null : serverNeeds === 0 ? (
+            <Note tone="green">{t("setup.server_ok", { count: server.length })}</Note>
+          ) : (
+            <Note tone="amber">
+              {t("setup.server_needs", {
+                count: serverNeeds,
+                works: server.length - serverNeeds,
+              })}
+            </Note>
+          )}
+          <p className={records.meta}>{t("setup.server_below")}</p>
           <p className={records.meta}>{t("setup.backups_reminder")}</p>
           <p className={records.meta}>{t("setup.second_location_reminder")}</p>
         </>
@@ -488,47 +436,72 @@ export function SystemSetup() {
   }
 
   return (
-    <section aria-labelledby="setup-step">
-      <h2 className={records.sectionTitle}>{t("setup.title")}</h2>
-      <p className={records.meta}>{t("setup.step", { step: at + 1, steps: STEPS.length })}</p>
-      <h3 id="setup-step" ref={heading} tabIndex={-1}>
-        {titles[step]}
-      </h3>
-      {body}
-      <div className={records.actions}>
-        {at > 0 ? (
-          <Button
-            variant="secondary"
-            onPress={() => {
-              setAt(at - 1);
-            }}
-          >
-            {t("setup.back")}
-          </Button>
-        ) : null}
-        {at < STEPS.length - 1 ? (
+    <section className={records.panel} aria-labelledby="setup-title">
+      <h2 id="setup-title" className={records.sectionTitle}>
+        {t("setup.title")}
+      </h2>
+      <p className={records.lead}>{t("setup.welcome_lead")}</p>
+      {at === undefined || step === undefined ? (
+        <div className={records.actions}>
           <Button
             variant="primary"
             onPress={() => {
-              setAt(at + 1);
-            }}
-          >
-            {at === 0 ? t("setup.start") : t("setup.next")}
-          </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            onPress={() => {
-              host.reset();
-              test.reset();
-              void facts.refetch();
               setAt(0);
             }}
           >
-            {t("setup.again")}
+            {t("setup.start")}
           </Button>
-        )}
-      </div>
+        </div>
+      ) : (
+        <>
+          <p className={records.meta}>{t("setup.step", { step: at + 1, steps: STEPS.length })}</p>
+          <h3 ref={heading} tabIndex={-1}>
+            {titles[step]}
+          </h3>
+          {body}
+          <div className={records.actions}>
+            {at > 0 ? (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setAt(at - 1);
+                }}
+              >
+                {t("setup.back")}
+              </Button>
+            ) : null}
+            {at < STEPS.length - 1 ? (
+              <Button
+                variant="primary"
+                onPress={() => {
+                  setAt(at + 1);
+                }}
+              >
+                {t("setup.next")}
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  host.reset();
+                  void facts.refetch();
+                  setAt(0);
+                }}
+              >
+                {t("setup.again")}
+              </Button>
+            )}
+            <Button
+              variant="link"
+              onPress={() => {
+                setAt(undefined);
+              }}
+            >
+              {t("setup.close")}
+            </Button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

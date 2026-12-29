@@ -52,7 +52,7 @@ On shared hosting a crash can end Oculus before it can record anything; only the
 
 ## The Problems list
 
-**System settings › Problems** lists what Oculus noticed wrong with itself:
+**System settings › Health** has the Problems list, which shows what Oculus noticed wrong with itself:
 
 - **Server**: an operation that failed unexpectedly.
 - **A request**: a request that failed with a server error.
