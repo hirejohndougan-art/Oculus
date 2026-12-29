@@ -285,6 +285,12 @@ export function hasPostForm(markup: string): boolean {
   return POST_FORM.test(markup);
 }
 
+/**
+ * A script of this server's own in a page's markup (S-1596), as the site's
+ * pages load them. Only Oculus's own markup can hold `<script`, as `<form`.
+ */
+const OWN_SCRIPT = /<script\s+src="\/site\//;
+
 const HTTPS_ORIGIN =
   /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
 
@@ -445,7 +451,8 @@ export function pageReply(
       ? {}
       : { editRecord: Object.freeze({ ...options.editRecord }) }),
     ...(origin === undefined ? {} : { imageOrigin: origin }),
-    ...(options.script === true ? { script: true as const } : {}),
+    // A page that has one may load it, whatever drew it: a popup's search box, a header's slides.
+    ...(options.script === true || OWN_SCRIPT.test(body) ? { script: true as const } : {}),
     ...(options.ownFrames === true ? { ownFrames: true as const } : {}),
     ...(options.videos === true ? { videos: true as const } : {}),
     ...(options.recordings === true ? { recordings: true as const } : {}),
