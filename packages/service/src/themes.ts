@@ -107,6 +107,7 @@ import type { SiteCopy } from "./site-copies.js";
 import type { DuePublishDate, ExhibitPreview, HeaderVersionEntry } from "@oculus/db/on-demand";
 import type { MadePreview } from "./exhibit-previews.js";
 import type { PublishDateView, PublishHow } from "./publish-dates.js";
+import type { ErasedExhibits } from "./exhibits-away.js";
 import type { SiteExhibitView } from "./site-exhibits.js";
 import type { Missing, Named } from "./site-header-versions.js";
 import type { ListedParts, SitePagesSummary, SitePartView } from "./site-page-lists.js";
@@ -125,6 +126,8 @@ const exhibitReviews = () => import("./exhibit-reviews.js");
 const exhibitPreviews = () => import("./exhibit-previews.js");
 const exhibitsAway = () => import("./exhibits-away.js");
 const publishDates = () => import("./publish-dates.js");
+/** The most exhibits one request erases (S-3180). */
+const MAX_ERASED_AT_ONCE = 100;
 /** How a publish is made when nobody makes it by hand (T-207m): only this module can say so. */
 const HOW: unique symbol = Symbol("how a publish is made");
 const howOf = (options: unknown): PublishHow | undefined =>
@@ -479,6 +482,16 @@ export interface ThemeOperations {
     exhibitId: unknown,
     options?: { readonly expectedDraft?: unknown },
   ): Promise<ServiceResult<null>>;
+  /**
+   * Erases several in the Trash for good (S-3180), at most
+   * `MAX_ERASED_AT_ONCE`: those named and no others. One something else of
+   * the site still leads to stays, with why. Site managers only.
+   */
+  eraseSiteExhibits(
+    context: unknown,
+    siteId: unknown,
+    exhibitIds: unknown,
+  ): Promise<ServiceResult<ErasedExhibits>>;
   /**
    * When an exhibit (`exhibitId`), or the site's own design (undefined), is
    * to be published by itself (T-207m, D-1081), with the organization's
@@ -2819,6 +2832,48 @@ export function themeOperations(run: Runner): ThemeOperations {
           return gone.ok ? { ok: true, value: null } : gone;
         },
       );
+    },
+
+    eraseSiteExhibits(context, siteId, exhibitIds) {
+      return run("eraseSiteExhibits", context, async (tx, who) => {
+        const found = await designer(tx, who, siteId);
+        if (!found.ok) return found;
+        if (found.only !== undefined) {
+          return refusal(
+            ["exhibitIds"],
+            "not_permitted",
+            "Only a site manager can erase exhibits.",
+          );
+        }
+        if (
+          !Array.isArray(exhibitIds) ||
+          exhibitIds.length === 0 ||
+          exhibitIds.length > MAX_ERASED_AT_ONCE ||
+          !exhibitIds.every(isRecordId)
+        ) {
+          return refusal(
+            ["exhibitIds"],
+            "invalid_option",
+            `Name from 1 to ${String(MAX_ERASED_AT_ONCE)} exhibits to erase.`,
+          );
+        }
+        const where = { tx, org: who.organizationId, site: found.siteId, by: found.userId };
+        const { lockSitePages, readExhibit } = await siteExhibits();
+        await lockSitePages(tx, where.org, where.site);
+        const exhibits: SiteExhibitView[] = [];
+        // One erased meanwhile is gone, as was asked: it is in neither list.
+        for (const id of new Set<string>(exhibitIds)) {
+          const exhibit = await readExhibit(tx, where.org, where.site, id);
+          if (exhibit !== undefined) exhibits.push(exhibit);
+        }
+        const done = await (await exhibitsAway()).eraseTogether(where, exhibits);
+        if (!done.ok) return done;
+        for (const id of done.erased) {
+          const gone = await logged("discarded", id, where);
+          if (!gone.ok) return gone;
+        }
+        return { ok: true, value: Object.freeze({ erased: done.erased, kept: done.kept }) };
+      });
     },
 
     unpublishSiteExhibit(context, siteId, exhibitId, options) {

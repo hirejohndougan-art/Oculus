@@ -60,6 +60,8 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
 
   /** Exhibits off the site and kept (S-2940). */
   const away = new Map<string, "past" | "trash">();
+  /** Exhibits something outside the Trash still leads to. */
+  const linked = new Set<string>();
   const placeOf = (id: string) => away.get(id) ?? (shown.has(id) ? "site" : "drafts");
 
   function listed(id: string) {
@@ -268,6 +270,8 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
   const base = `/api/sites/${site}`;
   return {
     refusals,
+    away,
+    linked,
     draftView,
     /** As it would be with everything published. */
     whole: () => ({
@@ -355,6 +359,23 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           else shown.delete(one);
         }
         return gone ? [200, { exhibit: null }] : oneExhibit(id);
+      },
+      // Several erased at once (S-3180); one something still leads to is kept, with why.
+      [`POST ${base}/exhibit-trash/erase`]: (sent: Sent): Reply => {
+        const { exhibitIds } = sent.body as { readonly exhibitIds: readonly string[] };
+        const stay = exhibitIds.filter((one) => away.get(one) !== "trash" || linked.has(one));
+        const erased = exhibitIds.filter((one) => !stay.includes(one));
+        for (const one of erased) {
+          for (const part of [one, ...membersOf(next.get(one) ?? { id: one })]) next.delete(part);
+          away.delete(one);
+        }
+        const kept = stay.map((one) => ({
+          id: one,
+          issues: [
+            { path: ["exhibitId"], code: "still_used", message: "A page still links to it." },
+          ],
+        }));
+        return [200, { erased, kept }];
       },
       [`DELETE ${base}/exhibits/*`]: (sent: Sent): Reply => {
         const [before = "", last = ""] = sent.path.split("/").slice(-2);

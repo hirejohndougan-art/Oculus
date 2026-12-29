@@ -8634,6 +8634,51 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Después de esto no se podrán recuperar la exhibición ni sus páginas. Sus fotos y registros se quedan en el archivo.",
   "exhibits.erase_yes": "Borrarla para siempre",
   "exhibits.leave_it": "Dejarla como está",
+  "exhibits.several.group": "Varias exhibiciones a la vez",
+  "exhibits.several.select": "Seleccionar {name}",
+  "exhibits.several.select_all": "{count, plural, one {Seleccionarla} other {Seleccionar las #}}",
+  "exhibits.several.selected": "{count} seleccionadas",
+  "exhibits.several.working": "En curso: {done} de {of} listas",
+  "exhibits.several.empty": "Vaciar la papelera",
+  "exhibits.several.past_sure":
+    "¿Pasar {count, plural, one {# exhibición} other {# exhibiciones}} a Exhibiciones pasadas?",
+  "exhibits.several.past_what":
+    "Salen del sitio ahora. Un enlace antiguo a una dice que la exhibición ha cerrado. Se conserva todo, y puede volver a ponerlas cuando quiera.",
+  "exhibits.several.past_yes": "Pasarlas a exhibiciones pasadas",
+  "exhibits.several.trash_sure":
+    "¿Mover {count, plural, one {# exhibición} other {# exhibiciones}} a la papelera?",
+  "exhibits.several.trash_what":
+    "Los visitantes dejan de ver las que están en el sitio. Cada una queda en la papelera con sus páginas durante 30 días, donde puede recuperarla, y luego se borra para siempre.",
+  "exhibits.several.trash_yes": "Eliminarlas",
+  "exhibits.several.back_sure":
+    "¿Volver a poner {count, plural, one {# exhibición} other {# exhibiciones}} en el sitio?",
+  "exhibits.several.back_what":
+    "Los visitantes vuelven a verlas ahora, como están aquí. Se quita un último día que ya pasó.",
+  "exhibits.several.back_yes": "Volver a ponerlas",
+  "exhibits.several.back_anyway": "Volver a ponerlas de todos modos",
+  "exhibits.several.erase_sure":
+    "¿Borrar {count, plural, one {# exhibición} other {# exhibiciones}} para siempre?",
+  "exhibits.several.erase_what":
+    "Las exhibiciones y sus páginas no se pueden recuperar después de esto. Sus fotos y registros siguen en el archivo.",
+  "exhibits.several.erase_yes": "Borrarlas para siempre",
+  "exhibits.several.empty_sure":
+    "¿Vaciar la papelera? Se {count, plural, one {borrará # exhibición} other {borrarán # exhibiciones}} para siempre.",
+  "exhibits.several.empty_yes": "Borrar todo lo de la papelera",
+  "exhibits.several.leave": "Dejarlas como están",
+  "exhibits.several.said_past":
+    "{count, plural, one {# exhibición está} other {# exhibiciones están}} en Exhibiciones pasadas. Los visitantes ya no las ven.",
+  "exhibits.several.said_trash":
+    "{count, plural, one {Se eliminó # exhibición} other {Se eliminaron # exhibiciones}}.",
+  "exhibits.several.said_back":
+    "{count, plural, one {# exhibición está} other {# exhibiciones están}} otra vez en el sitio.",
+  "exhibits.several.said_out":
+    "{count, plural, one {# exhibición salió} other {# exhibiciones salieron}} de la papelera. Las que habían estado en el sitio están en Exhibiciones pasadas, las demás en Borradores.",
+  "exhibits.several.said_erased":
+    "{count, plural, one {Se borró # exhibición} other {Se borraron # exhibiciones}} para siempre.",
+  "exhibits.several.failed":
+    "{count, plural, one {# exhibición quedó} other {# exhibiciones quedaron}} como estaban:",
+  "exhibits.several.warned":
+    "La revisión de accesibilidad encontró cosas que mirar, así que {count, plural, one {# exhibición aún no está} other {# exhibiciones aún no están}} de vuelta en el sitio:",
   "exhibits.said.past": "{name} está en Exhibiciones pasadas. Los visitantes ya no la ven.",
   "exhibits.said.trash": "{name} se eliminó.",
   "exhibits.said.back": "{name} está otra vez en el sitio.",
