@@ -33,6 +33,7 @@
 | B15 | T-216, partner collections | Partners and handwriting. **Merged 2026-12-28** | main | none | 1470 to 1474 | S-3070 to S-3074 |
 | B16 | T-217, handwriting checked by a person | Partners and handwriting. **Merged 2026-12-28** | main | none | 1475 to 1479 | S-3075 to S-3079 |
 | B17 | S-3080, settings as a cog with tabs, and Help beside the account (John, 2026-12-28 7:01 PM CT: "merge") | chat with John. **READY, for the next merge run** | main | none | none | none |
+| B18 | S-3090, a new item's next ID number filled in (John, 2026-12-28: "Sure", to building it and handing it to the merge run) | chat with John. **READY, for the next merge run** | main | none | none | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
 - **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.
