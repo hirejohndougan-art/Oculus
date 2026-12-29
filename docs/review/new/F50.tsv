@@ -1,0 +1,11 @@
+run	found_on	state	problem	could_have
+F50	2026-12-29	held	In a report sorted by a number, price, size or length of time, 1,200 came before 300, and 1.5 before 1.25	Put the largest at the wrong end of a printed list
+F50	2026-12-29	held	A report's date filters left out dates with an unknown month or day, dates that are one of several years, and years before the common era	Left dated items out of a report with no word of it
+F50	2026-12-29	held	A report's "is" filter missed items with more than one subject or place, and a number typed without its comma	Gave a list and a count that were too short
+F50	2026-12-29	held	A report's Status column showed the computer's own name (ready_for_review), and filtering by the words staff see found nothing	Printed odd words in a report, or gave an empty one
+F50	2026-12-29	held	With over 100 records waiting for review, the bell looked at only 100 of them: other sites could be left out, and once cleared it might not come back for new ones	Left records waiting that nobody was told of
+F50	2026-12-29	held	A batch of hundreds of published or returned records pushed everything else out of a person's notices	Hid that an import had failed or a file was ready
+F50	2026-12-29	held	After a notice was cleared, a second request for copies of the same day, or damage found out about later, wasn't told of	Left a request unanswered or a loss unnoticed
+F50	2026-12-29	held	After the notice about rights ending was cleared, nothing was said when one had ended, if another ended later	Kept using a picture after permission for it had run out
+F50	2026-12-29	held	Opening the list of saved sets read every record number of every set, only to count them	Slowed the server or used up its memory with many large sets
+F50	2026-12-29	held	Undoing a change to an urgent notice could put it away for years, and a far-off date gave a server error	Hid a failed backup from the person who did it

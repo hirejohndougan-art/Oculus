@@ -110,6 +110,112 @@ describe("validateReportDefinition (T-143a)", () => {
 });
 
 describe("runReport (T-143a)", () => {
+  /** The titles a report gives over records with one field of `kind`. */
+  const over = (
+    kind: ReportField["kind"],
+    values: Readonly<Record<string, unknown>>,
+    input: Record<string, unknown>,
+  ) => {
+    const r = runReport(
+      def({ recordType: "item", columns: ["title"], ...input }),
+      [{ key: "x", label: "X", kind }],
+      Object.entries(values).map(([title, x]) => rec(title, { x })),
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.issues));
+    return r.value.rows.map((row) => row[0]);
+  };
+  const sorted = (kind: ReportField["kind"], values: Readonly<Record<string, unknown>>) =>
+    over(kind, values, { sort: { column: "x", direction: "asc" } });
+
+  it("sorts numbers, money, measurements and lengths of time by how much they are (S-1990)", () => {
+    expect(
+      sorted("number", { big: 1200, mid: 300, more: 1.5, less: 1.25, low: -5, high: -3 }),
+    ).toEqual(["low", "high", "less", "more", "mid", "big"]);
+    const usd = (amount: number) => ({ amount, currency: "USD" });
+    expect(sorted("money", { big: usd(1200), mid: usd(300), none: undefined })).toEqual([
+      "mid",
+      "big",
+      "none",
+    ]);
+    const size = (unit: string, ...dimensions: number[]) => ({ dimensions, unit });
+    expect(
+      sorted("measurement", {
+        "20 cm": size("cm", 20),
+        "7 in": size("in", 7),
+        "7 x 9 in": size("in", 7, 9),
+        "9 mm": size("mm", 9),
+      }),
+    ).toEqual(["9 mm", "7 in", "7 x 9 in", "20 cm"]);
+    expect(sorted("duration", { hour: "PT1H", minutes: "PT50M" })).toEqual(["minutes", "hour"]);
+    expect(
+      over(
+        "number",
+        { a: 1200, b: 300, none: undefined },
+        {
+          sort: { column: "x", direction: "desc" },
+        },
+      ),
+    ).toEqual(["a", "b", "none"]);
+  });
+
+  it("finds and sorts dates with an unknown month or day, sets and early years (S-1991)", () => {
+    const dates = {
+      april: "1985-04-XX",
+      year: "2004-XX",
+      either: "[1967,1968]",
+      bc: "-0044",
+      later: "2010",
+    };
+    expect(
+      over("date", dates, { filters: [{ column: "x", op: "from", value: "1985-04-30" }] }),
+    ).toEqual(["april", "year", "later"]);
+    expect(over("date", dates, { filters: [{ column: "x", op: "to", value: "1967" }] })).toEqual([
+      "either",
+      "bc",
+    ]);
+    expect(sorted("date", dates)).toEqual(["bc", "either", "april", "year", "later"]);
+  });
+
+  it("matches any one value of a field that repeats, and a number however it is typed (S-1992)", () => {
+    const terms = { both: [{ label: "Railroads" }, { label: "Depots" }], one: { label: "Depots" } };
+    const is = (op: string, value: string) => ({ filters: [{ column: "x", op, value }] });
+    expect(over("controlled_term", terms, is("is", "depots"))).toEqual(["both", "one"]);
+    expect(over("controlled_term", terms, is("is_not", "Railroads"))).toEqual(["one"]);
+    expect(over("controlled_term", terms, is("is", "Railroads; Depots"))).toEqual(["both"]);
+    const numbers = { a: 1200, b: 300, c: undefined };
+    for (const typed of ["1200", "1,200", "1200.0"]) {
+      expect(over("number", numbers, is("is", typed))).toEqual(["a"]);
+    }
+    expect(over("number", numbers, is("is_not", "1200"))).toEqual(["b", "c"]);
+    expect(over("number", numbers, is("is", "1,2"))).toEqual([]);
+    expect(over("money", { a: { amount: 1200, currency: "USD" } }, is("is", "$1,200"))).toEqual([
+      "a",
+    ]);
+  });
+
+  it("says a record's status in words, and finds it by them or by its key (S-1993)", () => {
+    const status = (value: string) =>
+      runReport(
+        def({
+          recordType: "item",
+          columns: ["state"],
+          filters: [{ column: "state", op: "is", value }],
+          groupBy: "state",
+        }),
+        FIELDS,
+        [rec("A", {}, "ready_for_review"), rec("B", {})],
+      );
+    for (const value of ["Ready for review", "ready_for_review"]) {
+      expect(status(value)).toMatchObject({
+        ok: true,
+        value: {
+          rows: [["Ready for review"]],
+          groups: [{ value: "Ready for review", count: 1 }],
+        },
+      });
+    }
+  });
+
   it("lists columns as people read them", () => {
     const r = run({
       recordType: "item",
@@ -122,7 +228,7 @@ describe("runReport (T-143a)", () => {
       "Number",
       "Status",
     ]);
-    expect(r.rows[0]).toEqual(["Depot", "Photograph", "Railroads; Depots", "2020.1.1", "draft"]);
+    expect(r.rows[0]).toEqual(["Depot", "Photograph", "Railroads; Depots", "2020.1.1", "Draft"]);
     expect(r.total).toBe(4);
   });
 

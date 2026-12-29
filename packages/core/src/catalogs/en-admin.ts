@@ -13845,7 +13845,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.record_sent_back":
     '{named, select, yes {"{name}" was} other {A record of yours was}} sent back to you to finish',
   "notifications.kind.records_published":
-    '{named, select, yes {"{name}", which you sent for review, was published} other {{count, plural, one {A record you sent for review was} other {# records you sent for review were}} published}}',
+    '{named, select, yes {"{name}", which you sent for review, was published} other {{count, plural, one {A record you sent for review was} other {#{more, select, yes {+} other {}} records you sent for review were}} published}}',
   "notifications.kind.changes_approved":
     '{named, select, yes {Your change of "{name}" was approved} other {{count, plural, one {A change of yours was} other {# changes of yours were}} approved}}',
   "notifications.kind.change_turned_down":
@@ -13857,7 +13857,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.export_ready": "The bag of files you asked for is ready to download",
   "notifications.kind.export_failed": "The bag of files you asked for couldn't be made",
   "notifications.kind.text_read":
-    'The text you asked to be read is ready{named, select, yes {: "{name}"} other {{count, plural, one {} other {, for # files}}}}',
+    'The text you asked to be read is ready{named, select, yes {: "{name}"} other {{count, plural, one {} other {, for #{more, select, yes {+} other {}} files}}}}',
   "notifications.kind.text_not_read":
     "The text of {count, plural, one {a file} other {# files}} you asked for couldn't be read",
   "notifications.kind.backup_failed":

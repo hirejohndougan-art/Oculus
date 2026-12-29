@@ -13846,7 +13846,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.kind.record_sent_back":
     "{named, select, yes {«{name}» se le devolvió} other {Un registro suyo se le devolvió}} para que lo termine",
   "notifications.kind.records_published":
-    "{named, select, yes {Se publicó «{name}», que usted envió a revisión} other {{count, plural, one {Se publicó un registro que usted envió a revisión} other {Se publicaron # registros que usted envió a revisión}}}}",
+    "{named, select, yes {Se publicó «{name}», que usted envió a revisión} other {{count, plural, one {Se publicó un registro que usted envió a revisión} other {Se publicaron #{more, select, yes {+} other {}} registros que usted envió a revisión}}}}",
   "notifications.kind.changes_approved":
     "{named, select, yes {Se aprobó su cambio de «{name}»} other {{count, plural, one {Se aprobó un cambio suyo} other {Se aprobaron # cambios suyos}}}}",
   "notifications.kind.change_turned_down":
@@ -13858,7 +13858,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.kind.export_ready": "El paquete de archivos que pidió está listo para descargar",
   "notifications.kind.export_failed": "No se pudo crear el paquete de archivos que pidió",
   "notifications.kind.text_read":
-    "El texto que pidió leer está listo{named, select, yes {: «{name}»} other {{count, plural, one {} other {, de # archivos}}}}",
+    "El texto que pidió leer está listo{named, select, yes {: «{name}»} other {{count, plural, one {} other {, de #{more, select, yes {+} other {}} archivos}}}}",
   "notifications.kind.text_not_read":
     "No se pudo leer el texto de {count, plural, one {un archivo} other {# archivos}} que pidió",
   "notifications.kind.backup_failed":

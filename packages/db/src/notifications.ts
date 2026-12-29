@@ -28,7 +28,7 @@ import { sql, type Sql } from "./sql.js";
 const STAMP = `YYYY-MM-DD"T"HH24:MI:SS.MS"Z"`;
 /** Marks nobody has touched for this long go. */
 const MARK_DAYS = 400;
-/** The most groups of events one person's list reads. */
+/** The most of each kind of event, and of each other list here, one person's list reads. */
 export const MAX_NOTIFICATION_EVENTS = 200;
 
 export interface NotificationEventInput {
@@ -98,7 +98,11 @@ export interface StoredNotificationEvent {
   readonly recordState: string | null;
 }
 
-/** The person's own events of the last `NOTIFICATION_DAYS`, newest first. */
+/**
+ * The person's own events of the last `NOTIFICATION_DAYS`, newest first: the
+ * newest `MAX_NOTIFICATION_EVENTS` of each kind, so a batch of hundreds of
+ * one kind never hides the others (S-1995).
+ */
 export async function recentNotificationEvents(
   db: Queryable,
   organizationId: OrganizationId,
@@ -115,13 +119,15 @@ export async function recentNotificationEvents(
   }>(sql`
     SELECT e.kind, e.site_id::text AS site_id, e.record_id::text AS record_id, e.detail, e.amount,
            to_char(e.created_at AT TIME ZONE 'UTC', ${STAMP}) AS at, r.workflow_state AS state
-    FROM public.notification_events e
+    FROM (
+      SELECT n.*, row_number() OVER (PARTITION BY n.kind ORDER BY n.created_at DESC, n.id) AS place
+      FROM public.notification_events n
+      WHERE n.organization_id = ${organizationId}::uuid AND n.user_id = ${userId}::uuid
+        AND n.created_at > clock_timestamp() - make_interval(days => ${NOTIFICATION_DAYS})) e
     LEFT JOIN public.records r ON r.organization_id = e.organization_id AND r.id = e.record_id
-    WHERE e.organization_id = ${organizationId}::uuid AND e.user_id = ${userId}::uuid
-      AND e.created_at > clock_timestamp() - make_interval(days => ${NOTIFICATION_DAYS})
+    WHERE e.place <= ${MAX_NOTIFICATION_EVENTS}
       AND (e.record_id IS NULL OR r.id IS NOT NULL)
-    ORDER BY e.created_at DESC
-    LIMIT ${MAX_NOTIFICATION_EVENTS}`);
+    ORDER BY e.created_at DESC`);
   return rows.map((r) =>
     Object.freeze({
       kind: r.kind,
@@ -205,6 +211,46 @@ export interface SiteWaiting {
   readonly count: number;
   readonly newest: string;
   readonly urgent?: boolean;
+}
+
+/** Records waiting for review by site, on `sites` (`"all"`: every site), all of them counted (S-1994). */
+export async function recordsToReviewBySite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  sites: "all" | readonly string[],
+): Promise<readonly SiteWaiting[]> {
+  return bySite(
+    db,
+    sites,
+    (here) => sql`
+      SELECT s.site_id::text AS site_id, count(*)::int AS n, false AS urgent,
+             to_char(max(s.updated_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
+      FROM public.records s
+      WHERE s.organization_id = ${organizationId}::uuid AND s.workflow_state = 'ready_for_review'
+        AND s.site_id IS NOT NULL AND ${here}
+      GROUP BY s.site_id ORDER BY s.site_id`,
+  );
+}
+
+/**
+ * When each of `ids` was first written down, by ID (S-1996): requests for
+ * copies or incidents, whose own day says only when they were asked or
+ * happened.
+ */
+export async function firstWrittenDown(
+  db: Queryable,
+  organizationId: OrganizationId,
+  what: "reproduction_requests" | "incidents",
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const wanted = ids.filter((id) => isRecordId(id));
+  if (wanted.length === 0) return new Map();
+  const rows = await db.rows<{ id: string; at: string }>(sql`
+    SELECT x.id::text AS id, to_char(x.recorded_at AT TIME ZONE 'UTC', ${STAMP}) AS at
+    FROM ${what === "incidents" ? sql`public.incidents` : sql`public.reproduction_requests`} x
+    WHERE x.organization_id = ${organizationId}::uuid AND x.id = ANY(${wanted}::uuid[])
+      AND x.version = 1`);
+  return new Map(rows.map((r) => [r.id, r.at]));
 }
 
 /** New public submissions by site, on `sites` (`"all"`: every site). */

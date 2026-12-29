@@ -8,6 +8,7 @@ import { csrfTokenFor, type SiteId, type UserId } from "@oculus/core";
 import type { StaffNotification } from "@oculus/core/notifications";
 import { runCleanup, sql } from "@oculus/db";
 import { insertNotificationEvent } from "@oculus/db/on-demand";
+import { from } from "../../service/src/notification-sources.js";
 import type { NotificationList } from "../../service/src/notifications.js";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -249,6 +250,90 @@ describe("a person's own work", () => {
     ok(await w.service.publish(as(w.manager), own.id as never, { expectedVersion: up.version }));
     expect(await seen(w.manager, "records_published")).toEqual([]);
   });
+
+  it("tells of the rest beside a batch of hundreds, and that there may be more (S-1995)", async () => {
+    const helper = await w.member(w.a, "Batch");
+    tokens.set(helper, (await fullSession(w.db, helper, w.a)).token);
+    ok(
+      await w.service.grantRole(as(w.root), {
+        userId: helper,
+        role: "site_manager",
+        siteId: w.a1,
+        scope: null,
+      }),
+    );
+    await insertNotificationEvent(w.db, w.a, {
+      kind: "import_finished",
+      userId: helper,
+      siteId: w.a1,
+      detail: "ead",
+      amount: 3,
+    });
+    const record = await makeObject(w, w.a, w.a1, "An invented fiddle");
+    await w.db.execute(sql`
+      INSERT INTO public.notification_events (organization_id, user_id, kind, site_id, record_id)
+      SELECT ${w.a}::uuid, ${helper}::uuid, 'records_published', ${w.a1}::uuid, ${record.id}::uuid
+      FROM generate_series(1, 230)`);
+    expect(await seen(helper, "import_finished")).toMatchObject([{ count: 3, detail: "ead" }]);
+    expect(await seen(helper, "records_published")).toMatchObject([{ count: 200, more: true }]);
+    const facts = (kind: "record_sent_back" | "import_finished", n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        kind,
+        id: String(i),
+        level: 1,
+        at: null,
+        link: "/",
+      }));
+    const found = from({ ok: true, value: null }, () => [
+      ...facts("record_sent_back", 60),
+      ...facts("import_finished", 1),
+    ]);
+    expect(found?.capped).toBe(true);
+    expect(found?.facts.map((f) => f.kind)).toEqual([
+      ...Array<string>(50).fill("record_sent_back"),
+      "import_finished",
+    ]);
+  });
+});
+
+describe("more records waiting than one page of the review list", () => {
+  it("counts every site's, and tells again when another comes (S-1994)", async () => {
+    const before = new Map(
+      (await seen(w.root, "records_to_review")).map((n) => [n.siteId, n.count ?? 0]),
+    );
+    const make = async (site: SiteId, title: string) => {
+      const made = await makeObject(w, w.a, site, title);
+      ok(
+        await w.service.submitForReview(as(w.root), made.id as never, {
+          expectedVersion: made.version,
+        }),
+      );
+    };
+    for (let i = 0; i < 101; i += 1) await make(w.a1, `An invented button ${String(i)}`);
+    await make(w.a2, "An invented badge");
+    const a1 = (before.get(w.a1) ?? 0) + 101;
+    const waiting = await seen(w.root, "records_to_review");
+    expect(new Map(waiting.map((n) => [n.siteId, n.count]))).toEqual(
+      new Map([
+        [w.a1, a1],
+        [w.a2, (before.get(w.a2) ?? 0) + 1],
+      ]),
+    );
+    expect(waiting.some((n) => n.more === true)).toBe(false);
+    // The site's own reviewer hears of that site alone, just as whole.
+    const [theirs, ...others] = await seen(w.manager, "records_to_review");
+    expect(theirs).toMatchObject({ siteId: w.a1, count: a1 });
+    expect(others).toEqual([]);
+    if (theirs === undefined) throw new Error("nothing to clear");
+    await act(w.manager, "clear", [theirs]);
+    expect(await seen(w.manager, "records_to_review")).toEqual([]);
+    for (let i = 0; i < 3; i += 1) {
+      await make(w.a1, `A later button ${String(i)}`);
+      const [again] = await seen(w.manager, "records_to_review");
+      expect(again).toMatchObject({ count: a1 + 1 + i });
+      if (again !== undefined) await act(w.manager, "clear", [again]);
+    }
+  }, 120_000);
 });
 
 describe("read, snooze, clear", () => {
@@ -370,6 +455,19 @@ describe("read, snooze, clear", () => {
         },
         "invalid_item",
       ],
+      // No later than a snooze may go, nor a day no calendar here holds (S-1999).
+      ...["2099-01-01T08:00:00.000Z", "+275760-09-13T00:00:00.000Z", "-000044-03-15T00:00:00Z"].map(
+        (snoozedUntil) =>
+          [
+            {
+              action: "undo",
+              undo: [
+                { key: "backup_failed:last", readLevel: null, clearedLevel: null, snoozedUntil },
+              ],
+            },
+            "invalid_item",
+          ] as const,
+      ),
     ] as const) {
       const got = await call("POST", "/changes", w.manager, body);
       expect(got.status, code).toBe(422);

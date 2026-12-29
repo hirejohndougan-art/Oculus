@@ -24,6 +24,14 @@ async function told(user: UserId, kind: string): Promise<readonly StaffNotificat
   expect(list.missing).toEqual([]);
   return list.notifications.filter((n) => n.kind === kind);
 }
+const active = async (user: UserId, kind: string) =>
+  (await told(user, kind)).filter((n) => !n.cleared);
+async function clear(user: UserId, kind: string): Promise<void> {
+  const items = (await active(user, kind)).map(({ key, level }) => ({ key, level }));
+  expect(items.length).toBeGreaterThan(0);
+  ok(await c.w.service.changeNotifications(as(user), { action: "clear", items }));
+  expect(await active(user, kind)).toEqual([]);
+}
 async function whoHears(kind: string): Promise<UserId[]> {
   const out: UserId[] = [];
   for (const user of everyone()) if ((await told(user, kind)).length > 0) out.push(user);
@@ -63,6 +71,30 @@ describe("the features held or merged after the bell (S-817)", () => {
     const gone = await right({ startsOn: day(-60), endsOn: day(-2), remindDays: 30 });
     expect(gone.status, gone.body).toBe(201);
     expect(await told(c.w.manager, "rights_ending")).toMatchObject([{ count: 2, detail: "late" }]);
+  });
+
+  it("tells again of rights once one has ended, though another ends later (S-1997)", async () => {
+    const plate = await c.record(c.w.a1, "Invented plate");
+    const right = async (startsOn: string, endsOn: string) => {
+      const made = await c.call("POST", "/api/rights-records", "cataloger", {
+        siteId: c.w.a1,
+        rights: {
+          kind: "right",
+          type: "copyright",
+          party: "Invented Engraver",
+          objects: [plate],
+          startsOn,
+          endsOn,
+          remindDays: 30,
+        },
+      });
+      expect(made.status, made.body).toBe(201);
+    };
+    await right(day(-90), day(20));
+    await clear(c.w.cataloger, "rights_ending");
+    // The newest thing to have turned: this one ended yesterday.
+    await right(day(-90), day(-1));
+    expect(await active(c.w.cataloger, "rights_ending")).toMatchObject([{ detail: "late" }]);
   });
 
   it("tells those who may decide them of requests for copies, until each is answered", async () => {
@@ -214,5 +246,43 @@ describe("the features held or merged after the bell (S-817)", () => {
       .replies[0];
     ok(await c.w.service.dismissReportReply(as(c.w.cataloger), reply?.id));
     expect(await whoHears("report_replies")).toEqual([]);
+  });
+
+  it("tells again of a second request and incident of the same day (S-1996)", async () => {
+    const chart = await c.record(c.w.a1, "Invented chart");
+    const ask = async (requester: string, askedOn: string) => {
+      const made = await c.call("POST", "/api/reproduction-requests", "cataloger", {
+        siteId: c.w.a1,
+        request: {
+          requester,
+          purpose: "publication",
+          askedOn,
+          items: [{ recordId: chart, what: "All" }],
+        },
+      });
+      expect(made.status, made.body).toBe(201);
+    };
+    await ask("Invented Reader", today);
+    await clear(c.w.manager, "copy_requests");
+    await ask("Another Reader", today);
+    expect(await active(c.w.manager, "copy_requests")).toMatchObject([{ count: 2 }]);
+    const damage = async (happenedOn: string) => {
+      const made = await c.call("POST", "/api/incidents", "cataloger", {
+        siteId: c.w.a1,
+        incident: {
+          kind: "theft",
+          summary: "Invented loss.",
+          happenedOn,
+          reportedBy: "Invented Guard",
+          objects: [{ recordId: chart, outcome: "missing" }],
+        },
+      });
+      expect(made.status, made.body).toBe(201);
+    };
+    await damage(today);
+    await clear(c.w.cataloger, "incidents_open");
+    // Found out about later than it happened.
+    await damage(day(-40));
+    expect(await active(c.w.cataloger, "incidents_open")).toHaveLength(1);
   });
 });

@@ -20,6 +20,7 @@ import { createHash } from "node:crypto";
 import { issue, type Access, type UserId } from "@oculus/core";
 import {
   MAX_NOTIFICATION_CHANGE,
+  MAX_SNOOZE_DAYS,
   NOTIFICATION_GROUPS,
   NO_MARKS,
   isActiveNotification,
@@ -323,6 +324,7 @@ export function notificationOperations(
           `Give 1 to ${String(MAX_NOTIFICATION_CHANGE)} notifications.`,
         );
       }
+      const furthest = clock().getTime() + (MAX_SNOOZE_DAYS + 1) * 86_400_000;
       const wanted = new Map<string, { level: number; marks: NotificationMarks }>();
       for (const [i, item] of (items as unknown[]).entries()) {
         const key = own(item, "key");
@@ -338,7 +340,8 @@ export function notificationOperations(
           if (
             !(readLevel === null || isNotificationLevel(readLevel)) ||
             !(clearedLevel === null || isNotificationLevel(clearedLevel)) ||
-            !(snoozedUntil === null || !Number.isNaN(day)) ||
+            // No further than a snooze may go, or an urgent one could be put away for good (S-1999).
+            !(snoozedUntil === null || (day >= 0 && day <= furthest)) ||
             (!clearable && clearedLevel !== null)
           ) {
             return bad;

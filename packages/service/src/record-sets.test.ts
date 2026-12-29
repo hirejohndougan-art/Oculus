@@ -23,6 +23,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { listRecordSets } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -235,6 +236,10 @@ describe("saved sets (T-147a)", () => {
     expect(ok(await service.listRecordSets(at(w.org, w.reader1, w.s1))).map((s) => s.id)).toEqual([
       id,
     ]);
+    // The list counts each set's records without reading any of them (S-1998).
+    const listed = await listRecordSets(s.writer, w.org, w.root, "all");
+    expect(listed).toMatchObject([{ id, size: 3 }]);
+    expect(listed[0]).not.toHaveProperty("definition");
     // s2's manager doesn't see s1 whole: no such set.
     expect(codes(await service.readRecordSet(at(w.org, w.manager2, w.s2), id))).toEqual([
       "unknown_set",
