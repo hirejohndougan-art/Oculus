@@ -176,10 +176,101 @@ describe("Reports", () => {
       shared: true,
       expectedVersion: 2,
     });
+    // Asked first (S-2001): it may be everyone's.
     await user.click(screen.getByRole("button", { name: "Delete Lanterns in poor shape" }));
+    await user.click(screen.getByRole("button", { name: "Keep it" }));
+    await user.click(screen.getByRole("button", { name: "Delete Lanterns in poor shape" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Yes, delete Lanterns in poor shape" }));
     await vi.waitFor(() => {
       expect(sent.some((s) => s.method === "DELETE")).toBe(true);
     });
+  });
+
+  /** Holds back the answers to `method path` until the returned function is called. */
+  function holdBack(method: string, path: string): () => void {
+    const answer = globalThis.fetch;
+    let go = () => {};
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (input === path && init.method === method) await held;
+      return answer(input, init);
+    });
+    return () => {
+      go();
+    };
+  }
+
+  const OTHER = { ...SAVED, id: "44444444-4444-4444-8444-444444444444", name: "Other lanterns" };
+
+  it("never saves one report over another opened while it was being saved (S-2001)", async () => {
+    const sent = server([SAVED, OTHER]);
+    const go = holdBack("PUT", `/api/reports/saved/${REPORT_ID}`);
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    await user.click(await screen.findByRole("button", { name: "Open Lanterns in poor shape" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await user.click(screen.getByRole("button", { name: "Open Other lanterns" }));
+    go();
+    await vi.waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    });
+    expect(screen.getByRole("heading", { name: "Report: Other lanterns" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(sent.filter((s) => s.method === "PUT").map((s) => s.path)).toEqual([
+      `/api/reports/saved/${REPORT_ID}`,
+      `/api/reports/saved/${OTHER.id}`,
+    ]);
+  });
+
+  it("doesn't show one report's rows under another opened while it ran (S-2001)", async () => {
+    server([SAVED, OTHER]);
+    const go = holdBack("POST", "/api/reports/run");
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    await user.click(await screen.findByRole("button", { name: "Open Lanterns in poor shape" }));
+    await user.click(screen.getByRole("button", { name: "Run the report" }));
+    await user.click(screen.getByRole("button", { name: "Open Other lanterns" }));
+    go();
+    expect(await screen.findByRole("button", { name: "Run the report" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "1 record" })).toBeNull();
+  });
+
+  it("shows a column the template has lost, so it can be taken off (S-2002)", async () => {
+    const definition = { ...SAVED.definition, columns: ["title", "wick"], filters: [] };
+    const sent = server([{ ...SAVED, definition }]);
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/reports`);
+    await user.click(await screen.findByRole("button", { name: "Open Lanterns in poor shape" }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: /wick \(no longer in the template\)/ }),
+    );
+    expect(screen.queryByRole("checkbox", { name: /wick/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Run the report" }));
+    expect(sent.find((s) => s.path === "/api/reports/run")?.body).toMatchObject({
+      definition: { columns: ["title"] },
+    });
+  });
+
+  it("says when the record types can't be read (S-2002)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/record-types": [503, { error: "unavailable" }],
+      "GET /api/templates": [200, TEMPLATES_REPLY],
+      "GET /api/reports/saved": [200, { reports: [] }],
+    });
+    renderAt(`/sites/${SITE_1}/reports`);
+    const build = (await screen.findByRole("heading", { name: "Build a report" })).closest(
+      "section",
+    );
+    if (build === null) throw new Error("no panel");
+    expect(await within(build).findByRole("alert")).toBeTruthy();
   });
 
   it("runs a report over loans: no record type, the source's own columns (T-143d)", async () => {

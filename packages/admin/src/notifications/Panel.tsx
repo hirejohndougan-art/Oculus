@@ -40,7 +40,7 @@ export default function Panel(props: { readonly onClose: () => void }) {
           className={styles.action}
           disabled={busy || unread.length === 0}
           onClick={() => {
-            act("read", unread);
+            void act("read", unread);
           }}
         >
           {t("notifications.mark_all_read")}
@@ -89,7 +89,7 @@ export default function Panel(props: { readonly onClose: () => void }) {
                           disabled={busy}
                           aria-label={t("notifications.clear_group_named", { group: name })}
                           onClick={() => {
-                            act("clear", clearable);
+                            void act("clear", clearable);
                           }}
                         >
                           {t("notifications.clear_group")}
@@ -104,14 +104,14 @@ export default function Panel(props: { readonly onClose: () => void }) {
                           siteName={siteName(n)}
                           busy={busy}
                           onOpen={() => {
-                            if (!n.read) act("read", [n]);
+                            if (!n.read) void act("read", [n]);
                             props.onClose();
                           }}
                           onSnooze={(until) => {
-                            act("snooze", [n], until);
+                            void act("snooze", [n], until);
                           }}
                           onClear={() => {
-                            act("clear", [n]);
+                            void act("clear", [n]);
                           }}
                         />
                       ))}

@@ -17,7 +17,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
-import { problemText } from "../api";
+import { ApiError, problemText } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
@@ -120,7 +120,11 @@ export function SetList(props: { readonly siteId: string; readonly siteName: str
                     <td>
                       {s.mine
                         ? s.shared
-                          ? t("admin.sets.sets.yours_shared_with_this_site")
+                          ? t(
+                              s.sharedElsewhere === true
+                                ? "admin.sets.sets.yours_shared_elsewhere"
+                                : "admin.sets.sets.yours_shared_with_this_site",
+                            )
                           : t("admin.sets.sets.yours_only")
                         : t("admin.sets.sets.shared_with_you")}
                     </td>
@@ -167,7 +171,13 @@ export function SetScreen(props: {
       <p role="status">{t("admin.sets.sets.loading")}</p>
     ) : (
       <>
-        <h1 className={styles.pageTitle}>{t("admin.sets.sets.set_not_found")}</h1>
+        <h1 className={styles.pageTitle}>
+          {t(
+            set.error instanceof ApiError && set.error.status === 404
+              ? "admin.sets.sets.set_not_found"
+              : "admin.sets.sets.sets",
+          )}
+        </h1>
         <Note tone="amber">{problemText(set.error)}</Note>
         <TextLink href={`/sites/${props.siteId}/sets`}>
           {t("admin.sets.sets.back_to_sets")}
@@ -203,6 +213,8 @@ function SetEditor(props: {
   // A save sends the whole list: while the set holds records this person
   // can't see here, only a copy of what they see may be saved.
   const editable = set.mine && set.hidden === 0;
+  // Saving puts the saved set in this one's place: nothing typed meanwhile may be lost (S-2003).
+  const fixed = !editable || busy;
   // Deleted since: a save goes without them, so there is one to make (S-1436).
   const deleted = set.deleted ?? 0;
 
@@ -267,7 +279,9 @@ function SetEditor(props: {
             {`${t("admin.sets.sets.n_records", { set: set.size })} · `}
             {set.mine
               ? set.shared
-                ? t("admin.sets.sets.yours_shared_with_site_name_s", { siteName: props.siteName })
+                ? set.sharedElsewhere === true
+                  ? t("admin.sets.sets.yours_shared_elsewhere_2")
+                  : t("admin.sets.sets.yours_shared_with_site_name_s", { siteName: props.siteName })
                 : t("admin.sets.sets.yours_only_2")
               : t("admin.sets.sets.shared_with_you_2")}
             {set.query === undefined
@@ -303,21 +317,26 @@ function SetEditor(props: {
             value={name}
             onChange={setName}
             maxLength={200}
-            isReadOnly={!editable}
+            isReadOnly={fixed}
           />
           <TextInput
             label={t("admin.sets.sets.description")}
             value={description}
             onChange={setDescription}
             multiline
-            isReadOnly={!editable}
+            isReadOnly={fixed}
           />
           <Check
             label={t("admin.sets.sets.share_with_site_name_s_staff", { siteName: props.siteName })}
             isSelected={shared}
             onChange={setShared}
-            isDisabled={!editable}
+            isDisabled={fixed}
           />
+          {set.sharedElsewhere === true && shared ? (
+            <Note tone="blue">
+              {t("admin.sets.sets.shared_elsewhere_moves", { siteName: props.siteName })}
+            </Note>
+          ) : null}
           <p className={styles.meta}>{t("admin.sets.sets.those_it_is_shared_with")}</p>
         </section>
       ) : set.description === undefined ? null : (
@@ -339,6 +358,7 @@ function SetEditor(props: {
                 {editable ? (
                   <Button
                     variant="secondary"
+                    isDisabled={busy}
                     onPress={() => {
                       setRecords(records.filter((x) => x.id !== r.id));
                     }}
@@ -356,7 +376,7 @@ function SetEditor(props: {
             want="record"
             verb={t("admin.sets.sets.add")}
             onChoose={(hit) => {
-              if (records.some((r) => r.id === hit.recordId)) return;
+              if (busy || records.some((r) => r.id === hit.recordId)) return;
               setRecords([...records, { id: hit.recordId, kind: hit.kind, title: hit.title }]);
             }}
           />

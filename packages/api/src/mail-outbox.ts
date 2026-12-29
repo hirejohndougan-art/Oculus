@@ -33,7 +33,7 @@
  *   13 sends (about 3 to 6 hours, review M2); each wait between half and
  *   all of that, and nothing is sent, the first time included, within a
  *   minute of the message's `notAfter`. A permanent refusal (5xx but 503),
- *   failed authentication, a TLS failure (certificates and handshakes
+ *   failed authentication (but a 4xx), a TLS failure (certificates and handshakes
  *   included) or bad configuration is not retried.
  * - **Logs say what happened, never to whom or with what**: fixed records
  *   (`mail_sent`, `mail_retry`, `mail_failed`, `mail_refused`,
@@ -142,6 +142,16 @@ export function classifyMailError(error: unknown): MailErrorClass {
     isTlsCode(ownData(ownData(error, "cause"), "code"))
   ) {
     return "tls";
+  }
+  // "Temporary authentication failure" (454) and the like say nothing of the
+  // password: the server may get over it (S-2004).
+  if (
+    code === "EAUTH" &&
+    typeof responseCode === "number" &&
+    responseCode >= 400 &&
+    responseCode <= 499
+  ) {
+    return "rejected_temporary";
   }
   if (code === "EAUTH" || code === "ENOAUTH" || code === "EOAUTH2") return "auth";
   if (code === "ETLS" || code === "EREQUIRETLS") return "tls";

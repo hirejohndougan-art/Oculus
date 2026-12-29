@@ -122,8 +122,10 @@ export default function NotificationsPage() {
   const filtered = view !== "now" || group !== "" || site !== "" || wanted !== "";
 
   function doAll(...change: Parameters<typeof act>) {
-    act(...change);
-    setPicked(new Set());
+    // What couldn't be done stays picked, to try again (S-2005).
+    void act(...change).then((did) => {
+      if (did) setPicked(new Set());
+    });
     setSnoozing(false);
   }
 
@@ -332,16 +334,16 @@ export default function NotificationsPage() {
                         siteName={siteName(n)}
                         busy={busy}
                         onOpen={() => {
-                          if (!n.read) act("read", [n]);
+                          if (!n.read) void act("read", [n]);
                         }}
                         onSnooze={(until) => {
-                          act("snooze", [n], until);
+                          void act("snooze", [n], until);
                         }}
                         onClear={() => {
-                          act("clear", [n]);
+                          void act("clear", [n]);
                         }}
                         onRestore={() => {
-                          act("restore", [n]);
+                          void act("restore", [n]);
                         }}
                       >
                         <label className={styles.pickOne}>

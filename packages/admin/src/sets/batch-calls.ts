@@ -22,8 +22,8 @@ export function callSizeOf(limit: unknown): number {
 /**
  * Sends `items` in calls of at most `size`, sending again each item whose
  * result says it wasn't reached. `onResults` gets each call's results that
- * are final (everything but `not_reached`) as soon as they are in, so a call
- * that fails later loses nothing already done. Returns the final results;
+ * are final (`not_reached` only when it is given up on) as soon as they are
+ * in, so a call that fails later loses nothing already done. Returns the final results;
  * an item still not reached when a call reaches none of its items (never
  * expected) is returned as it was said, so the loop always ends.
  */
@@ -48,7 +48,9 @@ export async function sendInCalls<
     onResults?.(done);
     if (unreached.size > 0 && done.length === 0) {
       // Nothing moved: say so instead of asking again for ever.
-      final.push(...results.filter((r) => r.outcome === "not_reached"));
+      const never = results.filter((r) => r.outcome === "not_reached");
+      final.push(...never);
+      onResults?.(never);
       pending = rest;
       continue;
     }

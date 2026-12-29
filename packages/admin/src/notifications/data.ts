@@ -67,27 +67,34 @@ export async function changeNotifications(
   until?: string,
 ): Promise<Undo> {
   const undo: unknown[] = [];
-  for (let from = 0; from < items.length; from += AT_ONCE) {
-    const done = await api<{ undo: Undo }>("/api/notifications/changes", {
-      body: {
-        action,
-        items: items.slice(from, from + AT_ONCE).map(({ key, level }) => ({ key, level })),
-        ...(until === undefined
-          ? {}
-          : { until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
-      },
-    });
-    undo.push(...done.undo);
+  try {
+    for (let from = 0; from < items.length; from += AT_ONCE) {
+      const done = await api<{ undo: Undo }>("/api/notifications/changes", {
+        body: {
+          action,
+          items: items.slice(from, from + AT_ONCE).map(({ key, level }) => ({ key, level })),
+          ...(until === undefined
+            ? {}
+            : { until, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        },
+      });
+      undo.push(...done.undo);
+    }
+  } finally {
+    // After a failure too: a part of it may have been done (S-2005).
+    await readAgain(queries);
   }
-  await readAgain(queries);
   return undo;
 }
 
 export async function undoNotifications(queries: QueryClient, undo: Undo): Promise<void> {
-  for (let from = 0; from < undo.length; from += AT_ONCE) {
-    await api("/api/notifications/changes", {
-      body: { action: "undo", undo: undo.slice(from, from + AT_ONCE) },
-    });
+  try {
+    for (let from = 0; from < undo.length; from += AT_ONCE) {
+      await api("/api/notifications/changes", {
+        body: { action: "undo", undo: undo.slice(from, from + AT_ONCE) },
+      });
+    }
+  } finally {
+    await readAgain(queries);
   }
-  await readAgain(queries);
 }
