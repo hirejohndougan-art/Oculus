@@ -5,9 +5,9 @@
  * call the server checks; a refusal for going too fast (429) waits and
  * tries again.
  */
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, serverWords, uploadFile } from "../api";
 import { localToday } from "../events/RecordEvents";
-import { failureText } from "./FilesPanel";
+import { cannotAdd, failureText } from "./FilesPanel";
 import { scanMediaType } from "./ItemFiles";
 import { t } from "../i18n";
 
@@ -61,10 +61,14 @@ export async function addFileTo(
     readonly scan?: MadeScan | undefined;
     /** Its scan record's title; its file's name when left out. */
     readonly title?: string;
+    /** The largest file the server takes, where the screen knows it. */
+    readonly maxFileBytes?: number | null | undefined;
     readonly onProgress?: (sent: number) => void;
   },
 ): Promise<AddedFile> {
   const { siteId, onProgress } = options;
+  const why = cannotAdd(file, options.maxFileBytes);
+  if (why !== undefined) return { ok: false, message: why };
   let scan = options.scan;
   if (scan === undefined) {
     try {
@@ -90,21 +94,35 @@ export async function addFileTo(
       return {
         ok: false,
         message: t("admin.records.add_file.the_file_s_scan_record_couldn", {
-          problem: problemText(error),
+          problem: serverWords(error),
         }),
       };
     }
   }
   const { id, version } = scan;
+  const path = `/api/records/${encodeURIComponent(id)}/files`;
   try {
     await patiently(() =>
-      uploadFile(`/api/records/${encodeURIComponent(id)}/files`, file, {
+      uploadFile(path, file, {
         ifMatch: version,
         site: siteId,
         ...(onProgress === undefined ? {} : { onProgress }),
       }),
     );
   } catch (error) {
+    // Tried again after a reply that never came: the scan record changed
+    // because this very file arrived. If it holds a file, it is done (as
+    // Quick capture's queue, D-337), or every later try would be refused.
+    if (options.scan !== undefined && error instanceof ApiError && error.status === 412) {
+      try {
+        const held = await patiently(() =>
+          api<{ files: readonly unknown[] }>(path, { site: siteId }),
+        );
+        if (held.files.length > 0) return { ok: true };
+      } catch {
+        // Not known: said as the refusal it is.
+      }
+    }
     return { ok: false, message: failureText(error), scan };
   }
   return { ok: true };

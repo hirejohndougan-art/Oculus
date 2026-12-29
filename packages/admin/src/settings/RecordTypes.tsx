@@ -190,6 +190,9 @@ export function RecordTypeScreen(props: { readonly isNew?: boolean }) {
   const { key = "" } = useParams();
   const known = props.isNew !== true && RECORD_TYPE_KEY.test(key);
   const [savedVersion, setSavedVersion] = useState<number>();
+  /** The stored type the form was made from, and whether it has unsaved edits (S-2016). */
+  const [opened, setOpened] = useState<ListedRecordType>();
+  const [edited, setEdited] = useState(false);
   // Types are read as a list (there is no single-type route); the one asked for is picked out.
   const list = useQuery({
     queryKey: typesKey(me.organizationId),
@@ -199,10 +202,22 @@ export function RecordTypeScreen(props: { readonly isNew?: boolean }) {
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
   });
+  const latest = list.data?.find((t) => t.key === key);
+  // As the ID number types' form (S-103c): while it holds unsaved edits and
+  // a newer version arrives from elsewhere, it stays on the version it
+  // opened with, and says so, rather than drop what was typed.
+  const keep =
+    latest !== undefined &&
+    opened?.key === key &&
+    opened.version !== latest.version &&
+    edited &&
+    savedVersion !== latest.version;
+  const stored = keep ? opened : latest;
+  // Set while rendering, not in an effect: the form below is made from it at once.
+  if (!keep && latest !== undefined && opened !== latest) setOpened(latest);
   if (props.isNew === true) {
     return <TypeForm key="new" organizationId={me.organizationId} onSaved={setSavedVersion} />;
   }
-  const stored = list.data?.find((t) => t.key === key);
   if (!known || (list.data !== undefined && stored === undefined)) {
     return (
       <Note tone="amber">
@@ -225,13 +240,31 @@ export function RecordTypeScreen(props: { readonly isNew?: boolean }) {
     );
   }
   return (
-    <TypeForm
-      key={`${key}-${String(stored.version)}`}
-      organizationId={me.organizationId}
-      stored={stored}
-      justSaved={savedVersion === stored.version}
-      onSaved={setSavedVersion}
-    />
+    <>
+      {keep ? (
+        <div role="alert">
+          <Note tone="amber">
+            {t("admin.settings.record_types.this_record_type_was_changed")}{" "}
+            <Button
+              variant="link"
+              onPress={() => {
+                setEdited(false);
+              }}
+            >
+              {t("admin.settings.record_types.load_the_latest_version_and")}
+            </Button>
+          </Note>
+        </div>
+      ) : null}
+      <TypeForm
+        key={`${key}-${String(stored.version)}`}
+        organizationId={me.organizationId}
+        stored={stored}
+        justSaved={savedVersion === stored.version}
+        onSaved={setSavedVersion}
+        onEdited={setEdited}
+      />
+    </>
   );
 }
 
@@ -241,6 +274,8 @@ function TypeForm(props: {
   /** The version shown is the one this person just saved (the form is new for each version). */
   readonly justSaved?: boolean;
   readonly onSaved?: (version: number) => void;
+  /** Told whether the form holds unsaved edits, each time that changes. */
+  readonly onEdited?: (edited: boolean) => void;
 }) {
   const { stored, organizationId } = props;
   const navigate = useNavigate();
@@ -258,6 +293,10 @@ function TypeForm(props: {
   const [asks, setAsks] = useState(0);
   const [edited, setEdited] = useState(false);
   const saved = props.justSaved === true && !edited;
+  const { onEdited } = props;
+  useEffect(() => {
+    onEdited?.(edited);
+  }, [edited, onEdited]);
   const key = stored?.key ?? newKey.trim();
   const leaving = useRef(false);
   const sentKey = useRef("");
@@ -502,13 +541,20 @@ function TypeForm(props: {
         <p className={records.meta}>
           {t("admin.settings.record_types.the_server_checks_the_type")}
         </p>
-        {conflict ? (
+        {conflict && stored === undefined ? (
+          // A new type under a key in use: there is no version of it to load (S-2016).
+          <div role="alert">
+            <Note tone="amber">{t("admin.settings.record_types.key_taken")}</Note>
+          </div>
+        ) : conflict ? (
           <div role="alert">
             <Note tone="amber">
               {t("admin.settings.record_types.someone_else_changed_this_record")}{" "}
               <Button
                 variant="link"
                 onPress={() => {
+                  // Asked for: what was typed goes, so the latest isn't held back.
+                  setEdited(false);
                   void queries.invalidateQueries({ queryKey: typesKey(organizationId) });
                 }}
               >

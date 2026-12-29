@@ -127,11 +127,13 @@ export interface RequestAnswers {
 /**
  * A booked visit's summary from a research request (S-616): what is being
  * researched, then what the person would like to know or see, then records
- * they already know of; cut to `MAX_USE_SUMMARY` characters. Plain text.
+ * they already know of; cut to `MAX_USE_SUMMARY` characters. Plain text. A
+ * tab, which a visitor's pasted text may hold and a use's summary may not,
+ * becomes a space (S-2032).
  */
 export function requestSummary(answers: RequestAnswers): string {
   const parts = [answers.topic, answers.details, answers.records]
-    .map((p) => (typeof p === "string" ? p.trim() : ""))
+    .map((p) => (typeof p === "string" ? p.replace(/\t+/g, " ").trim() : ""))
     .filter((p) => p !== "");
   const text = parts.join("\n\n");
   if (text.length <= MAX_USE_SUMMARY) return text;

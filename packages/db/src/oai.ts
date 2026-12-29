@@ -27,7 +27,7 @@ import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import { oneBelow } from "./catalog.js";
 import type { Database, Queryable } from "./client.js";
 import { protocolHiddenAmong } from "./public-search.js";
-import { sql } from "./sql.js";
+import { sql, type Sql } from "./sql.js";
 
 /** The most candidates one call returns. */
 export const MAX_OAI_CANDIDATES = 500;
@@ -719,16 +719,7 @@ export async function listShownOnSite(
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND NOT d.deleted
       ${options.items === true ? itemsOnly() : sql``}
-      ${
-        options.skipScans === true
-          ? sql`AND NOT EXISTS (
-              SELECT 1 FROM public.records a
-              JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
-              WHERE a.organization_id = d.organization_id AND a.id = d.record_id
-                AND a.kind = 'digital_asset'
-                AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
-          : sql``
-      }
+      ${options.skipScans === true ? sql`AND NOT ${scanOfShownItem()}` : sql``}
       ${kinds}
       ${
         before === undefined
@@ -1057,6 +1048,32 @@ export async function listSitemapDays(
 export const NOT_AN_ITEM = sql`(r.kind IN ('agent', 'place')
   OR (r.kind = 'archival_unit' AND r.level IN ('fonds', 'collection', 'series')))`;
 
+/**
+ * Whether the record `r` is published on the site `site`: kept there, or
+ * shown there from another site of the organization (T-122). What a protocol
+ * hides isn't asked: the caller lists only what the site showed.
+ */
+export function publishedOn(site: Sql, r: Sql = sql`r`): Sql {
+  return sql`(${r}.workflow_state = 'published' AND (${r}.site_id = ${site}
+    OR EXISTS (SELECT 1 FROM public.record_site_showings w
+               WHERE w.organization_id = ${r}.organization_id AND w.record_id = ${r}.id
+                 AND w.site_id = ${site} AND w.home_site_id = ${r}.site_id)))`;
+}
+
+/**
+ * The scan `r` is of an item published on the site of its row `d`, so it is on
+ * that item's page and never a card of its own (S-182), also where the item
+ * is shown from another site and its scans with it (S-1561).
+ */
+export const SCAN_OF_SHOWN_ITEM = sql`(r.kind = 'digital_asset' AND EXISTS (
+  SELECT 1 FROM public.records p
+  WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
+    AND ${publishedOn(sql`d.site_id`, sql`p`)}))`;
+
+const scanOfShownItem = () => sql`EXISTS (
+  SELECT 1 FROM public.records r
+  WHERE r.organization_id = d.organization_id AND r.id = d.record_id AND ${SCAN_OF_SHOWN_ITEM})`;
+
 const itemsOnly = () => sql`AND NOT EXISTS (
   SELECT 1 FROM public.records r
   WHERE r.organization_id = d.organization_id AND r.id = d.record_id AND ${NOT_AN_ITEM})`;
@@ -1183,7 +1200,7 @@ export async function listShownWords(
     JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY}
-      ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = ${letter.toUpperCase()}`}
+      ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = upper(${letter}::text)`}
     ORDER BY lower(r.title), r.id
     OFFSET ${offset} LIMIT ${limit}`);
   return rows.map((row) => ({ id: row.id }));
@@ -1204,7 +1221,7 @@ export async function countShownWords(
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND NOT d.deleted AND r.template_key = ${WORD_TEMPLATE_KEY}
-        ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = ${letter.toUpperCase()}`}
+        ${letter === undefined ? sql`` : sql`AND ${WORD_LETTER} = upper(${letter}::text)`}
       LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
   return Number(rows[0]?.n ?? "0");
 }
@@ -1285,16 +1302,7 @@ export async function countShownOnSite(
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND NOT d.deleted
         ${options.items === true ? itemsOnly() : sql``}
-        ${
-          options.skipScans === true
-            ? sql`AND NOT EXISTS (
-                SELECT 1 FROM public.records a
-                JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
-                WHERE a.organization_id = d.organization_id AND a.id = d.record_id
-                  AND a.kind = 'digital_asset'
-                  AND p.workflow_state = 'published' AND p.site_id = d.site_id)`
-            : sql``
-        }
+        ${options.skipScans === true ? sql`AND NOT ${scanOfShownItem()}` : sql``}
         ${kinds}
       LIMIT ${MAX_SHOWN_OFFSET + 1}) t`);
   return Number(rows[0]?.n ?? "0");
@@ -1330,12 +1338,7 @@ export async function listRandomShownOnSite(
     FROM public.oai_datestamps d
     WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
       AND NOT d.deleted
-      AND NOT EXISTS (
-        SELECT 1 FROM public.records a
-        JOIN public.records p ON p.organization_id = a.organization_id AND p.id = a.represents_id
-        WHERE a.organization_id = d.organization_id AND a.id = d.record_id
-          AND a.kind = 'digital_asset'
-          AND p.workflow_state = 'published' AND p.site_id = d.site_id)
+      AND NOT ${scanOfShownItem()}
       ${
         kind === undefined
           ? sql``
@@ -1375,9 +1378,8 @@ export async function listBesideOnSite(
       ON d.organization_id = s.organization_id AND d.site_id = ${siteId}::uuid
         AND d.record_id = s.id AND NOT d.deleted
     WHERE me.organization_id = ${organizationId}::uuid AND me.id = ${recordId}::uuid
-      AND me.site_id = ${siteId}::uuid AND me.workflow_state = 'published'
-      AND p.kind = 'archival_unit' AND p.site_id = ${siteId}::uuid
-      AND p.workflow_state = 'published'
+      AND ${publishedOn(sql`${siteId}::uuid`, sql`me`)}
+      AND p.kind = 'archival_unit' AND ${publishedOn(sql`${siteId}::uuid`, sql`p`)}
       AND s.id <> me.id AND s.kind <> 'digital_asset' AND s.workflow_state = 'published'
     ORDER BY (s.created_at, s.id) < (me.created_at, me.id), s.created_at, s.id
     LIMIT ${limit}`);

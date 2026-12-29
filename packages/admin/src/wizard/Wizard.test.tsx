@@ -7,6 +7,7 @@
 // Names are invented and shown as text.
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TextInput } from "../records/controls";
 import { SITE_1, fakeServer, type Sent } from "../testing.fixtures";
@@ -181,5 +182,50 @@ describe("Wizard (T-179)", () => {
     });
     render(<Wizard {...props({ draftId: id })} />);
     expect(await screen.findByText(/belongs to another wizard/)).toBeTruthy();
+  });
+
+  it("says so when an unfinished wizard's answers can't be read back, never loading for good (S-2024)", async () => {
+    const id = "44444444-4444-4444-8444-444444444445";
+    fakeServer({
+      [`GET /api/wizard-drafts/${id}`]: [
+        200,
+        {
+          draft: {
+            id,
+            wizard: "test-wizard",
+            label: "x",
+            version: 1,
+            createdAt: "",
+            updatedAt: "",
+            contents: { step: "dates", notSure: [], answers: {} },
+          },
+        },
+      ],
+    });
+    render(
+      <Wizard
+        {...props({
+          draftId: id,
+          decode: () => {
+            throw new TypeError("not text");
+          },
+        })}
+      />,
+    );
+    expect(await screen.findByText(/couldn't be opened|Something went wrong/)).toBeTruthy();
+  });
+
+  it("starts each question with its own controls (S-2026)", async () => {
+    function Box() {
+      const [typed, setTyped] = useState("");
+      return <TextInput label="Look for" value={typed} onChange={setTyped} />;
+    }
+    fakeServer({ "PUT /api/wizard-drafts/*": draftReply });
+    const user = userEvent.setup();
+    render(<Wizard {...props({ renderStep: () => <Box /> })} />);
+    await user.type(screen.getByRole("textbox", { name: "Look for" }), "church");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { level: 2, name: "When?" });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Look for" }).value).toBe("");
   });
 });

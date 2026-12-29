@@ -55,6 +55,7 @@ import {
   MAX_LOOK_CACHE_MS,
   PUBLIC_LOOK_CACHE_MS,
   publicPages,
+  TREE_PARTS,
 } from "./public-pages.js";
 
 const ADMIN = "http://localhost";
@@ -909,6 +910,29 @@ describe("an archival unit's contents", () => {
     expect(second).toContain(`href="/records/${long}?view=list#item-contents" rel="prev"`);
     expect(second).not.toContain('rel="next"');
   }, 60_000);
+
+  it("names every series of a finding aid, however many parts the first ones have (S-1590)", async () => {
+    const deep = await unit("Invented deep fonds", "fonds");
+    await publishAs(w, w.a, deep);
+    for (let s = 1; s <= 4; s++) {
+      const series = await unit(`Invented deep series ${String(s)}`, "series", deep);
+      await publishAs(w, w.a, series);
+      // Two with ten folders of ten each, more than one page of a finding aid holds.
+      for (let f = 1; s <= 2 && f <= 10; f++) {
+        const folder = await unit(`Folder ${String(s)}.${String(f)}`, "file", series);
+        await publishAs(w, w.a, folder);
+        for (let n = 1; n <= 10; n++) {
+          await publishAs(w, w.a, await unit(`Leaf ${String(n)}`, "item", folder));
+        }
+      }
+    }
+    const { body } = await get(`/records/${deep}?view=list`, BROWSER);
+    const named = new Set(body.match(/Invented deep series \d/g) ?? []);
+    expect([...named].sort()).toEqual([1, 2, 3, 4].map((n) => `Invented deep series ${String(n)}`));
+    expect(body).toContain("Not every part is shown here.");
+    // No more in all than before.
+    expect((body.match(/>(?:Leaf|Folder) /g) ?? []).length + named.size).toBe(TREE_PARTS);
+  }, 180_000);
 
   it("draws a fonds as a finding aid's tree, leaving out what isn't public and what's under it", async () => {
     const r = await get(`/records/${ids.fonds ?? ""}?view=list`, BROWSER);

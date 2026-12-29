@@ -1,10 +1,11 @@
 /** The people a site names in public (T-201), each part fetched when shown. */
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Site = lazy(() => import("./SitePeople"));
-const Mine = lazy(() => import("./MyProfile"));
-const Mark = lazy(() => import("./MarkPerson"));
+const Site = lazyPart(() => import("./SitePeople"));
+const Mine = lazyPart(() => import("./MyProfile"));
+const Mark = lazyPart(() => import("./MarkPerson"));
 
 const loading = () => <p role="status">{t("common.loading")}</p>;
 

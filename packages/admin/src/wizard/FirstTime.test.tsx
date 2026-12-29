@@ -84,7 +84,7 @@ function server(
       200,
       { results: [{ label: "Invented fishing boats", uri: INVENTED_URI }] },
     ],
-    "GET /api/records?q=Shrimp+boats&limit=5": () => [200, { records: [], next: null }],
+    "GET /api/records?q=Shrimp+boats&*": () => [200, { records: [], next: null }],
     "POST /api/records": () => [201, { record: { id: NEW_ID }, version: 1 }],
     ...extra,
   });
@@ -232,6 +232,42 @@ describe("the first-time path (S-543)", () => {
       // A starter term is kept as own words are.
       { label: "Ships", vocabulary: "lcsh" },
     ]);
+  });
+
+  it("looks the words up when Enter is pressed, never going on without them (S-2026)", async () => {
+    const user = userEvent.setup();
+    server(["cataloger"]);
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Shrimp boats");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "Describe it in a few sentences" });
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(
+      await screen.findByRole("textbox", { name: /ordinary words/ }),
+      "fishing boats{Enter}",
+    );
+    expect(await screen.findByRole("button", { name: "Invented fishing boats" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Topics: what is this item about?" })).toBeTruthy();
+  });
+
+  it("goes on to the expert details when the path is turned off at the step that offers them", async () => {
+    const user = userEvent.setup();
+    server(["cataloger"]);
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await user.type(await screen.findByRole("textbox", { name: /^Title/ }), "Shrimp boats");
+    for (const name of [
+      "Describe it in a few sentences",
+      "Topics: what is this item about?",
+      "When was it made?",
+      "More details for experienced archivists",
+    ]) {
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await screen.findByRole("heading", { name });
+    }
+    await user.click(screen.getByRole("switch", { name: /First time cataloguing/ }));
+    expect(await screen.findByRole("heading", { name: "Level of description" })).toBeTruthy();
   });
 
   it("asks the expert details only when they are turned on, and can be turned off", async () => {

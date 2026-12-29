@@ -135,8 +135,9 @@ export function decodePerson(raw: unknown, template: FieldTemplate): PersonAnswe
   const stored = typeof a.fields === "object" && a.fields !== null ? a.fields : {};
   for (const f of template.fields) {
     const v = (stored as Record<string, unknown>)[f.key];
-    // Back through the form's own reading of a stored value: a wrong shape becomes empty.
-    if (v !== undefined) fields[f.key] = formValueOf(f, storedValueOf(f, v as FormValue));
+    // Kept as a record keeps it, so read as one: a number, a measurement or a
+    // yes or no isn't a form's text (S-2024).
+    if (v !== undefined) fields[f.key] = formValueOf(f, v);
   }
   return { agentType: a.agentType, parts, fields };
 }

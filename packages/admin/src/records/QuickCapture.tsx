@@ -11,11 +11,11 @@
  */
 import { useState } from "react";
 import { FileTrigger } from "react-aria-components";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { CaptureQueuePanel } from "./CaptureQueuePanel";
-import { StorageUnavailableError, type PhotoTarget } from "./captureQueue";
+import { QueueFullError, StorageUnavailableError, type PhotoTarget } from "./captureQueue";
 import { Choice, TextInput } from "./controls";
 import { ItemFiles, scanMediaType, scanTemplateFor } from "./ItemFiles";
 import { useCaptureQueue } from "./useCaptureQueue";
@@ -166,7 +166,10 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
     try {
       await work();
     } catch (error) {
-      setProblem(problemText(error));
+      setProblem(
+        // The queue's own words (no room, no storage), else the server's.
+        error instanceof QueueFullError ? error.message : serverWords(error),
+      );
     } finally {
       setBusy(false);
     }
@@ -181,7 +184,9 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         site: siteId,
       });
       setFound(reply.records);
-      if (reply.records.length === 1) setChosen(reply.records[0]?.recordId);
+      // The record of an earlier search is let go: photos taken now are for
+      // what was just looked for, never for the one before it (S-1730).
+      setChosen(reply.records.length === 1 ? reply.records[0]?.recordId : undefined);
     });
 
   const queuePhotos: QueuePhotos = async (files, templateKey, target, targetTitle) => {
@@ -428,7 +433,16 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
         )}
       </section>
       {note === undefined ? null : <Note tone="blue">{note}</Note>}
-      <CaptureQueuePanel queue={queue} />
+      <CaptureQueuePanel
+        queue={{
+          ...queue,
+          discard: async (key) => {
+            // A deleted draft takes no more photos: they would have nowhere to go.
+            if (queuedDraft?.key === key) setQueuedDraft(undefined);
+            await queue.discard(key);
+          },
+        }}
+      />
       {problem === undefined ? null : (
         <Note tone="amber" alert>
           {problem}

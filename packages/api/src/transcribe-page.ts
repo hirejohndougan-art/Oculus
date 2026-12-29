@@ -417,7 +417,7 @@ export function transcribePage(
               >
             </div>
             <div class="trap" aria-hidden="true">
-              <label for="t-website">Leave this empty</label>
+              <label for="t-website">${pt(language, "public.form.leave_empty")}</label>
               <input id="t-website" name="website" type="text" tabindex="-1" autocomplete="off" />
             </div>
             <p>

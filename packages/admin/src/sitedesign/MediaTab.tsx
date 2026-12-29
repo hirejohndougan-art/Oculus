@@ -3,10 +3,11 @@
  * pages, separate from the catalog's files, in the media browser
  * (pictures/PictureBrowser.tsx), which loads when it is opened.
  */
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const PictureBrowser = lazy(async () => {
+const PictureBrowser = lazyPart(async () => {
   const { PictureBrowser: Browser } = await import("../pictures/PictureBrowser");
   return { default: Browser };
 });

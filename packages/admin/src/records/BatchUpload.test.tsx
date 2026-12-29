@@ -210,6 +210,19 @@ describe("planFor", () => {
     });
     expect(planFor({ size: 0 }, found({})).action).toBe("skip");
     expect(planFor({ size: 1 }, found({})).action).toBe("new");
+    // Left out before anything is made for it (S-1734): too large for the
+    // server, or a file the computer keeps in every folder for itself.
+    expect(planFor({ size: 5000 }, found({}), 4096)).toEqual({
+      action: "skip",
+      note: "It is larger than this server takes (4.0 KB).",
+    });
+    expect(planFor({ size: 4096 }, found({}), 4096).action).toBe("new");
+    for (const fileName of [".DS_Store", "._DS5C74.tif", "Thumbs.db", "desktop.ini"]) {
+      expect([fileName, planFor({ size: 1 }, found({ fileName })).action]).toEqual([
+        fileName,
+        "skip",
+      ]);
+    }
   });
 });
 
@@ -428,5 +441,104 @@ describe("adding many files (T-114)", () => {
     show();
     expect(await screen.findByText(/doesn't include making records/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Choose files" })).toBeNull();
+  });
+
+  it("makes nothing for a file too large for the server, though it was asked for (S-1734)", async () => {
+    const sent = fakeServer(
+      base({
+        "POST /api/batch-upload/matches": [
+          200,
+          {
+            files: [{ fileName: "big.jpg", title: "big", candidates: [] }],
+            maxFileBytes: 4096,
+          },
+        ],
+      }),
+    );
+    const uploads = fakeXhr();
+    show();
+    await pick([file("big.jpg", 5000)]);
+    const row = (await screen.findAllByRole("row")).at(-1);
+    if (row === undefined) throw new Error("no row");
+    await userEvent.click(within(row).getByRole("button"));
+    await userEvent.click(await screen.findByRole("option", { name: "New draft: big" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 files" }));
+    expect(await screen.findByText(/0 added, 1 failed/)).toBeTruthy();
+    expect(screen.getByText("It is larger than this server takes (4.0 KB).")).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/records")).toEqual([]);
+    expect(uploads).toEqual([]);
+  });
+
+  it("waits for the files chosen last to be read, not the ones before them (S-1734)", async () => {
+    fakeServer(
+      base({
+        "POST /api/batch-upload/matches": (request: Sent) => [
+          200,
+          {
+            files: (request.body as { fileNames: string[] }).fileNames.map((fileName) => ({
+              fileName,
+              title: fileName,
+              candidates: [],
+            })),
+          },
+        ],
+      }),
+    );
+    show();
+    /** A file whose bytes come only when let go. */
+    const held = (name: string) => {
+      let go: () => void = () => undefined;
+      const wait = new Promise<void>((resolve) => {
+        go = resolve;
+      });
+      const f = new File([jpegWithIptc()], name, { type: "image/jpeg" });
+      const slice = f.slice.bind(f);
+      f.slice = (...args: Parameters<File["slice"]>) => {
+        const part = slice(...args);
+        const read = part.arrayBuffer.bind(part);
+        part.arrayBuffer = () => wait.then(read);
+        return part;
+      };
+      return {
+        f,
+        go: () => {
+          go();
+        },
+      };
+    };
+    const first = held("first.jpg");
+    const second = held("second.jpg");
+    await pick([first.f]);
+    await screen.findByText("first.jpg", { selector: "th" });
+    await pick([second.f]);
+    await screen.findByText("second.jpg", { selector: "th" });
+    first.go();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const add = screen.getByRole<HTMLButtonElement>("button", { name: "Add 1 files" });
+    expect(add.disabled).toBe(true);
+    second.go();
+    expect(await screen.findByText(/title “Loading strawberries”/)).toBeTruthy();
+    expect(add.disabled).toBe(false);
+  });
+
+  it("cuts a title in the file that is longer than a record's may be, and gives the server's words (S-1734)", async () => {
+    const sent = fakeServer(
+      base({
+        "POST /api/batch-upload/matches": [
+          200,
+          { files: [{ fileName: "a.jpg", title: "t".repeat(1500), candidates: [] }] },
+        ],
+        "POST /api/records": [
+          422,
+          { issues: [{ path: ["fields"], code: "required", message: "Condition is needed." }] },
+        ],
+      }),
+    );
+    show();
+    await pick([file("a.jpg")]);
+    await userEvent.click(await screen.findByRole("button", { name: "Add 1 files" }));
+    expect(await screen.findByText(/Condition is needed\./)).toBeTruthy();
+    const post = sent.find((s) => s.path === "/api/records");
+    expect((post?.body as { record: { title: string } }).record.title).toHaveLength(1000);
   });
 });

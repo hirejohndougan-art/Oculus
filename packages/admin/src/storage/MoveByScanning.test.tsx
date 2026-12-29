@@ -117,4 +117,56 @@ describe("move by scanning", () => {
     );
     expect((await screen.findByRole("alert")).textContent).toContain("No box has the barcode NOPE");
   });
+
+  it("takes the next scan in place of one that found nothing, and drops old matches (S-1736)", async () => {
+    server({
+      "GET /api/records?q=1975.12&limit=5": [
+        200,
+        {
+          records: [
+            { recordId: RECORD, title: "Invented lantern" },
+            { recordId: SHELF, title: "Invented lamp" },
+          ],
+          next: null,
+        },
+      ],
+      "GET /api/records?q=NOPE&limit=5": [200, { records: [], next: null }],
+    });
+    renderAt(`/sites/${SITE_1}/move-by-scanning`);
+    const field = await screen.findByRole<HTMLInputElement>("textbox", {
+      name: /Scan the box or item to move/,
+    });
+    await userEvent.type(field, "1975.12{Enter}");
+    expect(await screen.findByRole("button", { name: "Invented lamp" })).toBeTruthy();
+    // A scanner types where the focus is: over what is there, not after it.
+    await userEvent.keyboard("NOPE{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toContain("No box has the barcode NOPE");
+    expect(screen.queryByRole("button", { name: "Invented lamp" })).toBeNull();
+    await userEvent.keyboard("inv-12{Enter}");
+    expect(await screen.findByText(/Box 12/)).toBeTruthy();
+  });
+
+  it("says why the server refused a move, in its words (S-1736)", async () => {
+    server({
+      [`PUT /api/storage/locations/${BOX}`]: [
+        422,
+        {
+          issues: [{ path: ["parentId"], code: "inside_itself", message: "A box can't be in it." }],
+        },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/move-by-scanning`);
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /Scan the box or item to move/ }),
+      "inv-12{Enter}",
+    );
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /Scan the barcode of where it goes/ }),
+      "sh-2{Enter}",
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Move Box 12 to Room › Shelf 2" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("A box can't be in it.");
+  });
 });

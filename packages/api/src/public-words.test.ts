@@ -21,13 +21,28 @@ describe("dates in words (S-187)", () => {
     ["{1987,1974}", "1987 and 1974"],
     ["[1667,1668]", "1667 or 1668"],
     ["1909/..", "1909 or later"],
+    // Seasons, as staff type them, and days not known (S-1580).
+    ["1920-22", "summer 1920"],
+    ["1920-24~", "about winter 1920"],
+    ["1920-21/1920-23", "spring 1920 to autumn 1920"],
+    ["1920-26", "summer 1920"],
+    ["1920-29", "spring 1920"],
+    ["1920-XX", "1920"],
+    ["1920-XX-XX", "1920"],
+    ["1920-07-XX", "July 1920"],
+    // A year 0 is counted, so -0043 is 44 BCE.
+    ["-0043", "44 BCE"],
+    ["0000", "1 BCE"],
+    ["-0043-03-15", "March 15, 44 BCE"],
   ])("%s reads as %s", (edtf, words) => {
     expect(dateWords(edtf)).toBe(words);
   });
 
   it("shows anything it doesn't know as it is", () => {
     for (const odd of [
-      "1949-21",
+      "1949-33",
+      "1949-21-05",
+      "1949-XX-05",
       "Spring 1949",
       "1949-13-01",
       "{1949",

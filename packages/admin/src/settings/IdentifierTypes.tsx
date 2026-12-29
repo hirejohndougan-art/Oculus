@@ -570,7 +570,12 @@ function TypeForm(props: {
         <p className={records.meta}>
           {tr("admin.settings.identifier_types.the_server_checks_the_type")}
         </p>
-        {conflict ? (
+        {conflict && stored === undefined ? (
+          // A new type under a key in use: there is no version of it to load (S-2016).
+          <div role="alert">
+            <Note tone="amber">{tr("admin.settings.identifier_types.key_taken")}</Note>
+          </div>
+        ) : conflict ? (
           <div role="alert">
             <Note tone="amber">
               {tr("admin.settings.identifier_types.someone_else_changed_this_id")}{" "}

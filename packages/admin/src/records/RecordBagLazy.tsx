@@ -1,8 +1,9 @@
 /** "Make a bag" on a record's screen (S-539), fetched when shown. */
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
 import { useMe } from "../frame/useMe";
+import { lazyPart } from "../lazyScreen";
 
-const Panel = lazy(() => import("./RecordBag"));
+const Panel = lazyPart(() => import("./RecordBag"));
 
 /** System managers only; the server checks again. */
 export function RecordBagLazy(props: ComponentProps<typeof Panel>) {

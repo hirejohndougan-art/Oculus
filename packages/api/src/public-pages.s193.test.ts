@@ -44,7 +44,9 @@ describe("advanced search as one search (S-193)", () => {
 
   it("keeps one part from changing another's meaning", () => {
     expect(advancedQueryText({ all: 'a" -b or c' })).toBe("a b c");
-    expect(advancedQueryText({ phrase: '"x" or "y"' })).toBe('"x y"');
+    // Quotes go; "or" is a word of the phrase, which isn't found without it (S-1591).
+    expect(advancedQueryText({ phrase: '"x" or "y"' })).toBe('"x or y"');
+    expect(advancedQueryText({ phrase: "Now or Never" })).toBe('"Now or Never"');
     expect(advancedQueryText({ none: "-a" })).toBe("-a");
   });
 });

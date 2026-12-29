@@ -2,9 +2,10 @@
 // A screen fetched when it is first shown (S-552): what is on the page while
 // it is fetched, a second try, and what is said when it can't be.
 import { cleanup, render, screen } from "@testing-library/react";
+import { Suspense } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
-import { lazyScreen, page } from "./lazyScreen";
+import { lazyPart, lazyScreen, page } from "./lazyScreen";
 
 function Donor(props: { readonly name: string }) {
   return <h1>Donor {props.name}</h1>;
@@ -62,4 +63,35 @@ it("says so when it can't be fetched, and offers to load again, the rest of the 
   expect(screen.getByText("Menu")).toBeDefined();
   await userEvent.click(screen.getByRole("button", { name: "Load again" }));
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it("a part of a screen that can't be fetched says so in its own place, and what was typed stays (S-2011)", async () => {
+  vi.spyOn(page, "reload").mockImplementation(() => undefined);
+  const Panel = lazyPart<typeof Donor>(() => Promise.reject(new Error("gone")));
+  render(
+    <>
+      <input aria-label="Note" />
+      <Suspense fallback={<p role="status">Loading…</p>}>
+        <Panel name="Ames" />
+      </Suspense>
+    </>,
+  );
+  await userEvent.type(screen.getByLabelText("Note"), "Tin, dented.");
+  expect((await screen.findByRole("alert")).textContent).toContain("could not be loaded");
+  expect(screen.getByLabelText<HTMLInputElement>("Note").value).toBe("Tin, dented.");
+});
+
+it("a part asks once more too, then draws with its props (S-2011)", async () => {
+  const load = vi
+    .fn<() => Promise<{ default: typeof Donor }>>()
+    .mockRejectedValueOnce(new Error("dropped"))
+    .mockResolvedValue({ default: Donor });
+  const Panel = lazyPart(load);
+  render(
+    <Suspense fallback={null}>
+      <Panel name="Bell" />
+    </Suspense>,
+  );
+  expect(await screen.findByRole("heading", { name: "Donor Bell" })).toBeDefined();
+  expect(load).toHaveBeenCalledTimes(2);
 });

@@ -45,8 +45,8 @@ function worker(network: Network, { brokenCache = false } = {}) {
           s.set(key(r), res);
           return Promise.resolve();
         },
-        keys: () => Promise.resolve([...s.keys()]),
-        delete: (k: string) => Promise.resolve(s.delete(k)),
+        keys: () => Promise.resolve([...s.keys()].map((url) => ({ url }))),
+        delete: (k: FakeRequest) => Promise.resolve(s.delete(k.url)),
       });
     },
     keys: () => Promise.resolve([...stores.keys()]),
@@ -190,5 +190,50 @@ describe("the admin's service worker (T-145a)", () => {
     expect(w.kept()).toEqual([`${ORIGIN}/assets/a.js`]);
     await w.message(CLEAR_MESSAGE);
     expect(w.kept()).toEqual([`${ORIGIN}/index.html`]);
+  });
+
+  /** A server of one build: its start page names a script and a stylesheet. */
+  const START =
+    '<link rel="stylesheet" href="/assets/index-1.css"><script type="module" src="/assets/index-1.js"></script>';
+  const build = (url: string) =>
+    Promise.resolve(basic(url.endsWith("/index.html") ? START : `from network ${url}`));
+
+  it("keeps the start page's own files with it, so the app opens offline after a sign-in (S-2014)", async () => {
+    let online = true;
+    const w = worker((url) => (online ? build(url) : Promise.reject(new TypeError("offline"))));
+    await w.lifecycle("install");
+    await w.request("/assets/index-1.js");
+    // Signing in or out empties what is kept; the page isn't loaded again.
+    await w.message(CLEAR_MESSAGE);
+    online = false;
+    expect(await (await w.request("/", { mode: "navigate" }))?.text()).toBe(START);
+    for (const path of ["/assets/index-1.js", "/assets/index-1.css"]) {
+      expect(await (await w.request(path))?.text()).toContain(path);
+    }
+  });
+
+  it("says it can't reach the server rather than show a start page whose files are gone (S-2014)", async () => {
+    let online = true;
+    const w = worker((url) => {
+      if (!online) return Promise.reject(new TypeError("offline"));
+      return url.endsWith(".css") ? Promise.resolve(basic("gone", 404)) : build(url);
+    });
+    await w.lifecycle("install");
+    online = false;
+    const reply = await w.request("/", { mode: "navigate" });
+    expect(reply?.status).toBe(503);
+    expect(await reply?.text()).toContain("can't reach the server");
+  });
+
+  it("drops the oldest files past the most it keeps, never the start page and its own (S-2014)", async () => {
+    let online = true;
+    const w = worker((url) => (online ? build(url) : Promise.reject(new TypeError("offline"))));
+    await w.lifecycle("install");
+    for (let i = 0; i < 310; i += 1) await w.request(`/assets/screen-${String(i)}.js`);
+    expect(w.kept()).toHaveLength(300);
+    expect(w.kept()).not.toContain(`${ORIGIN}/assets/screen-0.js`);
+    expect(w.kept()).toContain(`${ORIGIN}/assets/screen-309.js`);
+    online = false;
+    expect(await (await w.request("/", { mode: "navigate" }))?.text()).toBe(START);
   });
 });

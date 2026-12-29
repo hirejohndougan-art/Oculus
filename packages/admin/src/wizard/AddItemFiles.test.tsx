@@ -93,7 +93,7 @@ function fakeXhr() {
 }
 
 /** A server whose new records are numbered: items 1…, scans 9…. */
-function server() {
+function server(refuse: (title: string) => boolean = () => false) {
   let items = 0;
   let scans = 0;
   return fakeServer({
@@ -119,6 +119,12 @@ function server() {
         return [
           201,
           { record: { id: `99999999-9999-4999-8999-99999999999${String(scans)}` }, version: 1 },
+        ];
+      }
+      if (refuse((s.body as { record: { title: string } }).record.title)) {
+        return [
+          422,
+          { error: "invalid", issues: [{ path: [], code: "x", message: "No room for it." }] },
         ];
       }
       items += 1;
@@ -219,6 +225,50 @@ describe("Catalog an item: photos, batch mode and the date's note (S-471)", () =
       "Harbor photos (3 of 3)",
     ]);
     expect(uploads).toHaveLength(3);
+  });
+
+  it("says how many a stopped batch saved, and goes on with the last as one of them (S-2025)", async () => {
+    const user = userEvent.setup();
+    let full = true;
+    const sent = server((title) => full && title.includes("(3 of 3)"));
+    fakeXhr();
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await chooseFiles([photo("a.jpg"), photo("b.jpg"), photo("c.jpg")]);
+    await user.click(screen.getByRole("checkbox", { name: "Make a separate item for each photo" }));
+    await throughTheRest(user, "Harbor photos");
+    await user.click(screen.getByRole("button", { name: "Save as a draft record" }));
+    expect(
+      await screen.findByText(/2 items were saved before this problem.*No room for it\./),
+    ).toBeTruthy();
+    full = false;
+    await user.click(screen.getByRole("button", { name: "Save as a draft record" }));
+    expect(await screen.findByText(/Saved 1 item as draft records/)).toBeTruthy();
+    const titles = sent
+      .filter((s) => s.method === "POST" && s.path === "/api/records")
+      .map((s) => (s.body as { record: { kind: string; title: string } }).record)
+      .filter((r) => r.kind === "object")
+      .map((r) => r.title);
+    expect(titles).toEqual([
+      "Harbor photos (1 of 3)",
+      "Harbor photos (2 of 3)",
+      "Harbor photos (3 of 3)",
+      "Harbor photos (3 of 3)",
+    ]);
+  });
+
+  it("leaves out the computer's own files, and says when there are too many (S-2025)", async () => {
+    server();
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    await chooseFiles([photo(".DS_Store"), photo("Thumbs.db"), photo("a.jpg")]);
+    expect(screen.getByText("a.jpg")).toBeTruthy();
+    expect(screen.queryByText(".DS_Store")).toBeNull();
+    expect(screen.queryByText("Thumbs.db")).toBeNull();
+    await chooseFiles(Array.from({ length: 502 }, (_, i) => photo(`p${String(i)}.jpg`)));
+    expect(
+      screen.getByText("At most 500 files can be added at once: 3 files were left out."),
+    ).toBeTruthy();
   });
 
   it("keeps the date helper's note in the date note field, else the general notes", () => {

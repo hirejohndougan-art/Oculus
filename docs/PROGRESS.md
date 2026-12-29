@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-29 12:58 PM CT · Merge run · Merged: full review runs F07, F09, F10, F20, F24, F52, F53 and F54 (John's list)
+
+- 98 problems fixed by the review, under S-1560 to S-2039. The full test passed on PostgreSQL 15 and 19 (run 52573504504): 15,654 tests and 72 in the browser. Baseline 15,504 to 15,654. 44 of the 56 review runs are merged. No database update.
+- Joined, the admin's first load had one phrase too many (601, and the test allows fewer than 600), though each branch passed alone: the deaccessions' reasons, methods and states in words are now in deaccessions/labels.ts, loaded with their screens. The new file belongs to no review run yet (F55).
+- F52 and F53 had both fixed the message for a new type under a key in use: F52's words are kept for ID number and record types, F53's for templates and roles.
+
 ## 2026-12-29 9:11 AM CT · Merge run · Merged: B21 (T-210j) and full review runs F46, F48, F49 and F51 (John's list)
 
 - A place's page says where it is at the top, and 45 problems fixed by the review, under S-1950 to S-2005. The full test passed on PostgreSQL 15 and 19 (run 52519011804): 15,504 tests and 72 in the browser. Baseline 15,439 to 15,504. 36 of the 56 review runs are merged.

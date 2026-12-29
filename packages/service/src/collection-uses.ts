@@ -62,7 +62,7 @@ import {
   type UseStatus,
   type YearlyCount,
 } from "@oculus/core/collection-use";
-import { readSubmission, setSubmissionStatus, type Queryable } from "@oculus/db";
+import { readRecordPlaces, readSubmission, setSubmissionStatus, type Queryable } from "@oculus/db";
 import {
   insertCollectionUse,
   listCollectionUses,
@@ -140,6 +140,8 @@ const INPUT_KEYS = [
 ];
 const REQUEST_KEYS = ["submissionId", "date", "personId", "objectIds"];
 const OBJECT_KINDS = new Set(["object", "archival_unit", "digital_asset"]);
+/** `recordTitles` reads no more in one call, and leaves the rest out without a word. */
+const TITLES_AT_ONCE = 2_000;
 /** The kinds of use that make pictures or copies (S-614). */
 const IMAGE_KINDS = new Set<string>(["photography-filming", "reproduction-request"]);
 
@@ -236,43 +238,40 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     return { ok: true, site: who.siteId, access: access.value, userId: access.userId, checker };
   }
 
-  /** Whether the person may view the record now, and it is one of `kinds`. */
-  async function sees(
-    checker: RecordAccess,
-    id: RecordId,
-    kinds: (kind: string) => boolean,
-  ): Promise<boolean> {
-    const place = await checker.placeOf(id);
-    if (place === undefined || !kinds(place.kind)) return false;
-    const refused = await checker.onRecord(
-      {
-        kind: place.kind,
-        id,
-        parentId: place.parentId,
-        represents: place.represents,
-        siteId: place.siteId,
-      },
-      [],
-    );
-    return refused === undefined;
-  }
-
-  /** Refusals for people and objects that aren't records of the right kind this person may see. */
+  /**
+   * Refusals for people and objects that aren't records of the right kind
+   * this person may see. Those the use named already (`before`) stay as they
+   * are: a visit is still done or cancelled after one of its records was
+   * deleted or put out of the person's sight (S-2030).
+   */
   async function checkLinks(
+    tx: Queryable,
+    org: OrganizationId,
     checker: RecordAccess,
     peopleIds: readonly RecordId[],
     objectIds: readonly RecordId[],
+    before: StoredCollectionUse | undefined,
   ): Promise<ServiceRefusal | undefined> {
+    const people = peopleIds.map((id) => before?.peopleIds.includes(id) === true);
+    const objects = objectIds.map((id) => before?.objectIds.includes(id) === true);
+    const named = [
+      ...peopleIds.filter((_, i) => people[i] !== true),
+      ...objectIds.filter((_, i) => objects[i] !== true),
+    ];
+    if (named.length === 0) return undefined;
+    // All of them at once, never one question for each (S-2031).
+    const seen = await checker.allowedAmongUnlocked(named, []);
+    const places = await readRecordPlaces(tx, org, [...seen]);
     const issues = [];
     for (const [i, id] of peopleIds.entries()) {
-      if (!(await sees(checker, id, (k) => k === "agent"))) {
+      if (people[i] !== true && places.get(id)?.kind !== "agent") {
         issues.push(
           issue(["peopleIds", i], "unknown_record", "There is no such person or group here."),
         );
       }
     }
     for (const [i, id] of objectIds.entries()) {
-      if (!(await sees(checker, id, (k) => OBJECT_KINDS.has(k)))) {
+      if (objects[i] !== true && !OBJECT_KINDS.has(places.get(id)?.kind ?? "")) {
         issues.push(issue(["objectIds", i], "unknown_record", "There is no such object here."));
       }
     }
@@ -292,11 +291,14 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
         if (isRecordId(id)) ids.add(id);
       }
     }
-    const visible: RecordId[] = [];
-    for (const id of ids) {
-      if (await sees(checker, id, () => true)) visible.push(id);
+    // One question for the whole list: a month's uses may name thousands of records (S-2031).
+    const visible = await checker.allowedAmongUnlocked([...ids], []);
+    const named = [...visible];
+    const titles = new Map<string, string>();
+    for (let i = 0; i < named.length; i += TITLES_AT_ONCE) {
+      const some = await recordTitles(tx, org, named.slice(i, i + TITLES_AT_ONCE));
+      for (const [id, title] of some) titles.set(id, title);
     }
-    const titles = await recordTitles(tx, org, visible);
     return stored.map((s) => {
       const own: Record<string, string> = {};
       for (const id of [...s.peopleIds, ...s.objectIds]) {
@@ -406,7 +408,7 @@ export function collectionUseOperations(run: SiteRunner): CollectionUseOperation
     if (problems.length > 0) {
       return { ok: false, issues: problems.map((p) => issue(["use"], "invalid_use", p)) };
     }
-    const links = await checkLinks(checker, peopleIds, objectIds);
+    const links = await checkLinks(tx, org, checker, peopleIds, objectIds, before);
     if (links !== undefined) return links;
     const value: CollectionUseFields = Object.freeze({
       kind: use.kind,
