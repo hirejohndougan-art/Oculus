@@ -320,6 +320,25 @@ describe("pages of Blueprint's editor at publish (T-199f)", () => {
     expect(found(design({ theme, pages: page(faint("#1d3557")) }))).toEqual([]);
   });
 
+  it("waits for what is hidden on the live site until it is shown there (S-1895)", () => {
+    const unfinished = (settings: object): BlueprintPage => ({
+      v: 1,
+      elements: [
+        {
+          ...{ id: "b1", elType: "container", settings },
+          elements: [
+            {
+              ...{ id: "w1", elType: "widget", widgetType: "image" },
+              settings: { image: { mediaId: pageId, alt: "IMG_1234.jpg" } },
+            },
+          ],
+        },
+      ] as unknown as BlueprintPage["elements"],
+    });
+    expect(found(design({ theme, pages: page(unfinished({})) }))).not.toEqual([]);
+    expect(found(design({ theme, pages: page(unfinished({ _draft: "yes" })) }))).toEqual([]);
+  });
+
   it("hears a box that is one link by the words in it, and stops one with none (S-1453)", () => {
     const box = (...elements: object[]) => ({
       v: 1 as const,

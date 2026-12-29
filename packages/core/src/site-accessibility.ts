@@ -29,6 +29,7 @@
  */
 import { PART_GROUNDS, checkElementsAccessibility } from "./blueprint/accessibility.js";
 import { elementBlocks } from "./blueprint/blocks.js";
+import { hiddenElements } from "./blueprint/walk.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import {
@@ -523,7 +524,11 @@ function checkElements(
       );
     }
   }
-  const shown = elementBlocks(blueprint.elements).filter((b) => b.decoration !== true);
+  // What is hidden on the live site is checked when it is shown there.
+  const hidden = hiddenElements(blueprint.elements);
+  const shown = elementBlocks(blueprint.elements).filter(
+    (b) => b.decoration !== true && !hidden.has(b.elementId),
+  );
   checkBlocks(
     out,
     shown.map((b) => b.block),

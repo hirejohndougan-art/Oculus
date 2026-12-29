@@ -25,7 +25,7 @@ import type { Settings } from "./types.js";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-/** When something typed as a date was, to sort by: "1912", "May 1912", "May 4, 1912", "1912-05-04". */
+/** When something typed as a date was, to sort by: "1912", "c.1912", "May 1912", "May 4, 1912", "1912-05-04". */
 export function dateKey(typed: string): string | undefined {
   const raw = typed.trim();
   const key = (year: string, month: number, day: number) =>
@@ -35,7 +35,7 @@ export function dateKey(typed: string): string | undefined {
     const month = Math.min(12, Number(m));
     return key(y, month, month ? Math.min(31, Number(d)) : 0);
   }
-  const year = /(?<![\d.,])(\d{4})(?![\d.,]\d)/.exec(raw)?.[1];
+  const year = /(?<!\d)(\d{4})(?!\d)/.exec(raw)?.[1];
   if (year === undefined) return undefined;
   const month = new RegExp(String.raw`\b(${MONTHS.join("|")})[a-z]*\.?`, "i").exec(raw)?.[1];
   if (month === undefined) return key(year, 0, 0);

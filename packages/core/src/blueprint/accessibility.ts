@@ -1245,19 +1245,41 @@ function onBackground(
   value: unknown,
   around: Around,
   colors: ElementsForAccessibility["colors"],
+  /** How much of it shows: 1 is all of it. */
+  opacity = 1,
 ): Around {
   if (!isObj(value)) return around;
-  const names = value.type === "gradient" ? ["grad_color", "grad_color_b"] : ["color"];
+  const gradient = value.type === "gradient";
+  const names = gradient ? ["grad_color", "grad_color_b"] : ["color"];
   const own = names.flatMap((n) => {
     const c = rgba(value[n], colors);
     return c === undefined ? [] : [c];
   });
   if (own.length === 0) return around;
+  // A gradient with one colour fades to nothing: words at that end stand on what is behind.
+  if (own.length < names.length) own.push([0, 0, 0, 0]);
   return {
     ...around,
-    behind: own.flatMap((c) => around.behind.map((b) => over(c, b))),
+    behind: own.flatMap((c) =>
+      around.behind.map((b) => over([c[0], c[1], c[2], c[3] * opacity], b)),
+    ),
     changed: true,
   };
+}
+
+/**
+ * The colour laid over a section's, column's or box's background, under its
+ * words, as see-through as it is set. One that is a picture, or is mixed
+ * with what is under it, can't be measured.
+ */
+function underOverlay(s: Settings, around: Around, colors: ElementsForAccessibility["colors"]) {
+  const { overlay } = s;
+  const blend = text(s.overlay_blend);
+  if (!isObj(overlay) || isObj(overlay.image) || (blend !== "" && blend !== "normal"))
+    return around;
+  const size = isObj(s.overlay_opacity) ? s.overlay_opacity.size : undefined;
+  const opacity = typeof size === "number" ? Math.max(0, Math.min(1, size)) : 1;
+  return onBackground(overlay, around, colors, opacity);
 }
 
 export function checkElementsAccessibility(
@@ -1279,6 +1301,8 @@ export function checkElementsAccessibility(
     path: readonly (string | number)[],
     outside: Around,
   ): void => {
+    // Hidden on the live site: checked when it is shown there.
+    if (element.settings._draft === "yes") return;
     const s = filled(element);
     const name = widgetNameOf(element);
     const called = ALL_WIDGETS[name]?.title ?? name;
@@ -1338,7 +1362,7 @@ export function checkElementsAccessibility(
     };
 
     if (element.elType !== "widget") {
-      const here = onBackground(s.background, outside, colors);
+      const here = underOverlay(s, onBackground(s.background, outside, colors), colors);
       const inside: Around = {
         ...here,
         words: text(s.text_color) || here.words,

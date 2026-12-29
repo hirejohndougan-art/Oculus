@@ -222,4 +222,33 @@ describe("blueprintCss (T-199e)", () => {
     expect(row(widget("heading"))).toContain("> .bpb-con{flex: 0 0 auto; width: 100%;}");
     expect(row(widget("nav-menu"))).not.toContain("> .bpb-con{");
   });
+
+  it("links no box round what is pressed or played in it (S-1898)", () => {
+    const item = { _id: "a", title: "When?", content: [] };
+    const opens = draw(box({ link: home }, widget("accordion", { items: [item] })));
+    expect(opens).toContain("<summary");
+    expect(opens).not.toContain('<a class="bpb-el');
+    const frame = { own: () => '<iframe src="/v"></iframe>' };
+    expect(draw(box({ link: home }, widget("video")), frame)).not.toContain("<a ");
+    expect(draw(box({ link: home }, widget("heading", { title: "Hours" })))).toContain("<a ");
+  });
+
+  it("writes no styles for what is hidden on the live site (S-1895)", () => {
+    const behind = { background: { type: "classic", image: { recordId: RECORD } } };
+    const words = widget("heading", { title: "Soon", title_color: "#123456" });
+    const css = (settings: Settings) =>
+      blueprintCss([box({ ...behind, ...settings }, words)], {
+        fontStack: () => "serif",
+        pictureUrl: () => "/soon.jpg",
+        asset: () => "",
+      });
+    expect(css({})).toContain("/soon.jpg");
+    expect(css({ _draft: "yes" })).toBe("");
+  });
+
+  it("names an icon by its words as typed (S-1899)", () => {
+    expect(draw(widget("icon", { icon: "star", label: "US$& more" }))).toContain(
+      'role="img" aria-label="US$&amp; more">',
+    );
+  });
 });

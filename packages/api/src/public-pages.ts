@@ -141,6 +141,7 @@ import {
   type BlueprintPage,
   type PageLayout,
   type RichBlock,
+  linkedPieces,
   type RichRun,
   type HeaderFooterWidget,
   type SiteMenuEntry,
@@ -2931,18 +2932,24 @@ export function richTextParts(
     let out: SafeHtml = html`${r.text}`;
     if (r.italic === true) out = html`<em>${out}</em>`;
     if (r.bold === true) out = html`<strong>${out}</strong>`;
-    const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
-    return href === undefined ? out : html`<a href="${href}">${out}</a>`;
+    return out;
   };
+  // Words next to each other with one link are one link, whatever is bold in them (S-1896).
+  const line = (runs: readonly RichRun[]) =>
+    linkedPieces(runs).map(({ link, runs: own }) => {
+      const words = own.map(run);
+      const href = link === undefined ? undefined : hrefOf(link, publicRecords, pageAddresses);
+      return href === undefined ? html`${words}` : html`<a href="${href}">${words}</a>`;
+    });
   return html`${content.map((b) =>
     b.type === "paragraph"
-      ? html`<p>${b.runs.map(run)}</p>`
+      ? html`<p>${line(b.runs)}</p>`
       : b.ordered
         ? html`<ol>
-            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            ${b.items.map((item) => html`<li>${line(item)}</li>`)}
           </ol>`
         : html`<ul>
-            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            ${b.items.map((item) => html`<li>${line(item)}</li>`)}
           </ul>`,
   )}`;
 }

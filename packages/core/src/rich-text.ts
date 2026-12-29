@@ -16,6 +16,7 @@
  * or item must have something to read.
  */
 import { isPlainObject, issue, type Issue } from "./issues.js";
+import { linkedPieces } from "./rich-text-links.js";
 import { checkMenuLink, type MenuLink } from "./site-menus.js";
 
 export const MAX_RICH_BLOCKS = 50;
@@ -40,8 +41,12 @@ export type RichBlock =
       readonly items: readonly (readonly RichRun[])[];
     };
 
-/** Control and format characters, and the line and paragraph separators (as the menus refuse). */
-const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+/**
+ * Control and format characters, and the line and paragraph separators (as
+ * the menus refuse), but for the two joiners emoji and several scripts are
+ * written with, which every other text may hold (S-1896).
+ */
+const UNSAFE = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const READABLE = /[\p{L}\p{N}]/u;
 
 function onlyKeys(
@@ -100,16 +105,6 @@ function checkRun(value: unknown, path: (string | number)[], issues: Issue[]): R
   if (value.link !== undefined) {
     link = checkMenuLink(value.link, [...path, "link"], issues);
     if (link === undefined) return undefined;
-    if (!READABLE.test(text)) {
-      issues.push(
-        issue(
-          [...path, "text"],
-          "link_unnamed",
-          "A link's words need a letter or a digit to read.",
-        ),
-      );
-      return undefined;
-    }
   }
   return Object.freeze({
     text,
@@ -149,7 +144,23 @@ function checkRuns(
     issues.push(issue(path, "empty", "A paragraph or item can't be only spaces."));
     return undefined;
   }
-  return Object.freeze(runs);
+  // By the whole link: part of one may be only a space or a full stop, as after words in bold.
+  let from = 0;
+  let unnamed = false;
+  for (const piece of linkedPieces(runs)) {
+    if (piece.link !== undefined && !READABLE.test(piece.runs.map((r) => r.text).join(""))) {
+      issues.push(
+        issue(
+          [...path, from, "text"],
+          "link_unnamed",
+          "A link's words need a letter or a digit to read.",
+        ),
+      );
+      unnamed = true;
+    }
+    from += piece.runs.length;
+  }
+  return unnamed ? undefined : Object.freeze(runs);
 }
 
 /** Checks formatted text (already read as plain data) and returns a frozen copy, or adds every problem. */
@@ -241,9 +252,12 @@ export function richTextRuns(content: readonly RichBlock[]): readonly RichRun[] 
 export function richTextLinks(
   content: readonly RichBlock[],
 ): readonly { readonly text: string; readonly link: MenuLink }[] {
-  return richTextRuns(content).flatMap((r) =>
-    r.link === undefined ? [] : [{ text: r.text, link: r.link }],
-  );
+  return content
+    .flatMap((b) => (b.type === "paragraph" ? [b.runs] : b.items))
+    .flatMap((runs) => linkedPieces(runs))
+    .flatMap(({ link, runs }) =>
+      link === undefined ? [] : [{ text: runs.map((r) => r.text).join(""), link }],
+    );
 }
 
 /** The words alone, paragraphs and items on lines of their own (for search and descriptions). */

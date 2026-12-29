@@ -1716,3 +1716,4 @@ export {
 export type { BuilderBlock, BuilderBlockType, Panel, Picture } from "./builder-blocks.js";
 export type { LayoutForAccessibility } from "./builder-accessibility.js";
 export type { RichBlock, RichRun } from "./rich-text.js";
+export { linkedPieces } from "./rich-text-links.js";

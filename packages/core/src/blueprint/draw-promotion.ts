@@ -67,10 +67,13 @@ const SYMBOLS: Readonly<Record<string, string>> = {
   ruble: "₽",
 };
 
-/** A price in its parts: the symbol, the whole number and, small, what comes after the point. */
+/**
+ * A price in its parts: the symbol, the whole number and, small, what comes
+ * after the point. Three figures after it are thousands, not cents: 1,200.
+ */
 function priceHtml(price: string, symbol: string, after: boolean, raised: boolean): string {
   const [, whole = price, part = ""] =
-    (raised ? /^(.*\d)[.,](\d{1,3})$/u.exec(price) : undefined) ?? [];
+    (raised ? /^(.*\d)[.,](\d{1,2})$/u.exec(price) : undefined) ?? [];
   const sign = symbol ? `<span class="bpb-price-table__currency">${escapeText(symbol)}</span>` : "";
   const number =
     `<span class="bpb-price-table__integer">${escapeText(whole)}</span>` +

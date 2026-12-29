@@ -104,13 +104,26 @@ function tableOf(s: Settings): Table {
 const FIGURE = /^[\s(]*[-+−]?[$€£¥₹]?\s?[-+−]?\d[\d,.\s\u00A0\u202F]*(?:%|[kKmMbB])?\)?\s*$/u;
 const ADDRESS = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/;
 
+/** An address without the punctuation after it; a bracket it opened itself is its own: …/Bay_(Texas). */
+function addressIn(part: string): string {
+  let address = part;
+  for (;;) {
+    const last = address.at(-1) ?? "";
+    const own =
+      (last === ")" && address.split("(").length >= address.split(")").length) ||
+      (last === "]" && address.split("[").length >= address.split("]").length);
+    if (own || !/[.,;:!?)\]]/.test(last)) return address;
+    address = address.slice(0, -1);
+  }
+}
+
 /** Words with their web and email addresses made links. */
 function withLinks(words: string): string {
   return words
     .split(ADDRESS)
     .map((part, i) => {
       if (i % 2 === 0) return escapeText(part);
-      const address = part.replace(/[.,;:!?)\]]+$/, "");
+      const address = addressIn(part);
       const start = /^https?:/.test(address)
         ? ""
         : address.startsWith("www.")
@@ -291,7 +304,8 @@ export const PRESSED_DRAWS: Readonly<Record<string, Draw>> = {
     const words = text(s.text).trim();
     const button = text(s.button_text).trim();
     const link = linkAttributes(s.link, site);
-    if (!words && !button) return "";
+    // A button that leads nowhere visitors may go isn't drawn, and alone it leaves no empty bar.
+    if (!words && !(button && (link || site.editor))) return "";
     const icon = iconSvg(text(s.icon));
     const look =
       s.button_style === "link"
