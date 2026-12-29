@@ -207,3 +207,60 @@ describe("what S-475 added to Make a deed of gift form", () => {
     expect(sections.map((s) => s.id)).toEqual(["a"]);
   });
 });
+
+describe("a deed form that says and saves the same thing (S-1809)", () => {
+  it("leaves out the questions that depended on one left out", () => {
+    const own = template();
+    const [about, terms] = own.sections;
+    if (about === undefined || terms === undefined) throw new Error("no sections");
+    const asked = {
+      id: "why-closed",
+      type: "longAnswer" as const,
+      label: "Why?",
+      showIf: { block: "restriction", isNot: ["none"] },
+    };
+    const shaped = shapeDeedTemplate(
+      { ...own, sections: [about, { ...terms, blocks: [...terms.blocks, asked] }] },
+      { title: "T", source: "template:x", restrictions: "leave out", disposal: "keep" },
+    );
+    expect(shaped.sections[1]?.blocks.map((b) => b.id)).toEqual(["disposal-lead", "disposal"]);
+  });
+
+  it("follows the form chosen with its name, and previews what 'not sure' keeps", async () => {
+    const user = userEvent.setup();
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/deed-templates/starters": () => [
+        200,
+        {
+          starters: [
+            { key: "one", title: "First form", purpose: "P" },
+            { key: "two", title: "Second form", purpose: "P" },
+          ],
+        },
+      ],
+      "GET /api/deed-templates/starters/two": () => [
+        200,
+        { starter: { key: "two", title: "T", purpose: "P", template: template() } },
+      ],
+      "GET /api/deed-templates": () => [200, { templates: [] }],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-deed-form`);
+    const next = () => user.click(screen.getByRole("button", { name: "Next" }));
+    for (const form of ["First form", "Second form"]) {
+      await user.click(await screen.findByRole("button", { name: /Start from/ }));
+      await user.click(await screen.findByRole("option", { name: form }));
+    }
+    await next();
+    const name = await screen.findByRole("textbox", { name: /Name of the form/ });
+    expect((name as HTMLInputElement).value).toBe("Second form");
+    await next();
+    await next();
+    await user.click(await screen.findByRole("button", { name: /Include the restrictions/ }));
+    await user.click(await screen.findByRole("option", { name: "No, leave it out" }));
+    await user.click(screen.getByRole("button", { name: "Not sure" }));
+    await next();
+    const phone = await screen.findByRole("region", { name: "The form on a donor's phone" });
+    expect(phone.textContent).toContain("Restrictions only");
+  });
+});

@@ -11,6 +11,7 @@ import {
   DEED_GIFT_STEPS,
   decodeDeedGift,
   deedGiftAnswerText,
+  formSiteId,
   linkBody,
   tabletUrl,
 } from "./DeedOfGift";
@@ -224,5 +225,38 @@ describe("Get a deed of gift signed (T-183)", () => {
     expect(text[0]).toBe("2026.014: Invented Donor");
     expect(text[1]).toBe("Standard deed (en)");
     expect(text[3]).toContain("donor@example.org");
+  });
+});
+
+describe("which accession the deed is for (S-1805)", () => {
+  it("looks past the newest hundred accessions when asked", async () => {
+    const user = userEvent.setup();
+    const NEWEST = "a2222222-2222-4222-8222-222222222222";
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/accessions": () => [
+        200,
+        {
+          accessions: [{ accession: { ...accession("signed"), id: NEWEST }, version: 1 }],
+          next: NEWEST,
+        },
+      ],
+      [`GET /api/accessions?before=${NEWEST}`]: () => [
+        200,
+        { accessions: [{ accession: accession("missing"), version: 3 }], next: null },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/deed-of-gift`);
+    expect(await screen.findByText(/None in the newest 1 accession/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Look in older accessions" }));
+    expect(await screen.findByRole("button", { name: "Choose" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Look in older accessions" })).toBeNull();
+  });
+
+  it("opens the form on the site the wizard is in, until another is chosen", () => {
+    const sites = [{ siteId: "one" }, { siteId: "two" }];
+    expect(formSiteId(sites, "two")).toBe("two");
+    expect(formSiteId(sites, "elsewhere")).toBe("one");
+    expect(formSiteId([], "two")).toBe("two");
   });
 });

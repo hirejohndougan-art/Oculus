@@ -13,6 +13,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { Heading, Tabs, failure } from "./Loans";
 import { directionText, type LoanDue } from "./model";
 
@@ -67,6 +68,9 @@ const WHY: Readonly<Record<string, string>> = {
   },
 };
 
+/** The most loans one sending reminds about (the server's own limit). */
+const AT_ONCE = 100;
+
 interface Reminded {
   readonly sent: number;
   readonly reminded: number;
@@ -84,22 +88,26 @@ export function DueLoans() {
       api<{ loans: readonly LoanDue[]; canRemind: boolean }>(`/api/loans/due?withinDays=${days}`),
   });
   const loans = due.data?.loans ?? [];
-  const chosen = loans.filter((l) => picked.has(l.loanId)).map((l) => l.loanId);
+  const chosen = loans.filter((l) => picked.has(l.loanId));
   const remind = useMutation({
-    mutationFn: () =>
+    mutationFn: (sent: readonly LoanDue[]) =>
       api<Reminded>("/api/loan-reminders", {
         body: {
-          loanIds: chosen.slice(0, 100),
+          loanIds: sent.map((l) => l.loanId),
           ...(note.trim() === "" ? {} : { note: note.trim() }),
         },
       }),
-    onSuccess: async () => {
-      setPicked(new Set());
+    onSuccess: async (_reply, sent) => {
+      // Those past the first hundred stay ticked for the next sending (S-1807).
+      const done = new Set(sent.map((l) => l.loanId));
+      setPicked((now) => new Set([...now].filter((id) => !done.has(id))));
       setNote("");
       await queries.invalidateQueries({ queryKey: ["loans", "due"] });
     },
   });
-  const numberOf = (id: string) => loans.find((l) => l.loanId === id)?.number ?? id;
+  // From what was sent: a loan that is no longer owed has left the list by now (S-1807).
+  const numberOf = (id: string) =>
+    [...(remind.variables ?? []), ...loans].find((l) => l.loanId === id)?.number ?? id;
   return (
     <>
       <Heading title={t("admin.loans.due.title")} lead={t("admin.loans.due.lead")} />
@@ -194,7 +202,7 @@ export function DueLoans() {
                     <td>
                       {l.remindedAt === undefined
                         ? t("admin.loans.due.never")
-                        : dayText(l.remindedAt.slice(0, 10))}
+                        : dayText(localDayOf(l.remindedAt))}
                     </td>
                   </tr>
                 ))}
@@ -217,12 +225,20 @@ export function DueLoans() {
                   variant="primary"
                   isDisabled={chosen.length === 0 || remind.isPending}
                   onPress={() => {
-                    remind.mutate();
+                    remind.mutate(chosen.slice(0, AT_ONCE));
                   }}
                 >
-                  {t("admin.loans.due.send", { count: chosen.length })}
+                  {t("admin.loans.due.send", { count: Math.min(chosen.length, AT_ONCE) })}
                 </Button>
               </div>
+              {chosen.length > AT_ONCE ? (
+                <p className={styles.meta}>
+                  {t("admin.loans.due.at_once", {
+                    most: AT_ONCE,
+                    rest: chosen.length - AT_ONCE,
+                  })}
+                </p>
+              ) : null}
             </section>
           ) : (
             <p className={styles.meta}>{t("admin.loans.due.no_mail")}</p>

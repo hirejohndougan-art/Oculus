@@ -322,3 +322,139 @@ describe("loans due back soon (S-472)", () => {
     expect(screen.queryByRole("checkbox", { name: /Remind staff/ })).toBeNull();
   });
 });
+
+describe("papers and reminders that say what happened (S-1806, S-1807)", () => {
+  it("doesn't offer the receipt to print until the conditions are read", async () => {
+    const moved = {
+      id: "f",
+      recordId: LANTERN,
+      locationId: "x",
+      movedOn: "2026-06-02",
+      reason: "r",
+    };
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      [`GET /api/loans/${LOAN}/agreement`]: () => [200, PAPER],
+      [`GET /api/loans/${LOAN}`]: () => [
+        200,
+        detail(loanOf({ status: "agreed" }), itemOf({ started: moved }), "on_loan"),
+      ],
+      [`GET /api/records/${LANTERN}/condition-checks`]: () => [200, { checks: [] }],
+    });
+    const answer = globalThis.fetch;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = false;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (input.endsWith("/condition-checks")) {
+        asked = true;
+        await held;
+      }
+      return answer(input, init);
+    });
+    renderAt(`/loans/${LOAN}/receipt`);
+    await waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    expect(screen.queryByRole("button", { name: "Print the receipt" })).toBeNull();
+    release();
+    expect(await screen.findByRole("button", { name: "Print the receipt" })).toBeTruthy();
+  });
+
+  const words = (body: string, version: number) => ({
+    mayChange: true,
+    blanks: [],
+    wordings: [
+      { direction: "out", version, body, savedBy: "Ada", savedAt: "2026-06-01T15:00:00Z" },
+    ],
+  });
+
+  it("says the wording was saved, though its form is drawn again", async () => {
+    const user = userEvent.setup();
+    let now = words("Lend", 1);
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/loan-agreement-wordings": () => [200, now],
+      "PUT /api/loan-agreement-wordings/out": () => {
+        now = words("Ours", 2);
+        return [200, {}];
+      },
+    });
+    renderAt("/loans/agreement-wording");
+    const box = await screen.findByRole("textbox", { name: "Loans out: wording" });
+    fireEvent.change(box, { target: { value: "Ours" } });
+    await user.click(screen.getByRole("button", { name: "Save the wording for Loans out" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Loans out: wording" }), {
+      target: { value: "Ours, again" },
+    });
+    expect(screen.queryByText("Saved.")).toBeNull();
+  });
+
+  it("says someone else saved the wording, not only to try again", async () => {
+    const user = userEvent.setup();
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/loan-agreement-wordings": () => [200, words("Lend", 1)],
+      "PUT /api/loan-agreement-wordings/out": () => [412, { error: "version_conflict" }],
+    });
+    renderAt("/loans/agreement-wording");
+    const box = await screen.findByRole("textbox", { name: "Loans out: wording" });
+    fireEvent.change(box, { target: { value: "Ours" } });
+    await user.click(screen.getByRole("button", { name: "Save the wording for Loans out" }));
+    expect(await screen.findByText(/Someone else saved this wording/)).toBeTruthy();
+  });
+
+  const loanDue = (n: number) => ({
+    loanId: `b0000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    number: `LO-${String(n)}`,
+    direction: "out",
+    endOn: "2026-10-31",
+    overdue: true,
+    owed: 1,
+  });
+
+  it("names a loan left out though it has gone from the list since", async () => {
+    const user = userEvent.setup();
+    let loans = [loanDue(1), loanDue(2)];
+    fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/loans/due?withinDays=30": () => [200, { loans, canRemind: true }],
+      "POST /api/loan-reminders": () => {
+        loans = [loanDue(2)];
+        return [
+          200,
+          { sent: 0, reminded: 0, skipped: [{ loanId: loanDue(1).loanId, why: "not_due" }] },
+        ];
+      },
+    });
+    renderAt("/loans/due");
+    await user.click(await screen.findByRole("checkbox", { name: "Remind staff about LO-1" }));
+    await user.click(screen.getByRole("button", { name: "Send a reminder for 1 loan" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("checkbox", { name: "Remind staff about LO-1" })).toBeNull();
+    });
+    expect(
+      within(screen.getByRole("list", { name: /left out/i })).getByText(/^LO-1: /),
+    ).toBeTruthy();
+  });
+
+  it("keeps the loans past the first hundred ticked, and says so", async () => {
+    const loans = Array.from({ length: 102 }, (_, i) => loanDue(i + 1));
+    const sent = fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/loans/due?withinDays=30": () => [200, { loans, canRemind: true }],
+      "POST /api/loan-reminders": () => [200, { sent: 1, reminded: 100, skipped: [] }],
+    });
+    renderAt("/loans/due");
+    await screen.findByRole("checkbox", { name: "Remind staff about LO-1" });
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    expect(screen.getByText(/At most 100 are sent at once. The other 2 loans stay/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send reminders for 100 loans" }));
+    expect(await screen.findByRole("button", { name: "Send reminders for 2 loans" })).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST");
+    expect((post?.body as { loanIds: string[] }).loanIds).toHaveLength(100);
+  });
+});

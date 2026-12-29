@@ -9,6 +9,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { statusText } from "./model";
 
 afterEach(() => {
   cleanup();
@@ -351,5 +352,90 @@ describe("overdue loans and unexplained moves", () => {
     expect(await within(outs).findByText("Invented depot print")).toBeTruthy();
     const arrivals = screen.getByRole("region", { name: "Borrowed records that arrived" });
     expect(within(arrivals).getByText("None.")).toBeTruthy();
+  });
+});
+
+describe("what the loan screens ask for, and say when it can't be read (S-1802)", () => {
+  const move = (id: string, recordId: string) => ({
+    id,
+    recordId,
+    locationId: "x",
+    movedOn: "2026-09-02",
+    reason: "departure",
+  });
+
+  it("asks for a loan's titles at once, and names no move the overdue list only counts", async () => {
+    const sent = server({
+      [`GET /api/loans/${LOAN_1}`]: [200, { ...WHOLE, fitWarnings: [] }],
+      "GET /api/loans/overdue": [200, { loans: [WHOLE.state] }],
+      "GET /api/loans/unexplained-moves": [
+        200,
+        { departures: [move(MOVE_A, LOAN_2)], loanOutMoves: [], arrivals: [] },
+      ],
+    });
+    const { router } = renderAt(`/loans/${LOAN_1}`);
+    await screen.findByRole("button", { name: "Mark Invented depot print as never sent" });
+    expect(sent.some((s) => s.path.startsWith("/api/records/"))).toBe(false);
+    await router.navigate("/loans/overdue");
+    await screen.findByText("1 move: see Unexplained moves.");
+    await screen.findByText("Invented brass lantern");
+    expect(sent.some((s) => s.path.includes(LOAN_2))).toBe(false);
+  });
+
+  it("never says there are no unexplained moves when they couldn't be read", async () => {
+    server({
+      "GET /api/loans/overdue": [200, { loans: [] }],
+      "GET /api/loans/unexplained-moves": [422, { error: "invalid" }],
+    });
+    renderAt("/loans/overdue");
+    await screen.findByText("Nothing is overdue.");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/moves: see Unexplained/)).toBeNull();
+  });
+});
+
+describe("a loan's page (S-1808)", () => {
+  it("says the loan's status in the person's words", () => {
+    expect(statusText("agreed")).toBe("Agreed");
+    expect(statusText("requested")).toBe("Requested");
+    expect(statusText("closed")).toBe("Closed");
+  });
+
+  it("says why an item couldn't be marked, in the server's words", async () => {
+    server({
+      [`GET /api/loans/${LOAN_1}`]: [200, { ...WHOLE, fitWarnings: [] }],
+      [`PUT /api/loans/${LOAN_1}`]: [
+        422,
+        { error: "invalid", issues: [{ path: [], code: "x", message: "It went out already." }] },
+      ],
+    });
+    renderAt(`/loans/${LOAN_1}`);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark Invented depot print as never sent" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Yes, mark Invented depot/ }));
+    expect(await screen.findByText("It went out already.")).toBeTruthy();
+  });
+
+  it("keeps an assessment being written while something else on the loan is saved", async () => {
+    let version = 2;
+    server({
+      [`GET /api/loans/${LOAN_1}`]: () => [200, { ...WHOLE, version, fitWarnings: [] }],
+      [`PUT /api/loans/${LOAN_1}`]: () => {
+        version = 3;
+        return [200, { ...WHOLE, version }];
+      },
+    });
+    renderAt(`/loans/${LOAN_1}`);
+    await userEvent.click(await screen.findByRole("button", { name: /assess/i }));
+    const box = screen.getAllByRole("textbox").find((b) => b.tagName === "TEXTAREA");
+    if (box === undefined) throw new Error("no box");
+    await userEvent.type(box, "Sound and insured");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Mark Invented depot print as never sent" }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Yes, mark Invented depot/ }));
+    await screen.findByText(/marked as never sent/i);
+    expect(screen.getByDisplayValue("Sound and insured")).toBeTruthy();
   });
 });

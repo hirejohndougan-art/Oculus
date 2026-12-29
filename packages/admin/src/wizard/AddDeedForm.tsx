@@ -20,7 +20,7 @@
  */
 import { t } from "../i18n";
 import { DeedPreview } from "./DeedPreview";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, problemText, serverWords } from "../api";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { Note } from "../components/ui";
@@ -184,6 +184,15 @@ export function shapeDeedTemplate(
   if (answers.disposal === "leave out" && !notSure.includes("disposal")) {
     for (const id of DISPOSAL_BLOCKS) drop.add(id);
   }
+  // A question asked only for some answers to one left out would never be asked,
+  // and the server refuses a form that names a question it doesn't have (S-1809).
+  if (drop.size > 0) {
+    for (const s of template.sections) {
+      for (const b of s.blocks) {
+        if (b.showIf !== undefined && drop.has(b.showIf.block)) drop.add(b.id);
+      }
+    }
+  }
   const sections: DeedSection[] = [];
   for (const s of template.sections) {
     const blocks: DeedBlock[] = s.blocks.filter((b) => !drop.has(b.id));
@@ -235,7 +244,12 @@ async function sourceTemplate(source: string): Promise<DeedTemplate | undefined>
   return undefined;
 }
 
-function Preview(props: { readonly answers: DeedFormAnswers; readonly organization: string }) {
+function Preview(props: {
+  readonly answers: DeedFormAnswers;
+  readonly organization: string;
+  /** What was answered "not sure" is kept in the form, so it is shown too (S-1809). */
+  readonly notSure: readonly string[];
+}) {
   const { answers: a } = props;
   const source = useQuery({
     queryKey: ["deed-templates", "preview", a.source],
@@ -254,7 +268,10 @@ function Preview(props: { readonly answers: DeedFormAnswers; readonly organizati
   }
   return (
     <>
-      <DeedPreview template={shapeDeedTemplate(source.data, a)} organization={props.organization} />
+      <DeedPreview
+        template={shapeDeedTemplate(source.data, a, props.notSure)}
+        organization={props.organization}
+      />
       <p>{t("admin.wizard.deed_form.ready")}</p>
     </>
   );
@@ -342,7 +359,7 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
       label={(a) =>
         a.title.trim() || a.sourceLabel || t("admin.wizard.add_deed_form.a_new_deed_form")
       }
-      renderStep={(step, a, set) => {
+      renderStep={(step, a, set, mode) => {
         switch (step.key) {
           case "start":
             return (
@@ -353,7 +370,9 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
                 help={purposeOf(a.source)}
                 onChange={(v) => {
                   const label = options.find((o) => o.id === v)?.label ?? "";
-                  set({ ...a, source: v, sourceLabel: label, title: a.title || label });
+                  // A name that was only the old form's follows the new one (S-1809).
+                  const title = a.title === "" || a.title === a.sourceLabel ? label : a.title;
+                  set({ ...a, source: v, sourceLabel: label, title });
                 }}
               />
             );
@@ -415,7 +434,7 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
               />
             );
           default:
-            return <Preview answers={a} organization={organization} />;
+            return <Preview answers={a} organization={organization} notSure={mode.notSure} />;
         }
       }}
       answerText={(step, a) => {
@@ -460,7 +479,7 @@ export function AddDeedForm(props: { readonly siteId: string; readonly draftId?:
             title: made.template.title,
             href,
             madeWhat: t("admin.wizard.add_deed_form.a_draft_copy_your_changes_weren", {
-              problem: problemText(error),
+              problem: serverWords(error),
             }),
           };
         }

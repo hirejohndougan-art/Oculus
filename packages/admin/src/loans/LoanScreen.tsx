@@ -11,17 +11,19 @@ import { LoanPoliciesLazy } from "../conservation/lazy";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
-import { ApiError, problemText } from "../api";
+import { ApiError, problemText, serverWords } from "../api";
 import { dayText } from "../accessions/model";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
+import { localDayOf } from "../localDay";
 import { Said } from "./focus";
 import { PhasePill, LOANS_NOT_PERMITTED } from "./Loans";
 import {
   RESTRICTED_NOTE,
   SETTLED_LABELS,
   directionText,
+  statusText,
   valuationText,
   type LoanBody,
   type LoanDetail,
@@ -75,7 +77,7 @@ function Summary(props: {
     [
       t("admin.loans.loan_screen.agreement"),
       t("admin.loans.loan_screen.status_since_status_on", {
-        status: loan.status,
+        status: statusText(loan.status),
         statusOn: dayText(loan.statusOn),
       }),
     ],
@@ -218,7 +220,7 @@ export function LoanScreen() {
       setProblem(
         error instanceof ApiError && error.status === 412
           ? t("admin.loans.loan_screen.someone_saved_this_loan_since_you")
-          : problemText(error),
+          : serverWords(error),
       );
     } finally {
       setBusy(false);
@@ -268,13 +270,7 @@ export function LoanScreen() {
         </Note>
       ) : null}
       <Summary detail={detail} names={titles} />
-      {manages ? (
-        <LoanStepsLazy
-          key={`${loanId} ${String(detail.version)}`}
-          detail={detail}
-          onSaid={onSaid}
-        />
-      ) : null}
+      {manages ? <LoanStepsLazy detail={detail} onSaid={onSaid} /> : null}
       {/* The insurance policies naming it (T-170d2), for people with Finances for them. */}
       <LoanPoliciesLazy loanId={whole.id} />
       {detail.fitWarnings.length > 0 ? (
@@ -438,8 +434,8 @@ export function LoanScreen() {
             <li key={v.version}>
               {t("admin.loans.loan_screen.version_version_status_saved_saved_at", {
                 version: v.version,
-                status: v.loan.status,
-                savedAt: dayText(v.savedAt.slice(0, 10)),
+                status: statusText(v.loan.status),
+                savedAt: dayText(localDayOf(v.savedAt)),
               })}
             </li>
           ))}

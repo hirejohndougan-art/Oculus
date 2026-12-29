@@ -129,6 +129,27 @@ describe("Lend an item (T-184)", () => {
     expect(loanAnswerText(dates, answers)).toBe("2026-06-01 to 2026-09-01");
   });
 
+  it("says every answer in the review, and sends none of a step answered not sure (S-1809)", () => {
+    const answers = decodeLoan({
+      amount: "10.50",
+      insurance: "Invented Mutual",
+      terms: "Keep it dry",
+      authorisedBy: "The board",
+    });
+    if (answers === undefined) throw new Error("expected answers");
+    const text = (key: string) => {
+      const step = LOAN_STEPS.find((s) => s.key === key);
+      if (step === undefined) throw new Error("no step");
+      return loanAnswerText(step, answers);
+    };
+    expect(text("value")).toBe("10.50 USD; Insurance: Invented Mutual");
+    expect(text("terms")).toMatch(/^Keep it dry; .*: The board$/);
+    expect(loanBody(answers, [], "2026-05-01")).toMatchObject({ authorisedBy: "The board" });
+    const unsure = loanBody(answers, ["terms"], "2026-05-01");
+    expect(unsure).not.toHaveProperty("terms");
+    expect(unsure).not.toHaveProperty("authorisedBy");
+  });
+
   it("makes a loan-out condition check for each item, and none when not sure or unanswered", () => {
     const answers = decodeLoan({
       condition: "fair",

@@ -22,7 +22,7 @@
  * reference only; no text is copied).
  */
 import { useNavigate } from "react-router";
-import { api, problemText } from "../api";
+import { api, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { Button, Note } from "../components/ui";
 import {
@@ -251,8 +251,37 @@ export function decodeDeaccession(raw: unknown): DeaccessionAnswers | undefined 
 
 type Body = Omit<Deaccession, "id" | "organizationId" | "proposedBy">;
 
+/**
+ * How it is to leave, for the proposal's notes when nothing is approved yet
+ * (S-1804): a disposal is recorded only on an approved one, and what was
+ * answered here is gone once the wizard is saved. "" when nothing was answered.
+ */
+export function plannedDisposal(a: DeaccessionAnswers, notSure: readonly string[]): string {
+  if (boardDecided(a, notSure) || disposalOf(a, notSure) === undefined) return "";
+  const how = [
+    METHOD_LABELS[a.method] ?? a.method,
+    a.recipient.trim() === "" || !WITH_RECIPIENT.has(a.method)
+      ? ""
+      : t("admin.wizard.guided_deaccession.to_recipient", { recipient: a.recipient.trim() }),
+    DAY.test(a.disposedOn)
+      ? t("admin.wizard.guided_deaccession.on_disposed_on", { disposedOn: a.disposedOn })
+      : "",
+  ]
+    .filter((x) => x !== "")
+    .join(" ");
+  return [t("admin.wizard.guided_deaccession.planned_disposal", { how }), a.disposalNote.trim()]
+    .filter((x) => x !== "")
+    .join("\n")
+    .slice(0, 2000);
+}
+
 /** The proposal the answers make, as `POST /api/deaccessions` takes it. */
-export function proposalBody(a: DeaccessionAnswers, today: string): Body {
+export function proposalBody(
+  a: DeaccessionAnswers,
+  today: string,
+  notSure: readonly string[] = [],
+): Body {
+  const planned = plannedDisposal(a, notSure);
   return {
     number: a.number.trim(),
     status: "proposed",
@@ -262,6 +291,7 @@ export function proposalBody(a: DeaccessionAnswers, today: string): Body {
     proposedOn: today,
     donorNotice: a.donorNotice,
     ...(a.donorNotice === "notified" && DAY.test(a.notifiedOn) ? { notifiedOn: a.notifiedOn } : {}),
+    ...(planned === "" ? {} : { notes: planned }),
   };
 }
 
@@ -293,7 +323,10 @@ export function disposalOf(
   if (notSure.includes("disposal") || a.method === "") return undefined;
   return {
     method: a.method,
-    ...(a.recipient.trim() === "" ? {} : { recipient: a.recipient.trim().slice(0, 200) }),
+    // One typed before the method was changed to destruction or loss isn't sent (S-1804).
+    ...(a.recipient.trim() === "" || !WITH_RECIPIENT.has(a.method)
+      ? {}
+      : { recipient: a.recipient.trim().slice(0, 200) }),
     ...(DAY.test(a.disposedOn) ? { disposedOn: a.disposedOn } : {}),
     ...(a.disposalNote.trim() === "" ? {} : { note: a.disposalNote.trim().slice(0, 2000) }),
   };
@@ -348,7 +381,7 @@ export function deaccessionAnswerText(step: WizardStep, a: DeaccessionAnswers): 
       if (a.method === "") return "";
       return [
         METHOD_LABELS[a.method] ?? a.method,
-        a.recipient.trim() === ""
+        a.recipient.trim() === "" || !WITH_RECIPIENT.has(a.method)
           ? ""
           : t("admin.wizard.guided_deaccession.to_recipient", { recipient: a.recipient.trim() }),
         DAY.test(a.disposedOn)
@@ -396,6 +429,8 @@ function After(props: {
   readonly view: DeaccessionView;
   readonly steps: readonly string[];
   readonly problem: string;
+  /** They said it is finished, and something it needs was left out (S-1804). */
+  readonly notCompleted: boolean;
 }) {
   const lines = checkLines(props.view);
   return (
@@ -406,6 +441,9 @@ function After(props: {
           {t("admin.wizard.deaccession.step_refused", { problem: props.problem })}
         </Note>
       )}
+      {props.notCompleted ? (
+        <Note tone="amber">{t("admin.wizard.deaccession.not_completed")}</Note>
+      ) : null}
       {props.view.checks === undefined ? null : lines.length === 0 ? (
         <p>{t("admin.wizard.deaccession.checks_clear")}</p>
       ) : (
@@ -673,7 +711,7 @@ export function GuidedDeaccession(props: {
       }}
       save={async (a, notSure) => {
         const today = todayText();
-        const proposal = proposalBody(a, today);
+        const proposal = proposalBody(a, today, notSure);
         let view = await api<DeaccessionView>("/api/deaccessions", {
           method: "POST",
           body: { deaccession: proposal },
@@ -715,7 +753,7 @@ export function GuidedDeaccession(props: {
               }
             }
           } catch (error) {
-            problem = problemText(error);
+            problem = serverWords(error);
           }
         }
         return {
@@ -724,7 +762,19 @@ export function GuidedDeaccession(props: {
           }),
           href,
           madeWhat: made,
-          after: <After view={view} steps={done} problem={problem} />,
+          after: (
+            <After
+              view={view}
+              steps={done}
+              problem={problem}
+              notCompleted={
+                problem === "" &&
+                a.complete === "yes" &&
+                !notSure.includes("complete") &&
+                !canComplete(a, notSure)
+              }
+            />
+          ),
         };
       }}
       madeWhat={t("admin.wizard.guided_deaccession.a_proposed_deaccession")}

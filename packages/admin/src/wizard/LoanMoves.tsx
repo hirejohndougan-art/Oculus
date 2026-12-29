@@ -9,7 +9,7 @@
  * Spectrum 5.1's lending and borrowing procedures (a reference only).
  */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 import { t } from "../i18n";
 import { api, problemText } from "../api";
@@ -18,9 +18,9 @@ import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import type { FilledAgreement, LoanView } from "../loans/model";
 import { directionText } from "../loans/model";
-import { readLoan, useLoans } from "../loans/queries";
+import { readLoan, useLoans, useRefreshLoans } from "../loans/queries";
 import { pathOf } from "../storage/boxList";
-import { useStorage, type StorageView } from "../storage/queries";
+import { STORAGE_KEY, useStorage, type StorageView } from "../storage/queries";
 import { CONDITION_CHOICES, DayInput, todayText } from "./AddLoan";
 import { ENTRY_METHODS, ReceiptLink } from "./ObjectMovement";
 import { Wizard } from "./Wizard";
@@ -60,7 +60,9 @@ export const SEND_STEPS: readonly WizardStep[] = Object.freeze([
     },
     required: true,
     allowNotSure: false,
-    standard: STANDARD(),
+    get standard() {
+      return STANDARD();
+    },
   },
   {
     key: "items",
@@ -83,7 +85,9 @@ export const SEND_STEPS: readonly WizardStep[] = Object.freeze([
     },
     required: false,
     allowNotSure: true,
-    standard: STANDARD(),
+    get standard() {
+      return STANDARD();
+    },
   },
   {
     key: "place",
@@ -242,7 +246,9 @@ export const RETURN_STEPS: readonly WizardStep[] = Object.freeze([
     },
     required: false,
     allowNotSure: true,
-    standard: STANDARD(),
+    get standard() {
+      return STANDARD();
+    },
   },
   {
     key: "place",
@@ -288,7 +294,13 @@ const STAGES = {
       return t("admin.wizard.loan_moves.sent_out");
     },
   },
-  receive: { key: LOAN_RECEIVE, steps: RECEIVE_STEPS, done: "arrived" },
+  receive: {
+    key: LOAN_RECEIVE,
+    steps: RECEIVE_STEPS,
+    get done() {
+      return t("admin.wizard.loan_moves.arrived");
+    },
+  },
   return: {
     key: LOAN_RETURN,
     steps: RETURN_STEPS,
@@ -575,7 +587,9 @@ function PlaceStep(props: {
       )}
       {other ? (
         <TextInput
-          label={t("admin.wizard.loan_move.new_place", { name: a.otherParty || "them" })}
+          label={t("admin.wizard.loan_move.new_place", {
+            name: a.otherParty || t("admin.wizard.loan_moves.the_other_party"),
+          })}
           help={t("admin.wizard.loan_move.new_place_help")}
           value={a.newPlace}
           maxLength={200}
@@ -644,6 +658,8 @@ export function LoanMoveWizard(props: {
   const only = search.get("item");
   const loans = useLoans();
   const storage = useStorage();
+  const queries = useQueryClient();
+  const refresh = useRefreshLoans();
   const start = useQuery({
     // Read afresh for this visit, then kept: the wizard starts from it once.
     queryKey: ["loan-move-start", asked],
@@ -678,6 +694,8 @@ export function LoanMoveWizard(props: {
       lead={t(`admin.wizard.loan_move.${stage}_lead`)}
       steps={steps}
       initial={initial}
+      // Never the loan just moved again (S-1801).
+      again={EMPTY_MOVE}
       draftId={props.draftId ?? undefined}
       decode={decodeLoanMove}
       encode={(a) => ({ ...a, items: a.items.map((i) => ({ ...i })) })}
@@ -747,6 +765,10 @@ export function LoanMoveWizard(props: {
       }}
       save={async (a, notSure) => {
         const outcome = await carryOutLoanMove(a, notSure, stage, siteId);
+        // This screen holds the loans and places it started with: read again, so
+        // "Start another" offers only what can still move (S-1801).
+        void refresh(a.loanId);
+        void queries.invalidateQueries({ queryKey: STORAGE_KEY });
         const n = outcome.moved.length;
         return {
           title: t("admin.wizard.loan_moves.loan_loan_number_2", { loanNumber: a.loanNumber }),

@@ -11,7 +11,6 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
-import { useMe } from "../frame/useMe";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { DayInput, todayText } from "../wizard/AddLoan";
@@ -23,16 +22,16 @@ import { FormTitle, useReturnFocus } from "./focus";
 import type { LoanDetail, OnSaid } from "./model";
 import { LoanExtension } from "./LoanExtension";
 import { LoanRenewal } from "./LoanRenewal";
+import { useLoanSite } from "./useLoanSite";
 import { LOANS_KEY, OVERDUE_KEY, loanHistoryKey, loanKey, saveLoan } from "./queries";
 
 export function LoanSteps(props: { readonly detail: LoanDetail; readonly onSaid: OnSaid }) {
   const { loan, state, version } = props.detail;
-  const me = useMe();
   const queries = useQueryClient();
   const [signing, setSigning] = useState(false);
   const [signedOn, setSignedOn] = useState(todayText);
   const [authorisedBy, setAuthorisedBy] = useState(loan.authorisedBy ?? "");
-  const siteId = me.data?.sites[0]?.siteId;
+  const siteId = useLoanSite();
   const change = useMutation({
     mutationFn: (fields: Record<string, unknown>) =>
       saveLoan(loan.id, { ...loanForSave(loan, loan.items), ...fields }, version),

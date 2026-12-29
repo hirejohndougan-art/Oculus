@@ -438,14 +438,49 @@ export function freshId(prefix: string, taken: ReadonlySet<string>): string {
   }
 }
 
-/** Every block and section ID in the template. */
+/**
+ * Every block and section ID in the template, and every one a condition still
+ * names: a new question never takes the ID of a removed one that others
+ * depended on, or they would silently depend on it (S-1803).
+ */
 export function idsOf(template: DeedTemplate): Set<string> {
   const ids = new Set<string>();
   for (const s of template.sections) {
     ids.add(s.id);
-    for (const b of s.blocks) ids.add(b.id);
+    for (const b of s.blocks) {
+      ids.add(b.id);
+      if (b.showIf !== undefined) ids.add(b.showIf.block);
+    }
   }
   return ids;
+}
+
+/**
+ * The template without one choice of a question, taken out of every condition
+ * on that question too: its ID may be given to the next choice added (S-1803).
+ */
+export function withoutChoice(
+  template: DeedTemplate,
+  blockId: string,
+  optionId: string,
+): DeedTemplate {
+  const left = (ids: readonly string[]) => ids.filter((id) => id !== optionId);
+  const block = (b: DeedBlock): DeedBlock => {
+    if (b.id === blockId) {
+      return { ...b, options: (b.options ?? []).filter((o) => o.id !== optionId) };
+    }
+    const c = b.showIf;
+    if (c?.block !== blockId) return b;
+    return {
+      ...b,
+      showIf:
+        "is" in c ? { block: blockId, is: left(c.is) } : { block: blockId, isNot: left(c.isNot) },
+    };
+  };
+  return {
+    ...template,
+    sections: template.sections.map((s) => ({ ...s, blocks: s.blocks.map(block) })),
+  };
 }
 
 /** A new block of `type` with what the server needs for it. */
