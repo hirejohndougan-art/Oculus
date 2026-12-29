@@ -3090,7 +3090,9 @@ export function themeOperations(run: Runner): ThemeOperations {
             EMPTY_HEADER_FOOTER) as SiteHeaderFooter;
           const header = await draftHeaderFooter(
             where,
-            { ...now, header: kept.header },
+            // How the pages are arranged is kept by the save itself, which also takes one
+            // stored before Oculus had every part a page has now.
+            { ...versions.omit(now, "pageParts"), header: kept.header },
             hf?.version ?? 0,
           );
           if (!header.ok) return header;

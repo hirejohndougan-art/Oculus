@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newOrganizationId, type Issue, type OrganizationId, type SiteId } from "@oculus/core";
+import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import {
   grantWriterRole,
   insertOrganization,
@@ -183,6 +184,34 @@ describe("the site's own (T-209b)", () => {
     // The two before it are as they were.
     ok(await restore(2));
     expect((await design()).menus?.menus).toMatchObject({ main: [link("Start")] });
+  });
+
+  it("come back on a site whose pages were arranged before a page had all its parts (F44)", async () => {
+    await drafts({ blocks: [words("First")] }, undefined);
+    ok(await publish());
+    const parts = PAGE_PARTS.news.map((p) => ({ part: p.key })).reverse();
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as,
+        site,
+        {
+          header: { blocks: [words("Second")] },
+          footer: { blocks: [] },
+          pageParts: { news: parts },
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await publish());
+    // As an earlier Oculus stored it: without a part added to the page since.
+    await owner.execute(sql`
+      UPDATE public.site_header_footers SET document = document #- '{pageParts,news,0}',
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${site}::uuid`);
+    ok(await restore(1));
+    const now = (await design()).headerFooter?.headerFooter;
+    expect(now).toMatchObject({ header: { blocks: [words("First")] } });
+    expect(now?.pageParts?.news).toHaveLength(parts.length);
   });
 
   it("don't write over a draft someone else changed", async () => {
