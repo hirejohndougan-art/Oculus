@@ -49,6 +49,13 @@ export const ACTIVITY_EVENTS = ["keydown", "pointerdown", "wheel", "touchstart",
 /** How long the sign-out request and the end-of-time check may take. */
 const SIGN_OUT_TIMEOUT_MS = 5000;
 
+/**
+ * How long one "still here" may take. The timer sends one at a time, so one
+ * that never settled (a dropped connection) would make "Stay signed in" do
+ * nothing until the session ended (S-2012).
+ */
+const PING_TIMEOUT_MS = 15_000;
+
 /** "1 second", "45 seconds". */
 function seconds(n: number): string {
   return t("admin.idle.idle_guard.n_seconds", { n });
@@ -243,7 +250,7 @@ export function IdleGuard(props: {
       idleSeconds,
       marker,
       channel,
-      ping: () => api("/api/session"),
+      ping: () => api("/api/session", { signal: AbortSignal.timeout(PING_TIMEOUT_MS) }),
       confirm: async () => {
         try {
           const reply = await api<{ sessionMarker?: unknown; idleSecondsLeft?: unknown }>(

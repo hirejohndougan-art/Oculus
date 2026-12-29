@@ -72,6 +72,22 @@ describe("ImageRightsPanel", () => {
     expect(screen.getByLabelText<HTMLSelectElement>("Size the public sees").disabled).toBe(true);
   });
 
+  it("keeps what was chosen, and says why, when saving and reading again both fail (S-1731)", async () => {
+    let up = true;
+    fakeServer({
+      [`GET ${PATH}`]: () => (up ? [200, view(true)] : [401, { error: "unauthenticated" }]),
+      [`PUT ${PATH}`]: () => {
+        up = false;
+        return [401, { error: "unauthenticated" }];
+      },
+    });
+    show();
+    await userEvent.selectOptions(await screen.findByLabelText("Watermark"), "logo");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/sign-in has ended/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLSelectElement>("Watermark").value).toBe("logo");
+  });
+
   it("names a watermark in words", () => {
     expect(appliesText({ watermark: { kind: "logo", position: "top_left", opacity: 25 } })).toBe(
       "Applies here now: full size; the organization's logo at the top left, 25% strong.",

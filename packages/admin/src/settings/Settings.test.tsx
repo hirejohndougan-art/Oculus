@@ -229,12 +229,6 @@ describe("sites", () => {
     const user = userEvent.setup();
     renderAt("/settings/sites");
     await screen.findByRole("table");
-    console.log(
-      screen
-        .getAllByRole("button")
-        .map((b) => JSON.stringify(b.textContent))
-        .join("|"),
-    );
     await user.click(await screen.findByRole("button", { name: "Rename Invented second site" }));
     const box = screen.getByRole("textbox", { name: /New name for Invented second site/ });
     await user.clear(box);
@@ -244,6 +238,37 @@ describe("sites", () => {
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.path).toBe(`/api/sites/${SITE_2}`);
     expect(put?.body).toEqual({ organizationId: ORG_A, name: "Invented annex" });
+  });
+
+  it("starts renaming a site from the name it has now (S-2022)", async () => {
+    let renamed = false;
+    server({
+      "GET /api/me": () => [
+        200,
+        {
+          ...admin,
+          sites: admin.sites.map((x) =>
+            renamed && x.siteId === SITE_2 ? { ...x, siteName: "Invented wing" } : x,
+          ),
+        },
+      ],
+      [`PUT /api/sites/${SITE_2}`]: () => {
+        // Kept by the server in its own form.
+        renamed = true;
+        return [200, { site: { id: SITE_2, organizationId: ORG_A, name: "Invented wing" } }];
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sites");
+    await user.click(await screen.findByRole("button", { name: "Rename Invented second site" }));
+    const box = screen.getByRole("textbox", { name: /New name for Invented second site/ });
+    await user.clear(box);
+    await user.type(box, "Invented  wing");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await user.click(await screen.findByRole("button", { name: "Rename Invented wing" }));
+    expect(
+      screen.getByRole<HTMLInputElement>("textbox", { name: /New name for Invented wing/ }).value,
+    ).toBe("Invented wing");
   });
 
   it("asks for the password again when the sign-in isn't recent, then makes the change", async () => {
@@ -613,6 +638,12 @@ describe("templates", () => {
     await user.click(screen.getByRole("option", { name: "Archival unit (ISAD(G))" }));
     const key = screen.getByRole("textbox", { name: /^Key/ });
     expect((key as HTMLInputElement).value).toBe("isadg-archival-unit");
+    // Another standard chosen before the key is changed brings its own (S-2022).
+    await user.click(screen.getByRole("button", { name: /Standard/ }));
+    await user.click(screen.getByRole("option", { name: "Archival unit (DACS)" }));
+    expect((key as HTMLInputElement).value).toBe("dacs-archival-unit");
+    await user.click(screen.getByRole("button", { name: /Standard/ }));
+    await user.click(screen.getByRole("option", { name: "Archival unit (ISAD(G))" }));
     await user.clear(key);
     await user.type(key, "Bad Key");
     expect(await screen.findByText(/Use 1 to 64 lower case letters/)).toBeTruthy();
@@ -1025,6 +1056,41 @@ describe("templates", () => {
     renderAt("/settings/templates/lantern");
     await user.click(await screen.findByRole("button", { name: "Save template" }));
     expect(await screen.findByText(/Someone else saved this template/)).toBeTruthy();
+  });
+
+  it("a new template under a key that is taken asks for another, with nothing to load (S-2022)", async () => {
+    server({ "PUT /api/templates/lantern": [412, { error: "version_conflict", issues: [] }] });
+    const user = userEvent.setup();
+    renderAt("/settings/new-template");
+    await user.type(await screen.findByRole("textbox", { name: /^Key/ }), "lantern");
+    await user.type(screen.getByRole("textbox", { name: /^Name/ }), "Lanterns");
+    await user.click(screen.getByRole("button", { name: "Create template" }));
+    expect(await screen.findByText(/There is already one with this key/)).toBeTruthy();
+    expect(screen.queryByText(/Someone else saved this template/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load the latest version" })).toBeNull();
+  });
+
+  it("shows a rule on a field that was removed, so it can be changed (S-2021)", async () => {
+    server({
+      "GET /api/templates/lantern": [
+        200,
+        {
+          ...TEMPLATE,
+          template: {
+            ...TEMPLATE.template,
+            fields: TEMPLATE.template.fields.map((f) =>
+              f.key === "maker" ? { ...f, showWhen: { field: "rights", test: "filled" } } : f,
+            ),
+          },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern");
+    await user.click(await screen.findByRole("button", { name: "Remove Rights" }));
+    expect(screen.getByRole("button", { name: /Show this field/ }).textContent).toContain(
+      "Only depending on rights",
+    );
   });
 
   it("a new template needs a valid key and is created with If-None-Match", async () => {

@@ -109,4 +109,92 @@ describe("files from Omeka S (T-121b)", () => {
       ).toBeGreaterThan(1);
     });
   });
+
+  async function opened(copy: Parameters<typeof fakeServer>[0][string]) {
+    const user = userEvent.setup();
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/templates": [200, ASSETS],
+      [`GET /api/records/${RECORD_ID}/scans`]: [200, { scans: [] }],
+      "POST /api/omeka-files/items": [
+        200,
+        { items: [{ id: 10, title: "Main Street", media: 2 }], more: true },
+      ],
+      "POST /api/omeka-files/media": [
+        200,
+        {
+          item: { id: 10, title: "Main Street", rights: "" },
+          media: [
+            { id: 30, title: "Front", mediaType: "image/png", copyable: true, rights: "" },
+            { id: 31, title: "Back", mediaType: "image/png", copyable: true, rights: "" },
+          ],
+        },
+      ],
+      "POST /api/omeka-files/copy": copy,
+    });
+    show();
+    await user.click(await screen.findByRole("button", { name: "From Omeka S" }));
+    await user.type(screen.getByLabelText("The Omeka S site's address"), "https://omeka.invalid");
+    await user.type(screen.getByLabelText("Search its items"), "Main");
+    await user.click(screen.getByRole("button", { name: "Find items" }));
+    return { user, sent };
+  }
+
+  it("copies only what failed when pressed again, never a file twice (S-1737)", async () => {
+    let tries = 0;
+    const { user, sent } = await opened(() => {
+      tries++;
+      return tries === 1
+        ? [
+            200,
+            {
+              copied: 1,
+              results: [
+                { mediaId: 30, recordId: "r", fileId: "f" },
+                { mediaId: 31, code: "unreachable" },
+              ],
+            },
+          ]
+        : [200, { copied: 1, results: [{ mediaId: 31, recordId: "s", fileId: "g" }] }];
+    });
+    await user.click(await screen.findByRole("button", { name: "Main Street" }));
+    await user.click(await screen.findByRole("button", { name: "Copy 2 files" }));
+    await user.click(await screen.findByRole("button", { name: "Copy 1 file" }));
+    await waitFor(() => {
+      expect(tries).toBe(2);
+    });
+    const asked = sent
+      .filter((s) => s.path === "/api/omeka-files/copy")
+      .map((s) => (s.body as { mediaIds: number[] }).mediaIds);
+    expect(asked).toEqual([[30, 31], [31]]);
+  });
+
+  it("reads the item's scans again when the answer didn't come: some may have (S-1737)", async () => {
+    const { user, sent } = await opened([504, { error: "timeout" }]);
+    await user.click(await screen.findByRole("button", { name: "Main Street" }));
+    const before = sent.filter((s) => s.path.endsWith("/scans")).length;
+    await user.click(await screen.findByRole("button", { name: "Copy 2 files" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path.endsWith("/scans")).length).toBeGreaterThan(before);
+    });
+  });
+
+  it("forgets one site's items when another's address is typed, and pages the words asked (S-1737)", async () => {
+    const { user, sent } = await opened([200, { copied: 0, results: [] }]);
+    await screen.findByRole("button", { name: "Main Street" });
+    await user.type(screen.getByLabelText("Search its items"), " depot");
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === "/api/omeka-files/items").at(-1)?.body).toMatchObject({
+        page: 2,
+        search: "Main",
+      });
+    });
+    await user.click(await screen.findByRole("button", { name: "Main Street" }));
+    await screen.findByRole("button", { name: "Copy 2 files" });
+    await user.type(screen.getByLabelText("The Omeka S site's address"), "/other");
+    expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Main Street" })).toBeNull();
+  });
 });

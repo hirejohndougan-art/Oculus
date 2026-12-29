@@ -2,6 +2,8 @@
 // one back, chips and Undo, the CSV's cells, the spelling suggestion and the
 // small cache. Every value is invented.
 import { describe, expect, it } from "vitest";
+import type { SortableField } from "@oculus/db";
+import { html } from "./pages.js";
 import {
   SearchCache,
   chipsOf,
@@ -11,11 +13,15 @@ import {
   plainWords,
   resultHref,
   resultsCsv,
+  searchResultsPage,
   searchWordsOf,
   spellingSuggestion,
   stateBefore,
   stateHref,
   switchHref,
+  tidyLimits,
+  type SearchDrawing,
+  type SearchResults,
 } from "./public-search-page.js";
 
 const parse = (query: Record<string, unknown>) => {
@@ -115,8 +121,9 @@ describe("the CSV and the help notes (S-203)", () => {
     const csv = resultsCsv("https://x.example", [
       { id: "0b0e0c4a-1111-4222-8333-444455556666", title: "=cmd", date: "1912" },
     ]);
+    // The mark first, so Excel reads its letters as they are (S-1582).
     expect(csv).toBe(
-      '"Title","Type","Date","Place","Identifier","Collection","Address"\r\n"\'=cmd","","1912","","","","https://x.example/records/0b0e0c4a-1111-4222-8333-444455556666"\r\n',
+      '\uFEFF"Title","Type","Date","Place","Identifier","Collection","Address"\r\n"\'=cmd","","1912","","","","https://x.example/records/0b0e0c4a-1111-4222-8333-444455556666"\r\n',
     );
   });
 
@@ -142,6 +149,96 @@ describe("the spelling suggestion (S-203)", () => {
     expect(spellingSuggestion("ab", words)).toBeUndefined();
     // An accent isn't a mistake: the search doesn't mind it (S-1433).
     expect(spellingSuggestion("dépôt", words)).toBeUndefined();
+  });
+});
+
+describe("what the full review found (S-1581, S-1582)", () => {
+  const drawing: SearchDrawing = {
+    layout: (page) => html`<!doctype html>${page.main}`,
+    cards: () => html``,
+    pageNumbers: () => html``,
+    scriptSrc: "/site/search.js",
+  };
+  const page = (
+    query: Record<string, string>,
+    results: Partial<SearchResults> = {},
+    view: "browse" | "research" = "research",
+  ) => {
+    const { query: tidy, leftOut } = tidyLimits(query);
+    const state = parse(tidy);
+    return searchResultsPage({ ...drawing, leftOut }, state, view, {
+      state,
+      view,
+      entries: [],
+      more: false,
+      total: 0,
+      ...results,
+    }).body;
+  };
+
+  it("turns round a From after its To", () => {
+    const state = parse(
+      tidyLimits({
+        q: "x",
+        from: "1950",
+        to: "1940",
+        "num.copies.min": "9",
+        "num.copies.max": "2.5",
+      }).query,
+    );
+    expect([state.filters.from, state.filters.to]).toEqual([1940, 1950]);
+    expect(state.filters.ranges).toEqual({ copies: { unit: "number", min: 2500, max: 9000 } });
+  });
+
+  it("leaves out a date that isn't a year, says so, and escapes it", () => {
+    const { query, leftOut } = tidyLimits({
+      q: "x",
+      from: "1950s",
+      to: " 1960 ",
+      "yr.made.min": "<b>",
+    });
+    expect(leftOut).toEqual(["1950s", "<b>"]);
+    const state = parse(query);
+    expect(state.filters).toEqual({ to: 1960 });
+    const out = page({ q: "x", from: "1950s", "yr.made.min": "<b>" });
+    expect(out).toContain("Left out: “1950s”, “&lt;b&gt;”.");
+    expect(page({ q: "x", from: "1950" })).not.toContain("Left out");
+  });
+
+  it("still refuses what no box sends", () => {
+    for (const bad of [{ from: ["1", "2"] }, { from: "1950\n" }, { "num.a.min": ["1"] }]) {
+      expect(parseSearchState(tidyLimits(bad).query, "x", 51)).toBe("bad");
+    }
+  });
+
+  it("offers no fourth limit of a kind that takes three", () => {
+    const sortFields = ["a", "b", "c", "d"].map((key) => ({ key, label: key, kind: "number" }));
+    const fields = sortFields as unknown as readonly SortableField[];
+    expect(page({ q: "x", "num.a.min": "1" }, { sortFields: fields })).toContain('id="range-d"');
+    const full = page(
+      { q: "x", "num.a.min": "1", "num.b.min": "1", "num.c.min": "1" },
+      { sortFields: fields },
+    );
+    expect(full).toContain('id="range-c"');
+    expect(full).not.toContain('id="range-d"');
+  });
+
+  it("opens the citations from a result's Cite", () => {
+    const id = "6a2f4c1e-3b5d-4e7f-8a9b-0c1d2e3f4a5b";
+    const out = page({ q: "x" }, { entries: [{ id, title: "A depot" }], total: 1 });
+    expect(out).toContain(`href="/records/${id}?tab=citations#item-panel-citations"`);
+  });
+
+  it("offers the words alone only when there are words", () => {
+    expect(page({ q: "x", type: "Image" })).toContain("Search the words alone");
+    expect(page({ type: "Image" })).not.toContain("Search the words alone");
+  });
+
+  it("keeps every word of a long search when it suggests a spelling", () => {
+    const rest = Array.from({ length: 13 }, (_, i) => `w${String(i)}`).join(" ");
+    expect(spellingSuggestion(`depto ${rest}`, [{ value: "depot", count: 9 }])).toBe(
+      `depot ${rest}`,
+    );
   });
 });
 

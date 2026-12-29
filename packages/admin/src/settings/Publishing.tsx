@@ -19,7 +19,7 @@ import records from "../records/Records.module.css";
 import { useOutletContext } from "react-router";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
-import { t } from "../i18n";
+import { adminLanguage, t } from "../i18n";
 
 /** What `GET` and `PUT /api/organization/approval-step` answer. */
 interface ApprovalStep {
@@ -34,7 +34,11 @@ export const APPROVAL_STEP_KEY = ["approval-step"] as const;
 function dayOf(iso: string): string | undefined {
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return undefined;
-  return when.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  return when.toLocaleDateString(adminLanguage(), {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 }
 
 export function PublishingSettings() {

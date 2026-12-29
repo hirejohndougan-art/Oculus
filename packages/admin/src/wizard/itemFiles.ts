@@ -20,6 +20,8 @@ export async function addFileToItem(
   file: File,
   scanTemplate: string,
 ): Promise<void> {
+  // Said before its scan record is made, so none is left without a file (S-1733).
+  if (file.size === 0) throw new Error("empty file");
   const scan = await api<{ record: { id: string }; version: number }>("/api/records", {
     method: "POST",
     body: {

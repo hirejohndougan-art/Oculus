@@ -35,7 +35,7 @@ import {
   type MapTiles,
 } from "@oculus/core";
 import { html, type SafeHtml } from "./pages.js";
-import { pt } from "./public-words.js";
+import { pt, typeWords } from "./public-words.js";
 
 /** How many records a map's list shows on a page. */
 export const RECORD_MAP_PAGE_SIZE = 24;
@@ -311,7 +311,9 @@ export function recordMapHtml(
                       recordMapHref(address, withoutType),
                       view.ask.type === undefined,
                     )}
-                    ${view.types.map((t) => choice(t, at({ type: t }), view.ask.type === t))}
+                    ${view.types.map((t) =>
+                      choice(typeWords(t, language), at({ type: t }), view.ask.type === t),
+                    )}
                   </ul>`
           }
           ${

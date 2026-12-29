@@ -8,6 +8,7 @@ import {
   adminLiterals,
   adminWordsInCode,
   countAll,
+  makesPages,
   overAllowance,
   publicLiterals,
 } from "./i18n-literals.mjs";
@@ -57,6 +58,12 @@ describe("untranslated words (T-139a)", () => {
     );
     expect(n).toBe(2);
     expect(publicLiterals("const p = html`<p>${t('k')}</p>`; const q = `Not html`;")).toBe(0);
+  });
+
+  it("looks into every api file that writes markup, whatever its name (S-2039)", () => {
+    expect(makesPages("visitor-thanks.ts", "const p = html`<p>Thank you</p>`;")).toBe(true);
+    expect(makesPages("public-words.ts", 'const a = { label: "Search" };')).toBe(true);
+    expect(makesPages("rate-limit.ts", "const p = `<p>Not a page</p>`;")).toBe(false);
   });
 
   it("counts across ${} gaps, plain attribute words and words built in helpers (S-397)", () => {

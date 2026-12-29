@@ -24,7 +24,7 @@
  * else and say plainly what the server answered. Email, backups and updates
  * join as their tasks build them (T-040, T-051).
  */
-import { Suspense, lazy, useState, type SubmitEvent } from "react";
+import { Suspense, useState, type SubmitEvent } from "react";
 import { Link, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -44,9 +44,10 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+import { lazyPart } from "../lazyScreen";
 
 /** Single sign-on providers (T-156b): its own chunk, loaded with the Sign-in rules. */
-const SignInProviders = lazy(() =>
+const SignInProviders = lazyPart(() =>
   import("./SignInProviders").then((m) => ({ default: m.SignInProviders })),
 );
 
@@ -87,6 +88,19 @@ export function Problems(props: { readonly error: unknown }) {
           </>
         )}
       </Note>
+    </div>
+  );
+}
+
+/**
+ * A new template, type or role under a key another already has (S-2022): the
+ * refusal is the one an edit of an old copy gets, but there is nothing newer
+ * to load, so it asks for another key.
+ */
+export function KeyTaken() {
+  return (
+    <div role="alert">
+      <Note tone="amber">{t("admin.settings.settings.key_taken")}</Note>
     </div>
   );
 }
@@ -264,6 +278,8 @@ function SiteRow(props: {
           <RowButton
             label={t("admin.settings.settings.rename_site_name", { siteName: site.siteName })}
             onPress={() => {
+              // The name as it is now, which someone else may have changed (S-2022).
+              setName(site.siteName);
               setEditing(true);
               setDone(false);
             }}

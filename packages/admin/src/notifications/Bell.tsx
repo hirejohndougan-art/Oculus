@@ -4,14 +4,15 @@
  * hasn't read; the button's name says it in words. The panel is a chunk of
  * its own, loaded when it is first opened.
  */
-import { Suspense, lazy, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
 import { t } from "../i18n";
 import { useNotificationCount } from "./data";
 import styles from "./bell.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const Panel = lazy(() => import("./Panel"));
-const UrgentBanner = lazy(() => import("./Urgent"));
+const Panel = lazyPart(() => import("./Panel"));
+const UrgentBanner = lazyPart(() => import("./Urgent"));
 
 /** What is urgent, above every screen; nothing at all otherwise (T-202d). */
 export function UrgentNotifications() {

@@ -66,6 +66,22 @@ describe("what a visitor asks for", () => {
   });
 });
 
+describe("the type filter (S-1583)", () => {
+  it("names a standard type in words, never by its web address", async () => {
+    const type = "http://purl.org/dc/dcmitype/StillImage";
+    const view = await readRecordMap(reads([near(1)], { [id(1)]: { type } }), {
+      tiles: DEFAULT_MAP_TILES,
+      linkedPlaces: false,
+      ask: { page: 1 },
+    });
+    const out = String(recordMapHtml(view, { index: 0, address: "/where", language: "en" }));
+    expect(out).toContain(">Still image</a>");
+    expect(out).not.toContain(`>${type}<`);
+    // The address still says which.
+    expect(out).toContain(`map-type=${encodeURIComponent(type)}`);
+  });
+});
+
 describe("reading a records map", () => {
   it("leaves out points taken from a linked place unless the map uses them", async () => {
     const points = [near(1), { ...near(2), placeId: PLACE }];

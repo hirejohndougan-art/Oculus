@@ -261,6 +261,8 @@ describe("an item's files in their own order (S-878)", () => {
       l.second,
       l.third,
     ]);
+    // So a file too large is refused before its scan record is made (S-1733).
+    expect(scans.json()).toHaveProperty("maxFileBytes");
     expect((await put({ scans: [l.first], onlyIfNone: true })).statusCode).toBe(422);
   });
 });

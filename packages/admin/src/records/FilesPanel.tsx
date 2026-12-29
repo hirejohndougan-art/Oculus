@@ -32,7 +32,7 @@
  * asked can take it back. A published record says, by the upload control,
  * that added files go on its public site.
  */
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -48,6 +48,7 @@ import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { RecordingNote, UploadGuide } from "./UploadGuide";
 import { sizeText } from "./sizeText";
+import { lazyPart } from "../lazyScreen";
 
 /** A file's virus scan, as the server lists it (D-113). */
 export type ScanState =
@@ -310,11 +311,11 @@ export const PLAYABLE = new Set([
 ]);
 
 /** The player (T-141d): its own chunk, loaded when a recording is played. */
-const RecordingPlayer = lazy(() => import("./RecordingPlayer"));
+const RecordingPlayer = lazyPart(() => import("./RecordingPlayer"));
 /** A file's page text (T-117d): its own chunk, loaded when opened. */
-const TextPanel = lazy(() => import("./TextPanel"));
+const TextPanel = lazyPart(() => import("./TextPanel"));
 // A file's preservation history (T-144b3, D-545): its own chunk, loaded when opened.
-const PreservationPanel = lazy(() => import("./PreservationPanel"));
+const PreservationPanel = lazyPart(() => import("./PreservationPanel"));
 
 const previewId = (fileId: string) => `preview-${fileId}`;
 const textButtonId = (fileId: string) => `text-of-${fileId}`;
@@ -420,6 +421,23 @@ export function Thumbnail(props: {
   );
 }
 
+/**
+ * Why `file` can't be added whatever is tried, or undefined: said before its
+ * scan record is made, so none is left behind without a file (S-1733).
+ */
+export function cannotAdd(
+  file: { readonly size: number },
+  maxFileBytes: number | null | undefined,
+): string | undefined {
+  if (file.size === 0) return t("admin.records.files_panel.the_file_is_empty");
+  if (maxFileBytes != null && file.size > maxFileBytes) {
+    return t("admin.records.files_panel.it_is_larger_than_this_server_2", {
+      max: sizeText(maxFileBytes),
+    });
+  }
+  return undefined;
+}
+
 export function failureText(error: unknown): string {
   if (!(error instanceof ApiError))
     return t("admin.records.files_panel.it_couldn_t_be_uploaded_try");
@@ -513,7 +531,8 @@ export function FilesPanel(props: Props) {
     readonly move: HoldMove;
   }>();
   const [notice, setNotice] = useState<{ tone: "amber" | "green"; text: string }>();
-  const [viewing, setViewing] = useState<number>();
+  /** The file the viewer shows: by its ID, for the list changes under it (scans, uploads; S-1738). */
+  const [viewing, setViewing] = useState<string>();
   /** The file whose page text is open (T-117d). */
   const [texting, setTexting] = useState<string>();
   const [historyOf, setHistoryOf] = useState<string>();
@@ -695,6 +714,7 @@ export function FilesPanel(props: Props) {
   const historyFile = files.find((f) => f.id === historyOf);
   const held = files.some((f) => f.hold !== undefined);
   const images = files.filter((f) => VIEWABLE.has(f.mediaType) && servable(f));
+  const viewed = images.findIndex((f) => f.id === viewing);
   const notYet = files.some((f) => f.scan === "not_yet_scanned");
   const tooLarge = files.some((f) => f.scan === "too_large_to_scan");
   const infected = files.filter((f) => f.scan === "infected").length;
@@ -916,10 +936,12 @@ export function FilesPanel(props: Props) {
       <FileViewer
         recordId={recordId}
         images={images}
-        index={viewing}
-        onIndex={setViewing}
+        index={viewed < 0 ? undefined : viewed}
+        onIndex={(index) => {
+          setViewing(images[index]?.id);
+        }}
         onClose={() => {
-          const shown = viewing === undefined ? undefined : images[viewing];
+          const shown = images[viewed];
           setViewing(undefined);
           // The focus goes to the preview button of the image shown last.
           if (shown !== undefined) {
@@ -976,7 +998,7 @@ export function FilesPanel(props: Props) {
                           id={previewId(f.id)}
                           aria-label={t("admin.records.files_panel.preview_name", { name: f.name })}
                           onPress={() => {
-                            setViewing(images.indexOf(f));
+                            setViewing(f.id);
                           }}
                         >
                           <Thumbnail

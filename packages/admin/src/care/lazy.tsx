@@ -1,11 +1,12 @@
 /** Recurring care (S-555): the schedule, a record's or place's panel and what is due, each fetched when shown. */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Schedule = lazy(() => import("./CareSchedule"));
-const Panel = lazy(() => import("./CarePanel"));
-const Condition = lazy(() => import("./ConditionPanel"));
-const Due = lazy(() => import("./CareDue"));
+const Schedule = lazyPart(() => import("./CareSchedule"));
+const Panel = lazyPart(() => import("./CarePanel"));
+const Condition = lazyPart(() => import("./ConditionPanel"));
+const Due = lazyPart(() => import("./CareDue"));
 
 /** `/sites/:siteId/care`. */
 export function CareScheduleLazy() {

@@ -183,7 +183,7 @@ export function ImageRightsPanel(props: {
       </div>
       {read.isPending ? (
         <p role="status">{t("common.loading")}</p>
-      ) : read.isError ? (
+      ) : read.data === undefined ? (
         <Note tone="amber" alert>
           {t("image_rights.unreadable", { problem: problemText(read.error) })}
         </Note>

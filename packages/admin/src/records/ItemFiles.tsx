@@ -26,6 +26,7 @@ import { fileUrl } from "./FileViewer";
 import {
   Thumbnail,
   VIEWABLE,
+  cannotAdd,
   failureText,
   servable,
   sizeText,
@@ -33,7 +34,7 @@ import {
 } from "./FilesPanel";
 import { ExistingScans } from "./ExistingScans";
 import { OmekaFiles } from "./OmekaFiles";
-import { RecordingNote, UploadGuide, useUploadLimit } from "./UploadGuide";
+import { RecordingNote, UploadGuide } from "./UploadGuide";
 import { t } from "../i18n";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
@@ -115,12 +116,14 @@ export function ItemFiles(props: Props) {
   const scans = useQuery({
     queryKey: scansKey(recordId),
     queryFn: () =>
-      api<{ scans: ScanEntry[] }>(`/api/records/${encodeURIComponent(recordId)}/scans`, {
-        site: siteId,
-      }),
+      api<{ scans: ScanEntry[]; maxFileBytes?: number | null }>(
+        `/api/records/${encodeURIComponent(recordId)}/scans`,
+        {
+          site: siteId,
+        },
+      ),
     refetchOnWindowFocus: false,
   });
-  const maxFileBytes = useUploadLimit(props.canAdd);
   const [adding, setAdding] = useState<readonly Adding[]>([]);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -161,21 +164,10 @@ export function ItemFiles(props: Props) {
     for (const [i, file] of files.entries()) {
       const entry = batch[i];
       if (entry === undefined) continue;
-      if (file.size === 0) {
-        update(entry.key, {
-          status: "failed",
-          message: t("admin.records.item_files.the_file_is_empty"),
-        });
-        continue;
-      }
-      // Refused before its record is made, so none is left without a file (S-3100).
-      if (maxFileBytes !== undefined && file.size > maxFileBytes) {
-        update(entry.key, {
-          status: "failed",
-          message: t("admin.records.files_panel.it_is_larger_than_this_server_2", {
-            max: sizeText(maxFileBytes),
-          }),
-        });
+      // Before its scan record is made: one without a file would be left (S-1733).
+      const why = cannotAdd(file, scans.data?.maxFileBytes);
+      if (why !== undefined) {
+        update(entry.key, { status: "failed", message: why });
         continue;
       }
       update(entry.key, { status: "sending" });
@@ -250,7 +242,7 @@ export function ItemFiles(props: Props) {
         body: { scans: next.map((s) => s.id) },
         site: siteId,
       });
-      queries.setQueryData(scansKey(recordId), { scans: next });
+      queries.setQueryData(scansKey(recordId), { ...scans.data, scans: next });
     } catch (error) {
       setOrderProblem(
         error instanceof ApiError && error.code === "not_permitted"

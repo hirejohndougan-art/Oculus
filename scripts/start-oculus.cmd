@@ -9,7 +9,7 @@ rem If Oculus is already open, it just opens another window on it (S-034e).
 setlocal
 cd /d "%~dp0.."
 
-rem Ask first whether Oculus already runs, so nothing is rebuilt under it.
+rem Ask first if Oculus runs, so nothing is rebuilt under it
 rem (Builds from before S-034e have no desktop-probe-cli.js.)
 if not exist "packages\api\dist\desktop-probe-cli.js" goto pull
 node packages\api\dist\desktop-probe-cli.js
@@ -27,15 +27,17 @@ goto update
 rem Gets the latest Oculus from GitHub (git pull --ff-only, D-221). Never
 rem stops the start: offline, no git, or "updateFromGitHub": false in
 rem desktop.json just starts the version this folder has.
-node scripts\desktop-pull.mjs
+node scripts\desktop-pull.mjs & goto update
 
 :update
+rem The pull may have changed this file, and cmd reads on from where it was in
+rem the old one: the jump here, read before the pull, finds its place anew (S-2037).
 rem Installs (only if the update changed what Oculus needs) and builds
 rem (only if something changed). Needs no git; offline is fine unless an
 rem install is needed. 12: another window is updating.
 node scripts\desktop-update.mjs
 if "%ERRORLEVEL%"=="12" goto wait
-if errorlevel 1 goto failed
+if not "%ERRORLEVEL%"=="0" goto failed
 
 set "SETTINGS=%APPDATA%\Oculus"
 if defined OCULUS_DESKTOP_HOME set "SETTINGS=%OCULUS_DESKTOP_HOME%"
@@ -51,7 +53,7 @@ echo Setting up Oculus's database...
 node packages\api\dist\desktop-database-cli.js
 rem 5: only the public sites' reader couldn't be added; Oculus works as before.
 if "%ERRORLEVEL%"=="5" goto start
-if errorlevel 1 goto failed
+if not "%ERRORLEVEL%"=="0" goto failed
 
 :start
 rem Node directly (not npm run), so its exit code arrives as it is.
@@ -63,7 +65,7 @@ if "%ERRORLEVEL%"=="3" if not defined RETRIED (
 )
 rem 4: another start is still starting or busy; leave its message on screen.
 if "%ERRORLEVEL%"=="4" goto wait
-if errorlevel 1 goto failed
+if not "%ERRORLEVEL%"=="0" goto failed
 exit /b 0
 
 :wait
@@ -71,6 +73,7 @@ pause
 exit /b 0
 
 :failed
+rem Any code but 0, below 0 too: a crash on Windows gives one (S-2037).
 echo.
 echo Oculus did not start. The message above says why.
 pause

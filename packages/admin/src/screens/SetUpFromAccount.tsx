@@ -66,14 +66,17 @@ export function SetUpFromAccount(props: {
     if (!(error instanceof ApiError)) {
       setProblem(problemText(error));
     } else if (error.code === "reauthentication_required" && chosen !== undefined) {
+      // Also when a new code was asked for: the form is on the first page (S-2015).
+      setStarted(undefined);
+      setCode("");
       setReauth(chosen);
     } else if (error.code === "invalid_code") {
       setProblem(WRONG_CODE());
-    } else if (error.code === "enrolment_required") {
+    } else if (error.code === "set_up_required") {
       setStarted(undefined);
       setCode("");
       setProblem(t("admin.screens.set_up_from_account.that_set_up_has_ended_start"));
-    } else if (error.code === "already_enrolled") {
+    } else if (error.code === "already_set_up") {
       await queries.invalidateQueries({ queryKey: ME_KEY });
       await navigate("/", { replace: true });
     } else if (error.code === "set_up_link_required") {

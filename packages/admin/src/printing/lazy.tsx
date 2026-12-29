@@ -1,7 +1,8 @@
 /** Print a record or a set (S-557), fetched when shown. */
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
+import { lazyPart } from "../lazyScreen";
 
-const Panel = lazy(() => import("./PrintRecords"));
+const Panel = lazyPart(() => import("./PrintRecords"));
 
 export function PrintRecordsLazy(props: ComponentProps<typeof Panel>) {
   return (

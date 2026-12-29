@@ -1,8 +1,9 @@
 /** Settings › Archivematica (T-144b6, D-548), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Archivematica = lazy(() =>
+const Archivematica = lazyPart(() =>
   import("./Archivematica").then((m) => ({ default: m.Archivematica })),
 );
 

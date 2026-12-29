@@ -20,7 +20,7 @@ import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
-import { t } from "../i18n";
+import { adminLanguage, t } from "../i18n";
 
 /** What `GET` and `PUT /api/organization/time-zone` answer. */
 interface OrganizationTimeZone {
@@ -57,7 +57,7 @@ function dayInWords(day: string): string | undefined {
   // Read as that calendar day itself, in no zone (never shifted by the browser's).
   const when = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
   if (Number.isNaN(when.getTime())) return undefined;
-  return when.toLocaleDateString("en-US", {
+  return when.toLocaleDateString(adminLanguage(), {
     weekday: "long",
     year: "numeric",
     month: "long",
