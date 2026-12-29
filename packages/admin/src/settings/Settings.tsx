@@ -24,7 +24,7 @@
  * else and say plainly what the server answered. Email, backups and updates
  * join as their tasks build them (T-040, T-051).
  */
-import { Suspense, lazy, useState, type SubmitEvent } from "react";
+import { Suspense, useState, type SubmitEvent } from "react";
 import { Link, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -44,9 +44,10 @@ import { issueLine, issuesOf } from "./templateForm";
 import { SitePassword } from "./SitePassword";
 import { PUBLIC_PATHS_KEY, SitePublicPath, type PublicPaths } from "./SitePublicPath";
 import styles from "./Settings.module.css";
+import { lazyPart } from "../lazyScreen";
 
 /** Single sign-on providers (T-156b): its own chunk, loaded with the Sign-in rules. */
-const SignInProviders = lazy(() =>
+const SignInProviders = lazyPart(() =>
   import("./SignInProviders").then((m) => ({ default: m.SignInProviders })),
 );
 

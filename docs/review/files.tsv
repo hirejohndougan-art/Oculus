@@ -2739,58 +2739,58 @@ F51	test	packages/api/src/page-text-all.test.ts	291
 F51	test	packages/api/src/report-shares-api.test.ts	298		
 F51	test	packages/api/src/saved-reports-api.test.ts	247		
 F51	test	packages/api/src/shared-report-page.test.ts	157		
-F52	code	packages/admin/index.html	22		
-F52	code	packages/admin/playwright.config.ts	49		
-F52	code	packages/admin/public/react-aria.css	9		
-F52	code	packages/admin/public/sw.js	189		
-F52	code	packages/admin/src/App.tsx	711		
-F52	code	packages/admin/src/allWords.ts	2		
-F52	code	packages/admin/src/api.ts	428		
-F52	code	packages/admin/src/frame/AddMenu.tsx	37		
-F52	code	packages/admin/src/frame/FindAnything.module.css	109		
+F52	code	packages/admin/index.html	22	2026-12-29	25b44c4c3e
+F52	code	packages/admin/playwright.config.ts	49	2026-12-29	4ef07fa3c6
+F52	code	packages/admin/public/react-aria.css	9	2026-12-29	b6761c4538
+F52	code	packages/admin/public/sw.js	189	2026-12-29	3cb31279af
+F52	code	packages/admin/src/App.tsx	711	2026-12-29	8a9df615ad
+F52	code	packages/admin/src/allWords.ts	2	2026-12-29	64be336c8b
+F52	code	packages/admin/src/api.ts	428	2026-12-29	b475b25744
+F52	code	packages/admin/src/frame/AddMenu.tsx	37	2026-12-29	1ccefa1eee
+F52	code	packages/admin/src/frame/FindAnything.module.css	109	2026-12-29	17e68872ab
 F52	code	packages/admin/src/frame/FindAnything.tsx	276	2026-12-27	49dff578d6
-F52	code	packages/admin/src/frame/Frame.module.css	625		
-F52	code	packages/admin/src/frame/Frame.tsx	925		
-F52	code	packages/admin/src/frame/Home.tsx	65		
-F52	code	packages/admin/src/frame/HomeScreen.module.css	148		
+F52	code	packages/admin/src/frame/Frame.module.css	625	2026-12-29	706317c15f
+F52	code	packages/admin/src/frame/Frame.tsx	925	2026-12-29	3cfa2cc9d6
+F52	code	packages/admin/src/frame/Home.tsx	65	2026-12-29	90aaba3a46
+F52	code	packages/admin/src/frame/HomeScreen.module.css	148	2026-12-29	04584d95c9
 F52	code	packages/admin/src/frame/HomeScreen.tsx	320	2026-12-27	cc471d62c3
-F52	code	packages/admin/src/frame/Language.tsx	80		
-F52	code	packages/admin/src/frame/NotFound.tsx	94		
-F52	code	packages/admin/src/frame/SidebarNav.tsx	239		
-F52	code	packages/admin/src/frame/SiteHome.tsx	765		
-F52	code	packages/admin/src/frame/SiteLock.tsx	224		
-F52	code	packages/admin/src/frame/SiteSelector.tsx	72		
-F52	code	packages/admin/src/frame/UpdateNotice.tsx	193		
-F52	code	packages/admin/src/frame/ViewPublicSite.tsx	163		
-F52	code	packages/admin/src/frame/kept.ts	11		
-F52	code	packages/admin/src/frame/openPublic.ts	64		
-F52	code	packages/admin/src/frame/sitePagesNamed.ts	31		
-F52	code	packages/admin/src/frame/useMe.ts	26		
-F52	code	packages/admin/src/frame/workingSite.ts	67		
-F52	code	packages/admin/src/i18n.ts	193		
-F52	code	packages/admin/src/idle/Idle.module.css	45		
-F52	code	packages/admin/src/idle/IdleGuard.tsx	317		
-F52	code	packages/admin/src/idle/IdleTimer.ts	294		
-F52	code	packages/admin/src/idle/channel.ts	198		
-F52	code	packages/admin/src/idle/unsaved.ts	39		
-F52	code	packages/admin/src/languageNames.ts	52		
-F52	code	packages/admin/src/lazyScreen.tsx	77		
-F52	code	packages/admin/src/main.tsx	29		
-F52	code	packages/admin/src/screens/AcceptInvitation.tsx	307		
-F52	code	packages/admin/src/screens/Code.tsx	316		
-F52	code	packages/admin/src/screens/LostCode.tsx	101		
-F52	code	packages/admin/src/screens/ResetComplete.tsx	128		
-F52	code	packages/admin/src/screens/ResetRequest.tsx	73		
-F52	code	packages/admin/src/screens/SetUp.module.css	64		
-F52	code	packages/admin/src/screens/SetUp.tsx	401		
-F52	code	packages/admin/src/screens/SetUpFromAccount.tsx	351		
-F52	code	packages/admin/src/screens/TwoStep.tsx	20		
-F52	code	packages/admin/src/screens/sendProblem.ts	14		
-F52	code	packages/admin/src/serviceWorker.ts	46		
-F52	code	packages/admin/src/settings/IdentifierTypes.tsx	695		
-F52	code	packages/admin/src/settings/RecordTypes.tsx	597		
-F52	code	packages/admin/src/settings/RelationshipTypes.tsx	299		
-F52	code	packages/admin/src/settings/Settings.module.css	229		
+F52	code	packages/admin/src/frame/Language.tsx	80	2026-12-29	28f41fa566
+F52	code	packages/admin/src/frame/NotFound.tsx	94	2026-12-29	62e007db3d
+F52	code	packages/admin/src/frame/SidebarNav.tsx	239	2026-12-29	76fe922922
+F52	code	packages/admin/src/frame/SiteHome.tsx	765	2026-12-29	3276d97659
+F52	code	packages/admin/src/frame/SiteLock.tsx	224	2026-12-29	d03f8c572f
+F52	code	packages/admin/src/frame/SiteSelector.tsx	72	2026-12-29	50826510fa
+F52	code	packages/admin/src/frame/UpdateNotice.tsx	193	2026-12-29	1804fb72d5
+F52	code	packages/admin/src/frame/ViewPublicSite.tsx	163	2026-12-29	98a1500e1f
+F52	code	packages/admin/src/frame/kept.ts	11	2026-12-29	09f41b16ad
+F52	code	packages/admin/src/frame/openPublic.ts	64	2026-12-29	62dd61939f
+F52	code	packages/admin/src/frame/sitePagesNamed.ts	31	2026-12-29	20a2cd3af5
+F52	code	packages/admin/src/frame/useMe.ts	26	2026-12-29	71c5510e56
+F52	code	packages/admin/src/frame/workingSite.ts	67	2026-12-29	67416857fc
+F52	code	packages/admin/src/i18n.ts	193	2026-12-29	61c83cfbed
+F52	code	packages/admin/src/idle/Idle.module.css	45	2026-12-29	730aaf1fd6
+F52	code	packages/admin/src/idle/IdleGuard.tsx	317	2026-12-29	3a63612411
+F52	code	packages/admin/src/idle/IdleTimer.ts	294	2026-12-29	706e648d11
+F52	code	packages/admin/src/idle/channel.ts	198	2026-12-29	53a5451796
+F52	code	packages/admin/src/idle/unsaved.ts	39	2026-12-29	6366e74483
+F52	code	packages/admin/src/languageNames.ts	52	2026-12-29	81f0db39c3
+F52	code	packages/admin/src/lazyScreen.tsx	77	2026-12-29	7a6e8beabc
+F52	code	packages/admin/src/main.tsx	29	2026-12-29	7197840d1c
+F52	code	packages/admin/src/screens/AcceptInvitation.tsx	307	2026-12-29	9dbdff3c8a
+F52	code	packages/admin/src/screens/Code.tsx	316	2026-12-29	ed7e1eff86
+F52	code	packages/admin/src/screens/LostCode.tsx	101	2026-12-29	782d36eecc
+F52	code	packages/admin/src/screens/ResetComplete.tsx	128	2026-12-29	e9dbf031c4
+F52	code	packages/admin/src/screens/ResetRequest.tsx	73	2026-12-29	99a88a4949
+F52	code	packages/admin/src/screens/SetUp.module.css	64	2026-12-29	865de4b3eb
+F52	code	packages/admin/src/screens/SetUp.tsx	401	2026-12-29	3a8306d913
+F52	code	packages/admin/src/screens/SetUpFromAccount.tsx	351	2026-12-29	eb2106a5b0
+F52	code	packages/admin/src/screens/TwoStep.tsx	20	2026-12-29	8d2261103e
+F52	code	packages/admin/src/screens/sendProblem.ts	14	2026-12-29	1b1f580cde
+F52	code	packages/admin/src/serviceWorker.ts	46	2026-12-29	55a5a19f52
+F52	code	packages/admin/src/settings/IdentifierTypes.tsx	695	2026-12-29	a63c7b29c1
+F52	code	packages/admin/src/settings/RecordTypes.tsx	597	2026-12-29	a550445ce6
+F52	code	packages/admin/src/settings/RelationshipTypes.tsx	299	2026-12-29	48cef3489d
+F52	code	packages/admin/src/settings/Settings.module.css	229	2026-12-29	238df47cc6
 F52	test	packages/admin/e2e/idle.spec.ts	62		
 F52	test	packages/admin/src/api.test.ts	60		
 F52	test	packages/admin/src/frame/FindAnything.test.tsx	217		
@@ -2814,6 +2814,7 @@ F52	test	packages/admin/src/settings/RelationshipTypes.test.tsx	102
 F52	test	packages/admin/src/sw.test.ts	194		
 F52	test	packages/api/src/home-banner.test.ts	64		
 F52	test	packages/api/src/idle-sign-out.test.ts	375		
+F52	code	packages/admin/src/frame/AskLeaving.tsx	36	2026-12-29	8c7714cd90
 F53	code	packages/admin/src/settings/Settings.tsx	756		
 F53	code	packages/admin/src/settings/SettingsList.tsx	152	2026-12-27	80f32491f5
 F53	code	packages/admin/src/settings/SettingsPageFrame.tsx	25	2026-12-27	0792252212

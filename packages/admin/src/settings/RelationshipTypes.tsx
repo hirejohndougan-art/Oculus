@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
+import { useUnsavedChanges } from "../idle/unsaved";
 import { Button, Note } from "../components/ui";
 import records from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
@@ -100,7 +101,18 @@ function Kinds(props: {
   );
 }
 
-function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => void }) {
+function TypeForm(props: {
+  /**
+   * The type as it was when the form was opened: its version goes with the
+   * save, so a list read again meanwhile never lets this form's older words
+   * go over a colleague's newer ones (S-2016).
+   */
+  readonly existing?: Listed;
+  /** The list's newer version of it, if there is one. */
+  readonly newer?: Listed | undefined;
+  readonly onLoad: (newer: Listed) => void;
+  readonly onDone: () => void;
+}) {
   const t = props.existing?.type;
   const queries = useQueryClient();
   const [key, setKey] = useState(t?.key ?? "");
@@ -110,6 +122,15 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
   const [to, setTo] = useState<readonly string[]>(t?.toKinds ?? []);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { newer } = props;
+  // The idle warning and signing out say these changes will be lost (T-062, S-2013).
+  useUnsavedChanges(
+    key !== (t?.key ?? "") ||
+      label !== (t?.label ?? "") ||
+      inverse !== (t?.inverseLabel ?? "") ||
+      from.join() !== (t?.fromKinds ?? []).join() ||
+      to.join() !== (t?.toKinds ?? []).join(),
+  );
 
   async function save() {
     setBusy(true);
@@ -131,7 +152,14 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
       await queries.invalidateQueries({ queryKey: KEY });
       props.onDone();
     } catch (error) {
-      setProblem(words(error));
+      const conflict = error instanceof ApiError && error.status === 412;
+      setProblem(
+        conflict && props.existing === undefined
+          ? tr("admin.settings.relationship_types.key_taken")
+          : words(error),
+      );
+      // The newer one is offered below, or is in the list to look at.
+      if (conflict) await queries.invalidateQueries({ queryKey: KEY });
     } finally {
       setBusy(false);
     }
@@ -187,8 +215,27 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
           {problem}
         </Note>
       )}
+      {newer === undefined || busy ? null : (
+        <div role="alert">
+          <Note tone="amber">
+            {tr("admin.settings.relationship_types.changed_somewhere_else")}{" "}
+            <Button
+              variant="link"
+              onPress={() => {
+                props.onLoad(newer);
+              }}
+            >
+              {tr("admin.settings.relationship_types.load_the_latest_version_and")}
+            </Button>
+          </Note>
+        </div>
+      )}
       <div className={records.actions}>
-        <Button variant="primary" onPress={() => void save()} isDisabled={busy}>
+        <Button
+          variant="primary"
+          onPress={() => void save()}
+          isDisabled={busy || key.trim() === ""}
+        >
           {tr("admin.settings.relationship_types.save")}
         </Button>
         <Button variant="secondary" onPress={props.onDone} isDisabled={busy}>
@@ -202,7 +249,7 @@ function TypeForm(props: { readonly existing?: Listed; readonly onDone: () => vo
 /** `/settings/relationship-types`. */
 export function RelationshipTypes() {
   const types = useRelationshipTypes();
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ readonly existing?: Listed } | null>(null);
   const list = types.data ?? [];
   return (
     <>
@@ -258,7 +305,7 @@ export function RelationshipTypes() {
                     <Button
                       variant="link"
                       onPress={() => {
-                        setEditing(l.type.key);
+                        setEditing({ existing: l });
                       }}
                     >
                       {tr("admin.settings.relationship_types.change")}
@@ -276,7 +323,7 @@ export function RelationshipTypes() {
           <Button
             variant="secondary"
             onPress={() => {
-              setEditing("");
+              setEditing({});
             }}
           >
             {tr("admin.settings.relationship_types.add_a_relationship_type")}
@@ -284,11 +331,15 @@ export function RelationshipTypes() {
         </div>
       ) : (
         <TypeForm
-          key={editing}
-          {...(() => {
-            const found = list.find((l) => l.type.key === editing);
-            return found === undefined ? {} : { existing: found };
-          })()}
+          key={`${editing.existing?.type.key ?? ""} ${String(editing.existing?.version ?? 0)}`}
+          {...editing}
+          newer={list.find(
+            (l) =>
+              l.type.key === editing.existing?.type.key && l.version !== editing.existing.version,
+          )}
+          onLoad={(newer) => {
+            setEditing({ existing: newer });
+          }}
           onDone={() => {
             setEditing(null);
           }}

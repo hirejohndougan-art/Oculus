@@ -32,7 +32,7 @@
  * asked can take it back. A published record says, by the upload control,
  * that added files go on its public site.
  */
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button as AriaButton, FileTrigger } from "react-aria-components";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, uploadFile } from "../api";
@@ -45,6 +45,7 @@ import { whenText } from "./model";
 import { filesKey, hasPages } from "./queries";
 import styles from "./Records.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
+import { lazyPart } from "../lazyScreen";
 
 /** A file's virus scan, as the server lists it (D-113). */
 export type ScanState =
@@ -305,11 +306,11 @@ export const PLAYABLE = new Set([
 ]);
 
 /** The player (T-141d): its own chunk, loaded when a recording is played. */
-const RecordingPlayer = lazy(() => import("./RecordingPlayer"));
+const RecordingPlayer = lazyPart(() => import("./RecordingPlayer"));
 /** A file's page text (T-117d): its own chunk, loaded when opened. */
-const TextPanel = lazy(() => import("./TextPanel"));
+const TextPanel = lazyPart(() => import("./TextPanel"));
 // A file's preservation history (T-144b3, D-545): its own chunk, loaded when opened.
-const PreservationPanel = lazy(() => import("./PreservationPanel"));
+const PreservationPanel = lazyPart(() => import("./PreservationPanel"));
 
 const previewId = (fileId: string) => `preview-${fileId}`;
 const textButtonId = (fileId: string) => `text-of-${fileId}`;

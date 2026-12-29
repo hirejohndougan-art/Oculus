@@ -5,6 +5,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hasUnsavedChanges } from "../idle/unsaved";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
 
 afterEach(() => {
@@ -98,5 +99,55 @@ describe("Settings › Relationships", () => {
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.headers["if-none-match"]).toBe("*");
     expect(put?.path).toBe("/api/relationship-types/photographed");
+  });
+
+  it("never saves an older form over a colleague's newer change (S-2016)", async () => {
+    let type = COPY;
+    const puts: Sent[] = [];
+    fakeServer({
+      "GET /api/me": [200, admin],
+      "GET /api/relationship-types": () => [200, { types: [type] }],
+      "PUT /api/relationship-types/copy_of": (s) => {
+        puts.push(s);
+        return s.headers["if-match"] === `"v${String(type.version)}"`
+          ? [200, { type: type.type, version: type.version + 1 }]
+          : [412, { error: "version_conflict", issues: [] }];
+      },
+    });
+    const { queries } = renderAt("/settings/relationship-types");
+    const table = await screen.findByRole("table", { name: "Relationship types" });
+    await userEvent.click(within(table).getByRole("button", { name: /^Change/ }));
+    const inverse = () =>
+      screen.getByRole<HTMLInputElement>("textbox", { name: /Read from the record linked to/ });
+    await userEvent.type(inverse(), " too");
+    expect(hasUnsavedChanges()).toBe(true);
+    // A colleague's change, and the list read again.
+    type = { type: { ...COPY.type, inverseLabel: "was copied as" }, version: 3 };
+    await queries.invalidateQueries({ queryKey: ["relationship-types"] });
+    expect(await screen.findByText(/was changed somewhere else since you opened it/)).toBeTruthy();
+    expect(inverse().value).toBe("has a copy too");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts).toHaveLength(1);
+    });
+    expect(puts[0]?.headers["if-match"]).toBe('"v2"');
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Load the latest version and discard my changes" }),
+    );
+    expect(inverse().value).toBe("was copied as");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(puts[1]?.headers["if-match"]).toBe('"v3"');
+    });
+  });
+
+  it("asks for a key, and names one already in use (S-2016)", async () => {
+    server(() => [412, { error: "version_conflict", issues: [] }]);
+    renderAt("/settings/relationship-types");
+    await userEvent.click(await screen.findByRole("button", { name: "Add a relationship type" }));
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.type(screen.getByRole("textbox", { name: /^Key/ }), "copy_of");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("already has that key");
   });
 });
