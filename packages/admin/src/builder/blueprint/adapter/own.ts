@@ -47,6 +47,8 @@ export function adminPictures(root: Element, siteId: string, shownOnly = false):
   const site = encodeURIComponent(siteId);
   // A widget's own stylesheet (S-1320) is at the public site's address; its rules came with the look.
   for (const link of Array.from(root.querySelectorAll('link[rel="stylesheet"]'))) link.remove();
+  // Nor its script: it is the visitors', and would run where two versions are compared (F41).
+  for (const script of Array.from(root.querySelectorAll("script"))) script.remove();
   for (const img of Array.from(root.querySelectorAll("img"))) {
     const src = img.getAttribute("src") ?? "";
     const [, record, file, query = ""] =
@@ -144,7 +146,6 @@ export class OwnWidgets {
       const page = new DOMParser().parseFromString(html, "text/html");
       const drawn = (part: Element | null): string | undefined => {
         if (part === null) return undefined;
-        for (const script of Array.from(part.querySelectorAll("script"))) script.remove();
         // Only shown: its builder is where it is used and changed.
         for (const link of Array.from(part.querySelectorAll("a"))) link.removeAttribute("href");
         for (const field of Array.from(part.querySelectorAll("input,button,select,textarea")))
