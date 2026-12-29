@@ -15,6 +15,7 @@
  * column, so it works on a phone (T-145).
  */
 import {
+  Fragment,
   useContext,
   useEffect,
   useRef,
@@ -194,8 +195,8 @@ export function Wizard<A>(props: WizardProps<A>) {
   useEffect(() => {
     if (draftId === undefined) return;
     let live = true;
-    readWizardDraft(siteId, draftId).then(
-      (draft) => {
+    readWizardDraft(siteId, draftId)
+      .then((draft) => {
         if (!live) return;
         if (draft.wizard !== wizard) {
           setLoadProblem(t("admin.wizard.wizard.that_unfinished_wizard_belongs_to_another"));
@@ -208,17 +209,23 @@ export function Wizard<A>(props: WizardProps<A>) {
         // The steps of the answers read back, which this first showing's may lack.
         const itsSteps =
           back === undefined || props.stepsFor === undefined ? allSteps : props.stepsFor(back);
-        const at = back === undefined ? first : resumeStep(itsSteps, draft.contents.step);
+        // The step that offers the expert details is the first-time path's own.
+        const at =
+          back === undefined
+            ? first
+            : draft.contents.step === EXPERT_STEP
+              ? EXPERT_STEP
+              : resumeStep(itsSteps, draft.contents.step);
         setPosition({
           step: at === REVIEW_STEP ? (previousStep(itsSteps, REVIEW_STEP) ?? first) : at,
           notSure: back === undefined ? [] : draft.contents.notSure,
         });
         setKeeper(new WizardDraftKeeper(siteId, wizard, draft.id, draft.version));
-      },
-      (error: unknown) => {
+      })
+      // Answers that can't be read back say so too, never "Loading" for good (S-2024).
+      .catch((error: unknown) => {
         if (live) setLoadProblem(problemText(error));
-      },
-    );
+      });
     return () => {
       live = false;
     };
@@ -332,7 +339,12 @@ export function Wizard<A>(props: WizardProps<A>) {
     position.step !== "saved" &&
     !steps.some((s) => s.key === position.step)
   ) {
-    const fallback = steps.some((s) => s.key === EXPERT_STEP) ? EXPERT_STEP : first;
+    const offered = steps.some((s) => s.key === EXPERT_STEP);
+    // Turning the first-time path off at the step that offers the expert
+    // details goes on to them, never back to the first question.
+    const expert =
+      position.step === EXPERT_STEP ? allSteps.find((s) => s.expert === true)?.key : undefined;
+    const fallback = offered ? EXPERT_STEP : (expert ?? first);
     setPosition({
       ...position,
       step: steps.some((s) => s.key === fallback) ? fallback : REVIEW_STEP,
@@ -560,7 +572,11 @@ export function Wizard<A>(props: WizardProps<A>) {
                 {t("wizard.first_time.expert_show")}
               </label>
             ) : (
-              props.renderStep(step, answers, setAnswers, mode)
+              // Each step's controls are its own: words typed and suggestions found
+              // for one question never show at the next (S-2026).
+              <Fragment key={step.key}>
+                {props.renderStep(step, answers, setAnswers, mode)}
+              </Fragment>
             )}
             <div className={styles.actions}>
               {previousStep(steps, step.key) === undefined ? null : (

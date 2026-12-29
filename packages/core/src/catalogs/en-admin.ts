@@ -5633,6 +5633,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.load_their_version": "Load their version",
   "admin.settings.settings.saved": "Saved.",
   "admin.settings.settings.save_sign_in_rules": "Save sign-in rules",
+  "admin.settings.settings.key_taken":
+    "There is already one with this key, so nothing was saved. Choose another key.",
   "admin.settings.settings.only_system_managers_can_change_this":
     "Only system managers can change this.",
   "admin.settings.settings.that_isn_t_there_any_more":
@@ -5961,6 +5963,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.template_editor.roles_using_name": "Roles using {name}",
   "admin.settings.template_editor.fields_on_name": "Fields on {name}",
   "admin.settings.template_editor.field_value": "Field {value}",
+  "admin.settings.template_editor.name_required": "{name} (required)",
   "admin.settings.template_editor.add_a_screen": "Add a screen",
   "admin.settings.time_zone.loading": "Loading…",
   "admin.settings.time_zone.time_zone": "Time zone",
@@ -10720,6 +10723,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.add_item.batch_saved": "{count, plural, one {# item} other {# items}}",
   "wizard.add_item.saved_draft": "a draft record",
   "wizard.add_item.saved_drafts": "draft records",
+  "wizard.add_item.files_limit":
+    "At most {max} files can be added at once: {count, plural, one {# file was} other {# files were}} left out.",
+  "wizard.add_item.not_sent":
+    "a draft record, but it wasn't sent for approval ({problem}): open it and send it from there",
+  "wizard.add_item.not_sent_many":
+    "draft records, but {count, plural, one {# of them wasn't} other {# of them weren't}} sent for approval ({problem}): open them and send them from there",
   "wizard.add_item.saved_for_approval_many": "records sent for approval",
   "wizard.add_item.files_failed":
     "{what}; {names} couldn't be added: open the record and add it from Files",

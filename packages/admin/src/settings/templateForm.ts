@@ -84,6 +84,8 @@ export type SubfieldKind = (typeof SUBFIELD_KINDS)[number];
 
 /** One part of a group, as the editor holds it. */
 export interface SubfieldDraft {
+  /** The part as stored (left out for a new one): kept for what the form doesn't edit (S-2020). */
+  readonly base?: Plain;
   readonly key: string;
   readonly label: string;
   readonly kind: SubfieldKind;
@@ -270,6 +272,20 @@ export interface ScreenDraft {
   readonly fieldUids: readonly string[];
 }
 
+/** A calculation's result is of one kind (D-612); a field changed to another kind has none (S-2021). */
+const CALCULATION_KINDS: Readonly<Record<string, readonly FieldKind[]>> = {
+  sum: ["number"],
+  years_between: ["number"],
+  days_between: ["number"],
+  join: ["text", "long_text"],
+};
+
+/** The calculation a field makes, or none when it is one its kind can't make (S-2021). */
+export function calculationOf(d: Pick<FieldDraft, "kind" | "calculate">): CalculationDraft {
+  const kinds = CALCULATION_KINDS[d.calculate.kind];
+  return kinds === undefined || kinds.includes(d.kind) ? d.calculate : NO_CALCULATION;
+}
+
 function isPlain(value: unknown): value is Plain {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -325,13 +341,11 @@ function subfieldDraft(sub: Plain): SubfieldDraft {
   const kind = (SUBFIELD_KINDS as readonly unknown[]).includes(sub.kind)
     ? (sub.kind as SubfieldKind)
     : "text";
-  const choices = Array.isArray(sub.options)
-    ? (sub.options as unknown[])
-        .filter(isPlain)
-        .map((o) => `${text(o.value)} | ${text(o.label)}`)
-        .join("\n")
-    : "";
+  const choices = storedOptions(sub)
+    .map((o) => choiceLine(o))
+    .join("\n");
   return {
+    base: sub,
     key: text(sub.key),
     label: text(sub.label),
     kind,
@@ -340,21 +354,42 @@ function subfieldDraft(sub: Plain): SubfieldDraft {
   };
 }
 
+/** A stored list part's choices. */
+function storedOptions(sub: Plain | undefined): readonly OptionDraft[] {
+  return Array.isArray(sub?.options)
+    ? (sub.options as unknown[])
+        .filter(isPlain)
+        .map((o) => ({ value: text(o.value), label: text(o.label) }))
+    : [];
+}
+
+const choiceLine = (o: OptionDraft): string => `${o.value} | ${o.label}`;
+
 /** A group's part as the API takes it. */
 export function subfieldFromDraft(d: SubfieldDraft): Record<string, unknown> {
-  const out: Record<string, unknown> = { key: d.key.trim(), label: d.label.trim(), kind: d.kind };
+  const base = d.base ?? {};
+  const out = without(base, ["key", "label", "kind", "required", "options", "maxLength"]);
+  out.key = d.key.trim();
+  out.label = d.label.trim();
+  out.kind = d.kind;
+  // The editor doesn't show a part's length limit: it stays while the part is the same kind (S-2020).
+  if (base.maxLength !== undefined && base.kind === d.kind) out.maxLength = base.maxLength;
   if (d.required) out.required = true;
   if (d.kind === "list") {
+    // A choice left as it was goes back as it was, whatever characters are in it (S-2020).
+    const stored = new Map(storedOptions(d.base).map((o) => [choiceLine(o).trim(), o]));
     out.options = d.choices
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "")
       .map((line) => {
-        const [stored, shown] = line.split("|").map((x) => x.trim());
-        return {
-          value: stored ?? "",
-          label: shown === undefined || shown === "" ? (stored ?? "") : shown,
-        };
+        const same = stored.get(line);
+        if (same !== undefined) return same;
+        // The first bar parts the two: the words shown may have one of their own.
+        const bar = line.indexOf("|");
+        const value = bar < 0 ? line : line.slice(0, bar).trim();
+        const label = bar < 0 ? "" : line.slice(bar + 1).trim();
+        return { value, label: label === "" ? value : label };
       });
   }
   return out;
@@ -513,7 +548,7 @@ export function fieldFromDraft(
   // Smart forms (T-194b, D-612): the server checks the rules with the template.
   const showWhen = showWhenFromDraft(d.showWhen, kinds.get(d.showWhen.field));
   if (showWhen !== undefined) out.showWhen = showWhen;
-  const calculate = calculationFromDraft(d.calculate);
+  const calculate = calculationFromDraft(calculationOf(d));
   if (calculate !== undefined) out.calculate = calculate;
   if (d.translationOf.field !== "" && (d.kind === "text" || d.kind === "long_text")) {
     out.translationOf = { field: d.translationOf.field, language: d.translationOf.language };

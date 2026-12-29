@@ -8,7 +8,7 @@
  * Nothing is kept in the browser's storage: a draft may hold staff-only
  * answers, and the server keeps it for its owner alone.
  */
-import { api } from "../api";
+import { ApiError, api } from "../api";
 import type { WizardPosition } from "./model";
 import { t } from "../i18n";
 
@@ -48,6 +48,20 @@ export function deleteWizardDraft(siteId: string, id: string, version: number): 
   });
 }
 
+/** A value as text with its keys in order, so two copies of the same answers read the same. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    typeof v === "object" && v !== null && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
+/** Whether a save may have reached the server though its answer didn't come back. */
+function unanswered(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 0 || error.status >= 500);
+}
+
 /**
  * One wizard's draft on the server: `save` after each step (queued, so the
  * saves happen in order), `discard` when finished. `version` 0 means not
@@ -56,6 +70,8 @@ export function deleteWizardDraft(siteId: string, id: string, version: number): 
 export class WizardDraftKeeper {
   private chain: Promise<void> = Promise.resolve();
   private gone = false;
+  /** The answers of a save whose reply never came: they may be saved or not. */
+  private unsure: string | undefined;
 
   constructor(
     readonly siteId: string,
@@ -73,6 +89,7 @@ export class WizardDraftKeeper {
   save(label: string, contents: WizardDraftContents): Promise<void> {
     const next = this.chain.then(async () => {
       if (this.gone) return;
+      await this.settle();
       const reply = await api<{ draft: { version: number } }>(
         `/api/wizard-drafts/${encodeURIComponent(this.id)}`,
         {
@@ -85,7 +102,10 @@ export class WizardDraftKeeper {
             expectedVersion: this.version,
           },
         },
-      );
+      ).catch((error: unknown) => {
+        if (unanswered(error)) this.unsure = canonical(contents);
+        throw error;
+      });
       this.version = reply.draft.version;
     });
     // A failed save doesn't stop the next one being tried.
@@ -93,10 +113,31 @@ export class WizardDraftKeeper {
     return next;
   }
 
+  /**
+   * After a save whose reply was lost, asks which version the server has:
+   * without it every later save would be refused as another tab's (S-2027).
+   * Only a draft holding the very answers sent is taken as that save.
+   */
+  private async settle(): Promise<void> {
+    if (this.unsure === undefined) return;
+    const sent = this.unsure;
+    try {
+      const now = await readWizardDraft(this.siteId, this.id);
+      if (now.wizard === this.wizard && canonical(now.contents) === sent) {
+        this.version = now.version;
+      }
+    } catch (error) {
+      // Never saved: still at the version it was. Anything else is asked again next time.
+      if (!(error instanceof ApiError && error.status === 404)) throw error;
+    }
+    this.unsure = undefined;
+  }
+
   /** Deletes the draft once the saves asked for are done (nothing to do if never saved). */
   discard(): Promise<void> {
     const next = this.chain.then(async () => {
       this.gone = true;
+      await this.settle();
       if (this.version === 0) return;
       await deleteWizardDraft(this.siteId, this.id, this.version);
       this.version = 0;

@@ -36,13 +36,14 @@ import type { SettingsContext } from "./Settings";
 import { useReauthenticated } from "../people/Reauth";
 import { RecordLinks } from "./RecordLinks";
 import { ROLE_NAMES } from "../people/types";
-import { Problems, RowButton } from "./Settings";
+import { KeyTaken, Problems, RowButton } from "./Settings";
 import {
   KIND_NAMES,
   MAX_SCREENS,
   NO_TRANSLATION,
   SUBFIELD_KINDS,
   TEMPLATE_KEY,
+  calculationOf,
   confirmationOf,
   issueLine,
   issuesOf,
@@ -246,7 +247,8 @@ export function StartFromStandard(props: { readonly organizationId: string }) {
           options={presets.data.map((p) => ({ id: p.key, label: p.label }))}
           onChange={(v) => {
             setPreset(v);
-            if (key === "" && v !== "") setKey(v);
+            // The key follows the standard until the person types their own (S-2022).
+            if ((key === "" || key === preset) && v !== "") setKey(v);
           }}
           placeholder={t("admin.settings.template_editor.choose_a_standard")}
           isRequired
@@ -672,7 +674,9 @@ function TemplateForm(props: {
           <p className={records.meta}>
             {t("admin.settings.template_editor.the_server_checks_the_template")}
           </p>
-          {conflict ? (
+          {conflict && stored === undefined ? (
+            <KeyTaken />
+          ) : conflict ? (
             <div role="alert">
               <Note tone="amber">
                 {t("admin.settings.template_editor.someone_else_saved_this_template")}{" "}
@@ -1101,7 +1105,7 @@ function SmartRulesEditor(props: {
       ? [{ id: "one_of", label: t("smart.test.one_of") }]
       : []),
   ];
-  const calc = field.calculate;
+  const calc = calculationOf(field);
   const kinds = [
     ...(field.kind === "number"
       ? [
@@ -1122,6 +1126,14 @@ function SmartRulesEditor(props: {
       : calc.kind === "join"
         ? plain.filter((o) => JOIN_PARTS.has(o.kind))
         : [];
+  // Fields a rule still names that the template no longer has, or no longer
+  // fit it: shown by their key, so the person can see and change them (S-2021).
+  const gone = (key: string, offered: readonly FieldDraft[]) =>
+    key === "" || offered.some((o) => o.key.trim() === key) ? [] : [{ id: key, label: key }];
+  const lost =
+    calc.kind === "sum" || calc.kind === "join"
+      ? calc.fields.filter((key) => !sources.some((o) => o.key.trim() === key))
+      : [];
   const setCalc = (next: Partial<FieldDraft["calculate"]>) => {
     onChange({ calculate: { ...calc, ...next } });
   };
@@ -1136,6 +1148,10 @@ function SmartRulesEditor(props: {
           ...named.map((o) => ({
             id: o.key.trim(),
             label: t("smart.show.when", { field: nameOf(o) }),
+          })),
+          ...gone(rule.field, named).map((o) => ({
+            id: o.id,
+            label: t("smart.show.when", { field: o.label }),
           })),
         ]}
         onChange={(v) => {
@@ -1219,7 +1235,10 @@ function SmartRulesEditor(props: {
               key={label}
               label={t(label)}
               value={calc.fields[i] ?? ""}
-              options={dates.map((o) => ({ id: o.key.trim(), label: nameOf(o) }))}
+              options={[
+                ...dates.map((o) => ({ id: o.key.trim(), label: nameOf(o) })),
+                ...gone(calc.fields[i] ?? "", dates),
+              ]}
               onChange={(v) => {
                 const next = [calc.fields[0] ?? "", calc.fields[1] ?? ""];
                 next[i] = v;
@@ -1244,12 +1263,25 @@ function SmartRulesEditor(props: {
                   if (on) chosen.add(key);
                   else chosen.delete(key);
                   setCalc({
-                    fields: sources.map((x) => x.key.trim()).filter((k) => chosen.has(k)),
+                    fields: [
+                      ...sources.map((x) => x.key.trim()).filter((k) => chosen.has(k)),
+                      ...lost,
+                    ],
                   });
                 }}
               />
             );
           })}
+          {lost.map((key) => (
+            <Check
+              key={`lost-${key}`}
+              label={key}
+              isSelected
+              onChange={() => {
+                setCalc({ fields: calc.fields.filter((k) => k !== key) });
+              }}
+            />
+          ))}
         </div>
       ) : null}
       {calc.kind === "join" ? (
@@ -1458,6 +1490,13 @@ function ScreensEditor(props: {
   for (const role of custom.data ?? []) roleNames.set(role.key, role.label);
   for (const sc of screens)
     for (const role of sc.roles) if (!roleNames.has(role)) roleNames.set(role, role);
+  const fieldName = (field: FieldDraft, at: number): string => {
+    const name =
+      field.label.trim() ||
+      field.key.trim() ||
+      t("admin.settings.template_editor.field_value", { value: at + 1 });
+    return field.required ? t("admin.settings.template_editor.name_required", { name }) : name;
+  };
   const set = (index: number, next: Partial<ScreenDraft>) => {
     onChange(screens.map((sc, i) => (i === index ? { ...sc, ...next } : sc)));
   };
@@ -1530,7 +1569,7 @@ function ScreensEditor(props: {
               {fields.map((field, f) => (
                 <Check
                   key={field.uid}
-                  label={`${field.label.trim() || field.key.trim() || t("admin.settings.template_editor.field_value", { value: f + 1 })}${field.required ? " (required)" : ""}`}
+                  label={fieldName(field, f)}
                   isSelected={field.required || sc.fieldUids.includes(field.uid)}
                   isDisabled={field.required}
                   onChange={(on) => {

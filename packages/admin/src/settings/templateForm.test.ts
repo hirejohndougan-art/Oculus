@@ -174,3 +174,74 @@ describe("the template form's new kinds (T-192b, D-335)", () => {
     );
   });
 });
+
+describe("a group's parts, sent back (S-2020)", () => {
+  const group = (sub: Record<string, unknown>) =>
+    fieldDraft({
+      key: "marks",
+      label: "Marks",
+      kind: "group",
+      required: false,
+      repeatable: false,
+      visibility: "staff",
+      inherited: false,
+      subfields: [sub],
+    });
+  const sentBack = (sub: Record<string, unknown>) =>
+    (fieldFromDraft(group(sub)).subfields as unknown[])[0];
+
+  it("keeps the length limit the editor doesn't show, until the part is another kind", () => {
+    const sub = { key: "words", label: "Words", kind: "text", maxLength: 40 };
+    expect(sentBack(sub)).toEqual(sub);
+    const d = group(sub);
+    const changed = d.subfields.map((s) => ({ ...s, kind: "date" as const }));
+    expect((fieldFromDraft({ ...d, subfields: changed }).subfields as unknown[])[0]).toEqual({
+      key: "words",
+      label: "Words",
+      kind: "date",
+    });
+  });
+
+  it("sends choices with a bar in them back as they were", () => {
+    const sub = {
+      key: "side",
+      label: "Side",
+      kind: "list",
+      options: [
+        { value: "front", label: "Front | recto" },
+        { value: "a|b", label: "Both" },
+      ],
+    };
+    expect(sentBack(sub)).toEqual(sub);
+  });
+
+  it("reads a typed choice at its first bar", () => {
+    const d = group({ key: "side", label: "Side", kind: "list", options: [] });
+    const typed = d.subfields.map((s) => ({ ...s, choices: "back | Back | verso\nplain" }));
+    expect(fieldFromDraft({ ...d, subfields: typed }).subfields).toEqual([
+      {
+        key: "side",
+        label: "Side",
+        kind: "list",
+        options: [
+          { value: "back", label: "Back | verso" },
+          { value: "plain", label: "plain" },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("a calculation and the field's kind (S-2021)", () => {
+  it("goes when the field is changed to a kind that can't make it, and only then", () => {
+    const d = {
+      ...newFieldDraft(),
+      key: "total",
+      label: "Total",
+      kind: "number" as const,
+      calculate: { kind: "sum", fields: ["a", "b"], separator: "" },
+    };
+    expect(fieldFromDraft(d).calculate).toEqual({ kind: "sum", fields: ["a", "b"] });
+    expect(fieldFromDraft({ ...d, kind: "date" })).not.toHaveProperty("calculate");
+  });
+});
