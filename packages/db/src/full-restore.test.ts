@@ -318,7 +318,9 @@ async function compiledRestore(): Promise<string> {
     outfile: join(modules, "@oculus", "core", "index.js"),
     logLevel: "silent",
   });
-  symlinkSync(join(here, "..", "..", "..", "node_modules", "pg"), join(modules, "pg"));
+  for (const name of ["pg", "pgpass"]) {
+    symlinkSync(join(here, "..", "..", "..", "node_modules", name), join(modules, name));
+  }
   symlinkSync(join(here, "..", "migrations"), join(root, "migrations"));
   return join(root, "src", "full-restore-cli.js");
 }
