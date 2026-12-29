@@ -90,6 +90,17 @@ describe("a record's position over HTTP (S-493)", () => {
       linkedPlace: null,
     });
     expect((await call("GET", "stranger", undefined, "/map")).status).toBe(404);
+    // The same provider for a place's own point (T-210i), signed in only.
+    const placeMap = (cookie: string) =>
+      app.inject({
+        method: "GET",
+        url: "/api/place-map",
+        headers: { [SITE_HEADER]: w.a1, cookie },
+      });
+    const signed = await placeMap(`${OCULUS_COOKIES.session}=${tokens.root ?? ""}`);
+    expect(signed.statusCode).toBe(200);
+    expect(signed.json()).toEqual({ tiles: (map.json as { tiles: unknown }).tiles });
+    expect((await placeMap("")).statusCode).toBe(401);
   });
 
   it("lets the admin's pages show the map provider's pictures, from its one host only (S-493b, D-640)", async () => {

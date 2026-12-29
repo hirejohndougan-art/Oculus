@@ -38,6 +38,21 @@ export function certaintyField(
   );
 }
 
+/**
+ * A template may repeat a place's point as plain numbers of its own, keyed
+ * `latitude` and `longitude`: a picked point fills those too, so the two never
+ * disagree. Their keys, where the template has them.
+ */
+export function pointFields(template: FieldTemplate | undefined): readonly PointField[] {
+  return POINT_FIELDS.filter((key) =>
+    template?.fields.some(
+      (f) => f.key === key && f.kind === "number" && !f.repeatable && f.calculate === undefined,
+    ),
+  );
+}
+const POINT_FIELDS = ["latitude", "longitude"] as const;
+type PointField = (typeof POINT_FIELDS)[number];
+
 export function PlacePoint(props: {
   readonly siteId: string;
   readonly latitude: string;

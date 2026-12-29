@@ -116,7 +116,7 @@ test("pick a place's point on the map and save it with the place", async ({ page
     },
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  const id = String(plain.id ?? (plain.record as { id?: string } | undefined)?.id);
+  const { id } = (plain as { record: { id: string } }).record;
   await page.goto(`/sites/${siteId}/records/${id}`);
   await page.getByRole("button", { name: "Edit Coordinates" }).click();
   await expect(page.getByText(/^Public maps show this point as approximate/)).toBeVisible();

@@ -51,6 +51,7 @@ afterEach(() => {
 function server(
   options: {
     readonly sure?: boolean;
+    readonly numbers?: boolean;
     readonly can?: typeof CATALOGER;
     readonly fields?: Record<string, unknown>;
     readonly tiles?: object | null;
@@ -61,7 +62,18 @@ function server(
     key: "t-place",
     label: "Invented place",
     appliesTo: ["place"],
-    fields: options.sure === false ? [STORY] : [STORY, CERTAINTY],
+    fields: [
+      STORY,
+      ...(options.sure === false ? [] : [CERTAINTY]),
+      ...(options.numbers === true
+        ? ["latitude", "longitude"].map((key) => ({
+            ...STORY,
+            key,
+            label: `Own ${key}`,
+            kind: "number",
+          }))
+        : []),
+    ],
   };
   return fakeServer({
     "GET /api/me": [200, me([A1])],
@@ -169,6 +181,36 @@ describe("a place's point on a map", () => {
     expect(within(line("Coordinates")).getByText("29.46, -95.05")).toBeTruthy();
     expect(within(line(/^How sure the map position is/)).getByText("An area")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("fills a form's own latitude and longitude numbers too, and Cancel puts them back", async () => {
+    const sent = server({ numbers: true });
+    renderAt(PATH, { lines: true });
+    await opened();
+    const pick = async () => {
+      await openPoint();
+      await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
+      fireEvent.click(await map(), { clientX: 420, clientY: 80, detail: 1 });
+    };
+    await pick();
+    const lat = Number(box(/^Latitude/).value);
+    const lng = Number(box(/^Longitude/).value);
+    expect(within(line("Own latitude")).getByText(String(lat))).toBeTruthy();
+    // Nothing was saved for these or for how sure it is: Cancel empties them again.
+    await userEvent.click(screen.getByRole("button", { name: /How sure the map position is/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Exact" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
+    expect(screen.queryByRole("group", { name: "Own latitude" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^How sure the map position is/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    await pick();
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
+    });
+    expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
+      record: { coordinates: { lat, lng }, fields: { latitude: lat, longitude: lng } },
+    });
   });
 
   it("says the point shows as approximate when the form has no field for it", async () => {

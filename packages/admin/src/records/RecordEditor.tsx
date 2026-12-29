@@ -90,7 +90,7 @@ import {
   readEveryFieldOpen,
   type EmptyField,
 } from "./FieldLines";
-import { PlacePoint, certaintyField } from "./PlacePoint";
+import { PlacePoint, certaintyField, pointFields } from "./PlacePoint";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
 import { PanelLines } from "./RecordPanel";
 import { KeyFacts } from "./KeyFacts";
@@ -852,12 +852,17 @@ function Editor(props: EditorProps) {
   const cancelField = (key: string) => {
     setDraft((d) => {
       if (key === "coordinates") {
-        // How sure the point is was chosen beside it (T-210i), so it goes back too.
-        const back = { ...d, lat: start.lat, lng: start.lng };
-        const saved = certainty === undefined ? undefined : start.fields[certainty.key];
-        return certainty === undefined || saved === undefined
-          ? back
-          : { ...back, fields: { ...d.fields, [certainty.key]: saved } };
+        // What was picked or chosen beside the point (T-210i) goes back with it.
+        const beside = new Set<string>(pointFields(template));
+        if (certainty !== undefined) beside.add(certainty.key);
+        const kept = (fields: Draft["fields"], those: boolean) =>
+          Object.entries(fields).filter(([k]) => beside.has(k) === those);
+        return {
+          ...d,
+          lat: start.lat,
+          lng: start.lng,
+          fields: Object.fromEntries([...kept(d.fields, false), ...kept(start.fields, true)]),
+        };
       }
       if (!key.startsWith("fields.")) return { ...d, [key]: start[key as keyof Draft] };
       const fieldKey = key.slice("fields.".length);
@@ -2192,7 +2197,21 @@ function Editor(props: EditorProps) {
                               longitude={draft.lng}
                               template={template}
                               onPick={(point) => {
-                                update({ lat: String(point.lat), lng: String(point.lng) });
+                                const text = {
+                                  latitude: String(point.lat),
+                                  longitude: String(point.lng),
+                                };
+                                setDraft((d) => ({
+                                  ...d,
+                                  lat: text.latitude,
+                                  lng: text.longitude,
+                                  fields: {
+                                    ...d.fields,
+                                    ...Object.fromEntries(
+                                      pointFields(template).map((k) => [k, text[k]]),
+                                    ),
+                                  },
+                                }));
                                 // A picked point is a whole one: what was wrong with the typed one goes.
                                 setIssues((all) =>
                                   all.filter((i) => issueTarget(i, fieldKeys) !== "coordinates"),
