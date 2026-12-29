@@ -519,24 +519,29 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
     return path;
   }
 
-  async function removeQuietly(path: string): Promise<void> {
-    await unlink(path).catch(() => undefined);
+  /** Deletes a file; whether it is gone (also when it never was there). */
+  async function removed(path: string): Promise<boolean> {
+    return unlink(path).then(
+      () => true,
+      (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT",
+    );
   }
 
-  /** Deletes the transfer's file (finished or not) from the transfer folder. */
+  /** Deletes the transfer's file (finished or not) from the transfer folder; whether it is gone. */
   async function removeTransferFile(
-    dir: string | undefined,
+    dir: string,
     t: Place & { bagName: string; id: string },
-  ): Promise<void> {
-    if (dir === undefined) return;
+  ): Promise<boolean> {
     const folder = t.ownFolder ? dir : join(dir, t.organizationId);
-    await removeQuietly(join(folder, transferFileName(t, false)));
-    await removeQuietly(join(folder, transferFileName(t, true)));
+    const part = await removed(join(folder, transferFileName(t, false)));
+    const whole = await removed(join(folder, transferFileName(t, true)));
+    return part && whole;
   }
 
   /**
-   * Deletes a finished transfer's file and records that it is gone (also
-   * when there is no transfer folder any more: nothing of it can be left).
+   * Deletes a finished transfer's file and records that it is gone. One that
+   * can't be deleted now is not: it may hold staff data, so a later pass
+   * tries again.
    */
   async function removeAndMark(
     dir: string | undefined,
@@ -545,7 +550,7 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
     // Without the folder now (a passing problem), nothing is marked: the
     // next pass tries again.
     if (dir === undefined) return;
-    await removeTransferFile(dir, t);
+    if (!(await removeTransferFile(dir, t))) return;
     await markTransferFileRemoved(db, t.organizationId, t.id);
   }
 
@@ -1116,7 +1121,13 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
             : { kind: "later", seconds: POLL_SECONDS, progressed: false };
         }
         const status = readUnitStatus(reply.json);
-        if (status === undefined) return { kind: "fail", code: "unexpected_reply" };
+        // A page that isn't Archivematica's own (a proxy's, while it is being
+        // looked after) is a missed answer, not its end.
+        if (status === undefined) {
+          return tooLong
+            ? { kind: "fail", code: "unexpected_reply" }
+            : { kind: "later", seconds: POLL_SECONDS, progressed: false };
+        }
         if (status.state === "failed") return { kind: "fail", code: `${unit}_failed` };
         if (status.state === "rejected") return { kind: "fail", code: `${unit}_rejected` };
         if (status.state === "complete") {
@@ -1189,7 +1200,11 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
           return tooLong ? wait : { kind: "later", seconds: POLL_SECONDS, progressed: false };
         }
         const pkg = readStoredPackage(reply.json);
-        if (pkg?.uuid !== aip) return { kind: "fail", code: "unexpected_reply" };
+        if (pkg?.uuid !== aip) {
+          return tooLong
+            ? { kind: "fail", code: "unexpected_reply" }
+            : { kind: "later", seconds: POLL_SECONDS, progressed: false };
+        }
         if (pkg.type !== "AIP") return { kind: "fail", code: "not_an_aip" };
         if (pkg.status !== "UPLOADED") return wait;
         const metsPath = aipMetsPath(pkg.currentPath, aip);
@@ -1293,7 +1308,35 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
         seen.push(t.id);
         looked++;
         let next: Next;
+        // After the send, only Archivematica's own time limits end a
+        // transfer: a few missed answers (an outage) never do.
+        const sentAtClaim = t.state !== "copying" && t.state !== "sending";
+        const outOfTime = (): boolean =>
+          clock() - Date.parse(t.sentAt ?? t.askedAt) > MAX_PROCESSING_MS + MAX_STORING_MS;
         try {
+          // Runs killed before they could say anything count as well (one
+          // large file, a host that stops a long run): without this it would
+          // start again for ever, and no other bag could be sent.
+          if (t.attempts > MAX_ATTEMPTS && t.state !== "done" && (!sentAtClaim || outOfTime())) {
+            throw new TransferFailure(
+              sentAtClaim
+                ? "timed_out"
+                : t.state === "copying"
+                  ? "no_progress"
+                  : t.sendTriedAt === null
+                    ? "unreachable"
+                    : "send_unknown",
+            );
+          }
+          // Full bags turned off since it was asked for: not sent, as none is made.
+          if (
+            !sentAtClaim &&
+            t.sendTriedAt === null &&
+            t.contents === "full" &&
+            !(await fullBagsOn(db, t.organizationId))
+          ) {
+            throw new TransferFailure("full_bags_off");
+          }
           const c = await readArchivematicaConnection(db, t.organizationId);
           if (c?.enabled !== true) {
             if (t.state === "done") {
@@ -1359,15 +1402,12 @@ export function archivematicaOperations(db: Database, run: Runner): Archivematic
               ? { kind: "fail", code: error.code }
               : { kind: "later", seconds: 60, progressed: false };
         }
-        // After the send, only Archivematica's own time limits end a
-        // transfer: a few missed answers (an outage) never do.
         const sentAlready = t.state !== "copying" && t.state !== "sending";
         if (sentAlready && t.state !== "done") {
           // Archivematica may be working on it: turning the connection off
           // for a while, or keys that can't be opened (a rotated secret key),
           // wait, and so does an unexpected error, until the time limit.
-          const since = Date.parse(t.sentAt ?? t.askedAt);
-          const tooLong = clock() - since > MAX_PROCESSING_MS + MAX_STORING_MS;
+          const tooLong = outOfTime();
           const passing =
             next.kind === "fail" &&
             (next.code === "archivematica_off" || next.code === "keys_unreadable");

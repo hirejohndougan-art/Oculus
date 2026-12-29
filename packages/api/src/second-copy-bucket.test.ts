@@ -236,6 +236,18 @@ describe("an S3-compatible bucket as the second location (S-542b)", () => {
   it("puts the files folder's copy back from the bucket", async () => {
     await saveFixityCheck(w.db, w.a, sha(ONE), "mismatch", { sha256: null, bytes: ONE.length });
     const second = await secondStoreForChecks(w.db, env, install);
+    if (second === undefined) throw new Error("no second store");
+    // A bucket that doesn't answer: said, and nothing kept against its copy (S-1876).
+    const silent = { ...second, openContent: () => Promise.reject(new Error("no answer")) };
+    const refused = await service.repairFixityCopy(ctx(), {
+      sha256: sha(ONE),
+      damaged: "primary",
+      second: silent,
+    });
+    expect(refused.ok ? [] : refused.issues.map((i) => i.code)).toEqual([
+      "second_location_unavailable",
+    ]);
+    expect(await checkOf(ONE, "second")).toBe("ok");
     const repaired = await service.repairFixityCopy(ctx(), {
       sha256: sha(ONE),
       damaged: "primary",

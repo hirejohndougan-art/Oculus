@@ -271,6 +271,8 @@ export function payloadNames(
   keepNames: boolean,
 ): string[] {
   const taken = new Set<string>();
+  /** The number a name was last tried with, so many files of one name stay quick. */
+  const last = new Map<string, number>();
   return files.map((file, i) => {
     let stem: string;
     let ext: string;
@@ -286,9 +288,13 @@ export function payloadNames(
       ext = EXTENSIONS[file.mediaType] ?? ".bin";
     }
     // Names Windows keeps for devices (CON, NUL, COM1…) unpack nowhere there.
-    if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(stem)) stem = `${stem}-file`;
+    // What follows a dot doesn't help: `nul.old.txt` is the device too.
+    stem = stem.replace(/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?=\.|$)/i, "$1-file");
     let name = `${stem}${ext}`;
-    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${stem}-${String(n)}${ext}`;
+    const wanted = name.toLowerCase();
+    let n = last.get(wanted) ?? 1;
+    while (taken.has(name.toLowerCase())) name = `${stem}-${String(++n)}${ext}`;
+    last.set(wanted, n);
     taken.add(name.toLowerCase());
     return name;
   });

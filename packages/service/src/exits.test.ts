@@ -25,6 +25,8 @@ import {
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import {
   freshDatabase,
@@ -420,6 +422,71 @@ describe("object exits (T-168b1)", () => {
         }),
       ),
     ).not.toEqual([]);
+  });
+
+  it("lists many exits that return intakes, and one's history, in a few questions (S-1875)", async () => {
+    await ready();
+    const w = await world();
+    const d = at(w.org, w.donors1, w.s1);
+    let asked = 0;
+    const counting = createService({
+      rows: (q) => s.writer.rows(q),
+      execute: (q) => s.writer.execute(q),
+      close: () => Promise.resolve(),
+      transaction: (work) =>
+        s.writer.transaction((tx) =>
+          work({
+            rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+              asked += 1;
+              return tx.rows<R>(q);
+            },
+            execute: (q) => tx.execute(q),
+          }),
+        ),
+    });
+    const returned = async (n: number) => {
+      const intake = ok(
+        await service.saveIntake(d, null, intakeOf(w, { number: `E-1875-${String(n)}` }), {
+          expectedVersion: 0,
+        }),
+      ).intake.id;
+      const back = {
+        number: `X-1875-${String(n)}`,
+        reason: "return_to_owner",
+        returnBy: undefined,
+        authorisedBy: { name: "Invented Director" },
+        intakeId: intake,
+      };
+      const id = ok(await service.saveExit(d, null, exit(w, back), { expectedVersion: 0 })).exit.id;
+      return { id, back, intake };
+    };
+    const cost = async (work: () => Promise<unknown>) => {
+      asked = 0;
+      await work();
+      return asked;
+    };
+    const first = await returned(1);
+    const one = await cost(() => counting.listExits(d));
+    for (let n = 2; n <= 6; n++) await returned(n);
+    expect(await cost(() => counting.listExits(d))).toBe(one);
+    const list = ok(await counting.listExits(d));
+    expect(list).toHaveLength(6);
+    expect(list.at(-1)?.exit.intakeId).toBe(first.intake);
+
+    const version = await cost(() => counting.exitHistory(d, first.id));
+    for (let v = 1; v <= 4; v++) {
+      ok(
+        await service.saveExit(
+          d,
+          first.id,
+          exit(w, { ...first.back, notes: `Note ${String(v)}` }),
+          {
+            expectedVersion: v,
+          },
+        ),
+      );
+    }
+    expect(await cost(() => counting.exitHistory(d, first.id))).toBe(version);
   });
 
   it("hides a named record's and intake's ID from those who can't see them, in history too, and keeps the hidden link", async () => {

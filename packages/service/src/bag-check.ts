@@ -24,7 +24,7 @@ import { createHash, type Hash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open, readFile, readdir, type FileHandle } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseXml } from "@oculus/core";
 import { metsLinks } from "@oculus/core/mets";
@@ -555,7 +555,8 @@ async function checkXml(
     }
     const folder = dirname(path) === "." ? "" : `${dirname(path)}/`;
     for (const link of metsLinks(parsed.value)) {
-      const target = `${folder}${link.path}`;
+      // `./files/x` and `../<record>/x` name a file here as well.
+      const target = posix.normalize(`${folder}${link.path}`);
       const known = said.sums.get(target)?.find(([name]) => name === "sha256")?.[1];
       const wrong =
         !bag.files.has(target) ||

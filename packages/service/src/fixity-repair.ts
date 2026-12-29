@@ -139,7 +139,17 @@ export function fixityRepairOperations(
       const into = damaged === "primary" ? files : input.second;
       const { contentStillStored, insertRepairEvent, saveFixityCheck } =
         await import("@oculus/db/on-demand");
-      const opener = await from.openContent(org, sha256, state.bytes);
+      let opener;
+      try {
+        opener = await from.openContent(org, sha256, state.bytes);
+      } catch {
+        // A bucket that doesn't answer now says nothing about its copy.
+        return refuse(
+          "",
+          "second_location_unavailable",
+          "The other copy couldn't be reached just now: nothing was written. Try again later.",
+        );
+      }
       if (opener === undefined) {
         await saveFixityCheck(db, org, sha256, "missing", undefined, good);
         return refuse(

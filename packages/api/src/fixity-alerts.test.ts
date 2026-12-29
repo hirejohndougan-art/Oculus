@@ -205,6 +205,8 @@ describe("failed fixity checks, told (S-596)", () => {
     const seen = "/api/system/preservation/fixity/seen";
     expect((await call("POST", seen, "cataloger", { until: now.unseen.newest })).status).toBe(403);
     expect((await call("POST", seen, "root", { until: "today" })).status).toBe(422);
+    const noDay = { until: "2026-02-31T00:00:00.000Z" };
+    expect((await call("POST", seen, "root", noDay)).status).toBe(422);
     // One found after the list was read is still told.
     const third = await attach("invented-third.tif");
     await new Promise((resolve) => setTimeout(resolve, 5));

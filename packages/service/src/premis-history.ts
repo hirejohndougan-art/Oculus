@@ -79,7 +79,9 @@ export interface PremisView {
   /**
    * A public bag (T-144b5, D-547): people become the organization (who did
    * what is staff data), and uploaded names and virus signatures are left
-   * out. Oculus's own work and programs are named as for staff.
+   * out, and so is what is noted of a copy made elsewhere (it names the
+   * organization's storage). Oculus's own work and programs are named as for
+   * staff.
    */
   readonly public?: { readonly organization: string };
 }
@@ -112,7 +114,14 @@ export function premisOfHistories(
       if (publicAgent !== undefined && agent.type === "person") agent = publicAgent;
       if (!agents.has(agent.id)) agents.set(agent.id, agent);
       const shown =
-        view.public === undefined ? event : { ...event, signature: null, agentName: null };
+        view.public === undefined
+          ? event
+          : {
+              ...event,
+              signature: null,
+              agentName: null,
+              note: event.type === "replication" ? null : event.note,
+            };
       const note = outcomeNote(shown);
       events.push({
         id: many ? `${file.sha256.slice(0, 16)}/${event.id}` : event.id,

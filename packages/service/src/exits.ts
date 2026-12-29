@@ -78,6 +78,7 @@ import {
   countExits,
   exitsOfRecord,
   insertExit,
+  intakeSites,
   readExit,
   readExitHistory,
   readExits,
@@ -297,6 +298,8 @@ export function exitOperations(run: Runner): ExitOperations {
     org: OrganizationId,
     access: Access,
     raw: ObjectExit,
+    /** The sites of the intakes a list's exits return, read together; asked here when left out. */
+    known?: ReadonlyMap<string, string>,
   ): Promise<ObjectExit> {
     const sees = seer(tx, org, access);
     const party = async (p: ObjectExit["recipient"]): Promise<ObjectExit["recipient"]> => {
@@ -321,9 +324,8 @@ export function exitOperations(run: Runner): ExitOperations {
     // The intake it returns, only when the reader may read that intake.
     let hideIntake = false;
     if (raw.intakeId !== undefined && !access.systemManager) {
-      const linked = await readIntake(tx, org, raw.intakeId);
-      const intake = linked === undefined ? undefined : validateIntake(linked.definition);
-      hideIntake = !(intake?.ok === true && may(access, "donors.view", intake.value.siteId));
+      const site = (known ?? (await intakeSites(tx, org, [raw.intakeId]))).get(raw.intakeId);
+      hideIntake = site === undefined || !may(access, "donors.view", site);
     }
     const rest = Object.fromEntries(
       Object.entries(raw).filter(([key]) => key !== "intakeId"),
@@ -350,8 +352,9 @@ export function exitOperations(run: Runner): ExitOperations {
     raw: ObjectExit,
     stored: StoredExit,
     day: string,
+    known?: ReadonlyMap<string, string>,
   ): Promise<ExitView> {
-    const exit = await shown(tx, org, access, raw);
+    const exit = await shown(tx, org, access, raw, known);
     return Object.freeze({
       exit,
       version: stored.version,
@@ -450,8 +453,16 @@ export function exitOperations(run: Runner): ExitOperations {
             all.flatMap((x) => recordsOf(x.exit)),
           );
         }
+        // One question for every intake they return, not one an exit.
+        const known = got.access.systemManager
+          ? undefined
+          : await intakeSites(
+              tx,
+              who.organizationId,
+              all.flatMap((x) => (x.exit.intakeId === undefined ? [] : [x.exit.intakeId])),
+            );
         for (const { exit, stored } of all) {
-          out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day));
+          out.push(await viewOf(tx, who.organizationId, got.access, exit, stored, day, known));
         }
         return { ok: true, value: Object.freeze(out.reverse()) };
       });
@@ -732,14 +743,21 @@ export function exitOperations(run: Runner): ExitOperations {
         const now = stored === undefined ? undefined : readStoredExit(stored);
         if (now === undefined) return UNKNOWN();
         const versions: ExitVersion[] = [];
-        for (const v of await readExitHistory(tx, org, exitId)) {
+        const saved = (await readExitHistory(tx, org, exitId)).flatMap((v) => {
           const d = validateExit(v.definition);
-          if (!d.ok) continue;
+          return d.ok ? [{ v, exit: d.value }] : [];
+        });
+        const known = await intakeSites(
+          tx,
+          org,
+          saved.flatMap((x) => (x.exit.intakeId === undefined ? [] : [x.exit.intakeId])),
+        );
+        for (const { v, exit } of saved) {
           versions.push(
             Object.freeze({
               version: v.version,
               // Each version hides what the current view hides (review of T-168b1).
-              exit: await shown(tx, org, got.access, d.value),
+              exit: await shown(tx, org, got.access, exit, known),
               savedBy: v.savedBy,
               savedAt: v.savedAt,
             }),

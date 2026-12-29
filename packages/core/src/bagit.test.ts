@@ -149,6 +149,19 @@ describe("payload names", () => {
     ).toEqual(["file-1.pdf", "file-2.jpg", "file-3.bin"]);
   });
 
+  it("keeps clear of Windows' device names, and many files of one name stay unique (S-1876)", () => {
+    const file = (name: string) => ({ name, mediaType: "text/plain" });
+    expect(
+      payloadNames([file("nul.old.txt"), file("Con.2.txt"), file("console.txt")], true),
+    ).toEqual(["nul-file.old.txt", "Con-file.2.txt", "console.txt"]);
+    expect(
+      payloadNames(
+        ["scan.txt", "scan-2.txt", "Scan.txt", "scan.txt", "scan-2.txt"].map(file),
+        true,
+      ),
+    ).toEqual(["scan.txt", "scan-2.txt", "Scan-3.txt", "scan-4.txt", "scan-2-2.txt"]);
+  });
+
   it("full bags keep a plain-ASCII, unique form of it", () => {
     const names = payloadNames(
       [

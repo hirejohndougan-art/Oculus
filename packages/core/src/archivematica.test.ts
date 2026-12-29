@@ -328,6 +328,22 @@ describe("reading an AIP's METS", () => {
       [`${REC}/files/file-1.jpg`, F1],
       [`${REC}/files/file-2.txt`, F2],
     ]);
+    // A whole collection matched by checksum alone is one look at each file (S-1876).
+    const many = Array.from({ length: 30_000 }, (_, i) => ({
+      payloadPath: `${REC}/files/file-${String(i)}.jpg`,
+      sha256: i.toString(16).padStart(64, "0"),
+    }));
+    let looks = 0;
+    const counted = many.map((s) =>
+      Object.defineProperty({ ...s }, "sha256", { get: () => (looks++, s.sha256) }),
+    );
+    expect(
+      matchPreserved(
+        counted,
+        many.map((s, i) => ({ uuid: `u${String(i)}`, payloadPath: null, sha256: s.sha256 })),
+      ),
+    ).toHaveLength(many.length);
+    expect(looks).toBeLessThan(10 * many.length);
     // Two sent files with one checksum: neither is guessed.
     const twins = [
       { payloadPath: `${REC}/files/a.txt`, sha256: "b".repeat(64) },

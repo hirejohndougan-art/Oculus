@@ -209,6 +209,22 @@ describe("checkBag (S-593)", () => {
     expect(report.problems.at(-1)?.detail).toContain("weight");
   });
 
+  it("follows a METS file's links written with ./ or ../ (S-1876)", async () => {
+    const files = {
+      ...DATA,
+      "data/one/mets.xml": METS.replace("files/letter.txt", "../one/./files/letter.txt"),
+    };
+    expect(files["data/one/mets.xml"]).not.toBe(METS);
+    put("data/one/mets.xml", files["data/one/mets.xml"]);
+    tags(files);
+    expect((await check()).problems).toEqual([]);
+    // One that leaves the bag still names no file of it.
+    const out = METS.replace("files/letter.txt", "../../../files/letter.txt");
+    put("data/one/mets.xml", out);
+    tags({ ...DATA, "data/one/mets.xml": out });
+    expect((await check()).problems.map((p) => p.code)).toEqual(["mets_wrong_file"]);
+  });
+
   it("goes on where it stopped, and ends as a check in one go does", async () => {
     appendFileSync(join(dir, "data/one/files/letter.txt"), "x");
     const once = await check();
