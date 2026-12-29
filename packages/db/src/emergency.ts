@@ -17,6 +17,7 @@ export const MAX_SALVAGE_RECORDS = 5_000;
 export const MAX_PLAN_VERSIONS = 200;
 
 export interface StoredPlan {
+  /** What it says; null for a version that isn't the newest. */
   readonly definition: unknown;
   readonly version: number;
   /** The name of who saved it. */
@@ -24,7 +25,10 @@ export interface StoredPlan {
   readonly savedAt: string;
 }
 
-/** A site's saved plans, the newest (the plan) first. */
+/**
+ * A site's saved plans, the newest (the plan) first, and only that one with
+ * what it says (S-1977): the rest are read for who saved them and when.
+ */
 export async function readEmergencyPlans(
   db: Queryable,
   organizationId: OrganizationId,
@@ -37,7 +41,8 @@ export async function readEmergencyPlans(
     saved_by: string;
     saved_at: string;
   }>(sql`
-    SELECT p.definition, p.version, u.display_name AS saved_by,
+    SELECT CASE WHEN p.version = max(p.version) OVER () THEN p.definition END AS definition,
+      p.version, u.display_name AS saved_by,
       to_char(p.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS saved_at
     FROM public.emergency_plans p JOIN public.users u ON u.id = p.recorded_by
     WHERE p.organization_id = ${organizationId}::uuid AND p.site_id = ${siteId}::uuid

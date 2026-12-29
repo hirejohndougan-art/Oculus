@@ -63,6 +63,7 @@ import {
   planDateReminders,
   recordDateReminders,
   reminderIdList,
+  visibleTitles,
   type DatedItem,
 } from "./date-reminders.js";
 import { mayExit, readStoredExit } from "./exits.js";
@@ -280,6 +281,8 @@ export function movementSignatureOperations(run: SiteRunner): MovementSignatureO
   ): Promise<Omit<ReturnDue, "remindedAt">[]> {
     const today = await organizationDay(tx, org);
     const out = [];
+    /** Whose each is, when it is a record and not a name written in (S-1975). */
+    const linked: (string | undefined)[] = [];
     for (const row of await listReturnsDue(tx, org, daysAfter(today, CARE_SOON_DAYS))) {
       const read =
         row.kind === "intake" ? readStoredIntake(row as never) : readStoredExit(row as never);
@@ -293,19 +296,27 @@ export function movementSignatureOperations(run: SiteRunner): MovementSignatureO
       if (!may("donors.view")) continue;
       const first = read.objects[0]?.description ?? "";
       const more = read.objects.length - 1;
+      const party = intake?.owner ?? intake?.depositor ?? exit?.recipient;
+      linked.push(party?.name === undefined ? party?.recordId : undefined);
       out.push({
         kind: row.kind,
         id: row.id,
         siteId: read.siteId,
         number: read.number,
-        party: (intake?.owner ?? intake?.depositor ?? exit?.recipient)?.name ?? "",
+        party: party?.name ?? "",
         things: more === 0 ? first : `${first} and ${String(more)} more`,
         returnBy: read.returnBy,
         state: careState(read.returnBy, today) === "overdue" ? "overdue" : "soon",
         mayEdit: may("donors.edit"),
       } as const);
     }
-    return out;
+    const titles = await visibleTitles(
+      tx,
+      org,
+      access,
+      linked.filter((id) => id !== undefined),
+    );
+    return out.map((d, i) => ({ ...d, party: titles.get(linked[i] ?? "") ?? d.party }));
   }
 
   /** What each of `ids` the person may change would be reminded of. */

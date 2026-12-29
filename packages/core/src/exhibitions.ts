@@ -391,23 +391,22 @@ export function exhibitionOverlaps(
   others: readonly Exhibition[],
 ): readonly ExhibitionOverlap[] {
   if (exhibition.status === "cancelled") return [];
-  // Without any dates there is nothing to compare: no warning.
-  const dated = (e: Exhibition) => e.opensOn !== undefined || e.closesOn !== undefined;
-  if (!dated(exhibition)) return [];
+  // Without any day, its own or its exhibition's, there is nothing to compare: no warning.
+  const dated = (e: Exhibition, o: ExhibitedObject) =>
+    (o.onDisplayFrom ?? o.onDisplayUntil ?? e.opensOn ?? e.closesOn) !== undefined;
   const out: ExhibitionOverlap[] = [];
   for (const other of others) {
     if (
       other.id === exhibition.id ||
       other.organizationId !== exhibition.organizationId ||
-      other.status === "cancelled" ||
-      !dated(other)
+      other.status === "cancelled"
     ) {
       continue;
     }
     const there = new Map(other.objects.map((o) => [o.recordId, o]));
     for (const o of exhibition.objects) {
       const t = there.get(o.recordId);
-      if (t === undefined) continue;
+      if (t === undefined || !dated(exhibition, o) || !dated(other, t)) continue;
       const a = displayDays(exhibition, o);
       const b = displayDays(other, t);
       if (a.from <= b.until && b.from <= a.until) {

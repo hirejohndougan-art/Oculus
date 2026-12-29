@@ -32,10 +32,11 @@ import {
   type RecordId,
   type SiteId,
 } from "@oculus/core";
-import { careText } from "@oculus/core/care-tasks";
+import { careText, cutText } from "@oculus/core/care-tasks";
 import {
   INCIDENT_KEYS,
   MAX_INCIDENT_PHOTOS,
+  MAX_INCIDENT_TEXT,
   OBJECT_ID_FIELDS,
   OBJECT_ID_KEYS,
   OBJECT_ID_WORDS,
@@ -54,7 +55,6 @@ import {
   readIncidentVersions,
   readLoansInOf,
   readRecordSites,
-  recordTitles,
   type StoredIncident,
 } from "@oculus/db/on-demand";
 import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
@@ -68,6 +68,7 @@ import {
   readableSites,
   writeConditionCheck,
 } from "./care-tasks.js";
+import { visibleTitles } from "./date-reminders.js";
 import type { OutlineBlock, OutlinePicture } from "./outline-pdf.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { firstFieldLine } from "./storage.js";
@@ -263,34 +264,6 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
     return { ok: true, versions, now, incident, access: access.value, userId: access.userId };
   }
 
-  /** The records of `ids` this person may view, with their titles. */
-  async function titlesOf(
-    tx: Queryable,
-    org: OrganizationId,
-    access: Access,
-    ids: readonly string[],
-  ): Promise<Record<string, string>> {
-    const checker = new RecordAccess(tx, org, access, "read");
-    const seen: RecordId[] = [];
-    for (const id of new Set(ids)) {
-      if (!isRecordId(id)) continue;
-      const place = await readRecordPlace(tx, org, id);
-      if (place === undefined) continue;
-      const refused = await checker.onRecord(
-        {
-          id,
-          kind: place.kind,
-          parentId: place.parentId,
-          represents: place.represents,
-          siteId: place.siteId,
-        },
-        [],
-      );
-      if (refused === undefined) seen.push(id);
-    }
-    return Object.fromEntries(await recordTitles(tx, org, seen));
-  }
-
   async function viewOf(
     tx: Queryable,
     org: OrganizationId,
@@ -305,10 +278,13 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
     }
     const rows = await readIncidentReports(tx, org, incidentId);
     const objectIds = incident.objects.map((o) => o.recordId);
-    const titles = await titlesOf(tx, org, access, [
-      ...objectIds,
-      ...rows.flatMap((r) => [r.recordId, ...r.photos]),
-    ]);
+    // All asked about at once: an incident may name hundreds (S-1974).
+    const titles = Object.fromEntries(
+      await visibleTitles(tx, org, access, [
+        ...objectIds,
+        ...rows.flatMap((r) => [r.recordId, ...r.photos]),
+      ]),
+    );
     const reports = rows.map((r) =>
       Object.freeze({
         recordId: r.recordId,
@@ -325,12 +301,14 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
     const lenders: { loanId: string; number: string; lender: string }[] = [];
     if (mayEdit) {
       const listed = new Set(incident.told.map((p) => p.loanId));
-      for (const loan of await readLoansInOf(tx, org, objectIds)) {
-        if (listed.has(loan.loanId)) continue;
-        const sites = await readRecordSites(tx, org, loan.recordIds);
+      const loans = (await readLoansInOf(tx, org, objectIds)).filter((l) => !listed.has(l.loanId));
+      const sites = await readRecordSites(tx, org, [...new Set(loans.flatMap((l) => l.recordIds))]);
+      for (const loan of loans) {
         if (
-          sites.size === loan.recordIds.length &&
-          [...sites.values()].every((s) => mayEditSite(access, s.siteId))
+          loan.recordIds.every((id) => {
+            const at = sites.get(id);
+            return at !== undefined && mayEditSite(access, at.siteId);
+          })
         ) {
           lenders.push({ loanId: loan.loanId, number: loan.number, lender: loan.lender });
         }
@@ -617,7 +595,7 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
             key,
             key === "title"
               ? at.record.title
-              : firstFieldLine(at.record.fields, OBJECT_ID_FIELDS[key]).slice(0, 5_000),
+              : cutText(firstFieldLine(at.record.fields, OBJECT_ID_FIELDS[key]), MAX_INCIDENT_TEXT),
           ]),
         ) as unknown as ObjectDescription;
         return { ok: true, value: Object.freeze({ number: at.record.number, fields }) };

@@ -9,10 +9,12 @@
  * **Mark** each as found (the person says where they are: the place storage
  * has it in, or one that contains it, is "in place", any other is "elsewhere"
  * and where) or missing; a record found that wasn't listed is added; a mark
- * can be taken back while the inventory is open. **Finish** (confirmed): what
+ * can be taken back while the inventory is open (one that added its record
+ * takes it off again). **Finish** (confirmed): what
  * was never found becomes missing, and, when asked, each "elsewhere" record's
  * new place is written down as an ordinary storage move (reason correction,
- * today, in the same transaction and with storage's own checks), then the
+ * today, in the same transaction and with storage's own checks; one moved
+ * again since it was found keeps that later move), then the
  * inventory is kept for good with its day and who did it. A record is
  * flagged missing from its latest finished inventory until a later storage
  * move or inventory finds it.
@@ -36,6 +38,7 @@ import {
   issue,
   locationContents,
   locationLabel,
+  moveHistory,
   storageLocation,
   whereabouts,
   withMove,
@@ -57,6 +60,7 @@ import {
 import {
   MAX_INVENTORY_ENTRIES,
   closeInventory,
+  countInventoryEntries,
   insertInventory,
   listInventories,
   markEntriesApplied,
@@ -66,6 +70,7 @@ import {
   readInventoryEntries,
   readMissingRecords,
   readRecordSet,
+  removeAddedEntry,
   saveInventoryEntry,
   touchInventory,
   type InventoryOutcome,
@@ -282,15 +287,20 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
     });
   }
 
-  /** The inventory with its entries, labelled with the places as they are named now. */
+  /**
+   * The inventory with its entries, labelled with the places as they are
+   * named now: `read` when the caller has read them (every storage move is
+   * read and checked with them, so once a request is enough: S-1971).
+   */
   async function full(
     tx: Queryable,
     org: OrganizationId,
     inventory: StoredInventory,
     skipped: number,
     access: Access,
+    read?: Awaited<ReturnType<typeof placesOf>>,
   ): Promise<ServiceResult<InventoryView>> {
-    const places = await placesOf(tx, org, { lock: false });
+    const places = read ?? (await placesOf(tx, org, { lock: false }));
     const label = (id: string | null): string | null =>
       id === null || !places.ok || !isLocationId(id)
         ? null
@@ -513,7 +523,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         });
         const stored = await readInventory(tx, who.organizationId, id);
         if (stored === undefined) return MISSING();
-        return full(tx, who.organizationId, stored, skipped, access.value);
+        return full(tx, who.organizationId, stored, skipped, access.value, places);
       });
     },
 
@@ -555,8 +565,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         if (note === undefined) {
           return refusal(["note"], "invalid_note", "A note is up to 2,000 characters.");
         }
-        const entries = await readInventoryEntries(tx, who.organizationId, id);
-        const entry = entries.find((e) => e.recordId === recordId);
+        const [entry] = await readInventoryEntries(tx, who.organizationId, id, recordId);
         let expected = entry?.expectedLocationId ?? null;
         const places = await placesOf(tx, who.organizationId, { lock: false });
         if (!places.ok) return places;
@@ -569,7 +578,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               "There is no such record in this inventory.",
             );
           }
-          if (entries.length >= MAX_INVENTORY_ENTRIES) {
+          if ((await countInventoryEntries(tx, who.organizationId, id)) >= MAX_INVENTORY_ENTRIES) {
             return refusal(["recordId"], "too_many_records", "This inventory is full.");
           }
           const mine = await ofSite(tx, who.organizationId, found.siteId, [recordId]);
@@ -595,18 +604,23 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
           outcome = here ? "in_place" : "elsewhere";
           foundAt = here ? null : locationId;
         }
-        await saveInventoryEntry(tx, who.organizationId, id, {
-          recordId,
-          expectedLocationId: expected,
-          outcome,
-          foundLocationId: foundAt,
-          note,
-          userId: access.userId,
-        });
+        if (action === "undo" && entry?.added === true) {
+          // It was never on the list, so it isn't one still to find (S-1970).
+          await removeAddedEntry(tx, who.organizationId, id, recordId);
+        } else {
+          await saveInventoryEntry(tx, who.organizationId, id, {
+            recordId,
+            expectedLocationId: expected,
+            outcome,
+            foundLocationId: foundAt,
+            note,
+            userId: access.userId,
+          });
+        }
         await touchInventory(tx, who.organizationId, id);
         const stored = await readInventory(tx, who.organizationId, id);
         if (stored === undefined) return MISSING();
-        return full(tx, who.organizationId, stored, 0, access.value);
+        return full(tx, who.organizationId, stored, 0, access.value, places);
       });
     },
 
@@ -667,6 +681,19 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
           const done: string[] = [];
           for (const e of entries) {
             if (e.outcome !== "elsewhere" || e.foundLocationId === null) continue;
+            // Deleted since: there is nothing left to place.
+            if (e.title === null) continue;
+            // Moved since it was found (S-1970): that later move says where
+            // it is now, and the inventory mustn't write over it.
+            const { checkedAt } = e;
+            const moves = moveHistory(log, e.recordId as RecordId);
+            if (
+              checkedAt !== null &&
+              moves.ok &&
+              moves.value.some((m) => m.recordedAt > checkedAt)
+            ) {
+              continue;
+            }
             const made = createStorageMove(
               {
                 organizationId: who.organizationId,
@@ -684,7 +711,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               return refusal(
                 ["applyMoves"],
                 "move_refused",
-                `Where "${e.title ?? e.recordId}" was found can't be written down: ${next.issues[0]?.message ?? "storage refused it"}`,
+                `Where "${e.title}" was found can't be written down: ${next.issues[0]?.message ?? "storage refused it"}`,
               );
             }
             log = next.value;
@@ -697,11 +724,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               made.value.recordedAt,
             );
             if (!saved.ok) {
-              return refusal(
-                ["applyMoves"],
-                "move_refused",
-                `"${e.title ?? e.recordId}" no longer exists.`,
-              );
+              return refusal(["applyMoves"], "move_refused", `"${e.title}" no longer exists.`);
             }
             done.push(e.recordId);
           }

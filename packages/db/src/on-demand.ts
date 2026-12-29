@@ -1147,6 +1147,7 @@ export {
   readInventory,
   readInventoryEntries,
   readMissingRecords,
+  removeAddedEntry,
   saveInventoryEntry,
   touchInventory,
   type InventoryOutcome,

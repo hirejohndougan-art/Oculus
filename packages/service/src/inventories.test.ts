@@ -27,6 +27,8 @@ import {
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import {
   freshDatabase,
@@ -473,6 +475,148 @@ describe("inventory checks (T-148a)", () => {
         sql`DELETE FROM public.inventory_entries WHERE inventory_id = ${started.id}::uuid`,
       ),
     ).rejects.toThrow();
+  });
+
+  it("keeps a move made after a record was found, and passes over one deleted since (S-1970)", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const b = await place(w, "Invented Room B");
+    const c = await place(w, "Invented Room C");
+    const moved = await newVase(w, "Invented moved bowl", a.id);
+    const kept = await newVase(w, "Invented kept jug", a.id);
+    const loose = await newVase(w, "Invented loose print", null);
+    const lost = await newVase(w, "Invented lost stamp", null);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const mark = async (recordId: string, input: Record<string, unknown>) =>
+      ok(
+        await service.markInventoryRecord(ctx(w, w.cataloger), started.id, { recordId, ...input }),
+      );
+    for (const recordId of [moved.id, kept.id, loose.id]) {
+      await mark(recordId, { action: "found", locationId: b.id });
+    }
+    const seen = await mark(lost.id, { action: "missing" });
+    // Before the inventory is finished, someone moves the bowl on to Room C.
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: moved.id,
+        locationId: c.id,
+        movedOn: "2026-12-10",
+        reason: "correction",
+      }),
+    );
+    for (const gone of [loose, lost]) {
+      ok(
+        await service.deleteRecord(
+          { organizationId: w.org, actor: actorOf(w.root), siteId: w.site },
+          gone.id,
+          { expectedVersion: 1 },
+        ),
+      );
+    }
+    const done = ok(
+      await service.finishInventory(ctx(w, w.cataloger), started.id, {
+        expectedVersion: seen.version,
+        confirm: true,
+        applyMoves: true,
+      }),
+    );
+    const applied = (id: string) => done.entries.find((e) => e.recordId === id)?.applied;
+    expect([applied(moved.id), applied(kept.id), applied(loose.id)]).toEqual([false, true, false]);
+    const where = async (id: string) =>
+      ok(await service.recordStorage(ctx(w, w.cataloger), id)).whereabouts?.currentLabel;
+    expect(await where(moved.id)).toBe("Invented Room C");
+    expect(await where(kept.id)).toBe("Invented Room B");
+    // Nothing could ever find a deleted record, so it isn't flagged for good.
+    expect(ok(await service.missingRecords(ctx(w, w.cataloger)))).toEqual([]);
+  });
+
+  it("takes a record scanned by mistake off the list, not flagging it missing (S-1970)", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const b = await place(w, "Invented Room B");
+    const listed = await newVase(w, "Invented jug", a.id);
+    const other = await newVase(w, "Invented lamp", b.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    const mark = async (recordId: string, action: "found" | "undo") =>
+      ok(
+        await service.markInventoryRecord(ctx(w, w.cataloger), started.id, {
+          recordId,
+          action,
+          ...(action === "found" ? { locationId: a.id } : {}),
+        }),
+      );
+    expect((await mark(other.id, "found")).entries).toHaveLength(2);
+    const undone = await mark(other.id, "undo");
+    expect(undone.entries.map((e) => e.recordId)).toEqual([listed.id]);
+    // One that was on the list is still to find.
+    await mark(listed.id, "found");
+    const back = await mark(listed.id, "undo");
+    expect(back.counts.pending).toBe(1);
+    await expect(
+      s.writer.execute(sql`
+        DELETE FROM public.inventory_entries WHERE record_id = ${listed.id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "inventory_entries_kept" });
+    ok(
+      await service.finishInventory(ctx(w, w.cataloger), started.id, {
+        expectedVersion: back.version,
+        confirm: true,
+      }),
+    );
+    expect(ok(await service.missingRecords(ctx(w, w.cataloger))).map((m) => m.recordId)).toEqual([
+      listed.id,
+    ]);
+  });
+
+  it("reads every storage move once for a mark, not twice (S-1971)", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const one = await newVase(w, "Invented jug", a.id);
+    const started = ok(
+      await service.startInventory(ctx(w, w.cataloger), {
+        siteId: w.site,
+        name: "Room A",
+        scope: { kind: "location", locationId: a.id },
+      }),
+    );
+    let reads = 0;
+    const counted = createService({
+      rows: (query) => s.writer.rows(query),
+      execute: (query) => s.writer.execute(query),
+      transaction: (work) =>
+        s.writer.transaction((q) =>
+          work({
+            rows: <R extends Row = Row>(query: Sql): Promise<R[]> => {
+              if (query.text.includes("SELECT definition FROM public.storage_moves")) reads += 1;
+              return q.rows<R>(query);
+            },
+            execute: (query) => q.execute(query),
+          }),
+        ),
+      close: () => Promise.resolve(),
+    });
+    ok(
+      await counted.markInventoryRecord(ctx(w, w.cataloger), started.id, {
+        recordId: one.id,
+        action: "found",
+        locationId: a.id,
+      }),
+    );
+    expect(reads).toBe(1);
   });
 
   it("leaves the places alone when not asked to write them down", async () => {

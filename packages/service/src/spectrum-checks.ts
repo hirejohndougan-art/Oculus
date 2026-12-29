@@ -42,6 +42,7 @@ import {
   readCheckoutBookings,
   readExhibitionBookings,
   readLoanBookings,
+  readRecordSites,
   readRevaluationsDue,
   readTreatmentRecalls,
   readUseBookings,
@@ -92,7 +93,8 @@ export type BookingKind = (typeof BOOKING_KINDS)[number];
 export interface RecordBooking {
   readonly recordId: string;
   readonly kind: BookingKind;
-  readonly from: string;
+  /** Null while its first day isn't known: on show until a day, with no opening day yet. */
+  readonly from: string | null;
   /** Null while it has no known end: not back yet, or on show with no closing day. */
   readonly until: string | null;
   /** The kind of use, for a use of the collection. */
@@ -159,43 +161,23 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
     return row?.today ?? new Date().toISOString().slice(0, 10);
   }
 
-  /** Whether the person may view the record where it is now. */
-  async function sees(checker: RecordAccess, id: RecordId): Promise<boolean> {
-    const place = await checker.placeOf(id);
-    if (place === undefined) return false;
-    const refused = await checker.onRecord(
-      {
-        kind: place.kind,
-        id,
-        parentId: place.parentId,
-        represents: place.represents,
-        siteId: place.siteId,
-      },
-      [],
-    );
-    return refused === undefined;
-  }
-
   /**
    * Whether the person may read something that names all of `ids`, as loans
    * and exhibitions are read (D-118): `records.view` for the whole catalog of
-   * every one's site.
+   * every one's site. The records of all of `named` are asked about at once,
+   * as an exhibition alone may name a thousand (S-1974).
    */
   async function readsWhole(
-    checker: RecordAccess,
-    ids: readonly string[],
-    sites: Map<string, string | null>,
-  ): Promise<boolean> {
-    if (checker.access.systemManager) return true;
-    for (const id of ids) {
-      let site = sites.get(id);
-      if (site === undefined) {
-        site = isRecordId(id) ? ((await checker.placeOf(id))?.siteId ?? null) : null;
-        sites.set(id, site);
-      }
-      if (!holdsAt(checker.access, "records.view", site)) return false;
-    }
-    return true;
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    named: readonly (readonly string[])[],
+  ): Promise<readonly boolean[]> {
+    if (access.systemManager) return named.map(() => true);
+    const sites = await readRecordSites(tx, org, [...new Set(named.flat())]);
+    return named.map((ids) =>
+      ids.every((id) => holdsAt(access, "records.view", sites.get(id)?.siteId ?? null)),
+    );
   }
 
   return {
@@ -216,11 +198,15 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
         const day = await today(tx, org);
         const by = daysAfter(day, withinDays);
         const recalls = await readTreatmentRecalls(tx, org, by);
-        const seen: ((typeof recalls)[number] & { siteId: string | null })[] = [];
-        for (const r of recalls.slice(0, MAX_CARE_DUE)) {
-          if (!isRecordId(r.recordId) || !(await sees(checker, r.recordId))) continue;
-          seen.push({ ...r, siteId: (await checker.placeOf(r.recordId))?.siteId ?? null });
-        }
+        const near = recalls.slice(0, MAX_CARE_DUE);
+        const visible = await checker.allowedAmongUnlocked(
+          [...new Set(near.map((r) => r.recordId as RecordId))],
+          [],
+        );
+        const homes = await readRecordSites(tx, org, [...visible]);
+        const seen = near
+          .filter((r) => visible.has(r.recordId as RecordId))
+          .map((r) => ({ ...r, siteId: homes.get(r.recordId)?.siteId ?? null }));
         const mayMoney = holdsDonorPermission(access.value, "finances.view");
         const values = mayMoney ? await readRevaluationsDue(tx, org, by) : [];
         const valued = values
@@ -313,18 +299,16 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
           exceptKind === kind && exceptId === id;
 
         const checker = new RecordAccess(tx, org, access.value, "read");
-        const ids: RecordId[] = [];
-        for (const id of new Set(asked)) {
-          if (await sees(checker, id)) ids.push(id);
-        }
+        const visible = await checker.allowedAmongUnlocked([...new Set(asked)], []);
+        const ids = [...visible];
         if (ids.length === 0) return { ok: true, value: Object.freeze([]) };
         const wanted = new Set<string>(ids);
         const day = await today(tx, org);
-        const sites = new Map<string, string | null>();
         const out: RecordBooking[] = [];
         /** Adds a booking when its days meet the days asked about. */
         const add = (b: RecordBooking): void => {
-          if (b.from <= to && (b.until === null || b.until >= from)) out.push(Object.freeze(b));
+          if ((b.from === null || b.from <= to) && (b.until === null || b.until >= from))
+            out.push(Object.freeze(b));
         };
 
         for (const u of await readUseBookings(tx, org, ids, from, to)) {
@@ -342,15 +326,18 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
             });
           }
         }
-        for (const definition of await readExhibitionBookings(tx, org, ids)) {
+        const shows = (await readExhibitionBookings(tx, org, ids)).flatMap((definition) => {
           const valid = validateExhibition(definition);
-          if (!valid.ok || left("exhibition", valid.value.id)) continue;
-          const e = valid.value;
-          const reads = await readsWhole(
-            checker,
-            [...e.objects.map((o) => o.recordId), ...e.curatorIds],
-            sites,
-          );
+          return valid.ok && !left("exhibition", valid.value.id) ? [valid.value] : [];
+        });
+        const readsShow = await readsWhole(
+          tx,
+          org,
+          access.value,
+          shows.map((e) => [...e.objects.map((o) => o.recordId), ...e.curatorIds]),
+        );
+        for (const [i, e] of shows.entries()) {
+          const reads = readsShow[i] === true;
           for (const o of e.objects) {
             if (!wanted.has(o.recordId)) continue;
             const dated =
@@ -361,23 +348,27 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
             add({
               recordId: o.recordId,
               kind: "exhibition",
-              from: days.from,
+              from: days.from === "0000-01-01" ? null : days.from,
               until: days.until === "9999-12-31" ? null : days.until,
               detail: reads ? { id: e.id, number: e.number, title: e.title } : null,
             });
           }
         }
-        for (const definition of await readLoanBookings(tx, org, ids)) {
+        const loans = (await readLoanBookings(tx, org, ids)).flatMap((definition) => {
           // Read back as stored: a far-future "now" only skips the date checks.
           const valid = validateLoan(definition, new Date("9999-01-01T00:00:00Z"));
-          if (!valid.ok || valid.value.direction !== "out") continue;
-          const loan = valid.value;
-          if (left("loan", loan.id)) continue;
-          const reads = await readsWhole(
-            checker,
-            [loan.agentId, ...loan.items.map((i) => i.recordId)],
-            sites,
-          );
+          return valid.ok && valid.value.direction === "out" && !left("loan", valid.value.id)
+            ? [valid.value]
+            : [];
+        });
+        const readsLoan = await readsWhole(
+          tx,
+          org,
+          access.value,
+          loans.map((l) => [l.agentId, ...l.items.map((i) => i.recordId)]),
+        );
+        for (const [i, loan] of loans.entries()) {
+          const reads = readsLoan[i] === true;
           for (const item of loan.items) {
             if (!wanted.has(item.recordId)) continue;
             if (item.notSent === true || item.returnMoveId !== undefined) continue;
@@ -402,14 +393,16 @@ export function spectrumCheckOperations(run: SiteRunner): SpectrumCheckOperation
             detail: null,
           });
         }
+        // One with no known first day comes before the rest.
+        const since = (b: RecordBooking) => b.from ?? "";
         out.sort((a, b) =>
-          a.from === b.from
+          since(a) === since(b)
             ? a.recordId < b.recordId
               ? -1
               : a.recordId > b.recordId
                 ? 1
                 : 0
-            : a.from < b.from
+            : since(a) < since(b)
               ? -1
               : 1,
         );

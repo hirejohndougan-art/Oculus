@@ -7,6 +7,7 @@ import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId, type RecordId } from "@oculus/core";
 import { sql } from "@oculus/db";
+import { readEmergencyPlans } from "@oculus/db/on-demand";
 import { codesOf, makeCareWorld, type CareWorld, type PersonName } from "./care.fixtures.js";
 
 let c: CareWorld;
@@ -85,6 +86,9 @@ describe("a site's emergency plan", () => {
         { version: 1, savedBy: "Invented Cataloger" },
       ],
     });
+    // Only the newest version is read with what it says (S-1977).
+    const versions = await readEmergencyPlans(c.w.db, c.w.a, c.w.a1);
+    expect(versions.map((v) => v.definition !== null)).toEqual([true, false]);
     await expect(
       c.w.db.execute(sql`UPDATE public.emergency_plans SET version = 9 WHERE version = 1`),
     ).rejects.toThrow();

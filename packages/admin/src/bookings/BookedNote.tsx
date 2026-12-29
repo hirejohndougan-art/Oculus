@@ -16,7 +16,7 @@ export type BookingKind = "use" | "exhibition" | "loan" | "reading_room";
 export interface Booking {
   readonly recordId: string;
   readonly kind: BookingKind;
-  readonly from: string;
+  readonly from: string | null;
   readonly until: string | null;
   readonly useKind?: string;
   readonly detail: {
@@ -101,11 +101,13 @@ export function BookedNote(props: BookedNoteProps) {
                   object: props.nameOf(b.recordId),
                   what: t(`bookings.kind.${b.kind}`),
                   days:
-                    b.until === null
-                      ? t("bookings.open", { from: b.from })
-                      : b.until === b.from
-                        ? b.from
-                        : t("bookings.days", { from: b.from, until: b.until }),
+                    b.from === null
+                      ? t("bookings.until", { until: b.until ?? "" })
+                      : b.until === null
+                        ? t("bookings.open", { from: b.from })
+                        : b.until === b.from
+                          ? b.from
+                          : t("bookings.days", { from: b.from, until: b.until }),
                 })}{" "}
                 {href === undefined ? null : <TextLink href={href}>{name.join(" ")}</TextLink>}
               </li>

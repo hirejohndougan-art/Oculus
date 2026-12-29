@@ -44,6 +44,7 @@ import {
   careState,
   careText,
   checkCareTask,
+  cutText,
   daysAfter,
   isCareDay,
   nextDueAfter,
@@ -719,7 +720,7 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
             condition,
             reason: "routine",
             checkedOn: doneOn,
-            note: note === "" ? task.what : `${task.what}\n${note}`.slice(0, MAX_CARE_TEXT),
+            note: note === "" ? task.what : cutText(`${task.what}\n${note}`, MAX_CARE_TEXT),
           });
           if (!made.ok) return made;
           conditionCheckId = made.id;

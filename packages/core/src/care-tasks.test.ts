@@ -7,6 +7,7 @@ import {
   careState,
   checkCareNeeds,
   checkCareTask,
+  cutText,
   daysAfter,
   isCareDay,
   nextDueAfter,
@@ -124,5 +125,14 @@ describe("what a record needs (S-632)", () => {
     expect(state("2027-01-15")).toBeNull();
     expect(plannedCheckState(null, null, "2027-01-20")).toBeNull();
     expect(plannedCheckState("2027-06-01", null, "2027-01-20")).toBe("later");
+  });
+});
+
+describe("cutting a long text", () => {
+  it("never leaves half a character, which no record may hold (S-1978)", () => {
+    expect(cutText("short", 10)).toBe("short");
+    expect(cutText("abcdef", 3)).toBe("abc");
+    expect(cutText("ab😀cd", 3)).toBe("ab");
+    expect(cutText("ab😀cd", 4)).toBe("ab😀");
   });
 });

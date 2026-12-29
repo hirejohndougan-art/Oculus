@@ -98,6 +98,14 @@ describe("a loan request's assessment (S-634)", () => {
               until: "2999-08-01",
               detail: null,
             },
+            // On show until a day, with no opening day given yet (S-1976).
+            {
+              recordId: LANTERN,
+              kind: "exhibition",
+              from: null,
+              until: "2999-09-30",
+              detail: null,
+            },
           ],
         },
       ],
@@ -117,6 +125,7 @@ describe("a loan request's assessment (S-634)", () => {
     expect(
       await screen.findByText(/Brass lantern: in an exhibition, from 2999-07-01, no end yet/),
     ).toBeTruthy();
+    expect(screen.getByText(/Brass lantern: in an exhibition, until 2999-09-30/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "EX-9 Invented light" }).getAttribute("href")).toBe(
       `/exhibitions/${OTHER}`,
     );

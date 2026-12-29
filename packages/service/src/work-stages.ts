@@ -190,22 +190,30 @@ function withRoles(access: Access, roles: readonly string[]): Access {
   };
 }
 
-/** Whether the person may move a record on from a stage naming `movers`. */
+/**
+ * Whether the person may move a record on from a stage naming `movers`.
+ * `mode` is the caller's (`RecordAccess`): one that only looks must say
+ * `"read"` here too, or two people with a part of the catalog, looking at
+ * once, each hold the shared lock the other's exclusive one waits for (S-1972).
+ */
 async function mayMoveFrom(
   tx: Queryable,
   org: OrganizationId,
   access: Access,
   recordId: RecordId,
   movers: readonly string[] | undefined,
+  mode: "read" | "write",
 ): Promise<boolean> {
   if (access.systemManager) return true;
   if (movers === undefined || movers.length === 0) {
-    const edit = await new RecordAccess(tx, org, access).allowsUnlocked(recordId, ["records.edit"]);
+    const edit = await new RecordAccess(tx, org, access, mode).allowsUnlocked(recordId, [
+      "records.edit",
+    ]);
     return edit?.allowed === true;
   }
   // records.edit never reaches a record through a share (D-074), so a role
   // held only on a site the record is shared into doesn't count.
-  const byRole = await new RecordAccess(tx, org, withRoles(access, movers)).allowsUnlocked(
+  const byRole = await new RecordAccess(tx, org, withRoles(access, movers), mode).allowsUnlocked(
     recordId,
     ["records.edit"],
   );
@@ -265,7 +273,7 @@ export function workStageOperations(run: SiteRunner): WorkStageOperations {
   ): Promise<ServiceResult<RecordStageView>> {
     const seen = await new RecordAccess(tx, org, access, "read").allowsUnlocked(recordId, []);
     if (seen?.allowed !== true) return noSuchRecord();
-    const facts = await recordStageFacts(tx, org, recordId);
+    const facts = await recordStageFacts(tx, org, recordId, { lock: false });
     if (facts === undefined) return noSuchRecord();
     const sets = await usableSets(tx, org);
     const current = stageSetFor(sets, facts.kind, facts.recordType);
@@ -273,12 +281,15 @@ export function workStageOperations(run: SiteRunner): WorkStageOperations {
     const canMoveTo: string[] = [];
     let canLeave = false;
     if (facts.stage === null) {
-      if (current !== undefined && (await mayMoveFrom(tx, org, access, recordId, undefined))) {
+      if (
+        current !== undefined &&
+        (await mayMoveFrom(tx, org, access, recordId, undefined, "read"))
+      ) {
         canMoveTo.push(...current.definition.stages.map((s) => s.key));
       }
     } else {
       const from = inSet?.definition.stages.find((s) => s.key === facts.stage?.key);
-      const allowed = await mayMoveFrom(tx, org, access, recordId, from?.movers);
+      const allowed = await mayMoveFrom(tx, org, access, recordId, from?.movers, "read");
       if (allowed) {
         canLeave = true;
         if (inSet !== undefined && inSet.id === current?.id && from !== undefined) {
@@ -349,7 +360,8 @@ export function workStageOperations(run: SiteRunner): WorkStageOperations {
     }
     if (set === undefined) {
       // Leaving a stage of a set that is gone or unreadable: allowed with edit rights.
-      if (!(await mayMoveFrom(tx, org, access, recordId, undefined))) return notPermitted();
+      if (!(await mayMoveFrom(tx, org, access, recordId, undefined, "write")))
+        return notPermitted();
       await setRecordStage(tx, {
         organizationId: org,
         recordId,
@@ -365,9 +377,10 @@ export function workStageOperations(run: SiteRunner): WorkStageOperations {
     if (!plan.ok) {
       if (plan.issue.path[0] === "from" && to === null) {
         // A stage dropped from the set while the record was in it can always be left.
-        if (!(await mayMoveFrom(tx, org, access, recordId, undefined))) return notPermitted();
+        if (!(await mayMoveFrom(tx, org, access, recordId, undefined, "write")))
+          return notPermitted();
       } else return { ok: false, issues: [plan.issue] };
-    } else if (!(await mayMoveFrom(tx, org, access, recordId, plan.from?.movers))) {
+    } else if (!(await mayMoveFrom(tx, org, access, recordId, plan.from?.movers, "write"))) {
       return notPermitted();
     } else {
       const failing = stageCheckIssues(plan.checks, facts);

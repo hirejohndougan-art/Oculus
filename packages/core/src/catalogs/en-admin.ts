@@ -12822,6 +12822,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "bookings.kind.reading_room": "asked for in the reading room",
   "bookings.days": "{from} to {until}",
   "bookings.open": "from {from}, no end yet",
+  "bookings.until": "until {until}",
   "bookings.unchecked": "Oculus couldn't check whether these are already booked.",
   "care_due.title": "Due a second look",
   "care_due.lead":

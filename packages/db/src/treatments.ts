@@ -68,9 +68,14 @@ export async function insertTreatmentVersion(
     if (row === undefined) throw new Error("the treatment was not saved");
     return { ok: true, value: stored(row) };
   } catch (error) {
-    const code =
-      typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
-    if (code === "23505") return { ok: false, code: "conflict" };
+    const { code, constraint } =
+      typeof error === "object" && error !== null
+        ? (error as { code?: unknown; constraint?: unknown })
+        : {};
+    // The other save may still be open (the key) or done already (the guard).
+    if (code === "23505" || constraint === "conservation_treatments_version_step") {
+      return { ok: false, code: "conflict" };
+    }
     if (code === "23503") return { ok: false, code: "missing_record" };
     throw error;
   }
@@ -216,11 +221,11 @@ export async function insertPolicyVersion(
     if (row === undefined) throw new Error("the policy was not saved");
     return { ok: true, value: stored(row) };
   } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      (error as { code?: unknown }).code === "23505"
-    ) {
+    const { code, constraint } =
+      typeof error === "object" && error !== null
+        ? (error as { code?: unknown; constraint?: unknown })
+        : {};
+    if (code === "23505" || constraint === "insurance_policies_version_step") {
       return { ok: false, code: "conflict" };
     }
     throw error;

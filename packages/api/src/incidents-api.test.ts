@@ -8,7 +8,9 @@
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newRecordId } from "@oculus/core";
-import { sql } from "@oculus/db";
+import { sql, type Row, type Sql } from "@oculus/db";
+import { readIncidentVersions } from "@oculus/db/on-demand";
+import { createService } from "@oculus/service";
 import { makeJpeg } from "../../service/src/images.fixtures.js";
 import { codesOf, makeCareWorld, type CareWorld, type PersonName } from "./care.fixtures.js";
 import { MAX_DRAWN, picturesOf } from "./incidents-api.js";
@@ -128,6 +130,9 @@ describe("incidents", () => {
     });
     expect(closed.json).toMatchObject({ version: 3, incident: { status: "closed" } });
     expect(closed.json.history).toHaveLength(3);
+    // Only the newest version is read with what it says (S-1977).
+    const versions = await readIncidentVersions(c.w.db, c.w.a, one.id);
+    expect(versions.map((v) => v.definition !== null)).toEqual([true, false, false]);
     await expect(
       c.w.db.execute(sql`DELETE FROM public.incidents WHERE id = ${one.id}::uuid`),
     ).rejects.toThrow();
@@ -306,5 +311,40 @@ describe("a description for the police", () => {
     );
     expect([...pictures.keys()]).toEqual(["a"]);
     expect(asked).toEqual(["a", "b", "hidden"]);
+  });
+});
+
+describe("an incident of many objects", () => {
+  it("asks as much of the database for many objects as for one (S-1974)", async () => {
+    let asked = 0;
+    const counted = createService({
+      rows: (q) => c.w.db.rows(q),
+      execute: (q) => c.w.db.execute(q),
+      close: () => Promise.resolve(),
+      transaction: (work) =>
+        c.w.db.transaction((tx) =>
+          work({
+            rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+              asked += 1;
+              return tx.rows<R>(q);
+            },
+            execute: (q) => tx.execute(q),
+          }),
+        ),
+    });
+    const cost = async (count: number): Promise<number> => {
+      const objects = [];
+      for (let i = 0; i < count; i += 1) {
+        const recordId = await c.record(c.w.a1, `Invented wet book ${String(i)}`);
+        objects.push({ recordId, outcome: "damaged" });
+      }
+      const made = viewOf(await post("cataloger", { kind: "damage", objects }));
+      asked = 0;
+      const me = { organizationId: c.w.a, actor: `user:${c.w.reader}` };
+      const read = await counted.readIncident(me, made.id);
+      expect(read.ok ? Object.keys(read.value.titles) : read.issues).toHaveLength(count);
+      return asked;
+    };
+    expect(await cost(4)).toBe(await cost(1));
   });
 });
