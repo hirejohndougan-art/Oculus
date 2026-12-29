@@ -21,7 +21,7 @@ import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, serviceErrorLogger, staffApiRoutes } from "./staff-api.js";
 import { actorOf, fullSession, makeWorld, type World } from "./staff-api.fixtures.js";
-import { pageOfPicture, pageSays } from "./picture-from-web.js";
+import { pageOfPicture, metaTags, pageSays } from "./picture-from-web.js";
 import { pngOf, webpHeader } from "../../service/src/images.fixtures.js";
 
 const ORIGIN = "http://localhost";
@@ -532,6 +532,15 @@ describe("a picture by its web address (S-2770)", () => {
     const start = performance.now();
     pageSays(`${"<meta ".repeat(80_000)}${"<title ".repeat(20_000)}`, PAGE);
     expect(performance.now() - start).toBeLessThan(2000);
+    // Each tag as before: up to its first ">", and none longer than 4,000 inside.
+    const long = (n: number) => `<meta ${"x".repeat(n - 1)}>`;
+    for (const html of [
+      `<META name="a"><meta><metadata><meta <meta b>${long(4000)}${long(4001)}<meta c>`,
+      `${long(4001).slice(0, -1)}<meta d>`,
+      `${"<meta ".repeat(700)}><meta e>`,
+      "<meta",
+    ])
+      expect([...metaTags(html)]).toEqual(html.match(/<meta\b[^>]{0,4000}>/gi) ?? []);
     expect(pageSays("<title>x</title>", "javascript:alert(1)").citation).toEqual({ title: "x" });
   });
 });

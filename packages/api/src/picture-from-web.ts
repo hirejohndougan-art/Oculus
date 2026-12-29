@@ -86,10 +86,27 @@ export interface PageSays {
   readonly citation: PictureCitation;
 }
 
+/**
+ * A page's `<meta …>` tags of at most 4,000 characters inside, in one pass:
+ * where the next `>` is gets looked for once, not again from each `<meta`, so
+ * a page of unclosed ones takes no longer than any other.
+ */
+export function* metaTags(html: string): Generator<string> {
+  const opening = /<meta\b/gi;
+  let end = -1;
+  for (let at = opening.exec(html); at !== null; at = opening.exec(html)) {
+    if (end < opening.lastIndex) end = html.indexOf(">", opening.lastIndex);
+    if (end === -1) return;
+    if (end - opening.lastIndex > 4000) continue;
+    yield html.slice(at.index, end + 1);
+    opening.lastIndex = end + 1;
+  }
+}
+
 /** Reads a page's own tags: Dublin Core, the scholarly ones and the ones for sharing. */
 export function pageSays(html: string, address: string): PageSays {
   const said = new Map<string, string>();
-  for (const [tag] of html.matchAll(/<meta\b[^>]{0,4000}>/gi)) {
+  for (const tag of metaTags(html)) {
     const parts = new Map<string, string>();
     for (const m of tag.matchAll(/\s([a-z:-]{1,20})\s*=\s*(?:"([^"]*)"|'([^']*)')/gi))
       parts.set((m[1] ?? "").toLowerCase(), m[2] ?? m[3] ?? "");
