@@ -5992,7 +5992,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Off: every update waits here, and the bell tells you, until you press Update.",
   "admin.settings.updates.install_by_itself_on":
     "On: most updates install within half an hour, without asking. Some still wait here for you to press Update.",
-  "admin.settings.updates.install_by_itself": "Install updates by itself",
+  "admin.settings.updates.install_by_itself": "Install updates automatically",
   "admin.settings.updates.for_this_choice": "For changing how updates install",
   "admin.settings.updates.update_settings": "Update settings",
   "admin.settings.updates.show_older": "Show older updates",

@@ -847,7 +847,7 @@ export function DatabaseUpdateInstall(props: {
   }, [ended]);
 
   return (
-    <div>
+    <div className={card.asking}>
       {/* The card shows one at work; here only how the last ended. */}
       {shownProgress === null || working ? null : (
         <ProgressNote progress={shownProgress} version={props.version ?? null} />

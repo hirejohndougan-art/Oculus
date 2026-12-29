@@ -3,8 +3,8 @@
  * (D-227, D-229), redrawn with John (S-3130, 2026-12-29): one card that says
  * where things stand (up to date, an update ready with what it brings, or an
  * update at work, whoever or whatever started it), one Update button for the
- * whole update, its database part included, then the last updates and what
- * each brought, and the few choices folded away under them.
+ * whole update, its database part included, the few choices folded away above it,
+ * and the last updates with what each brought under it.
  */
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -68,21 +68,20 @@ export function GitUpdatesPanel(props: {
         {problem}
       </Note>
     );
-  const rest = (
-    <>
-      <PastUpdates updates={props.history} />
-      <Choices
-        dbUpdate={props.dbUpdate}
-        automatic={props.automatic}
-        git={git}
-        versions={props.versions}
-      />
-    </>
+  // First, so it is in sight however much the card holds (John, 2026-12-29).
+  const choices = (
+    <Choices
+      dbUpdate={props.dbUpdate}
+      automatic={props.automatic}
+      git={git}
+      versions={props.versions}
+    />
   );
 
   if (!("checkedAt" in git)) {
     return (
-      <>
+      <div className={card.page}>
+        {choices}
         <Note tone="amber">
           {git.state === "never_run"
             ? t("admin.settings.updates.the_update_job_hasn_t")
@@ -96,8 +95,8 @@ export function GitUpdatesPanel(props: {
           onCheck={check}
         />
         {problemNote}
-        {rest}
-      </>
+        <PastUpdates updates={props.history} />
+      </div>
     );
   }
 
@@ -133,7 +132,8 @@ export function GitUpdatesPanel(props: {
   }
 
   return (
-    <>
+    <div className={card.page}>
+      {choices}
       {git.stale ? (
         <Note tone="amber">{t("admin.settings.updates.the_update_job_hasn_t_2")}</Note>
       ) : null}
@@ -191,8 +191,8 @@ export function GitUpdatesPanel(props: {
           }}
         />
       ) : null}
-      {rest}
-    </>
+      <PastUpdates updates={props.history} />
+    </div>
   );
 }
 

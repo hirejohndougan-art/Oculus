@@ -1,5 +1,6 @@
 // The class names of UpdatesCard.module.css (checked by styles.test.ts).
 declare const styles: {
+  readonly asking: string;
   readonly bar: string;
   readonly brings: string;
   readonly card: string;
@@ -26,6 +27,7 @@ declare const styles: {
   readonly note: string;
   readonly now: string;
   readonly overlay: string;
+  readonly page: string;
   readonly past: string;
   readonly pastChanges: string;
   readonly pastOne: string;

@@ -130,6 +130,9 @@ describe("the Updates screen", () => {
         1,
       );
       const more = screen.getByText("Update settings").closest("details");
+      // Near the top: before the card (John, 2026-12-29).
+      const heading = screen.getByRole("heading", { name: "Oculus is up to date" });
+      expect(more?.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(more?.open).toBe(false);
       expect(within(more as HTMLElement).getByText("aaaaaaaa")).toBeTruthy();
       expect(document.body.textContent).not.toMatch(/SiteGround/i);
@@ -325,7 +328,7 @@ describe("the Updates screen", () => {
       );
       renderAt("/settings/updates");
       await user.click(await screen.findByText("Update settings"));
-      await user.click(screen.getByRole("checkbox", { name: "Install updates by itself" }));
+      await user.click(screen.getByRole("checkbox", { name: "Install updates automatically" }));
       expect(await screen.findByLabelText(/Your password|Password/)).toBeTruthy();
       expect(sent.find((x) => x.path === "/api/system/update/git-automatic")?.body).toEqual({
         enabled: false,

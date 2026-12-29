@@ -308,10 +308,37 @@
   overflow-y: auto;
   padding: 0 0 1rem 1rem;
 }
+.choices {
+  margin-bottom: 0.75rem;
+}
 .choicesBody {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 1.25rem;
   padding: 0.5rem 0 1rem 1rem;
+}
+.page {
+  max-width: 48rem;
+}
+.asking:empty {
+  display: none;
+}
+.asking {
+  margin-bottom: 1.25rem;
+}
+.pastOne > summary::before,
+.choices > summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-end: 0.75rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.pastOne[open] > summary::before,
+.choices[open] > summary::before {
+  transform: rotate(45deg);
 }

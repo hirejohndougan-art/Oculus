@@ -155,7 +155,9 @@ describe("installing a held database update from the tab (T-126)", () => {
       },
     });
     renderAt("/settings/updates");
-    expect(await screen.findByText(/changes the database \(5 changes\)/)).toBeTruthy();
+    // One update to the person: its database part isn't a thing of its own (S-3130).
+    expect(await screen.findByRole("heading", { name: "An update is ready" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/changes the database|siteground/i);
     await startInstall(user);
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
@@ -288,9 +290,7 @@ describe("installing a held database update from the tab (T-126)", () => {
       ],
     });
     renderAt("/settings/updates");
-    expect(
-      await screen.findByText(/The database update \(commit .*\) was installed at/),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Oculus is up to date" })).toBeTruthy();
   });
 
   it("offers the install again after one from the tab failed, or a run died", async () => {
@@ -376,7 +376,7 @@ describe("installing a held database update from the tab (T-126)", () => {
     });
     renderAt("/settings/updates");
     await startInstall(user);
-    expect(screen.getByText(/You don't need to keep this page open/)).toBeTruthy();
+    expect(screen.getByText(/kept only in memory until the update starts/)).toBeTruthy();
     await user.type(screen.getByLabelText(/The database owner's user name/), "oculus_owner");
     await user.type(screen.getByLabelText(/The database owner's password/), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Update" }));
@@ -582,16 +582,15 @@ describe("installing a held database update from the tab (T-126)", () => {
     expect(items.map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^Getting the new version readyDone/),
       expect.stringMatching(/^Backing up the databaseWorking…/),
-      "Applying the database changesNext",
-      "Giving the site's database user its rightsNext",
-      "Copying the admin's files into placeNext",
+      "Updating the databaseNext",
       "Switching to the new versionNext",
     ]);
     expect(items[1]?.getAttribute("aria-current")).toBe("step");
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("17");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
     expect(screen.getByText(/You can leave this page/)).toBeTruthy();
     expect(screen.getByText(/2 min \d+ s ago/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Updating…" })).toHaveProperty("disabled", true);
+    // The card gives way to the progress: nothing to press meanwhile (S-3130).
+    expect(screen.queryByRole("button", { name: /^Updat/ })).toBeNull();
   });
 
   it("says the update didn't finish when the job stopped partway (T-125b)", async () => {
@@ -705,15 +704,15 @@ describe("the owner's sign-in saved on the server, an option (S-598)", () => {
     const sent = server(route({ request: null, progress: null, saved: SAVED, canSave: true }));
     renderAt("/settings/updates");
     await startInstall(user);
-    expect(await screen.findByText(/saved on this server \(user saved_owner\)/)).toBeTruthy();
-    expect(screen.queryByLabelText(/The database owner's password/)).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Update" }));
+    // Update was the whole of it: no second form (S-3130).
     await waitFor(() => {
       expect(sent.some((s) => s.path === "/api/system/update/git-database")).toBe(true);
     });
     const asked = sent.find((s) => s.path === "/api/system/update/git-database");
     expect(asked?.body).toMatchObject({ commit: B, useSaved: true });
-    expect(await screen.findByText(/install it with the saved sign-in/)).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/system/update/git-database")).toHaveLength(1);
+    expect(await screen.findByText(/Starting the update/)).toBeTruthy();
+    expect(screen.queryByLabelText(/The database owner's password/)).toBeNull();
     expect(sent.some((s) => s.path === "/api/system/update/git-database/password")).toBe(false);
   });
 
@@ -731,7 +730,7 @@ describe("the owner's sign-in saved on the server, an option (S-598)", () => {
     renderAt("/settings/updates");
     await startInstall(user);
     await user.type(await screen.findByLabelText(/The database owner's password/), PASSWORD);
-    await user.click(screen.getByRole("checkbox", { name: /Remember the owner's sign-in/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Remember it on this server/ }));
     await user.click(screen.getByRole("button", { name: "Update" }));
     await waitFor(() => {
       expect(sent.some((s) => s.path === "/api/system/update/git-database")).toBe(true);
@@ -753,19 +752,20 @@ describe("the owner's sign-in saved on the server, an option (S-598)", () => {
     renderAt("/settings/updates");
     await startInstall(user);
     await screen.findByLabelText(/The database owner's password/);
-    expect(screen.queryByRole("checkbox", { name: /Remember the owner's sign-in/ })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Saved database owner sign-in" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Remember it on this server/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Database password" })).toBeNull();
   });
 
   it("forgets the saved sign-in after a confirming click", async () => {
     const user = userEvent.setup();
     const sent = server(route({ request: null, progress: null, saved: SAVED, canSave: true }));
     renderAt("/settings/updates");
-    const panel = await screen.findByRole("region", { name: "Saved database owner sign-in" });
-    expect(within(panel).getByText(/user saved_owner\) is saved on this server/)).toBeTruthy();
-    await user.click(within(panel).getByRole("button", { name: "Forget the saved sign-in" }));
-    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(await screen.findByText("Update settings"));
+    const panel = await screen.findByRole("region", { name: "Database password" });
+    expect(within(panel).getByText(/for user saved_owner, so updates never ask/)).toBeTruthy();
     await user.click(within(panel).getByRole("button", { name: "Forget it" }));
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(within(panel).getByRole("button", { name: "Yes, forget it" }));
     await waitFor(() => {
       expect(
         sent.some((s) => s.path === "/api/system/update/owner-sign-in" && s.method === "DELETE"),
@@ -785,8 +785,9 @@ describe("the owner's sign-in saved on the server, an option (S-598)", () => {
       }),
     );
     renderAt("/settings/updates");
-    const panel = await screen.findByRole("region", { name: "Saved database owner sign-in" });
-    await user.click(within(panel).getByRole("button", { name: "Save the owner's sign-in…" }));
+    await user.click(await screen.findByText("Update settings"));
+    const panel = await screen.findByRole("region", { name: "Database password" });
+    await user.click(within(panel).getByRole("button", { name: "Save it…" }));
     await user.type(within(panel).getByLabelText(/The database owner's password/), PASSWORD);
     await user.click(within(panel).getByRole("button", { name: "Save" }));
     await waitFor(() => {
@@ -935,7 +936,6 @@ describe("the Updates tab while an install waits for the job (S-622)", () => {
     });
     renderAt("/settings/updates");
     await startInstall(user);
-    await user.click(await screen.findByRole("button", { name: "Update" }));
     expect(await screen.findByText(/the update job takes it within about 5 minutes/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Updating…" })).toBeTruthy();
     stage = "refused";

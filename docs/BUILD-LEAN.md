@@ -38,6 +38,7 @@
 | B20 | S-1559, harvesting's record names for a site at a path (John, same message; the chat chooses the names and writes the decision) | Last tasks. **Merged 2026-12-28** | main | none | 1485 to 1489 | S-3085 to S-3089 |
 | B21 | T-210j, "Located in" at the top of a place's page (John, 2026-12-29 1:58 AM CT: "Whatever is built and not merged please list and merge") | chat with John. **Merged 2026-12-29** | main | none | none | none |
 | B22 | S-3100 and S-3110, the largest file and playable recordings said on the upload screens, and large files sent in pieces up to 2 GB (John, 2026-12-29, about 2 PM CT: "Yes, merge both") | chat with John. **READY, for the next merge run** | main | none | none | none |
+| B24 | S-3130, the Updates page redrawn (John, 2026-12-29) | chat with John. **Built, not READY: waits for John's word to merge** | main | none | none | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
 - **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.

@@ -210,6 +210,7 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
 
 ## Requests from the live site (John, 2026-12-07 afternoon)
 
+- [~] S-3130 BUILT, NOT MERGED (chat with John, 2026-12-29; group B24, waits for John's word), branch autopilot/list-b24. **The Updates page in one short card: one Update button for everything, every update's progress, what each brought, and no host named.** deps: none
 - [~] S-3110 BUILT, NOT MERGED (chat with John, 2026-12-29; group B22, for the next merge run), branch autopilot/list-b22. **A record's large files sent in pieces, up to 2 GB, carrying on after a dropped connection.** deps: S-3100
 - [~] S-3100 BUILT, NOT MERGED (chat with John, 2026-12-29; group B22, for the next merge run), branch autopilot/list-b22. **The largest file and which recordings play, said where files are added.** deps: none
 - [x] S-3090 MERGED, NOT REVIEWED (John's list, B18, 2026-12-28): a new item's next ID number is filled in from the numbers in use on its site, and staff can change it before saving. (John, 2026-12-28 evening, asked whether Oculus should fill in an item's next number: "Suggest it"). **A new item's next ID number is filled in, and staff can change it before saving.** Today staff type every number; the finished code that works out the next one (`allocateIdentifiers` in `packages/db/src/identifiers.ts`) is used by no screen (found by review run F16). deps: none
