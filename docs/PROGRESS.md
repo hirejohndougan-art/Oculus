@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 11:46 PM CT · Merge run · Merged: B18 (S-3090), B19 (T-210i) and B20 (S-1559) (John's list)
+
+- A new item's next ID number, a place's point on a map, and steady names for records collected from a site at a path. The full test passed on PostgreSQL 15 and 19 (run 52447559425): 15,300 tests and 72 in the browser. Baseline 15,280 to 15,300. All 20 build groups and 24 of the 56 review runs are merged. No database update.
+- ESLint over the whole tree ran out of memory at 8 GB on GitHub; scripts/lint.mjs lets it use up to 12 GB where the machine has it, still at most 70%. No rule or file is dropped.
+- S-3090's browser test failed in a whole run only (another test's template came first) and now names its own.
+
 ## 2026-12-28 9:29 PM CT · Merge run · Merged: B17 (S-3080) and full review runs F26 to F29 (John's list)
 
 - Settings as a cog with tabs, Help beside the account, and 32 problems fixed by the review under S-1750 to S-1787. The full test passed on PostgreSQL 15 and 19 (run 52428920735): 15,280 tests and 70 in the browser. Baseline 15,236 to 15,280. 24 of the 56 review runs are merged.

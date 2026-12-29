@@ -172,3 +172,5 @@ MERGED WITH JOHN'S LEAVE: John's list, F15, F17 to F19, F21 to F23 and F25 · au
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-28 7:12 PM CT
 MERGED WITH JOHN'S LEAVE: John's list, B17 and F26 to F29 · autopilot/merge-run · 2026-12-28 9:29 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-28 9:29 PM CT
+MERGED WITH JOHN'S LEAVE: John's list, B18, B19 and B20 · autopilot/merge-run · 2026-12-28 11:46 PM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-28 11:46 PM CT
