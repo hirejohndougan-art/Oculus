@@ -30,7 +30,8 @@
  * the XML is escaped here, and characters XML 1.0 can't hold are refused
  * (in arguments) or dropped (in stored names).
  *
- * Choices (D-105): identifiers `oai:<host>:<record ID>`; datestamps to the
+ * Choices (D-105): identifiers `oai:<host>:<record ID>`, or for a site at a
+ * path `oai:site-<site ID>.oculus.invalid:<record ID>` (D-1485); datestamps to the
  * second, stored (S-041, D-108); `deletedRecord` `transient`; a set per
  * top-level collection (S-281); GET only (rule 5 needs an `Origin`
  * on POST); sealed resumption tokens of 25 records; each client address
@@ -54,7 +55,7 @@
  * never skips: it answers `503 busy`.
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { isRecordId } from "@oculus/core";
+import { isRecordId, isSiteId } from "@oculus/core";
 import {
   isDatabaseTimeout,
   isOaiCollection,
@@ -72,6 +73,7 @@ import {
 } from "@oculus/db";
 import { Refusal } from "./errors.js";
 import { oaiPmhReply, OAI_PMH_PROLOGUE } from "./file-replies.js";
+import { PATH_SITE_HOST_SUFFIX } from "./path-sites.js";
 import {
   checkTimeLimit,
   clientKey,
@@ -90,6 +92,9 @@ import type { ApiLogRecord } from "./staff-api.js";
 
 /** The environment variable naming Identify's `adminEmail`. */
 export const OAI_ADMIN_EMAIL_ENV = "OCULUS_OAI_ADMIN_EMAIL";
+
+/** Sites on a web address of their own whose records keep the names they had at a path (D-1485). */
+export const OAI_KEEP_NAMES_ENV = "OCULUS_OAI_KEEP_NAMES";
 
 /** Records (or headers) on one page of a list. */
 export const OAI_PAGE_SIZE = 25;
@@ -170,6 +175,8 @@ export interface OaiPmhOptions {
   readonly sites: readonly PublicSite[];
   /** Identify's `adminEmail` (`OCULUS_OAI_ADMIN_EMAIL`). */
   readonly adminEmail: string;
+  /** Sites named by their ID on any address (`OCULUS_OAI_KEEP_NAMES`, D-1485). */
+  readonly keepNames?: ReadonlySet<string>;
   /** What seals resumption tokens, 32 bytes, the same in every process (S-1460). */
   readonly tokenKey?: Uint8Array;
   readonly log?: (record: ApiLogRecord) => void;
@@ -208,6 +215,22 @@ export function oaiAdminEmail(value: string | undefined): string | undefined {
     );
   }
   return value;
+}
+
+/** The site IDs in `OCULUS_OAI_KEEP_NAMES`, separated by commas; none when it is unset. */
+export function oaiKeepNames(value: string | undefined): ReadonlySet<string> {
+  const ids = (value ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter((id) => id !== "");
+  for (const id of ids) {
+    if (!isSiteId(id)) {
+      throw new Error(
+        `refusing to start: ${OAI_KEEP_NAMES_ENV} must be site IDs separated by commas (D-1485); refusing ${JSON.stringify(id)}`,
+      );
+    }
+  }
+  return new Set(ids);
 }
 
 // ---------------------------------------------------------------- XML
@@ -551,14 +574,27 @@ class TokenSeal {
 
 // ---------------------------------------------------------------- routes
 
-/** A record's identifier on this host. */
-function identifierFor(host: string, id: string): string {
-  return `oai:${host}:${id}`;
+/**
+ * What a site's record names have between `oai:` and the record ID: its own
+ * host (D-105). A site at a path has no host of its own, only a stand-in made
+ * from its path name, which can change, so its ID is used instead (D-1485):
+ * a harvester keeps these names for good. Each part starts with a letter, as
+ * the oai-identifier form needs, and `.invalid` is nobody's domain (RFC 6761).
+ */
+function namespaceOf(site: PublicSite, host: string, keep: ReadonlySet<string>): string {
+  return host.endsWith(PATH_SITE_HOST_SUFFIX) || keep.has(site.siteId)
+    ? `site-${site.siteId}.oculus.invalid`
+    : host;
 }
 
-/** The record ID an identifier on this host names, or undefined. */
-function recordIdOf(host: string, identifier: string): string | undefined {
-  const prefix = `oai:${host}:`;
+/** A record's identifier in this site's namespace. */
+function identifierFor(namespace: string, id: string): string {
+  return `oai:${namespace}:${id}`;
+}
+
+/** The record ID an identifier in this site's namespace names, or undefined. */
+function recordIdOf(namespace: string, identifier: string): string | undefined {
+  const prefix = `oai:${namespace}:`;
   if (!identifier.startsWith(prefix)) return undefined;
   const id = identifier.slice(prefix.length);
   return isRecordId(id) ? id : undefined;
@@ -574,6 +610,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     options.clock,
   );
   const log = options.log ?? (() => undefined);
+  const keepNames = options.keepNames ?? new Set<string>();
   const clock = options.clock ?? Date.now;
   const slots = options.slots ?? new ReadSlots(4);
   // OAI-PMH may hold at most two of the shared slots, so harvests (each
@@ -708,7 +745,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
   }
 
   function header(
-    host: string,
+    namespace: string,
     id: string,
     stamp: string,
     deleted = false,
@@ -718,7 +755,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     const set =
       (collection === undefined ? "" : element("setSpec", setSpecFor(collection))) +
       (recordType === undefined ? "" : element("setSpec", typeSpecFor(recordType)));
-    return `<header${deleted ? ' status="deleted"' : ""}>${element("identifier", identifierFor(host, id))}${element("datestamp", secondsOf(stamp))}${set}</header>`;
+    return `<header${deleted ? ' status="deleted"' : ""}>${element("identifier", identifierFor(namespace, id))}${element("datestamp", secondsOf(stamp))}${set}</header>`;
   }
 
   /** The staff reads' time limit (S-043a), as the public reads'. */
@@ -842,10 +879,10 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     return answer;
   }
 
-  async function getRecord(site: PublicSite, host: string, args: Record<string, string>) {
+  async function getRecord(site: PublicSite, namespace: string, args: Record<string, string>) {
     const { identifier, metadataPrefix } = args;
     if (identifier === undefined || metadataPrefix === undefined) return fail("badArgument", false);
-    const id = recordIdOf(host, identifier);
+    const id = recordIdOf(namespace, identifier);
     if (id === undefined) return fail("idDoesNotExist");
     const output = await publicRecord(site, id);
     // A record the site has shown has a stored datestamp (S-041); one it
@@ -866,7 +903,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       return [
         "<GetRecord>",
         "<record>",
-        header(host, id, stored.stamp, true),
+        header(namespace, id, stored.stamp, true),
         "</record>",
         "</GetRecord>",
       ].join("\n");
@@ -897,7 +934,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
     return [
       "<GetRecord>",
       "<record>",
-      header(host, id, stamp, false, set, stored?.recordType),
+      header(namespace, id, stamp, false, set, stored?.recordType),
       body,
       "</record>",
       "</GetRecord>",
@@ -925,7 +962,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
 
   async function list(
     site: PublicSite,
-    host: string,
+    namespace: string,
     verb: "ListIdentifiers" | "ListRecords",
     args: Record<string, string>,
   ): Promise<string> {
@@ -1054,7 +1091,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           // (OAI-PMH §2.5.1); nothing to read.
           scanned += 1;
           after = candidate;
-          const gone = header(host, candidate.id, candidate.stamp, true, collection, listType);
+          const gone = header(namespace, candidate.id, candidate.stamp, true, collection, listType);
           shown.push(verb === "ListIdentifiers" ? gone : `<record>\n${gone}\n</record>`);
           continue;
         }
@@ -1142,7 +1179,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         // The type's set is named too, in the whole list and in its own
         // (a shown record's type has a record public output shows: this one).
         const head = header(
-          host,
+          namespace,
           candidate.id,
           candidate.stamp,
           false,
@@ -1376,7 +1413,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
 
   async function answer(
     site: PublicSite,
-    host: string,
+    namespace: string,
     verb: string,
     args: Record<string, string>,
     baseUrl: string,
@@ -1387,7 +1424,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       case "ListMetadataFormats": {
         const identifier = args.identifier;
         if (identifier !== undefined) {
-          const id = recordIdOf(host, identifier);
+          const id = recordIdOf(namespace, identifier);
           if (
             id === undefined ||
             ((await publicRecord(site, id)) === undefined &&
@@ -1401,10 +1438,10 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
       case "ListSets":
         return listSets(site, args);
       case "GetRecord":
-        return getRecord(site, host, args);
+        return getRecord(site, namespace, args);
       case "ListIdentifiers":
       case "ListRecords":
-        return list(site, host, verb, args);
+        return list(site, namespace, verb, args);
       default:
         return fail("badVerb", false);
     }
@@ -1420,7 +1457,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
         if (site === undefined || origin === undefined) throw NOT_FOUND();
         // Worked out before any slot is taken, so nothing between taking and
         // the `finally` below can throw.
-        const host = new URL(origin).hostname;
+        const namespace = namespaceOf(site, new URL(origin).hostname, keepNames);
         const baseUrl = `${origin}/oai`;
         const responseDate = `${new Date(clock()).toISOString().slice(0, 19)}Z`;
         if (!limiter.take(clientKey(request.ip), "oai")) {
@@ -1444,7 +1481,7 @@ export function oaiPmhRoutes(options: OaiPmhOptions): OculusRoute[] {
           const { verb, args } = argumentsOf(request.query);
           echoed = { verb, ...args };
           await options.keptSlow?.load(site);
-          body = await answer(site, host, verb, args, baseUrl);
+          body = await answer(site, namespace, verb, args, baseUrl);
         } catch (thrown) {
           if (isDatabaseTimeout(thrown)) {
             // A time limit ran out (S-037): busy, as when no slot is free.

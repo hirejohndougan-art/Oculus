@@ -37,6 +37,7 @@ import {
   OAI_PAGE_SIZE,
   OAI_SKIP_AFTER_STRIKES,
   oaiAdminEmail,
+  oaiKeepNames,
   oaiPmhRoutes,
   oaiPoolOptions,
 } from "./oai-pmh.js";
@@ -520,6 +521,99 @@ describe("GET /oai on a public host", () => {
     expect(post.body).not.toContain("OAI-PMH");
   });
 
+  it("names a path site's records by the site, whatever its name, and keeps a host's own names (S-1559, D-1485)", async () => {
+    const [here] = await checkPublicSites(w.db, reader, [{ origin: PUBLIC, siteId: w.a1 }]);
+    if (here === undefined) throw new Error("no site");
+    const at = (name: string) => `${name}.path-site.invalid`;
+    const serve = (keepNames: ReadonlySet<string>) =>
+      buildServer({
+        env: {
+          OCULUS_ORIGINS: [
+            PUBLIC,
+            `https://${at("archives")}`,
+            `https://${at("2-library")}`,
+          ].join(),
+          OCULUS_TRUSTED_PROXY: "loopback",
+        },
+        routes: oaiPmhRoutes({
+          db: w.db,
+          publicDb: reader,
+          // The same site before and after its path name was changed, and on a host of its own.
+          sites: [
+            here,
+            { ...here, origin: `https://${at("archives")}` },
+            { ...here, origin: `https://${at("2-library")}` },
+          ],
+          adminEmail: EMAIL,
+          keepNames,
+          rateLimits: { oai: 10_000 },
+        }),
+      });
+    const ask = async (server: FastifyInstance, host: string, query: string) => {
+      const reply = await server.inject({
+        method: "GET",
+        url: `/oai?${query}`,
+        headers: { host, "x-forwarded-proto": host === "127.0.0.1" ? "http" : "https" },
+        remoteAddress: "127.0.0.1",
+      });
+      expect(reply.statusCode).toBe(200);
+      return reply.body;
+    };
+    const kept = `oai:site-${w.a1}.oculus.invalid:`;
+    // The oai-identifier schema's form: each part of the name starts with a letter.
+    expect(kept + published).toMatch(
+      /^oai:[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z][a-zA-Z0-9-]*)+:[a-zA-Z0-9\-_.!~*'();/?:@&=+$,%]+$/,
+    );
+    const get = (name: string) => `verb=GetRecord&metadataPrefix=oai_dc&identifier=${name}`;
+    const list = "verb=ListIdentifiers&metadataPrefix=oai_dc";
+    const server = await serve(new Set());
+    try {
+      const first = identifiers(await ask(server, at("archives"), list));
+      expect(first).toHaveLength(OAI_PAGE_SIZE);
+      for (const name of first) expect(name.startsWith(kept)).toBe(true);
+      expect(identifiers(await ask(server, at("2-library"), list))).toEqual(first);
+      for (const host of [at("archives"), at("2-library")]) {
+        const one = await ask(server, host, get(kept + published));
+        expect(one).toContain(`<identifier>${kept}${published}</identifier>`);
+        const formats = await ask(
+          server,
+          host,
+          `verb=ListMetadataFormats&identifier=${kept}${published}`,
+        );
+        expect(errorCode(formats)).toBeUndefined();
+        // Never the path name, another site's, or a record the site doesn't show.
+        for (const wrong of [
+          `oai:${host}:${published}`,
+          `oai:site-${w.a2}.oculus.invalid:${published}`,
+          kept + draft,
+          kept + otherSite,
+        ]) {
+          expect(errorCode(await ask(server, host, get(wrong)))).toBe("idDoesNotExist");
+        }
+      }
+      // A site on a web address of its own: as it always was.
+      expect(identifiers(await ask(server, "127.0.0.1", list))).toEqual(
+        first.map((name) => name.replace(kept, PREFIX)),
+      );
+      expect(errorCode(await ask(server, "127.0.0.1", get(kept + published)))).toBe(
+        "idDoesNotExist",
+      );
+    } finally {
+      await server.close();
+    }
+    // Moved from a path to an address of its own, and told to keep its names.
+    const moved = await serve(new Set([w.a1]));
+    try {
+      expect(await ask(moved, "127.0.0.1", get(kept + published))).toContain(
+        `<identifier>${kept}${published}</identifier>`,
+      );
+    } finally {
+      await moved.close();
+    }
+    expect([...oaiKeepNames(undefined), ...oaiKeepNames(" ")]).toEqual([]);
+    expect([...oaiKeepNames(`${w.a1}, ${w.a2},`)]).toEqual([w.a1, w.a2]);
+  });
+
   it("buildAdminServer mounts it with OCULUS_OAI_ADMIN_EMAIL only, and refuses a malformed one", async () => {
     // Without the background counts' pool the lists would stay empty: refused.
     await expect(
@@ -572,6 +666,7 @@ describe("GET /oai on a public host", () => {
         log: () => undefined,
       }),
     ).rejects.toThrow(/OCULUS_OAI_ADMIN_EMAIL/);
+    expect(() => oaiKeepNames("archives")).toThrow(/OCULUS_OAI_KEEP_NAMES/);
     expect(oaiAdminEmail(undefined)).toBeUndefined();
     expect(oaiAdminEmail(EMAIL)).toBe(EMAIL);
     expect(() => oaiAdminEmail("two@example.org,three@example.org")).toThrow();

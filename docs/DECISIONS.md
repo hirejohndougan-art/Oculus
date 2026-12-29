@@ -7159,3 +7159,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - One table (`import_jobs`, 1452) holds what was asked, who asked and how far it is; the cron run does about four minutes of it, as that person, and the next run goes on. A server that stays up still runs imports in its memory.
 - A finding aid stays all or nothing, so it is one part however long; its file waits in the row. An Omeka S key waits there sealed with the install's secret key, and both go when the job ends.
 - *Rejected:* keeping the web process alive after its answer (the host ends it); asking the browser to drive the import (closing the page would stop it).
+
+## D-1485: A site at a path names its records for harvesters by the site, not by its address (S-1559; 2026-12-28, John: "Schedule all unscheduled"; amends D-105)
+- The name is `oai:site-<site ID>.oculus.invalid:<record ID>`. A site's ID never changes, so renaming the site or its path, or moving Oculus to another address, leaves every name as it was. It has the form the harvesting standard asks for, and `.invalid` can never be anyone's real address.
+- A site on a web address of its own keeps `oai:<address>:<record ID>`, as before. One that moves there from a path keeps its old names when its ID is in `OCULUS_OAI_KEEP_NAMES`; Oculus can't tell by itself which names a catalog already holds.
+- *Rejected:* the path name (it can change, and another site may take it later); the admin's address (it can change, and one record on two sites would have one name, so removing it from one would remove both).

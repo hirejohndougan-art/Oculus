@@ -30,6 +30,8 @@ A site can be put behind a password (a preview for the board, say) from its sett
 
 Setting `OCULUS_OAI_ADMIN_EMAIL` turns on OAI-PMH at `/oai` on the public sites, for harvesters such as aggregators. It lists only what the site shows. Its sets are the site's top-level collections (`collection:<record ID>`) and, since S-298, one set per record type the site shows records of (`type:<key>`, named by the type's label). A record that only moves to another set gets no "deleted" notice in the old one (S-323): only a record that stops being shown does.
 
+A harvester remembers each record by a name. On a site with a web address of its own the name holds that address (`oai:archive.example.org:<record ID>`). On a site at a path it holds the site's ID instead (`oai:site-<site ID>.oculus.invalid:<record ID>`), so renaming the site or its path, or moving Oculus to another address, changes nothing for harvesters but where to ask. If such a site later gets a web address of its own, put its ID in `OCULUS_OAI_KEEP_NAMES` to keep the same names (D-1485).
+
 ## Removing or merging sites
 
 The admin has no way to delete a site that has records, and this guide does not describe one: a site's history is in the change log. To retire a site, withdraw its public address and its records' publication, and leave it. If you need two sites joined, ask for help before you move records.
