@@ -449,11 +449,12 @@ describe("the second storage location (T-144b7)", () => {
     expect(await copy({ problems })).toMatchObject({ removed: 1 });
     expect(problems).toEqual([]);
     // A hundred whose folder is a link: left, said once, and new files still get their copy.
-    const odd = free[1] ?? "";
+    // Not the folder the new file's own copy goes in, which one random file in 256 would hit.
+    const fresh = randomBytes(900);
+    const odd = free.slice(1).find((xx) => !sha(fresh).startsWith(xx)) ?? "";
     symlinkSync(root, join(shas, odd));
     const names = Array.from({ length: 100 }, (_, i) => odd + String(i).padStart(62, "0"));
     for (const name of names) await purged(name);
-    const fresh = randomBytes(900);
     await attach(fresh, "invented-fresh.tif");
     const started = Date.now();
     expect(await copy({ problems })).toMatchObject({ removed: 0, copied: 1 });
