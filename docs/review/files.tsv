@@ -1422,7 +1422,7 @@ F28	code	packages/service/src/nagpra-requests.ts	630	2026-12-28	af718bdf27
 F28	code	packages/service/src/nagpra.ts	469	2026-12-28	f8b7e0b366
 F28	code	packages/service/src/rights-records.ts	439	2026-12-28	255c887cbd
 F28	code	packages/service/src/site-rights-choices.ts	185	2026-12-28	9156bde2b2
-F28	code	packages/api/src/nagpra-api.ts	583	2026-12-28	f050e30d10
+F28	code	packages/api/src/nagpra-api.ts	583	2026-12-28	44816b7dc0
 F28	code	packages/api/src/protocols-api.ts	438	2026-12-28	e1da70b9d3
 F28	code	packages/api/src/rights-records-api.ts	122	2026-12-28	7953a21107
 F28	code	packages/admin/src/nagpra/NagpraConsultation.tsx	437	2026-12-28	185e63de59
