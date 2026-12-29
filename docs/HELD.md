@@ -13,6 +13,8 @@ S-139 and S-140 stay held: each waits for its own date or condition below.
 
 - T-210i · a place's point is picked on a map, on a saved or a new place, with how sure it is beside it · autopilot/T-210i · 0bb768e2f · no migration, no decision · **John said merge (2026-12-28, about 8:50 PM CT, choosing this copy of the two built): the merge run takes it as B19, from autopilot/list-b19, which now holds this copy**
 
+- T-210j · a place's page says "Located in" at the top, linked to the larger place · autopilot/T-210j · 514fb0bbc · built on main 0c9e7aa6a · no migration, no decision · 626 tests of the public pages passed, and the Time Machine browser test at desktop and phone width; no full test yet · **waits for John's yes to merge**
+
 - **G10's four are one line of branches: merging `autopilot/T-207p` merges them all.** T-207m's last fix is only there, so don't merge T-207m or T-207o alone.
 - For whoever merges S-1004 or S-996 after these: a saved copy must never be kept of a `/preview/` page. T-207m clears the web server's copies itself when it publishes.
 
