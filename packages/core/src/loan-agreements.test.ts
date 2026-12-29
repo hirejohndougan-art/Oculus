@@ -47,6 +47,16 @@ describe("loan agreement wording", () => {
     ).toEqual(["Loan LO-1 to Invented Museum.", `Value: ${BLANK_LINE}`]);
   });
 
+  it("reads a wording in one pass, whatever is left open in it (S-1783)", () => {
+    // Took time that grows with the cube of the spaces: 2,000 were seconds.
+    const open = `{{${" ".repeat(2_000)}x`;
+    const started = process.cpuUsage().user;
+    expect(validateLoanAgreementWording(open)).toEqual({ ok: true, value: open });
+    expect(fillLoanAgreement(open, {})).toEqual([open]);
+    expect((process.cpuUsage().user - started) / 1000).toBeLessThan(500);
+    expect(codes(`{{ number\t}} {{ no such }}`)).toEqual(["unknown_blank"]);
+  });
+
   it("never reads a filled-in value for blanks, nor for replacement patterns", () => {
     expect(
       fillLoanAgreement("{{purpose}} / {{terms}}", { purpose: "{{terms}} $& $1", terms: "none" }),

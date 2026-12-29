@@ -65,7 +65,6 @@ import {
   recordsNamedWithSource,
   sitesBelow,
   listAccessions,
-  listDonorContactAgents,
   listDonorSources,
   numberUsedBefore,
   publishedBelow,
@@ -73,11 +72,12 @@ import {
   readAccessionRecords,
   readDonorContact,
   readIdentifierTypes,
-  readRecordPlace,
+  readRecordPlaces,
   saveDonorContact,
   sql,
   updateAccession,
   type Queryable,
+  type RecordPlace,
   type StoredAccession,
   type StoredDonorContact,
 } from "@oculus/db";
@@ -120,7 +120,7 @@ export interface DonorListEntry {
 /** The donors the person may see, latest gift first, then by name. */
 export interface DonorList {
   readonly donors: readonly DonorListEntry[];
-  /** False when the organization has more accessions than were read (`MAX_DONOR_SOURCES`). */
+  /** False when there are more donors than are listed (`MAX_DONOR_SOURCES`): those left out gave longest ago. */
   readonly complete: boolean;
 }
 
@@ -361,8 +361,10 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
   ): Promise<readonly RecordId[]> {
     if (access.systemManager) return ids;
     const out: RecordId[] = [];
+    // Read together: a collection may hold thousands (S-1781).
+    const places: ReadonlyMap<string, RecordPlace> = await readRecordPlaces(tx, org, ids);
     for (const id of ids) {
-      const place = await readRecordPlace(tx, org, id);
+      const place = places.get(id);
       if (place?.siteId != null && holdsForWholeCatalog(access, "donors.edit", place.siteId)) {
         out.push(id);
       }
@@ -584,60 +586,21 @@ export function accessionOperations(run: Runner, listTimeoutMs = 5_000): Accessi
       return run("listDonors", context, async (tx, who) => {
         const may = await allowed(tx, who, "donors.view");
         if (!may.ok) return may;
-        const org = who.organizationId;
         const sites = donorSites(may.access, "donors.view");
-        const read = await listDonorSources(tx, org);
-        const byAgent = new Map<
-          RecordId,
-          { label: string; count: number; last: string | null; agentShown: boolean | undefined }
-        >();
-        for (const row of read.rows) {
-          let entry = byAgent.get(row.agentId);
-          if (entry === undefined) {
-            const accession = row.definition as Accession;
-            entry = {
-              // Rows come newest first: the newest accession's label is the fallback.
-              label: row.agentTitle ?? accession.sourceAgent.label,
-              count: 0,
-              last: null,
-              agentShown: undefined,
-            };
-            byAgent.set(row.agentId, entry);
+        // As `listAccessions`: the statement reads what the sites reach.
+        await tx.rows(sql`SELECT set_config('statement_timeout', ${String(listTimeoutMs)}, true)`);
+        let read: Awaited<ReturnType<typeof listDonorSources>>;
+        try {
+          read = await listDonorSources(tx, who.organizationId, {
+            ...(sites === "all" ? {} : { sites: [...sites].sort() }),
+          });
+        } catch (error) {
+          if (sqlStateOf(error) === "57014") {
+            return refusal([], "timeout", "Reading the donors took too long and was stopped.");
           }
-          // Only accessions connected to the person's sites count (S-059a).
-          if (!(await connected(tx, org, sites, row.definition))) continue;
-          const received = (row.definition as Accession).receivedOn;
-          entry.count += 1;
-          if (entry.last === null || received > entry.last) entry.last = received;
+          throw error;
         }
-        const contacts = await listDonorContactAgents(tx, org);
-        const withContact = new Set<RecordId>(contacts.map((c) => c.agentId));
-        for (const c of contacts) {
-          if (!byAgent.has(c.agentId)) {
-            byAgent.set(c.agentId, { label: c.title, count: 0, last: null, agentShown: undefined });
-          }
-        }
-        const donors: DonorListEntry[] = [];
-        for (const [agentId, entry] of byAgent) {
-          // As `contactConnected`: one of their accessions is connected, or
-          // the agent's own record has its home on one of the person's sites.
-          let shown = entry.count > 0 || sites === "all";
-          if (!shown && sites !== "all" && sites.size > 0) {
-            for (const site of await sitesBelow(tx, org, [agentId])) {
-              if (site !== null && sites.has(site)) shown = true;
-            }
-          }
-          if (!shown) continue;
-          donors.push(
-            Object.freeze({
-              agentId,
-              label: entry.label,
-              accessions: entry.count,
-              lastReceivedOn: entry.last,
-              hasContact: withContact.has(agentId),
-            }),
-          );
-        }
+        const donors: DonorListEntry[] = [...read.rows];
         donors.sort((a, b) => {
           const x = a.lastReceivedOn ?? "";
           const y = b.lastReceivedOn ?? "";

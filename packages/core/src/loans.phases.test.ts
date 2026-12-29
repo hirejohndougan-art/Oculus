@@ -163,5 +163,7 @@ describe("a valuation's currency is an ISO 4217 code (T-076b1)", () => {
   it("lists only well-formed, sorted-unique codes", () => {
     expect(ISO_4217_CURRENCIES.size).toBeGreaterThan(150);
     for (const code of ISO_4217_CURRENCIES) expect(code).toMatch(/^[A-Z]{3}$/);
+    // The Caribbean guilder, which replaced the Antillean one in 2025 (S-1787).
+    expect(ISO_4217_CURRENCIES.has("XCG") && ISO_4217_CURRENCIES.has("ANG")).toBe(true);
   });
 });

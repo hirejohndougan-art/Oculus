@@ -40,7 +40,9 @@ export const MAX_AGREEMENT_LENGTH = 20_000;
 export const BLANK_LINE = "____________________";
 
 const KNOWN: ReadonlySet<string> = new Set(LOAN_AGREEMENT_BLANKS.map((b) => b.key));
-const BLANK = /\{\{\s*([^{}]*?)\s*\}\}/g;
+// Nothing between the braces can match in two ways, so a wording is read in
+// one pass ("{{" and a long run of spaces once took minutes, S-1783).
+const BLANK = /\{\{([^{}]*)\}\}/g;
 // Control characters other than a line break and a tab.
 // eslint-disable-next-line no-control-regex
 const REFUSED = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/;
@@ -116,7 +118,7 @@ export function validateLoanAgreementWording(input: unknown): Validated<string> 
   }
   const unknown = new Set<string>();
   for (const match of body.matchAll(BLANK)) {
-    const key = match[1] ?? "";
+    const key = (match[1] ?? "").trim();
     if (!KNOWN.has(key)) unknown.add(key);
   }
   for (const key of [...unknown].slice(0, 20)) {
@@ -142,7 +144,8 @@ export function fillLoanAgreement(body: string, facts: LoanAgreementFacts): read
       .map((p) => p.trim())
       .filter((p) => p !== "")
       .map((p) =>
-        p.replace(BLANK, (whole, key: string) => {
+        p.replace(BLANK, (whole, inside: string) => {
+          const key = inside.trim();
           if (!KNOWN.has(key)) return whole;
           const value = facts[key as LoanAgreementBlank]?.trim() ?? "";
           return value === "" ? BLANK_LINE : value;

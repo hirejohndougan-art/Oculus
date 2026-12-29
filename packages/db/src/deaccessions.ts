@@ -281,7 +281,11 @@ export interface DeaccessionCheckRow {
   readonly onAgreedLoan: boolean;
   /** Named by a planned or installed exhibition. */
   readonly inOpenExhibition: boolean;
-  /** An accession it is in has the donor's restrictions or an access restriction in its deed. */
+  /**
+   * An accession that covers it (naming it, a unit it is filed below or what
+   * it represents, as the publish check's holds do, D-043) has the donor's
+   * restrictions or an access restriction in its deed.
+   */
   readonly deedRestricted: boolean;
   readonly published: boolean;
 }
@@ -317,11 +321,21 @@ export async function deaccessionChecks(
                 ON e.organization_id = x.organization_id AND e.id = x.exhibition_id
               WHERE x.organization_id = r.organization_id AND x.record_id = r.id
                 AND e.definition ->> 'status' IN ('planned', 'installed')) AS exhibition,
-      EXISTS (SELECT 1 FROM public.accession_records ar
+      EXISTS (WITH RECURSIVE up(id) AS (
+                SELECT r.id
+                UNION
+                SELECT next.id
+                FROM up
+                JOIN public.records u ON u.organization_id = ${organizationId}::uuid AND u.id = up.id
+                CROSS JOIN LATERAL (VALUES (u.parent_id), (u.represents_id)) AS next(id)
+                WHERE next.id IS NOT NULL
+              )
+              SELECT 1 FROM up
+              JOIN public.accession_records ar
+                ON ar.organization_id = ${organizationId}::uuid AND ar.record_id = up.id
               JOIN public.accessions a
                 ON a.organization_id = ar.organization_id AND a.id = ar.accession_id
-              WHERE ar.organization_id = r.organization_id AND ar.record_id = r.id
-                AND (coalesce(a.definition ->> 'restrictions', '') <> ''
+              WHERE (coalesce(a.definition ->> 'restrictions', '') <> ''
                      OR a.definition -> 'accessRestriction' IS NOT NULL)) AS deed
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid AND r.id = ANY(${ids}::uuid[])`);
