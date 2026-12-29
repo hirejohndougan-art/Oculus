@@ -6547,6 +6547,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
     {
+      // The map a place's own point is picked on (T-210i), a new place's too.
+      method: "GET",
+      path: "/api/place-map",
+      handler: signedIn("read", false, async (_request, reply, { context }) => {
+        const result = await service.placeMap(context);
+        return answer(result, reply, (value) => value);
+      }),
+    },
+    {
       method: "PUT",
       path: "/api/records/:id/position",
       handler: signedIn("write", true, async (request, reply, { context }) => {

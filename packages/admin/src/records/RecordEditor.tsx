@@ -90,6 +90,7 @@ import {
   readEveryFieldOpen,
   type EmptyField,
 } from "./FieldLines";
+import { PlacePoint, certaintyField } from "./PlacePoint";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
 import { PanelLines } from "./RecordPanel";
 import { KeyFacts } from "./KeyFacts";
@@ -850,7 +851,14 @@ function Editor(props: EditorProps) {
   /** Back to a line, with what is saved. */
   const cancelField = (key: string) => {
     setDraft((d) => {
-      if (key === "coordinates") return { ...d, lat: start.lat, lng: start.lng };
+      if (key === "coordinates") {
+        // How sure the point is was chosen beside it (T-210i), so it goes back too.
+        const back = { ...d, lat: start.lat, lng: start.lng };
+        const saved = certainty === undefined ? undefined : start.fields[certainty.key];
+        return certainty === undefined || saved === undefined
+          ? back
+          : { ...back, fields: { ...d.fields, [certainty.key]: saved } };
+      }
       if (!key.startsWith("fields.")) return { ...d, [key]: start[key as keyof Draft] };
       const fieldKey = key.slice("fields.".length);
       const saved = start.fields[fieldKey];
@@ -858,13 +866,21 @@ function Editor(props: EditorProps) {
       return { ...d, fields: saved === undefined ? others : { ...others, [fieldKey]: saved } };
     });
     // Its problem goes with what was typed.
-    setIssues((all) => all.filter((i) => issueTarget(i, fieldKeys) !== key));
+    const gone = new Set([
+      key,
+      ...(key === "coordinates" && certainty !== undefined ? [`fields.${certainty.key}`] : []),
+    ]);
+    setIssues((all) => all.filter((i) => !gone.has(issueTarget(i, fieldKeys))));
     closeField(key);
   };
   const openField = (key: string) => {
     setFocusField(key);
     setOpenFields((keys) => new Set([...keys, key]));
   };
+  // A place's point is being changed (T-210i): how sure it is, is asked beside it, not twice.
+  const certainty =
+    draft.kind === "place" && !readOnly ? certaintyField(template, hiddenNow) : undefined;
+  const besidePoint = !asLines || openFields.has("coordinates") ? certainty : undefined;
   /** The empty fields met while the lines are drawn, offered under them. */
   const emptyFields: EmptyField[] = [];
   /**
@@ -2169,6 +2185,42 @@ function Editor(props: EditorProps) {
                               touch("coordinates");
                             }}
                           />
+                          {readOnly ? null : (
+                            <PlacePoint
+                              siteId={siteId}
+                              latitude={draft.lat}
+                              longitude={draft.lng}
+                              template={template}
+                              onPick={(point) => {
+                                update({ lat: String(point.lat), lng: String(point.lng) });
+                                // A picked point is a whole one: what was wrong with the typed one goes.
+                                setIssues((all) =>
+                                  all.filter((i) => issueTarget(i, fieldKeys) !== "coordinates"),
+                                );
+                              }}
+                              certainty={
+                                besidePoint === undefined ? null : (
+                                  <FieldInput
+                                    field={besidePoint}
+                                    siteId={siteId}
+                                    value={draft.fields[besidePoint.key] ?? ""}
+                                    isReadOnly={false}
+                                    errors={shownErrors(`fields.${besidePoint.key}`)}
+                                    inherited={inheritedFor(besidePoint.key)}
+                                    onChange={(value) => {
+                                      setDraft((d) => ({
+                                        ...d,
+                                        fields: { ...d.fields, [besidePoint.key]: value },
+                                      }));
+                                    }}
+                                    onBlur={() => {
+                                      touch(`fields.${besidePoint.key}`);
+                                    }}
+                                  />
+                                )
+                              }
+                            />
+                          )}
                         </>,
                       )
                     : null}
@@ -2216,6 +2268,7 @@ function Editor(props: EditorProps) {
                       new Set([...revealed, ...withProblems]),
                     ),
                   ).map((field) => {
+                    if (field.key === besidePoint?.key) return null;
                     // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
                     const rule = ruleOf(field, template);
                     if (template !== undefined && rule !== undefined && hiddenNow.has(field.key)) {

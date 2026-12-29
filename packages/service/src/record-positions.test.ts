@@ -513,4 +513,29 @@ describe("a record's own position on a map (S-493)", () => {
     expect(ok(await service.recordPositionMap(who(w, w.cataloger), skiff)).tiles).toBeNull();
     await s.owner.execute(sql`DELETE FROM public.system_settings`);
   });
+
+  it("gives the place form the same map, and only to someone who makes or changes records", async () => {
+    await ready();
+    const w = await world();
+    const own = ok(await service.recordPositionMap(who(w, w.cataloger), w.draft)).tiles;
+    expect(own).not.toBeNull();
+    expect(ok(await service.placeMap(who(w, w.cataloger)))).toEqual({ tiles: own });
+    expect(ok(await service.placeMap(who(w, w.root)))).toEqual({ tiles: own });
+    expect(codes(await service.placeMap(who(w, w.watcher)))).toEqual(["not_permitted"]);
+    // Someone of no organization here is told no more.
+    expect(codes(await service.placeMap(who(w, newRecordId() as unknown as UserId)))).toEqual([
+      "not_permitted",
+    ]);
+    const root = who(w, w.root);
+    const before = ok(await service.readSystemSettings(root));
+    ok(
+      await service.changeSystemSettings(
+        root,
+        { ...before.settings, mapTiles: null },
+        { expectedVersion: before.version },
+      ),
+    );
+    expect(ok(await service.placeMap(who(w, w.cataloger)))).toEqual({ tiles: null });
+    await s.owner.execute(sql`DELETE FROM public.system_settings`);
+  });
 });

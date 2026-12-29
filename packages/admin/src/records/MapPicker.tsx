@@ -7,6 +7,7 @@
  *
  * It opens on the record's own point, else the place it links to, else
  * where this person last looked in this session, else the whole world.
+ * A place's form uses it too (T-210i): its point is saved with the record.
  * Only the pictures shown are fetched. The page's policy names the
  * provider's one host (admin-files.ts), and each picture's request carries
  * the admin's origin as its Referer and nothing more, which OpenStreetMap's
@@ -47,7 +48,8 @@ import styles from "./Records.module.css";
 
 interface PositionMap {
   readonly tiles: MapTiles | null;
-  readonly linkedPlace: { readonly latitude: number; readonly longitude: number } | null;
+  /** Never for a place, which is where it is itself. */
+  readonly linkedPlace?: { readonly latitude: number; readonly longitude: number } | null;
 }
 
 /** Where this person last looked: kept for the session (its end clears every query), never stored. */
@@ -61,19 +63,24 @@ const STRAY = 5;
 
 interface Props {
   readonly siteId: string;
-  readonly recordId: string;
+  /** The record whose own position it is; none for the point of a place, saved or new (T-210i). */
+  readonly recordId?: string;
   /** The point in the form's fields, when they hold one. */
   readonly point: MapPoint | undefined;
   readonly onPick: (point: MapPoint) => void;
 }
 
 export function MapPicker(props: Props) {
+  const { recordId } = props;
   const read = useQuery({
-    queryKey: ["record-position-map", props.recordId],
+    queryKey: ["record-position-map", recordId ?? "place"],
     queryFn: () =>
-      api<PositionMap>(`/api/records/${encodeURIComponent(props.recordId)}/position/map`, {
-        site: props.siteId,
-      }),
+      api<PositionMap>(
+        recordId === undefined
+          ? "/api/place-map"
+          : `/api/records/${encodeURIComponent(recordId)}/position/map`,
+        { site: props.siteId },
+      ),
     retry: false,
     // Always as the settings are now; the map stays as it opened.
     gcTime: 0,
@@ -81,13 +88,16 @@ export function MapPicker(props: Props) {
   });
   if (read.isPending) return <p role="status">{t("position.map.loading")}</p>;
   if (read.isError) return <Note tone="amber">{problemText(read.error)}</Note>;
-  const { tiles, linkedPlace } = read.data;
+  const { tiles, linkedPlace = null } = read.data;
   if (tiles === null) return <Note tone="blue">{t("position.map.none")}</Note>;
   return <PickerMap {...props} tiles={tiles} linkedPlace={linkedPlace} />;
 }
 
 function PickerMap(
-  props: Props & { readonly tiles: MapTiles; readonly linkedPlace: PositionMap["linkedPlace"] },
+  props: Props & {
+    readonly tiles: MapTiles;
+    readonly linkedPlace: NonNullable<PositionMap["linkedPlace"]> | null;
+  },
 ) {
   const { tiles, point, onPick } = props;
   const queries = useQueryClient();
@@ -287,7 +297,7 @@ function PickerMap(
       <p className={styles.meta} aria-live="polite">
         {picked === undefined || picked.lat !== point?.lat || picked.lng !== point.lng
           ? ""
-          : t("position.map.picked", {
+          : t(props.recordId === undefined ? "position.place.picked" : "position.map.picked", {
               latitude: String(picked.lat),
               longitude: String(picked.lng),
             })}

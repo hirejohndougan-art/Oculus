@@ -21,8 +21,13 @@
  * System settings' tile provider (D-179; null for none) and, for a record
  * that links to a place with coordinates the person may see, that place as
  * where the map opens. Only for someone who may change the position.
+ *
+ * **A place's map** (T-210i). `placeMap` gives the same provider for the
+ * place form, a new place's too: its point is saved with the record, never
+ * here. For anyone who may make or change records somewhere.
  */
 import {
+  holdsAnywhere,
   isRecordId,
   issue,
   mapTilesOf,
@@ -65,11 +70,16 @@ export interface RecordPositionMap {
   readonly linkedPlace: { readonly latitude: number; readonly longitude: number } | null;
 }
 
+/** What the place form's picker draws (T-210i). */
+export type PlaceMap = Pick<RecordPositionMap, "tiles">;
+
 export interface RecordPositionOperations {
   /** The record's own position (or null), for anyone who may see the record. */
   recordPosition(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionView>>;
   /** The map to pick the record's position on, for anyone who may change it. */
   recordPositionMap(context: unknown, recordId: unknown): Promise<ServiceResult<RecordPositionMap>>;
+  /** The map to pick a place's point on, saved or new, for anyone who makes or changes records. */
+  placeMap(context: unknown): Promise<ServiceResult<PlaceMap>>;
   /**
    * `{ position: { latitude, longitude, precision? } }` sets or changes it
    * (precision `exact` when left out); `{ position: null }` takes it off.
@@ -143,6 +153,17 @@ function checkedPosition(value: unknown):
     );
   }
   return { ok: true, value: { latitude, longitude, precision } };
+}
+
+/** Any of these, anywhere, may meet a place's form with its fields open. */
+const PLACE_WORK = ["records.create", "records.edit", "records.publish"] as const;
+
+/** The System settings' tile provider; null for none, or one that can't be used. */
+async function provider(tx: Queryable): Promise<MapTiles | null> {
+  const stored = await readSystemSettings(tx);
+  // Checked again in full: a provider stored before S-399's rule draws no map.
+  const tiles = stored.ok ? validateMapTiles(mapTilesOf(stored.value.settings)) : undefined;
+  return tiles?.ok === true ? tiles.value : null;
 }
 
 type Hook = (
@@ -245,9 +266,7 @@ export function recordPositionOperations(
         const found = await recordFor(tx, who, recordId, "read");
         if (!found.ok) return found;
         if (!found.edits) return NOT_PERMITTED();
-        const stored = await readSystemSettings(tx);
-        // Checked again in full: a provider stored before S-399's rule draws no map.
-        const tiles = stored.ok ? validateMapTiles(mapTilesOf(stored.value.settings)) : undefined;
+        const tiles = await provider(tx);
         const places = await readLinkedPlacePoints(tx, who.organizationId, found.recordId);
         const seen = await found.checker.allowedAmongUnlocked(
           places.map((p) => p.placeId),
@@ -257,13 +276,24 @@ export function recordPositionOperations(
         return {
           ok: true,
           value: Object.freeze({
-            tiles: tiles?.ok === true ? tiles.value : null,
+            tiles,
             linkedPlace:
               place === undefined
                 ? null
                 : Object.freeze({ latitude: place.latitude, longitude: place.longitude }),
           }),
         };
+      });
+    },
+
+    placeMap(context) {
+      return run("placeMap", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        if (!PLACE_WORK.some((permission) => holdsAnywhere(access.value, permission))) {
+          return NOT_PERMITTED();
+        }
+        return { ok: true, value: Object.freeze({ tiles: await provider(tx) }) };
       });
     },
 
