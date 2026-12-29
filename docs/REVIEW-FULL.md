@@ -38,10 +38,10 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F23 | Pictures, thumbnails, reading text and cloud copies | 32 | 14,827 | 22 | S-1720 to S-1729 | 1266 to 1268 | Jan 1, 11:40 AM | Done, 2026-12-28: 13 problems fixed |
 | F24 | File, upload and scanning screens | 35 | 9,867 | 19 | S-1730 to S-1739 | 1269 to 1271 | Jan 1, 4:40 PM | Not started |
 | F25 | Public forms: gifts, messages and transcriptions (data) | 26 | 11,310 | 16 | S-1740 to S-1749 | 1272 to 1274 | Jan 1, 9:40 PM | Done, 2026-12-28: 6 problems fixed |
-| F26 | Public forms: gifts, messages and transcriptions (screens) | 44 | 10,501 | 12 | S-1750 to S-1759 | 1275 to 1277 | Jan 2, 1:40 AM | Not started |
-| F27 | NAGPRA, cultural rules and holds (data) | 21 | 9,272 | 19 | S-1760 to S-1769 | 1278 to 1280 | Jan 2, 6:40 AM | Not started |
-| F28 | NAGPRA, cultural rules and holds (screens) | 34 | 8,488 | 12 | S-1770 to S-1779 | 1281 to 1283 | Jan 2, 11:40 AM | Not started |
-| F29 | Accessions, deeds, loans and removals (rules) | 19 | 12,520 | 27 | S-1780 to S-1789 | 1284 to 1286 | Jan 2, 4:40 PM | Not started |
+| F26 | Public forms: gifts, messages and transcriptions (screens) | 44 | 10,501 | 12 | S-1750 to S-1759 | 1275 to 1277 | Jan 2, 1:40 AM | Done, 2026-12-28: 10 problems fixed |
+| F27 | NAGPRA, cultural rules and holds (data) | 21 | 9,272 | 19 | S-1760 to S-1769 | 1278 to 1280 | Jan 2, 6:40 AM | Done, 2026-12-28: 4 problems fixed |
+| F28 | NAGPRA, cultural rules and holds (screens) | 34 | 8,488 | 12 | S-1770 to S-1779 | 1281 to 1283 | Jan 2, 11:40 AM | Done, 2026-12-28: 10 problems fixed |
+| F29 | Accessions, deeds, loans and removals (rules) | 19 | 12,520 | 27 | S-1780 to S-1789 | 1284 to 1286 | Jan 2, 4:40 PM | Done, 2026-12-28: 8 problems fixed |
 | F30 | Accessions, deeds, loans and removals (saving, forms) | 34 | 12,821 | 10 | S-1790 to S-1799 | 1287 to 1289 | Jan 2, 9:40 PM | Not started |
 | F31 | Accessions, deeds, loans and removals (guided steps) | 28 | 10,344 | 10 | S-1800 to S-1809 | 1290 to 1292 | Jan 3, 1:40 AM | Not started |
 | F32 | Imports and exports: finding aids, library, Omeka rules | 24 | 13,736 | 35 | S-1810 to S-1819 | 1293 to 1295 | Jan 3, 6:40 AM | Not started |

@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-28 9:29 PM CT · Merge run · Merged: B17 (S-3080) and full review runs F26 to F29 (John's list)
+
+- Settings as a cog with tabs, Help beside the account, and 32 problems fixed by the review under S-1750 to S-1787. The full test passed on PostgreSQL 15 and 19 (run 52428920735): 15,280 tests and 70 in the browser. Baseline 15,236 to 15,280. 24 of the 56 review runs are merged.
+- No database update of its own, but 1483 (the merge before) must be on the live site first.
+
 ## 2026-12-28 7:12 PM CT · Merge run · Merged: full review runs F15, F17 to F19, F21 to F23 and F25 (John's list)
 
 - 65 problems fixed by the review, under S-1640 to S-1745. The full test passed on PostgreSQL 15 and 19 (run 52409689764): 15,236 tests and 70 in the browser. Baseline 15,138 to 15,236. 20 of the 56 review runs are merged.
