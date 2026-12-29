@@ -165,17 +165,15 @@ describe("what the full review found (S-1581, S-1582)", () => {
     view: "browse" | "research" = "research",
   ) => {
     const { query: tidy, leftOut } = tidyLimits(query);
-    const state = parse(tidy as Record<string, string>);
-    return String(
-      searchResultsPage({ ...drawing, leftOut }, state, view, {
-        state,
-        view,
-        entries: [],
-        more: false,
-        total: 0,
-        ...results,
-      }).body,
-    );
+    const state = parse(tidy);
+    return searchResultsPage({ ...drawing, leftOut }, state, view, {
+      state,
+      view,
+      entries: [],
+      more: false,
+      total: 0,
+      ...results,
+    }).body;
   };
 
   it("turns round a From after its To", () => {
@@ -186,7 +184,7 @@ describe("what the full review found (S-1581, S-1582)", () => {
         to: "1940",
         "num.copies.min": "9",
         "num.copies.max": "2.5",
-      }).query as Record<string, string>,
+      }).query,
     );
     expect([state.filters.from, state.filters.to]).toEqual([1940, 1950]);
     expect(state.filters.ranges).toEqual({ copies: { unit: "number", min: 2500, max: 9000 } });
@@ -200,7 +198,7 @@ describe("what the full review found (S-1581, S-1582)", () => {
       "yr.made.min": "<b>",
     });
     expect(leftOut).toEqual(["1950s", "<b>"]);
-    const state = parse(query as Record<string, string>);
+    const state = parse(query);
     expect(state.filters).toEqual({ to: 1960 });
     const out = page({ q: "x", from: "1950s", "yr.made.min": "<b>" });
     expect(out).toContain("Left out: “1950s”, “&lt;b&gt;”.");

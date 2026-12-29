@@ -816,10 +816,18 @@ function yearRange(value: string): string | undefined {
   return m === null ? undefined : `${m[1] ?? ""}–${m[2] ?? ""}`;
 }
 
+/** A date in words, a season with a capital as the styles write one: "Spring 1912" (S-1580). */
+function citedWords(value: string): string {
+  return dateWords(value).replace(
+    /^(?:spring|summer|autumn|winter) /,
+    (season) => `${season.slice(0, 1).toUpperCase()}${season.slice(1)}`,
+  );
+}
+
 function apaDate(value: string | undefined): string {
   if (value === undefined) return "n.d.";
   const d = dateParts(value);
-  if (d === undefined) return yearRange(value) ?? dateWords(value);
+  if (d === undefined) return yearRange(value) ?? citedWords(value);
   const month = d.month === undefined ? "" : `, ${CITED_MONTHS[d.month - 1] ?? ""}`;
   const day = d.day === undefined ? "" : ` ${String(d.day)}`;
   return `${d.about ? "ca. " : ""}${d.year}${month}${day}`;
@@ -828,7 +836,7 @@ function apaDate(value: string | undefined): string {
 function mlaDate(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   const d = dateParts(value);
-  if (d === undefined) return yearRange(value) ?? dateWords(value);
+  if (d === undefined) return yearRange(value) ?? citedWords(value);
   const month = d.month === undefined ? "" : `${CITED_MONTHS[d.month - 1] ?? ""} `;
   const day = d.day === undefined ? "" : `${String(d.day)} `;
   return `${d.about ? "circa " : ""}${day}${month}${d.year}`;

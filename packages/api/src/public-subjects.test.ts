@@ -264,7 +264,7 @@ describe("GET /subjects on a public host", () => {
         minGapMs: 60_000,
         searchIndex: true,
         mode,
-        log: (r) => failures.push("operation" in r ? String(r.operation) : r.event),
+        log: (r) => failures.push("operation" in r ? r.operation : r.event),
       });
     const indexed = async () =>
       (

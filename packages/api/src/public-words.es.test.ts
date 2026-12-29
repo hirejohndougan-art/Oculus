@@ -144,7 +144,9 @@ describe("the search page in the visitor's language (S-466)", () => {
 
   it("names the CSV's columns, dates and types in the page's language", () => {
     const csv = resultsCsv("https://x.example", found().entries, "es").split("\r\n");
-    expect(csv[0]).toBe('"Título","Tipo","Fecha","Lugar","Identificador","Colección","Dirección"');
+    expect(csv[0]).toBe(
+      '\uFEFF"Título","Tipo","Fecha","Lugar","Identificador","Colección","Dirección"',
+    );
     expect(csv[1]).toContain('"Imagen fija","marzo de 1921"');
     expect(resultsCsv("https://x.example", []).split("\r\n")[0]).toContain('"Title","Type"');
   });
@@ -157,13 +159,14 @@ describe("dates, types and lists in the visitor's language (S-466)", () => {
     ["1909-05?", "May 1909 (uncertain)", "mayo de 1909 (dudoso)"],
     ["188X", "1880s", "década de 1880"],
     ["18XX", "1800s", "años 1800"],
-    ["-0044", "44 BCE", "44 a. e. c."],
+    ["-0043", "44 BCE", "44 a. e. c."],
     ["1880/1889", "1880 to 1889", "1880 a 1889"],
     ["../1919", "1919 or earlier", "1919 o antes"],
     ["1909/..", "1909 or later", "1909 o después"],
     ["{1898,1938..1988,1998}", "1898, 1938 to 1988 and 1998", "1898, 1938 a 1988 y 1998"],
     ["[1667,1668]", "1667 or 1668", "1667 o 1668"],
-    ["2001-21", "2001-21", "2001-21"],
+    ["2001-21", "spring 2001", "primavera de 2001"],
+    ["2001-33", "2001-33", "2001-33"],
   ])("writes %s in words", (value, english, spanish) => {
     expect(dateWords(value)).toBe(english);
     expect(dateWords(value, "es-MX")).toBe(spanish);
