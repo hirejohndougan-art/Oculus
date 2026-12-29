@@ -652,7 +652,13 @@ describe("containers through the service (T-133a)", () => {
     );
     const seen = ok(await service.containerContents(ctx(w, w.reader), box.id));
     expect(seen.records).toEqual([
-      { recordId: w.vase.id, locationId: box.id, position: "Folder 3" },
+      {
+        recordId: w.vase.id,
+        locationId: box.id,
+        position: "Folder 3",
+        title: w.vase.title,
+        siteId: w.vase.siteId,
+      },
     ]);
     expect(seen.inside.map((i) => i.location.id)).toEqual([folder.id]);
     const all = ok(await service.containerContents(ctx(w, w.reader), box.id, { within: true }));

@@ -308,6 +308,8 @@ export function Offsite() {
             type="checkbox"
             checked={on}
             onChange={(event) => {
+              // A save waiting for the password holds what was typed before (S-1888).
+              reauth.cancel();
               setEnabled(event.target.checked);
             }}
           />{" "}
@@ -335,6 +337,7 @@ export function Offsite() {
             }
             onChange={(event) => {
               const text = event.target.value;
+              reauth.cancel();
               setEdits((now) => ({ ...now, [f.name]: text }));
             }}
           />
@@ -349,6 +352,7 @@ export function Offsite() {
             type="checkbox"
             checked={withBags}
             onChange={(event) => {
+              reauth.cancel();
               setBags(event.target.checked);
             }}
           />{" "}
@@ -362,6 +366,7 @@ export function Offsite() {
               type="checkbox"
               checked={takeOver}
               onChange={(event) => {
+                reauth.cancel();
                 setTakeOver(event.target.checked);
               }}
             />{" "}

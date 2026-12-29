@@ -4,7 +4,7 @@
  * spreadsheet would read as a formula is made text (`csvCell`).
  */
 import { csvCell } from "../accessions/printoutData";
-import { sizeText, type StorageLocation, type StorageView } from "./queries";
+import { pathsOf, sizeText, type StorageLocation, type StorageView } from "./queries";
 import { t } from "../i18n";
 
 export interface BoxRow {
@@ -14,19 +14,14 @@ export interface BoxRow {
   readonly profile: string;
 }
 
+/** One location's path. For many, `pathsOf` works them out together. */
 export function pathOf(view: StorageView, id: string | undefined): string {
-  const byId = new Map(view.locations.map((l) => [l.location.id, l.location]));
-  const names: string[] = [];
-  let at = id === undefined ? undefined : byId.get(id);
-  for (let i = 0; at !== undefined && i < 16; i += 1) {
-    names.unshift(at.name);
-    at = at.parentId === undefined ? undefined : byId.get(at.parentId);
-  }
-  return names.join(" › ");
+  return pathsOf(view)(id);
 }
 
 export function boxRows(view: StorageView): readonly BoxRow[] {
   const profiles = new Map(view.profiles.map((p) => [p.profile.id, p.profile]));
+  const path = pathsOf(view);
   return view.locations
     .filter((l) => l.location.container === true)
     .map((l) => {
@@ -35,7 +30,7 @@ export function boxRows(view: StorageView): readonly BoxRow[] {
       return {
         location: l.location,
         version: l.version,
-        path: pathOf(view, l.location.id),
+        path: path(l.location.id),
         profile: profile === undefined ? "" : `${profile.name} (${sizeText(profile)})`,
       };
     })

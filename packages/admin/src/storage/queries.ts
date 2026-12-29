@@ -63,21 +63,35 @@ export function useStorage() {
   return useQuery({ queryKey: STORAGE_KEY, queryFn: () => api<StorageView>("/api/storage") });
 }
 
-/** The places boxes can go in or on, by path: every one with a storage level below it. */
-export function boxPlaces(view: StorageView): { readonly id: string; readonly label: string }[] {
-  // Every path worked out once (a map, not a walk per location).
+/** Every location's path, "Room › Shelf": each worked out once, however many are asked for. */
+export function pathsOf(view: StorageView): (id: string | undefined) => string {
   const byId = new Map(view.locations.map((l) => [l.location.id, l.location]));
   const paths = new Map<string, string>();
-  const pathOf = (id: string): string => {
-    const known = paths.get(id);
-    if (known !== undefined) return known;
-    const l = byId.get(id);
+  const pathOf = (id: string | undefined): string => {
+    const l = id === undefined ? undefined : byId.get(id);
     if (l === undefined) return "";
-    const path =
-      l.parentId === undefined || l.parentId === id ? l.name : `${pathOf(l.parentId)} › ${l.name}`;
-    paths.set(id, path);
+    const known = paths.get(l.id);
+    if (known !== undefined) return known;
+    const above = l.parentId === l.id ? "" : pathOf(l.parentId);
+    const path = above === "" ? l.name : `${above} › ${l.name}`;
+    paths.set(l.id, path);
     return path;
   };
+  return pathOf;
+}
+
+/** Every place but the outside ones, by path. */
+export function ownPlaces(view: StorageView): { readonly id: string; readonly label: string }[] {
+  const path = pathsOf(view);
+  return view.locations
+    .filter((l) => l.location.kind !== "external")
+    .map((l) => ({ id: l.location.id, label: path(l.location.id) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** The places boxes can go in or on, by path: every one with a storage level below it. */
+export function boxPlaces(view: StorageView): { readonly id: string; readonly label: string }[] {
+  const pathOf = pathsOf(view);
   const deepest = view.levels.levels.length - 1;
   return view.locations
     .map((l) => l.location)
@@ -135,6 +149,9 @@ export interface ContainerContents {
     readonly recordId: string;
     readonly locationId: string;
     readonly position: string | null;
+    /** Its name and home site (S-1884). */
+    readonly title: string;
+    readonly siteId: string | null;
   }[];
 }
 

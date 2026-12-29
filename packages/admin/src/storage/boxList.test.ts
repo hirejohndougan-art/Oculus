@@ -2,7 +2,7 @@
 // a cell a spreadsheet would run as a formula made text. Invented places.
 import { describe, expect, it } from "vitest";
 import { boxCsv, boxRows } from "./boxList";
-import type { StorageView } from "./queries";
+import { pathsOf, type StorageView } from "./queries";
 
 const VIEW: StorageView = {
   levels: { levels: ["Room", "Shelf", "Box"] },
@@ -32,5 +32,37 @@ describe("the box list", () => {
     expect(boxCsv(rows)).toBe(
       'Container,Where,Type,Indicator,Barcode,Profile\r\n"\'=HYPERLINK(""x"")",Invented Room,,,INV-1,\r\n',
     );
+  });
+
+  it("works out every path from one look at the locations, however many boxes (S-1886)", () => {
+    const boxes = Array.from({ length: 50 }, (_, i) => ({
+      location: {
+        id: `box-${String(i)}`,
+        kind: "storage" as const,
+        name: `Box ${String(i)}`,
+        parentId: "r",
+        container: true as const,
+      },
+      version: 1,
+    }));
+    const locations = [...VIEW.locations, ...boxes];
+    let looks = 0;
+    const map = locations.map.bind(locations);
+    locations.map = ((...args: Parameters<typeof map>) => {
+      looks += 1;
+      return map(...args);
+    }) as typeof locations.map;
+    const rows = boxRows({ ...VIEW, locations });
+    expect(rows.find((r) => r.location.id === "box-7")?.path).toBe("Invented Room › Box 7");
+    expect(looks).toBeLessThan(5);
+  });
+
+  it("ends at a place said to be in itself or in one that isn't there", () => {
+    const place = (id: string, parentId: string) => ({
+      location: { id, kind: "storage" as const, name: id, parentId },
+      version: 1,
+    });
+    const path = pathsOf({ ...VIEW, locations: [place("a", "a"), place("b", "gone")] });
+    expect([path("a"), path("b"), path("none"), path(undefined)]).toEqual(["a", "b", "", ""]);
   });
 });

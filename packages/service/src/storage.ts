@@ -247,6 +247,9 @@ export interface ContainerContents {
     readonly recordId: RecordId;
     readonly locationId: LocationId;
     readonly position: string | null;
+    /** Its name and home site, so a page listing them asks nothing more (S-1884). */
+    readonly title: string;
+    readonly siteId: string | null;
   }[];
 }
 
@@ -909,21 +912,20 @@ export function storageOperations(run: SiteRunner): StorageOperations {
         if (location === undefined || label === undefined) return UNKNOWN_LOCATION();
         const held = locationContents(log.log, locationId, { within: within === true });
         if (!held.ok) return UNKNOWN_LOCATION();
-        // Every record's home site in one query per 5,000, not one per record.
-        const siteOf = new Map<string, string | null>();
-        if (!may.access.systemManager) {
-          for (let at = 0; at < held.value.length; at += 5000) {
-            const ids = held.value.slice(at, at + 5000);
-            const rows = await tx.rows<{ id: string; site_id: string | null }>(sql`
-              SELECT id::text AS id, site_id::text AS site_id FROM public.records
-              WHERE organization_id = ${who.organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
-            for (const row of rows) siteOf.set(row.id, row.site_id);
-          }
+        // Every record's name and home site in one query per 5,000, not one per record.
+        const headOf = new Map<string, { title: string; site_id: string | null }>();
+        for (let at = 0; at < held.value.length; at += 5000) {
+          const ids = held.value.slice(at, at + 5000);
+          const rows = await tx.rows<{ id: string; site_id: string | null; title: string }>(sql`
+            SELECT id::text AS id, site_id::text AS site_id, title FROM public.records
+            WHERE organization_id = ${who.organizationId}::uuid AND id = ANY(${ids}::uuid[])`);
+          for (const row of rows) headOf.set(row.id, row);
         }
         const records: ContainerContents["records"][number][] = [];
         for (const recordId of held.value) {
+          const head = headOf.get(recordId);
+          const siteId = head?.site_id ?? null;
           if (!may.access.systemManager) {
-            const siteId = siteOf.get(recordId) ?? null;
             if (
               siteId === null ||
               !holdsForWholeCatalog(may.access, "records.view", siteId as SiteId)
@@ -938,6 +940,8 @@ export function storageOperations(run: SiteRunner): StorageOperations {
               recordId,
               locationId: where.value.current.id,
               position: where.value.position,
+              title: head?.title ?? "",
+              siteId,
             }),
           );
         }

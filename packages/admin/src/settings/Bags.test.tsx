@@ -3,7 +3,7 @@
 // asks for a bag of what a public site shows (or, with full bags on, of
 // everything), turns full bags on or off, and downloads a finished bag in
 // parts. Everything is invented.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -46,7 +46,7 @@ const VIEW = {
   ],
 };
 
-function server(view: Reply, extra: Record<string, Reply> = {}) {
+function server(view: Reply | (() => Reply), extra: Record<string, Reply> = {}) {
   return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
@@ -155,5 +155,21 @@ describe("Settings › Bags", () => {
     expect(sent.filter((r) => r.method === "POST").map((r) => r.path)).toEqual([
       `/api/system/preservation/bags/${BAG}/check`,
     ]);
+  });
+
+  it("keeps the screen when looking again fails (S-1887)", async () => {
+    let asked = 0;
+    const flaky = (): Reply => (asked++ === 0 ? [200, VIEW] : [500, { error: "internal" }]);
+    server(flaky, {
+      "PUT /api/system/preservation/bags/settings": [200, { fullBags: true, version: 2 }],
+    });
+    renderAt("/settings/bags");
+    fireEvent.click(await screen.findByRole("button", { name: "Turn full bags on" }));
+    expect(await screen.findByText("Full bags are on.")).toBeTruthy();
+    await waitFor(() => {
+      expect(asked).toBe(2);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByRole("button", { name: "Turn full bags on" })).toBeTruthy();
   });
 });

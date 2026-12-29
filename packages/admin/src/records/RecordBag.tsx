@@ -29,6 +29,11 @@ export default function RecordBag(props: { recordId: string; siteId: string; isU
     queryKey: BAGS_KEY,
     queryFn: () => api<BagsView>("/api/system/preservation/bags"),
     retry: false,
+    // One bag is made at a time: the button comes back once it is done (S-1889).
+    refetchInterval: (query) =>
+      query.state.data?.bags.some((b) => b.state === "waiting" || b.state === "building") === true
+        ? 30_000
+        : false,
   });
   const v = view.data;
   // Someone who can't make bags, or a server that can't: Settings › Bags says why.

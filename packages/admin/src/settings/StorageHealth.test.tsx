@@ -2,7 +2,7 @@
 // Settings › Storage health (S-595, D-782): files by how many good copies
 // they have and by what needs attention, each count a link to its files.
 // Everything is invented.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -57,7 +57,7 @@ const FILE = {
   infected: false,
 };
 
-function server(report: Reply, extra: Record<string, Reply> = {}) {
+function server(report: Reply, extra: Record<string, Reply | (() => Reply)> = {}) {
   return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
@@ -121,5 +121,31 @@ describe("Settings › Storage health", () => {
     server([403, { error: "not_permitted" }]);
     renderAt("/settings/storage-health");
     expect(await screen.findByText("Only system managers can see storage health.")).toBeTruthy();
+  });
+
+  it("keeps the files read when the next ones can't be, and asks again (S-1887)", async () => {
+    const next = "ab".repeat(32);
+    let asked = 0;
+    server([200, REPORT], {
+      "GET /api/system/preservation/health/files?list=failing": [200, { files: [FILE], next }],
+      [`GET /api/system/preservation/health/files?list=failing&after=${next}`]: () =>
+        asked++ === 0
+          ? [500, { error: "internal" }]
+          : [
+              200,
+              { files: [{ ...FILE, sha256: "cd".repeat(32), name: "second.tif" }], next: null },
+            ],
+    });
+    renderAt("/settings/storage-health?list=failing");
+    await screen.findByText(/invented-changed.tif/);
+    const more = () => screen.getByRole("button", { name: /more/i });
+    fireEvent.click(more());
+    await waitFor(() => {
+      expect(asked).toBe(1);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText(/invented-changed.tif/)).toBeTruthy();
+    fireEvent.click(more());
+    expect(await screen.findByText(/second.tif/)).toBeTruthy();
   });
 });

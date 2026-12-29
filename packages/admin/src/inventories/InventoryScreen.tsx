@@ -16,7 +16,7 @@
  *
  * STAFF ONLY. Every title and note is shown as text.
  */
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { idOfCodeAddress } from "@oculus/core/public-address";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
@@ -26,8 +26,7 @@ import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
-import { findBarcode, useStorage } from "../storage/queries";
-import { pathOf } from "../storage/boxList";
+import { findBarcode, ownPlaces, useStorage } from "../storage/queries";
 import {
   finishInventory,
   inventoriesKey,
@@ -80,13 +79,10 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
   const phone = usePhone();
 
   const view = inventory.data;
-  const places =
-    storage.data === undefined
-      ? []
-      : storage.data.locations
-          .filter((l) => l.location.kind !== "external")
-          .map((l) => ({ id: l.location.id, label: pathOf(storage.data, l.location.id) }))
-          .sort((a, b) => a.label.localeCompare(b.label));
+  const places = useMemo(
+    () => (storage.data === undefined ? [] : ownPlaces(storage.data)),
+    [storage.data],
+  );
   const standing =
     here !== "" ? here : view?.scope.kind === "location" ? view.scope.locationId : "";
 

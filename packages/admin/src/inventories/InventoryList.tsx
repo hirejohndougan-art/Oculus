@@ -8,7 +8,7 @@
  *
  * STAFF ONLY. Every name and title is shown as text.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
@@ -16,8 +16,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
-import { pathOf } from "../storage/boxList";
-import { useStorage } from "../storage/queries";
+import { ownPlaces, useStorage } from "../storage/queries";
 import { inventoriesKey, startInventory, useInventories, useMissing, type Scope } from "./queries";
 
 type What = "site" | "location" | "set";
@@ -42,13 +41,10 @@ export function InventoryList(props: { readonly siteId: string; readonly siteNam
       (await api<{ sets: { id: string; name: string }[] }>("/api/sets", { site: siteId })).sets,
   });
 
-  const places =
-    storage.data === undefined
-      ? []
-      : storage.data.locations
-          .filter((l) => l.location.kind !== "external")
-          .map((l) => ({ id: l.location.id, label: pathOf(storage.data, l.location.id) }))
-          .sort((a, b) => a.label.localeCompare(b.label));
+  const places = useMemo(
+    () => (storage.data === undefined ? [] : ownPlaces(storage.data)),
+    [storage.data],
+  );
 
   const scope = (): Scope | undefined => {
     if (what === "site") return { kind: "site" };

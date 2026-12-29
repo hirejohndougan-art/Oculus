@@ -214,6 +214,30 @@ describe("Settings › File formats", () => {
     expect(await screen.findByText("Only system managers can see file formats.")).toBeTruthy();
   });
 
+  it("keeps the files read when the next ones can't be (S-1887)", async () => {
+    let asked = 0;
+    server([200, REPORT], {
+      "GET /api/system/preservation/formats/files?risk=at_risk": [
+        200,
+        { files: [HEIC], next: NEXT },
+      ],
+      [`GET /api/system/preservation/formats/files?risk=at_risk&after=${encodeURIComponent(NEXT)}`]:
+        () => {
+          asked++;
+          return [500, { error: "internal" }];
+        },
+    });
+    renderAt("/settings/preservation");
+    await screen.findByText("invented-phone-photo.heic");
+    await userEvent.click(screen.getByRole("button", { name: /more/i }));
+    await waitFor(() => {
+      expect(asked).toBe(1);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("invented-phone-photo.heic")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /more/i })).toBeTruthy();
+  });
+
   it("shows the next files at risk, and saves the whole list as a CSV", async () => {
     const user = userEvent.setup();
     const second = {
