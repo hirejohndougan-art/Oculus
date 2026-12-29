@@ -7400,11 +7400,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.storage.boxes.print_labels_for_the_n_picked":
     "Imprimir etiquetas para {picked, plural, one {# contenedor elegido} other {# contenedores elegidos}}",
   "admin.storage.boxes.container_labels": "etiquetas de contenedores",
-  "admin.storage.container.find_a_container": "Buscar un contenedor",
-  "admin.storage.container.find_a_container_by_barcode":
-    "Buscar un contenedor por código de barras",
-  "admin.storage.container.scan_the_label_or_type":
-    "Escanee la etiqueta, o escriba el código y presione Enter.",
   "admin.storage.container.find": "Buscar",
   "admin.storage.container.back_to_storage": "Volver al Depósito",
   "admin.storage.container.there_is_no_such_place": "Ese lugar no existe.",
@@ -7457,7 +7452,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.storage.places.add_a_place": "Agregar un lugar",
   "admin.storage.places.find": "Buscar un lugar",
   "admin.storage.places.find_help":
-    "Escanee un código de barras o escriba el nombre de una caja o carpeta.",
+    "Buscar un lugar: escanee un código de barras o escriba el nombre de una caja o carpeta",
   "admin.storage.places.clear": "Borrar",
   "admin.storage.places.n_matches":
     "{count, plural, =0 {No hay coincidencias} one {# coincidencia} other {# coincidencias}}",
@@ -7488,13 +7483,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.storage.places.taken_out_n":
     "{count, plural, one {Se sacó # lugar} other {Se sacaron # lugares}}.",
   "admin.storage.places.print_label": "Imprimir etiqueta",
-  "admin.storage.places.print_label_for": "Imprimir una etiqueta para {name}",
+  "admin.storage.places.print_label_for": "Imprimir etiqueta para {name}",
   "admin.storage.places.whole_page": "Cuidados, emergencias y etiquetas de registros",
   "admin.storage.places.pick_all": "Elegir todo",
   "admin.storage.places.n_picked": "{count, plural, one {# elegido} other {# elegidos}}",
   "admin.storage.places.move_them": "Moverlos",
   "admin.storage.places.print_their_labels": "Imprimir sus etiquetas",
-  "admin.storage.places.nothing_inside": "Todavía no hay nada dentro.",
   "admin.storage.places.next_to_it": "Junto a este",
   "admin.storage.places.previous_name": "Anterior: {name}",
   "admin.storage.places.next_name": "Siguiente: {name}",
@@ -7512,12 +7506,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.storage.shelf_report.space_taken_cubic_feet": "Espacio ocupado (pies cúbicos)",
   "admin.storage.shelf_report.or_more": " o más",
   "admin.storage.storage.storage": "Depósito",
-  "admin.storage.storage.rooms_shelves_and_the_boxes":
-    "Salas, estantes y las cajas y carpetas que hay en ellos. Al mover una caja se mueve todo su contenido. Solo el personal ve esto.",
   "admin.storage.storage.loading": "Cargando…",
   "admin.storage.storage.locations": "Ubicaciones",
   "admin.storage.storage.no_rooms_or_shelves_yet": "Todavía no hay salas ni estantes.",
-  "admin.storage.storage.add_a_room_or_outside": "Agregar una sala o un lugar externo",
   "admin.storage.storage.kind": "Clase",
   "admin.storage.storage.name": "Nombre",
   "admin.storage.storage.level": "Nivel",

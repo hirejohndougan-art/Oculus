@@ -7210,10 +7210,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.boxes.print_labels_for_the_n_picked":
     "Print labels for the {picked, plural, one {# picked container} other {# picked containers}}",
   "admin.storage.boxes.container_labels": "container labels",
-  "admin.storage.container.find_a_container": "Find a container",
-  "admin.storage.container.find_a_container_by_barcode": "Find a container by barcode",
-  "admin.storage.container.scan_the_label_or_type":
-    "Scan the label, or type the code and press Enter.",
   "admin.storage.container.find": "Find",
   "admin.storage.container.back_to_storage": "Back to storage",
   "admin.storage.container.there_is_no_such_place": "There is no such place.",
@@ -7266,7 +7262,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.places.print_labels": "Print labels",
   "admin.storage.places.add_a_place": "Add a place",
   "admin.storage.places.find": "Find a place",
-  "admin.storage.places.find_help": "Scan a barcode, or type the name of a box or folder.",
+  "admin.storage.places.find_help":
+    "Find a place: scan a barcode, or type the name of a box or folder",
   "admin.storage.places.clear": "Clear",
   "admin.storage.places.n_matches":
     "{count, plural, =0 {Nothing matches} one {# match} other {# matches}}",
@@ -7297,13 +7294,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.places.taken_out_n":
     "{count, plural, one {Took # place out} other {Took # places out}}.",
   "admin.storage.places.print_label": "Print label",
-  "admin.storage.places.print_label_for": "Print a label for {name}",
+  "admin.storage.places.print_label_for": "Print label for {name}",
   "admin.storage.places.whole_page": "Care, emergency and record labels",
   "admin.storage.places.pick_all": "Pick all",
   "admin.storage.places.n_picked": "{count, plural, one {# picked} other {# picked}}",
   "admin.storage.places.move_them": "Move them",
   "admin.storage.places.print_their_labels": "Print their labels",
-  "admin.storage.places.nothing_inside": "Nothing is inside it yet.",
   "admin.storage.places.next_to_it": "Next to it",
   "admin.storage.places.previous_name": "Previous: {name}",
   "admin.storage.places.next_name": "Next: {name}",
@@ -7320,12 +7316,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.shelf_report.space_taken_cubic_feet": "Space taken (cubic feet)",
   "admin.storage.shelf_report.or_more": " or more",
   "admin.storage.storage.storage": "Storage",
-  "admin.storage.storage.rooms_shelves_and_the_boxes":
-    "Rooms, shelves and the boxes and folders on them. Moving a box moves everything in it. Only staff see this.",
   "admin.storage.storage.loading": "Loading…",
   "admin.storage.storage.locations": "Locations",
   "admin.storage.storage.no_rooms_or_shelves_yet": "No rooms or shelves yet.",
-  "admin.storage.storage.add_a_room_or_outside": "Add a room or outside place",
   "admin.storage.storage.kind": "Kind",
   "admin.storage.storage.name": "Name",
   "admin.storage.storage.level": "Level",

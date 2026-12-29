@@ -197,6 +197,19 @@ function Places(props: { readonly view: StorageView }) {
     goToHeading.current = false;
     heading.current?.focus();
   }, [hereId]);
+  // The marked place is in sight in the list, which scrolls on its own; the page doesn't move.
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>("[aria-current]")?.closest("li");
+    if (box === null || row === null || row === undefined) return;
+    const under = row.offsetTop + row.offsetHeight - (box.scrollTop + box.clientHeight);
+    if (row.offsetTop >= box.scrollTop && under <= 0) return;
+    const top = under > 0 ? box.scrollTop + under : row.offsetTop;
+    // From the top of a row, so none is left too thin to press.
+    const start = [...box.children].find((li) => li instanceof HTMLElement && li.offsetTop >= top);
+    box.scrollTop = start instanceof HTMLElement ? start.offsetTop : top;
+  }, [marked]);
 
   /** Before another place shows: what is open stays open, so the list never jumps under the hand. */
   function leaving(to: string, focus: boolean) {
@@ -253,8 +266,7 @@ function Places(props: { readonly view: StorageView }) {
         onSubmit={(e) => void find(e)}
       >
         <TextInput
-          label={t("admin.storage.places.find")}
-          help={t("admin.storage.places.find_help")}
+          label={t("admin.storage.places.find_help")}
           value={text}
           onChange={(value) => {
             setText(value);
@@ -283,13 +295,13 @@ function Places(props: { readonly view: StorageView }) {
             <h2 className={styles.sectionTitle}>{t("admin.storage.places.places")}</h2>
             <p className={styles.meta}>{everywhereText(view)}</p>
           </div>
-          <ul className={css.tree} aria-label={t("admin.storage.storage.locations")}>
+          <ul ref={list} className={css.tree} aria-label={t("admin.storage.storage.locations")}>
             {rows.map((row) =>
               row.type === "batch" ? (
                 <li
                   key={row.key}
                   className={`${css.row} ${row.holds && !row.open ? css.holds : ""}`}
-                  style={{ marginInlineStart: row.depth * 16 }}
+                  style={{ marginInlineStart: row.depth * 20 }}
                 >
                   <button
                     type="button"
@@ -310,7 +322,7 @@ function Places(props: { readonly view: StorageView }) {
                 <li
                   key={row.key}
                   className={`${css.row} ${row.key === marked ? css.here : ""}`}
-                  style={{ marginInlineStart: row.depth * 16 }}
+                  style={{ marginInlineStart: row.depth * 20 }}
                 >
                   {row.open === undefined ? null : (
                     <button
