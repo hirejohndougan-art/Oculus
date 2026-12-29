@@ -5,12 +5,12 @@
 // blocks, a condition on an earlier choice, the server's approval problems
 // shown and approval held back while there are any, approving with
 // If-Match, a retired template read-only, and template text as text.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 import { A1 } from "../records/records.fixtures";
-import type { DeedTemplate, DeedTemplateView } from "./model";
+import { idsOf, withoutChoice, type DeedTemplate, type DeedTemplateView } from "./model";
 
 afterEach(() => {
   cleanup();

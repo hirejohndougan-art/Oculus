@@ -515,7 +515,7 @@ describe("the focus on a loan's page (S-129)", () => {
 describe("where a loan's wizards open (S-1801)", () => {
   it("is the site last worked in, not whichever is listed first", async () => {
     const other = { ...A1, siteId: SITE_2, siteName: "Invented museum site" };
-    window.localStorage.setItem("oculus.site.00000000-0000-4000-8000-0000000000ff", SITE_2);
+    window.sessionStorage.setItem("oculus.site.00000000-0000-4000-8000-0000000000ff", SITE_2);
     try {
       server({ "GET /api/me": () => [200, me([A1, other])] });
       renderAt(`/loans/${LOAN}`);
