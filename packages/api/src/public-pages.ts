@@ -1048,6 +1048,12 @@ export function drawnMenu(
   return Object.freeze(out);
 }
 
+/** A letter as its capital, or as it is when its capital is more than one character ("ǰ", S-1563). */
+function capitalOf(letter: string): string {
+  const capital = letter.toUpperCase();
+  return Array.from(capital).length === 1 ? capital : letter;
+}
+
 /** Whether the site hides this standard page (T-205a): it, and all under it, isn't there. */
 function hides(stored: PublicSiteLook, key: HideablePageKey): boolean {
   return stored.hiddenPages?.includes(key) === true;
@@ -13063,7 +13069,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
           const letter =
-            typeof rawLetter === "string" ? rawLetter.normalize("NFC").toUpperCase() : undefined;
+            typeof rawLetter === "string" ? capitalOf(rawLetter.normalize("NFC")) : undefined;
           if (
             page === "bad" ||
             (letter !== undefined &&

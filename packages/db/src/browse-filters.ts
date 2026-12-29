@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { isOrganizationId, isSiteId } from "@oculus/core";
 import { oneBelow } from "./catalog.js";
 import type { Database, Queryable } from "./client.js";
-import { MAX_SHOWN_OFFSET, NOT_AN_ITEM } from "./oai.js";
+import { MAX_SHOWN_OFFSET, NOT_AN_ITEM, SCAN_OF_SHOWN_ITEM } from "./oai.js";
 import {
   MAX_DECADES_SHOWN,
   MAX_FACET_VALUES,
@@ -178,10 +178,7 @@ async function read(
         -- Items only (S-2930).
         AND NOT ${NOT_AN_ITEM}
         -- A scan is on its item's page, not a card of its own (S-182), as Browse lists.
-        AND NOT (r.kind = 'digital_asset' AND EXISTS (
-          SELECT 1 FROM public.records p
-          WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
-            AND p.workflow_state = 'published' AND p.site_id = d.site_id))
+        AND NOT ${SCAN_OF_SHOWN_ITEM}
     ),
     counted AS (
       SELECT 'types' AS facet, v AS value, count(*) AS n
