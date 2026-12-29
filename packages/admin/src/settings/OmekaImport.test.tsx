@@ -453,6 +453,77 @@ describe("Import from Omeka S", () => {
     renderAt("/settings/omeka-import");
     expect(await screen.findByText("Only system managers can import from Omeka S.")).toBeTruthy();
   });
+  it("drops an import waiting for the password when another site is chosen (S-1843)", async () => {
+    const user = userEvent.setup();
+    const second = { ...A1, siteId: SITE_2, siteName: "Second invented site" };
+    server(READY, {
+      "GET /api/me": [200, { ...me([A1, second]), systemAdmin: true }],
+      "POST /api/omeka-import/run": [403, { error: "reauthentication_required" }],
+    });
+    renderAt("/settings/omeka-import");
+    const into = await screen.findByRole("combobox", { name: "Import into" });
+    await user.selectOptions(into, "Invented archive site");
+    await user.click(screen.getByRole("button", { name: "Import into this site" }));
+    await user.click(screen.getByRole("button", { name: "Import now" }));
+    expect(await screen.findByLabelText("Your password")).toBeTruthy();
+    await user.selectOptions(into, "Second invented site");
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+  });
+
+  it("stays on the screen when one answer is missed (S-1845)", async () => {
+    const user = userEvent.setup();
+    const job = {
+      kind: "import",
+      state: "running",
+      stopping: false,
+      done: 2,
+      total: 6,
+      code: null,
+    };
+    let down = false;
+    server(READY, {
+      "GET /api/omeka-import": () =>
+        down ? [429, { error: "rate_limited" }] : [200, { ...READY, job }],
+      "POST /api/omeka-import/stop": () => {
+        down = true;
+        return [200, {}];
+      },
+    });
+    renderAt("/settings/omeka-import");
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+    expect(screen.getByText(/Importing: 2 of 6/)).toBeTruthy();
+  });
+
+  it("says when the report can't be downloaded, and nothing is saved after a refusal (S-1846)", async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    let refuse = false;
+    server(READY, {
+      "GET /api/omeka-import/report": () => {
+        asked++;
+        return asked === 1 ? [200, { result: { created: 6 } }] : [429, { error: "rate_limited" }];
+      },
+      "PUT /api/omeka-import/mapping": () =>
+        refuse
+          ? [
+              422,
+              { error: "invalid", issues: [{ path: [], code: "x", message: "No such field." }] },
+            ]
+          : [200, MAPPING],
+    });
+    renderAt("/settings/omeka-import");
+    await user.click(await screen.findByRole("button", { name: "Download the report" }));
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Change the mapping/ }));
+    await user.click(screen.getByRole("button", { name: /Save the mapping/ }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    refuse = true;
+    await user.click(screen.getByRole("button", { name: /Save the mapping/ }));
+    expect(await screen.findByText("No such field.")).toBeTruthy();
+    expect(screen.queryByText("Saved.")).toBeNull();
+  });
 });
 
 describe("Uploading an offline export (S-525)", () => {
@@ -558,5 +629,20 @@ describe("Uploading an offline export (S-525)", () => {
       expect(await screen.findByText(words)).toBeTruthy();
       cleanup();
     }
+  });
+
+  it("drops an upload waiting for the password when another file is chosen (S-1843)", async () => {
+    const user = userEvent.setup();
+    server(NONE);
+    uploads(403, { error: "reauthentication_required" });
+    renderAt("/settings/omeka-import");
+    await choose(user);
+    await user.click(button());
+    expect(await screen.findByLabelText("Your password")).toBeTruthy();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await user.upload(input, new File(["other"], "other.zip", { type: "application/zip" }));
+    expect(await screen.findByText("Chosen: other.zip")).toBeTruthy();
+    expect(screen.queryByLabelText("Your password")).toBeNull();
   });
 });

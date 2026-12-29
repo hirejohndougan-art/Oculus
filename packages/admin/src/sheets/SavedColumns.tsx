@@ -52,6 +52,8 @@ export function SavedColumns(props: {
   readonly kind: string;
   readonly level?: string | undefined;
   readonly mapping: Mapping;
+  /** True while the file is being checked or saved with the columns as they are. */
+  readonly isDisabled?: boolean;
   /** Uses a saved mapping on the sheet; returns the headings it couldn't use. */
   readonly onUse: (saved: SavedMapping) => readonly string[];
 }) {
@@ -75,12 +77,12 @@ export function SavedColumns(props: {
     setBusy(true);
     setNote(undefined);
     try {
-      const text = await work();
-      await queries.invalidateQueries({ queryKey });
-      setNote({ tone: "green", text });
+      setNote({ tone: "green", text: await work() });
     } catch (error) {
       setNote({ tone: "amber", text: sheetProblem(error) });
     } finally {
+      // After a refusal too: someone else may have changed them (S-1842).
+      await queries.invalidateQueries({ queryKey });
       setBusy(false);
     }
   }
@@ -88,7 +90,9 @@ export function SavedColumns(props: {
   const save = () =>
     attempt(async () => {
       const wanted = name.trim();
-      const same = (list.data ?? []).find((m) => m.name.toLowerCase() === wanted.toLowerCase());
+      // Only ones shown here are replaced: the server refuses a name that columns
+      // for another template or kind of import have, which would be lost (S-1842).
+      const same = mine.find((m) => m.name.toLowerCase() === wanted.toLowerCase());
       const id = same?.id ?? crypto.randomUUID();
       await api(`${PATH}/${id}`, {
         method: "PUT",
@@ -112,6 +116,7 @@ export function SavedColumns(props: {
           <Choice
             label={t("admin.sheets.saved.use")}
             value={chosenId}
+            isDisabled={busy || props.isDisabled === true}
             options={[
               { id: "", label: t("admin.sheets.saved.none") },
               ...mine.map((m) => ({ id: m.id, label: m.name })),

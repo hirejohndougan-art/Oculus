@@ -364,8 +364,13 @@ export function groupProblems(
   for (const row of rows) {
     if (row.status !== "refused") continue;
     // A problem the server gave no column for is about the record.
-    const told = new Map((row.details ?? []).map((d) => [d.message, d]));
-    const all = row.problems.map((m) => told.get(m) ?? { message: m, about: "record" });
+    // Two columns may have the same words said of them: each is told (S-1848).
+    const details = row.details ?? [];
+    const told = new Set(details.map((d) => d.message));
+    const all = [
+      ...row.problems.filter((m) => !told.has(m)).map((m) => ({ message: m, about: "record" })),
+      ...details,
+    ];
     for (const problem of all) {
       const key = JSON.stringify([problem.message, problem.about]);
       const group = groups.get(key);

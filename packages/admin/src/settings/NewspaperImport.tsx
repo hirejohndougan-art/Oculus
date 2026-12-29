@@ -115,6 +115,8 @@ export function NewspaperImport() {
             value={chosen}
             disabled={busy || running}
             onChange={(e) => {
+              // An import waiting for the password was for the choices before (S-1843).
+              reauth.cancel();
               setSiteId(e.target.value);
               setProblem(undefined);
             }}
@@ -135,8 +137,9 @@ export function NewspaperImport() {
       {picker}
     </>
   );
-  if (status.error !== null) {
-    const denied = status.error instanceof ApiError && status.error.code === "not_permitted";
+  const denied = status.error instanceof ApiError && status.error.code === "not_permitted";
+  // One answer missed while an import runs doesn't take the screen away (S-1845).
+  if (status.error !== null && (denied || s === undefined)) {
     return (
       <>
         {title}
@@ -227,6 +230,7 @@ export function NewspaperImport() {
       {title}
       <p className={styles.muted}>{t("newspaper_import.lead")}</p>
       {reauth.form}
+      {status.error === null ? null : <Note tone="amber">{problemText(status.error)}</Note>}
       {s.job === null ? null : <JobLine job={s.job} onStop={() => void stop()} />}
       {problem === undefined ? null : (
         <Note tone="amber" alert>
@@ -244,7 +248,10 @@ export function NewspaperImport() {
             help={t("newspaper_import.languages_help")}
             name="newspaper-languages"
             value={languages}
-            onChange={setLanguages}
+            onChange={(value) => {
+              reauth.cancel();
+              setLanguages(value);
+            }}
             maxLength={40}
           />
           <ul>

@@ -365,3 +365,119 @@ describe("the files rows name", () => {
     expect(uploads).toEqual([`/api/records/${ROOM}/files`]);
   });
 });
+
+describe("while a file is being checked or saved (S-1841)", () => {
+  /** Holds every POST to addresses starting with `path` until it is let go. */
+  function hold(path: string) {
+    let go: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST" && input.startsWith(path)) await gate;
+      return answer(input, init);
+    });
+    return () => {
+      go?.();
+    };
+  }
+  const file = () => screen.getByLabelText<HTMLInputElement>(/CSV file or Excel workbook/);
+  const disabled = (name: RegExp) =>
+    screen.getByRole<HTMLButtonElement>("button", { name }).disabled;
+
+  it("the file and the choices can't be changed for others", async () => {
+    server({
+      [`POST ${SHEETS}/updates/plan`]: [200, { ...PAGE, rows: [change(2, "Tin.", "Brass.")] }],
+      [`POST ${SHEETS}/updates?`]: [
+        200,
+        { results: [{ row: 2, recordId: RECORD_ID, outcome: "saved" }] },
+      ],
+    });
+    await open("update");
+    const checked = hold(`${SHEETS}/updates/plan`);
+    await press("Check the file");
+    expect(file().disabled).toBe(true);
+    expect(disabled(/What the rows do/)).toBe(true);
+    checked();
+    await screen.findByText(/1 would change a record/);
+    expect(file().disabled).toBe(false);
+
+    const saved = hold(`${SHEETS}/updates?`);
+    await press("Save the changes to 1 record");
+    expect(file().disabled).toBe(true);
+    expect(disabled(/Check again with these columns/)).toBe(true);
+    saved();
+    expect(await screen.findByText("1 record was updated.")).toBeTruthy();
+    expect(file().disabled).toBe(false);
+  });
+});
+
+describe("saved columns (S-1842)", () => {
+  const PLAN = {
+    header: ["No", "note"],
+    mapping: { note: "note" },
+    wouldCreate: 1,
+    refused: 0,
+    rowCount: 1,
+    skippedColumns: [],
+    formulaLike: [],
+    rows: [{ row: 2, status: "create", title: "A", problems: [] }],
+    alreadySaved: null,
+  };
+  const saved = (templateKey: string, version: number) => ({
+    id: UPDATE_ID,
+    name: "Ledger",
+    templateKey,
+    version,
+    mapping: { mode: "create", kind: "object", columns: { No: "title" } },
+  });
+  const name = async () => {
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /Save these columns as/ }),
+      "Ledger",
+    );
+  };
+
+  it("for another template aren't replaced by ones of the same name", async () => {
+    const taken = "Other saved columns here have that name.";
+    const sent = server({
+      [`GET ${SHEETS}/mappings`]: [200, { mappings: [saved("t-other", 3)] }],
+      [`PUT ${SHEETS}/mappings`]: [
+        422,
+        { error: "invalid", issues: [{ path: ["name"], code: "name_taken", message: taken }] },
+      ],
+      [`POST ${SHEETS}/plan`]: [200, PLAN],
+    });
+    await open();
+    await press("Check the file");
+    await name();
+    await press("Save the columns");
+    expect(await screen.findByText(taken)).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.path).not.toContain(UPDATE_ID);
+    expect(put?.body).toMatchObject({ expectedVersion: 0 });
+  });
+
+  it("are read again after a refusal, so the next save can go through", async () => {
+    let version = 3;
+    const sent = server({
+      [`GET ${SHEETS}/mappings`]: () => [200, { mappings: [saved("t-object", version)] }],
+      [`PUT ${SHEETS}/mappings`]: (s) => {
+        if ((s.body as { expectedVersion: number }).expectedVersion === 4) return [200, {}];
+        version = 4;
+        return [409, { error: "version_conflict" }];
+      },
+      [`POST ${SHEETS}/plan`]: [200, PLAN],
+    });
+    await open();
+    await press("Check the file");
+    await name();
+    await press("Save the columns");
+    await waitFor(() => {
+      expect(sent.filter((s) => s.path === `${SHEETS}/mappings`)).toHaveLength(2);
+    });
+    await press("Save the columns");
+    expect(await screen.findByText("The columns are saved as “Ledger”.")).toBeTruthy();
+  });
+});

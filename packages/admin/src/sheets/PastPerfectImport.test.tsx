@@ -233,3 +233,51 @@ describe("Move from PastPerfect", () => {
     expect(await screen.findByText(/Only system managers can move a PastPerfect/)).toBeTruthy();
   });
 });
+
+describe("choices changed on the way", () => {
+  it("drops an import waiting for the password (S-1843)", async () => {
+    const run = `/api/pastperfect-imports/${ID}/run?stage=records`;
+    const sent = server({
+      "POST /api/pastperfect-imports/plan?head=N": [200, CHECKED],
+      [`POST ${run}&head=N`]: [403, { error: "reauthentication_required" }],
+    });
+    renderAt(`/sites/${SITE_1}/import-pastperfect`);
+    await chooseFiles();
+    await userEvent.click(screen.getByRole("button", { name: "Bring in the people and records" }));
+    expect(await screen.findByLabelText("Your password")).toBeTruthy();
+    // Kept apart after all: what waited would have linked them.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Ada Madeup/ }));
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+    expect(sent.filter((s) => s.path.startsWith(run))).toHaveLength(1);
+  });
+
+  it("lets a person kept apart be linked again after another check (S-1844)", async () => {
+    let checks = 0;
+    server({
+      "POST /api/pastperfect-imports/plan?head=N": () => {
+        checks++;
+        // The server matches nobody kept apart.
+        return checks === 1
+          ? [200, CHECKED]
+          : [
+              200,
+              {
+                ...CHECKED,
+                plan: { ...CHECKED.plan, people: { ...CHECKED.plan.people, matched: [] } },
+              },
+            ];
+      },
+    });
+    renderAt(`/sites/${SITE_1}/import-pastperfect`);
+    await chooseFiles();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Ada Madeup/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Something changed\. Check again/)).toBeNull();
+    });
+    const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /Ada Madeup/ });
+    expect(box().checked).toBe(true);
+    await userEvent.click(box());
+    expect(screen.getByText(/Something changed\. Check again/)).toBeTruthy();
+  });
+});

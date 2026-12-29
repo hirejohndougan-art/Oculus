@@ -94,6 +94,9 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const [stale, setStale] = useState(from?.header !== undefined);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  /** The file and the choices stay as they are until an answer about them is in (S-1841). */
+  const working = busy || updating;
 
   const usable = (templates.data ?? []).filter((x) => kindsOf(x.template).length > 0);
   const chosen = usable.find((x) => x.key === templateKey) ?? usable[0];
@@ -132,7 +135,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   }
 
   async function attempt(work: () => Promise<void>) {
-    if (file === undefined || chosen === undefined || busy) return;
+    if (file === undefined || chosen === undefined || working) return;
     setBusy(true);
     setProblem(undefined);
     try {
@@ -191,7 +194,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
   const boxes = read?.boxes;
   const boxed = mapsAny(mapping, BOX_TARGETS);
   // A changed column, place or day is checked again before anything is saved.
-  const waits = busy || stale || (boxed && boxes?.placeNeeded !== false && boxes !== undefined);
+  const waits = working || stale || (boxed && boxes?.placeNeeded !== false && boxes !== undefined);
 
   function use(kept: SavedMapping): readonly string[] {
     const fitted = fitColumns(
@@ -260,6 +263,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               { id: "update", label: t("admin.sheets.mode.update") },
             ]}
             help={mode === "update" ? t("admin.sheets.mode.update_help") : undefined}
+            isDisabled={working}
           />
           <Choice
             label={t("sheet.template")}
@@ -269,6 +273,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               reset();
             }}
             options={usable.map((x) => ({ id: x.key, label: x.template.label }))}
+            isDisabled={working}
           />
           <Choice
             label={mode === "update" ? t("admin.sheets.kind_update") : t("sheet.kind")}
@@ -278,6 +283,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               reset();
             }}
             options={kinds.map((k) => ({ id: k, label: t(`sheet.kind.${k}`) }))}
+            isDisabled={working}
           />
           {kind === "archival_unit" && mode === "create" ? (
             <Choice
@@ -288,6 +294,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
                 reset();
               }}
               options={SHEET_LEVELS.map((l) => ({ id: l, label: l }))}
+              isDisabled={working}
             />
           ) : null}
           <p>
@@ -296,6 +303,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               <input
                 type="file"
                 accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={working}
                 onChange={(event) => {
                   setFile(event.currentTarget.files?.[0]);
                   reset();
@@ -307,7 +315,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
           <div>
             <Button
               variant="secondary"
-              isDisabled={busy || file === undefined || kind === ""}
+              isDisabled={working || file === undefined || kind === ""}
               onPress={() => {
                 void check(false);
               }}
@@ -356,12 +364,14 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
                     setStale(true);
                   }}
                   options={targets}
+                  isDisabled={working}
                 />
               </li>
             ))}
           </ul>
           {boxed ? (
             <BoxPlace
+              isDisabled={working}
               placeId={placeId}
               movedOn={movedOn}
               boxes={boxes}
@@ -382,11 +392,12 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
             kind={kind}
             level={kind === "archival_unit" && mode === "create" ? level : undefined}
             mapping={mapping}
+            isDisabled={working}
             onUse={use}
           />
           <Button
             variant="secondary"
-            isDisabled={busy}
+            isDisabled={working}
             onPress={() => {
               void check(true);
             }}
@@ -420,6 +431,7 @@ export default function SpreadsheetImport(props: { readonly siteId: string }) {
               `file=${encodeURIComponent(file?.name ?? "")}`,
             ])
           }
+          onBusy={setUpdating}
           onSaved={setUpdated}
         />
       )}

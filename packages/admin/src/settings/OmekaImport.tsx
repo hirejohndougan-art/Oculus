@@ -193,7 +193,8 @@ export function OmekaImport() {
       </>
     );
   }
-  if (status.error !== null) {
+  // One answer missed while an import runs doesn't take the screen away (S-1845).
+  if (status.error !== null && s === undefined) {
     return (
       <>
         {title}
@@ -262,6 +263,14 @@ export function OmekaImport() {
   const chosen = siteId === "" ? (only ?? "") : siteId;
   const siteName = sites.find((site) => site.siteId === chosen)?.siteName ?? "";
 
+  /** A choice changed: what waits for the password was for the ones before, so it is dropped (S-1843). */
+  const typed =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      reauth.cancel();
+      set(value);
+    };
+
   const startRead = () =>
     act(async () => {
       await api("/api/omeka-import/read", {
@@ -294,6 +303,8 @@ export function OmekaImport() {
     });
   const saveMapping = () =>
     act(async () => {
+      // "Saved" said of an earlier save isn't left beside one that was refused.
+      setMappingNote(undefined);
       let parsed: unknown;
       try {
         parsed = JSON.parse(mappingText ?? "");
@@ -307,7 +318,14 @@ export function OmekaImport() {
       await queries.invalidateQueries({ queryKey: [...OMEKA_IMPORT_KEY, "mapping"] });
     }, false);
   async function download(): Promise<void> {
-    const body = await api<unknown>("/api/omeka-import/report");
+    setProblem(undefined);
+    let body: unknown;
+    try {
+      body = await api<unknown>("/api/omeka-import/report");
+    } catch (error) {
+      setProblem(problemText(error));
+      return;
+    }
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }),
     );
@@ -333,6 +351,7 @@ export function OmekaImport() {
           {problem}
         </Note>
       )}
+      {status.error === null ? null : <Note tone="amber">{problemText(status.error)}</Note>}
       {s.job === null ? null : <JobLine job={s.job} onStop={() => void stop()} />}
 
       <section aria-labelledby="omeka-read">
@@ -369,14 +388,14 @@ export function OmekaImport() {
           label={t("omeka_import.read.address")}
           name="omeka-address"
           value={address}
-          onChange={setAddress}
+          onChange={typed(setAddress)}
           maxLength={2000}
         />
         <Field
           label={t("omeka_import.read.key_identity")}
           name="omeka-key-identity"
           value={identity}
-          onChange={setIdentity}
+          onChange={typed(setIdentity)}
           autoComplete="off"
           maxLength={200}
           help={t("omeka_import.read.key_help")}
@@ -386,7 +405,7 @@ export function OmekaImport() {
           name="omeka-key-credential"
           type="password"
           value={credential}
-          onChange={setCredential}
+          onChange={typed(setCredential)}
           autoComplete="off"
           maxLength={200}
         />
@@ -395,7 +414,7 @@ export function OmekaImport() {
             type="checkbox"
             checked={allowPrivate}
             onChange={(e) => {
-              setAllowPrivate(e.target.checked);
+              typed(setAllowPrivate)(e.target.checked);
             }}
           />{" "}
           {t("omeka_import.read.private")}
@@ -406,7 +425,7 @@ export function OmekaImport() {
               type="checkbox"
               checked={startOver}
               onChange={(e) => {
-                setStartOver(e.target.checked);
+                typed(setStartOver)(e.target.checked);
               }}
             />{" "}
             {t("omeka_report.fresh")}
@@ -428,6 +447,7 @@ export function OmekaImport() {
         <OmekaUpload
           hasSnapshot={snap !== null}
           isDisabled={busy || running}
+          onChange={reauth.cancel}
           run={(work) =>
             act(async () => {
               await work();
@@ -535,7 +555,7 @@ export function OmekaImport() {
                 value={chosen}
                 disabled={busy || confirming}
                 onChange={(e) => {
-                  setSiteId(e.target.value);
+                  typed(setSiteId)(e.target.value);
                 }}
               >
                 {only === undefined ? (

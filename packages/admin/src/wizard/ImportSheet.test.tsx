@@ -596,6 +596,25 @@ describe("the guided import's answers (T-186)", () => {
     expect(rowsText([1, 2, 3, 4, 5, 6, 7])).toBe("Rows 1, 2, 3, 4, 5 and 2 more");
   });
 
+  it("tells each column the same words are about (S-1848)", () => {
+    const message = '"soon" is not a date.';
+    const groups = groupProblems(
+      [
+        {
+          row: 2,
+          status: "refused",
+          problems: [message, message],
+          details: [
+            { message, about: "made", column: "When" },
+            { message, about: "seen", column: "Last seen" },
+          ],
+        },
+      ],
+      TEMPLATE,
+    );
+    expect(groups.map((g) => g.column)).toEqual(["When", "Last seen"]);
+  });
+
   it("sends the answers for names before the file, only for fields a column fills", async () => {
     let body: Blob | undefined;
     let address = "";
