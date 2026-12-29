@@ -70,7 +70,11 @@ test("the next ID number is filled in, and can be changed before saving", async 
   await expect(page.getByText(/filled in the next number/)).toBeVisible();
   await accessible(page, "New item, number filled in");
   await page.setViewportSize({ width: 375, height: 800 });
-  await box.scrollIntoViewIfNeeded();
+  // The side menu slides away first.
+  await page.waitForTimeout(600);
+  await box.evaluate((el) => {
+    el.scrollIntoView({ block: "center" });
+  });
   await page.screenshot({ path: join(shots, "phone.png") });
   await page.setViewportSize({ width: 1280, height: 900 });
   await box.fill("AB3C5N0150");
