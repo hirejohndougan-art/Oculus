@@ -249,6 +249,10 @@ export function createPreview(o) {
         ) {
           // The canvas couldn't place it (markup it doesn't recognise): render the page.
           want = "full";
+        } else if (c.editingId && c.editingId()) {
+          // Someone is typing on the canvas: drawing the page again would take the text from under
+          // them. When they stop, the element is asked for once more (refresh), and then the page.
+          return;
         } else if (c.refreshToc && hasPageAware(st.elements) && false === c.refreshToc()) {
           // A heading or the table of contents may have changed. It is written with the
           // page, and this canvas can't list the headings again by itself: render the page (S-2220).

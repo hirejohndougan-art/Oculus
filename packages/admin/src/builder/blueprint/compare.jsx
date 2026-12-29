@@ -5,6 +5,7 @@
  * (green), removed (red) or changed (amber) are outlined. A list of the
  * changes sits beside them; clicking one scrolls both versions to it.
  */
+import { setSheet } from "./sheets";
 import { wp } from "./wp";
 import { config, useStore, typeOf } from "./store";
 import { DEVICES } from "./controls";
@@ -164,9 +165,11 @@ function VersionPicker({ id, label, value, onChange, revisions }) {
         id={id}
         className="bpb-input bpb-select"
         value={String(value)}
-        onChange={(e) =>
-          onChange(CURRENT === e.target.value ? CURRENT : parseInt(e.target.value, 10))
-        }
+        onChange={(e) => {
+          // Oculus: a version's ID is words (its page and its number), not a number.
+          const chosen = revisions.find((r) => String(r.id) === e.target.value);
+          onChange(chosen ? chosen.id : CURRENT);
+        }}
       >
         <option value={CURRENT}>{__("Current draft (in the editor)", "blueprint-builder")}</option>
         {revisions.map((r) => (

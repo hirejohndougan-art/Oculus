@@ -153,7 +153,15 @@ function noteCounts(list) {
 
 export default function App() {
   const [state, send] = useReducer(reducer, undefined, initialState);
+  // One message at a time, each for its own time: an earlier one's end never takes a later one away.
+  const toastTimer = useRef(0);
+  const say = useCallback((msg, kind, ms) => {
+    send({ type: "TOAST", toast: { msg, kind, t: Date.now() } });
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => send({ type: "TOAST", toast: null }), ms);
+  }, []);
   // A change that would take away an element the page always keeps is refused, and says why (T-205a).
+  // Answers whether it was made. `asSaved`: a copy from the server, which is shown whatever it holds.
   const dispatch = useCallback((action) => {
     const { kept } = config.post;
     const hides =
@@ -164,15 +172,15 @@ export default function App() {
       );
     const now = stateRef.current;
     const lost =
-      kept && kept.length && ("SET_ELEMENTS" === action.type || hides)
+      kept && kept.length && !action.asSaved && ("SET_ELEMENTS" === action.type || hides)
         ? lostKept(kept, reducer(now, action).elements, now.elements)
         : undefined;
     if (!lost) {
       send(action);
-      return;
+      return true;
     }
-    send({ type: "TOAST", toast: { msg: lost.why, kind: "info", t: Date.now() } });
-    setTimeout(() => send({ type: "TOAST", toast: null }), 6000);
+    say(lost.why, "info", 6000);
+    return false;
   }, []);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -328,11 +336,9 @@ export default function App() {
     }
   }, []);
 
-  const toast = useCallback((msg, kind = "info") => {
-    dispatch({ type: "TOAST", toast: { msg, kind, t: Date.now() } });
-    setTimeout(() => dispatch({ type: "TOAST", toast: null }), 3500);
-  }, []);
+  const toast = useCallback((msg, kind = "info") => say(msg, kind, 3500), []);
 
+  /** False when the page keeps something this would take away: then nothing changed, and it was said. */
   const setElements = (elements, key, label) =>
     dispatch({ type: "SET_ELEMENTS", elements, key, label });
 
@@ -402,6 +408,19 @@ export default function App() {
       return atRoot(rootIndex(t) + 1);
     }
     return tree.insert(elements, parent.id, t.index + (after ? 1 : 0), widget);
+  };
+
+  // A section holds only so many columns; said wherever one more is asked for.
+  const fullSection = (sec) => {
+    if (sec.elements.length < tree.MAX_COLUMNS) {
+      return false;
+    }
+    /* translators: %d: how many columns */
+    toast(
+      sprintf(__("A section can hold up to %d columns.", "blueprint-builder"), tree.MAX_COLUMNS),
+      "error",
+    );
+    return true;
   };
 
   const actions = {
@@ -475,8 +494,8 @@ export default function App() {
           return;
         }
         const targetSec = tgt.parent;
-        if (targetSec.id !== src.parent.id && targetSec.elements.length >= 10) {
-          toast(__("A section can hold up to 10 columns.", "blueprint-builder"), "error");
+        const other = targetSec.id !== src.parent.id;
+        if (other && fullSection(targetSec)) {
           return;
         }
         next = tree.move(s.elements, id, targetSec.id, tgt.index + ("after" === where ? 1 : 0));
@@ -484,6 +503,9 @@ export default function App() {
         const oldSec = tree.find(next, src.parent.id);
         if (oldSec && !oldSec.el.elements.length) {
           next = tree.remove(next, src.parent.id);
+        }
+        if (other) {
+          next = tree.evenColumns(tree.evenColumns(next, src.parent.id), targetSec.id);
         }
       } else {
         const without = tree.remove(s.elements, id);
@@ -504,7 +526,7 @@ export default function App() {
     addColumn(sectionId) {
       const s = stateRef.current;
       const sec = tree.find(s.elements, sectionId);
-      if (!sec || sec.el.elements.length >= 10) {
+      if (!sec || fullSection(sec.el)) {
         return;
       }
       const n = sec.el.elements.length + 1;
@@ -529,7 +551,7 @@ export default function App() {
         toast(slotMsg(), "info");
         return;
       }
-      if ("column" === r.el.elType && r.parent.elements.length >= 10) {
+      if ("column" === r.el.elType && fullSection(r.parent)) {
         return;
       }
       const copy = tree.cloneWithNewIds(r.el);
@@ -543,6 +565,34 @@ export default function App() {
       }
       setElements(next, null, "Duplicated " + titleOf(r.el));
       dispatch({ type: "SELECT", id: copy.id });
+    },
+    // Several at once, as one step: each copied after itself, and not again with what holds it.
+    duplicateMany(ids) {
+      const s = stateRef.current;
+      let next = s.elements;
+      let n = 0;
+      ids.forEach((x) => {
+        const r = tree.find(next, x);
+        if (
+          !r ||
+          isItemBox(r.parent) ||
+          isLocked(next, x) ||
+          r.path.slice(0, -1).some((above) => ids.includes(above.id)) ||
+          ("column" === r.el.elType && fullSection(r.parent))
+        ) {
+          return;
+        }
+        const parentId = r.parent ? r.parent.id : null;
+        next = tree.insert(next, parentId, r.index + 1, tree.cloneWithNewIds(r.el));
+        if ("column" === r.el.elType) {
+          next = tree.evenColumns(next, parentId);
+        }
+        n++;
+      });
+      if (n) {
+        /* translators: %d: number of elements */
+        setElements(next, null, sprintf(__("Duplicated %d elements", "blueprint-builder"), n));
+      }
     },
     remove(id) {
       const s = stateRef.current;
@@ -602,10 +652,11 @@ export default function App() {
         next = tree.insert(s.elements, null, idx, copy);
       } else if ("column" === copy.elType) {
         const sec = r ? r.path.find((p) => "section" === p.elType) : null;
-        if (!sec || sec.elements.length >= 10) {
+        if (!sec || fullSection(sec)) {
           return;
         }
         next = tree.insert(s.elements, sec.id, sec.elements.length, copy);
+        next = tree.evenColumns(next, sec.id);
       } else {
         next = placeWidget(
           s.elements,
@@ -762,7 +813,7 @@ export default function App() {
         return;
       }
       /* translators: 1: element name, 2: template name */
-      setElements(
+      const made = setElements(
         res.elements,
         null,
         sprintf(
@@ -771,6 +822,9 @@ export default function App() {
           title || __("a template", "blueprint-builder"),
         ),
       );
+      if (!made) {
+        return;
+      }
       dispatch({ type: "SELECT", id: res.first });
       toast(__("Replaced. Undo with Ctrl+Z.", "blueprint-builder"), "success");
     },
@@ -1048,6 +1102,7 @@ export default function App() {
       "insertSection",
       "moveElement",
       "duplicate",
+      "duplicateMany",
       "remove",
       "replaceWith",
       "paste",
@@ -1117,14 +1172,21 @@ export default function App() {
       closeMenus: () => setCtx(null),
       openLibrary: (index) => setLibraryAt(undefined === index ? -1 : index),
       openTemplate: (id) => {
-        const place = plainData && layoutRef.current.plain && plainData.every.find((x) => x.id === id);
+        if (id === (config.post || {}).templateType) {
+          return; // It is what is open.
+        }
+        // An exhibit has a header of its own: the site's never opens from one of its pages.
+        const elsewhere = plainData && (layoutRef.current.plain || plainData.inExhibit);
+        const place = elsewhere && plainData.every.find((x) => x.id === id);
         if (place) {
           goTo(place.href);
+        }
+        if (elsewhere) {
           return;
         }
         guardLeave(() => openDoc(id));
       },
-      returnToPage: () => guardLeave(() => returnToPage()),
+      returnToPage: () => guardLeave(() => afterSave(returnToPage)),
       openNotes: (id) => {
         dispatch({ type: "SET_PANEL", panel: "notes" });
         dispatch({ type: "SELECT", id });
@@ -1533,40 +1595,52 @@ export default function App() {
     next();
   };
 
-  // Open a header or footer in this editor. The page is kept in memory and shown as static content.
+  // A save on its way belongs to what is open now: its answer is let come first.
+  const afterSave = (next) => {
+    if (savingRef.current) {
+      setTimeout(() => afterSave(next), 150);
+      return;
+    }
+    next();
+  };
+  // Open a header or footer in this editor. The page is kept in memory.
   const openDoc = (id) => {
-    apiFetch({ path: "/bpb/v1/document/" + encodeURIComponent(id) })
-      .then((doc) => {
-        if (!docModeRef.current) {
-          safety.beforeDoc();
-          pageStash.current = {
-            state: stateRef.current,
-            config: config.post,
-            canvasUrl: (config.post || {}).canvasUrl || "",
-          };
-        }
-        const page = pageStash.current;
-        const sep = page.canvasUrl.indexOf("?") >= 0 ? "&" : "?";
-        config.post = {
-          ...page.config,
-          id: doc.id,
-          title: doc.title,
-          status: doc.status,
-          postType: doc.postType,
-          templateType: doc.templateType,
-          canvasUrl: page.canvasUrl + sep + "bpb_edit_doc=" + doc.id,
+    const show = (doc) => {
+      if (!docModeRef.current) {
+        safety.beforeDoc();
+        pageStash.current = {
+          state: { ...stateRef.current, saving: false },
+          config: config.post,
+          canvasUrl: (config.post || {}).canvasUrl || "",
         };
-        docModeRef.current = { kind: doc.templateType, id: doc.id };
-        safety.loadDoc(doc);
-        canvasRef.current = null;
-        dispatch({
-          type: "LOAD_DOC",
-          elements: doc.elements,
-          pageSettings: doc.pageSettings,
-          title: doc.title,
-          status: doc.status,
-        });
-      })
+      }
+      const page = pageStash.current;
+      const sep = page.canvasUrl.indexOf("?") >= 0 ? "&" : "?";
+      config.post = {
+        ...page.config,
+        id: doc.id,
+        title: doc.title,
+        status: doc.status,
+        postType: doc.postType,
+        templateType: doc.templateType,
+        canvasUrl: page.canvasUrl + sep + "bpb_edit_doc=" + doc.id,
+        // What a header always keeps, not what the page does.
+        kept: doc.kept || [],
+        toKeep: [],
+      };
+      docModeRef.current = { kind: doc.templateType, id: doc.id };
+      safety.loadDoc(doc);
+      canvasRef.current = null;
+      dispatch({
+        type: "LOAD_DOC",
+        elements: doc.elements,
+        pageSettings: doc.pageSettings,
+        title: doc.title,
+        status: doc.status,
+      });
+    };
+    apiFetch({ path: "/bpb/v1/document/" + encodeURIComponent(id) })
+      .then((doc) => afterSave(() => show(doc)))
       .catch((e) =>
         toast((e && e.message) || __("Could not open that.", "blueprint-builder"), "error"),
       );
@@ -1688,7 +1762,12 @@ export default function App() {
       runShortcut(sc);
       return;
     }
-    if (typing) {
+    // The keys below change the page: not while it is seen as a visitor does, nor under an open window.
+    if (
+      typing ||
+      layoutRef.current.visitor ||
+      document.querySelector('[aria-modal="true"], dialog[open]')
+    ) {
       return;
     }
     // Enter on selected text (canvas, or its row in Structure) types in it on the canvas.
@@ -1725,7 +1804,7 @@ export default function App() {
     } else if (s.selectedId && mod && "d" === k) {
       e.preventDefault();
       if (s.multi.length > 1) {
-        s.multi.forEach((x) => actions.duplicate(x));
+        actions.duplicateMany(s.multi);
       } else {
         actions.duplicate(s.selectedId);
       }
@@ -1762,7 +1841,8 @@ export default function App() {
     const h = (e) => onKey(e);
     window.addEventListener("keydown", h);
     const leave = (e) => {
-      if (stateRef.current.dirty || stateRef.current.kitDirty) {
+      const behind = pageStash.current && pageStash.current.state.dirty;
+      if (stateRef.current.dirty || stateRef.current.kitDirty || behind) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -1830,7 +1910,9 @@ export default function App() {
   function ribbonProps() {
     const sel = state.selectedId;
     const isTpl = !!p.templateType;
-    const isComponent = "component" === p.templateType;
+    // The footer of the site isn't there for someone who may edit only an exhibit.
+    const noPart = (id) =>
+      !!plainData && plainData.inExhibit && !plainData.every.some((x) => x.id === id);
     const canKit = config.canEditKit !== false && !CONTENT_ONLY;
     const site = (title) => () => {
       if (stylebook) {
@@ -2133,6 +2215,14 @@ export default function App() {
             label: __("Page", "blueprint-builder"),
             items: [
               {
+                // Oculus: the canvas holds only the header or footer, so the way back is here.
+                label: __("Back to the page", "blueprint-builder"),
+                icon: "back",
+                big: true,
+                hidden: !docModeRef.current,
+                run: () => window.BPBEditor.returnToPage(),
+              },
+              {
                 label: __("Page title", "blueprint-builder"),
                 icon: "gear",
                 big: true,
@@ -2150,6 +2240,7 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "header" === p.templateType,
+                hidden: noPart("header"),
                 run: () => window.BPBEditor.openTemplate("header"),
               },
               {
@@ -2157,6 +2248,7 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "footer" === p.templateType,
+                hidden: noPart("footer"),
                 run: () => window.BPBEditor.openTemplate("footer"),
               },
             ],
@@ -2289,6 +2381,7 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "header" === p.templateType,
+                hidden: noPart("header"),
                 run: () => window.BPBEditor.openTemplate("header"),
               },
               {
@@ -2296,6 +2389,7 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "footer" === p.templateType,
+                hidden: noPart("footer"),
                 run: () => window.BPBEditor.openTemplate("footer"),
               },
             ],
@@ -2355,7 +2449,7 @@ export default function App() {
     );
     const right = (
       <>
-        {plainData && (
+        {plainData && !docModeRef.current && (
           <Button variant="secondary" onClick={() => setPlain(true)}>
             {t("builder.plain.plain")}
           </Button>
@@ -2786,11 +2880,14 @@ export default function App() {
     return (
       <HistoryPanel
         onRestore={(res) => {
-          setElements(
+          const made = setElements(
             res.elements || [],
             "restore-revision",
             __("Restored a revision", "blueprint-builder"),
           );
+          if (!made) {
+            return;
+          }
           dispatch({
             type: "REPLACE_PAGE_SETTINGS",
             settings: res.page_settings || {},

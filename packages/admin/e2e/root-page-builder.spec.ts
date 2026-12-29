@@ -100,12 +100,12 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   // By keyboard only: the chosen picture moves among its neighbours, and Undo puts it back.
   const order = () =>
     canvas.locator(".bpb-widget").evaluateAll((all) => all.map((e) => e.getAttribute("data-id")));
-  const before = await order();
+  const placed = await order();
   await picture.click();
   await page.keyboard.press("Alt+ArrowUp");
-  await expect.poll(order).not.toEqual(before);
+  await expect.poll(order).not.toEqual(placed);
   await page.keyboard.press("Control+z");
-  await expect.poll(order).toEqual(before);
+  await expect.poll(order).toEqual(placed);
 
   // Oculus's own check of what is on the canvas.
   await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
@@ -155,6 +155,35 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await expect(canvas.getByLabel(/Your name/i).first()).toBeVisible();
   await shot(page, "b-form");
   await editor.getByRole("button", { name: /^Undo/ }).first().click();
+
+  // The header opened in place, and the way back to the page as it was left (F41).
+  await editor.locator(".bpb-rb-tab", { hasText: "Page" }).click();
+  await editor.getByRole("button", { name: "Header", exact: true }).click();
+  await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
+  await editor.locator(".bpb-rb-tab", { hasText: "Header and footer" }).click();
+  await shot(page, "b2-header-in-place");
+  await editor.getByRole("button", { name: "Back to the page" }).click();
+  await expect(canvas.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
+
+  // What was published beside what is here now: drawn with the page's styles, each change outlined (F41).
+  await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
+  await editor.getByRole("button", { name: "History", exact: true }).click();
+  await editor.getByRole("tab", { name: "Revisions" }).click();
+  await editor
+    .getByRole("button", { name: /^Compare the revision/ })
+    .first()
+    .click();
+  const versions = page.getByRole("dialog", { name: "Compare versions" });
+  const then = versions.locator("iframe").first().contentFrame();
+  const drawn = then.getByRole("heading", { name: "Visit the invented archive" });
+  await expect(drawn).toBeVisible();
+  expect(await drawn.evaluate((h) => getComputedStyle(h).color)).toBe(
+    await canvas
+      .getByRole("heading", { name: "Visit the invented archive" })
+      .evaluate((h) => getComputedStyle(h).color),
+  );
+  await shot(page, "b3-compare");
+  await versions.getByRole("button", { name: "Close" }).click();
 
   // What visitors get is what the canvas showed.
   const visitor = await page.context().newPage();

@@ -15,7 +15,7 @@ import { stepValue, convertUnit } from "./units";
 import { canvasDoc } from "./kit-live";
 import { setHoverPreview, isHoverPreview, onHoverPreview } from "./force-state";
 
-const { useState, useEffect, useRef, useMemo } = wp.element;
+const { useState, useEffect, useRef, useMemo, useId } = wp.element;
 const { __, sprintf } = wp.i18n;
 
 export const DEVICES =
@@ -222,7 +222,7 @@ function DynamicPill({ entry, onChange, onRemove, image }) {
 }
 
 /** Label row + control, with responsive handling. */
-export function Field({ control, settings, onChange, device, setDevice, el }) {
+export function Field({ control, settings, onChange, device, setDevice, el, within }) {
   const Comp = REGISTRY[control.type] || TextControl;
   const k = keyFor(control, device);
   const value = settings[k];
@@ -249,7 +249,8 @@ export function Field({ control, settings, onChange, device, setDevice, el }) {
   if ("notice" === control.type) {
     return <div className="bpb-field-notice">{control.label}</div>;
   }
-  const id = "bpb-c-" + control.name;
+  // `within`: the list entry it is in, whose fields may be called as the element's own are.
+  const id = "bpb-c-" + (within ? within + "-" : "") + control.name;
   const pickDyn = (t) => {
     const defaults = {};
     (t.controls || []).forEach((c) => undefined !== c.default && (defaults[c.name] = c.default));
@@ -743,7 +744,7 @@ function ChooseControl({ control, value, onChange, placeholderValue }) {
   const opts = control.options || {};
   const current = undefined === value ? placeholderValue : value;
   return (
-    <div className="bpb-choose" role="group">
+    <div className="bpb-choose" role="group" aria-label={control.label}>
       {Object.keys(opts).map((k) => (
         <button
           key={k}
@@ -1062,7 +1063,17 @@ function ColorPicker({
           spellCheck={false}
           onChange={(e) => {
             setText(e.target.value);
-            onChange(e.target.value);
+            // Oculus: half a color, or one written another way, would keep the page from being saved.
+            const c = parseColor(e.target.value);
+            const out = c ? formatColor(c) : e.target.value.trim();
+            if (c || "" === out) {
+              emitted.current = out;
+              if (c) {
+                setHsv(rgbToHsv(c));
+                setAlpha(c.a);
+              }
+              onChange(out);
+            }
           }}
           aria-label={__("Color value", "blueprint-builder")}
         />
@@ -1562,7 +1573,8 @@ export function DimensionsControl({ control, value, onChange, placeholderValue, 
 /* ---------------- url ---------------- */
 
 // A URL, anchor, mailto/tel, or bare web address (www.site.com, site.org/page) is a link, not a page name.
-const LINK_RE = /^(https?:|\/|#|mailto:|tel:|www\.|[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$))/i;
+// Oculus: nor is a record, a search or a page by its ID, as a chosen one is written.
+const LINK_RE = /^(https?:|\/|#|mailto:|tel:|record:|search:|page:|www\.|[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$))/i;
 
 function decodeTitle(s) {
   const t = document.createElement("textarea");
@@ -1628,7 +1640,15 @@ function UrlControl({ id, value, onChange, control, onChangeMany }) {
   const showList = focused && searching;
 
   return (
-    <div className="bpb-url">
+    <div
+      className="bpb-url"
+      onBlur={(e) => {
+        // Not when the keyboard goes on to what was found.
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          setFocused(false);
+        }
+      }}
+    >
       <div className="bpb-url__row">
         <input
           id={id}
@@ -1638,7 +1658,6 @@ function UrlControl({ id, value, onChange, control, onChangeMany }) {
           value={v.url || ""}
           placeholder={control.placeholder || "https://  or type a page name"}
           onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           onChange={(e) => set({ url: e.target.value })}
         />
         <button
@@ -1968,10 +1987,18 @@ export function MediaSource({ v, onChange, line }) {
   const cited = v.cited || {};
   const isRecord = String(v.id || "").startsWith("record:");
   const known = undefined !== v.source || undefined !== v.entry || cited.line;
+  // The picture as it is when its source is found, which may be a while.
+  const latest = useRef(null);
+  latest.current = { v, onChange };
   const fill = () => {
     setBusy(true);
     wp.apiFetch({ path: "/oculus/v1/record-words?id=" + encodeURIComponent(v.id.slice(7)) })
-      .then(({ source, entry }) => onChange({ ...v, source, entry }))
+      .then(({ source, entry }) => {
+        const now = latest.current;
+        if (now.v.id === v.id) {
+          now.onChange({ ...now.v, source, entry });
+        }
+      })
       .catch(() => {})
       .then(() => setBusy(false));
   };
@@ -2160,19 +2187,27 @@ function IconControl({ value, onChange }) {
 function WysiwygControl({ value, onChange, control }) {
   const ref = useRef(null);
   const last = useRef(value);
+  // The text as the browser writes it: only another is a change, not a click into the box.
+  const written = useRef("");
   useEffect(() => {
     if (ref.current && value !== last.current) {
       ref.current.innerHTML = value || "";
+      written.current = ref.current.innerHTML;
       last.current = value;
     }
   }, [value]);
   useEffect(() => {
     if (ref.current) {
       ref.current.innerHTML = value || "";
+      written.current = ref.current.innerHTML;
     }
   }, []);
   const emit = () => {
     const html = ref.current.innerHTML;
+    if (html === written.current) {
+      return;
+    }
+    written.current = html;
     last.current = html;
     onChange(html);
   };
@@ -2304,6 +2339,7 @@ function Sub({ def, obj, setObj, device, setDevice, el }) {
   const Comp = REGISTRY[control.type] || TextControl;
   const k = keyFor(control, device);
   const val = obj[k];
+  const id = useId();
   return (
     <div
       className={
@@ -2314,6 +2350,7 @@ function Sub({ def, obj, setObj, device, setDevice, el }) {
     >
       <div className="bpb-field__label">
         <FieldLabel
+          htmlFor={id}
           control={control}
           value={val}
           placeholderValue={inherited(obj, control, device)}
@@ -2323,6 +2360,7 @@ function Sub({ def, obj, setObj, device, setDevice, el }) {
       </div>
       <div className="bpb-field__control">
         <Comp
+          id={id}
           control={control}
           value={val}
           placeholderValue={inherited(obj, control, device)}
@@ -2991,6 +3029,7 @@ function RepeaterControl({ control, value, onChange, device, setDevice, settings
                     <div key={f.name}>
                       <Field
                         control={f}
+                        within={control.name + "-" + (item._id || i)}
                         settings={item}
                         device={device}
                         setDevice={setDevice}

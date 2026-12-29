@@ -4,7 +4,7 @@ Copied from Blueprint (`hirejohndougan-art/blueprint`, commit `45598c0`, MIT: se
 
 **Keep these files as close to Blueprint's as possible**, in its own code style (Prettier and the type checker leave them alone), so a fix there can be carried here by a diff. To see what differs: `diff -r <blueprint>/src/editor packages/admin/src/builder/blueprint`.
 
-Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `sheets.js`, `oculus.css`, `keep-as.jsx` (marking what a standard page always keeps, S-1030; `panels.jsx` shows it), `route.jsx` (a tour's route line, T-214; `controls.jsx` shows it), `adapter/` (Oculus's answers to the editor: its settings, drawing, saving, pictures and library, T-199c), `App.d.ts`, the tests and this file.
+Ours: `wp.ts` (what stands in for WordPress), `open.ts`, `sheets.js`, `oculus.css`, `keep-as.jsx` (marking what a standard page always keeps, S-1030; `panels.jsx` shows it), `route.jsx` (a tour's route line, T-214; `controls.jsx` shows it), `adapter/` (Oculus's answers to the editor: its settings, drawing, saving, pictures and library, T-199c), the `.d.ts` files, the tests and this file.
 
 Changed in the copied files:
 
@@ -16,6 +16,8 @@ Changed in the copied files:
 - `App.jsx`: the canvas is a `srcDoc` frame, so it has the admin's own policy; "Publish anyway" when the server only warned; View page opens the live page with the edit bar; no Duplicate, Notes, Style book, components or presets. The Page tab opens the header and footer in place.
 - `App.jsx`, `save-safety.jsx`: with `savesItself`, a page saves its draft by itself two seconds after the last change and says when (S-2950).
 - `controls.jsx`: formatted text has bold, italic, links and lists only, and a link no `nofollow` or attributes: that is all a page keeps. `panels.jsx`, `palette.jsx`: only the widgets that go in what is open (`fitsHere`). `library.jsx`: the site's own saved sections and pages, and the presets of the packs the site offers in the "blocks" tab, called Packs, each with a note (S-520).
+- Bugs found in the full review (F41), which Blueprint's own copy has too: several elements duplicated at once (`App.jsx` `duplicateMany`, `context-menu.jsx`); one message's timer taking away the next, and Delete reaching the page under an open window (`App.jsx`); widths shared out again when a column is moved or pasted (`tree.js` `evenColumns`); names on the fields of groups and list entries, links chosen by keyboard, a click into a text box that counted as a change (`controls.jsx`); "opens in a new tab" typed into a heading (`canvas/canvas.js`); `linked` counted as a device's own value (`device-changes.js`).
+- Ours only, from the same review: six columns at most, as the server takes (`tree.js` `MAX_COLUMNS`); Back to the page, since the canvas shows only the header or footer that is open (`App.jsx`); from an exhibit's page, its own header and never the site's; a visitor's view can't be changed; `compare.jsx` reads version IDs as words; a table of contents waits until typing on the canvas ends (`live-preview.js`).
 - `canvas/` runs inside the page's frame, not here: `adapter/config.ts` makes its document.
 
 The drawing engine is `packages/core/src/blueprint/` (T-199e). To take in a newer Blueprint: run `tools/blueprint-export/settings.mjs`, build core, run `golden.mjs`, then the tests. `golden.test.ts` compares every setting with what Blueprint's own PHP draws.

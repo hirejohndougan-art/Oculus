@@ -583,6 +583,9 @@
   });
 
   root.addEventListener("contextmenu", function (e) {
+    if (watching()) {
+      return;
+    }
     var el = outer(e.target).closest(".bpb-el");
     if (el && E()) {
       e.preventDefault();
@@ -819,6 +822,11 @@
     return P.BPB_DRAG || window.BPB_DRAG || null;
   }
 
+  // The page as a visitor sees it (Oculus, S-2970): only looked at.
+  function watching() {
+    return document.documentElement.classList.contains("bpbc-visitor");
+  }
+
   function startMove(kind, el, e) {
     if (!el) {
       return;
@@ -848,6 +856,10 @@
     startMove("column", active.column, e);
   });
   root.addEventListener("dragstart", function (e) {
+    if (watching()) {
+      e.preventDefault();
+      return;
+    }
     if (
       editing &&
       e.target &&
@@ -1574,6 +1586,10 @@
       return false;
     }
     var target = found.target;
+    // "(opens in a new tab)", for screen readers, is the link's and not typed text (Oculus).
+    Array.prototype.forEach.call(target.querySelectorAll(".screen-reader-text"), function (n) {
+      n.remove();
+    });
     editing = {
       id: id,
       el: el,
@@ -1665,7 +1681,7 @@
   // A double click on text, or a click on text that is already selected, starts typing.
   root.addEventListener("dblclick", function (e) {
     var el = outer(e.target).closest(".bpb-el");
-    if (el && !editing && inlineSpec(el)) {
+    if (el && !editing && !watching() && inlineSpec(el)) {
       if (selectedId !== el.dataset.id && E()) {
         E().select(el.dataset.id);
         selectedId = el.dataset.id;
