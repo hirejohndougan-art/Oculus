@@ -16,7 +16,7 @@ import {
   type UserId,
   type Validated,
 } from "@oculus/core";
-import { readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
+import { MAX_AUTHORITIES, readAuthorities, recordsWithNames } from "@oculus/db/on-demand";
 import {
   grantWriterRole,
   insertOrganization,
@@ -1146,6 +1146,46 @@ describe("the name search in SQL (S-241)", () => {
     await expect(read(["josé"])).rejects.toThrow(TypeError);
     await expect(read(["x%"])).rejects.toThrow(TypeError);
   });
+});
+
+describe("past the most authorities read at once (S-1954)", () => {
+  it("opens the page of one that search finds there", async () => {
+    await ready();
+    const w = await world();
+    const c = at(w.org, w.cataloger, w.s1);
+    await s.owner.transaction(async (tx) => {
+      const made = await tx.rows<{ id: string }>(sql`
+        INSERT INTO public.records (id, organization_id, site_id, kind, title, workflow_state,
+          template_key, fields, agent_type, version, created_at, updated_at)
+        SELECT gen_random_uuid(), r.organization_id, r.site_id, r.kind, 'Aardvark ' || n,
+          r.workflow_state, r.template_key, '{}'::jsonb, r.agent_type, 1, r.created_at, r.updated_at
+        FROM public.records r, generate_series(1, ${MAX_AUTHORITIES}::integer) AS n
+        WHERE r.id = ${w.smith}::uuid
+        RETURNING id::text AS id`);
+      await tx.execute(sql`
+        INSERT INTO public.record_versions (organization_id, record_id, version, record, actor)
+        SELECT organization_id, id, version, public.record_snapshot(r), 'system:direct_sql'
+        FROM public.records r WHERE id = ANY (${made.map((m) => m.id)}::uuid[])`);
+    });
+    const slow = createService(s.writer, { searchTimeoutMs: 30_000 });
+    const found = ok(await slow.listAuthorities(c, { query: "smith john" }));
+    expect(found.authorities.map((a) => a.recordId).sort()).toEqual([w.smith, w.smithAgain].sort());
+    const smith = ok(await slow.authorityUses(c, w.smith));
+    expect(smith.authority).toEqual(found.authorities.find((a) => a.recordId === w.smith));
+    expect(smith.records.map((r) => r.recordId).sort()).toEqual([w.o1, w.o2].sort());
+    // One whose name has no word the search in SQL takes opens too.
+    const other = ok(
+      await service.createRecord(at(w.org, folks.root, w.s1), {
+        kind: "agent",
+        agentType: "person",
+        title: "Чехов",
+        templateKey: "t-authority",
+        fields: {},
+      }),
+    ).record.id;
+    expect(ok(await slow.authorityUses(c, other)).authority.title).toBe("Чехов");
+    expect(codes(await slow.authorityUses(c, w.onOtherSite))).toEqual(["unknown_record"]);
+  }, 120_000);
 });
 
 describe("sheetMatches (T-116 part: names in a spreadsheet's columns)", () => {

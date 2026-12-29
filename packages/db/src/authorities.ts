@@ -146,6 +146,11 @@ export async function readAuthorities(
    * which it applies after. The caller passes the ASCII ones.
    */
   words: readonly string[] = [],
+  /**
+   * One authority to read whatever its name (S-1954): with `words`, beside
+   * those they match; with none, alone. How one past `MAX_AUTHORITIES` is read.
+   */
+  only?: RecordId,
 ): Promise<AuthorityRows> {
   if (!isOrganizationId(organizationId)) throw new TypeError("Not an organization ID.");
   if (!(AUTHORITY_KINDS as readonly string[]).includes(kind)) {
@@ -155,9 +160,11 @@ export async function readAuthorities(
   if (words.length > 20 || !words.every((w) => /^[a-z0-9]{1,100}$/.test(w))) {
     throw new TypeError("Not a list of folded words.");
   }
+  if (only !== undefined && !isRecordId(only)) throw new TypeError("Not a record ID.");
   const all = sites === "all";
   const siteList = all ? [] : [...sites];
   const anyWords = words.length > 0;
+  const one = only ?? null;
   const rows = await db.rows<{
     id: string;
     kind: string;
@@ -179,13 +186,15 @@ export async function readAuthorities(
       WHERE r.organization_id = ${organizationId}::uuid
         AND r.kind = ${kind}::text
         AND (${all}::boolean OR r.site_id = ANY(${siteList}::uuid[]))
-        AND (NOT ${anyWords}::boolean OR NOT EXISTS (
+        AND ((NOT ${anyWords}::boolean AND ${one}::uuid IS NULL)
+             OR r.id = ${one}::uuid
+             OR (${anyWords}::boolean AND NOT EXISTS (
           SELECT 1 FROM unnest(${[...words]}::text[]) AS w
           WHERE ' ' || regexp_replace(
                   lower(regexp_replace(normalize(r.title, NFKD), '[\u0300-\u036f]', '', 'g')),
                   '[^[:alnum:]]+', ' ', 'g')
-                NOT LIKE '% ' || w || '%'))
-      ORDER BY lower(r.title), r.title, r.id
+                NOT LIKE '% ' || w || '%')))
+      ORDER BY (r.id = ${one}::uuid) DESC NULLS LAST, lower(r.title), r.title, r.id
       LIMIT ${MAX_AUTHORITIES + 1}::integer
     ),
     links AS (
