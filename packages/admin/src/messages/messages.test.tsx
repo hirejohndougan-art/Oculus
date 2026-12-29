@@ -159,7 +159,7 @@ describe("the messages page", () => {
       );
     });
     await waitFor(() => {
-      expectscreen.getByLabelText<HTMLTextAreaElement>("Write a message").value).toBe("");
+      expect(screen.getByLabelText<HTMLTextAreaElement>("Write a message").value).toBe("");
     });
   });
 
