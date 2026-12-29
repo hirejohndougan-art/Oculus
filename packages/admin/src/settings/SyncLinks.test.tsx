@@ -307,6 +307,55 @@ describe("the Sync links settings", () => {
     await user.click(await screen.findByRole("button", { name: "Run Invented museum now" }));
     expect(await screen.findByText(/The link changed meanwhile/)).toBeTruthy();
   });
+  it("drop a link waiting for the password when its form is changed (S-1843)", async () => {
+    server({
+      routes: { "POST /api/system/sync-links": [403, { error: "reauthentication_required" }] },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sync-links");
+    const form = await screen.findByRole("form", { name: "Make a link" });
+    const boxes = within(form).getAllByRole("textbox");
+    await user.type(boxes[0] as HTMLElement, "Invented museum");
+    await user.type(boxes[1] as HTMLElement, "https://museum.example.org");
+    await user.type(within(form).getByLabelText(/key/i, { selector: "input" }), REMOTE);
+    await user.click(within(form).getByRole("button", { name: /Choose/ }));
+    await user.click((await screen.findAllByRole("option"))[0] as HTMLElement);
+    await user.click(within(form).getByRole("button", { name: "Make the link" }));
+    expect(await screen.findByLabelText("Your password")).toBeTruthy();
+    await user.click(within(form).getByRole("button", { name: /Which way/ }));
+    await user.click((await screen.findAllByRole("option"))[1] as HTMLElement);
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+  });
+
+  it("keep one link's open form when another is turned off, and don't write over a change made meanwhile (S-1847)", async () => {
+    const other = { ...LINK, id: "9150a37e-adbf-4a2b-8c3d-5e6f708192a3", name: "Invented school" };
+    let version = 7;
+    const sent = server({
+      routes: {
+        "GET /api/system/sync-links": () => [
+          200,
+          { links: [{ ...LINK, version }, other], hostsAllowed: ["museum.example.org"] },
+        ],
+        [`POST /api/system/sync-links/${other.id}`]: () => {
+          // Someone else changes the first link in the meantime.
+          version = 8;
+          return [200, { link: other }];
+        },
+        [`POST /api/system/sync-links/${LINK.id}`]: [409, { error: "version_conflict" }],
+      },
+    });
+    const user = userEvent.setup();
+    renderAt("/settings/sync-links");
+    await user.click(await screen.findByRole("button", { name: "Change Invented museum" }));
+    await user.click(screen.getByRole("button", { name: "Turn off Invented school" }));
+    await screen.findByText(/Nothing is copied until it is turned on/);
+    const form = screen.getByRole("form", { name: "Change Invented museum" });
+    await user.click(within(form).getByRole("button", { name: "Save the change" }));
+    expect(await screen.findByText(/The link changed meanwhile/)).toBeTruthy();
+    expect(sent.find((s) => s.path.endsWith(LINK.id))?.body).toMatchObject({ version: 7 });
+    // Opened again, it starts from the link as it is now.
+    expect(screen.queryByRole("form", { name: "Change Invented museum" })).toBeNull();
+  });
 });
 
 describe("linkHostListed", () => {

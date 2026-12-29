@@ -1757,30 +1757,30 @@ F34	test	packages/api/src/sync-files.test.ts	497
 F34	test	packages/api/src/sync-reviews.test.ts	571		
 F34	test	packages/api/src/sync-runner.test.ts	432		
 F34	test	packages/api/src/xlsx-read.test.ts	148		
-F35	code	packages/admin/src/settings/EadSettings.tsx	286		
-F35	code	packages/admin/src/settings/NewspaperImport.tsx	263		
-F35	code	packages/admin/src/settings/NewspaperImportLazy.tsx	18		
-F35	code	packages/admin/src/settings/OmekaCopies.tsx	201		
-F35	code	packages/admin/src/settings/OmekaDetails.tsx	712		
-F35	code	packages/admin/src/settings/OmekaDryRunReport.tsx	422		
-F35	code	packages/admin/src/settings/OmekaImport.tsx	603		
-F35	code	packages/admin/src/settings/OmekaImportLazy.tsx	17		
-F35	code	packages/admin/src/settings/OmekaUpload.tsx	128		
-F35	code	packages/admin/src/settings/SyncConflicts.tsx	478		
-F35	code	packages/admin/src/settings/SyncConflictsLazy.tsx	15		
-F35	code	packages/admin/src/settings/SyncLinks.tsx	712		
-F35	code	packages/admin/src/settings/SyncLinksLazy.tsx	13		
-F35	code	packages/admin/src/sheets/BoxPlace.tsx	58		
-F35	code	packages/admin/src/sheets/PastPerfectImport.tsx	764		
-F35	code	packages/admin/src/sheets/SavedColumns.tsx	177		
-F35	code	packages/admin/src/sheets/SheetUpdate.tsx	409		
-F35	code	packages/admin/src/sheets/SpreadsheetImport.tsx	521		
-F35	code	packages/admin/src/sheets/sheetApi.ts	303		
-F35	code	packages/admin/src/uses/BookVisit.tsx	140		
-F35	code	packages/admin/src/wizard/ImportSheet.tsx	977		
-F35	code	packages/admin/src/wizard/ImportSheetNames.tsx	333		
-F35	code	packages/admin/src/wizard/Reconcile.tsx	650		
-F35	code	packages/admin/src/wizard/sheetAnswers.ts	396		
+F35	code	packages/admin/src/settings/EadSettings.tsx	286	2026-12-29	6d35b6f64f
+F35	code	packages/admin/src/settings/NewspaperImport.tsx	263	2026-12-29	d27d45c91c
+F35	code	packages/admin/src/settings/NewspaperImportLazy.tsx	18	2026-12-29	45c6de032d
+F35	code	packages/admin/src/settings/OmekaCopies.tsx	201	2026-12-29	a65929594e
+F35	code	packages/admin/src/settings/OmekaDetails.tsx	712	2026-12-29	dcf88bb71d
+F35	code	packages/admin/src/settings/OmekaDryRunReport.tsx	422	2026-12-29	07cfb77eda
+F35	code	packages/admin/src/settings/OmekaImport.tsx	603	2026-12-29	69f8a9fddd
+F35	code	packages/admin/src/settings/OmekaImportLazy.tsx	17	2026-12-29	719817957e
+F35	code	packages/admin/src/settings/OmekaUpload.tsx	128	2026-12-29	2ef3135748
+F35	code	packages/admin/src/settings/SyncConflicts.tsx	478	2026-12-29	be36f9e27e
+F35	code	packages/admin/src/settings/SyncConflictsLazy.tsx	15	2026-12-29	42f24b6e63
+F35	code	packages/admin/src/settings/SyncLinks.tsx	712	2026-12-29	f76b8b438c
+F35	code	packages/admin/src/settings/SyncLinksLazy.tsx	13	2026-12-29	efce60045a
+F35	code	packages/admin/src/sheets/BoxPlace.tsx	58	2026-12-29	a381cc3000
+F35	code	packages/admin/src/sheets/PastPerfectImport.tsx	764	2026-12-29	14f530aaf8
+F35	code	packages/admin/src/sheets/SavedColumns.tsx	177	2026-12-29	a2aa8c0985
+F35	code	packages/admin/src/sheets/SheetUpdate.tsx	409	2026-12-29	4f8a71ed7c
+F35	code	packages/admin/src/sheets/SpreadsheetImport.tsx	521	2026-12-29	60f5b545b5
+F35	code	packages/admin/src/sheets/sheetApi.ts	303	2026-12-29	aaa5f1cb67
+F35	code	packages/admin/src/uses/BookVisit.tsx	140	2026-12-29	47f522f6cb
+F35	code	packages/admin/src/wizard/ImportSheet.tsx	977	2026-12-29	5a1dbe17ac
+F35	code	packages/admin/src/wizard/ImportSheetNames.tsx	333	2026-12-29	aaf9aa98a5
+F35	code	packages/admin/src/wizard/Reconcile.tsx	650	2026-12-29	6961356b2f
+F35	code	packages/admin/src/wizard/sheetAnswers.ts	396	2026-12-29	948f5a691e
 F35	test	packages/admin/src/settings/EadSettings.test.tsx	205		
 F35	test	packages/admin/src/settings/NewspaperImport.test.tsx	159		
 F35	test	packages/admin/src/settings/OmekaDetails.test.tsx	430		

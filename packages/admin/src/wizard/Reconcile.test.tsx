@@ -233,3 +233,104 @@ describe("File records that need sorting (T-181)", () => {
     expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
   });
 });
+
+describe("a session that meets trouble (S-1840)", () => {
+  const start = async (routes: Parameters<typeof fakeServer>[0], what = "Records with no date") => {
+    const sent = fakeServer({
+      "GET /api/me": () => [200, me([A1])],
+      "GET /api/templates": () => [
+        200,
+        { templates: [{ key: ITEM.key, version: 1, template: ITEM }] },
+      ],
+      ...routes,
+    });
+    const user = userEvent.setup();
+    renderAt(`/sites/${SITE_1}/wizards/reconcile`);
+    await user.click(await screen.findByRole("button", { name: /What should I look for/ }));
+    await user.click(await screen.findByRole("option", { name: what }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    return { sent, user };
+  };
+  const list = (state = "draft") => ({
+    records: [listed(ONE, "Invented first", state), listed(TWO, "Invented second", state)],
+    next: null,
+  });
+
+  it("tries again from the same record when the first answer is missed", async () => {
+    let down = true;
+    const { user } = await start({
+      "GET /api/records?limit=25": () => (down ? [429, { error: "rate_limited" }] : [200, list()]),
+      [`GET /api/records/${ONE}`]: () => [200, read(ONE, "Invented first", {})],
+    });
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByText("Loading…")).toBeNull();
+    down = false;
+    await user.click(again);
+    expect(await screen.findByRole("link", { name: "Invented first" })).toBeTruthy();
+  });
+
+  it("neither skips a record it couldn't open nor offers the saved one again", async () => {
+    let down = true;
+    const { sent, user } = await start({
+      "GET /api/records?limit=25": () => [200, list()],
+      [`GET /api/records/${ONE}`]: () => [200, read(ONE, "Invented first", {})],
+      [`PUT /api/records/${ONE}`]: () => [200, { record: { id: ONE }, version: 4 }],
+      [`GET /api/records/${TWO}`]: () =>
+        down ? [429, { error: "rate_limited" }] : [200, read(TWO, "Invented second", {})],
+    });
+    await user.type(await screen.findByRole("textbox", { name: /Date/ }), "1931");
+    await user.click(screen.getByRole("button", { name: "Save and go to the next" }));
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("button", { name: "Save and go to the next" })).toBeNull();
+    expect(screen.getByText("Looked at 1; sorted 1.")).toBeTruthy();
+    down = false;
+    await user.click(again);
+    expect(await screen.findByRole("link", { name: "Invented second" })).toBeTruthy();
+    expect(sent.filter((s) => s.method === "PUT")).toHaveLength(1);
+  });
+
+  it("passes over a record deleted since it was listed", async () => {
+    await start({
+      "GET /api/records?limit=25": () => [200, list()],
+      [`GET /api/records/${ONE}`]: () => [404, { error: "not_found" }],
+      [`GET /api/records/${TWO}`]: () => [200, read(TWO, "Invented second", {})],
+    });
+    expect(await screen.findByRole("link", { name: "Invented second" })).toBeTruthy();
+  });
+
+  it("doesn't carry the words typed for one record to the next", async () => {
+    const { user } = await start({
+      "GET /api/records?limit=25": () => [200, list()],
+      [`GET /api/records/${ONE}`]: () => [200, read(ONE, "Invented first", {})],
+      [`GET /api/records/${TWO}`]: () => [200, read(TWO, "Invented second", {})],
+    });
+    await screen.findByRole("link", { name: "Invented first" });
+    const words = () => screen.getByRole<HTMLInputElement>("textbox", { name: /in words/i });
+    await user.type(words(), "about 1920");
+    await user.click(screen.getByRole("button", { name: "Not sure, skip" }));
+    expect(await screen.findByRole("link", { name: "Invented second" })).toBeTruthy();
+    expect(words().value).toBe("");
+  });
+
+  it("says in the server's words why a draft can't be sent for review", async () => {
+    const { user } = await start(
+      {
+        "GET /api/records?limit=25&state=draft": () => [200, list()],
+        [`GET /api/records/${ONE}`]: () => [200, read(ONE, "Invented first", {})],
+        [`POST /api/records/${ONE}/submit-for-review`]: () => [
+          422,
+          {
+            error: "invalid",
+            issues: [{ path: ["fields"], code: "x", message: "Date is needed." }],
+          },
+        ],
+      },
+      "Drafts nobody has sent for review",
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Send for review and go to the next" }),
+    );
+    expect(await screen.findByText("Date is needed.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Invented first" })).toBeTruthy();
+  });
+});

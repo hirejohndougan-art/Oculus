@@ -180,3 +180,50 @@ describe("Import newspaper batches", () => {
     ).toBeTruthy();
   });
 });
+
+describe("Newspaper batches, when something changes on the way", () => {
+  const batches = [{ name: "batch_invented_ver03", reportKept: false }];
+
+  it("drops an import waiting for the password when another site is chosen (S-1843)", async () => {
+    const user = userEvent.setup();
+    const A2 = { ...A1, siteId: SITE_2, siteName: "Invented second site" };
+    server([200, { configured: true, batches, job: null }], {
+      "GET /api/me": [200, { ...me([A1, A2]), systemAdmin: true }],
+      "POST /api/newspaper-import/run": [403, { error: "reauthentication_required" }],
+    });
+    renderAt("/settings/newspaper-import");
+    await user.selectOptions(await screen.findByLabelText("Import into"), "Invented archive site");
+    await user.click(await screen.findByRole("button", { name: /into Invented archive site/ }));
+    expect(await screen.findByLabelText("Your password")).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText("Import into"), "Invented second site");
+    expect(await screen.findByRole("button", { name: /into Invented second site/ })).toBeTruthy();
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+  });
+
+  it("stays on the screen when one answer is missed (S-1845)", async () => {
+    const user = userEvent.setup();
+    const job = {
+      batch: "batch_invented_ver03",
+      state: "running",
+      stopping: false,
+      done: 1,
+      total: 3,
+      code: null,
+      issuesFailed: 0,
+      problems: 0,
+    };
+    let down = false;
+    server([200, {}], {
+      "GET /api/newspaper-import": () =>
+        down ? [429, { error: "rate_limited" }] : [200, { configured: true, batches, job }],
+      "POST /api/newspaper-import/stop": () => {
+        down = true;
+        return [200, {}];
+      },
+    });
+    renderAt("/settings/newspaper-import");
+    await user.click(await screen.findByRole("button", { name: "Stop" }));
+    expect(await screen.findByText(/Too many tries/)).toBeTruthy();
+    expect(screen.getByText(/1 of 3 issues/)).toBeTruthy();
+  });
+});
