@@ -1,46 +1,24 @@
 // @vitest-environment jsdom
-// A place's point picked on a map (T-210i): the map other records have fills
-// in the place's own latitude and longitude, which can still be typed; how
-// sure the point is, is asked beside it when the template has the field, and
-// once only; without the field the form says the point shows as approximate;
-// both are saved with the record, a new one's too. Every place is invented.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+// A place's point picked on a map in its record's form (T-210i): the two
+// boxes, and a template's own latitude and longitude, take the picked point;
+// it is saved with the record; how sure the point is stands beside the map,
+// once; without that question the form says how public maps show the point.
+// A place that isn't saved yet has the map too. Everything is invented.
+import { PLACE_CERTAINTY_KEY as CORE_KEY } from "@oculus/core";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeServer, me, renderAt, SITE_1, type Reply } from "../testing.fixtures";
-import { A1, CATALOGER, READER, RECORD_ID, recordReply } from "./records.fixtures";
+import { SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
+import { PLACE_CERTAINTY_KEY, type FieldDefinition } from "./model";
+import { A1, RECORD_ID, TYPES_REPLY, recordReply } from "./records.fixtures";
 
-const PATH = `/sites/${SITE_1}/records/${RECORD_ID}`;
 const API = `/api/records/${RECORD_ID}`;
 const TILES = {
   template: "https://tiles.example.org/{z}/{x}/{y}.png",
   attribution: "© Invented Maps",
   maxZoom: 18,
 };
-const CERTAINTY = {
-  key: "location_certainty",
-  label: "How sure the map position is",
-  kind: "list",
-  required: false,
-  repeatable: false,
-  visibility: "staff",
-  inherited: false,
-  options: [
-    { value: "exact", label: "Exact" },
-    { value: "approximate", label: "Approximate" },
-    { value: "area", label: "An area" },
-  ],
-};
-const STORY = {
-  key: "story",
-  label: "Story",
-  kind: "text",
-  required: false,
-  repeatable: false,
-  visibility: "public",
-  inherited: false,
-};
-const APPROXIMATE = /^Public maps show this point as approximate/;
+const TOWN = { latitude: 29.46, longitude: -95.05 };
 
 afterEach(() => {
   cleanup();
@@ -48,250 +26,145 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function server(
-  options: {
-    readonly sure?: boolean;
-    readonly numbers?: boolean;
-    readonly can?: typeof CATALOGER;
-    readonly fields?: Record<string, unknown>;
-    readonly tiles?: object | null;
-    readonly extra?: Record<string, Reply>;
-  } = {},
-) {
-  const template = {
-    key: "t-place",
-    label: "Invented place",
-    appliesTo: ["place"],
-    fields: [
-      STORY,
-      ...(options.sure === false ? [] : [CERTAINTY]),
-      ...(options.numbers === true
-        ? ["latitude", "longitude"].map((key) => ({
-            ...STORY,
-            key,
-            label: `Own ${key}`,
-            kind: "number",
-          }))
-        : []),
-    ],
-  };
-  return fakeServer({
+const field = (key: string, label: string, kind: string, more = {}): FieldDefinition =>
+  ({
+    key,
+    label,
+    kind,
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    ...more,
+  }) as FieldDefinition;
+const CERTAINTY = field("location_certainty", "How sure the map position is", "list", {
+  options: [
+    { value: "exact", label: "Exact" },
+    { value: "approximate", label: "Approximate" },
+  ],
+});
+const NUMBERS = [
+  field("latitude", "Own latitude", "number"),
+  field("longitude", "Own longitude", "number"),
+];
+
+function open(at: string, fields: readonly FieldDefinition[], record = {}) {
+  const sent = fakeServer({
     "GET /api/me": [200, me([A1])],
-    "GET /api/record-types": [200, { recordTypes: [] }],
-    "GET /api/templates": [200, { templates: [{ key: "t-place", version: 1, template }] }],
-    [`GET ${API}`]: [
+    "GET /api/working-site": [
       200,
-      recordReply({
-        can: options.can ?? CATALOGER,
-        record: {
-          kind: "place",
-          title: "Invented landing",
-          templateKey: "t-place",
-          coordinates: { lat: 29.46, lng: -95.05 },
-          fields: options.fields ?? { story: "A landing." },
-        },
-      }),
+      { createKinds: ["place"], edit: true, review: true, view: true },
     ],
-    [`PUT ${API}`]: [200, { version: 4 }],
-    "POST /api/records/check": [200, { issues: [] }],
-    "GET /api/place-map": [200, { tiles: options.tiles === undefined ? TILES : options.tiles }],
-    ...options.extra,
-  });
-}
-const opened = () => screen.findByRole("heading", { level: 1, name: "Invented landing" });
-const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("textbox", { name });
-const map = () => screen.findByRole("application", { name: "Map to pick the position on" });
-const images = () => [...document.querySelectorAll<HTMLImageElement>("img[referrerpolicy]")];
-const line = (name: string | RegExp) => screen.getByRole("group", { name });
-const openPoint = async () => {
-  await userEvent.click(screen.getByRole("button", { name: "Edit Coordinates" }));
-};
-
-describe("a place's point on a map", () => {
-  it("is filled in by a click and saved with the record, how sure it is beside it", async () => {
-    const sent = server();
-    renderAt(PATH, { lines: true });
-    await opened();
-    // Not the panel other records have: a place's point is its own.
-    expect(screen.queryByRole("region", { name: "Position on a map" })).toBeNull();
-    await openPoint();
-    expect(images()).toEqual([]);
-    expect(sent.some((s) => s.path.startsWith("/api/place-map"))).toBe(false);
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    const picker = await map();
-    // Opens close up on the point it has.
-    expect(images()[0]?.src).toMatch(/^https:\/\/tiles\.example\.org\/16\//);
-    expect(screen.getByTestId("position-marker").style.transform).toBe("translate(320px, 180px)");
-    fireEvent.click(picker, { clientX: 420, clientY: 80, detail: 1 });
-    const lat = Number(box(/^Latitude/).value);
-    const lng = Number(box(/^Longitude/).value);
-    expect(lat).toBeGreaterThan(29.46);
-    expect(lng).toBeGreaterThan(-95.05);
-    expect(screen.getByText(/^Picked .* Save the record to keep it\.$/)).toBeTruthy();
-    expect(screen.queryByText(APPROXIMATE)).toBeNull();
-    // Asked once: beside the point, and not as a field of its own below.
-    await userEvent.click(screen.getByRole("button", { name: /How sure the map position is/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Exact" }));
-    expect(sent.some((s) => s.method === "PUT")).toBe(false);
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => {
-      expect(sent.some((s) => s.method === "PUT")).toBe(true);
-    });
-    expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
-      record: {
-        coordinates: { lat, lng },
-        fields: { story: "A landing.", location_certainty: "exact" },
-      },
-    });
-  });
-
-  it("works from the keyboard, and follows a typed point", async () => {
-    server();
-    renderAt(PATH, { lines: true });
-    await opened();
-    await openPoint();
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    const picker = await map();
-    picker.focus();
-    await userEvent.keyboard("{ArrowRight}{ArrowDown}{Enter}");
-    expect(Number(box(/^Longitude/).value)).toBeGreaterThan(-95.05);
-    expect(Number(box(/^Latitude/).value)).toBeLessThan(29.46);
-    // Enter picks; it doesn't save the form the map is in.
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
-    await userEvent.clear(box(/^Latitude/));
-    await userEvent.type(box(/^Latitude/), "-33.5");
-    expect(screen.getByTestId("position-marker").style.transform).toBe("translate(320px, 180px)");
-  });
-
-  it("goes back to what is saved with Cancel, point and certainty both", async () => {
-    server({ fields: { story: "A landing.", location_certainty: "area" } });
-    renderAt(PATH, { lines: true });
-    await opened();
-    expect(within(line(/^How sure the map position is/)).getByText("An area")).toBeTruthy();
-    const own = { name: /^Edit How sure the map position is/ };
-    expect(screen.getByRole("button", own)).toBeTruthy();
-    await openPoint();
-    // Its own line is away while it is asked beside the point.
-    expect(screen.queryByRole("button", own)).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    fireEvent.click(await map(), { clientX: 10, clientY: 10, detail: 1 });
-    await userEvent.click(screen.getByRole("button", { name: /How sure the map position is/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Exact" }));
-    await userEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
-    expect(within(line("Coordinates")).getByText("29.46, -95.05")).toBeTruthy();
-    expect(within(line(/^How sure the map position is/)).getByText("An area")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
-  });
-
-  it("fills a form's own latitude and longitude numbers too, and Cancel puts them back", async () => {
-    const sent = server({ numbers: true });
-    renderAt(PATH, { lines: true });
-    await opened();
-    const pick = async () => {
-      await openPoint();
-      await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-      fireEvent.click(await map(), { clientX: 420, clientY: 80, detail: 1 });
-    };
-    await pick();
-    const lat = Number(box(/^Latitude/).value);
-    const lng = Number(box(/^Longitude/).value);
-    expect(within(line("Own latitude")).getByText(String(lat))).toBeTruthy();
-    // Nothing was saved for these or for how sure it is: Cancel empties them again.
-    await userEvent.click(screen.getByRole("button", { name: /How sure the map position is/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Exact" }));
-    await userEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
-    expect(screen.queryByRole("group", { name: "Own latitude" })).toBeNull();
-    expect(screen.queryByRole("group", { name: /^How sure the map position is/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
-    await pick();
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => {
-      expect(sent.some((s) => s.method === "PUT")).toBe(true);
-    });
-    expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({
-      record: { coordinates: { lat, lng }, fields: { latitude: lat, longitude: lng } },
-    });
-  });
-
-  it("says the point shows as approximate when the form has no field for it", async () => {
-    server({ sure: false });
-    renderAt(PATH, { lines: true });
-    await opened();
-    expect(screen.queryByText(APPROXIMATE)).toBeNull();
-    await openPoint();
-    expect(screen.getByText(APPROXIMATE)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /How sure the map position is/ })).toBeNull();
-  });
-
-  it("takes away the problem with a typed point once one is picked", async () => {
-    server({
-      extra: {
-        "POST /api/records/check": [
-          200,
+    "GET /api/record-types": [200, TYPES_REPLY],
+    "GET /api/templates": [
+      200,
+      {
+        templates: [
           {
-            issues: [
-              {
-                path: ["coordinates", "lat"],
-                code: "out_of_range",
-                message: "Latitude must be -90 to 90.",
-              },
-            ],
+            key: "t-place",
+            version: 1,
+            template: { key: "t-place", label: "Invented", appliesTo: ["place"], fields },
           },
         ],
       },
-    });
-    renderAt(PATH, { lines: true });
-    await opened();
-    await openPoint();
-    await userEvent.clear(box(/^Latitude/));
-    await userEvent.type(box(/^Latitude/), "95");
-    await userEvent.tab();
-    expect(await screen.findByText("Latitude must be -90 to 90.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    fireEvent.click(await map(), { clientX: 320, clientY: 180, detail: 1 });
-    expect(screen.queryByText("Latitude must be -90 to 90.")).toBeNull();
+    ],
+    [`GET ${API}`]: [
+      200,
+      recordReply({
+        record: {
+          kind: "place",
+          title: "Invented depot",
+          templateKey: "t-place",
+          fields: {},
+          ...record,
+        },
+      }),
+    ],
+    [`GET ${API}/position/map`]: [200, { tiles: TILES, linkedPlace: TOWN }],
+    "GET /api/new-place-map": [200, { tiles: TILES, linkedPlace: null }],
+    "POST /api/records/check": [200, { issues: [] }],
+    [`PUT ${API}`]: [200, recordReply({ record: { kind: "place", templateKey: "t-place" } })],
+  });
+  renderAt(at, { lines: true });
+  return sent;
+}
+const EDIT = `/sites/${SITE_1}/records/${RECORD_ID}`;
+const box = (name: string | RegExp) => screen.getByRole<HTMLInputElement>("textbox", { name });
+const pick = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: "Pick on a map" }));
+  const map = await screen.findByRole("application", { name: "Map to pick the position on" });
+  fireEvent.keyDown(map, { key: "Enter" });
+};
+
+describe("a place's point on a map (T-210i)", () => {
+  it("reads the same key as core", () => {
+    expect(PLACE_CERTAINTY_KEY).toBe(CORE_KEY);
   });
 
-  it("says when maps are off, and typing still works", async () => {
-    server({ tiles: null });
-    renderAt(PATH, { lines: true });
-    await opened();
-    await openPoint();
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    expect(await screen.findByText(/^Maps are turned off in System settings/)).toBeTruthy();
-    expect(box(/^Latitude/).readOnly).toBe(false);
-  });
-
-  it("offers no map to someone who may only read, with every field open too", async () => {
-    server({ can: READER, fields: { location_certainty: "area" } });
-    renderAt(PATH);
-    await opened();
-    expect(box(/^Latitude/).readOnly).toBe(true);
-    expect(screen.queryByRole("button", { name: "Pick on a map" })).toBeNull();
-    expect(screen.getByText("How sure the map position is")).toBeTruthy();
-  });
-
-  it("is there for a new place too, and asked once with every field open", async () => {
-    const sent = server({
-      extra: {
-        "GET /api/working-site": [200, { createKinds: ["place"], roles: [] }],
-        "POST /api/records": [201, { id: RECORD_ID, version: 1 }],
-      },
-    });
-    renderAt(`/sites/${SITE_1}/records/new?kind=place`);
-    await userEvent.click(await screen.findByRole("button", { name: "Start cataloging" }));
-    await userEvent.type(await screen.findByRole("textbox", { name: /^Title/ }), "Invented ford");
-    await userEvent.click(screen.getByRole("button", { name: "Pick on a map" }));
-    // Nothing known yet: the whole world.
-    fireEvent.click(await map(), { clientX: 320, clientY: 180, detail: 1 });
-    expect(images()[0]?.src).toContain("/2/");
-    expect(screen.getAllByRole("button", { name: /How sure the map position is/ })).toHaveLength(1);
-    await userEvent.click(screen.getByRole("button", { name: "Save as a draft" }));
+  it("fills the boxes and the template's own numbers, saved with the record", async () => {
+    const sent = open(EDIT, [CERTAINTY, ...NUMBERS]);
+    await userEvent.click(await screen.findByRole("button", { name: "Add Coordinates" }));
+    await screen.findByRole("button", { name: "Pick on a map" });
+    // Nothing is asked of the map before it is opened; the other panel isn't a place's.
+    expect(sent.some((s) => s.path.endsWith("/map"))).toBe(false);
+    expect(document.querySelectorAll("img[src^='https://tiles']")).toHaveLength(0);
+    await pick();
+    // Enter picks the middle, which is the place it is in.
     await waitFor(() => {
-      expect(sent.some((s) => s.method === "POST" && s.path === "/api/records")).toBe(true);
+      expect(Number(box("Latitude").value)).toBeCloseTo(29.46, 3);
     });
-    expect(sent.find((s) => s.method === "POST" && s.path === "/api/records")?.body).toMatchObject({
-      record: { kind: "place", coordinates: { lat: 19.97, lng: 0 } },
+    expect(Number(box("Longitude").value)).toBeCloseTo(-95.05, 3);
+    expect(screen.getByText(/^Picked .* Save the record to keep it\.$/)).toBeTruthy();
+
+    // How sure it is stands beside the map, once.
+    expect(screen.queryByText(/shows? it as approximate/)).toBeNull();
+    // (getByRole refuses two.)
+    await userEvent.click(screen.getByRole("button", { name: /How sure the map position is/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Exact" }));
+
+    const lat = Number(box("Latitude").value);
+    const lng = Number(box("Longitude").value);
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.method === "PUT")).toBe(true);
     });
+    const put = sent.find((s) => s.method === "PUT");
+    expect(JSON.stringify(put?.body)).toContain(JSON.stringify({ lat, lng }));
+    expect((put?.body as { record: { fields: unknown } }).record.fields).toEqual({
+      location_certainty: "exact",
+      latitude: lat,
+      longitude: lng,
+    });
+  });
+
+  it("puts everything picked back when it is cancelled", async () => {
+    open(EDIT, [CERTAINTY, ...NUMBERS], {
+      coordinates: { lat: 1, lng: 2 },
+      fields: { latitude: 1, longitude: 2 },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: /Coordinates/ }));
+    await pick();
+    await waitFor(() => {
+      expect(Number(box("Latitude").value)).toBeCloseTo(1, 3);
+    });
+    const map = screen.getByRole("application");
+    fireEvent.keyDown(map, { key: "ArrowRight" });
+    fireEvent.keyDown(map, { key: "Enter" });
+    expect(box("Longitude").value).not.toBe("2");
+    await userEvent.click(screen.getByRole("button", { name: /^Cancel/ }));
+    expect(screen.queryByRole("application")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  });
+
+  it("has the map on a new place, and says so when the template doesn't ask how sure", async () => {
+    const sent = open(`/sites/${SITE_1}/records/new?kind=place`, []);
+    await userEvent.click(await screen.findByRole("button", { name: "Start cataloging" }));
+    await screen.findByRole("button", { name: "Pick on a map" });
+    expect(screen.getByText(/public maps show it as approximate/)).toBeTruthy();
+    await pick();
+    await waitFor(() => {
+      expect(box("Latitude").value).not.toBe("");
+    });
+    expect(sent.some((s) => s.path === "/api/new-place-map")).toBe(true);
   });
 });

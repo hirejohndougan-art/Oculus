@@ -14,7 +14,6 @@ import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { Choice, TextInput } from "./controls";
-import { coordinate } from "./coordinate";
 import styles from "./Records.module.css";
 
 const MapPicker = lazy(() => import("./MapPicker").then((m) => ({ default: m.MapPicker })));
@@ -32,6 +31,14 @@ interface PositionView {
 }
 
 export const recordPositionKey = (recordId: string) => ["record", recordId, "position"] as const;
+
+/** A typed coordinate as a number, or undefined when it isn't one in range. */
+export function typedCoordinate(text: string, limit: number): number | undefined {
+  const trimmed = text.trim();
+  if (!/^-?\d{1,3}(\.\d{1,8})?$/u.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return Math.abs(value) <= limit ? value : undefined;
+}
 
 export function PositionPanel(props: { readonly siteId: string; readonly recordId: string }) {
   const path = `/api/records/${encodeURIComponent(props.recordId)}/position`;
@@ -84,8 +91,8 @@ function PositionForm(props: {
   // The fields wait until they are asked for (T-204c): most records need none.
   const [changing, setChanging] = useState(view.position !== null);
 
-  const lat = coordinate(latitude, 90);
-  const lng = coordinate(longitude, 180);
+  const lat = typedCoordinate(latitude, 90);
+  const lng = typedCoordinate(longitude, 180);
   async function send(body: unknown, done: string) {
     setBusy(true);
     try {

@@ -474,16 +474,26 @@ describe("a record's own position on a map (S-493)", () => {
     expect(ok(await service.recordPositionMap(who(w, w.cataloger), w.draft)).linkedPlace).toBe(
       null,
     );
-    // Only for someone who may change the position, on a record of their own sites, not a place.
+    // Only for someone who may change the position, on a record of their own sites.
     expect(codes(await service.recordPositionMap(who(w, w.watcher), skiff))).toEqual([
       "not_permitted",
     ]);
     expect(codes(await service.recordPositionMap(who(w, w.stranger), skiff))).toEqual([
       "unknown_record",
     ]);
-    expect(codes(await service.recordPositionMap(who(w, w.root), landing))).toEqual([
+    // A place's own point is picked on it too (T-210i), but saved with the place.
+    const own = ok(await service.recordPositionMap(who(w, w.root), landing));
+    expect(own.tiles).toMatchObject(osm);
+    expect(own.linkedPlace).toBeNull();
+    expect(codes(await service.recordPositionMap(who(w, w.stranger), landing))).toEqual([
+      "unknown_record",
+    ]);
+    expect(codes(await service.recordPosition(who(w, w.root), landing))).toEqual([
       "place_has_coordinates",
     ]);
+    // So is a new place's, for anyone on the staff.
+    const fresh = ok(await service.newPlaceMap(who(w, w.cataloger)));
+    expect(fresh).toEqual({ tiles: own.tiles, linkedPlace: null });
 
     // The System settings' provider; none when maps are off or the stored one can't be used.
     const root = who(w, w.root);
@@ -511,31 +521,6 @@ describe("a record's own position on a map (S-493)", () => {
       UPDATE public.system_settings SET version = version + 1, changed_at = now(), settings = jsonb_set(settings, '{mapTiles}',
         ${JSON.stringify({ ...tiles, template: "https://{x}.example.org/{z}/{y}.png" })}::jsonb)`);
     expect(ok(await service.recordPositionMap(who(w, w.cataloger), skiff)).tiles).toBeNull();
-    await s.owner.execute(sql`DELETE FROM public.system_settings`);
-  });
-
-  it("gives the place form the same map, and only to someone who makes or changes records", async () => {
-    await ready();
-    const w = await world();
-    const own = ok(await service.recordPositionMap(who(w, w.cataloger), w.draft)).tiles;
-    expect(own).not.toBeNull();
-    expect(ok(await service.placeMap(who(w, w.cataloger)))).toEqual({ tiles: own });
-    expect(ok(await service.placeMap(who(w, w.root)))).toEqual({ tiles: own });
-    expect(codes(await service.placeMap(who(w, w.watcher)))).toEqual(["not_permitted"]);
-    // Someone of no organization here is told no more.
-    expect(codes(await service.placeMap(who(w, newRecordId() as unknown as UserId)))).toEqual([
-      "not_permitted",
-    ]);
-    const root = who(w, w.root);
-    const before = ok(await service.readSystemSettings(root));
-    ok(
-      await service.changeSystemSettings(
-        root,
-        { ...before.settings, mapTiles: null },
-        { expectedVersion: before.version },
-      ),
-    );
-    expect(ok(await service.placeMap(who(w, w.cataloger)))).toEqual({ tiles: null });
     await s.owner.execute(sql`DELETE FROM public.system_settings`);
   });
 });

@@ -6,16 +6,6 @@
   min-width: 0;
 }
 
-/* Under a place's latitude and longitude (T-210i): the form's whole width. */
-.placePoint {
-  display: flex;
-  flex-direction: column;
-  grid-column: 1 / -1;
-  gap: 12px;
-  min-width: 0;
-  padding-top: 6px;
-}
-
 .map {
   position: relative;
   height: 360px;

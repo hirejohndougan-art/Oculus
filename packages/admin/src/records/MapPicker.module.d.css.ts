@@ -5,7 +5,6 @@ declare const styles: {
   readonly marker: string;
   readonly middle: string;
   readonly picker: string;
-  readonly placePoint: string;
   readonly tile: string;
 };
 export default styles;

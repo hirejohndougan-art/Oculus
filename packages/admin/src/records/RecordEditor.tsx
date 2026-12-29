@@ -90,7 +90,6 @@ import {
   readEveryFieldOpen,
   type EmptyField,
 } from "./FieldLines";
-import { PlacePoint, certaintyField, pointFields } from "./PlacePoint";
 import { ViewOnPublicSite } from "./ViewOnPublicSite";
 import { PanelLines } from "./RecordPanel";
 import { KeyFacts } from "./KeyFacts";
@@ -137,6 +136,8 @@ import {
   type RecordScreen,
   type RecordTypeSummary,
   type WorkflowMove,
+  PLACE_CERTAINTY_KEY,
+  type FieldDefinition,
 } from "./model";
 import {
   calculated,
@@ -196,6 +197,7 @@ const HiddenAssetPanel = lazy(() =>
   import("./HiddenAssetPanel").then((m) => ({ default: m.HiddenAssetPanel })),
 );
 // A record's own position on a map (S-493): loaded when shown.
+const PlacePoint = lazy(() => import("./PlacePoint").then((m) => ({ default: m.PlacePoint })));
 const PositionPanel = lazy(() =>
   import("./PositionPanel").then((m) => ({ default: m.PositionPanel })),
 );
@@ -817,6 +819,16 @@ function Editor(props: EditorProps) {
   }
 
   const asLines = !creating && !everyField;
+  // A place's point (T-210i): how sure it is stands beside the map while the
+  // coordinates are open. A template may repeat the numbers as fields of its
+  // own; a picked point fills those too, so the two never disagree.
+  const certainty =
+    draft.kind === "place" && !hiddenNow.has(PLACE_CERTAINTY_KEY)
+      ? template?.fields.find((f) => f.key === PLACE_CERTAINTY_KEY && f.kind === "list")
+      : undefined;
+  const pointFields = ["latitude", "longitude"].filter((key) =>
+    template?.fields.some((f) => f.key === key && f.kind === "number" && !f.repeatable),
+  );
   // A field with a problem opens, and stays open once it is fixed.
   const troubled = !asLines ? [] : [...byTarget.keys()].filter((k) => shownErrors(k) !== undefined);
   if (troubled.some((k) => !openFields.has(k))) {
@@ -852,17 +864,14 @@ function Editor(props: EditorProps) {
   const cancelField = (key: string) => {
     setDraft((d) => {
       if (key === "coordinates") {
-        // What was picked or chosen beside the point (T-210i) goes back with it.
-        const beside = new Set<string>(pointFields(template));
-        if (certainty !== undefined) beside.add(certainty.key);
-        const kept = (fields: Draft["fields"], those: boolean) =>
-          Object.entries(fields).filter(([k]) => beside.has(k) === those);
-        return {
-          ...d,
-          lat: start.lat,
-          lng: start.lng,
-          fields: Object.fromEntries([...kept(d.fields, false), ...kept(start.fields, true)]),
-        };
+        // What was picked or chosen beside the point goes back with it (T-210i).
+        const fields = { ...d.fields };
+        for (const k of [...pointFields, ...(certainty === undefined ? [] : [certainty.key])]) {
+          const saved = start.fields[k];
+          if (saved === undefined) Reflect.deleteProperty(fields, k);
+          else fields[k] = saved;
+        }
+        return { ...d, lat: start.lat, lng: start.lng, fields };
       }
       if (!key.startsWith("fields.")) return { ...d, [key]: start[key as keyof Draft] };
       const fieldKey = key.slice("fields.".length);
@@ -871,21 +880,13 @@ function Editor(props: EditorProps) {
       return { ...d, fields: saved === undefined ? others : { ...others, [fieldKey]: saved } };
     });
     // Its problem goes with what was typed.
-    const gone = new Set([
-      key,
-      ...(key === "coordinates" && certainty !== undefined ? [`fields.${certainty.key}`] : []),
-    ]);
-    setIssues((all) => all.filter((i) => !gone.has(issueTarget(i, fieldKeys))));
+    setIssues((all) => all.filter((i) => issueTarget(i, fieldKeys) !== key));
     closeField(key);
   };
   const openField = (key: string) => {
     setFocusField(key);
     setOpenFields((keys) => new Set([...keys, key]));
   };
-  // A place's point is being changed (T-210i): how sure it is, is asked beside it, not twice.
-  const certainty =
-    draft.kind === "place" && !readOnly ? certaintyField(template, hiddenNow) : undefined;
-  const besidePoint = !asLines || openFields.has("coordinates") ? certainty : undefined;
   /** The empty fields met while the lines are drawn, offered under them. */
   const emptyFields: EmptyField[] = [];
   /**
@@ -944,6 +945,39 @@ function Editor(props: EditorProps) {
       </FieldLine>
     );
   };
+
+  /** One of the template's fields, open. */
+  const fieldInput = (field: FieldDefinition) => (
+    <FieldInput
+      key={field.key}
+      field={translatedField(field, template)}
+      siteId={siteId}
+      value={draft.fields[field.key] ?? ""}
+      isReadOnly={readOnly}
+      errors={shownErrors(`fields.${field.key}`)}
+      inherited={inheritedFor(field.key)}
+      // Not before something is typed: an untouched form is left without asking.
+      numbering={creating && dirty ? "fill" : "offer"}
+      onChange={(value) => {
+        setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
+      }}
+      onFill={(filled) => {
+        // Only the fields this template has (S-558b's category and class).
+        const keys = new Set((template?.fields ?? []).map((f) => f.key));
+        const kept = Object.entries(filled).filter(([key]) => keys.has(key));
+        if (kept.length === 0) return;
+        setDraft((d) => ({
+          ...d,
+          fields: { ...d.fields, ...Object.fromEntries(kept) },
+        }));
+        // Shown even where the form's screen leaves them out.
+        setRevealed((r) => new Set([...r, ...kept.map(([key]) => key)]));
+      }}
+      onBlur={() => {
+        touch(`fields.${field.key}`);
+      }}
+    />
+  );
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const promptPlace = useContext(KeptPromptPlace);
@@ -2191,54 +2225,39 @@ function Editor(props: EditorProps) {
                             }}
                           />
                           {readOnly ? null : (
-                            <PlacePoint
-                              siteId={siteId}
-                              latitude={draft.lat}
-                              longitude={draft.lng}
-                              template={template}
-                              onPick={(point) => {
-                                const text = {
-                                  latitude: String(point.lat),
-                                  longitude: String(point.lng),
-                                };
-                                setDraft((d) => ({
-                                  ...d,
-                                  lat: text.latitude,
-                                  lng: text.longitude,
-                                  fields: {
-                                    ...d.fields,
-                                    ...Object.fromEntries(
-                                      pointFields(template).map((k) => [k, text[k]]),
-                                    ),
-                                  },
-                                }));
-                                // A picked point is a whole one: what was wrong with the typed one goes.
-                                setIssues((all) =>
-                                  all.filter((i) => issueTarget(i, fieldKeys) !== "coordinates"),
-                                );
-                              }}
-                              certainty={
-                                besidePoint === undefined ? null : (
-                                  <FieldInput
-                                    field={besidePoint}
-                                    siteId={siteId}
-                                    value={draft.fields[besidePoint.key] ?? ""}
-                                    isReadOnly={false}
-                                    errors={shownErrors(`fields.${besidePoint.key}`)}
-                                    inherited={inheritedFor(besidePoint.key)}
-                                    onChange={(value) => {
-                                      setDraft((d) => ({
-                                        ...d,
-                                        fields: { ...d.fields, [besidePoint.key]: value },
-                                      }));
-                                    }}
-                                    onBlur={() => {
-                                      touch(`fields.${besidePoint.key}`);
-                                    }}
-                                  />
-                                )
-                              }
-                            />
+                            <Suspense fallback={null}>
+                              <PlacePoint
+                                siteId={siteId}
+                                recordId={reply?.record.id}
+                                latitude={draft.lat}
+                                longitude={draft.lng}
+                                onPick={(point) => {
+                                  const picked: Record<string, string> = {
+                                    latitude: String(point.lat),
+                                    longitude: String(point.lng),
+                                  };
+                                  setDraft((d) => ({
+                                    ...d,
+                                    lat: String(point.lat),
+                                    lng: String(point.lng),
+                                    fields: {
+                                      ...d.fields,
+                                      ...Object.fromEntries(
+                                        pointFields.map((key) => [key, picked[key] ?? ""]),
+                                      ),
+                                    },
+                                  }));
+                                  // A picked point is whole: what was wrong with the typed one goes.
+                                  setIssues((all) =>
+                                    all.filter((i) => issueTarget(i, fieldKeys) !== "coordinates"),
+                                  );
+                                  touch("coordinates");
+                                }}
+                                certainty={
+                                  certainty === undefined ? undefined : fieldInput(certainty)
+                                }
+                              />
+                            </Suspense>
                           )}
                         </>,
                       )
@@ -2287,7 +2306,6 @@ function Editor(props: EditorProps) {
                       new Set([...revealed, ...withProblems]),
                     ),
                   ).map((field) => {
-                    if (field.key === besidePoint?.key) return null;
                     // Hidden by its rule (T-194b): not asked; a value it had is kept, staff only.
                     const rule = ruleOf(field, template);
                     if (template !== undefined && rule !== undefined && hiddenNow.has(field.key)) {
@@ -2322,6 +2340,14 @@ function Editor(props: EditorProps) {
                         { fixed: true, staffOnly: field.visibility === "staff" },
                       );
                     }
+                    // Asked beside the map while the place's coordinates are open (T-210i).
+                    if (
+                      field.key === certainty?.key &&
+                      !readOnly &&
+                      (!asLines || openFields.has("coordinates"))
+                    ) {
+                      return null;
+                    }
                     const above = inheritedFor(field.key);
                     const text = lineText(field, draft.fields[field.key]);
                     return asLine(
@@ -2348,35 +2374,7 @@ function Editor(props: EditorProps) {
                       ) : (
                         text
                       ),
-                      <FieldInput
-                        key={field.key}
-                        field={translatedField(field, template)}
-                        siteId={siteId}
-                        value={draft.fields[field.key] ?? ""}
-                        isReadOnly={readOnly}
-                        errors={shownErrors(`fields.${field.key}`)}
-                        inherited={inheritedFor(field.key)}
-                        // Not before something is typed: an untouched form is left without asking.
-                        numbering={creating && dirty ? "fill" : "offer"}
-                        onChange={(value) => {
-                          setDraft((d) => ({ ...d, fields: { ...d.fields, [field.key]: value } }));
-                        }}
-                        onFill={(filled) => {
-                          // Only the fields this template has (S-558b's category and class).
-                          const keys = new Set((template?.fields ?? []).map((f) => f.key));
-                          const kept = Object.entries(filled).filter(([key]) => keys.has(key));
-                          if (kept.length === 0) return;
-                          setDraft((d) => ({
-                            ...d,
-                            fields: { ...d.fields, ...Object.fromEntries(kept) },
-                          }));
-                          // Shown even where the form's screen leaves them out.
-                          setRevealed((r) => new Set([...r, ...kept.map(([key]) => key)]));
-                        }}
-                        onBlur={() => {
-                          touch(`fields.${field.key}`);
-                        }}
-                      />,
+                      fieldInput(field),
                       { required: field.required, staffOnly: field.visibility === "staff" },
                     );
                   })}
