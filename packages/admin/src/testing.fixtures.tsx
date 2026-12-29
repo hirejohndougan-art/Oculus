@@ -65,6 +65,24 @@ export function fakeServer(routes: Record<string, Reply | Handler>): Sent[] {
         );
       }
       sent.push(request);
+      // What records are called (S-1802): unless a test answers it, the titles
+      // of the records the test's own table answers one by one.
+      if (route === undefined && asked.startsWith("GET /api/record-titles?ids=")) {
+        const titles: Record<string, string> = {};
+        for (const id of input.slice(input.indexOf("=") + 1).split(",")) {
+          const one = routes[`GET /api/records/${id}`];
+          const [found, record] =
+            typeof one === "function" ? one({ ...request, path: `/api/records/${id}` }) : (one ?? []);
+          const title = (record as { record?: { title?: string } } | undefined)?.record?.title;
+          if (found === 200 && title !== undefined) titles[id] = title;
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ titles }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }
       const [status, reply] =
         route === undefined
           ? ([404, { error: "not_found" }] as const)
