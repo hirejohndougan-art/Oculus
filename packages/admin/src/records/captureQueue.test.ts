@@ -424,8 +424,9 @@ describe("the capture queue (T-145c)", () => {
   it("never keeps what it said it couldn't: a photo kept late would be added twice (S-1730)", async () => {
     vi.useFakeTimers();
     try {
-      const store = memoryStore();
-      const add = store.add;
+      const slow = memoryStore();
+      const store = { ...slow };
+      const add = (entry: NewEntry) => slow.add(entry);
       // A slow phone: kept, but after the screen was told it wasn't.
       store.add = (entry) =>
         new Promise((resolve) => {

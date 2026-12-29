@@ -208,7 +208,7 @@ describe("the recording player", () => {
     const words = "Se\u00f1ora Pe\u00f1a";
     expect(captionText(new TextEncoder().encode(words))).toBe(words);
     expect(captionText(Uint8Array.from(words, (c) => c.charCodeAt(0)))).toBe(words);
-    const wide = [0xff, 0xfe, ...[...words].flatMap((c) => [c.charCodeAt(0), 0])];
+    const wide = [0xff, 0xfe, ...Array.from(words).flatMap((c) => [c.charCodeAt(0), 0])];
     expect(captionText(Uint8Array.from(wide)).replace("\ufeff", "")).toBe(words);
   });
 });
