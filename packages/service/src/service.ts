@@ -8290,6 +8290,9 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "markInventoryRecord",
         "finishInventory",
         "missingRecords",
+        "missingDetails",
+        "recordMissing",
+        "markMissing",
       ],
     ),
     // System setup's facts (T-189, D-407).

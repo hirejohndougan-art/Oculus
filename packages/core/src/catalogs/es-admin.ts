@@ -10316,6 +10316,36 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "inventory.missing_flag_place": "Debería estar en {place}.",
   "inventory.missing_flag_until":
     "Sigue marcado como faltante hasta que un traslado o un inventario posterior lo encuentre.",
+  "inventory.missing_someone": "alguien",
+  "inventory.missing_marked": "Faltante desde el {day}; lo marcó como faltante {by}.",
+  "inventory.missing_incident": "Faltante desde el {day}; lo marcó como faltante {by} en",
+  "inventory.missing_incident_link": "un incidente de daños y pérdidas",
+  "inventory.missing_said": "Nota: {note}",
+  "inventory.missing_until_found":
+    "Si lo encuentra en su lugar, elija Lo encontré. Si aparece en otro sitio, trasládelo allí: eso también quita esta marca.",
+  "inventory.found_it": "Lo encontré",
+  "inventory.mark_one": "Marcar como faltante",
+  "inventory.mark_one_about": "No está donde debería estar",
+  "inventory.mark_one_title": "¿Marcar este objeto como faltante?",
+  "inventory.mark_one_text":
+    "Dirá Faltante aquí y en la lista de objetos, y estará en la lista de objetos faltantes para imprimir. Solo lo ve el personal.",
+  "inventory.mark_one_note": "Qué pasó o dónde buscó (opcional)",
+  "inventory.flagged_marked": "marcado como faltante el {day}; registrado en {place}",
+  "inventory.flagged_incident":
+    "faltante en un incidente de daños y pérdidas el {day}; registrado en {place}",
+  "inventory.print_missing": "Imprimir los objetos faltantes",
+  "inventory.print_missing_lead":
+    "Todo lo que falta ahora en este sitio, lugar por lugar, para llevarlo mientras busca.",
+  "inventory.print_list": "Imprimir la lista",
+  "inventory.print_waiting":
+    "{count, plural, one {Aún se está cargando # imagen.} other {Aún se están cargando # imágenes.}}",
+  "inventory.print_first": "Esta lista termina en los primeros {count} objetos.",
+  "inventory.print_heading": "Objetos faltantes: {site}",
+  "inventory.print_meta": "{count, plural, one {# objeto} other {# objetos}}. Impreso el {day}.",
+  "inventory.print_picture": "Imagen",
+  "inventory.print_item": "Objeto",
+  "inventory.print_since": "Faltante desde",
+  "inventory.print_no_picture": "Sin imagen",
   "inventory.missing_pill": "Faltante desde el {day}",
   "inventory.back": "Todos los inventarios",
   "inventory.open_lead": "Iniciado el {day}. Marque cada objeto a medida que lo encuentre.",

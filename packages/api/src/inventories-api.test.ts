@@ -180,6 +180,38 @@ describe("inventory checks over the staff API (T-148a)", () => {
     expect(list.json.inventories.map((i) => i.id)).toContain(id);
   });
 
+  it("marks one item missing and found, and lists it to print (S-3210, S-3220)", async () => {
+    const a = await room("Invented Room D");
+    const clock = await placed("Invented clock", a);
+    const url = `/api/missing-records?record=${clock}`;
+    expect((await call("GET", url, "cataloger")).json).toEqual({ missing: [], mayMark: true });
+    expect((await call("GET", url, "reader")).json).toEqual({ missing: [], mayMark: false });
+    const mark = (as: string, body: unknown, options = {}) =>
+      call("POST", "/api/missing-records", as, body, options);
+    const missing = { recordId: clock, missing: true, note: "Gone from its hook" };
+    expect((await mark("reader", missing)).status).toBe(403);
+    expect((await mark("cataloger", missing, { csrf: false })).status).toBe(403);
+    expect((await mark("stranger", missing)).status).not.toBe(200);
+    expect((await mark("cataloger", { ...missing, by: "me" })).status).toBe(422);
+    const marked = await mark("cataloger", missing);
+    expect(marked.status, JSON.stringify(marked.json)).toBe(200);
+    expect(marked.json).toMatchObject({
+      missing: [{ recordId: clock, note: "Gone from its hook", inventoryId: null }],
+      mayMark: true,
+    });
+    const details = await call("GET", "/api/missing-records?details=1", "reader");
+    expect(details.json.missing.find((m) => m.recordId === clock)).toMatchObject({
+      title: "Invented clock",
+      number: "",
+      picture: null,
+      expectedLabel: "Invented Room D",
+    });
+    expect((await mark("cataloger", { recordId: clock, missing: false })).json).toEqual({
+      missing: [],
+      mayMark: true,
+    });
+  });
+
   it("answers 404 to someone from another organization, and refuses unknown keys", async () => {
     const a = await room("Invented Room C");
     await placed("Invented plate", a);

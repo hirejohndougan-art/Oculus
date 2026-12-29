@@ -20,6 +20,12 @@
  * and a description of one object under Object ID's headings for the police.
  * The pictures are given by the caller, who reads them as the same person.
  *
+ * **The missing flag** (S-3210): saving an object as newly missing marks it
+ * missing as its own page does, and saving it as anything else once it was
+ * missing (recovered above all), or taking off the one whose mark this
+ * incident made, marks it found. An object of a site the person may only
+ * view is named here but keeps its own flag as it was.
+ *
  * Every save is a version; nothing is deleted. STAFF ONLY.
  */
 import {
@@ -54,6 +60,7 @@ import {
   readIncidentReports,
   readIncidentVersions,
   readLoansInOf,
+  readMissingRecords,
   readRecordSites,
   type StoredIncident,
 } from "@oculus/db/on-demand";
@@ -369,6 +376,44 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
     return issues.length > 0 ? { ok: false, issues } : { ok: true, value: valid.value };
   }
 
+  /** Marks the objects this save says are missing, or no longer are (S-3210). */
+  async function markObjects(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+    userId: string,
+    incidentId: string,
+    before: Incident | undefined,
+    after: Incident,
+  ): Promise<void> {
+    const was = new Map(before?.objects.map((o) => [o.recordId, o.outcome]));
+    const is = new Map(after.objects.map((o) => [o.recordId, o.outcome]));
+    const changed = [...new Set([...was.keys(), ...is.keys()])].filter((id) => {
+      const [then, now] = [was.get(id), is.get(id)];
+      return then !== now && (then === "missing" || now === "missing" || now === "recovered");
+    });
+    if (changed.length === 0) return;
+    const flags = new Map(
+      (await readMissingRecords(tx, org, "all", { recordIds: changed })).map((f) => [
+        f.recordId,
+        f,
+      ]),
+    );
+    const marks = [];
+    for (const recordId of changed) {
+      const missing = is.get(recordId) === "missing";
+      const flag = flags.get(recordId);
+      // Said already; or taken off the incident, and something else says it is missing.
+      if (missing === (flag !== undefined)) continue;
+      if (!is.has(recordId) && flag?.incidentId !== incidentId) continue;
+      if (!(await careRecordSite(tx, org, access, recordId, "edit")).ok) continue;
+      marks.push({ recordId, missing, note: null, incidentId });
+    }
+    if (marks.length === 0) return;
+    const { writeMissingMarks } = await import("./inventories.js");
+    await writeMissingMarks(tx, org, userId, marks);
+  }
+
   /** The object of an incident a person may view, or why not. */
   async function objectFor(
     tx: Queryable,
@@ -479,6 +524,7 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
           { id, siteId, version: 1, definition: definition.value },
           access.userId,
         );
+        await markObjects(tx, org, access.value, access.userId, id, undefined, definition.value);
         return { ok: true, value: await viewOf(tx, org, access.value, id) };
       });
     },
@@ -503,6 +549,7 @@ export function incidentOperations(run: SiteRunner): IncidentOperations {
           at.userId,
         );
         if (!saved) return STALE();
+        await markObjects(tx, org, at.access, at.userId, at.now.id, at.incident, definition.value);
         return { ok: true, value: await viewOf(tx, org, at.access, at.now.id) };
       });
     },

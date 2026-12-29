@@ -1,0 +1,22 @@
+/* The list of missing items to print (S-3220). */
+.picture {
+  display: block;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+}
+.picture img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.note {
+  font-weight: 400;
+  white-space: pre-line;
+}
+.box {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--ink);
+}

@@ -344,6 +344,8 @@ export function Thumbnail(props: {
   readonly label: string;
   /** It is there, or there will be none: the next one may be asked for (T-204e). */
   readonly onSettled?: () => void;
+  /** Fetched at once, not when scrolled to: a page to print (S-3220). */
+  readonly eager?: boolean;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [none, setNone] = useState<false | "none" | "not_here">(false);
@@ -370,7 +372,7 @@ export function Thumbnail(props: {
   return (
     <img
       className={styles.thumb}
-      loading="lazy"
+      loading={props.eager === true ? "eager" : "lazy"}
       src={attempt === 0 ? props.url : `${props.url}&attempt=${String(attempt)}`}
       alt=""
       onLoad={() => props.onSettled?.()}

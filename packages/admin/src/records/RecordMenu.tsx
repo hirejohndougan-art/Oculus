@@ -1,7 +1,8 @@
 /**
  * More, at the top of a record (T-204e): what is done with the whole record
  * and not every day, in one menu. Printing, moving, lending and deaccessioning
- * it (the wizards open with it filled in, S-931c), a copy, and deleting it.
+ * it (the wizards open with it filled in, S-931c), marking it missing
+ * (S-3210), a copy, and deleting it.
  * Each is there only for someone who may do it.
  */
 import { useNavigate } from "react-router";
@@ -16,6 +17,7 @@ import {
 import ui from "../components/ui.module.css";
 import frame from "../frame/Frame.module.css";
 import { t } from "../i18n";
+import { useRecordMissing } from "../inventories/queries";
 import { mayStart } from "../wizard/AreaWizards";
 import { wizardsAt } from "../wizard/registry";
 import { useSiteAbilities } from "./queries";
@@ -43,11 +45,14 @@ export default function RecordMenu(props: {
   readonly published: boolean;
   readonly isDisabled: boolean;
   readonly onPrint: () => void;
+  /** Asks before marking it missing: offered to someone who may, while it isn't. */
+  readonly onMissing: () => void;
   readonly onDuplicate?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
 }) {
   const navigate = useNavigate();
   const abilities = useSiteAbilities(props.siteId).data;
+  const flag = useRecordMissing(props.siteId, props.recordId).data;
   const starts =
     !props.wizards || abilities === undefined
       ? []
@@ -62,6 +67,16 @@ export default function RecordMenu(props: {
       act: () =>
         void navigate(`${w.path(props.siteId)}?item=${encodeURIComponent(props.recordId)}`),
     })),
+    ...(flag?.mayMark === true && flag.missing.length === 0
+      ? [
+          {
+            id: "missing",
+            label: t("inventory.mark_one"),
+            about: t("inventory.mark_one_about"),
+            act: props.onMissing,
+          },
+        ]
+      : []),
     ...(props.onDuplicate === undefined
       ? []
       : [

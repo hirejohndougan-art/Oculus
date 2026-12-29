@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1484_inventory_found_unlisted.sql";
+export const CATALOG_DETAIL_MIGRATION = "1510_missing_marks.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -170,6 +170,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "b64a9b978ac33cc6",
     membership_versions: "a37db4ae765fe5df",
     memberships: "753f2c5a43efe86f",
+    missing_marks: "c95a254b419a278c",
     movement_signatures: "56f54c73a3bb9c00",
     nagpra_consultation_file_events: "4cd0359748fc0359",
     nagpra_consultation_files: "4801b0eafa84fb03",
@@ -576,6 +577,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "26d79d227d8f444e",
     membership_versions: "b45bd1248a027ecd",
     memberships: "5d95f58b28c6e68b",
+    missing_marks: "7b017c0273ffcdb0",
     movement_signatures: "b3b5a00a118b451b",
     nagpra_consultation_file_events: "38bed6454a23899d",
     nagpra_consultation_files: "a2408935dc3454dd",
@@ -977,6 +979,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "836a67151b97b7c9",
     membership_versions: "651032518cdc3e19",
     memberships: "dad609953353ea47",
+    missing_marks: "5f738dc6cc3c3355",
     movement_signatures: "78088c5d9c3c73fd",
     nagpra_consultation_file_events: "0f7ed586c510bcf8",
     nagpra_consultation_files: "37dafc0737e08284",
@@ -1376,6 +1379,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_reminders: "de7e5ea6a2d0189a",
     membership_versions: "74d84737bd34faea",
     memberships: "5f4fa1835178fb05",
+    missing_marks: "b76128626c37ff1c",
     movement_signatures: "4252f1e58abc86db",
     nagpra_consultation_file_events: "f733882c46f7c0c4",
     nagpra_consultation_files: "008c3f34da588c15",
@@ -2182,6 +2186,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     membership_levels: "4b1154737903de1a",
     membership_reminders: "e0e07d99c8fbd1ca",
     memberships: "1dcb8f067230cebd",
+    missing_marks: "e1067695c21c71d3",
     movement_signatures: "ad8bca9a409e564a",
     nagpra_consultation_file_events: "ee93568cd645c219",
     nagpra_consultation_files: "8c56ebb2ee223767",

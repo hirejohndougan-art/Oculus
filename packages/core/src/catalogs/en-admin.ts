@@ -10125,6 +10125,36 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.missing_flag_place": "It should be in {place}.",
   "inventory.missing_flag_until":
     "It stays marked missing until a move or a later inventory finds it.",
+  "inventory.missing_someone": "someone",
+  "inventory.missing_marked": "Missing since {day}, marked missing by {by}.",
+  "inventory.missing_incident": "Missing since {day}, marked missing by {by} in",
+  "inventory.missing_incident_link": "a damage and loss incident",
+  "inventory.missing_said": "Note: {note}",
+  "inventory.missing_until_found":
+    "If you find it where it belongs, choose Found it. If it turns up somewhere else, move it there instead: that clears this too.",
+  "inventory.found_it": "Found it",
+  "inventory.mark_one": "Mark as missing",
+  "inventory.mark_one_about": "It isn't where it should be",
+  "inventory.mark_one_title": "Mark this item as missing?",
+  "inventory.mark_one_text":
+    "It will say Missing here and in the item list, and be on the list of missing items to print. Only staff see this.",
+  "inventory.mark_one_note": "What happened, or where you looked (optional)",
+  "inventory.flagged_marked": "marked missing on {day}; recorded in {place}",
+  "inventory.flagged_incident":
+    "missing in a damage and loss incident on {day}; recorded in {place}",
+  "inventory.print_missing": "Print missing items",
+  "inventory.print_missing_lead":
+    "Everything missing from this site now, place by place, to take along while you look.",
+  "inventory.print_list": "Print the list",
+  "inventory.print_waiting":
+    "{count, plural, one {# picture is still loading.} other {# pictures are still loading.}}",
+  "inventory.print_first": "This list stops at the first {count} items.",
+  "inventory.print_heading": "Missing items: {site}",
+  "inventory.print_meta": "{count, plural, one {# item} other {# items}}. Printed {day}.",
+  "inventory.print_picture": "Picture",
+  "inventory.print_item": "Item",
+  "inventory.print_since": "Missing since",
+  "inventory.print_no_picture": "No picture",
   "inventory.missing_pill": "Missing since {day}",
   "inventory.back": "All inventories",
   "inventory.open_lead": "Started {day}. Mark each item as you find it.",

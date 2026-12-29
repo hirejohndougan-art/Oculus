@@ -367,6 +367,8 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   // but for an entry added by a mark taken back (S-1970, 1484's trigger).
   inventories: ["INSERT", "UPDATE"],
   inventory_entries: ["INSERT", "UPDATE", "DELETE"],
+  // Items marked missing or found outside one (S-3210, 1510): only ever added.
+  missing_marks: ["INSERT"],
   // Saved sets of records (T-147a, D-353): made, changed and deleted by their owners.
   record_sets: ["INSERT", "UPDATE", "DELETE"],
   // Unfinished wizards (T-179, D-385): made, changed and deleted by their owners.

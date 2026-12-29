@@ -348,3 +348,50 @@ describe("an incident of many objects", () => {
     expect(await cost(4)).toBe(await cost(1));
   });
 });
+
+describe("the missing flag (S-3210)", () => {
+  const flag = async (recordId: string) =>
+    (await c.call("GET", `/api/missing-records?record=${recordId}`, "cataloger")).json
+      .missing as unknown as { incidentId: string | null }[];
+  const save = (one: View, objects: unknown[]) =>
+    c.call("PUT", `/api/incidents/${one.id}`, "cataloger", {
+      incident: incident({ objects }),
+      expectedVersion: one.version,
+    });
+
+  it("is set by an incident that says an object is missing, and cleared once it is recovered", async () => {
+    const plate = await c.record(c.w.a1, "Invented flagged plate");
+    const made = viewOf(
+      await post("cataloger", { objects: [{ recordId: plate, outcome: "missing" }] }),
+    );
+    expect(await flag(plate)).toMatchObject([{ incidentId: made.id }]);
+    // Saving it again as it is marks nothing new.
+    const again = viewOf(await save(made, [{ recordId: plate, outcome: "missing", note: "x" }]));
+    const marks = await c.w.db.rows(
+      sql`SELECT 1 FROM public.missing_marks WHERE record_id = ${plate}::uuid`,
+    );
+    expect(marks).toHaveLength(1);
+    const back = await save(again, [{ recordId: plate, outcome: "recovered" }]);
+    expect(back.status).toBe(200);
+    expect(await flag(plate)).toEqual([]);
+  });
+
+  it("goes when an object is taken off the incident, but not one something else set", async () => {
+    const mine = await c.record(c.w.a1, "Invented wrongly listed bowl");
+    const theirs = await c.record(c.w.a1, "Invented bowl missing already");
+    await c.call("POST", "/api/missing-records", "cataloger", { recordId: theirs, missing: true });
+    const made = viewOf(
+      await post("cataloger", {
+        objects: [mine, theirs, cup].map((recordId) => ({
+          recordId,
+          outcome: recordId === cup ? "unharmed" : "missing",
+        })),
+      }),
+    );
+    expect(await flag(mine)).toHaveLength(1);
+    expect(await flag(theirs)).toMatchObject([{ incidentId: null }]);
+    expect((await save(made, [{ recordId: cup, outcome: "unharmed" }])).status).toBe(200);
+    expect(await flag(mine)).toEqual([]);
+    expect(await flag(theirs)).toHaveLength(1);
+  });
+});

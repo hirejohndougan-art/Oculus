@@ -19,6 +19,10 @@
  * flagged missing from its latest finished inventory until a later storage
  * move or inventory finds it.
  *
+ * **One item** (S-3210): someone who may edit its site's whole catalog marks
+ * it missing, or found again, from its own page; a damage and loss incident
+ * does it too (incidents.ts). Whatever was said last counts.
+ *
  * **Who:** starting, marking and finishing need the right to edit every
  * record of the inventory's site; seeing needs the right to view them.
  * Another site's records, or ones the person can't see, never appear. An
@@ -62,6 +66,7 @@ import {
   closeInventory,
   countInventoryEntries,
   insertInventory,
+  insertMissingMarks,
   listInventories,
   markEntriesApplied,
   markPendingMissing,
@@ -69,18 +74,20 @@ import {
   readInventory,
   readInventoryEntries,
   readMissingRecords,
+  readRecordGlances,
   readRecordSet,
   removeAddedEntry,
   saveInventoryEntry,
   touchInventory,
   type InventoryOutcome,
   type InventoryScope,
-  type MissingRecord,
+  type MissingMark,
   type OutsideOwner,
   type StoredInventory,
 } from "@oculus/db/on-demand";
 import { readAccess } from "./access.js";
 import { hasOnly, own } from "./admin.js";
+import { careRecordSite } from "./care-tasks.js";
 import type { SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 import { randomUUID } from "node:crypto";
@@ -137,10 +144,30 @@ export interface MissingView {
   readonly recordId: string;
   readonly title: string | null;
   readonly siteId: string;
-  readonly inventoryId: string;
-  readonly inventoryName: string;
+  /** The inventory that missed it; null when it was marked missing by itself (S-3210). */
+  readonly inventoryId: string | null;
+  readonly inventoryName: string | null;
+  /** The damage and loss incident that says so, or null. */
+  readonly incidentId: string | null;
+  /** Who marked it, and what they wrote; null for an inventory's. */
+  readonly markedBy: string | null;
+  readonly note: string | null;
   readonly since: string;
   readonly expectedLabel: string | null;
+}
+
+/** A missing record as a list to look for it with shows it (S-3220). */
+export interface MissingDetail extends MissingView {
+  /** Its primary ID number, or "". */
+  readonly number: string;
+  readonly picture: { readonly assetId: string; readonly fileId: string } | null;
+}
+
+export interface RecordMissingView {
+  /** Its flag, or none. */
+  readonly missing: readonly MissingView[];
+  /** Whether this person may mark it missing or found. */
+  readonly mayMark: boolean;
 }
 
 export interface InventoryOperations {
@@ -170,6 +197,15 @@ export interface InventoryOperations {
   ): Promise<ServiceResult<InventoryView>>;
   /** Records flagged missing at the sites the person sees whole; `recordIds` narrows it. */
   missingRecords(context: unknown, input?: unknown): Promise<ServiceResult<readonly MissingView[]>>;
+  /** The same, up to 2,000, each with its ID number and first picture: to print (S-3220). */
+  missingDetails(context: unknown): Promise<ServiceResult<readonly MissingDetail[]>>;
+  /** One record's flag, and whether the person may change it (S-3210). */
+  recordMissing(context: unknown, recordId: unknown): Promise<ServiceResult<RecordMissingView>>;
+  /**
+   * `{ recordId, missing, note? }`: marks an item missing, or found again
+   * (`missing: false`), whatever said it was missing (S-3210).
+   */
+  markMissing(context: unknown, input: unknown): Promise<ServiceResult<RecordMissingView>>;
 }
 
 function refusal(path: (string | number)[], code: string, message: string): ServiceRefusal {
@@ -265,6 +301,60 @@ async function placesOf(
     return refusal(["storage"], "unreadable_storage", "The stored locations can't be read now.");
   }
   return { ok: true, index, log: log.value };
+}
+
+/** Records' flags, with their places as they are named now. */
+async function flagsOf(
+  tx: Queryable,
+  org: OrganizationId,
+  access: Access,
+  options: { readonly recordIds?: readonly string[]; readonly limit?: number },
+): Promise<readonly MissingView[]> {
+  const sites = await viewableSites(tx, org, access);
+  const rows = await readMissingRecords(tx, org, sites, options);
+  if (rows.length === 0) return Object.freeze([]);
+  const places = await placesOf(tx, org, { lock: false });
+  const label = (id: string | null): string | null =>
+    id === null || !places.ok || !isLocationId(id)
+      ? null
+      : (locationLabel(places.index.value, id) ?? null);
+  return Object.freeze(
+    rows
+      .filter((r) => mayView(access, r.siteId as SiteId))
+      .map(({ expectedLocationId, ...r }) =>
+        Object.freeze({ ...r, expectedLabel: label(expectedLocationId) }),
+      ),
+  );
+}
+
+/**
+ * Writes marks that records are missing or found again, in the caller's
+ * transaction (S-3210), each missing one with the place storage has it in.
+ * The caller has checked who may.
+ */
+export async function writeMissingMarks(
+  tx: Queryable,
+  org: OrganizationId,
+  userId: string,
+  marks: readonly Omit<MissingMark, "expectedLocationId">[],
+): Promise<void> {
+  if (marks.length === 0) return;
+  const places = marks.some((m) => m.missing) ? await placesOf(tx, org, { lock: false }) : null;
+  await insertMissingMarks(
+    tx,
+    org,
+    marks.map((m) => {
+      const where =
+        m.missing && places?.ok === true && isRecordId(m.recordId)
+          ? whereabouts(places.log, m.recordId)
+          : undefined;
+      return {
+        ...m,
+        expectedLocationId: where?.ok === true ? (where.value?.current.id ?? null) : null,
+      };
+    }),
+    userId,
+  );
 }
 
 export function inventoryOperations(run: SiteRunner): InventoryOperations {
@@ -767,31 +857,96 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
         if (wanted !== undefined && (!Array.isArray(wanted) || wanted.length > 500)) {
           return refusal(["recordIds"], "invalid_request", "recordIds is a list of up to 500 IDs.");
         }
-        const sites = await viewableSites(tx, who.organizationId, access.value);
-        const rows = await readMissingRecords(tx, who.organizationId, sites, {
-          ...(wanted === undefined ? {} : { recordIds: wanted as string[] }),
-        });
-        const seen = rows.filter((r) => mayView(access.value, r.siteId as SiteId));
-        const places = await placesOf(tx, who.organizationId, { lock: false });
-        const label = (id: string | null): string | null =>
-          id === null || !places.ok || !isLocationId(id)
-            ? null
-            : (locationLabel(places.index.value, id) ?? null);
+        return {
+          ok: true,
+          value: await flagsOf(
+            tx,
+            who.organizationId,
+            access.value,
+            wanted === undefined ? {} : { recordIds: wanted as string[] },
+          ),
+        };
+      });
+    },
+
+    missingDetails(context) {
+      return run("missingDetails", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const flags = await flagsOf(tx, who.organizationId, access.value, { limit: 2_000 });
+        const glances = await readRecordGlances(
+          tx,
+          who.organizationId,
+          flags.map((f) => f.recordId),
+        );
         return {
           ok: true,
           value: Object.freeze(
-            seen.map((r: MissingRecord) =>
-              Object.freeze({
-                recordId: r.recordId,
-                title: r.title,
-                siteId: r.siteId,
-                inventoryId: r.inventoryId,
-                inventoryName: r.inventoryName,
-                since: r.since,
-                expectedLabel: label(r.expectedLocationId),
-              }),
-            ),
+            flags.map((f) => {
+              const seen = glances.get(f.recordId);
+              return Object.freeze({
+                ...f,
+                number: seen?.number ?? "",
+                picture: seen?.picture ?? null,
+              });
+            }),
           ),
+        };
+      });
+    },
+
+    recordMissing(context, recordId) {
+      return run("recordMissing", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (typeof recordId !== "string") {
+          return refusal(["recordId"], "invalid_request", "Give the record's ID.");
+        }
+        const mine = await careRecordSite(tx, org, access.value, recordId, "edit");
+        const missing = await flagsOf(tx, org, access.value, { recordIds: [recordId] });
+        return { ok: true, value: Object.freeze({ missing, mayMark: mine.ok }) };
+      });
+    },
+
+    markMissing(context, input) {
+      return run("markMissing", context, async (tx, who) => {
+        const org = who.organizationId;
+        const access = await readAccess(tx, org, who.actor);
+        if (!access.ok) return access;
+        if (!hasOnly(input, ["recordId", "missing", "note"])) {
+          return refusal(
+            ["mark"],
+            "invalid_request",
+            "A mark is given as recordId, missing and note.",
+          );
+        }
+        const missing = own(input, "missing");
+        const note = noteOf(own(input, "note"));
+        if (typeof missing !== "boolean") {
+          return refusal(["missing"], "invalid_request", "missing is true or false.");
+        }
+        if (note === undefined) {
+          return refusal(["note"], "invalid_note", "A note is up to 2,000 characters.");
+        }
+        const record = await careRecordSite(tx, org, access.value, own(input, "recordId"), "edit");
+        if (!record.ok) return record;
+        const recordIds = [record.recordId];
+        const before = await flagsOf(tx, org, access.value, { recordIds });
+        if (before.length > 0 === missing) {
+          return missing
+            ? refusal(["missing"], "already_missing", "This item is already marked missing.")
+            : refusal(["missing"], "not_missing", "This item isn't marked missing any more.");
+        }
+        await writeMissingMarks(tx, org, access.userId, [
+          { recordId: record.recordId, missing, note, incidentId: null },
+        ]);
+        return {
+          ok: true,
+          value: Object.freeze({
+            missing: await flagsOf(tx, org, access.value, { recordIds }),
+            mayMark: true,
+          }),
         };
       });
     },
