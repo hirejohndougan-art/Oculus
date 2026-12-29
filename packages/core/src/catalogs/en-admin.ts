@@ -1666,6 +1666,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.frame.oculus": "Oculus",
   "admin.frame.frame.you_are_still_signed_in_problem": "You are still signed in: {problem}",
   "admin.frame.frame.you_are_signed_out": "You are signed out.",
+  "admin.frame.frame.sign_out_without_saving": "Sign out without saving?",
+  "admin.frame.frame.leave_without_saving": "Leave without saving?",
+  "admin.frame.frame.sign_out_and_lose_my_changes": "Sign out and lose my changes",
+  "admin.frame.frame.leave_and_lose_my_changes": "Leave and lose my changes",
+  "admin.frame.frame.stay_here": "Stay here",
+  "admin.frame.frame.changes_here_aren_t_saved":
+    "You have changes on this page that aren't saved. They will be lost.",
   "admin.frame.frame.you_weren_t_signed_in_anywhere": "You weren't signed in anywhere else.",
   "admin.frame.frame.signed_out_of_n_other_sessions":
     "Signed out of {ended, plural, one {# other session} other {# other sessions}}. This one stays signed in.",

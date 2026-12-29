@@ -3,7 +3,7 @@
 // the site selector listing only the person's sites; straight to the only
 // site; choosing among several; switching organization for another
 // organization's site; the top bar with the person and signing out.
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +16,14 @@ import {
   me,
   renderAt,
 } from "../testing.fixtures";
+import { hasUnsavedChanges, isSessionEnding } from "../idle/unsaved";
+import {
+  RECORD_ID,
+  TEMPLATES_REPLY,
+  TYPES_REPLY,
+  VERSIONS_REPLY,
+  recordReply,
+} from "../records/records.fixtures";
 import { initials } from "./Frame";
 
 afterEach(() => {
@@ -428,6 +436,113 @@ describe("the frame", () => {
     expect(sent.find((s) => s.path === "/api/sign-out")?.headers["x-oculus-csrf"]).toBe(
       "f".repeat(43),
     );
+  });
+
+  /** An edited record open in the frame, not saved. */
+  async function editing(routes: Parameters<typeof fakeServer>[0] = {}, sites = [A1]) {
+    const API = `/api/records/${RECORD_ID}`;
+    const sent = fakeServer({
+      "GET /api/me": [200, me(sites)],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/record-types": [200, TYPES_REPLY],
+      "GET /api/templates": [200, TEMPLATES_REPLY],
+      [`GET ${API}`]: [200, recordReply()],
+      [`GET ${API}/versions?limit=100`]: [200, VERSIONS_REPLY],
+      "POST /api/records/check": [200, { issues: [] }],
+      "POST /api/sign-out": [200, { signedOut: true }],
+      ...routes,
+    });
+    renderAt(`/sites/${SITE_1}/records/${RECORD_ID}`);
+    await screen.findByRole("heading", { level: 1, name: "An invented lantern" });
+    fireEvent.change(await screen.findByLabelText(/^Note \(required\)/), {
+      target: { value: "Tin, dented." },
+    });
+    await waitFor(() => {
+      expect(hasUnsavedChanges()).toBe(true);
+    });
+    return sent;
+  }
+
+  it("asks before signing out with changes that aren't saved, and keeps them if told to (S-2013)", async () => {
+    const sent = await editing();
+    const signOut = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Account: Ada Invented" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    };
+    await signOut();
+    expect(await screen.findByRole("heading", { name: "Sign out without saving?" })).toBeTruthy();
+    expect(sent.some((s) => s.path === "/api/sign-out")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Stay here" }));
+    expect(screen.queryByRole("heading", { name: "Sign out without saving?" })).toBeNull();
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Note \(required\)/).value).toBe(
+      "Tin, dented.",
+    );
+    await signOut();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign out and lose my changes" }),
+    );
+    // Straight to the sign-in screen: the editor asks nothing more of a session that has ended.
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByText("You are signed out.")).toBeTruthy();
+    expect(isSessionEnding()).toBe(false);
+  });
+
+  it("asks before going to another organization with changes that aren't saved (S-2013)", async () => {
+    const sent = await editing(
+      { "POST /api/organization": [200, { session: { csrfToken: "b".repeat(43) } }] },
+      [A1, B1],
+    );
+    const choose = async () => {
+      await userEvent.click(screen.getByRole("button", { name: /Site/ }));
+      await userEvent.click(await screen.findByRole("option", { name: B1.siteName }));
+    };
+    await choose();
+    expect(await screen.findByRole("heading", { name: "Leave without saving?" })).toBeTruthy();
+    // The session stays in this organization, so the record can still be saved.
+    expect(sent.some((s) => s.path === "/api/organization")).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Stay here" }));
+    await choose();
+    await userEvent.click(await screen.findByRole("button", { name: "Leave and lose my changes" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/organization")).toBe(true);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: "An invented lantern" })).toBeNull();
+    });
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+
+  it("offers to try again when the first look at the server fails (S-2013)", async () => {
+    let calls = 0;
+    fakeServer({
+      "GET /api/me": () => {
+        calls += 1;
+        return calls === 1 ? [400, { error: "bad_request" }] : [200, me([A1])];
+      },
+    });
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
+    ).toBeTruthy();
+  });
+
+  it("the search offers someone with only an exhibit no page of the site's records (S-2013)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/working-site": [
+        200,
+        { createKinds: [], review: false, design: false, view: false, exhibits: true, roles: [] },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/home`);
+    expect((await screen.findAllByRole("link", { name: "Your exhibits" })).length).toBeGreaterThan(
+      0,
+    );
+    await userEvent.type(screen.getByRole("searchbox"), "item records");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(screen.queryByRole("link", { name: /^Item records/ })).toBeNull();
+    expect(sent.some((s) => s.path.startsWith("/api/records?"))).toBe(false);
   });
 
   it("says a failed sign-out failed, stays, and signs out on Try again", async () => {

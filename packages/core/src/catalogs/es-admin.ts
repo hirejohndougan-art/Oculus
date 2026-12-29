@@ -252,6 +252,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.frame.frame.oculus": "Oculus",
   "admin.frame.frame.you_are_still_signed_in_problem": "Su sesión sigue iniciada: {problem}",
   "admin.frame.frame.you_are_signed_out": "Su sesión está cerrada.",
+  "admin.frame.frame.sign_out_without_saving": "¿Cerrar sesión sin guardar?",
+  "admin.frame.frame.leave_without_saving": "¿Salir sin guardar?",
+  "admin.frame.frame.sign_out_and_lose_my_changes": "Cerrar sesión y perder mis cambios",
+  "admin.frame.frame.leave_and_lose_my_changes": "Salir y perder mis cambios",
+  "admin.frame.frame.stay_here": "Quedarme aquí",
+  "admin.frame.frame.changes_here_aren_t_saved":
+    "Tiene cambios sin guardar en esta página. Se perderán.",
   "admin.frame.frame.you_weren_t_signed_in_anywhere": "No tenía ninguna otra sesión iniciada.",
   "admin.frame.frame.signed_out_of_n_other_sessions":
     "Se cerró {ended, plural, one {# sesión más} other {# sesiones más}}. Esta sigue iniciada.",
