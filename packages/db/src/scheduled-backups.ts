@@ -363,7 +363,22 @@ export function nextScheduledAt(settings: BackupSettings, now: Date): Date | und
 // ---------------------------------------------------------------------------
 // Runs.
 
-export type BackupOutcome = "ok" | "failed" | "interrupted";
+export type BackupOutcome = "ok" | "failed" | "interrupted" | "cancelled";
+
+/** What a run being made is doing (S-3190). */
+export type BackupStep = "database" | "files" | "finishing";
+
+/** How far a run is. The totals are known once the files were listed. */
+export interface BackupProgress {
+  readonly step: BackupStep;
+  readonly filesDone: number;
+  readonly filesTotal?: number;
+  readonly bytesDone: number;
+  readonly bytesTotal?: number;
+}
+
+/** What a person can ask of the run being made. */
+export type BackupAction = "pause" | "resume" | "stop";
 
 export interface BackupRun {
   readonly id: string;
@@ -378,6 +393,12 @@ export interface BackupRun {
   readonly errorCode?: string;
   /** When the file was deleted because newer backups are kept. */
   readonly removedAt?: Date;
+  /** How far an unfinished run is, once it has said so (S-3190). */
+  readonly progress?: BackupProgress;
+  /** Asked for and not done yet; `resume` waits for the background job's next run. */
+  readonly asked?: BackupAction;
+  /** Set while the run is paused. */
+  readonly pausedAt?: Date;
 }
 
 interface RunRow {
@@ -391,6 +412,13 @@ interface RunRow {
   byte_count: string | null;
   error_code: string | null;
   removed_ms: string | null;
+  step: BackupStep | null;
+  files_done: number | null;
+  files_total: number | null;
+  bytes_done: string | null;
+  bytes_total: string | null;
+  asked: BackupAction | null;
+  paused_ms: string | null;
 }
 
 const RUN_COLUMNS = sql`
@@ -399,7 +427,9 @@ const RUN_COLUMNS = sql`
   (extract(epoch FROM started_at) * 1000)::bigint::text AS started_ms,
   (extract(epoch FROM finished_at) * 1000)::bigint::text AS finished_ms,
   outcome, file_name, byte_count::text AS byte_count, error_code,
-  (extract(epoch FROM removed_at) * 1000)::bigint::text AS removed_ms`;
+  (extract(epoch FROM removed_at) * 1000)::bigint::text AS removed_ms,
+  step, files_done, files_total, bytes_done::text AS bytes_done, bytes_total::text AS bytes_total,
+  asked, (extract(epoch FROM paused_at) * 1000)::bigint::text AS paused_ms`;
 
 const at = (ms: string | null): Date | undefined =>
   ms === null ? undefined : new Date(Number(ms));
@@ -408,6 +438,17 @@ function runOf(r: RunRow): BackupRun {
   const scheduledFor = at(r.scheduled_ms);
   const finishedAt = at(r.finished_ms);
   const removedAt = at(r.removed_ms);
+  const pausedAt = at(r.paused_ms);
+  const progress: BackupProgress | undefined =
+    r.step === null || r.finished_ms !== null
+      ? undefined
+      : {
+          step: r.step,
+          filesDone: r.files_done ?? 0,
+          ...(r.files_total === null ? {} : { filesTotal: r.files_total }),
+          bytesDone: Number(r.bytes_done ?? "0"),
+          ...(r.bytes_total === null ? {} : { bytesTotal: Number(r.bytes_total) }),
+        };
   return Object.freeze({
     id: r.id,
     kind: r.kind,
@@ -420,6 +461,9 @@ function runOf(r: RunRow): BackupRun {
     ...(r.byte_count === null ? {} : { bytes: Number(r.byte_count) }),
     ...(r.error_code === null ? {} : { errorCode: r.error_code }),
     ...(removedAt === undefined ? {} : { removedAt }),
+    ...(progress === undefined ? {} : { progress }),
+    ...(r.asked === null ? {} : { asked: r.asked }),
+    ...(pausedAt === undefined ? {} : { pausedAt }),
   });
 }
 
@@ -452,13 +496,162 @@ export const STALE_RUN_MINUTES = 10;
  * open (closed as interrupted for a missed heartbeat): the process must
  * stop, since another run may already have started (S-228).
  */
-export async function beatBackupRun(db: Queryable, id: string): Promise<boolean> {
+export async function beatBackupRun(db: Queryable, id: string, attempt?: number): Promise<boolean> {
   if (!isUserId(id)) throw new TypeError("a malformed run");
   const n = await db.execute(sql`
     UPDATE public.backup_runs SET heartbeat_at = clock_timestamp()
-    WHERE id = ${id}::uuid AND finished_at IS NULL`);
+    WHERE id = ${id}::uuid AND finished_at IS NULL AND paused_at IS NULL
+      AND (${attempt ?? null}::integer IS NULL OR attempt = ${attempt ?? null}::integer)`);
   return n > 0;
 }
+
+const whole = (n: number | undefined): number | null =>
+  n === undefined ? null : Math.max(0, Math.floor(n));
+
+/**
+ * Writes how far a run is and answers what was asked of it meanwhile
+ * (S-3190). `open` is false when the run ended or another process carried
+ * it on: the caller must stop.
+ */
+export async function reportBackupProgress(
+  db: Queryable,
+  id: string,
+  attempt: number,
+  progress: BackupProgress | undefined,
+): Promise<{ readonly open: boolean; readonly asked?: BackupAction }> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  const rows = await db.rows<{ asked: BackupAction | null }>(
+    progress === undefined
+      ? sql`SELECT asked FROM public.backup_runs
+          WHERE id = ${id}::uuid AND attempt = ${attempt}::integer
+            AND finished_at IS NULL AND paused_at IS NULL`
+      : sql`UPDATE public.backup_runs
+          SET step = ${progress.step}, files_done = ${whole(progress.filesDone)}::integer,
+            files_total = ${whole(progress.filesTotal)}::integer,
+            bytes_done = ${whole(progress.bytesDone)}::bigint,
+            bytes_total = ${whole(progress.bytesTotal)}::bigint
+          WHERE id = ${id}::uuid AND attempt = ${attempt}::integer
+            AND finished_at IS NULL AND paused_at IS NULL
+          RETURNING asked`,
+  );
+  const r = rows[0];
+  if (r === undefined) return { open: false };
+  return r.asked === null ? { open: true } : { open: true, asked: r.asked };
+}
+
+/**
+ * The process making a run put it aside with its unfinished file kept
+ * (S-3190). It stays paused when a person asked for that; otherwise (the
+ * process is ending, or the pause was taken back meanwhile) the background
+ * job's next run carries it on. False when it was asked to stop, or is no
+ * longer this process's.
+ */
+export async function putBackupRunAside(
+  db: Queryable,
+  id: string,
+  attempt: number,
+): Promise<boolean> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  const n = await db.execute(sql`
+    UPDATE public.backup_runs
+      SET paused_at = clock_timestamp(),
+        asked = CASE WHEN asked IS DISTINCT FROM 'pause' THEN 'resume' END
+    WHERE id = ${id}::uuid AND attempt = ${attempt}::integer
+      AND finished_at IS NULL AND paused_at IS NULL AND asked IS DISTINCT FROM 'stop'`);
+  return n > 0;
+}
+
+export type BackupActionResult =
+  | { readonly ok: true; readonly run: BackupRun }
+  | { readonly ok: false; readonly code: "not_found" | "not_running" | "cannot_pause" };
+
+/**
+ * A system manager pauses, carries on or stops the run being made. The
+ * background job does it within seconds when it is at work, and at its next
+ * run for a paused one; a paused run that is stopped ends here. In the
+ * change log as `backups_changed`.
+ */
+export async function askBackupRun(
+  db: TransactionalDb,
+  id: string,
+  action: BackupAction,
+  actorId: UserId,
+): Promise<BackupActionResult> {
+  assertActor(actorId);
+  if (!isUserId(id)) return { ok: false, code: "not_found" };
+  return db.transaction(async (tx) => {
+    const found = await tx.rows<RunRow>(sql`
+      SELECT ${RUN_COLUMNS} FROM public.backup_runs WHERE id = ${id}::uuid FOR UPDATE`);
+    const r = found[0];
+    if (r === undefined) return { ok: false, code: "not_found" } as const;
+    if (r.outcome !== null) return { ok: false, code: "not_running" } as const;
+    const paused = r.paused_ms !== null;
+    let change;
+    if (action === "stop") {
+      change = paused
+        ? sql`finished_at = clock_timestamp(), outcome = 'cancelled', error_code = 'cancelled',
+              asked = NULL, paused_at = NULL`
+        : sql`asked = 'stop'`;
+    } else if (r.asked === "stop") {
+      return { ok: false, code: "not_running" } as const;
+    } else if (action === "pause") {
+      // pg_dump can't be put aside and carried on, so a database backup can only be stopped.
+      if (r.kind !== "full") return { ok: false, code: "cannot_pause" } as const;
+      change = paused ? sql`asked = NULL` : sql`asked = 'pause'`;
+    } else {
+      change = paused ? sql`asked = 'resume'` : sql`asked = NULL`;
+    }
+    const rows = await tx.rows<RunRow>(sql`
+      UPDATE public.backup_runs SET ${change} WHERE id = ${id}::uuid RETURNING ${RUN_COLUMNS}`);
+    await insertBackupEvent(tx, { kind: "backups_changed", actorId });
+    const after = rows[0];
+    if (after === undefined) return { ok: false, code: "not_found" } as const;
+    return { ok: true, run: runOf(after) } as const;
+  });
+}
+
+/** Takes back a "Back up now" the background job hasn't started. False when none was waiting. */
+export async function withdrawBackupRequest(
+  db: TransactionalDb,
+  actorId: UserId,
+): Promise<boolean> {
+  assertActor(actorId);
+  return db.transaction(async (tx) => {
+    const n = await tx.execute(sql`
+      UPDATE public.backup_settings
+        SET requested_at = NULL, requested_kind = NULL, version = version + 1
+      WHERE id = 1 AND requested_at IS NOT NULL`);
+    if (n === 0) return false;
+    await insertBackupEvent(tx, { kind: "backups_changed", actorId });
+    return true;
+  });
+}
+
+/** Ended runs whose unfinished file may still be in the backup folder. */
+export async function endedRunsWithPartials(
+  db: Queryable,
+): Promise<readonly { readonly id: string; readonly fileName: string }[]> {
+  const rows = await db.rows<{ id: string; file_name: string }>(sql`
+    SELECT id::text AS id, file_name FROM public.backup_runs
+    WHERE partial_kept AND finished_at IS NOT NULL AND file_name IS NOT NULL
+    ORDER BY started_at DESC, id LIMIT 20`);
+  return rows
+    .filter((r) => isBackupFileName(r.file_name))
+    .map((r) => ({ id: r.id, fileName: r.file_name }));
+}
+
+/** Records that an ended run's unfinished file is gone. */
+export async function markPartialRemoved(db: Queryable, id: string): Promise<void> {
+  if (!isUserId(id)) throw new TypeError("a malformed run");
+  await db.execute(sql`
+    UPDATE public.backup_runs SET partial_kept = false
+    WHERE id = ${id}::uuid AND finished_at IS NOT NULL`);
+}
+
+/** A paused backup is ended after this long, so it never holds up the schedule or the disk. */
+export const PAUSED_HOURS = 24;
+/** The most times one run is carried on. */
+export const MAX_BACKUP_ATTEMPTS = 200;
 
 export type BackupClaim =
   | {
@@ -469,6 +662,10 @@ export type BackupClaim =
       readonly lateMs: number;
       /** Runs found dead (no heartbeat) and closed as interrupted by this claim. */
       readonly closedStale: number;
+      /** 1, or more when an earlier process began this run (S-3190). */
+      readonly attempt: number;
+      /** The name an earlier process gave the run's file: carry on with it. */
+      readonly carryOn?: string;
     }
   | {
       readonly claimed: false;
@@ -504,7 +701,11 @@ async function scheduledTry(
         - make_interval(mins => ${BACKUP_RETRY_AFTER_MINUTES}::integer), false) AS waited,
       EXISTS (SELECT 1 FROM public.backup_runs AS made
         WHERE made.outcome = 'ok' AND made.kind IN (${kind}, 'full')
-          AND made.started_at >= (SELECT min(started_at) FROM tried)) AS good
+          AND made.started_at >= (SELECT min(started_at) FROM tried))
+        -- A person stopped it: not to be started again before the next time (S-3190).
+        OR EXISTS (SELECT 1 FROM public.backup_runs AS stopped
+          WHERE stopped.outcome = 'cancelled'
+            AND stopped.scheduled_for >= ${due.toISOString()}::timestamptz) AS good
     FROM tried`);
   const r = rows[0];
   if (r === undefined || r.tries === 0) return "first";
@@ -525,12 +726,54 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
     const r = rows[0];
     if (r === undefined) return { claimed: false, reason: "off" } as const;
     const settings = settingsOf(r);
-    const closedStale = await tx.execute(sql`
+    const isStale = sql`finished_at IS NULL AND paused_at IS NULL
+      AND heartbeat_at < clock_timestamp() - make_interval(mins => ${STALE_RUN_MINUTES}::integer)`;
+    // Its process died after a person asked it to stop: it has stopped.
+    await tx.execute(sql`
       UPDATE public.backup_runs
-        SET finished_at = clock_timestamp(), outcome = 'interrupted', error_code = 'interrupted'
-      WHERE finished_at IS NULL
-        AND heartbeat_at < clock_timestamp() - make_interval(mins => ${STALE_RUN_MINUTES}::integer)`);
+        SET finished_at = clock_timestamp(), outcome = 'cancelled', error_code = 'cancelled',
+          asked = NULL
+      WHERE ${isStale} AND asked = 'stop'`);
+    // A full backup the host ended is carried on from its unfinished file,
+    // as long as it gets further each time (S-3190).
+    await tx.execute(sql`
+      UPDATE public.backup_runs
+        SET paused_at = clock_timestamp(),
+          asked = CASE WHEN asked IS DISTINCT FROM 'pause' THEN 'resume' END
+      WHERE ${isStale} AND partial_kept AND attempt < ${MAX_BACKUP_ATTEMPTS}::integer
+        AND (attempt < 3 OR bytes_done > coalesce(resumed_bytes, 0))`);
+    const closedStale =
+      (await tx.execute(sql`
+        UPDATE public.backup_runs
+          SET finished_at = clock_timestamp(), outcome = 'interrupted',
+            error_code = 'interrupted', asked = NULL
+        WHERE ${isStale}`)) +
+      (await tx.execute(sql`
+        UPDATE public.backup_runs
+          SET finished_at = clock_timestamp(), outcome = 'interrupted',
+            error_code = 'paused_too_long', paused_at = NULL
+        WHERE finished_at IS NULL AND asked IS NULL
+          AND paused_at < clock_timestamp() - make_interval(hours => ${PAUSED_HOURS}::integer)`));
     const stale = closedStale > 0 ? { closedStale } : {};
+    const resumed = await tx.rows<RunRow & { planned: string | null; attempt: number }>(sql`
+      UPDATE public.backup_runs
+        SET paused_at = NULL, asked = NULL, heartbeat_at = clock_timestamp(),
+          attempt = attempt + 1, resumed_bytes = bytes_done
+      WHERE finished_at IS NULL AND paused_at IS NOT NULL AND asked = 'resume'
+        AND attempt < 1000
+      RETURNING ${RUN_COLUMNS}, file_name AS planned, attempt::integer AS attempt`);
+    const on = resumed[0];
+    if (on !== undefined) {
+      return {
+        claimed: true,
+        run: runOf(on),
+        settings,
+        lateMs: 0,
+        closedStale,
+        attempt: on.attempt,
+        ...(on.planned === null ? {} : { carryOn: on.planned }),
+      } as const;
+    }
     const busy = await tx.rows(sql`SELECT 1 FROM public.backup_runs WHERE finished_at IS NULL`);
     let kind: BackupKind;
     let scheduledFor: Date | undefined;
@@ -569,6 +812,7 @@ export async function claimBackupRun(db: TransactionalDb, now: Date): Promise<Ba
           ? 0
           : Math.max(0, now.getTime() - scheduledFor.getTime()),
       closedStale,
+      attempt: 1,
     } as const;
   });
 }
@@ -585,9 +829,15 @@ export async function finishBackupRun(
   id: string,
   result:
     | { readonly outcome: "ok"; readonly fileName: string; readonly bytes: number }
-    | { readonly outcome: "failed" | "interrupted"; readonly errorCode: string },
+    | {
+        readonly outcome: "failed" | "interrupted" | "cancelled";
+        readonly errorCode: string;
+      },
+  /** Which try is ending it: one taken for dead never ends the one that carried on (S-3190). */
+  attempt?: number,
 ): Promise<void> {
   if (!isUserId(id)) throw new TypeError("a malformed run");
+  const mine = sql`(${attempt ?? null}::integer IS NULL OR attempt = ${attempt ?? null}::integer)`;
   if (result.outcome === "ok") {
     if (!isBackupFileName(result.fileName) || !Number.isSafeInteger(result.bytes)) {
       throw new TypeError("a malformed run result");
@@ -595,8 +845,8 @@ export async function finishBackupRun(
     await db.execute(sql`
       UPDATE public.backup_runs
         SET finished_at = clock_timestamp(), outcome = 'ok', file_name = ${result.fileName},
-          byte_count = ${result.bytes}::bigint, error_code = NULL
-      WHERE id = ${id}::uuid
+          byte_count = ${result.bytes}::bigint, error_code = NULL, asked = NULL, paused_at = NULL
+      WHERE id = ${id}::uuid AND ${mine}
         AND (file_name IS NULL OR file_name = ${result.fileName})
         AND (finished_at IS NULL OR (outcome = 'interrupted' AND byte_count IS NULL))`);
     return;
@@ -604,8 +854,9 @@ export async function finishBackupRun(
   const code = ERROR_CODE.test(result.errorCode) ? result.errorCode : "failed";
   await db.execute(sql`
     UPDATE public.backup_runs
-      SET finished_at = clock_timestamp(), outcome = ${result.outcome}, error_code = ${code}
-    WHERE id = ${id}::uuid AND finished_at IS NULL`);
+      SET finished_at = clock_timestamp(), outcome = ${result.outcome}, error_code = ${code},
+        asked = NULL, paused_at = NULL
+    WHERE id = ${id}::uuid AND finished_at IS NULL AND ${mine}`);
 }
 
 /**
@@ -622,7 +873,7 @@ export async function planBackupFile(
 ): Promise<boolean> {
   if (!isUserId(id) || !isBackupFileName(fileName)) throw new TypeError("a malformed run");
   const n = await db.execute(sql`
-    UPDATE public.backup_runs SET file_name = ${fileName}
+    UPDATE public.backup_runs SET file_name = ${fileName}, partial_kept = (kind = 'full')
     WHERE id = ${id}::uuid AND finished_at IS NULL AND file_name IS NULL`);
   return n > 0;
 }

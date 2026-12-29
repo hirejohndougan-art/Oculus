@@ -1,0 +1,24 @@
+/* The bar of the backup being made (S-3190): DESIGN.md's bar. */
+.bar {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: 10px;
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bar-track);
+  color: var(--bar-fill);
+}
+.bar::-webkit-progress-bar {
+  background: var(--bar-track);
+  border-radius: 5px;
+}
+.bar::-webkit-progress-value {
+  background: var(--bar-fill);
+  border-radius: 5px;
+}
+.bar::-moz-progress-bar {
+  background: var(--bar-fill);
+  border-radius: 5px;
+}

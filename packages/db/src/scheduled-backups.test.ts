@@ -8,6 +8,12 @@ import { migrate } from "./migrate.js";
 import { grantWriterRole } from "./roles.js";
 import {
   adoptBackupFile,
+  askBackupRun,
+  endedRunsWithPartials,
+  putBackupRunAside,
+  readBackupRun,
+  reportBackupProgress,
+  withdrawBackupRequest,
   backupFileName,
   backupSettingsProblem,
   backupsBeyond,
@@ -415,6 +421,161 @@ describe("claiming runs", () => {
     await expect(
       owner.execute(sql`UPDATE public.backup_runs SET file_name = '../x.oculus-backup'`),
     ).rejects.toMatchObject({ code: "23514" });
+  });
+});
+
+describe("progress, pause, resume and stop (S-3190)", () => {
+  const now = new Date("2026-12-08T09:00:00Z");
+  const files = (bytesDone: number) =>
+    ({ step: "files", filesDone: 1, filesTotal: 9, bytesDone, bytesTotal: 900 }) as const;
+
+  async function started(kind: "full" | "database" = "full") {
+    await requestBackup(db, kind, ROOT);
+    const claim = await claimBackupRun(db, now);
+    if (!claim.claimed) throw new Error("not claimed");
+    await planBackupFile(db, claim.run.id, backupFileName(kind, now, "0a1b2c3d"));
+    return claim.run.id;
+  }
+  const lastBeat = (ago: string) =>
+    owner.execute(sql`UPDATE public.backup_runs
+      SET heartbeat_at = clock_timestamp() - ${ago}::interval WHERE finished_at IS NULL`);
+
+  it("shows how far a run is while it is being made, and no more once it ended", async () => {
+    const id = await started();
+    expect(await reportBackupProgress(db, id, 1, files(300))).toEqual({ open: true });
+    expect((await readBackupRun(db, id))?.progress).toEqual(files(300));
+    // One taken for dead says nothing over the one that carried on.
+    expect(await reportBackupProgress(db, id, 2, files(1))).toEqual({ open: false });
+    await finishBackupRun(db, id, { outcome: "failed", errorCode: "failed" }, 1);
+    expect((await readBackupRun(db, id))?.progress).toBeUndefined();
+  });
+
+  it("pauses when the job says so, holds others up, and is carried on when asked", async () => {
+    const id = await started();
+    expect(await askBackupRun(db, id, "pause", ROOT)).toMatchObject({
+      ok: true,
+      run: { asked: "pause" },
+    });
+    expect(await reportBackupProgress(db, id, 1, files(300))).toEqual({
+      open: true,
+      asked: "pause",
+    });
+    expect(await putBackupRunAside(db, id, 1)).toBe(true);
+    const paused = await readBackupRun(db, id);
+    expect(paused?.pausedAt).toBeInstanceOf(Date);
+    expect(paused?.asked).toBeUndefined();
+    // Paused is not dead, and is still the one run.
+    await lastBeat("5 hours");
+    await requestBackup(db, "full", ROOT);
+    expect(await claimBackupRun(db, now)).toEqual({ claimed: false, reason: "busy" });
+    await askBackupRun(db, id, "resume", ROOT);
+    expect(await claimBackupRun(db, now)).toMatchObject({
+      claimed: true,
+      attempt: 2,
+      run: { id },
+      carryOn: backupFileName("full", now, "0a1b2c3d"),
+    });
+    expect(await beatBackupRun(db, id, 1)).toBe(false);
+    expect(await beatBackupRun(db, id, 2)).toBe(true);
+    // The first process, slow to notice, can't end it.
+    await finishBackupRun(db, id, { outcome: "failed", errorCode: "failed" }, 1);
+    expect((await readBackupRun(db, id))?.outcome).toBeUndefined();
+  });
+
+  it("carries on when the pause was taken back before the job got to it", async () => {
+    const id = await started();
+    await askBackupRun(db, id, "pause", ROOT);
+    await askBackupRun(db, id, "resume", ROOT);
+    expect(await reportBackupProgress(db, id, 1, undefined)).toEqual({ open: true });
+    // The job had already read the pause.
+    expect(await putBackupRunAside(db, id, 1)).toBe(true);
+    expect((await claimBackupRun(db, now)).claimed).toBe(true);
+  });
+
+  it("stops: at once when paused, by the job when at work, and never for a run that ended", async () => {
+    const paused = await started();
+    await askBackupRun(db, paused, "pause", ROOT);
+    await putBackupRunAside(db, paused, 1);
+    expect(await askBackupRun(db, paused, "stop", ROOT)).toMatchObject({
+      run: { outcome: "cancelled" },
+    });
+    expect(await endedRunsWithPartials(db)).toEqual([
+      { id: paused, fileName: backupFileName("full", now, "0a1b2c3d") },
+    ]);
+    expect(await askBackupRun(db, paused, "stop", ROOT)).toEqual({
+      ok: false,
+      code: "not_running",
+    });
+    await owner.execute(sql`DELETE FROM public.backup_runs`);
+    const working = await started();
+    await askBackupRun(db, working, "stop", ROOT);
+    expect(await askBackupRun(db, working, "pause", ROOT)).toMatchObject({ ok: false });
+    // A stop always wins over being put aside.
+    expect(await putBackupRunAside(db, working, 1)).toBe(false);
+    await lastBeat("11 minutes");
+    await claimBackupRun(db, now);
+    expect((await readBackupRun(db, working))?.outcome).toBe("cancelled");
+    expect(await askBackupRun(db, randomUUID(), "stop", ROOT)).toEqual({
+      ok: false,
+      code: "not_found",
+    });
+  });
+
+  it("can stop a database backup but not pause it", async () => {
+    const id = await started("database");
+    expect(await askBackupRun(db, id, "pause", ROOT)).toEqual({ ok: false, code: "cannot_pause" });
+    expect(await askBackupRun(db, id, "stop", ROOT)).toMatchObject({ ok: true });
+  });
+
+  it("carries on a full backup its host ended, until it gets no further", async () => {
+    const id = await started();
+    for (const [attempt, bytes] of [
+      [1, 0],
+      [2, 100],
+      [3, 200],
+      [4, 300],
+    ] as const) {
+      await reportBackupProgress(db, id, attempt, files(bytes));
+      await lastBeat("11 minutes");
+      expect(await claimBackupRun(db, now)).toMatchObject({ claimed: true, attempt: attempt + 1 });
+    }
+    await reportBackupProgress(db, id, 5, files(300));
+    await lastBeat("11 minutes");
+    expect(await claimBackupRun(db, now)).toMatchObject({ claimed: false, closedStale: 1 });
+    expect(await readBackupRun(db, id)).toMatchObject({
+      outcome: "interrupted",
+      errorCode: "interrupted",
+    });
+  });
+
+  it("ends a run paused for more than a day", async () => {
+    const id = await started();
+    await askBackupRun(db, id, "pause", ROOT);
+    await putBackupRunAside(db, id, 1);
+    await owner.execute(
+      sql`UPDATE public.backup_runs SET paused_at = clock_timestamp() - interval '25 hours'`,
+    );
+    expect(await claimBackupRun(db, now)).toMatchObject({ claimed: false, closedStale: 1 });
+    expect((await readBackupRun(db, id))?.errorCode).toBe("paused_too_long");
+  });
+
+  it("doesn't start a stopped scheduled backup again before the next time", async () => {
+    await writeBackupSettings(db, { ...daily, kind: "full" }, 0, ROOT);
+    await savedLongAgo();
+    const claim = await claimBackupRun(db, now);
+    if (!claim.claimed) throw new Error("not claimed");
+    await askBackupRun(db, claim.run.id, "stop", ROOT);
+    await finishBackupRun(db, claim.run.id, { outcome: "cancelled", errorCode: "cancelled" }, 1);
+    await owner.execute(sql`UPDATE public.backup_runs
+      SET started_at = started_at - interval '3 hours', finished_at = finished_at - interval '2 hours'`);
+    expect(await claimBackupRun(db, now)).toMatchObject({ claimed: false, reason: "not_due" });
+  });
+
+  it("takes back a backup asked for that hasn't started", async () => {
+    await requestBackup(db, "full", ROOT);
+    expect(await withdrawBackupRequest(db, ROOT)).toBe(true);
+    expect(await withdrawBackupRequest(db, ROOT)).toBe(false);
+    expect((await claimBackupRun(db, now)).claimed).toBe(false);
   });
 });
 

@@ -17,6 +17,11 @@
  *   saved (version 0) is saved without `If-Match`.
  * - `POST /api/system/backups/run` `{ kind }`: "Back up now". The background
  *   job makes it within a few minutes; a backup never runs inside a request.
+ * - `DELETE /api/system/backups/run` (S-3190): takes back a "Back up now"
+ *   the background job hasn't started.
+ * - `POST /api/system/backups/:id/ask` `{"action": "pause" | "resume" | "stop"}`
+ *   (S-3190): asks the background job to do that to the backup being made;
+ *   409 `not_running` when it has ended, `cannot_pause` for a database backup.
  * - `POST /api/system/backups/:id/link` `{}` (T-130b, D-285): a download link
  *   for one kept backup. Only for a system manager who signed in again with
  *   their two-step code in the last 10 minutes (one with no two-step method
@@ -37,6 +42,8 @@ import { open, statfs, type FileHandle } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { isUserId, type UserId } from "@oculus/core";
 import {
+  askBackupRun,
+  withdrawBackupRequest,
   backupSettingsProblem,
   BACKUP_KINDS,
   estimateFullBackup,
@@ -152,6 +159,19 @@ export function runJson(run: BackupRun): Record<string, unknown> {
     bytes: run.bytes ?? null,
     errorCode: run.errorCode ?? null,
     removedAt: run.removedAt?.toISOString() ?? null,
+    // How far an unfinished one is, and what was asked of it (S-3190).
+    progress:
+      run.progress === undefined
+        ? null
+        : {
+            step: run.progress.step,
+            filesDone: run.progress.filesDone,
+            filesTotal: run.progress.filesTotal ?? null,
+            bytesDone: run.progress.bytesDone,
+            bytesTotal: run.progress.bytesTotal ?? null,
+          },
+    asked: run.asked ?? null,
+    pausedAt: run.pausedAt?.toISOString() ?? null,
   };
 }
 
@@ -327,6 +347,39 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         const settings = await requestBackup(db, kind as BackupKind, who.userId);
         reply.status(202);
         return { settings: settingsJson(settings) };
+      }),
+    },
+    {
+      // Takes back a "Back up now" that hasn't started (S-3190).
+      method: "DELETE",
+      path: "/api/system/backups/run",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await systemManager(service, log, request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        return { withdrawn: await withdrawBackupRequest(db, who.userId) };
+      }),
+    },
+    {
+      // Pauses, carries on or stops the backup being made (S-3190). The
+      // background job does it: this only asks.
+      method: "POST",
+      path: "/api/system/backups/:id/ask",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await systemManager(service, log, request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["action"], reply);
+        if (extra !== undefined) return extra;
+        const { action } = body;
+        if (action !== "pause" && action !== "resume" && action !== "stop") {
+          throw new Refusal(400, "bad_action");
+        }
+        const result = await askBackupRun(db, request.params.id ?? "", action, who.userId);
+        if (!result.ok) {
+          throw new Refusal(result.code === "not_found" ? 404 : 409, result.code);
+        }
+        reply.status(202);
+        return { run: runJson(result.run) };
       }),
     },
     {

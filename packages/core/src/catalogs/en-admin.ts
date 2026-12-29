@@ -4738,6 +4738,48 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.download": "Download",
   "admin.settings.backups.asked_for": "Asked for",
   "admin.settings.backups.on_the_schedule": "On the schedule",
+  "admin.settings.backups.a_full_backup_is_being_made": "A full backup is being made",
+  "admin.settings.backups.a_database_backup_is_being_made": "A database backup is being made",
+  "admin.settings.backups.how_far_the_backup_is": "How far the backup is",
+  "admin.settings.backups.starting": "Starting…",
+  "admin.settings.backups.copying_the_database":
+    "Copying the database. How long this takes isn't known beforehand.",
+  "admin.settings.backups.copying_the_files": "Copying the photos, scans and other files.",
+  "admin.settings.backups.finishing": "Finishing…",
+  "admin.settings.backups.paused": "Paused",
+  "admin.settings.backups.pausing": "Pausing…",
+  "admin.settings.backups.pausing_after_the_database":
+    "Pausing once the database is copied, since that part can't be paused.",
+  "admin.settings.backups.stopping": "Stopping…",
+  "admin.settings.backups.carries_on_within_minutes":
+    "Carries on when the background job next runs, usually within a few minutes.",
+  "admin.settings.backups.size_so_far": "{size} so far",
+  "admin.settings.backups.files_and_size_so_far":
+    "{percent, number}% done: {files, number} of {total, number} files, {size} of {whole}",
+  "admin.settings.backups.started_at": "Started {when}.",
+  "admin.settings.backups.you_can_leave_this_page":
+    "You can leave this page; the backup keeps going.",
+  "admin.settings.backups.paused_for_a_day_at_most":
+    "It can stay paused for 24 hours; after that it ends and what it made is deleted. No other backup starts until then.",
+  "admin.settings.backups.pause": "Pause",
+  "admin.settings.backups.carry_on": "Resume",
+  "admin.settings.backups.stop_this_backup": "Stop this backup?",
+  "admin.settings.backups.stop_deletes_what_was_made":
+    "Stop this backup? What it has made so far is deleted. Backups you already have are kept.",
+  "admin.settings.backups.stop_and_delete": "Stop the backup",
+  "admin.settings.backups.keep_going": "Don't stop it",
+  "admin.settings.backups.asked_to_pause": "Asked to pause.",
+  "admin.settings.backups.asked_to_carry_on": "Asked to resume.",
+  "admin.settings.backups.asked_to_stop": "Asked to stop.",
+  "admin.settings.backups.the_backup_has_ended_already":
+    "That backup has already ended or is stopping.",
+  "admin.settings.backups.take_it_back": "Cancel it",
+  "admin.settings.backups.the_request_is_taken_back":
+    "Canceled. No backup will be made for that request.",
+  "admin.settings.backups.the_backup_has_started_already":
+    "That backup has already started. You can stop it above.",
+  "admin.settings.backups.stopped_by_a_person": "Stopped by a system manager.",
+  "admin.settings.backups.the_backup_was_paused_too_long": "It was paused for more than 24 hours.",
   "admin.settings.backups.stop": "Stop",
   "admin.settings.backups.this_page_fetches_the_parts":
     "This page fetches the parts one after another, in this browser (the link works only here). Where the browser allows it, you choose a folder once and every part is saved into it; otherwise each part is saved as a download, and the browser may ask once to allow several downloads. Keep this page open until it says all are saved.",

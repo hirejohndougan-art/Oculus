@@ -30,6 +30,12 @@
  * to set one up. On a host without a pg_dump as new as the server (D-271),
  * every run fails with `no_tools` or `tools_too_old`, which the Problems
  * list and the tab show with the host's own backups as the way out.
+ *
+ * **Progress, pause and stop (S-3190).** While a backup is made, the job
+ * writes how far it is every few seconds and reads what a system manager
+ * asked meanwhile. A stop ends it and deletes what was made; a pause (full
+ * backups only) keeps the unfinished file and lets the process go. A full
+ * backup whose process ends is carried on at the next run in the same way.
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -50,8 +56,10 @@ import {
   adoptBackupFile,
   backup as databaseBackup,
   BackupError,
+  endedRunsWithPartials,
   fullBackup,
   FullBackupError,
+  FullBackupPaused,
   backupFileName,
   backupsBeyond,
   failedBackupFileNames,
@@ -60,10 +68,16 @@ import {
   finishBackupRun,
   isBackupFileName,
   markBackupRemoved,
+  markPartialRemoved,
+  measuringDatabase,
   planBackupFile,
+  putBackupRunAside,
+  removePartial,
+  reportBackupProgress,
   STALE_RUN_MINUTES,
   unadoptedBackupRuns,
   type BackupKind,
+  type BackupProgress,
   type BackupRun,
   type Database,
 } from "@oculus/db";
@@ -313,11 +327,29 @@ export type MakeBackup = (input: {
   readonly file: string;
   readonly connectionString: string;
   readonly signal: AbortSignal;
+  /** Told how far it is (S-3190). */
+  readonly onProgress?: (progress: BackupProgress) => void;
+  /** A full backup's: whether to put it aside, and whether to keep it when stopped. */
+  readonly pausing?: () => boolean;
+  readonly keepWhenStopped?: () => boolean;
 }) => Promise<{ readonly bytes: number }>;
 
 /** The database backup (backup.ts). */
-export const makeDatabaseBackup: MakeBackup = async ({ file, connectionString, signal }) => {
-  const result = await databaseBackup({ connectionString, file, signal });
+export const makeDatabaseBackup: MakeBackup = async ({
+  file,
+  connectionString,
+  signal,
+  onProgress,
+}) => {
+  const result = await measuringDatabase(
+    file,
+    onProgress === undefined
+      ? undefined
+      : (bytesDone) => {
+          onProgress({ step: "database", filesDone: 0, bytesDone });
+        },
+    () => databaseBackup({ connectionString, file, signal }),
+  );
   const stat = await lstat(result.file);
   return { bytes: stat.size };
 };
@@ -337,6 +369,11 @@ export function makeBackupFor(env: Readonly<Record<string, string | undefined>>)
       ...(filesDir === "" ? {} : { filesDir }),
       env,
       signal: input.signal,
+      ...(input.onProgress === undefined ? {} : { onProgress: input.onProgress }),
+      resumable: {
+        pausing: input.pausing ?? (() => false),
+        keepWhenStopped: input.keepWhenStopped ?? (() => false),
+      },
     });
     return { bytes: result.bytes };
   };
@@ -355,12 +392,18 @@ export interface BackupJobOptions {
   readonly clock?: () => number;
   /** How often the heartbeat runs (tests). */
   readonly heartbeatMs?: number;
+  /** How often how far it is gets written, and what was asked read (tests). */
+  readonly progressMs?: number;
 }
 
 /** What one tick did. */
 export type BackupTick =
   | { readonly ran: false; readonly reason: "off" | "not_due" | "busy" | "running" }
-  | { readonly ran: true; readonly run: BackupRun; readonly outcome: "ok" | "failed" };
+  | {
+      readonly ran: true;
+      readonly run: BackupRun;
+      readonly outcome: "ok" | "failed" | "cancelled" | "paused";
+    };
 
 const ERROR_CODE = /^[a-z_]{1,40}$/;
 
@@ -404,23 +447,29 @@ export async function runDueBackup(
   }
   // A run whose process died (killed by the host, say) was closed by this claim.
   for (let i = 0; i < (claim.closedStale ?? 0); i++) report("interrupted");
-  if (!claim.claimed) return { ran: false, reason: claim.reason };
-  const { run, settings } = claim;
+  if (!claim.claimed) {
+    // Nothing is being made here: a run that was stopped or given up while
+    // paused may have left its unfinished file.
+    if (claim.reason !== "busy") await removeEndedPartials(db, env, options.appDir, report);
+    return { ran: false, reason: claim.reason };
+  }
+  const { run, settings, attempt } = claim;
   if (claim.lateMs > LATE_MS) report("backup_missed");
   const clock = options.clock ?? Date.now;
   const claimedAt = clock();
   const fail = async (code: string): Promise<BackupTick> => {
     report(code);
-    await finishBackupRun(db, run.id, { outcome: "failed", errorCode: code }).catch(() => {
+    await finishBackupRun(db, run.id, { outcome: "failed", errorCode: code }, attempt).catch(() => {
       report("record_failed");
     });
+    await removeEndedPartials(db, env, options.appDir, report);
     return { ran: true, run, outcome: "failed" };
   };
   const connectionString = backupConnectionFromEnv(env);
   if (connectionString === undefined) return fail("backup_not_configured");
   const place = backupPlace(env, options.appDir === undefined ? {} : { appDir: options.appDir });
   if ("problem" in place) return fail(place.problem);
-  const name = backupFileName(run.kind, now, randomBytes(4).toString("hex"));
+  const name = claim.carryOn ?? backupFileName(run.kind, now, randomBytes(4).toString("hex"));
   const file = join(place.dir, name);
   const make = options.make ?? makeBackupFor(env);
   let bytes: number;
@@ -447,7 +496,7 @@ export async function runDueBackup(
       giveUp();
       return;
     }
-    void beatBackupRun(db, run.id).then(
+    void beatBackupRun(db, run.id, attempt).then(
       (open) => {
         if (open) lastBeat = clock();
         else giveUp();
@@ -458,33 +507,103 @@ export async function runDueBackup(
     );
   }, options.heartbeatMs ?? HEARTBEAT_MS);
   beat.unref();
+  // How far it is, and what a person asked meanwhile (S-3190).
+  const person = { asked: undefined as "pause" | "stop" | undefined };
+  let progress: BackupProgress | undefined;
+  let telling = false;
+  const tell = async (): Promise<void> => {
+    if (telling) return;
+    telling = true;
+    try {
+      const answer = await reportBackupProgress(db, run.id, attempt, progress);
+      if (!answer.open) giveUp();
+      person.asked = answer.asked === "resume" ? undefined : answer.asked;
+      if (person.asked === "stop") stop.abort();
+    } catch {
+      // Told again in a few seconds; a database gone for long is the heartbeat's to notice.
+    } finally {
+      telling = false;
+    }
+  };
+  const teller = setInterval(() => void tell(), options.progressMs ?? PROGRESS_MS);
+  teller.unref();
+  const cancelled = async (): Promise<BackupTick> => {
+    await finishBackupRun(
+      db,
+      run.id,
+      { outcome: "cancelled", errorCode: "cancelled" },
+      attempt,
+    ).catch(() => {
+      report("record_failed");
+    });
+    await removeEndedPartials(db, env, options.appDir, report);
+    return { ran: true, run, outcome: "cancelled" };
+  };
   try {
     try {
-      await removeLeftovers(place.dir);
+      // The file a run being carried on left isn't a leftover, however old.
+      await removeLeftovers(place.dir, Date.now(), claim.carryOn);
       await adoptUnrecorded(db, place.dir, report);
       await removeFailedFiles(db, place.dir, report);
+      await removeEndedPartials(db, env, options.appDir, report);
       // The file's name goes on the run first, so a file a killed process
       // put in place is adopted by exactly this run (S-228).
-      if (!(await planBackupFile(db, run.id, name))) giveUp();
+      if (claim.carryOn === undefined && !(await planBackupFile(db, run.id, name))) giveUp();
       if (stop.signal.aborted) throw new BackupError("interrupted", "stopped");
-      bytes = (await make({ kind: run.kind, file, connectionString, signal: stop.signal })).bytes;
+      // Its process may have been killed after the file was finished and
+      // before that was recorded.
+      const finished =
+        claim.carryOn === undefined ? undefined : await keptBackupPath(place.dir, name);
+      bytes =
+        finished === undefined
+          ? (
+              await make({
+                kind: run.kind,
+                file,
+                connectionString,
+                signal: stop.signal,
+                onProgress: (p) => {
+                  progress = p;
+                },
+                pausing: () => person.asked === "pause",
+                // Kept when the server is stopping; never when a person stopped it.
+                keepWhenStopped: () => person.asked !== "stop" && !heart.lost,
+              })
+            ).bytes
+          : (await lstat(finished)).size;
     } finally {
       clearInterval(beat);
+      clearInterval(teller);
       signal.removeEventListener("abort", onOuter);
     }
   } catch (error) {
     signal.removeEventListener("abort", onOuter);
+    if (person.asked === "stop") return cancelled();
+    const paused = error instanceof FullBackupPaused;
+    if (paused || (signal.aborted && !heart.lost && run.kind === "full")) {
+      await tell(); // The last of how far it got, and a stop asked for meanwhile.
+      const aside = await putBackupRunAside(db, run.id, attempt).catch(() => {
+        // Its heartbeat stops, so the next run carries it on.
+        report("record_failed");
+        return true;
+      });
+      if (aside) return { ran: true, run, outcome: "paused" };
+      // Asked to stop just now (or not this process's any more: then nothing is written).
+      if (!heart.lost) return cancelled();
+    }
     if (heart.lost) {
-      await finishBackupRun(db, run.id, {
-        outcome: "interrupted",
-        errorCode: "heartbeat_lost",
-      }).catch(() => undefined);
+      await finishBackupRun(
+        db,
+        run.id,
+        { outcome: "interrupted", errorCode: "heartbeat_lost" },
+        attempt,
+      ).catch(() => undefined);
       report("heartbeat_lost");
       return { ran: true, run, outcome: "failed" };
     }
     const code = signal.aborted ? "interrupted" : codeOf(error);
     if (code === "interrupted") {
-      await finishBackupRun(db, run.id, { outcome: "interrupted", errorCode: code }).catch(
+      await finishBackupRun(db, run.id, { outcome: "interrupted", errorCode: code }, attempt).catch(
         () => undefined,
       );
       report(code);
@@ -493,13 +612,42 @@ export async function runDueBackup(
     return fail(code);
   }
   try {
-    await finishBackupRun(db, run.id, { outcome: "ok", fileName: name, bytes });
+    await finishBackupRun(db, run.id, { outcome: "ok", fileName: name, bytes }, attempt);
+    // The unfinished file is another name of the finished one, or gone already.
+    if (run.kind === "full") await removeEndedPartials(db, env, options.appDir, report);
   } catch {
     report("record_failed");
     return { ran: true, run, outcome: "failed" };
   }
   await removeOld(db, place.dir, settings.keep, run.kind, report);
   return { ran: true, run, outcome: "ok" };
+}
+
+/** How often how far a run is gets written, and what was asked of it read. */
+export const PROGRESS_MS = 5000;
+
+/**
+ * Deletes the unfinished files of runs that have ended (S-3190): stopped,
+ * given up, failed, or finished. Only names Oculus gave its own runs.
+ */
+async function removeEndedPartials(
+  db: Database,
+  env: Readonly<Record<string, string | undefined>>,
+  appDir: string | undefined,
+  report: (code: string) => void,
+): Promise<void> {
+  try {
+    const ended = await endedRunsWithPartials(db);
+    if (ended.length === 0) return;
+    const place = backupPlace(env, { ...(appDir === undefined ? {} : { appDir }), make: false });
+    if ("problem" in place) return;
+    for (const run of ended) {
+      await removePartial(join(place.dir, run.fileName));
+      await markPartialRemoved(db, run.id);
+    }
+  } catch {
+    report("cleanup_failed");
+  }
 }
 
 /** How often a run being made stamps its heartbeat. */
@@ -582,9 +730,9 @@ export async function removeFailedFiles(
   return removed;
 }
 
-/** Temporary files a backup leaves only when its process is killed: `.oculus-….partial` or `.database`. */
+/** Temporary files a backup leaves only when its process is killed: `.oculus-….partial`, `.database` or `.journal`. */
 const LEFTOVER =
-  /^\.{1,2}oculus-(database|full)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.[a-z0-9.-]+\.(partial|database)$/;
+  /^\.{1,2}oculus-(database|full)-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}\.[a-z0-9.-]+\.(partial|database|journal)$/;
 const LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -593,7 +741,12 @@ const LEFTOVER_AGE_MS = 24 * 60 * 60 * 1000;
  * plain files directly in the folder, older than a day (one run at a time,
  * so none of them is being written).
  */
-export async function removeLeftovers(dir: string, now = Date.now()): Promise<number> {
+export async function removeLeftovers(
+  dir: string,
+  now = Date.now(),
+  /** The backup being carried on, whose unfinished file is kept however old. */
+  except?: string,
+): Promise<number> {
   let removed = 0;
   let names: string[];
   try {
@@ -603,6 +756,7 @@ export async function removeLeftovers(dir: string, now = Date.now()): Promise<nu
   }
   for (const name of names) {
     if (!LEFTOVER.test(name)) continue;
+    if (except !== undefined && name.startsWith(`.${except}.`)) continue;
     const path = join(dir, name);
     try {
       const stat = await lstat(path);

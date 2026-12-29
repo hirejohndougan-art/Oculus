@@ -4842,6 +4842,50 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.backups.download": "Descargar",
   "admin.settings.backups.asked_for": "Solicitada",
   "admin.settings.backups.on_the_schedule": "Programada",
+  "admin.settings.backups.a_full_backup_is_being_made": "Se está haciendo una copia completa",
+  "admin.settings.backups.a_database_backup_is_being_made":
+    "Se está haciendo una copia de la base de datos",
+  "admin.settings.backups.how_far_the_backup_is": "Avance de la copia de seguridad",
+  "admin.settings.backups.starting": "Comenzando…",
+  "admin.settings.backups.copying_the_database":
+    "Copiando la base de datos. No se sabe de antemano cuánto tardará.",
+  "admin.settings.backups.copying_the_files":
+    "Copiando las fotos, los escaneos y los demás archivos.",
+  "admin.settings.backups.finishing": "Terminando…",
+  "admin.settings.backups.paused": "En pausa",
+  "admin.settings.backups.pausing": "Poniendo en pausa…",
+  "admin.settings.backups.pausing_after_the_database":
+    "Se pondrá en pausa cuando termine de copiarse la base de datos, porque esa parte no se puede pausar.",
+  "admin.settings.backups.stopping": "Deteniendo…",
+  "admin.settings.backups.carries_on_within_minutes":
+    "Continuará cuando se ejecute la próxima tarea en segundo plano, normalmente en unos minutos.",
+  "admin.settings.backups.size_so_far": "{size} hasta ahora",
+  "admin.settings.backups.files_and_size_so_far":
+    "{percent, number} % hecho: {files, number} de {total, number} archivos, {size} de {whole}",
+  "admin.settings.backups.started_at": "Comenzó: {when}.",
+  "admin.settings.backups.you_can_leave_this_page":
+    "Puede salir de esta página; la copia sigue en marcha.",
+  "admin.settings.backups.paused_for_a_day_at_most":
+    "Puede quedar en pausa 24 horas; después termina y se borra lo que se había hecho. Mientras tanto no comienza ninguna otra copia.",
+  "admin.settings.backups.pause": "Pausar",
+  "admin.settings.backups.carry_on": "Reanudar",
+  "admin.settings.backups.stop_this_backup": "¿Detener esta copia?",
+  "admin.settings.backups.stop_deletes_what_was_made":
+    "¿Detener esta copia? Se borra lo que se ha hecho hasta ahora. Las copias que ya tiene se conservan.",
+  "admin.settings.backups.stop_and_delete": "Detener la copia",
+  "admin.settings.backups.keep_going": "No detenerla",
+  "admin.settings.backups.asked_to_pause": "Se pidió la pausa.",
+  "admin.settings.backups.asked_to_carry_on": "Se pidió reanudar.",
+  "admin.settings.backups.asked_to_stop": "Se pidió detenerla.",
+  "admin.settings.backups.the_backup_has_ended_already":
+    "Esa copia ya terminó o se está deteniendo.",
+  "admin.settings.backups.take_it_back": "Cancelarla",
+  "admin.settings.backups.the_request_is_taken_back":
+    "Cancelada. No se hará ninguna copia por esa solicitud.",
+  "admin.settings.backups.the_backup_has_started_already":
+    "Esa copia ya comenzó. Puede detenerla arriba.",
+  "admin.settings.backups.stopped_by_a_person": "Detenida por un administrador del sistema.",
+  "admin.settings.backups.the_backup_was_paused_too_long": "Estuvo en pausa más de 24 horas.",
   "admin.settings.backups.stop": "Detener",
   "admin.settings.backups.this_page_fetches_the_parts":
     "Esta página obtiene las partes una tras otra, en este navegador (el enlace solo funciona aquí). Si el navegador lo permite, usted elige una carpeta una vez y todas las partes se guardan en ella; si no, cada parte se guarda como una descarga, y el navegador puede pedir una vez que permita varias descargas. Mantenga esta página abierta hasta que diga que todas están guardadas.",
