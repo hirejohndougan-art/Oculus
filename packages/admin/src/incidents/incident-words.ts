@@ -21,6 +21,8 @@ export const OBJECT_ID_KEYS = [
   "maker",
   "description",
 ] as const;
+/** The most pictures one condition report names (core's `MAX_INCIDENT_PHOTOS`). */
+export const MAX_CHOSEN = 20;
 /** The most pictures one PDF draws (the server's limit). */
 export const MAX_DRAWN = 10;
 

@@ -35,7 +35,9 @@ export function IncidentForm(props: {
   readonly view?: IncidentView;
   readonly onDone: (saved: IncidentView | undefined) => void;
 }) {
-  const { view } = props;
+  // As it was when the form was opened: read again meanwhile, a newer
+  // version is someone else's change, never to be saved over (S-1980).
+  const [view] = useState(props.view);
   const queries = useQueryClient();
   const [form, setForm] = useState<Form>(() =>
     view === undefined ? emptyIncident(localToday()) : formOfIncident(view, t("incidents.unseen")),

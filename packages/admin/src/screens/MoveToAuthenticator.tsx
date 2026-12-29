@@ -128,6 +128,8 @@ export function MoveToAuthenticator(props: {
   /** A code to the person's email for this move (the server limits how often). */
   async function emailCode() {
     setEmailed(undefined);
+    // What was wrong with the last code, or its sending, isn't about this one.
+    setProblem(undefined);
     try {
       const reply = await api<{ sentTo: string }>("/api/two-step/send-code", {
         body: { purpose: "move" },

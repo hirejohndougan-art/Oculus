@@ -13,6 +13,7 @@ import { ApiError, api, apiFile, problemText } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
@@ -98,7 +99,10 @@ function PlanEditor(props: {
   readonly onDone: (saved: boolean) => void;
 }) {
   const queries = useQueryClient();
-  const [form, setForm] = useState<PlanForm>(() => formOfPlan(props.view.plan));
+  // As it was when the form was opened: read again meanwhile, a newer
+  // version is someone else's change, never to be saved over (S-1980).
+  const [view] = useState(props.view);
+  const [form, setForm] = useState<PlanForm>(() => formOfPlan(view.plan));
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const rows = (list: ListKey) => (
@@ -117,7 +121,7 @@ function PlanEditor(props: {
     try {
       await api(`/api/sites/${encodeURIComponent(props.siteId)}/emergency-plan`, {
         method: "PUT",
-        body: { plan: planBody(form), expectedVersion: props.view.version },
+        body: { plan: planBody(form), expectedVersion: view.version },
       });
       await queries.invalidateQueries({ queryKey: planKey(props.siteId) });
       props.onDone(true);
@@ -377,7 +381,7 @@ export default function EmergencyPlanScreen() {
         {t("emergency.download_help")}{" "}
         {newest === undefined
           ? ""
-          : t("emergency.saved_by", { when: newest.savedAt.slice(0, 10), who: newest.savedBy })}
+          : t("emergency.saved_by", { when: localDayOf(newest.savedAt), who: newest.savedBy })}
       </p>
       <Problem>{problem}</Problem>
       <PlanShown plan={view.plan} />

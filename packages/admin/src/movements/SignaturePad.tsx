@@ -56,7 +56,9 @@ export function SignaturePad(props: {
   const [typing, setTyping] = useState(false);
   const [name, setName] = useState("");
   const [strokes, setStrokes] = useState<Strokes>([]);
-  const drawing = useRef(false);
+  // The one finger, pen or mouse that is drawing: a second finger or a palm
+  // resting on the box draws nothing (S-1983).
+  const drawing = useRef<number>(undefined);
 
   function at(event: PointerEvent<SVGSVGElement>): [number, number] {
     const r = event.currentTarget.getBoundingClientRect();
@@ -106,25 +108,26 @@ export function SignaturePad(props: {
         aria-label={t("signing.pad")}
         style={{ ...BOX, touchAction: "none", cursor: "crosshair" }}
         onPointerDown={(event) => {
+          if (drawing.current !== undefined || event.button !== 0) return;
           if (strokes.length >= PAD.maxStrokes || points >= PAD.maxPoints) return;
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
-          drawing.current = true;
+          drawing.current = event.pointerId;
           change([...strokes, at(event)]);
         }}
         onPointerMove={(event) => {
           const last = strokes.at(-1);
-          if (!drawing.current || last === undefined) return;
+          if (drawing.current !== event.pointerId || last === undefined) return;
           if (points >= PAD.maxPoints || last.length / 2 >= PAD.maxStrokePoints) return;
           const [x, y] = at(event);
           if (last.at(-2) === x && last.at(-1) === y) return;
           change([...strokes.slice(0, -1), [...last, x, y]]);
         }}
-        onPointerUp={() => {
-          drawing.current = false;
+        onPointerUp={(event) => {
+          if (drawing.current === event.pointerId) drawing.current = undefined;
         }}
-        onPointerCancel={() => {
-          drawing.current = false;
+        onPointerCancel={(event) => {
+          if (drawing.current === event.pointerId) drawing.current = undefined;
         }}
       >
         <Drawing strokes={strokes} />

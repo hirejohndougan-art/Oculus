@@ -7,16 +7,16 @@
  *
  * STAFF ONLY.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ApiError, problemText } from "../api";
+import { ApiError, problemText, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { BookedNoteLazy } from "../bookings/lazy";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
-import { useStorage } from "../storage/queries";
+import { ownPlaces, useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
 import {
   EXHIBITIONS_KEY,
@@ -152,7 +152,10 @@ export function exhibitionBody(
 function Form(props: { readonly view: ExhibitionView | undefined }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const view = props.view;
+  // The version the form is of. What is read again (another person's newer
+  // one) is taken only while nothing here was changed: else the save is
+  // refused, never put over theirs (S-1980).
+  const [view, setView] = useState(props.view);
   const [text, setText] = useState<Text>(textOf(view?.exhibition));
   const [curators, setCurators] = useState<string[]>([...(view?.exhibition.curatorIds ?? [])]);
   const [objects, setObjects] = useState<ObjectRow[]>((view?.exhibition.objects ?? []).map(rowOf));
@@ -163,25 +166,54 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
     issues?: string[];
   }>();
   const [busy, setBusy] = useState(false);
+  const now = JSON.stringify(exhibitionBody(text, curators, objects));
+  const [kept, setKept] = useState(now);
+  const changed = now !== kept;
+  function take(next: ExhibitionView) {
+    const e = next.exhibition;
+    const rows = e.objects.map(rowOf);
+    setView(next);
+    setText(textOf(e));
+    setCurators([...e.curatorIds]);
+    setObjects(rows);
+    setNames((n) => ({ ...n, ...(next.titles ?? {}) }));
+    setKept(JSON.stringify(exhibitionBody(textOf(e), e.curatorIds, rows)));
+  }
+  if (
+    props.view !== undefined &&
+    view !== undefined &&
+    props.view.version > view.version &&
+    !changed &&
+    !busy
+  ) {
+    take(props.view);
+  }
   const set = (key: keyof Text) => (v: string) => {
     setText({ ...text, [key]: v });
   };
   const nameOf = (id: string) => names[id] ?? id;
   const storage = useStorage();
-  const places = (storage.data?.locations ?? [])
-    .map((l) => l.location)
-    .filter((l) => l.kind !== "external");
+  // By path: every room may have its "Shelf 1".
+  const places = useMemo(
+    () => (storage.data === undefined ? [] : ownPlaces(storage.data)),
+    [storage.data],
+  );
 
   async function move(action: "install" | "close") {
     if (view === undefined) return;
+    if (changed) {
+      // Only what is saved moves, and what is typed would go (S-1981).
+      setStatus({ tone: "amber", text: t("admin.exhibitions.exhibition_screen.save_first") });
+      return;
+    }
     setBusy(true);
     setStatus(undefined);
     try {
       const done = await moveExhibition(view.exhibition.id, action, view.version);
+      // The server may have filled in the opening or closing day too.
+      take(done.view);
       queries.setQueryData(exhibitionKey(done.view.exhibition.id), done.view);
       await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
-      // The server may have filled in the opening or closing day too.
-      setText(textOf(done.view.exhibition));
       const leftOut = done.left.map((l) => nameOf(l.recordId));
       setStatus({
         tone: "green",
@@ -194,7 +226,10 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
       setStatus({
         tone: "amber",
         text: t("admin.exhibitions.exhibition_screen.nothing_moved_problem", {
-          problem: problemText(error),
+          problem:
+            error instanceof ApiError && error.status === 412
+              ? t("admin.exhibitions.exhibition_screen.someone_else_saved_this_exhibition_since")
+              : serverWords(error),
         }),
       });
     } finally {
@@ -205,14 +240,17 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
   async function save() {
     setBusy(true);
     setStatus(undefined);
+    const sent = now;
     try {
       const saved = await saveExhibition(
         exhibitionBody(text, curators, objects),
         view?.exhibition.id,
         view?.version ?? 0,
       );
-      await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
+      setView(saved);
+      setKept(sent);
       queries.setQueryData(exhibitionKey(saved.exhibition.id), saved);
+      await queries.invalidateQueries({ queryKey: EXHIBITIONS_KEY });
       if (view === undefined) {
         await navigate(`/exhibitions/${saved.exhibition.id}`, { replace: true });
         return;
@@ -360,7 +398,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
             onChange={set("locationId")}
             options={[
               { id: "", label: t("admin.exhibitions.exhibition_screen.not_chosen_yet") },
-              ...places.map((l) => ({ id: l.id, label: l.name })),
+              ...places.map((l) => ({ id: l.id, label: l.label })),
             ]}
           />
         )}
@@ -512,15 +550,21 @@ export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
   const valid = id !== undefined && isRecordId(id);
   const read = useExhibition(id ?? "", valid);
   if (props.isNew === true) return <Form view={undefined} />;
-  if (!valid || read.isError) {
+  // One missed look at the server isn't "not found", and never takes away a
+  // form being filled in (S-1981).
+  if (!valid || (read.data === undefined && read.error !== null)) {
+    const missing = !valid || (read.error instanceof ApiError && read.error.status === 404);
     return (
       <>
         <h1 className={styles.pageTitle}>
-          {t("admin.exhibitions.exhibition_screen.exhibition_not_found")}
+          {missing
+            ? t("admin.exhibitions.exhibition_screen.exhibition_not_found")
+            : t("admin.exhibitions.exhibitions.exhibitions")}
         </h1>
         <Note tone="amber">
-          {t("admin.exhibitions.exhibition_screen.there_is_no_such_exhibition")}
-          {read.isError ? ` ${problemText(read.error)}` : ""}
+          {missing
+            ? t("admin.exhibitions.exhibition_screen.there_is_no_such_exhibition")
+            : problemText(read.error)}
         </Note>
         <TextLink href="/exhibitions">
           {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
@@ -528,7 +572,7 @@ export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
       </>
     );
   }
-  if (read.isPending)
+  if (read.data === undefined)
     return <p role="status">{t("admin.exhibitions.exhibition_screen.loading")}</p>;
   return <Form key={read.data.exhibition.id} view={read.data} />;
 }

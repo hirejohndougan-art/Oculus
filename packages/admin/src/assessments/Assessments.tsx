@@ -15,10 +15,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
-import { api, apiFile } from "../api";
+import { ApiError, api, apiFile } from "../api";
 import { Button, Note } from "../components/ui";
 import { eventsKey, localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -408,7 +409,7 @@ function Details(props: { readonly view: AssessmentView; readonly userId?: strin
       }`,
     );
   }
-  const when = props.view.recordedAt.slice(0, 10);
+  const when = localDayOf(props.view.recordedAt);
   const mine = props.userId !== undefined && props.view.recordedBy === props.userId;
   return (
     <>
@@ -525,7 +526,12 @@ export function AssessmentReport(props: { readonly siteId: string; readonly site
     retry: false,
   });
   // Nothing for people who may not read the site's whole catalog.
-  if (report.isError) return null;
+  if (
+    report.error instanceof ApiError &&
+    (report.error.status === 403 || report.error.status === 404)
+  ) {
+    return null;
+  }
   const any = t("assessment.any");
 
   async function download() {
@@ -572,7 +578,14 @@ export function AssessmentReport(props: { readonly siteId: string; readonly site
         onChange={setProcessing}
       />
       {data === undefined ? (
-        <p className={styles.meta}>{t("common.loading")}</p>
+        report.error === null ? (
+          <p className={styles.meta}>{t("common.loading")}</p>
+        ) : (
+          // A missed answer leaves the choices above, to be tried again (S-1989).
+          <Note tone="amber" alert>
+            {errorText(report.error)}
+          </Note>
+        )
       ) : (
         <>
           <p role="status">

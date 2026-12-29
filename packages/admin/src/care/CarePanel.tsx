@@ -9,6 +9,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Button } from "../components/ui";
 import { useMe } from "../frame/useMe";
+import { siteToStart } from "../frame/workingSite";
 import { t } from "../i18n";
 import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
@@ -27,7 +28,10 @@ export default function CarePanel(props: {
   const mine = (me.data?.sites ?? []).filter((s) => s.organizationId === me.data?.organizationId);
   const [chosen, setChosen] = useState<string>();
   const [adding, setAdding] = useState(false);
-  const siteId = props.siteId ?? chosen ?? mine[0]?.siteId;
+  const siteId =
+    props.siteId ??
+    chosen ??
+    siteToStart(me.data === undefined ? undefined : { userId: me.data.userId, sites: mine });
   const query = { recordId, locationId };
   const list = useQuery({
     queryKey: [...CARE_KEY, query],
@@ -62,7 +66,6 @@ export default function CarePanel(props: {
             />
           )}
           <AddCareTask
-            key={siteId}
             target={
               locationId === undefined ? { recordId: recordId ?? "" } : { locationId, siteId }
             }

@@ -16,6 +16,7 @@ import { Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { ownPlaces, useStorage } from "../storage/queries";
 import { inventoriesKey, startInventory, useInventories, useMissing, type Scope } from "./queries";
 
@@ -203,7 +204,7 @@ export function InventoryList(props: { readonly siteId: string; readonly siteNam
                 {" — "}
                 {t("inventory.flagged_line", {
                   inventory: m.inventoryName,
-                  day: m.since.slice(0, 10),
+                  day: localDayOf(m.since),
                   place: m.expectedLabel ?? t("inventory.no_place"),
                 })}
               </li>

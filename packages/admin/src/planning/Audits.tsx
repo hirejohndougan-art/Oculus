@@ -10,6 +10,7 @@ import { csvCell } from "../accessions/printoutData";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { downloadCsv } from "../inventories/report";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import styles from "../records/Records.module.css";
@@ -176,7 +177,7 @@ function CheckLine(props: {
         <strong>{t(`planning.outcome.${check.outcome}`)}</strong>
         {check.checkedBy === null
           ? ""
-          : ` · ${t("planning.by", { when: (check.checkedAt ?? "").slice(0, 10), who: check.checkedBy })}`}
+          : ` · ${t("planning.by", { when: localDayOf(check.checkedAt ?? ""), who: check.checkedBy })}`}
       </p>
       {check.finding === "" ? null : <p>{check.finding}</p>}
       {check.fixedOn === null ? null : (

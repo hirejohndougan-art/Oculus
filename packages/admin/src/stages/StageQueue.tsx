@@ -9,7 +9,7 @@
  *
  * STAFF ONLY. Every value is shown as text.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api, problemText } from "../api";
@@ -25,7 +25,6 @@ import {
   stageQueueKey,
   useStageSets,
   type StageQueue as Queue,
-  type StageQueueEntry,
   type StageSetView,
 } from "./model";
 
@@ -62,39 +61,24 @@ function Counts(props: { readonly set: StageSetView }) {
 function QueueList(props: { readonly siteId: string; readonly set: StageSetView }) {
   const [mine, setMine] = useState(true);
   const [stage, setStage] = useState("");
-  const [pages, setPages] = useState<readonly StageQueueEntry[]>([]);
-  const [next, setNext] = useState<string>();
-  const [problem, setProblem] = useState<string>();
   const base = `/api/stage-sets/${encodeURIComponent(props.set.id)}/queue`;
   const query = (after?: string) =>
     `${base}?mine=${String(mine)}${stage === "" ? "" : `&stages=${encodeURIComponent(stage)}`}${
       after === undefined ? "" : `&after=${encodeURIComponent(after)}`
     }`;
-  const first = useQuery({
+  // Each page by the one before it and by what is chosen, so a second quick
+  // press lists nothing twice and a late page never joins another list (S-1987).
+  const read = useInfiniteQuery({
     queryKey: [...stageQueueKey(props.set.id, mine), stage],
-    queryFn: () => api<Queue>(query(), { site: props.siteId }),
+    queryFn: ({ pageParam }) =>
+      api<Queue>(query(pageParam === "" ? undefined : pageParam), { site: props.siteId }),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next,
     retry: false,
   });
-
-  async function more() {
-    const after = next ?? first.data?.next;
-    if (after === undefined) return;
-    setProblem(undefined);
-    try {
-      const reply = await api<Queue>(query(after), { site: props.siteId });
-      setPages((p) => [...p, ...reply.records]);
-      setNext(reply.next ?? "");
-    } catch (error) {
-      setProblem(problemText(error));
-    }
-  }
-
-  const records = [...(first.data?.records ?? []), ...pages];
-  const hasMore = next === undefined ? first.data?.next !== undefined : next !== "";
-  const reset = () => {
-    setPages([]);
-    setNext(undefined);
-  };
+  const records = [
+    ...new Map((read.data?.pages ?? []).flatMap((p) => p.records).map((r) => [r.id, r])).values(),
+  ];
 
   return (
     <>
@@ -106,17 +90,11 @@ function QueueList(props: { readonly siteId: string; readonly set: StageSetView 
             { id: "", label: t("stages.queue_all") },
             ...props.set.definition.stages.map((s) => ({ id: s.key, label: s.label })),
           ]}
-          onChange={(v) => {
-            reset();
-            setStage(v);
-          }}
+          onChange={setStage}
         />
         <CheckboxField
           isSelected={mine}
-          onChange={(on) => {
-            reset();
-            setMine(on);
-          }}
+          onChange={setMine}
         >
           <CheckboxButton className={settings.check}>
             <span className={settings.box} aria-hidden="true" />
@@ -124,12 +102,7 @@ function QueueList(props: { readonly siteId: string; readonly set: StageSetView 
           </CheckboxButton>
         </CheckboxField>
       </div>
-      {first.error === null ? null : (
-        <Note tone="amber" alert>
-          {problemText(first.error)}
-        </Note>
-      )}
-      {first.data === undefined ? null : records.length === 0 ? (
+      {read.data === undefined ? null : records.length === 0 ? (
         <p className={styles.empty}>{t("stages.queue_empty")}</p>
       ) : (
         <ul aria-label={t("stages.queue_title", { set: props.set.definition.label })}>
@@ -148,16 +121,20 @@ function QueueList(props: { readonly siteId: string; readonly set: StageSetView 
           ))}
         </ul>
       )}
-      {hasMore ? (
+      {read.hasNextPage ? (
         <div className={styles.actions}>
-          <Button variant="secondary" onPress={() => void more()}>
+          <Button
+            variant="secondary"
+            isDisabled={read.isFetching}
+            onPress={() => void read.fetchNextPage()}
+          >
             {t("stages.queue_more")}
           </Button>
         </div>
       ) : null}
-      {problem === undefined ? null : (
+      {read.error === null ? null : (
         <Note tone="amber" alert>
-          {problem}
+          {problemText(read.error)}
         </Note>
       )}
     </>

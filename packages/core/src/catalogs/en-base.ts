@@ -210,6 +210,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "readingroom.stats.none": "Nothing in these months.",
   "readingroom.stats.hidden": "A record you can't open",
   // Intake and object exit: linking and moving out (T-168c).
+  "movements.none_yet.intake": "No intakes yet.",
+  "movements.none_yet.exit": "No exits yet.",
+  "movements.save_first":
+    "Save your changes above first: signing, moving an object out or making an accession reads this again.",
+  "movements.signatures_unread":
+    "The terms and the signature couldn't be read, so they are missing below. Open this page again before printing.",
   "movements.party_record": "{label}: a person, family or organization record",
   "movements.object_record": "Record of object {number}",
   "movements.intake": "The intake this exit returns",
@@ -2570,6 +2576,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "conservation.treatment.save_work": "Save the work so far",
   "conservation.treatment.complete": "Mark it completed",
   "conservation.treatment.cancel": "Cancel this treatment",
+  "conservation.treatment.cancel_sure": "Cancel this treatment?",
+  "conservation.treatment.cancel_text":
+    "It stays in the record's history as cancelled, and can't be changed or opened again.",
+  "conservation.treatment.keep": "Keep it",
   "conservation.treatment.history": "Show its history",
   "conservation.treatment.hide_history": "Hide its history",
   "conservation.treatment.version": "Version {version}: {status}, saved {when}",

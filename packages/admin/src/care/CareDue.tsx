@@ -50,6 +50,7 @@ export default function CareDue(props: { readonly siteId?: string }) {
   return (
     <Note tone={overdue > 0 ? "amber" : "blue"}>
       <strong>{t("care.due.title", { count: due.length, overdue })}</strong>
+      {list.data?.more === true ? <p>{t("care.more")}</p> : null}
       <ul>
         {due.slice(0, SHOWN).map((d) => (
           <li key={d.id}>{t("care.due.line", { what: d.what, target: d.target, when: d.when })}</li>

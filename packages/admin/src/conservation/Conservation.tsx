@@ -17,10 +17,11 @@ import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
-import { Choice, TextInput } from "../records/controls";
+import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { errorText } from "../storage/Storage";
 
 /** Core's limits (treatments.ts). */
@@ -358,16 +359,23 @@ function WorkFields(props: {
   );
 }
 
-function TreatmentHistory(props: { readonly treatmentId: string }) {
+function TreatmentHistory(props: { readonly treatmentId: string; readonly version: number }) {
   const history = useQuery({
-    queryKey: ["treatment-history", props.treatmentId],
+    // By version, so a save while it is open is added to it (S-1989).
+    queryKey: ["treatment-history", props.treatmentId, props.version],
     queryFn: () =>
       api<{ versions: readonly TreatmentView[] }>(
         `/api/treatments/${enc(props.treatmentId)}/history`,
       ).then((r) => r.versions),
     retry: false,
   });
-  if (history.data === undefined) return null;
+  if (history.data === undefined) {
+    return history.error === null ? null : (
+      <Note tone="amber" alert>
+        {errorText(history.error)}
+      </Note>
+    );
+  }
   return (
     <ol aria-label={t("conservation.treatment.history")}>
       {history.data.map((v) => (
@@ -375,7 +383,7 @@ function TreatmentHistory(props: { readonly treatmentId: string }) {
           {t("conservation.treatment.version", {
             version: v.version,
             status: t(`conservation.status.${v.treatment.status}`),
-            when: v.savedAt.slice(0, 10),
+            when: localDayOf(v.savedAt),
           })}
         </li>
       ))}
@@ -394,8 +402,10 @@ function TreatmentActions(props: {
   const queries = useQueryClient();
   const tr = props.view.treatment;
   const withCost = !props.view.costHidden;
-  const [form, setForm] = useState<WorkForm>(() => workForm(tr));
-  const [open, setOpen] = useState(false);
+  // What the form was opened on: read again meanwhile, a newer version is
+  // someone else's change, never to be saved over (S-1980).
+  const [work, setWork] = useState<{ readonly view: TreatmentView; readonly form: WorkForm }>();
+  const [cancelling, setCancelling] = useState(false);
   const [history, setHistory] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -404,8 +414,9 @@ function TreatmentActions(props: {
   async function save(status: Treatment["status"], approve = false) {
     setBusy(true);
     setProblem(null);
+    const { view, form } = work ?? { view: props.view, form: workForm(tr) };
     try {
-      const body = nextTreatment(tr, form, status, {
+      const body = nextTreatment(view.treatment, form, status, {
         withCost,
         ...(approve && props.userId !== undefined
           ? { approval: { by: props.userId, on: localToday() } }
@@ -413,11 +424,13 @@ function TreatmentActions(props: {
       });
       await api(`/api/treatments/${enc(tr.id)}`, {
         method: "PUT",
-        body: { treatment: body, expectedVersion: props.view.version },
+        body: { treatment: body, expectedVersion: view.version },
       });
       await queries.invalidateQueries({ queryKey: treatmentsKey(tr.recordId) });
-      setOpen(false);
+      setWork(undefined);
+      setCancelling(false);
     } catch (error) {
+      setCancelling(false);
       setProblem(errorText(error));
     } finally {
       setBusy(false);
@@ -445,31 +458,52 @@ function TreatmentActions(props: {
               variant="secondary"
               isDisabled={busy}
               onPress={() => {
-                setOpen(!open);
+                setWork(work === undefined ? { view: props.view, form: workForm(tr) } : undefined);
               }}
             >
               {t("conservation.treatment.record_work")}
             </Button>
           ) : null}
-          <Button variant="link" isDisabled={busy} onPress={() => void save("cancelled")}>
+          <Button
+            variant="link"
+            isDisabled={busy}
+            onPress={() => {
+              setCancelling(true);
+            }}
+          >
             {t("conservation.treatment.cancel")}
           </Button>
         </div>
       )}
+      {/* A cancelled treatment never changes again, so one press isn't enough (S-1989). */}
+      <ConfirmPanel
+        isOpen={cancelling}
+        title={t("conservation.treatment.cancel_sure")}
+        confirmLabel={t("conservation.treatment.cancel")}
+        cancelLabel={t("conservation.treatment.keep")}
+        danger
+        busy={busy}
+        onConfirm={() => void save("cancelled")}
+        onCancel={() => {
+          setCancelling(false);
+        }}
+      >
+        <p>{t("conservation.treatment.cancel_text")}</p>
+      </ConfirmPanel>
       {/* Two people (S-634): whoever proposed it asks someone else. */}
       {tr.status === "proposed" && props.canPublish && props.userId === tr.proposedBy ? (
         <p className={styles.meta}>{t("conservation.treatment.someone_else")}</p>
       ) : null}
-      {open ? (
+      {work !== undefined ? (
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>{t("conservation.treatment.record_work")}</legend>
           <WorkFields
-            form={form}
+            form={work.form}
             withCost={withCost}
             recordId={tr.recordId}
             siteId={props.siteId}
             set={(patch) => {
-              setForm({ ...form, ...patch });
+              setWork({ ...work, form: { ...work.form, ...patch } });
             }}
           />
           <div className={styles.actions}>
@@ -478,7 +512,7 @@ function TreatmentActions(props: {
             </Button>
             <Button
               variant="primary"
-              isDisabled={busy || form.completedOn.trim() === ""}
+              isDisabled={busy || work.form.completedOn.trim() === ""}
               onPress={() => void save("completed")}
             >
               {t("conservation.treatment.complete")}
@@ -494,7 +528,7 @@ function TreatmentActions(props: {
       >
         {history ? t("conservation.treatment.hide_history") : t("conservation.treatment.history")}
       </Button>
-      {history ? <TreatmentHistory treatmentId={tr.id} /> : null}
+      {history ? <TreatmentHistory treatmentId={tr.id} version={props.view.version} /> : null}
       {problem === null ? null : (
         <Note tone="amber" alert>
           {problem}

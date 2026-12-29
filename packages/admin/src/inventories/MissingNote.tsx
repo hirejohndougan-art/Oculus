@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { missingKey, type MissingRecord } from "./queries";
 
@@ -30,7 +31,7 @@ export function MissingNote(props: { readonly siteId: string; readonly recordId:
   if (flag === undefined) return null;
   return (
     <Note tone="amber">
-      {t("inventory.missing_flag", { day: flag.since.slice(0, 10) })}{" "}
+      {t("inventory.missing_flag", { day: localDayOf(flag.since) })}{" "}
       <TextLink href={`/sites/${enc(siteId)}/inventories/${enc(flag.inventoryId)}`}>
         {flag.inventoryName}
       </TextLink>
@@ -59,7 +60,7 @@ export function useMissingIndex(siteId: string): ReadonlyMap<string, MissingReco
 export function MissingPill(props: { readonly flag: MissingRecord }) {
   return (
     <span className={styles.meta}>
-      {t("inventory.missing_pill", { day: props.flag.since.slice(0, 10) })}
+      {t("inventory.missing_pill", { day: localDayOf(props.flag.since) })}
     </span>
   );
 }

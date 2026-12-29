@@ -8,6 +8,7 @@ import { api } from "../api";
 import { Remind } from "../care/Remind";
 import { Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { RETURNS_KEY, type ReturnDue } from "./signing";
 
@@ -39,7 +40,7 @@ export default function ReturnsDue(props: {
       </Note>
     );
   }
-  const remind = due.filter((d) => d.mayEdit).map((d) => d.id);
+  const remind = due.filter((d) => d.mayEdit).map((d) => ({ id: d.id, remindedAt: d.remindedAt }));
   return (
     <section className={styles.panel} aria-labelledby="returns-due">
       <h2 id="returns-due" className={styles.sectionTitle}>
@@ -56,14 +57,14 @@ export default function ReturnsDue(props: {
               {t(`returns.state.${d.state}`, { when: d.returnBy })}
               {d.remindedAt === null
                 ? ""
-                : ` · ${t("care.reminded", { when: d.remindedAt.slice(0, 10) })}`}
+                : ` · ${t("care.reminded", { when: localDayOf(d.remindedAt) })}`}
             </span>
           </li>
         ))}
       </ul>
       {remind.length === 0 ? null : (
         <Remind
-          itemIds={remind}
+          items={remind}
           path="/api/return-reminders"
           lead={t("returns.remind.lead")}
           sent={(counts) => t("returns.remind.sent", counts)}

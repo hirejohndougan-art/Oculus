@@ -20,12 +20,13 @@ import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { idOfCodeAddress } from "@oculus/core/public-address";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
-import { api, problemText } from "../api";
+import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { findBarcode, ownPlaces, useStorage } from "../storage/queries";
 import {
   finishInventory,
@@ -129,6 +130,8 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
 
   /** A code or words, scanned or typed: a place to stand in, or an item found here. */
   async function lookUp(text: string): Promise<InventoryView | undefined> {
+    // What an earlier code matched is no longer what is asked about (S-1985).
+    setChoices([]);
     // A label's QR code names its record outright.
     const named = idOfCodeAddress(text);
     if (named !== undefined) {
@@ -145,8 +148,11 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
       setSaid(t("inventory.said_place", { place: place.label }));
       setCode("");
       return undefined;
-    } catch {
-      // Not a place: an item.
+    } catch (error) {
+      // Not a place: an item. Any other failure is said: taken for an item, a
+      // place's code would leave the next ones marked in the last place (S-1985).
+      const notAPlace = error instanceof ApiError && [400, 404, 422].includes(error.status);
+      if (!notAPlace) throw error;
     }
     if (standing === "") {
       setProblem(t("inventory.place_first"));
@@ -281,7 +287,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
           <h1 className={styles.pageTitle}>{view.name}</h1>
           <p className={styles.lead}>
             {t(open ? "inventory.open_lead" : "inventory.finished_lead", {
-              day: (view.finishedAt ?? view.startedAt).slice(0, 10),
+              day: localDayOf(view.finishedAt ?? view.startedAt),
             })}
             {view.scopeLabel === null
               ? null

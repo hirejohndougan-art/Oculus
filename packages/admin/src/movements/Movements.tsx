@@ -11,23 +11,26 @@
  * Oculus keeps nothing of it.
  */
 import { localToday } from "../localDay";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText } from "../api";
+import { ApiError, api, serverWords } from "../api";
 import { dayText } from "../accessions/model";
 import print from "../accessions/Printouts.module.css";
 import { Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useMe } from "../frame/useMe";
+import { siteToStart } from "../frame/workingSite";
 import { t } from "../i18n";
 import { AreaWizards, UseWizard } from "../wizard/AreaWizards";
 import { Choice, TextInput } from "../records/controls";
 import { RecordPicker } from "../records/RecordPicker";
-import { useStorage } from "../storage/queries";
+import { useRecordTitles } from "../loans/queries";
+import { ownPlaces, useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
 import { EntryTermsLazy, ReturnsDueLazy, SignaturePanelLazy } from "./lazy";
+import { useSignatures } from "./useSignatures";
 
 export type MovementKind = "intake" | "exit";
 
@@ -183,6 +186,9 @@ const CONFIG = {
 /** The wizard for each (T-191), beside its form (S-931). */
 const MOVEMENT_WIZARDS = { intake: "add-object-entry", exit: "add-object-exit" } as const;
 
+/** The longest notes (core's `MAX_STORAGE_NOTE_LENGTH`). */
+const MAX_NOTES = 2_000;
+
 const enc = encodeURIComponent;
 const listKey = (kind: MovementKind) => ["movements", kind] as const;
 const oneKey = (kind: MovementKind, id: string) => ["movements", kind, id] as const;
@@ -197,10 +203,14 @@ function viewOf(kind: MovementKind, reply: Record<string, unknown>): View {
 }
 
 function failure(error: unknown) {
-  const forbidden = error instanceof ApiError && error.status === 403;
+  const status = error instanceof ApiError ? error.status : undefined;
   return (
     <Note tone="amber" alert>
-      {forbidden ? t("admin.movements.movements.you_may_not_see_this") : problemText(error)}
+      {status === 403
+        ? t("admin.movements.movements.you_may_not_see_this")
+        : status === 412
+          ? t("care.stale")
+          : serverWords(error)}
     </Note>
   );
 }
@@ -244,7 +254,7 @@ export function MovementList(props: { readonly kind: MovementKind }) {
       <ReturnsDueLazy kind={kind} />
       {list.data === undefined ? null : list.data.length === 0 ? (
         <p className={styles.meta}>
-          {t("admin.movements.movements.no_list_yet", { list: c.list })}
+          {t(`movements.none_yet.${kind}`)}
         </p>
       ) : (
         <div className={styles.tableWrap}>
@@ -401,6 +411,19 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
     queryFn: async () => viewOf(kind, await api<Record<string, unknown>>(`${c.base}/${enc(id)}`)),
     enabled: props.isNew !== true,
   });
+  // The site a new one starts on is read once, so it waits for the sites.
+  if (props.isNew === true && me.data === undefined) {
+    return (
+      <>
+        <Heading kind={kind} />
+        {me.error === null ? (
+          <p role="status">{t("admin.movements.movements.loading")}</p>
+        ) : (
+          failure(me.error)
+        )}
+      </>
+    );
+  }
   if (props.isNew !== true && read.data === undefined) {
     return (
       <>
@@ -421,6 +444,7 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
         kind={kind}
         stored={read.data}
         sites={me.data?.sites ?? []}
+        site={siteToStart(me.data) ?? ""}
         onSaved={async (view) => {
           await queries.invalidateQueries({ queryKey: listKey(kind) });
           queries.setQueryData(oneKey(kind, view.movement.id), view);
@@ -431,6 +455,16 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
   );
 }
 
+/** What a linked record is called: its title, else what was typed for it, never its ID. */
+function shownTitle(
+  titles: ReadonlyMap<string, string | null>,
+  id: string,
+  typed: string,
+): string {
+  if (titles.get(id) != null) return titles.get(id) ?? "";
+  return typed.trim() === "" ? t("admin.storage.container.a_record") : typed;
+}
+
 /** A party's link to a person, family or organization record, chosen by search (T-168c). */
 function PartyLink(props: {
   readonly label: string;
@@ -439,6 +473,8 @@ function PartyLink(props: {
   readonly recordId: string;
   readonly onChange: (recordId: string, name?: string) => void;
 }) {
+  // The record's own name, not the one typed above, which may be another's.
+  const titles = useRecordTitles(props.recordId === "" ? [] : [props.recordId]);
   return (
     <RecordPicker
       label={t("movements.party_record", { label: props.label })}
@@ -447,7 +483,7 @@ function PartyLink(props: {
       value={
         props.recordId === ""
           ? undefined
-          : { id: props.recordId, title: props.name === "" ? props.recordId : props.name }
+          : { id: props.recordId, title: shownTitle(titles, props.recordId, props.name) }
       }
       onChange={(picked) => {
         props.onChange(
@@ -489,17 +525,25 @@ function IntakeLink(props: { readonly value: string; readonly onChange: (id: str
  * left. The service checks who may, the object and the day; a refusal is said
  * in words. An object already moved says so.
  */
-function MoveOut(props: { readonly stored: View }) {
+function MoveOut(props: { readonly stored: View; readonly unsaved: boolean }) {
   const { movement, version } = props.stored;
   const queries = useQueryClient();
   const storage = useStorage();
   const [where, setWhere] = useState<Record<string, string>>({});
   const [recorded, setRecorded] = useState(false);
-  const places = (storage.data?.locations ?? [])
-    .map((l) => l.location)
-    .sort((a, b) =>
-      a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "external" ? -1 : 1,
-    );
+  // The places outside first, then the others by path ("Shelf 1" alone may be any).
+  const { places, only } = useMemo(() => {
+    const outside = (storage.data?.locations ?? [])
+      .map((l) => l.location)
+      .filter((l) => l.kind === "external")
+      .map((l) => ({ id: l.id, label: l.name }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+    return {
+      places: [...outside, ...(storage.data === undefined ? [] : ownPlaces(storage.data))],
+      // Filled in only when there is one place it can have gone (S-1984).
+      only: outside.length === 1 ? (outside[0]?.id ?? "") : "",
+    };
+  }, [storage.data]);
   const moved = new Set(
     (Array.isArray(movement.moves) ? (movement.moves as { recordId: string }[]) : []).map(
       (m) => m.recordId,
@@ -508,7 +552,7 @@ function MoveOut(props: { readonly stored: View }) {
   const move = useMutation({
     mutationFn: (recordId: string) =>
       api(`/api/exits/${enc(movement.id)}/moves`, {
-        body: { move: { recordId, locationId: where[recordId] ?? places[0]?.id ?? "" } },
+        body: { move: { recordId, locationId: where[recordId] ?? only } },
         ifMatch: version,
       }),
     onSuccess: async () => {
@@ -537,15 +581,17 @@ function MoveOut(props: { readonly stored: View }) {
           <div key={o.recordId} className={styles.actions}>
             <Choice
               label={t("movements.moveout.where", { number: o.number })}
-              value={where[o.recordId] ?? places[0]?.id ?? ""}
-              options={places.map((p) => ({ id: p.id, label: p.name }))}
+              value={where[o.recordId] ?? only}
+              options={places}
               onChange={(id) => {
                 setWhere((w) => ({ ...w, [o.recordId]: id }));
               }}
             />
             <Button
               variant="secondary"
-              isDisabled={move.isPending || places.length === 0}
+              isDisabled={
+                move.isPending || props.unsaved || (where[o.recordId] ?? only) === ""
+              }
               onPress={() => {
                 move.mutate(o.recordId);
               }}
@@ -563,13 +609,19 @@ function MovementForm(props: {
   readonly kind: MovementKind;
   readonly stored: View | undefined;
   readonly sites: readonly { readonly siteId: string; readonly siteName: string }[];
+  /** The site a new one starts on. */
+  readonly site: string;
   readonly onSaved: (view: View) => Promise<void>;
 }) {
   const { kind, stored } = props;
   const c = CONFIG[kind];
   const today = localToday();
-  const [draft, setDraft] = useState(() =>
-    draftOf(kind, stored?.movement, props.sites[0]?.siteId ?? ""),
+  const [kept] = useState(() => draftOf(kind, stored?.movement, props.site));
+  const [draft, setDraft] = useState(kept);
+  // What the panels below do reads it all again, which would lose these.
+  const unsaved = stored !== undefined && JSON.stringify(draft) !== JSON.stringify(kept);
+  const objectTitles = useRecordTitles(
+    draft.objects.flatMap((o) => (o.recordId === undefined ? [] : [o.recordId])),
   );
   const set = (change: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...change }));
@@ -676,7 +728,10 @@ function MovementForm(props: {
             : t("admin.movements.movements.day_planned"),
           day,
         )}
-        {kind === "exit" ? text("exitedOn", t("admin.movements.movements.day_it_left"), day) : null}
+        {/* Kept only for one that has left, so it isn't asked of a planned one (S-1984). */}
+        {kind === "exit" && (draft.status === "done" || draft.status === "returned")
+          ? text("exitedOn", t("admin.movements.movements.day_it_left"), day)
+          : null}
         <Choice
           label={t("admin.movements.movements.reason")}
           value={draft.reason}
@@ -766,7 +821,10 @@ function MovementForm(props: {
                 value={
                   o.recordId === undefined
                     ? undefined
-                    : { id: o.recordId, title: o.description === "" ? o.recordId : o.description }
+                    : {
+                        id: o.recordId,
+                        title: shownTitle(objectTitles, o.recordId, o.description),
+                      }
                 }
                 onChange={(picked) => {
                   set({
@@ -824,11 +882,16 @@ function MovementForm(props: {
         {draft.status === "returned"
           ? text("returnedOn", t("admin.movements.movements.day_it_came_back"), day)
           : null}
-        {text(
-          "notes",
-          t("admin.movements.movements.notes"),
-          t("admin.movements.movements.required_to_close_an_intake_or"),
-        )}
+        <TextInput
+          label={t("admin.movements.movements.notes")}
+          value={draft.notes}
+          maxLength={MAX_NOTES}
+          multiline
+          help={t("admin.movements.movements.required_to_close_an_intake_or")}
+          onChange={(notes) => {
+            set({ notes });
+          }}
+        />
         <div className={styles.actions}>
           <Button
             type="submit"
@@ -846,11 +909,13 @@ function MovementForm(props: {
           )}
         </div>
       </form>
+      {unsaved ? <p className={styles.meta}>{t("movements.save_first")}</p> : null}
       {/* The depositor's or the receiver's signature (S-631). */}
       {stored === undefined ? null : (
         <SignaturePanelLazy
           kind={kind}
           id={stored.movement.id}
+          unsaved={unsaved}
           suggested={
             (kind === "intake"
               ? (stored.movement.depositor?.name ?? stored.movement.owner?.name)
@@ -858,7 +923,7 @@ function MovementForm(props: {
           }
         />
       )}
-      {kind === "exit" && stored?.movement.status === "done" ? <MoveOut stored={stored} /> : null}
+      {kind === "exit" && stored?.movement.status === "done" ? <MoveOut stored={stored} unsaved={unsaved} /> : null}
       {kind === "intake" && stored?.movement.status === "open" ? (
         <section className={styles.panel} aria-labelledby="accession-title">
           <h2 id="accession-title" className={styles.sectionTitle}>
@@ -887,7 +952,7 @@ function MovementForm(props: {
               />
               <Button
                 variant="primary"
-                isDisabled={accession.isPending || accessionNumber.trim() === ""}
+                isDisabled={accession.isPending || unsaved || accessionNumber.trim() === ""}
                 onPress={() => {
                   accession.mutate();
                 }}
@@ -926,6 +991,12 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
     queryKey: oneKey(kind, id),
     queryFn: async () => viewOf(kind, await api<Record<string, unknown>>(`${c.base}/${enc(id)}`)),
   });
+  const signed = useSignatures(kind, id);
+  const parties = ["owner", "depositor", "recipient", "authorisedBy"].flatMap((key) => {
+    const party = read.data?.movement[key] as Party | undefined;
+    return party?.recordId === undefined || party.name !== undefined ? [] : [party.recordId];
+  });
+  const titles = useRecordTitles(parties);
   const back = <TextLink href={`${c.route}/${id}`}>{`← ${c.title}`}</TextLink>;
   if (read.data === undefined) {
     return (
@@ -939,8 +1010,14 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
       </>
     );
   }
+  // Never offered to print before its terms and signature are there (S-1983).
+  if (signed.isPending) return <p role="status">{t("admin.movements.movements.loading")}</p>;
   const m = read.data.movement;
-  const person = (key: string) => (m[key] as Party | undefined)?.name ?? "";
+  const person = (key: string) => {
+    const party = m[key] as Party | undefined;
+    // Someone linked by their record alone is named by it.
+    return party?.name ?? titles.get(party?.recordId ?? "") ?? "";
+  };
   const rows: [string, string][] =
     kind === "intake"
       ? [
@@ -973,6 +1050,11 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
             {t("admin.movements.movements.print_the_receipt")}
           </Button>
         </div>
+        {signed.data === undefined ? (
+          <Note tone="amber" alert>
+            {t("movements.signatures_unread")}
+          </Note>
+        ) : null}
       </div>
       <div className={print.sheet}>
         <h1 className={print.sheetTitle}>

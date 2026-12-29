@@ -12,6 +12,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
@@ -118,6 +119,12 @@ export function AddCareTask(props: {
   const [form, setForm] = useState<TaskForm>(() => emptyTask(props.today));
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Another site has other people: only who does it is asked again (S-1989).
+  const [siteId, setSiteId] = useState(props.siteId);
+  if (siteId !== props.siteId) {
+    setSiteId(props.siteId);
+    setForm({ ...form, assigneeId: "" });
+  }
 
   async function save() {
     setBusy(true);
@@ -170,7 +177,13 @@ function History(props: { readonly task: CareTask }) {
     queryFn: async () =>
       (await api<{ done: CareDone[] }>(`/api/care-tasks/${enc(props.task.id)}`)).done,
   });
-  if (read.data === undefined) return <p role="status">{t("common.loading")}</p>;
+  if (read.data === undefined) {
+    return read.error === null ? (
+      <p role="status">{t("common.loading")}</p>
+    ) : (
+      <Problem>{problemOf(read.error)}</Problem>
+    );
+  }
   if (read.data.length === 0) return <p className={styles.meta}>{t("care.never_done")}</p>;
   return (
     <ul aria-label={t("care.history")}>
@@ -258,7 +271,7 @@ function TaskRow(props: {
           {task.lastDone === null ? "" : ` · ${t("care.last_done", { when: task.lastDone })}`}
           {task.remindedAt === null
             ? ""
-            : ` · ${t("care.reminded", { when: task.remindedAt.slice(0, 10) })}`}
+            : ` · ${t("care.reminded", { when: localDayOf(task.remindedAt) })}`}
         </span>
       </p>
       {task.instructions === "" ? null : <p>{task.instructions}</p>}
