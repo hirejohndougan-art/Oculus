@@ -189,7 +189,7 @@ async function outsideTheSite(
   const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(pages)));
   if (notHere.size === 0) return [];
   const none = "This site has no such image. Add it under Pictures first.";
-  const inBlocks = (blocks: readonly SitePageBlock[], ...at: readonly (string | number)[]) =>
+  const inBlocks = (blocks: readonly SitePageBlock[], at: readonly (string | number)[]) =>
     blocks.flatMap((block, b) =>
       block.type === "media" && notHere.has(block.mediaId)
         ? [issue([...at, "blocks", b, "mediaId"], "unknown_media", none)]
@@ -197,12 +197,12 @@ async function outsideTheSite(
     );
   return [
     ...pages.pages.flatMap((page, p): Issue[] => {
-      if (page.blocks.length > 0) return inBlocks(page.blocks, "pages", p);
+      if (page.blocks.length > 0) return inBlocks(page.blocks, ["pages", p]);
       return pageMediaIds({ pages: [page] }).some((id) => notHere.has(id))
         ? [issue(["pages", p], "unknown_media", `The page "${page.title}": ${none}`)]
         : [];
     }),
-    ...(pages.globals ?? []).flatMap((global, g) => inBlocks(global.blocks, "globals", g)),
+    ...(pages.globals ?? []).flatMap((global, g) => inBlocks(global.blocks, ["globals", g])),
   ];
 }
 
