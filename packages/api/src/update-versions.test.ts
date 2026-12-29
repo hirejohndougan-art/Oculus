@@ -185,6 +185,11 @@ describe("from a repository", () => {
     expect(await readInstallSeen(statusFile)).toEqual({});
     await markInstallSeen(statusFile, BY, "2026-12-07T22:00:00Z");
     expect(await readInstallSeen(statusFile)).toEqual({ [BY]: "2026-12-07T22:00:00Z" });
+    // Two system managers may close it at the same moment (S-1869).
+    await Promise.all([
+      markInstallSeen(statusFile, BY, "2026-12-07T22:00:00Z"),
+      markInstallSeen(statusFile, BY, "2026-12-07T22:00:00Z"),
+    ]);
     await expect(
       markInstallSeen(statusFile, "not-a-user", "2026-12-07T22:00:00Z"),
     ).rejects.toThrow();

@@ -203,7 +203,7 @@ function ProblemCard(props: { readonly problem: Problem }) {
             source: SOURCES[problem.source] ?? problem.source,
             occurrences: problem.occurrences,
             problem: new Date(problem.lastSeen).toLocaleString(),
-            state: problem.state,
+            state: STATES.find((s) => s.id === problem.state)?.label ?? problem.state,
           })}
         </span>
       </div>

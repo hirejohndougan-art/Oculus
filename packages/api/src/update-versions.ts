@@ -20,6 +20,7 @@
  * characters), never through a shell.
  */
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { lstat, readFile, rename, writeFile } from "node:fs/promises";
 import { runAsCommand } from "./with-env.js";
 import { dirname, join } from "node:path";
@@ -346,11 +347,11 @@ export async function markInstallSeen(
   delete seen[userId];
   seen[userId] = at;
   const entries = Object.entries(seen).slice(-200);
+  // Its own temporary name: two people may close it at the same moment (S-1869).
   const file = seenFile(statusFile);
-  await writeFile(`${file}.next`, `${JSON.stringify(Object.fromEntries(entries))}\n`, {
-    mode: 0o600,
-  });
-  await rename(`${file}.next`, file);
+  const temp = `${file}.${randomBytes(6).toString("hex")}.next`;
+  await writeFile(temp, `${JSON.stringify(Object.fromEntries(entries))}\n`, { mode: 0o600 });
+  await rename(temp, file);
 }
 
 /**

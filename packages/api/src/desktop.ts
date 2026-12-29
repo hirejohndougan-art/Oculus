@@ -322,8 +322,9 @@ const ACL_WRITE_RIGHTS = new Set([
 
 /**
  * Who other than `me` an access list entry allows to change the path, from
- * macOS's `ls -lde` output (S-088b; a group's name may have spaces, S-1869): the first `allow` entry with a right
- * that changes something, for any principal but `user:<me>`. Deny entries
+ * macOS's `ls -lde` output (S-088b): the first `allow` entry with a right
+ * that changes something, for any principal but `user:<me>`. A group's name
+ * may have spaces, as a Windows domain's do (S-1869). Deny entries
  * (such as the home folder's `group:everyone deny delete`) take nothing
  * away from the check. Undefined when there is none.
  */

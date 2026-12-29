@@ -223,6 +223,8 @@ describe("System settings › Problems", () => {
     const user = userEvent.setup();
     renderAt("/settings/problems");
     expect(await screen.findByText(/createRecord — TimeLimitError/)).toBeTruthy();
+    // Its state in the reader's language, as the list to choose from names it (S-1869).
+    expect(screen.getByText(/3 times .* · Open$/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Run the checks now" }));
     expect(await screen.findByText(/No virus scanner is set up/)).toBeTruthy();
     expect(sent.some((s) => s.method === "POST" && s.path === "/api/system/problems/checks")).toBe(

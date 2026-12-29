@@ -97,7 +97,7 @@ describe("desktop-pull.mjs (D-221)", () => {
       const root = temp("oculus-pull-");
       mkdirSync(join(root, "scripts"));
       copyFileSync(
-        new URL("./desktop-pull.mjs", import.meta.url),
+        join(import.meta.dirname, "desktop-pull.mjs"),
         join(root, "scripts", "desktop-pull.mjs"),
       );
       const link = join(temp("oculus-link-"), "Oculus");

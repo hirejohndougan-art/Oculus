@@ -331,7 +331,7 @@ describe("start-oculus.cmd (S-034e)", () => {
       roots.push(root, other);
       mkdirSync(join(root, "scripts"));
       copyFileSync(
-        new URL("./desktop-update.mjs", import.meta.url),
+        join(import.meta.dirname, "desktop-update.mjs"),
         join(root, "scripts", "desktop-update.mjs"),
       );
       symlinkSync(root, join(other, "Oculus"));
