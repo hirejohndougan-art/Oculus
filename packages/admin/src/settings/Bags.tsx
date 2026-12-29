@@ -181,7 +181,8 @@ export function Bags() {
       </>
     );
   }
-  if (view.error !== null) {
+  // A look again that failed leaves what is there, and what is being typed (S-1887).
+  if (view.error !== null && view.data === undefined) {
     return (
       <>
         {title}

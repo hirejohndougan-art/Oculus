@@ -9,7 +9,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
-import { locationToSave } from "./Storage";
+import { byParent, locationToSave } from "./Storage";
 
 afterEach(() => {
   cleanup();
@@ -155,6 +155,48 @@ describe("the Storage screen", () => {
     });
   });
 
+  it("never writes over a colleague's change read while the form was open (S-1885)", async () => {
+    let now: unknown = STORAGE;
+    const theirs = {
+      ...STORAGE,
+      locations: STORAGE.locations.map((l) =>
+        l.location.id === BOX
+          ? { location: { ...l.location, note: "Moved by a colleague" }, version: 4 }
+          : l,
+      ),
+      profiles: STORAGE.profiles.map((p) => ({
+        profile: { ...p.profile, name: "Their carton" },
+        version: 2,
+      })),
+    };
+    const sent = server({
+      "GET /api/storage": () => [200, now],
+      "POST /api/storage/profiles": [201, { profile: STORAGE.profiles[0]?.profile, version: 1 }],
+      [`PUT /api/storage/locations/${BOX}`]: [412, { error: "conflict" }],
+    });
+    renderAt("/storage");
+    await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
+    // A profile added on the same screen reads the list again, a colleague's change with it.
+    await userEvent.click(screen.getByRole("button", { name: "Add a container profile" }));
+    const form = screen.getByRole("group", { name: "A new container profile" });
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Name/ }), "Invented flat box");
+    for (const side of ["Inside width", "Inside height", "Inside depth"]) {
+      await userEvent.type(within(form).getByRole("textbox", { name: side }), "3");
+    }
+    now = theirs;
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await screen.findAllByText("Their carton");
+    const box = screen.getByRole("group", { name: "Change Box 12" });
+    await userEvent.click(within(box).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Someone else saved this/)).toBeTruthy();
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.headers["if-match"]).toBe('"v3"');
+    // Opened again, it holds what is saved now.
+    await userEvent.click(within(box).getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Change Box 12" }));
+    expect(screen.getByDisplayValue("Moved by a colleague")).toBeTruthy();
+  });
+
   it("says the server's problem in words", async () => {
     server({
       [`PUT /api/storage/locations/${BOX}`]: [
@@ -204,6 +246,23 @@ describe("the Storage screen", () => {
     renderAt("/storage");
     expect(await screen.findByText(/You can't see storage/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Rooms, shelves and boxes/ })).toBeNull();
+  });
+});
+
+describe("byParent", () => {
+  it("gathers each place's own locations by name, in one look (S-1886)", () => {
+    const at = (id: string, name: string, parentId?: string) => ({
+      location: {
+        id,
+        kind: "storage" as const,
+        name,
+        ...(parentId === undefined ? {} : { parentId }),
+      },
+      version: 1,
+    });
+    const found = byParent([at("a", "Box 10", "r"), at("r", "Room"), at("b", "Box 9", "r")]);
+    expect(found.get(null)?.map((l) => l.id)).toEqual(["r"]);
+    expect(found.get("r")?.map((l) => l.id)).toEqual(["b", "a"]);
   });
 });
 
@@ -280,14 +339,18 @@ describe("a container's page (T-133c2)", () => {
   });
 
   it("says what is in the box, with each record's folder and a link to it", async () => {
-    server({
+    const sent = server({
       [`GET /api/storage/locations/${BOX}/contents`]: [
         200,
-        contents([{ recordId: LETTERS, locationId: BOX, position: "Folder 3" }]),
-      ],
-      [`GET /api/records/${LETTERS}`]: [
-        200,
-        { record: { id: LETTERS, title: "Invented letters", siteId: SITE_1 } },
+        contents([
+          {
+            recordId: LETTERS,
+            locationId: BOX,
+            position: "Folder 3",
+            title: "Invented letters",
+            siteId: SITE_1,
+          },
+        ]),
       ],
     });
     renderAt(`/storage/locations/${BOX}`);
@@ -302,6 +365,8 @@ describe("a container's page (T-133c2)", () => {
     const link = await within(table).findByRole("link", { name: "Invented letters" });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${LETTERS}`);
     expect(within(table).getByText("Folder 3")).toBeTruthy();
+    // No question for each record (S-1884): a full box would ask hundreds at once.
+    expect(sent.some((s) => s.path.startsWith("/api/records/"))).toBe(false);
   });
 
   it("asks for everything inside when chosen", async () => {
@@ -309,7 +374,9 @@ describe("a container's page (T-133c2)", () => {
       [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
       [`GET /api/storage/locations/${BOX}/contents?within=true`]: [
         200,
-        contents([{ recordId: LETTERS, locationId: FOLDER, position: null }]),
+        contents([
+          { recordId: LETTERS, locationId: FOLDER, position: null, title: "", siteId: null },
+        ]),
       ],
     });
     renderAt(`/storage/locations/${BOX}`);

@@ -109,6 +109,32 @@ describe("Make a bag on a record", () => {
     expect(screen.queryByText(/^Asked for\./)).toBeNull();
   });
 
+  it("offers the button again once the bag being made is done (S-1889)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let building = true;
+      fakeServer({
+        "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
+        [`GET ${BAGS}`]: () => [200, { ...VIEW, bags: building ? [{ state: "building" }] : [] }],
+      });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <RecordBagLazy recordId={RECORD_ID} siteId={SITE_1} isUnit={false} />
+        </QueryClientProvider>,
+      );
+      const button = async () =>
+        (await screen.findByRole("button", { name: "Make the bag" })).hasAttribute("disabled");
+      expect(await button()).toBe(true);
+      building = false;
+      await vi.advanceTimersByTimeAsync(31_000);
+      await waitFor(async () => {
+        expect(await button()).toBe(false);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows nothing to anyone else, nor asks the server", async () => {
     const sent = show({ admin: false });
     await waitFor(() => {

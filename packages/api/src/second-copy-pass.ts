@@ -179,17 +179,27 @@ export async function secondStoreForChecks(
 
 /**
  * Whether each folder on the way from `root` to the content's file is a
- * real folder of ours (never a link), so a removal can't reach outside.
+ * real folder of ours (never a link), so a removal can't reach outside:
+ * "plain", "gone" (one isn't there, so nor is the file) or "odd".
  */
-async function plainFoldersTo(root: string, organizationId: string, sha256: string) {
+async function foldersTo(
+  root: string,
+  organizationId: string,
+  sha256: string,
+): Promise<"plain" | "gone" | "odd"> {
   let path = root;
   for (const part of [organizationId, "sha256", sha256.slice(0, 2)]) {
     path = join(path, part);
-    const info = await lstat(path).catch(() => undefined);
-    if (!info?.isDirectory()) return false;
-    if (typeof process.getuid === "function" && info.uid !== process.getuid()) return false;
+    let info;
+    try {
+      info = await lstat(path);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? "gone" : "odd";
+    }
+    if (!info.isDirectory()) return "odd";
+    if (typeof process.getuid === "function" && info.uid !== process.getuid()) return "odd";
   }
-  return true;
+  return "plain";
 }
 
 type CopyOutcome =
@@ -293,19 +303,15 @@ export async function copyToSecondLocation(
       if (overTime()) break;
       const gone = await secondCopiesToRemove(db, REMOVE_BATCH, { timeoutMs: timeoutMs() });
       if (gone.length === 0) break;
+      let left = 0;
       for (const g of gone) {
         if (overTime()) break;
         const path = second.pathFor(g.organizationId, g.sha256);
         // Only through real folders of ours; anything else is left and said.
-        if (!(await plainFoldersTo(place.dir, g.organizationId, g.sha256))) {
-          const parent = await lstat(join(place.dir, g.organizationId)).catch(() => undefined);
-          if (parent !== undefined) {
-            report(
-              "second location: a removed file's copy isn't in a plain folder",
-              "second_copy_odd",
-            );
-            continue;
-          }
+        // One whose folder is gone went with it (S-1882).
+        if ((await foldersTo(place.dir, g.organizationId, g.sha256)) === "odd") {
+          left++;
+          continue;
         }
         // Marked first, only while nothing holds the content: an upload
         // meanwhile keeps the copy.
@@ -324,6 +330,12 @@ export async function copyToSecondLocation(
           }
         }
         totals.removed++;
+      }
+      if (left > 0) {
+        // Said once a run. They would be handed out again at once, so the
+        // copies still to make get the rest of the time.
+        report("second location: a removed file's copy isn't in a plain folder", "second_copy_odd");
+        break;
       }
       if (gone.length < REMOVE_BATCH) break;
     }
@@ -371,7 +383,7 @@ export async function copyToSecondLocation(
     if (!(await contentStillStored(db, org, content.sha256))) {
       // A purge took it meanwhile (it can't have: the purge waits a week),
       // or it was never held: the copy goes.
-      if (await plainFoldersTo(place.dir, content.organizationId, content.sha256)) {
+      if ((await foldersTo(place.dir, content.organizationId, content.sha256)) === "plain") {
         await unlink(second.pathFor(org, content.sha256)).catch(() => undefined);
       }
       return "not_held";

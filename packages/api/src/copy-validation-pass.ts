@@ -31,6 +31,11 @@ export const JHOVE_TIMEOUT_MS = 60_000;
 const JHOVE_MAX_OUTPUT = 16 * 1024 * 1024;
 const MIN_LEFT_MS = 2_000;
 const BATCH = 20;
+/**
+ * A run cut off by the job closing after this long is the copy's own
+ * slowness: it waits its turn, so it never holds up the others (S-1881).
+ */
+const SLOW_RUN_MS = 15_000;
 /** After this many runs with no verdict in a row, JHOVE rests until the next pass. */
 const MAX_FAILURES = 3;
 
@@ -117,6 +122,8 @@ export interface CopyValidationOptions {
   readonly report?: (problem: CopyValidationProblem) => void;
   /** Tests only: the clock, in milliseconds. */
   readonly now?: () => number;
+  /** Tests only: where the temporary folders go. */
+  readonly tempRoot?: string;
   /** Tests only: JHOVE's run. */
   readonly run?: typeof runOperatorTool;
 }
@@ -148,9 +155,17 @@ export async function validateWaitingCopies(
     if (batch.length === 0) break;
     for (const copy of batch) {
       if (!goOn() || failures >= MAX_FAILURES) return totals;
+      const started = now();
       const answer = await askJhove(options, command, copy);
-      // Closed in the middle: nothing is said of the copy.
-      if (signal?.aborted === true) return totals;
+      if (signal?.aborted === true) {
+        // Closed in the middle: nothing is said of the copy. One that had
+        // long been at it would be first in every run and never finish.
+        if (answer === undefined && now() - started >= SLOW_RUN_MS) {
+          totals.notChecked++;
+          await noteCopyNotValidated(db, copy, "jhove");
+        }
+        return totals;
+      }
       if (answer === undefined) {
         failures++;
         totals.notChecked++;
@@ -189,7 +204,10 @@ async function askJhove(
     .catch(() => undefined);
   if (opener === undefined) return undefined;
   // mkdtemp makes the folder 0700: only Oculus's own user reads the copy.
-  const dir = await mkdtemp(join(tmpdir(), "oculus-jhove-"));
+  const dir = await mkdtemp(join(options.tempRoot ?? tmpdir(), "oculus-jhove-")).catch(
+    () => undefined,
+  );
+  if (dir === undefined) return undefined;
   try {
     const path = join(dir, "copy.tif");
     const handle = await open(path, "wx", 0o600);

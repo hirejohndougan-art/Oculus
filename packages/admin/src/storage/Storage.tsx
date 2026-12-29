@@ -9,7 +9,7 @@
  * doesn't show (an outside location's agent) is lost.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { CareDueLazy } from "../care/lazy";
@@ -73,6 +73,7 @@ export function StorageScreen() {
   const storage = useStorage();
   const [editing, setEditing] = useState<Editing>(null);
   const view = storage.data;
+  const childrenOf = useMemo(() => byParent(view?.locations ?? []), [view]);
   return (
     <>
       <div className={styles.header}>
@@ -104,7 +105,13 @@ export function StorageScreen() {
               <p className={styles.empty}>{t("admin.storage.storage.no_rooms_or_shelves_yet")}</p>
             </>
           ) : null}
-          <LocationList view={view} parentId={null} editing={editing} setEditing={setEditing} />
+          <LocationList
+            view={view}
+            childrenOf={childrenOf}
+            parentId={null}
+            editing={editing}
+            setEditing={setEditing}
+          />
           {editing?.mode === "add" && editing.parentId === null ? (
             <LocationForm
               view={view}
@@ -136,6 +143,24 @@ function byName(a: StorageLocation, b: StorageLocation): number {
   return a.name.localeCompare(b.name, "en", { numeric: true });
 }
 
+/**
+ * The locations directly in each place (null: the top), by name: gathered
+ * once, so the tree never looks through every location for each one (S-1886).
+ */
+export function byParent(
+  locations: StorageView["locations"],
+): ReadonlyMap<string | null, readonly StorageLocation[]> {
+  const out = new Map<string | null, StorageLocation[]>();
+  for (const { location } of locations) {
+    const parent = location.parentId ?? null;
+    const there = out.get(parent);
+    if (there === undefined) out.set(parent, [location]);
+    else there.push(location);
+  }
+  for (const there of out.values()) there.sort(byName);
+  return out;
+}
+
 /** "Box · 12 · barcode INV-12 · Hollinger 15 x 10 x 5" for a container. */
 export function containerText(location: StorageLocation, view: StorageView): string {
   const parts: string[] = [];
@@ -150,15 +175,13 @@ export function containerText(location: StorageLocation, view: StorageView): str
 
 function LocationList(props: {
   readonly view: StorageView;
+  readonly childrenOf: ReadonlyMap<string | null, readonly StorageLocation[]>;
   readonly parentId: string | null;
   readonly editing: Editing;
   readonly setEditing: (e: Editing) => void;
 }) {
   const { view, editing, setEditing } = props;
-  const here = view.locations
-    .map((l) => l.location)
-    .filter((l) => (l.parentId ?? null) === props.parentId)
-    .sort(byName);
+  const here = props.childrenOf.get(props.parentId) ?? [];
   if (here.length === 0) return null;
   const levels = view.levels.levels;
   return (
@@ -326,7 +349,15 @@ function LocationForm(props: {
   readonly parentId?: string | null;
   readonly onDone: () => void;
 }) {
-  const { view, existing } = props;
+  const { view } = props;
+  // As it was when the form opened, with the version that goes with it: read
+  // again meanwhile (a profile saved below), the newer version with this
+  // older text would write over a colleague's change unseen (S-1885).
+  const [read] = useState(() => ({
+    location: props.existing,
+    version: view.locations.find((l) => l.location.id === props.existing?.id)?.version ?? 0,
+  }));
+  const existing = read.location;
   const queries = useQueryClient();
   const parentId = existing === undefined ? (props.parentId ?? null) : (existing.parentId ?? null);
   const parent = view.locations.find((l) => l.location.id === parentId)?.location;
@@ -352,8 +383,6 @@ function LocationForm(props: {
   const [note, setNote] = useState(existing?.note ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const version = view.locations.find((l) => l.location.id === existing?.id)?.version ?? 0;
-
   async function save() {
     setBusy(true);
     setProblem(null);
@@ -372,11 +401,15 @@ function LocationForm(props: {
         security,
         note,
       });
-      await saveLocation(existing?.id ?? null, location, version);
+      await saveLocation(existing?.id ?? null, location, read.version);
       await queries.invalidateQueries({ queryKey: STORAGE_KEY });
       props.onDone();
     } catch (error) {
       setProblem(errorText(error));
+      // Opened again, the form then holds what is saved now.
+      if (error instanceof ApiError && error.status === 412) {
+        await queries.invalidateQueries({ queryKey: STORAGE_KEY });
+      }
     } finally {
       setBusy(false);
     }
@@ -585,7 +618,9 @@ function ProfileForm(props: {
   readonly existing: { readonly profile: ContainerProfile; readonly version: number } | undefined;
   readonly onDone: () => void;
 }) {
-  const p = props.existing?.profile;
+  // As it was when the form opened, version included (S-1885).
+  const [read] = useState(props.existing);
+  const p = read?.profile;
   const queries = useQueryClient();
   const [name, setName] = useState(p?.name ?? "");
   const [width, setWidth] = useState(p === undefined ? "" : String(p.width));
@@ -615,12 +650,16 @@ function ProfileForm(props: {
           unit,
           ...(p?.note === undefined ? {} : { note: p.note }),
         },
-        props.existing?.version ?? 0,
+        read?.version ?? 0,
       );
       await queries.invalidateQueries({ queryKey: STORAGE_KEY });
       props.onDone();
     } catch (error) {
       setProblem(errorText(error));
+      // Opened again, the form then holds what is saved now.
+      if (error instanceof ApiError && error.status === 412) {
+        await queries.invalidateQueries({ queryKey: STORAGE_KEY });
+      }
     } finally {
       setBusy(false);
     }

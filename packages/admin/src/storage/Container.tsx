@@ -19,13 +19,7 @@ import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
 import { LabelPrinter } from "./Labels";
-import {
-  STORAGE_NOT_PERMITTED,
-  findBarcode,
-  sizeText,
-  useContents,
-  useRecordHeads,
-} from "./queries";
+import { STORAGE_NOT_PERMITTED, findBarcode, sizeText, useContents } from "./queries";
 import { ReportSharesLazy } from "../reportshares/lazy";
 import { TargetAssessments } from "../assessments/Assessments";
 import { t } from "../i18n";
@@ -93,7 +87,6 @@ export function ContainerScreen() {
   const [within, setWithin] = useState(false);
   const contents = useContents(id, within);
   const data = contents.data;
-  const heads = useRecordHeads(data?.records.map((r) => r.recordId) ?? []);
   const names = new Map<string, string>();
   if (data !== undefined) {
     names.set(data.location.id, data.location.name);
@@ -193,15 +186,8 @@ export function ContainerScreen() {
                 </thead>
                 <tbody>
                   {data.records.map((r) => {
-                    const head = heads.get(r.recordId);
-                    const href =
-                      head?.siteId === null || head === undefined || head === null
-                        ? undefined
-                        : recordPath(head.siteId, r.recordId);
-                    const title =
-                      head === undefined
-                        ? t("admin.storage.container.loading")
-                        : (head?.title ?? t("admin.storage.container.a_record"));
+                    const href = r.siteId === null ? undefined : recordPath(r.siteId, r.recordId);
+                    const title = r.title === "" ? t("admin.storage.container.a_record") : r.title;
                     return (
                       <tr key={r.recordId}>
                         <td>

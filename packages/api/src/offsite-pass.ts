@@ -326,7 +326,7 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
     } catch (error) {
       // A statement out of time: the next pass goes on.
       if ((error as { code?: unknown } | null)?.code !== "57014") {
-        if (!(error instanceof BucketError)) throw error;
+        if (!(error instanceof BucketError) && !stopped()) throw error;
         if (!stopped()) {
           problem = problemOf(error);
           report(OFFSITE_WORDS[problem], problem);
@@ -465,10 +465,11 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
     };
   }
 
-  /** The object's SHA-256 as this server holds it now. */
-  async function hashHere(read: Opener, bytes: number): Promise<string> {
+  /** The object's SHA-256 as this server holds it now; stops with the copy's time (S-1883). */
+  async function hashHere(read: Opener, bytes: number, signal: AbortSignal): Promise<string> {
     const h = createHash("sha256");
     for await (const chunk of read({ start: 0, end: bytes - 1 }) as AsyncIterable<Buffer>) {
+      signal.throwIfAborted();
       h.update(chunk);
     }
     return h.digest("hex");
@@ -514,8 +515,9 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
       // Something already at the key: the copy when it is the same bytes, else left alone.
       const there = await client.head(item.key, signal);
       if (there !== undefined) {
-        const sha256 = item.sha256 ?? (await hashHere(from.read, item.bytes));
+        // Another size is another file: nothing is read to know it.
         if (there.size !== item.bytes) return "occupied";
+        const sha256 = item.sha256 ?? (await hashHere(from.read, item.bytes, signal));
         const kept = there.sha256 ?? (await hashThere(client, item.key, signal));
         return kept === sha256
           ? await finish(sha256, `Found already in ${where}, the same bytes.`)
@@ -564,7 +566,7 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
     read: Opener,
     signal: AbortSignal,
   ): Promise<{ sha256: string } | Outcome> {
-    const sha256 = item.sha256 ?? (await hashHere(read, item.bytes));
+    const sha256 = item.sha256 ?? (await hashHere(read, item.bytes, signal));
     const h = createHash("sha256");
     let size = 0;
     const counted = new Transform({
@@ -584,7 +586,8 @@ export async function copyOffsite(options: OffsitePassOptions): Promise<OffsiteP
       // Refused as a bad request (a digest that doesn't match): read again
       // to say which side failed.
       if (error instanceof BucketError && error.status === 400) {
-        const again = await hashHere(read, item.bytes).catch(() => null);
+        const again = await hashHere(read, item.bytes, signal).catch(() => null);
+        signal.throwIfAborted();
         if (again !== sha256) return changedHere(connection, item, again);
       }
       throw error;

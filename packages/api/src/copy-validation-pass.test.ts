@@ -258,6 +258,33 @@ describe("the check of preservation copies (S-538)", () => {
     expect(await validations(file)).toHaveLength(1);
   });
 
+  it("lets the others have their turn when one copy is slower than a run (S-1881)", async () => {
+    await copied("rgb565.bmp");
+    let time = 0;
+    const stop = new AbortController();
+    const done = await pass({
+      signal: stop.signal,
+      now: () => time,
+      run: () => {
+        time += 30_000;
+        stop.abort();
+        return Promise.reject(new Error("killed"));
+      },
+    });
+    expect(done).toMatchObject({ notChecked: 1 });
+    // Not first again in the next run.
+    expect(await pass({ run: says(VALID) })).toEqual({ valid: 0, notValid: 0, notChecked: 0 });
+    await w.db.execute(sql`
+      UPDATE public.preservation_copy_validations SET retry_at = clock_timestamp()
+      WHERE verdict = 'not_checked'`);
+    // With no room for a private copy, the pass goes on and the copy waits.
+    expect(
+      await pass({ tempRoot: join(dir, "not-there"), run: () => Promise.reject(new Error("no")) }),
+    ).toMatchObject({ notChecked: 1 });
+    await w.db.execute(sql`
+      DELETE FROM public.preservation_copies WHERE source_sha256 = ${sha(image("rgb565.bmp"))}`);
+  });
+
   it("drops a verdict with its copy", async () => {
     await w.db.execute(sql`
       DELETE FROM public.preservation_copies WHERE source_sha256 = ${sha(image("pil24.bmp"))}`);

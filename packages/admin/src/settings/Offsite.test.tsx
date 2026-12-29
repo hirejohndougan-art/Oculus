@@ -181,4 +181,26 @@ describe("Settings › Off-site copies", () => {
       await screen.findByText("Only system managers can set up off-site copies."),
     ).toBeTruthy();
   });
+
+  it("never saves the settings as they were before a correction (S-1888)", async () => {
+    server([200, VIEW], {
+      "PUT /api/system/preservation/offsite/settings": [
+        403,
+        { error: "reauthentication_required" },
+      ],
+    });
+    renderAt("/settings/offsite");
+    const changes: (() => void)[] = [
+      () =>
+        fireEvent.change(screen.getByLabelText("Access key secret"), { target: { value: "new" } }),
+      () => fireEvent.click(screen.getByRole("checkbox", { name: "Copy finished bags too" })),
+      () => fireEvent.click(screen.getByRole("checkbox", { name: /Copy every file/ })),
+    ];
+    for (const change of changes) {
+      fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+      expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+      change();
+      expect(screen.queryByRole("heading", { name: "Confirm it's you" })).toBeNull();
+    }
+  });
 });

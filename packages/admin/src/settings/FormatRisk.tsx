@@ -218,7 +218,7 @@ function FilesAtRisk() {
           setRisk(value === "unidentified" ? "unidentified" : "at_risk");
         }}
       />
-      {list.error !== null ? (
+      {list.error !== null && list.data === undefined ? (
         <Note tone="amber" alert>
           {problemText(list.error)}
         </Note>
@@ -278,6 +278,8 @@ function FilesAtRisk() {
           </p>
           <div aria-live="polite">
             {problem === undefined ? null : <Note tone="amber">{problem}</Note>}
+            {/* The next page's: what was read stays, and it can be asked for again (S-1887). */}
+            {list.error === null ? null : <Note tone="amber">{problemText(list.error)}</Note>}
           </div>
         </>
       )}

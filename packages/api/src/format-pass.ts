@@ -281,7 +281,11 @@ async function bySiegfriedCopy(
     .catch(() => undefined);
   if (opener === undefined) return undefined;
   // mkdtemp makes the folder 0700: only Oculus's own user reads the copy.
-  const dir = await mkdtemp(join(options.tempRoot ?? tmpdir(), "oculus-format-"));
+  // No room for one is Siegfried's failure: the built-in answer stands (S-1881).
+  const dir = await mkdtemp(join(options.tempRoot ?? tmpdir(), "oculus-format-")).catch(
+    () => undefined,
+  );
+  if (dir === undefined) return "failed";
   try {
     const path = join(dir, "content");
     const handle = await open(path, "wx", 0o600);

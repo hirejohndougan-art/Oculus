@@ -133,7 +133,7 @@ function Files(props: { readonly list: List }) {
       <p>
         <Link to="?">{t("storage_health.close")}</Link>
       </p>
-      {pages.error !== null ? (
+      {pages.error !== null && pages.data === undefined ? (
         <Note tone="amber" alert>
           {problemText(pages.error)}
         </Note>
@@ -200,6 +200,10 @@ function Files(props: { readonly list: List }) {
               {t("storage_health.more")}
             </Button>
           ) : null}
+          {/* The next page's: what was read stays, and it can be asked for again (S-1887). */}
+          <div aria-live="polite">
+            {pages.error === null ? null : <Note tone="amber">{problemText(pages.error)}</Note>}
+          </div>
         </>
       )}
     </section>

@@ -4,7 +4,7 @@
 // only by its last four characters, left empty to keep it), sends a
 // finished bag, and sees what became of the bags sent. Everything is
 // invented.
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
@@ -91,7 +91,7 @@ const BAGS = {
   ],
 };
 
-function server(view: Reply, extra: Record<string, Reply> = {}) {
+function server(view: Reply | (() => Reply), extra: Record<string, Reply> = {}) {
   return fakeServer({
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/people": [403, { error: "not_permitted" }],
@@ -207,5 +207,53 @@ describe("Settings › Archivematica", () => {
       await screen.findByText(/another organization's Archivematica reads the same/),
     ).toBeTruthy();
     expect(screen.getByText(`OCULUS_ARCHIVEMATICA_TRANSFER_DIRS=${ORG_A}=/…`)).toBeTruthy();
+  });
+
+  it("keeps the settings being typed when looking again fails (S-1887)", async () => {
+    let asked = 0;
+    const flaky = (): Reply => (asked++ === 0 ? [200, VIEW] : [500, { error: "internal" }]);
+    server(flaky, {
+      "PUT /api/system/preservation/archivematica/settings": [409, { error: "conflict" }],
+    });
+    renderAt("/settings/archivematica");
+    const [box] = await screen.findAllByDisplayValue("https://am.invented.example.org");
+    if (box === undefined) throw new Error("no address");
+    fireEvent.change(box, { target: { value: "https://new.invented.example.org" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(asked).toBe(2);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByDisplayValue("https://new.invented.example.org")).toBeTruthy();
+  });
+
+  it("says when the bags can't be listed, not that there are none (S-1887)", async () => {
+    server([200, VIEW], { "GET /api/system/preservation/bags": [500, { error: "internal" }] });
+    renderAt("/settings/archivematica");
+    await screen.findByRole("heading", { name: "Archivematica" });
+    expect(await screen.findByText(/bags.*(couldn't|can't) be/i)).toBeTruthy();
+  });
+
+  it("never saves the settings as they were before a correction (S-1888)", async () => {
+    const sent = server([200, VIEW], {
+      "PUT /api/system/preservation/archivematica/settings": [
+        403,
+        { error: "reauthentication_required" },
+      ],
+    });
+    renderAt("/settings/archivematica");
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Confirm it's you" })).toBeTruthy();
+    const [box] = screen.getAllByDisplayValue("https://am.invented.example.org");
+    if (box === undefined) throw new Error("no address");
+    fireEvent.change(box, { target: { value: "https://new.invented.example.org" } });
+    // Saved again, with the correction in it.
+    expect(screen.queryByRole("heading", { name: "Confirm it's you" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.filter((r) => r.method === "PUT").at(-1)?.body).toMatchObject({
+        dashboardUrl: "https://new.invented.example.org",
+      });
+    });
   });
 });

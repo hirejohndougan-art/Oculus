@@ -6,7 +6,7 @@
  * the picked ones (T-133d). Staff-only.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -16,12 +16,13 @@ import settings from "../settings/Settings.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { containerPath } from "./Container";
 import { errorText } from "./Storage";
-import { boxCsv, boxRows, pathOf, type BoxRow } from "./boxList";
+import { boxCsv, boxRows, type BoxRow } from "./boxList";
 import { LabelPrinter } from "./Labels";
 import {
   STORAGE_KEY,
   STORAGE_NOT_PERMITTED,
   mergeContainers,
+  pathsOf,
   saveLocations,
   sizeText,
   useStorage,
@@ -105,7 +106,8 @@ export function BoxesScreen() {
 function Boxes(props: { readonly view: StorageView }) {
   const { view } = props;
   const queries = useQueryClient();
-  const rows = boxRows(view);
+  // Worked out once for what the server sent, not at every box ticked (S-1886).
+  const rows = useMemo(() => boxRows(view), [view]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [change, setChange] = useState<Change>("profile");
   const [profileId, setProfileId] = useState("");
@@ -117,9 +119,13 @@ function Boxes(props: { readonly view: StorageView }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const places = view.locations
-    .map((l) => l.location)
-    .filter((l) => l.kind !== "external" && l.container !== true);
+  const places = useMemo(() => {
+    const path = pathsOf(view);
+    return view.locations
+      .map((l) => l.location)
+      .filter((l) => l.kind !== "external" && l.container !== true)
+      .map((l) => ({ id: l.id, level: l.level, label: path(l.id) }));
+  }, [view]);
 
   function toggle(id: string, on: boolean) {
     const next = new Set(picked);
@@ -288,7 +294,7 @@ function Boxes(props: { readonly view: StorageView }) {
               <Choice
                 label={t("admin.storage.boxes.move_them_to")}
                 value={placeId}
-                options={places.map((p) => ({ id: p.id, label: pathOf(view, p.id) }))}
+                options={places}
                 onChange={setPlaceId}
                 help={t("admin.storage.boxes.everything_in_them_moves_with")}
               />

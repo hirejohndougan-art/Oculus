@@ -19,7 +19,7 @@
  * copy that doesn't answer is saved as `unreadable` (checked again in a
  * week, so it never holds the queue) and ends the pass, its stream
  * destroyed and the stalled call left behind. The last `COUNT_RESERVE_MS`
- * are kept for the overdue count and that wait.
+ * are kept for the overdue count and that wait (a fifth of a short budget).
  *
  * **Large copies.** The hash (fixity-sha256.ts) is saved where the pass
  * stops and taken up by the next, with the copy's time and size: a copy
@@ -63,6 +63,8 @@ export const FIXITY_PASS_ALWAYS_ON_MS = 5_000;
 export const FIXITY_BATCH = 200;
 /** Kept from the budget for the overdue count, and for a stalled call's wait. */
 const COUNT_RESERVE_MS = 3_000;
+/** The part of a short budget (a server that stays up) kept for it instead (S-1880). */
+const SHORT_RESERVE = 0.2;
 /** A call on the store that doesn't answer for this long has stalled. */
 const STALL_MS = 3_000;
 /** How long before an unreadable copy is tried once more. */
@@ -162,7 +164,9 @@ export async function checkFixity(options: FixityPassOptions): Promise<FixityPas
   const clock: Clock = {
     now,
     deadline,
-    readUntil: budget > 2 * COUNT_RESERVE_MS ? deadline - COUNT_RESERVE_MS : deadline,
+    // A pass that reads to its last moment could never say that files are overdue.
+    readUntil:
+      deadline - (budget > 2 * COUNT_RESERVE_MS ? COUNT_RESERVE_MS : budget * SHORT_RESERVE),
     signal: options.signal,
   };
   const asOf = options.asOf === undefined ? {} : { asOf: options.asOf };

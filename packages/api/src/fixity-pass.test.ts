@@ -20,7 +20,7 @@ import type { FastifyInstance } from "fastify";
 import { pngOf } from "../../service/src/images.fixtures.js";
 import { actorOf } from "../../service/src/people.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
-import { checkFixity, type FixityProblem } from "./fixity-pass.js";
+import { FIXITY_PASS_ALWAYS_ON_MS, checkFixity, type FixityProblem } from "./fixity-pass.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, INC, makeAs, makeWorld, type World } from "./staff-api.fixtures.js";
@@ -315,6 +315,26 @@ describe("the fixity pass (T-144b2)", () => {
       report: (p) => problems.push(p),
     });
     expect(problems.map((p) => p.place)).toEqual(["fixity: overdue"]);
+  });
+
+  it("says so on a server that stays up too, whose passes are short (S-1880)", async () => {
+    const problems: FixityProblem[] = [];
+    // Time goes by as the queue is read, up to the moment reading must stop.
+    let time = 0;
+    const now = () => {
+      const at = time;
+      time = Math.min(FIXITY_PASS_ALWAYS_ON_MS - 1, time + 4_500);
+      return at;
+    };
+    await checkFixity({
+      db: w.db,
+      store,
+      asOf: new Date(Date.now() + 400 * DAY),
+      budgetMs: FIXITY_PASS_ALWAYS_ON_MS,
+      now,
+      report: (p) => problems.push(p),
+    });
+    expect(problems.map((p) => p.place)).toContain("fixity: overdue");
   });
 
   it("never lets a check be removed or moved, nor a failure changed", async () => {

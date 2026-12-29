@@ -154,7 +154,8 @@ export function Archivematica() {
       </>
     );
   }
-  if (view.error !== null) {
+  // A look again that failed leaves what is there, and what is being typed (S-1887).
+  if (view.error !== null && view.data === undefined) {
     return (
       <>
         {title}
@@ -292,6 +293,8 @@ export function Archivematica() {
             type="checkbox"
             checked={on}
             onChange={(event) => {
+              // A save waiting for the password holds what was typed before (S-1888).
+              reauth.cancel();
               setEnabled(event.target.checked);
             }}
           />{" "}
@@ -316,6 +319,7 @@ export function Archivematica() {
               }
               onChange={(event) => {
                 const text = event.target.value;
+                reauth.cancel();
                 setEdits((now) => ({ ...now, [f.name]: text }));
               }}
             />
@@ -329,6 +333,11 @@ export function Archivematica() {
       <h3>{t("preservation.archivematica.send_title")}</h3>
       {!s.enabled || !s.folderSet ? (
         <p>{t("preservation.archivematica.send_unavailable")}</p>
+      ) : bags.error !== null && bags.data === undefined ? (
+        // Not "there are none": the list couldn't be read.
+        <Note tone="amber">
+          {t("preservation.bags.unreadable", { problem: problemText(bags.error) })}
+        </Note>
       ) : finishedBags.length === 0 ? (
         <p>{t("preservation.archivematica.no_bags")}</p>
       ) : (
