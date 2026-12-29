@@ -2855,19 +2855,19 @@ F53	test	packages/admin/src/tx.test.tsx	56
 F53	test	packages/admin/src/wizard/AddItem.test.tsx	232		
 F53	test	packages/admin/src/wizard/Wizard.test.tsx	185		
 F53	test	packages/admin/src/wizard/plain.test.ts	196		
-F54	code	packages/db/exec.cmd	5		
-F54	code	packages/db/src/collection-uses.ts	254		
-F54	code	packages/db/src/wizard-drafts.ts	206		
+F54	code	packages/db/exec.cmd	5	2026-12-29	98361e8226
+F54	code	packages/db/src/collection-uses.ts	254	2026-12-29	5271ce66f0
+F54	code	packages/db/src/wizard-drafts.ts	206	2026-12-29	d5e45699db
 F54	code	packages/service/src/collection-uses.ts	685		
-F54	code	packages/service/src/wizard-drafts.ts	296		
-F54	code	packages/api/src/portal-api.ts	64		
-F54	code	packages/api/src/wizard-drafts-api.ts	100		
+F54	code	packages/service/src/wizard-drafts.ts	296	2026-12-29	ee960b4745
+F54	code	packages/api/src/portal-api.ts	64	2026-12-29	e2f0e849d6
+F54	code	packages/api/src/wizard-drafts-api.ts	100	2026-12-29	94a0dc09bd
 F54	code	.github/ISSUE_TEMPLATE/config.yml	8		
 F54	code	.github/ISSUE_TEMPLATE/problem.yml	26		
 F54	code	.github/ISSUE_TEMPLATE/question.yml	15		
 F54	code	eslint.config.js	39		
 F54	code	eslint.db-rules.js	76		
-F54	code	exec.cmd	5		
+F54	code	exec.cmd	5	2026-12-29	98361e8226
 F54	code	integrations/wordpress/oculus-embed/block/editor.asset.php	6		
 F54	code	integrations/wordpress/oculus-embed/block/editor.js	74		
 F54	code	integrations/wordpress/oculus-embed/includes/embed.php	124		

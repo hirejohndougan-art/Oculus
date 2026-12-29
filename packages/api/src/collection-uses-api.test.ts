@@ -8,7 +8,8 @@
 // once, for the site's managers, and is marked read. Every name and answer here is invented.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oculus/core";
-import { insertSubmission, sql } from "@oculus/db";
+import { insertSubmission, sql, type Queryable, type Sql } from "@oculus/db";
+import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { buildServer } from "./server.js";
@@ -493,5 +494,134 @@ describe("uses of the collection (S-616)", () => {
     });
     expect(merged.status).toBe(422);
     expect(codes(merged)).toEqual(["named_by_id"]);
+  });
+
+  it("finishes or cancels a use after a record it names was deleted or put out of sight (S-2030)", async () => {
+    const me = { organizationId: w.a, actor: `user:${w.root}`, siteId: w.a1 };
+    const made = await w.service.createRecord(me, {
+      templateKey: "t-use",
+      fields: {},
+      kind: "object",
+      title: "Invented deed, later deleted",
+    });
+    if (!made.ok) throw new Error(JSON.stringify(made.issues));
+    const gone = made.value.record.id;
+    const use = (
+      await call("POST", "/api/collection-uses", "root", {
+        use: visit({ objectIds: [ledger, gone, onTwo], peopleIds: [person, otherPerson] }),
+      })
+    ).json as unknown as UseReply;
+    const deleted = await w.service.deleteRecord(me, gone, { expectedVersion: 1 });
+    expect(deleted.ok).toBe(true);
+    const kept = { objectIds: [ledger, gone, onTwo], peopleIds: [person, otherPerson] };
+    const done = await call("PUT", `/api/collection-uses/${use.use.id}`, "cataloger", {
+      use: visit({ ...kept, status: "done", rulesAccepted: true }),
+      expectedVersion: 1,
+    });
+    expect(done.status).toBe(200);
+    const view = done.json as unknown as UseReply;
+    expect(view.use.objectIds).toEqual([ledger, gone, onTwo]);
+    // What this person may not see is still never named to them.
+    expect(Object.keys(view.titles).sort()).toEqual([ledger, person].sort());
+    // One newly named is checked as ever, and a person's place takes no object.
+    const added = await call("PUT", `/api/collection-uses/${use.use.id}`, "cataloger", {
+      use: visit({ ...kept, objectIds: [...kept.objectIds, newRecordId()], peopleIds: [onTwo] }),
+      expectedVersion: 2,
+    });
+    expect(added.status).toBe(422);
+    expect((added.json.issues as { path: unknown[] }[]).map((i) => i.path)).toEqual([
+      ["peopleIds", 0],
+      ["objectIds", 3],
+    ]);
+  });
+
+  it("lists a month with the same few questions however many records its uses name (S-2031)", async () => {
+    let asked = 0;
+    const count = (q: Queryable): Queryable => ({
+      rows: (query: Sql) => ((asked += 1), q.rows(query)),
+      execute: (query: Sql) => ((asked += 1), q.execute(query)),
+    });
+    const service = createService(
+      {
+        ...count(w.db),
+        transaction: (work) => w.db.transaction((tx) => work(count(tx))),
+        close: () => w.db.close(),
+      },
+      {},
+    );
+    const me = { organizationId: w.a, actor: `user:${w.cataloger}`, siteId: w.a1 };
+    const cost = async (month: string) => {
+      asked = 0;
+      const list = await service.listCollectionUses(me, { month });
+      if (!list.ok) throw new Error(JSON.stringify(list.issues));
+      return { asked, uses: list.value.uses };
+    };
+    await call("POST", "/api/collection-uses", "cataloger", { use: visit({ date: "2027-01-05" }) });
+    await cost("2027-01");
+    const one = await cost("2027-01");
+    const objects: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      const made = await w.service.createRecord(me, {
+        templateKey: "t-use",
+        fields: {},
+        kind: "object",
+        title: `Invented box ${String(i)}`,
+      });
+      if (!made.ok) throw new Error(JSON.stringify(made.issues));
+      objects.push(made.value.record.id);
+    }
+    await call("POST", "/api/collection-uses", "cataloger", {
+      use: visit({ date: "2027-02-05", objectIds: objects }),
+    });
+    const many = await cost("2027-02");
+    expect(many.uses[0]?.titles[objects[19] ?? ""]).toBe("Invented box 19");
+    expect(many.asked).toBe(one.asked);
+  });
+
+  it("books a visit from a request whose words hold a tab (S-2032)", async () => {
+    const id = await request({
+      name: "Invented Visitor",
+      email: "v4@example.org",
+      topic: "Invented mill",
+      details: "Box\tFolder\n12\t\t3",
+    });
+    const booked = await call("POST", "/api/collection-uses/from-request", "manager", {
+      submissionId: id,
+      date: "2026-05-02",
+      personId: person,
+    });
+    expect(booked.status).toBe(201);
+    expect((booked.json as unknown as UseReply).use.summary).toBe(
+      "Invented mill\n\nBox Folder\n12 3",
+    );
+  });
+
+  // Last: it leaves the records' own checks switched off.
+  it("names every record of a busy month, past the 2,000 read at once (S-2033)", async () => {
+    // Straight into the tables: 2,100 records, and the eleven visits naming them.
+    const id = (n: number) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+    await w.db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      await q.execute(sql`ALTER TABLE public.records DISABLE TRIGGER ALL`);
+      await q.execute(sql`
+        INSERT INTO public.records (id, organization_id, kind, template_key, title, site_id, fields,
+          created_at, updated_at, workflow_state)
+        SELECT (lpad(n::text, 8, '0') || '-0000-4000-8000-000000000000')::uuid, ${w.a}::uuid,
+          'object', 't-use', 'Invented item ' || n, ${w.a1}::uuid, '{}', '2026-01-02T00:00:00Z',
+          '2026-01-02T00:00:00Z', 'draft'
+        FROM generate_series(1, 2100) AS n`);
+    });
+    for (let from = 1; from <= 2100; from += 200) {
+      const objectIds = Array.from({ length: Math.min(200, 2101 - from) }, (_, i) => id(from + i));
+      const made = await call("POST", "/api/collection-uses", "cataloger", {
+        use: visit({ date: "2027-03-05", objectIds }),
+      });
+      expect(made.status).toBe(201);
+    }
+    const march = await call("GET", "/api/collection-uses?month=2027-03", "cataloger");
+    const uses = march.json.uses as UseReply[];
+    expect(uses.flatMap((u) => u.use.objectIds.filter((o) => u.titles[o] === undefined))).toEqual(
+      [],
+    );
   });
 });
