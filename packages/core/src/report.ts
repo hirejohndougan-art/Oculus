@@ -487,7 +487,8 @@ function dateSpan(text: string): [string, string] | undefined {
     if (m === null) return undefined;
     const y = m[1] ?? "";
     const year = y.includes("X") ? y.replace(/X/g, end ? "9" : "0") : y;
-    const month = m[2] ?? (end ? "12" : "01");
+    // A season or quarter (`1922-21`) is any day of its year (S-1641).
+    const month = m[2] === undefined || Number(m[2]) > 12 ? (end ? "12" : "01") : m[2];
     const day = m[3] ?? (end ? "31" : "01");
     return `${year}-${month}-${day}`;
   };

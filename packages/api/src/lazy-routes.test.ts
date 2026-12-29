@@ -165,4 +165,17 @@ describe("lazy routes", () => {
     }
     expect(loads).toBe(1);
   });
+
+  it("loads it again after a load that failed (S-1682)", async () => {
+    let loads = 0;
+    const [route] = lazyRoutes(SAVED_REPORT_ROUTES, () => {
+      loads += 1;
+      return loads === 1
+        ? Promise.reject(new Error("too many open files"))
+        : Promise.resolve(savedReportApiRoutes(shared));
+    });
+    await expect(route?.handler({} as never, {} as never)).rejects.toThrow("too many open files");
+    expect(await route?.handler({} as never, {} as never)).toBe("handled");
+    expect(loads).toBe(2);
+  });
 });

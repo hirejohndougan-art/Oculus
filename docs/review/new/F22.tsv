@@ -1,0 +1,9 @@
+run	found_on	state	problem	could_have
+F22	2026-12-28	held	Years and other numbers in Arabic or Persian digits printed back to front on deeds of gift and every other printed form	Put a wrong date or amount on a signed deed of gift
+F22	2026-12-28	held	On labels, catalogue cards and page footers, the words of a Hebrew or Arabic name printed in the wrong order	Put labels on boxes that name them wrongly
+F22	2026-12-28	held	Printed record sheets, cards and lists showed question marks for Japanese, Chinese or Korean letters without saying why	Left staff thinking the record itself was damaged, not that a font has to be downloaded
+F22	2026-12-28	held	A digital item could take more than 1,000 files, but only the first 1,000 were ever listed or put in a preservation copy	Hidden the later files, so nobody could see, remove or preserve them
+F22	2026-12-28	held	When an accession had all the files it can keep, the upload screen said only that something went wrong	Made people try the same upload again and again
+F22	2026-12-28	held	Someone who may edit but not publish was offered the tools to turn and crop a published picture, and was refused on saving	Wasted their work on a picture
+F22	2026-12-28	held	Saving one picture's crop for every picture of an item was accepted even when it didn't fit pictures of another size	Made those pictures disappear for staff and visitors
+F22	2026-12-28	held	If a stored file went missing just as the virus check began, the error was not caught	Stopped the whole server

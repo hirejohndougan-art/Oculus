@@ -26,10 +26,13 @@ import {
   insertOrganization,
   insertTemplateVersion,
   migrate,
+  listDeedSubmissions,
   openDatabase,
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import {
   freshDatabase,
@@ -297,6 +300,66 @@ describe("taking a signed form (T-067b)", () => {
     expect(ok(await service.readDeedSubmission(as_(w, w.donors), taken.id)).digestMatches).toBe(
       false,
     );
+  });
+
+  it("lists those waiting first, reading no answer or signature out of the database (S-1743)", async () => {
+    await ready();
+    const w = await world();
+    const send = async (name: string) =>
+      ok(
+        await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
+          siteId: w.site,
+          templateId: w.templateId,
+          answers: answers({ "donor-name": name }),
+        }),
+      ).id;
+    const first = await send("Invented First Donor");
+    const second = await send("Invented Second Donor");
+    ok(await service.reviewDeedSubmission(as_(w, w.donors), second, { state: "rejected" }));
+    const read: string[] = [];
+    const watched: Queryable = {
+      async rows<R extends Row = Row>(query: Sql): Promise<R[]> {
+        const rows = await s.writer.rows<R>(query);
+        read.push(JSON.stringify(rows));
+        return rows;
+      },
+      execute: (query) => s.writer.execute(query),
+    };
+    const listed = await listDeedSubmissions(watched, w.org);
+    // The one still waiting, though it is the older.
+    expect(listed.map((x) => [x.id, x.state, x.donorName])).toEqual([
+      [first, "waiting_review", "Invented First Donor"],
+      [second, "rejected", "Invented Second Donor"],
+    ]);
+    expect(read.join()).not.toContain("Invented family letters");
+    expect(read.join()).not.toContain("1 Invented Lane");
+    expect(ok(await service.listDeedSubmissions(as_(w, w.donors)))).toEqual(listed);
+  });
+
+  it("is dated the organization's day, not the day in UTC (S-1745)", async () => {
+    await ready();
+    const w = await world();
+    // Two places never on the same day: one of them is not on UTC's.
+    for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago"]) {
+      await s.owner.execute(sql`
+        UPDATE public.organizations SET time_zone = ${zone} WHERE id = ${w.org}::uuid`);
+      const [there] = await s.owner.rows<{ day: string }>(sql`
+        SELECT to_char(now() AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS day`);
+      const shown = ok(await service.deedFormForSite(form(w), w.site, w.templateId));
+      expect(shown.today).toBe(there?.day);
+      const taken = ok(
+        await service.submitDeedForm(form(w), {
+          formKey: sealKey(),
+          siteId: w.site,
+          templateId: w.templateId,
+          answers: answers(),
+        }),
+      );
+      const read = ok(await service.readDeedSubmission(as_(w, w.donors), taken.id));
+      expect([read.merged.today, read.merged["gift.date"]]).toEqual([there?.day, there?.day]);
+      expect(read.digestMatches).toBe(true);
+    }
   });
 
   it("takes forms only from the public form's job, for a template approved and offered on that site", async () => {

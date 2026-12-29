@@ -297,6 +297,11 @@ export function DeletedRecords() {
           </Button>
         </div>
       ) : null}
+      {list.isFetchNextPageError ? (
+        <Note tone="amber" alert>
+          {problemText(list.error)}
+        </Note>
+      ) : null}
       <DaysSetting />
     </>
   );

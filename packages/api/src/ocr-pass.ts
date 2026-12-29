@@ -29,6 +29,15 @@
  * or found no words on, while a host's memory limit could make it say so
  * (before S-994) are asked for once more (S-1003).
  *
+ * **A long file** (S-1721), a TIFF's or a PDF's pages: saved a few at a time
+ * as they are read, the note saying how far it got, so a run the host stops
+ * goes on from there the next time instead of from page 1; the claim is made
+ * anew each time, so no other run reads the same file meanwhile. A pass
+ * claims one file at a time, for the same reason, and none while
+ * `MAX_FILE_TEXTS_AT_ONCE` are being read: on a shared host each run of the
+ * background job would otherwise start on another long file beside the last
+ * run's. A pass that is stopped lets go of its note without counting a try.
+ *
  * One page at a time, one thread (`OMP_THREAD_LIMIT=1`); the page is copied
  * to a private temporary folder (0700, the file 0600) for the command and
  * deleted after. JPEG, PNG, WebP, GIF and TIFF page images are read here
@@ -85,6 +94,9 @@ export const OCR_MAX_SIDE = 20_000;
 export const OCR_MAX_PIXELS = 80_000_000;
 /** How long a `failed` or `timeout` note waits before it is tried again. */
 export const OCR_RETRY_MS = 3_600_000;
+/** A long file's pages are saved once this many are read, or this long after the last were (S-1721). */
+const SAVE_EVERY_PAGES = 25;
+const SAVE_EVERY_MS = 15_000;
 /** How much of the start of a file is read for its width and height. */
 const HEADER_BYTES = 1024 * 1024;
 
@@ -105,6 +117,8 @@ export interface OcrPassOptions {
   readonly perPass?: number;
   /** Stops between files when aborted (the job closing). */
   readonly signal?: AbortSignal;
+  /** Tests only: how many pages are read before they are saved. */
+  readonly saveEveryPages?: number;
   /** Tests only: where the temporary folders go. */
   readonly tempRoot?: string;
   /** The engine (default: the command, else the built-in one, T-117c). */
@@ -112,6 +126,17 @@ export interface OcrPassOptions {
     readonly find: (env: Env) => Promise<TesseractFound | undefined>;
     readonly read: typeof readPage;
   };
+}
+
+/** A file's reading: `gone` when its note is, `stopped` when the pass is. */
+type FileResult = OcrResult | { readonly ok: false; readonly code: "gone" | "stopped" };
+
+/** How far an earlier try got, and what is told of each page after it, in order. */
+interface Progress {
+  /** Pages dealt with already. */
+  readonly from: number;
+  /** A page read (undefined: it has no text to keep); not "go": nothing more is read. */
+  readonly got: (number: number, page?: OcrPage) => Promise<"go" | "gone" | "failed">;
 }
 
 /** The databases already looked through for S-1003 by this process. */
@@ -128,6 +153,7 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     dropWantedFileText,
     fileHasText,
     holdWantedFileText,
+    keepReadPages,
     markWantedFileText,
     NO_WORDS_FOUND,
     tellTextRead,
@@ -149,18 +175,15 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     }
     askedAgain.add(db);
   }
-  const wanted = await wantedFileTexts(
-    db,
-    OCR_TYPES,
-    options.perPass ?? OCR_PER_PASS,
-    OCR_RETRY_MS,
-  );
+  // One at a time (S-1721): a claim must not run out while a long file is read before it.
+  const nextWanted = async () => (await wantedFileTexts(db, OCR_TYPES, 1, OCR_RETRY_MS))[0];
+  let want = await nextWanted();
   // Nothing to read: the command isn't even asked (a pass runs every minute).
-  if (wanted.length === 0) return { read: 0, marked: 0, available: true };
+  if (want === undefined) return { read: 0, marked: 0, available: true };
   const found = await engine.find(env).catch(() => undefined);
   if (found === undefined || found.major < MIN_TESSERACT_MAJOR) {
     // The notes wait: for a command installed later, or the built-in engine's files.
-    await releaseWantedFileTexts(db, wanted).catch(() => undefined);
+    await releaseWantedFileTexts(db, [want]).catch(() => undefined);
     return { read: 0, marked: 0, available: false };
   }
   const installed = new Set(found.languages);
@@ -168,14 +191,15 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
   const which = found.engine ?? "command";
   let read = 0;
   let marked = 0;
-  for (const [index, want] of wanted.entries()) {
-    if (options.signal?.aborted === true) {
-      // Stopping: the notes not reached are left for the next pass, or another server.
-      await releaseWantedFileTexts(db, wanted.slice(index)).catch(() => undefined);
-      break;
-    }
+  const perPass = options.perPass ?? OCR_PER_PASS;
+  for (let count = 1; want !== undefined; count++) {
     try {
-      const done = await readOne(want);
+      const done = options.signal?.aborted === true ? "stopped" : await readOne(want);
+      if (done === "stopped") {
+        // Stopping: the note is left for the next pass, or another server.
+        await releaseWantedFileTexts(db, [want]).catch(() => undefined);
+        break;
+      }
       if (done === "read") read++;
       else marked++;
     } catch {
@@ -183,10 +207,11 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
       await markWantedFileText(db, want, "failed").catch(() => undefined);
       marked++;
     }
+    want = count < perPass ? await nextWanted() : undefined;
   }
   return { read, marked, available: true };
 
-  async function readOne(want: (typeof wanted)[number]): Promise<"read" | "marked"> {
+  async function readOne(want: WantedFileText): Promise<"read" | "marked" | "stopped"> {
     const mark = async (problem: Parameters<typeof markWantedFileText>[2]) => {
       await markWantedFileText(db, want, problem, {
         sure: which === "wasm" && problem === "unreadable",
@@ -196,6 +221,8 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     if (
       want.requestedBy.startsWith("system:") &&
       want.requestedBy !== ASKED_AGAIN &&
+      // What an earlier try kept of a long file is no reason to leave the rest (S-1721).
+      want.pagesRead === 0 &&
       (await fileHasText(db, want.organizationId, want.fileId))
     ) {
       await dropWantedFileText(db, want);
@@ -233,6 +260,37 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
     if (languages.length === 0) {
       return mark("no_language");
     }
+    let pending: OcrPage[] = [];
+    let dealtWith = want.pagesRead;
+    let savedTo = want.pagesRead;
+    let savedAt = Date.now();
+    /** Saves the pages read since the last time, and how far that is. */
+    const savePending = async (): Promise<"go" | "gone" | "failed"> => {
+      const done = await db.transaction(async (tx) => {
+        if (!(await holdWantedFileText(tx, want))) return "gone" as const;
+        // Refused: how far it got stays where it was.
+        if (!(await savePages(tx, pending))) return "failed" as const;
+        await keepReadPages(tx, want, dealtWith);
+        return "go" as const;
+      });
+      if (done === "go") {
+        pending = [];
+        savedTo = dealtWith;
+        savedAt = Date.now();
+      }
+      return done;
+    };
+    const progress: Progress = {
+      from: want.pagesRead,
+      got: async (number, page) => {
+        if (page !== undefined) pending.push(page);
+        dealtWith = number;
+        const enough =
+          pending.length >= (options.saveEveryPages ?? SAVE_EVERY_PAGES) ||
+          Date.now() - savedAt >= SAVE_EVERY_MS;
+        return enough ? savePending() : "go";
+      },
+    };
     const result = await withCopy(options, want, (path, file) =>
       readCopyPages(
         path,
@@ -242,16 +300,30 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         (page) => engine.read(env, page, languages.join("+"), { engine: which }),
         options.signal,
         env,
+        progress,
       ),
     );
     if (!result.ok) {
-      return mark(result.code);
+      if (result.code === "gone") return "read";
+      // What was read before it stopped is kept, for the next try to go on from.
+      if (dealtWith > savedTo && (await savePending()) === "gone") return "read";
+      return result.code === "stopped" ? "stopped" : mark(result.code);
     }
-    const pages = result.pages;
+    const last = [...pending, ...result.pages];
     const saved = await db.transaction(async (tx) => {
       // The note dropped while the page was read (the file's own text was
       // saved, T-118b2) or asked for again: this reading is not wanted.
       if (!(await holdWantedFileText(tx, want))) return true;
+      if (!(await savePages(tx, last))) return false;
+      await dropWantedFileText(tx, want);
+      // Whoever asked for it hears it is there (T-202d).
+      await tellTextRead(tx, want);
+      return true;
+    });
+    return saved ? "read" : mark("failed");
+
+    /** Saves pages as machine text; false when one was refused. */
+    async function savePages(tx: Queryable, pages: readonly OcrPage[]): Promise<boolean> {
       for (const page of pages) {
         const before = await readFileText(
           tx,
@@ -295,12 +367,8 @@ export async function readWantedTexts(options: OcrPassOptions): Promise<OcrPassR
         if (!done.ok) return false;
         if (page.words !== undefined) await keepWords(tx, want, page.page, page.words);
       }
-      await dropWantedFileText(tx, want);
-      // Whoever asked for it hears it is there (T-202d).
-      await tellTextRead(tx, want);
       return true;
-    });
-    return saved ? "read" : mark("failed");
+    }
   }
 }
 
@@ -330,8 +398,8 @@ async function keepWords(
 async function withCopy(
   options: OcrPassOptions,
   want: { organizationId: string; sha256: string; bytes: number },
-  use: (path: string, file: FileHandle) => Promise<OcrResult>,
-): Promise<OcrResult> {
+  use: (path: string, file: FileHandle) => Promise<FileResult>,
+): Promise<FileResult> {
   const opener = await options.store
     .openContent(want.organizationId as never, want.sha256, want.bytes)
     .catch(() => undefined);
@@ -371,7 +439,8 @@ function readerOf(file: FileHandle): ByteReader {
 /**
  * Reads the private copy at `path`: a TIFF page by page (each shown alone
  * in turn, S-414), anything else as one page; GIFs and TIFFs only after
- * every frame or page is found within the limits.
+ * every frame or page is found within the limits. A TIFF's and a PDF's pages
+ * go to `progress` one by one; a single image's page is the answer.
  */
 async function readCopyPages(
   path: string,
@@ -381,10 +450,11 @@ async function readCopyPages(
   readOnePage: (path: string) => Promise<OcrResult>,
   signal: AbortSignal | undefined,
   env: Env,
-): Promise<OcrResult> {
+  progress: Progress,
+): Promise<FileResult> {
   const limits = { maxSide: OCR_MAX_SIDE, maxPixels: OCR_MAX_PIXELS };
   if (mediaType === "application/pdf") {
-    return readPdf(path, readOnePage, signal, env);
+    return readPdf(path, readOnePage, signal, env, progress);
   }
   const firstPage = (result: OcrResult): OcrResult => {
     if (!result.ok) return result;
@@ -401,16 +471,16 @@ async function readCopyPages(
   if (mediaType !== "image/tiff") return firstPage(await readOnePage(path));
   const walk = await walkTiff(readerOf(file), bytes, limits);
   if (!walk.ok) return walk;
-  const pages: OcrPage[] = [];
-  for (let i = 0; i < walk.pages.length; i++) {
-    if (signal?.aborted === true) return { ok: false, code: "failed" };
+  for (let i = progress.from; i < walk.pages.length; i++) {
+    if (signal?.aborted === true) return { ok: false, code: "stopped" };
     const patch = tiffPagePatch(walk, i);
     for (const p of patch.apply) await file.write(p.bytes, 0, p.bytes.length, p.offset);
     const result = await readOnePage(path);
     for (const p of patch.undo) await file.write(p.bytes, 0, p.bytes.length, p.offset);
     if (!result.ok) return result;
     const one = result.pages.find((p) => p.page === 1);
-    pages.push(
+    const next = await progress.got(
+      i + 1,
       Object.freeze({
         page: i + 1,
         text: one?.text ?? "",
@@ -418,8 +488,9 @@ async function readCopyPages(
         ...(one?.words === undefined ? {} : { words: one.words }),
       }),
     );
+    if (next !== "go") return { ok: false, code: next };
   }
-  return { ok: true, pages };
+  return { ok: true, pages: [] };
 }
 
 /** The most pages of a PDF read. */
@@ -431,15 +502,17 @@ export const PDF_TEXT_ENGINE = "pdf text layer";
  * A PDF (T-117f, D-442): each page's own text layer, read in a worker
  * thread; a page with none is read by OCR from its largest picture, written
  * next to the copy. A page with neither keeps no text. Too slow or failing
- * anywhere fails the file (tried again later); one picture the engine can't
- * read leaves that page without text.
+ * anywhere fails the file (tried again later, from that page); one picture
+ * the engine can't read, or that is too large for it, leaves that page
+ * without text (S-1723).
  */
 async function readPdf(
   path: string,
   readOnePage: (path: string) => Promise<OcrResult>,
   signal: AbortSignal | undefined,
   env: Env,
-): Promise<OcrResult> {
+  progress: Progress,
+): Promise<FileResult> {
   const { readPdfPages } = await import("./pdf-pages.js");
   const read = await readPdfPages(env, path, dirname(path), {
     maxPages: OCR_MAX_PDF_PAGES,
@@ -447,33 +520,37 @@ async function readPdf(
     maxPixels: OCR_MAX_PIXELS,
   });
   if (!read.ok) return read;
-  const pages: OcrPage[] = [];
+  let any = progress.from > 0;
+  let tooLarge = false;
   for (const page of read.pages) {
+    if (page.page <= progress.from) continue;
+    if (signal?.aborted === true) return { ok: false, code: "stopped" };
+    let found: OcrPage | undefined;
     if (page.text !== "") {
-      pages.push(
-        Object.freeze({
-          page: page.page,
-          text: page.text,
-          confidence: null,
-          engine: PDF_TEXT_ENGINE,
-        }),
-      );
-      continue;
+      found = Object.freeze({
+        page: page.page,
+        text: page.text,
+        confidence: null,
+        engine: PDF_TEXT_ENGINE,
+      });
+    } else if (page.image !== undefined) {
+      const result = await readOnePage(page.image);
+      if (result.ok) {
+        const one = result.pages.find((p) => p.page === 1);
+        if (one !== undefined) {
+          found = Object.freeze({ page: page.page, text: one.text, confidence: one.confidence });
+        }
+      } else if (result.code === "too_large") tooLarge = true;
+      else if (result.code !== "unreadable") return result;
     }
-    if (page.image === undefined) continue;
-    if (signal?.aborted === true) return { ok: false, code: "failed" };
-    const result = await readOnePage(page.image);
-    if (!result.ok) {
-      if (result.code === "unreadable") continue;
-      return result;
-    }
-    const one = result.pages.find((p) => p.page === 1);
-    if (one === undefined) continue;
-    pages.push(Object.freeze({ page: page.page, text: one.text, confidence: one.confidence }));
+    if (found !== undefined) any = true;
+    const next = await progress.got(page.page, found);
+    if (next !== "go") return { ok: false, code: next };
   }
-  if (pages.length === 0 && read.pages.every((p) => p.image === undefined)) {
+  if (!any && tooLarge) return { ok: false, code: "too_large" };
+  if (!any && read.pages.every((p) => p.image === undefined)) {
     // Nothing to read: no text layer, and no picture in a form the engines read.
     return { ok: false, code: "unreadable" };
   }
-  return { ok: true, pages };
+  return { ok: true, pages: [] };
 }

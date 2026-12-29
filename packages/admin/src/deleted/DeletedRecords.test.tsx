@@ -97,6 +97,19 @@ describe("the Deleted list", () => {
     expect(screen.queryByRole("form", { name: "Days a deletion can be undone" })).toBeNull();
   });
 
+  it("says so when the next ones can't be read (S-1689)", async () => {
+    fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/deleted-records": [200, { records: [entry], days: 30, next: "older" }],
+      "GET /api/deleted-records?before=older": [400, { error: "bad_query" }],
+      "GET /api/system-settings": [403, { error: "forbidden" }],
+    });
+    renderAt("/deleted-records");
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Invented pewter spoon")).toBeTruthy();
+  });
+
   it("says which scans and files went with it, and that they come back (S-929)", async () => {
     const withFiles = { ...entry, scans: 2, files: 3 };
     fakeServer({

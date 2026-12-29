@@ -225,3 +225,64 @@ describe("the new kinds' inputs (T-192b)", () => {
     expect(screen.getByText("Staff only")).toBeTruthy();
   });
 });
+
+describe("a stored value its list no longer offers (S-1687)", () => {
+  const list: FieldDefinition = {
+    key: "condition",
+    label: "Condition",
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility: "public",
+    inherited: false,
+    options: [{ value: "good", label: "Good" }],
+  };
+  const show = (field: FieldDefinition, value: string | Record<string, string>) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <FieldInput
+          field={field}
+          value={value}
+          onChange={() => undefined}
+          onBlur={() => undefined}
+          errors={undefined}
+          inherited={undefined}
+          siteId={SITE}
+          isReadOnly={false}
+        />
+      </QueryClientProvider>,
+    );
+
+  it("is shown, not said to be empty", () => {
+    show(list, "worn");
+    expect(screen.getByRole("button", { name: /Condition/ }).textContent).toContain("worn");
+  });
+
+  it("nor in a group's own list", () => {
+    show(
+      {
+        ...list,
+        key: "marks",
+        label: "Marks",
+        kind: "group",
+        subfields: [{ key: "side", label: "Side", kind: "list", options: list.options }],
+      } as FieldDefinition,
+      { side: "reverse" },
+    );
+    expect(screen.getByRole("button", { name: /Side/ }).textContent).toContain("reverse");
+  });
+
+  it("nor a term's vocabulary", () => {
+    show(
+      {
+        ...list,
+        key: "subjects",
+        label: "Subject",
+        kind: "controlled_term",
+        vocabularies: ["lcsh"],
+      },
+      { label: "Lamps", vocabulary: "aat", uri: "" },
+    );
+    expect(screen.getByRole("button", { name: /Vocabulary/ }).textContent).toContain("aat");
+  });
+});

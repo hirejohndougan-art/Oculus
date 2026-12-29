@@ -53,6 +53,7 @@ import {
 import {
   anyNagpraMark,
   filesDeletedWith,
+  handwritingDrafts,
   keepFileParts,
   noteDeletedTogether,
   noteDeletionFiles,
@@ -331,6 +332,24 @@ const TOO_MANY_FILES = `It has more than ${String(MAX_FILES_PER_LIST)} files. Re
 export const VOLUNTEERS_WAIT =
   "Volunteers typed pages of its files that wait for review. Approve or reject those first.";
 
+export const HANDWRITING_WAITS =
+  "Handwriting read from its files waits for a person to check it. Approve or reject it first.";
+
+/** The issue for work on these files that a restore couldn't bring back, or `undefined`. */
+async function workWaiting(
+  tx: Queryable,
+  org: OrganizationId,
+  fileIds: readonly string[],
+): Promise<Issue | undefined> {
+  if ((await unreviewedPages(tx, org, fileIds)) > 0) {
+    return issue([], "waiting_transcriptions", VOLUNTEERS_WAIT);
+  }
+  if ((await handwritingDrafts(tx, org, fileIds)) > 0) {
+    return issue([], "waiting_handwriting", HANDWRITING_WAITS);
+  }
+  return undefined;
+}
+
 async function deleteScans(
   tx: Queryable,
   who: Actor,
@@ -350,9 +369,8 @@ async function deleteScans(
   if (!(await mayRemove(who, recordId, item, itemFiles))) {
     problems.push(issue(["recordId"], "files_not_permitted", NO_RIGHT_TO_REMOVE));
   }
-  if ((await unreviewedPages(tx, org, held.fileIds)) > 0) {
-    problems.push(issue(["recordId"], "waiting_transcriptions", VOLUNTEERS_WAIT));
-  }
+  const itemWork = await workWaiting(tx, org, held.fileIds);
+  if (itemWork !== undefined) problems.push({ ...itemWork, path: ["recordId"] });
   const going: { readonly scan: ItemScan; readonly files: readonly StoredFile[] }[] = [];
   let unseen = 0;
   for (const scan of held.scans) {
@@ -370,11 +388,11 @@ async function deleteScans(
     }
     if (!(await mayRemove(who, scan.id, may, files))) {
       problems.push(...ofScan(scan, [issue([], "scan_not_permitted", NO_RIGHT_TO_REMOVE)]));
-    } else if ((await unreviewedPages(tx, org, scan.fileIds)) > 0) {
-      problems.push(...ofScan(scan, [issue([], "waiting_transcriptions", VOLUNTEERS_WAIT)]));
-    } else {
-      going.push({ scan, files });
+      continue;
     }
+    const work = await workWaiting(tx, org, scan.fileIds);
+    if (work !== undefined) problems.push(...ofScan(scan, [work]));
+    else going.push({ scan, files });
   }
   if (unseen > 0) problems.push(unseenScans(unseen));
   // Taken off and deleted one by one; the first refusals don't stop the

@@ -147,10 +147,12 @@ function WordsForm(props: {
   readonly from?: CommunityRecord;
   readonly busy: boolean;
   readonly error: unknown;
-  readonly onSave: (body: Record<string, unknown>) => void;
+  /** With the version the words were read at: never a later one (S-1689). */
+  readonly onSave: (body: Record<string, unknown>, version: number | undefined) => void;
   readonly onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(props.from));
+  const [readAt] = useState(props.from?.version);
   const set = (key: keyof Draft) => (value: string) => {
     setDraft((d) => ({ ...d, [key]: value }));
   };
@@ -176,7 +178,7 @@ function WordsForm(props: {
       aria-label={t(props.from === undefined ? "voices.form.new" : "voices.form.change")}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!props.busy) props.onSave(bodyOf(draft));
+        if (!props.busy) props.onSave(bodyOf(draft), readAt);
       }}
     >
       {props.from?.state === "published" ? (
@@ -549,11 +551,15 @@ export function CommunityRecordsPanel(props: {
     if (busy) return;
     setDone(undefined);
     setLink(undefined);
+    // What failed before is over: only this one's answer is said (S-1689).
+    invite.reset();
+    uninvite.reset();
     change.mutate(c);
   };
   const show = (what: typeof open) => () => {
     change.reset();
     invite.reset();
+    uninvite.reset();
     setDone(undefined);
     setLink(undefined);
     setOpen(what);
@@ -610,11 +616,11 @@ export function CommunityRecordsPanel(props: {
                       busy={busy}
                       error={change.error}
                       onCancel={close}
-                      onSave={(body) => {
+                      onSave={(body, version) => {
                         send({
                           path: `/${one.id}`,
                           method: "PUT",
-                          body: { ...body, version: one.version },
+                          body: { ...body, version },
                           done: t("voices.done.save", { title: String(body.title) }),
                         });
                       }}
@@ -649,6 +655,8 @@ export function CommunityRecordsPanel(props: {
                       isDisabled={busy}
                       aria-label={t("voices.invite.withdraw.of", { who: i.invited })}
                       onPress={() => {
+                        change.reset();
+                        invite.reset();
                         uninvite.mutate(i);
                       }}
                     >

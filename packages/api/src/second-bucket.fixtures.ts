@@ -19,6 +19,8 @@ class FakeS3 {
   readonly seen: { method: string; path: string; headers: IncomingMessage["headers"] }[] = [];
   secret = SECRET;
   bucket = "copies";
+  /** How the service writes a quote in its lists: Amazon's way, or `&#34;` (MinIO's). */
+  quote = "&quot;";
   /** Answer nothing, ever (a stalled service). */
   hang = false;
   private server: Server | undefined;
@@ -104,7 +106,7 @@ class FakeS3 {
       const parts = [...up.parts.entries()].sort((a, b) => a[0] - b[0]);
       res.writeHead(200, { "content-type": "application/xml" });
       res.end(
-        `<ListPartsResult>${parts.map(([n, b]) => `<Part><PartNumber>${String(n)}</PartNumber><ETag>&quot;${sha(b).slice(0, 32)}&quot;</ETag><Size>${String(b.length)}</Size><ChecksumSHA256>${hexToBase64(sha(b))}</ChecksumSHA256></Part>`).join("")}</ListPartsResult>`,
+        `<ListPartsResult>${parts.map(([n, b]) => `<Part><PartNumber>${String(n)}</PartNumber><ETag>${this.quote}${sha(b).slice(0, 32)}${this.quote}</ETag><Size>${String(b.length)}</Size><ChecksumSHA256>${hexToBase64(sha(b))}</ChecksumSHA256></Part>`).join("")}</ListPartsResult>`,
       );
       return;
     }
@@ -157,6 +159,13 @@ class FakeS3 {
       const numbers = [...body.toString("utf8").matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map(
         (x) => Number(x[1]),
       );
+      // Each part named by the ETag it was given, as S3 asks.
+      const tags = [...body.toString("utf8").matchAll(/<ETag>([^<]*)<\/ETag>/g)].map((x) => x[1]);
+      if (
+        numbers.some((n, i) => tags[i] !== `&quot;${sha(up.parts.get(n) ?? "").slice(0, 32)}&quot;`)
+      ) {
+        return error(400, "InvalidPart");
+      }
       const whole = Buffer.concat(numbers.map((n) => up.parts.get(n) ?? Buffer.alloc(0)));
       this.objects.set(key, { body: whole, sha256: undefined });
       this.uploads.delete(query.uploadId);

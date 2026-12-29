@@ -777,6 +777,77 @@ describe("merging authorities (T-138d1, D-315)", () => {
     expect(codes(await service.undoAuthorityMerge(c, merge.mergeId))).toEqual(["already_undone"]);
   });
 
+  it("merges two names one record holds both of, or that link to each other (S-1670)", async () => {
+    await ready();
+    const w = await world();
+    const root = at(w.org, folks.root, w.s1);
+    const read = async (id: RecordId) => ok(await service.readRecord(root, id));
+    // The same person twice on one item, by one name.
+    const { record: photo } = ok(
+      await service.createRecord(root, {
+        kind: "object",
+        title: "Invented photograph of the two",
+        templateKey: "t-object",
+        fields: {
+          subjects: [
+            { recordId: w.smithAgain, label: "Smith, John" },
+            { recordId: w.depot, label: "Invented Depot" },
+            { recordId: w.smith, label: "Smith, John" },
+          ],
+        },
+      }),
+    );
+    // The kept person's only related record is the one merged into it.
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-related",
+        organizationId: w.org,
+        label: "Related people",
+        appliesTo: ["agent"],
+        fields: [
+          field("related", "record_link", { repeatable: true, recordKinds: ["agent"] }),
+          field("variant_names", "text"),
+        ],
+      }),
+    );
+    const { record: kept } = ok(
+      await service.createRecord(root, {
+        kind: "agent",
+        agentType: "person",
+        title: "Invented Kept Person",
+        templateKey: "t-related",
+        fields: { related: [{ recordId: w.smith, label: "Smith, John" }] },
+      }),
+    );
+    const c = at(w.org, w.cataloger, w.s1);
+    const merge = ok(
+      await service.mergeAuthorities(c, {
+        keptId: w.smith,
+        mergedId: w.smithAgain,
+        keptVersion: 1,
+        mergedVersion: 1,
+      }),
+    );
+    expect((await read(photo.id)).record.fields.subjects).toEqual([
+      { recordId: w.depot, label: "Invented Depot" },
+      { recordId: w.smith, label: "Smith, John" },
+    ]);
+    ok(await service.undoAuthorityMerge(c, merge.mergeId));
+    expect((await read(photo.id)).record.fields).toEqual(photo.fields);
+
+    // Into the kept person, whose list of related people is then empty: left out.
+    ok(
+      await service.mergeAuthorities(root, {
+        keptId: kept.id,
+        mergedId: w.smith,
+        keptVersion: 1,
+        mergedVersion: (await read(w.smith)).version,
+      }),
+    );
+    // A single "variant name" field isn't a list of names, so none is added.
+    expect((await read(kept.id)).record.fields).toEqual({});
+  });
+
   it("notes the merge on the organization's own day, not the server's (S-1437)", async () => {
     await ready();
     const w = await world();

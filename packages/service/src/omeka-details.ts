@@ -438,6 +438,26 @@ function readRecordsOption(options: unknown): ServiceResult<Map<string, number>>
 }
 
 /**
+ * A template saved with new, empty fields Oculus adds: `confirmPublished`,
+ * or, with too many published records to list, their number (S-1662).
+ */
+export async function saveWithNewFields(
+  service: Pick<RecordService, "saveTemplate">,
+  context: ServiceContext,
+  template: unknown,
+  expectedVersion: number,
+): ReturnType<RecordService["saveTemplate"]> {
+  const options = { expectedVersion, confirmPublished: true };
+  const saved = await service.saveTemplate(context, template, options);
+  const counted = saved.ok
+    ? undefined
+    : saved.issues.find((i) => i.code === "published_records_counted")?.path[1];
+  return typeof counted === "number"
+    ? service.saveTemplate(context, template, { ...options, confirmPublishedCount: counted })
+    : saved;
+}
+
+/**
  * Moves the details (see the module header). `expectedTemplateVersion` is
  * the plan's `templateVersion`, and `records` names the plan's records to
  * move with the version it showed for each (at most 100 a call): a
@@ -480,10 +500,7 @@ export async function moveOmekaDetails(
   let templateVersion = read.value.version;
   const withFields = withDetailFields(template);
   if (withFields.added.length > 0) {
-    const saved = await service.saveTemplate(context, withFields.template, {
-      expectedVersion: templateVersion,
-      confirmPublished: true,
-    });
+    const saved = await saveWithNewFields(service, context, withFields.template, templateVersion);
     if (!saved.ok) return saved;
     template = saved.value.template;
     templateVersion = saved.value.version;
@@ -918,10 +935,7 @@ export async function addStarterLinks(
   const withFields = withStarterLinkFields(template, new Set(plan.value.fieldsHeld));
   if (withFields.added.length > 0) {
     // New, empty fields: nothing published changes (D-076's check still runs).
-    const saved = await service.saveTemplate(context, withFields.template, {
-      expectedVersion: templateVersion,
-      confirmPublished: true,
-    });
+    const saved = await saveWithNewFields(service, context, withFields.template, templateVersion);
     if (!saved.ok) return saved;
     template = saved.value.template;
     templateVersion = saved.value.version;
@@ -1024,10 +1038,7 @@ export async function addPlaceFields(
   if (!read.ok) return read;
   if (read.value.version !== expected) return changed();
   const next = withPlaceHistoryFields(read.value.template, new Set(fieldsHeld));
-  const saved = await service.saveTemplate(context, next.template, {
-    expectedVersion: read.value.version,
-    confirmPublished: true,
-  });
+  const saved = await saveWithNewFields(service, context, next.template, read.value.version);
   if (!saved.ok) return saved;
   return {
     ok: true,

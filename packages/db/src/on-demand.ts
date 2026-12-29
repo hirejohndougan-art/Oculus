@@ -44,6 +44,7 @@ export {
 export {
   anyNagpraMark,
   filesDeletedWith,
+  handwritingDrafts,
   keepFileParts,
   keepRecordParts,
   noteDeletedTogether,
@@ -212,6 +213,7 @@ export type {
 export {
   DEFAULT_OCR_LANGUAGES,
   FILE_TEXT_ATTEMPTS,
+  keepReadPages,
   FILE_TEXT_CLAIM_MS,
   MAX_FILE_TEXT_PAGES,
   MAX_STOPPED_TEXTS,

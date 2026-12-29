@@ -857,3 +857,78 @@ describe("a send deleted with its file (0621)", () => {
     expect(left).toEqual([]);
   });
 });
+
+// Found by the full review (F25, 2026-12-28).
+describe("a document no machine read, page after page (S-1740)", () => {
+  const offered = async (w: World) =>
+    ok(await service.transcriptionTarget(host(w), w.site, w.letter)).pages.map((p) => [
+      p.page,
+      p.state,
+    ]);
+
+  it("goes on past an approved page, and stops at the pages the server read", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    ok(await service.setTranscriptionOpening(me, w.letter, { open: true }));
+    for (const n of [1, 2]) {
+      const sent = ok(
+        await service.receiveTranscription(host(w), w.site, w.letter, w.file, n, page()),
+      );
+      ok(await service.approveTranscription(me, sent.id, { public: true }));
+    }
+    expect(await offered(w)).toEqual([
+      [1, "done"],
+      [2, "done"],
+      [3, "open"],
+    ]);
+    // The server reads the document: it has three pages, and no fourth is offered.
+    await s.owner.execute(sql`
+      INSERT INTO public.file_texts (organization_id, file_id, page, text, source, languages,
+        engine, public, saved_by)
+      VALUES (${w.org}::uuid, ${w.file}::uuid, 3, 'Dear Mother', 'machine', 'eng',
+        'tesseract 5', false, 'system:ocr')`);
+    expect((await offered(w)).map(([n]) => n)).toEqual([1, 2, 3]);
+    // Nor once a person's text has replaced everything it read.
+    const last = ok(
+      await service.receiveTranscription(host(w), w.site, w.letter, w.file, 3, page()),
+    );
+    ok(await service.approveTranscription(me, last.id, { public: true }));
+    expect(await offered(w)).toEqual([
+      [1, "done"],
+      [2, "done"],
+      [3, "done"],
+    ]);
+  });
+});
+
+describe("a record opened for transcription, then moved to another site (S-1741)", () => {
+  it("is closed until it is opened where it is, and then takes pages there", async () => {
+    await ready();
+    const w = await world();
+    const root = as_(w, w.root);
+    ok(await service.setTranscriptionOpening(root, w.letter, { open: true }));
+    // Both the diary and its scan move, as records are moved: the site is part of a version.
+    for (const id of [w.scan, w.letter]) {
+      const now = ok(await service.readRecord(root, id));
+      ok(
+        await service.updateRecord(
+          { ...root, siteId: w.otherSite },
+          id,
+          { ...now.record, siteId: w.otherSite },
+          { expectedVersion: now.version },
+        ),
+      );
+    }
+    expect(ok(await service.transcriptionOpening(root, w.letter))).toMatchObject({
+      open: false,
+      siteId: null,
+    });
+    expect(ok(await service.transcriptionOpenHere(host(w), w.site, w.letter))).toBe(false);
+    expect(ok(await service.setTranscriptionOpening(root, w.letter, { open: true }))).toMatchObject(
+      { open: true, siteId: w.otherSite },
+    );
+    expect(ok(await service.transcriptionOpenHere(host(w), w.otherSite, w.letter))).toBe(true);
+    ok(await service.receiveTranscription(host(w), w.otherSite, w.letter, w.file, 1, page()));
+  });
+});

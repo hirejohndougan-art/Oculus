@@ -8,7 +8,9 @@
 
 /** A plain EDTF date from `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or a longer ISO 8601 date-time. */
 export function edtfDate(text: string): string | undefined {
-  const m = /^\s*(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[T ].*)?\s*$/.exec(text);
+  // Trimmed first: a file can hold a very long run of spaces, which a pattern
+  // for the spaces at the end would go over once for each of them (S-1642).
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?(?:[T ].*)?$/.exec(text.trim());
   if (m === null) return undefined;
   const [, y, mo, d] = m;
   if (y === undefined || y === "0000") return undefined;

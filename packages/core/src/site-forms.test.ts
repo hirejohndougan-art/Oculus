@@ -101,6 +101,34 @@ describe("a visitor's answers", () => {
     expect(kept.ok && kept.value.message).toBe("a\tb <b>c</b>");
   });
 
+  it("keep an emoji's joiners and drop what no one can see, but refuse a direction override (S-1744)", () => {
+    const sent = (over: Record<string, string>) => {
+      const r = validateFormAnswers("contact", { ...CONTACT, ...over });
+      return r.ok ? r.value : r.issues.map((i) => `${i.path.join(".")}:${i.code}`);
+    };
+    const shrug = "\u{1f937}\u200d\u2640\ufe0f";
+    const scotland = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+    const persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645";
+    expect(sent({ message: `Not sure ${shrug} ${scotland} ${persian}` })).toMatchObject({
+      message: `Not sure ${shrug} ${scotland} ${persian}`,
+    });
+    // Pasted from a web page or a document: gone, and nothing refused.
+    expect(
+      sent({ name: "\ufeffAda Exam\u00adple", message: "Two\u200b words\u2060\u200e" }),
+    ).toMatchObject({ name: "Ada Example", message: "Two words" });
+    // A phone's contacts put marks around the number.
+    expect(sent({ phone: "\u202a+1 (555) 010-0199\u202c" })).toMatchObject({
+      phone: "+1 (555) 010-0199",
+    });
+    expect(sent({ email: "ada\u200b@example.org" })).toMatchObject({ email: "ada@example.org" });
+    expect(sent({ message: "\u200b\ufeff" })).toEqual(["message:required"]);
+    expect(sent({ message: "a\u202eb" })).toEqual(["message:invalid_text"]);
+    expect(sent({ name: "a\u2066b" })).toEqual(["name:invalid_text"]);
+    // What is kept passes again when it is read.
+    const kept = validateFormAnswers("contact", { ...CONTACT, message: `${shrug}\u200b!` });
+    expect(kept.ok && validateFormAnswers("contact", kept.value)).toEqual(kept);
+  });
+
   it("check emails, phone numbers and lengths", () => {
     for (const email of [
       "visitor",

@@ -85,7 +85,8 @@ export async function namedAsCurator(
  * pledge, volunteer or volunteer hours (their person, or the event they
  * were logged for), a collection event's person, a storage place's holder,
  * an intake's owner or depositor, an exit's recipient or authoriser, a
- * deaccession's recipient, or a use of the collection's people (S-616). These keep their agent by ID in their own
+ * deaccession's recipient, a use of the collection's people (S-616), or a
+ * person tagged in a photo (S-1671). These keep their agent by ID in their own
  * tables, not as links in fields, so a merge can't move them: the service
  * refuses while one does, as for exhibition curators (S-275). Call after
  * `namedAsCurator`, which locks the record's row FOR UPDATE: each of these
@@ -146,6 +147,8 @@ export async function namedOutsideFields(
                  WHERE organization_id = ${org}::uuid AND record_id = ${id}::uuid)
       OR EXISTS (SELECT 1 FROM public.reproduction_details
                  WHERE organization_id = ${org}::uuid AND definition ->> 'makerId' = ${id}::text)
+      OR EXISTS (SELECT 1 FROM public.photo_tags
+                 WHERE organization_id = ${org}::uuid AND person_id = ${id}::uuid)
     ) AS named`);
   return rows[0]?.named === true;
 }
