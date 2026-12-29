@@ -18,6 +18,7 @@
  *   A second ask within the minute gets the kept answer (`fresh: false`).
  * - **Read strictly**, like the status file: anything off is no answer.
  */
+import { randomBytes } from "node:crypto";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { GitHubReleases, type HttpGet } from "./update-github.js";
@@ -225,6 +226,8 @@ export async function checkGitNow(
 /** Writes the answer whole: a new file, then renamed over the old one. */
 async function keep(statusFile: string, check: GitCheckNow): Promise<void> {
   const file = gitCheckNowFile(statusFile);
-  await writeFile(`${file}.next`, `${JSON.stringify(check)}\n`, { mode: 0o600 });
-  await rename(`${file}.next`, file);
+  // Its own temporary name: two people may ask at the same moment (S-1869).
+  const temp = `${file}.${randomBytes(6).toString("hex")}.next`;
+  await writeFile(temp, `${JSON.stringify(check)}\n`, { mode: 0o600 });
+  await rename(temp, file);
 }

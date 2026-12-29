@@ -250,6 +250,8 @@ export function Backups() {
   const queries = useQueryClient();
   const reauth = useReauthenticated(t("admin.settings.backups.to_change_backups"));
   const [draft, setDraft] = useState<BackupSchedule>();
+  // The number to keep as typed, while it isn't a number yet (S-1865).
+  const [keepText, setKeepText] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState<string>();
@@ -313,7 +315,10 @@ export function Backups() {
               ? t("admin.settings.backups.someone_else_changed_the_schedule_meanwhile")
               : problemText(error),
           );
-          if (error instanceof ApiError && error.code === "version_conflict") setDraft(undefined);
+          if (error instanceof ApiError && error.code === "version_conflict") {
+            setDraft(undefined);
+            setKeepText(undefined);
+          }
         } finally {
           await queries.invalidateQueries({ queryKey: BACKUPS_KEY });
         }
@@ -325,7 +330,7 @@ export function Backups() {
 
   function save(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || view === undefined) return;
+    if (busy || view === undefined || keepText !== undefined) return;
     const version = view.settings.version;
     const sending = shown;
     void send(async () => {
@@ -578,10 +583,13 @@ export function Backups() {
               type="number"
               min={1}
               max={60}
-              value={shown.keep}
+              required
+              value={keepText ?? shown.keep}
               onChange={(event: ChangeEvent<HTMLInputElement>) => {
                 const n = Number(event.target.value);
-                if (Number.isInteger(n) && n >= 1 && n <= 60) set({ keep: n });
+                const good = Number.isInteger(n) && n >= 1 && n <= 60;
+                setKeepText(good ? undefined : event.target.value);
+                if (good) set({ keep: n });
               }}
             />
           </div>
@@ -598,7 +606,7 @@ export function Backups() {
             {t("admin.settings.backups.one_that_fails_is_tried_again")}
           </p>
           <div className={styles.actions}>
-            <Button type="submit" variant="dark" isDisabled={busy}>
+            <Button type="submit" variant="dark" isDisabled={busy || keepText !== undefined}>
               {t("admin.settings.backups.save_the_schedule")}
             </Button>
             <Button variant="secondary" isDisabled={busy} onPress={backUpNow}>

@@ -85,6 +85,21 @@ describe("where backups may go", () => {
     expect(place).toEqual({ dir: join(home, "backups") });
   });
 
+  it("says nothing is wrong with a folder that isn't there yet but can be made (S-1866)", () => {
+    const shown = backupPlace(env(), { appDir: appDir(), make: false });
+    expect(shown).toEqual({ dir: join(home, "backups") });
+    // Looking never makes it.
+    expect(existsSync(join(home, "backups"))).toBe(false);
+    // One that can't be made is a problem: a file is where a folder must go.
+    writeFileSync(join(home, "file"), "x");
+    expect(
+      backupPlace(
+        { ...env(), OCULUS_BACKUP_DIR: join(home, "file", "backups") },
+        { appDir: appDir(), make: false },
+      ),
+    ).toMatchObject({ problem: "folder_unusable" });
+  });
+
   it("refuses a folder a web server serves, inside the files or the code, or open to others", () => {
     const at = (dir: string) =>
       backupPlace({ ...env(), OCULUS_BACKUP_DIR: dir }, { appDir: appDir() });

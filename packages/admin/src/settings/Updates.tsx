@@ -611,7 +611,10 @@ function UpdatesTab() {
       </>
     );
   }
-  if (status.error !== null) {
+  // One failed look (the server restarts as it switches versions, say) keeps
+  // the page as it is, with a password still being offered to the job, and
+  // says so above it (S-1864).
+  if (status.error !== null && status.data === undefined) {
     return (
       <>
         <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
@@ -635,16 +638,26 @@ function UpdatesTab() {
       ? t("admin.settings.updates.a_development_build")
       : t("admin.settings.updates.oculus_running_version", { runningVersion: s.runningVersion });
 
+  const unread =
+    status.error === null ? null : (
+      <Note tone="amber" alert>
+        {problemText(status.error)}
+      </Note>
+    );
+
   if (!s.configured && s.gitUpdates !== undefined && s.gitUpdates !== null) {
     return (
-      <GitUpdatesPanel
-        running={running}
-        git={s.gitUpdates}
-        requestedAt={s.gitCheckRequestedAt ?? null}
-        dbUpdate={s.dbUpdate ?? null}
-        versions={s.gitVersions ?? null}
-        checkNow={s.gitCheckNow ?? null}
-      />
+      <>
+        {unread}
+        <GitUpdatesPanel
+          running={running}
+          git={s.gitUpdates}
+          requestedAt={s.gitCheckRequestedAt ?? null}
+          dbUpdate={s.dbUpdate ?? null}
+          versions={s.gitVersions ?? null}
+          checkNow={s.gitCheckNow ?? null}
+        />
+      </>
     );
   }
 
@@ -747,6 +760,7 @@ function UpdatesTab() {
 
   return (
     <>
+      {unread}
       <div>
         <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
         <p>{t("admin.settings.updates.this_server_is_running_running_install", { running })}</p>

@@ -176,6 +176,41 @@ describe("automatic updates", () => {
     expect(history).toHaveLength(1);
   });
 
+  it("don't put back a release a person installed and went back from (S-1861)", async () => {
+    github.releases = [signedRelease(key, "1.1.0")];
+    await checker.check();
+    const a = automatic();
+    await on(a);
+    await checker.startDownload(m, "1.1.0");
+    await m.idle();
+    m.startInstall("1.1.0", MANAGER);
+    await m.idle();
+    m = manager();
+    m.startRollback("1.0.0", MANAGER);
+    await m.idle();
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
+    const next = automatic();
+    await next.tick();
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
+    expect((await m.status()).pending).toBeNull();
+    // The release after it is installed as usual.
+    github.releases = [signedRelease(key, "1.2.0", { firstId: 200 })];
+    await checker.check();
+    await next.tick();
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.2.0"));
+  });
+
+  it("leave a newer package a person uploaded waiting (S-1861)", async () => {
+    await m.verifyInto(await writeTemp(scratch, "newer.zip", testPackage(key, "2.0.0")));
+    github.releases = [signedRelease(key, "1.1.0")];
+    await checker.check();
+    const a = automatic();
+    await on(a);
+    await a.tick();
+    expect((await m.status()).pending?.version).toBe("2.0.0");
+    expect(await readlink(join(home, "current"))).toBe(join("releases", "1.0.0"));
+  });
+
   it("never install a release that changes the database: it waits for the command", async () => {
     github.releases = [
       signedRelease(key, "1.1.0", { migrations: ["0001_start.sql", "0002_more.sql"] }),

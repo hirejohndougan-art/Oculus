@@ -1841,36 +1841,36 @@ F36	test	packages/db/src/migrate-upgrade.test.ts	2681
 F36	test	packages/db/src/migrate.test.ts	1433		
 F36	test	packages/db/src/migration-objects.test.ts	219		
 F36	test	packages/db/src/scheduled-backups.test.ts	377		
-F37	code	packages/api/src/desktop.ts	1387		
-F37	code	packages/api/src/holds-cli.ts	135		
-F37	code	packages/api/src/scheduled-backups.ts	660	2026-12-27	b66b295191
-F37	code	packages/api/src/update-api.ts	915		
-F37	code	packages/api/src/update-automatic.ts	429		
-F37	code	packages/api/src/update-change-log.ts	77		
-F37	code	packages/api/src/update-courier.ts	430		
-F37	code	packages/api/src/update-git-now.ts	230		
-F37	code	packages/api/src/update-git-status.ts	226		
-F37	code	packages/api/src/update-github.ts	1331		
-F37	code	packages/api/src/update-job-notice.ts	146		
-F37	code	packages/api/src/update-keys-file.ts	163		
-F37	code	packages/api/src/update-manager.ts	1394		
+F37	code	packages/api/src/desktop.ts	1387	2026-12-29	1d8918cfba
+F37	code	packages/api/src/holds-cli.ts	135	2026-12-29	8b5e368e12
+F37	code	packages/api/src/scheduled-backups.ts	660	2026-12-29	60aaee8bf3
+F37	code	packages/api/src/update-api.ts	915	2026-12-29	cc8c05a973
+F37	code	packages/api/src/update-automatic.ts	429	2026-12-29	fc705eb159
+F37	code	packages/api/src/update-change-log.ts	77	2026-12-29	c91d313a58
+F37	code	packages/api/src/update-courier.ts	430	2026-12-29	10c096eb19
+F37	code	packages/api/src/update-git-now.ts	230	2026-12-29	6a7b2f3666
+F37	code	packages/api/src/update-git-status.ts	226	2026-12-29	dbced320b2
+F37	code	packages/api/src/update-github.ts	1331	2026-12-29	a377f9023a
+F37	code	packages/api/src/update-job-notice.ts	146	2026-12-29	7672c307b5
+F37	code	packages/api/src/update-keys-file.ts	163	2026-12-29	489ec314eb
+F37	code	packages/api/src/update-manager.ts	1394	2026-12-29	87c6d0b4f2
 F37	code	packages/api/src/update-owner-handoff.ts	962	2026-12-27	004b4e6c8c
 F37	code	packages/api/src/update-owner-paths.ts	51	2026-12-27	5bb9a49f1c
 F37	code	packages/api/src/update-owner-saved.ts	279	2026-12-27	c07da59dc9
-F37	code	packages/api/src/update-package.ts	506		
-F37	code	packages/api/src/update-start-now.ts	83		
-F37	code	packages/api/src/update-versions.ts	385		
-F37	code	packages/api/src/update-zip.ts	399		
-F37	code	packages/admin/src/settings/Backups.tsx	754		
-F37	code	packages/admin/src/settings/SystemHealth.tsx	209		
-F37	code	packages/admin/src/settings/SystemProblems.tsx	290		
-F37	code	packages/admin/src/settings/Updates.tsx	1326		
-F37	code	packages/admin/src/settings/UpdatesCard.module.css	261		
-F37	code	packages/admin/src/settings/UpdatesCard.tsx	314		
-F37	code	packages/admin/src/settings/UpdatesCheckNow.tsx	98		
-F37	code	packages/admin/src/settings/UpdatesDatabase.tsx	1312		
-F37	code	scripts/desktop-pull.mjs	111		
-F37	code	scripts/desktop-update.mjs	317		
+F37	code	packages/api/src/update-package.ts	506	2026-12-29	865c4a5359
+F37	code	packages/api/src/update-start-now.ts	83	2026-12-29	aadb3c8de5
+F37	code	packages/api/src/update-versions.ts	385	2026-12-29	5943275603
+F37	code	packages/api/src/update-zip.ts	399	2026-12-29	9fc6f8afc8
+F37	code	packages/admin/src/settings/Backups.tsx	754	2026-12-29	bcfa5c2da1
+F37	code	packages/admin/src/settings/SystemHealth.tsx	209	2026-12-29	d9acf49693
+F37	code	packages/admin/src/settings/SystemProblems.tsx	290	2026-12-29	90b13ecccd
+F37	code	packages/admin/src/settings/Updates.tsx	1326	2026-12-29	2457dda73d
+F37	code	packages/admin/src/settings/UpdatesCard.module.css	261	2026-12-29	a5960cc68a
+F37	code	packages/admin/src/settings/UpdatesCard.tsx	314	2026-12-29	a5baac2e1b
+F37	code	packages/admin/src/settings/UpdatesCheckNow.tsx	98	2026-12-29	1cc2cb5357
+F37	code	packages/admin/src/settings/UpdatesDatabase.tsx	1312	2026-12-29	c6c821a45e
+F37	code	scripts/desktop-pull.mjs	111	2026-12-29	e1ae5f3eca
+F37	code	scripts/desktop-update.mjs	317	2026-12-29	e03deb0254
 F37	test	packages/admin/src/settings/Backups.test.tsx	251		
 F37	test	packages/admin/src/settings/SystemHealth.test.tsx	172		
 F37	test	packages/admin/src/settings/Updates.test.tsx	570		

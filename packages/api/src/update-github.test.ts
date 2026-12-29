@@ -409,6 +409,27 @@ describe("the check", () => {
     expect(events.some((e) => e.event === "update_check_failed")).toBe(true);
   });
 
+  it("keeps the last good result when a release's files can't be fetched just now (S-1868)", async () => {
+    const newest = signedRelease(key, "1.2.0", { firstId: 200 });
+    github.releases = [newest, signedRelease(key, "1.1.0")];
+    const c = checker();
+    await c.check();
+    expect((await c.state()).available?.version).toBe("1.2.0");
+    const asset = "https://objects.githubusercontent.com/assets/201?signed=1";
+    github.overrides.set(asset, { status: 503 });
+    await c.check();
+    expect(await c.state()).toMatchObject({
+      lastError: "github_unavailable",
+      available: { version: "1.2.0" },
+    });
+    // Still kept for the next start.
+    expect((await checker().state()).available?.version).toBe("1.2.0");
+    // A release taken down is not kept.
+    github.releases = [signedRelease(key, "1.1.0")];
+    await c.check();
+    expect(await c.state()).toMatchObject({ lastError: null, available: { version: "1.1.0" } });
+  });
+
   it("refuses a release list larger than the limit", async () => {
     github.overrides.set(`https://api.github.com/repos/${OWNER}/${REPO}/releases?per_page=30`, {
       status: 200,

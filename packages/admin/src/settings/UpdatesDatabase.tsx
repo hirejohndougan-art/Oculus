@@ -608,6 +608,8 @@ export function DatabaseUpdateInstall(props: {
   const [fallback, setFallback] = useState(false);
   // Which courier took the password (its start, from the server; S-330).
   const [heldSince, setHeldSince] = useState<string | null>(null);
+  // Times an install this page began was over: the card's Install comes back.
+  const [ended, setEnded] = useState(0);
   // Held in memory only until the job takes them; never in storage.
   const ticket = useRef<string | null>(null);
   const secret = useRef<string | null>(null);
@@ -682,9 +684,12 @@ export function DatabaseUpdateInstall(props: {
           return;
         }
         forget();
-        setPhase(
-          error instanceof ApiError && error.code === "not_database_owner" ? "form" : "idle",
-        );
+        if (error instanceof ApiError && error.code === "not_database_owner") {
+          setPhase("form");
+        } else {
+          setPhase("idle");
+          setEnded((n) => n + 1);
+        }
         setProblem(handoffProblem(error));
       } finally {
         inFlight.current = false;
@@ -788,6 +793,7 @@ export function DatabaseUpdateInstall(props: {
       await api("/api/system/update/git-database", { method: "DELETE", body: {} });
       forget();
       setPhase("idle");
+      setEnded((n) => n + 1);
       setProblem(undefined);
     } catch (error) {
       setProblem(problemText(error));
@@ -828,20 +834,21 @@ export function DatabaseUpdateInstall(props: {
     now >= Date.parse(lastMine.expiresAt) &&
     (shownProgress === null || Date.parse(shownProgress.at) < Date.parse(lastMine.at));
 
-  // S-622: an install this page asked for is over without the job working on
-  // it (lapsed, or the job couldn't use the saved sign-in): Install is offered again.
+  // S-622: an install this page asked for is over (lapsed, the job couldn't
+  // use the saved sign-in, or it failed): Install is offered again. Also when
+  // the server's courier had handed the password over (S-1863).
   const over =
-    phase === "sent" &&
+    (phase === "sent" || (phase === "held" && courier?.state === "delivered")) &&
     mine === null &&
     !working &&
     (lapsed ||
       (shownProgress !== null &&
         lastMine !== null &&
         Date.parse(shownProgress.at) >= Date.parse(lastMine.at)));
-  const [ended, setEnded] = useState(0);
   if (over) {
     setPhase("idle");
     setSentWithSaved(false);
+    setHeldSince(null);
     setEnded((n) => n + 1);
   }
   // The card's Install comes back (its begin is the parent's).

@@ -24,6 +24,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -311,7 +312,9 @@ export async function runUpdate({
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Its real path: Node loads it by that when the Oculus folder is reached
+// through a link or a junction (S-1862).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   process.exitCode = await runUpdate({ root });
 }

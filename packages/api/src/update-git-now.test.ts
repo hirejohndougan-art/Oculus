@@ -130,6 +130,17 @@ describe("branchHead", () => {
 });
 
 describe("checkGitNow", () => {
+  it("answers two people who ask at the same moment (S-1869)", async () => {
+    const now = Date.parse("2026-12-14T09:00:00Z");
+    status(now, "main");
+    const t = fake({ status: 200, body: LATEST });
+    const both = await Promise.all([
+      checkGitNow(statusFile, source(t.get), now),
+      checkGitNow(statusFile, source(t.get), now),
+    ]);
+    expect(both.map((b) => b.check.latest)).toEqual([LATEST, LATEST]);
+  });
+
   it("says a newer commit is on the branch the site follows, and keeps the answer", async () => {
     const now = Date.parse("2026-12-14T09:00:00Z");
     status(now, "main");

@@ -42,6 +42,8 @@ export function NewVersionCard(props: {
   readonly onInstall: (choice: BackupChoice) => void;
 }) {
   const [asking, setAsking] = useState(false);
+  // Each Install asks afresh: an earlier "no backup" is never left chosen (S-1869).
+  const [asked, setAsked] = useState(0);
   const v = props.versions;
   const count = v === null ? null : v.changes.length + v.more;
   const parts = [
@@ -106,6 +108,7 @@ export function NewVersionCard(props: {
           className={styles.install}
           isDisabled={props.installing}
           onPress={() => {
+            setAsked((n) => n + 1);
             setAsking(true);
           }}
         >
@@ -121,6 +124,7 @@ export function NewVersionCard(props: {
           : t("admin.settings.updates_card.install_asks_whether_to_back_2")}
       </p>
       <BackupQuestion
+        key={asked}
         isOpen={asking}
         migrations={props.migrations}
         onCancel={() => {

@@ -11,7 +11,7 @@
 // way, or "updateFromGitHub": false in desktop.json, it says why (or nothing,
 // when turned off) and Oculus starts the version it has. Always exits 0.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,11 +21,12 @@ export const PULL_TIMEOUT_MS = 120_000;
 
 /** The settings folder, as packages/api/src/desktop.ts finds it. */
 export function settingsFolder(env = process.env, platform = process.platform) {
-  if (env.OCULUS_DESKTOP_HOME) return env.OCULUS_DESKTOP_HOME;
+  if (env.OCULUS_DESKTOP_HOME?.trim()) return env.OCULUS_DESKTOP_HOME;
   if (platform === "win32")
-    return join(env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "Oculus");
+    return join(env.APPDATA || join(homedir(), "AppData", "Roaming"), "Oculus");
   if (platform === "darwin") return join(homedir(), "Library", "Application Support", "Oculus");
-  return join(env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "oculus");
+  const xdg = env.XDG_CONFIG_HOME;
+  return join(xdg?.startsWith("/") ? xdg : join(homedir(), ".config"), "oculus");
 }
 
 /**
@@ -37,7 +38,8 @@ export function pullAllowed(folder) {
   const file = join(folder, "desktop.json");
   if (!existsSync(file)) return true;
   try {
-    const value = JSON.parse(readFileSync(file, "utf8").replace(/^ï»¿/, ""));
+    // Notepad may start the file with a byte-order mark (S-1862).
+    const value = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
     return value?.updateFromGitHub !== false;
   } catch {
     return false;
@@ -105,7 +107,9 @@ export function runPull({
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Its real path: Node loads it by that when the Oculus folder is reached
+// through a link or a junction (S-1862).
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   process.exitCode = runPull({ root });
 }
