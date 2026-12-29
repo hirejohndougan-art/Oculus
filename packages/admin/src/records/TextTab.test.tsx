@@ -228,7 +228,11 @@ describe("the Text tab (S-624)", () => {
     const { router } = renderAt(`${PATH}?tab=text&file=${PAGE_ID}`);
     await opened();
     const box = await screen.findByDisplayValue("Dear invented cousin");
+    const send = () => screen.getByRole("button", { name: "Send for review" });
+    expect(send().hasAttribute("disabled")).toBe(false);
     await userEvent.type(box, ", and all");
+    // A status change draws the record again, so it waits for the text too.
+    expect(send().hasAttribute("disabled")).toBe(true);
     const ways: (() => Promise<void>)[] = [
       () => userEvent.click(screen.getByRole("button", { name: "Close the text" })),
       () => userEvent.click(screen.getByRole("link", { name: "invented-ledger.pdf" })),

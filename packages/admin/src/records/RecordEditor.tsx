@@ -1649,7 +1649,7 @@ function Editor(props: EditorProps) {
                   <Button
                     key={m}
                     variant={m === "publish" ? "primary" : "secondary"}
-                    isDisabled={busy || dirty}
+                    isDisabled={busy || dirty || textUnsaved}
                     onPress={() => void (m === "withdraw" ? askToUnpublish() : move(m))}
                   >
                     {MOVE_LABELS[m]}
@@ -1772,7 +1772,7 @@ function Editor(props: EditorProps) {
       {reply?.can.edit === true && draft.kind === "object" ? (
         <ItemWizardsLazy siteId={siteId} recordId={reply.record.id} />
       ) : null}
-      {moves.length > 0 && dirty ? (
+      {moves.length > 0 && (dirty || textUnsaved) ? (
         <p className={styles.meta}>
           {t("admin.records.record_editor.save_or_discard_your_changes")}
         </p>
