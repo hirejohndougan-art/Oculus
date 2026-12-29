@@ -17,6 +17,7 @@ import {
   type Colleague,
   type SiteName,
 } from "./model";
+import { PeopleTabs } from "./PeopleTabs";
 import styles from "./colleagues.module.css";
 
 export default function Person() {
@@ -31,6 +32,7 @@ export default function Person() {
     const missing = found.error instanceof ApiError && found.error.status === 404;
     return (
       <>
+        <PeopleTabs />
         {back}
         <h1 className={records.pageTitle}>{t("colleagues.person")}</h1>
         {found.error === null ? (
@@ -53,6 +55,7 @@ export default function Person() {
   const written = facts.filter(([, value]) => value !== "");
   return (
     <>
+      <PeopleTabs />
       {back}
       <section className={records.panel} aria-labelledby="colleague">
         <div className={styles.head}>
@@ -66,11 +69,16 @@ export default function Person() {
               <p className={styles.quiet}>{rolesText(person, sites)}</p>
             </div>
           </div>
-          {mine || me.systemAdmin ? (
-            <TextLink href={mine ? "/profile" : `/profile/${person.userId}`}>
-              {mine ? t("colleagues.edit_mine") : t("colleagues.edit")}
-            </TextLink>
-          ) : null}
+          <div className={styles.links}>
+            {mine ? null : (
+              <TextLink href={`/messages?to=${person.userId}`}>{t("messages.send_one")}</TextLink>
+            )}
+            {mine || me.systemAdmin ? (
+              <TextLink href={mine ? "/profile" : `/profile/${person.userId}`}>
+                {mine ? t("colleagues.edit_mine") : t("colleagues.edit")}
+              </TextLink>
+            ) : null}
+          </div>
         </div>
         {profile.about === "" ? null : <p className={styles.about}>{profile.about}</p>}
         {written.length === 0 ? (

@@ -90,8 +90,9 @@ describe("a conversation", () => {
 
 describe("a file", () => {
   const add = (as: PersonName, name = "invented letter.html", bytes = "<b>hello</b>") =>
-    c.call("POST", `/api/staff-files?name=${encodeURIComponent(name)}`, as, bytes, {
+    c.call("POST", "/api/staff-files", as, bytes, {
       "content-type": "application/octet-stream",
+      "x-oculus-file-name": encodeURIComponent(name),
     });
 
   it("is sent once, by who added it, and downloaded by those it was sent to", async () => {

@@ -594,9 +594,29 @@
     white-space: nowrap;
   }
 }
+.phoneOnly {
+  display: none;
+}
 @media (max-width: 480px) {
-  .topbarBrand {
+  .topbarBrand,
+  .cog {
     display: none;
+  }
+  .phoneOnly {
+    display: flex;
+  }
+  /* The three lines alone; the word stays for screen readers. */
+  .menuButton {
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+  }
+  .menuWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {

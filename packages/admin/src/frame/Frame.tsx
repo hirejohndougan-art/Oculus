@@ -51,6 +51,7 @@ import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
+import { MessagesIcon } from "../messages/MessagesIcon";
 import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
@@ -309,7 +310,6 @@ export function Frame() {
   // The person's own (T-204h): everyone has these, also in their menu.
   const accountLinks: NavEntry[] = [
     { to: "/profile", label: t("colleagues.mine"), icon: "address-book" },
-    { to: "/directory", label: t("colleagues.menu"), icon: "address-book" },
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
     { to: "/language", label: t("language.menu"), icon: "ledger" },
     { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
@@ -812,7 +812,7 @@ export function Frame() {
             }}
           >
             <span className={styles.menuBars} aria-hidden="true" />
-            {t("frame.menu")}
+            <span className={styles.menuWord}>{t("frame.menu")}</span>
           </button>
           <span className={styles.topbarBrand} aria-hidden="true">
             <span className={styles.icon} />
@@ -822,6 +822,7 @@ export function Frame() {
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
+          <MessagesIcon />
           <NotificationBell />
           {/* Settings and Help by the account's button (S-3080). */}
           {settingsLink === undefined ? null : (
@@ -851,6 +852,8 @@ export function Frame() {
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
                   if (key === "profile") void navigate("/profile");
+                  if (key === "settings" && settingsLink !== undefined)
+                    void navigate(settingsLink.to);
                   if (key === "directory") void navigate("/directory");
                   if (key === "my-profile") void navigate("/my-profile");
                 }}
@@ -865,6 +868,12 @@ export function Frame() {
                 <MenuItem id="directory" className={styles.menuItem}>
                   {t("colleagues.menu")}
                 </MenuItem>
+                {/* On a phone the cog has no room of its own (S-3300). */}
+                {settingsLink === undefined ? null : (
+                  <MenuItem id="settings" className={`${styles.menuItem} ${styles.phoneOnly}`}>
+                    {t("frame.settings")}
+                  </MenuItem>
+                )}
                 {person.twoStepMove === "offered" ? (
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>

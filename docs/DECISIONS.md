@@ -7170,3 +7170,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A person changes their own profile; a system manager anyone's. The name changed there is the account's, and the change log keeps the former one.
 - The photo is a square JPEG of at most 300 KB made in the browser, kept in the database: it is in every backup, needs no file storage, and carries none of the camera's notes.
 - *Rejected:* a photo from the media library (it is a site's, and could be shown to the public); a set-up screen before anything else (it would stand between a person and their work; Home asks instead).
+
+## D-1501: Messages between staff are read by the people in them, and by nobody else (S-3300; 2026-12-29, John: "start building and merge when safe")
+- A system manager who isn't in a conversation gets the answer anyone gets: there is no such one. What was sent is never changed or taken back. Two people have one conversation; several are a new group each time.
+- An item goes as its ID, so whoever opens it needs their own right to. A file is at most 5 MB, kept in the database (in every backup), and only ever downloaded.
+- The email waits five minutes, says who wrote and never what, and is sent once; each person can turn it off.
+- *Rejected:* managers reading along (people would write elsewhere); the words in the email (they would leave Oculus and its rules).

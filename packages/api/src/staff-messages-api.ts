@@ -9,7 +9,7 @@
  *   `POST /api/staff-messages/:id` `{ body, records?, files? }`: `{ seq }`;
  *   `PUT /api/staff-messages/:id/read` `{ through }`.
  * - `PUT /api/staff-mail` `{ messages }`: whether they are emailed.
- * - `POST /api/staff-files?name=`: a file's bytes, at most 5 MB: `{ id }`;
+ * - `POST /api/staff-files` (its name in `X-Oculus-File-Name`): a file's bytes, at most 5 MB: `{ id }`;
  *   `GET /api/staff-files/:fileId`: always a download, never shown.
  */
 import type { RecordService } from "@oculus/service";
@@ -21,6 +21,7 @@ import {
   objectBody,
   onlyKeys,
   refused as refusedBy,
+  uploadName,
   type ApiLogRecord,
   type Handler,
 } from "./staff-api.js";
@@ -141,7 +142,7 @@ export function staffMessagesApiRoutes(shared: Shared): OculusRoute[] {
       upload: { maxBytes: MAX_BYTES },
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const result = await service.addStaffFile(context, {
-          name: one(request.query.name) ?? "",
+          name: uploadName(request),
           bytes: await bytesOf(request),
         });
         if (!result.ok) return refused(result, reply, log);

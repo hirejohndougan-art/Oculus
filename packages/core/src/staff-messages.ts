@@ -63,9 +63,7 @@ export function checkStaffText(
     issues.push(issue(path, "not_text", `${what} is text.`));
     return undefined;
   }
-  const text = withoutBadText(value).replace(/
-?/g, "
-").normalize("NFC").trim();
+  const text = withoutBadText(value).replace(/\r\n?/g, "\n").normalize("NFC").trim();
   if (text === "") issues.push(issue(path, "empty", `${what} can't be empty.`));
   else if (Array.from(text).length > max) {
     issues.push(issue(path, "too_long", `${what} is at most ${String(max)} characters.`));

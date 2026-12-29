@@ -38,7 +38,8 @@ export interface MessageRow {
   readonly seq: number;
   readonly author: UserId;
   readonly body: string;
-  readonly records: readonly RecordId[];
+  /** Each item, and the site it is on; null once it is gone. */
+  readonly records: readonly { readonly recordId: RecordId; readonly siteId: string | null }[];
   readonly files: readonly { readonly id: string; readonly name: string; readonly size: number }[];
   readonly sentAt: string;
 }
@@ -133,11 +134,16 @@ export async function readMessages(
     seq: number;
     author: UserId;
     body: string;
-    records: RecordId[];
+    records: MessageRow["records"];
     files: MessageRow["files"];
     sent_at: string;
   }>(sql`
-    SELECT m.seq, m.author_id::text AS author, m.body, m.records::text[] AS records,
+    SELECT m.seq, m.author_id::text AS author, m.body, 
+      coalesce((SELECT jsonb_agg(jsonb_build_object('recordId', x.id, 'siteId', r.site_id)
+                  ORDER BY x.n)
+         FROM unnest(m.records) WITH ORDINALITY AS x(id, n)
+         LEFT JOIN public.records r
+           ON r.organization_id = m.organization_id AND r.id = x.id), '[]'::jsonb) AS records,
       coalesce((SELECT jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name,
                   'size', octet_length(f.bytes)) ORDER BY array_position(m.files, f.id))
          FROM public.staff_files f

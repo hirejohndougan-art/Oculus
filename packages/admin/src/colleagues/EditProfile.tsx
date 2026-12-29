@@ -226,8 +226,7 @@ function Form(props: { readonly person: OwnColleague; readonly mine: boolean }) 
           </h2>
           <fieldset className={styles.picks}>
             <legend>{t("colleagues.reach")}</legend>
-            {/* Messages come with S-3300; until then nobody can be reached by one. */}
-            {STAFF_REACH.filter((way) => way !== "message").map((way) => (
+            {STAFF_REACH.map((way) => (
               <label key={way} className={styles.pick}>
                 <input
                   type="radio"

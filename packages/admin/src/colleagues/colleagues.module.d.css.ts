@@ -1,5 +1,6 @@
 // The class names of colleagues.module.css (checked by styles.test.ts).
 declare const styles: {
+  readonly links: string;
   readonly about: string;
   readonly avatar: string;
   readonly bar: string;

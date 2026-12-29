@@ -16,7 +16,7 @@ const Guides = lazyPart(() => import("./HelpGuides"));
 export function SettingsCog(props: { readonly to: string; readonly current: boolean }) {
   return (
     <Link
-      className={styles.barIcon}
+      className={`${styles.barIcon} ${styles.cog}`}
       to={props.to}
       aria-label={t("frame.settings")}
       title={t("frame.settings")}
