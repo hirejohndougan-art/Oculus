@@ -979,10 +979,10 @@ export async function secondLocationProbe(
   };
 }
 
-/** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (500 MiB). */
+/** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (2 GiB). */
 function configuredFileBytes(env: Env): number {
   const text = (env.OCULUS_FILE_MAX_MIB ?? "").trim();
-  return /^[1-9]\d{0,6}$/.test(text) ? Number(text) * 1024 * 1024 : 500 * 1024 * 1024;
+  return /^[1-9]\d{0,6}$/.test(text) ? Number(text) * 1024 * 1024 : 2048 * 1024 * 1024;
 }
 
 /** Below this, uploads are too small to be much use (a scan, a photograph): a warning. */
@@ -998,8 +998,9 @@ const PHP_FIX =
 
 /**
  * The upload size limit (T-111g): on a port, Oculus's own; in one-request
- * mode, PHP's limits as index.php passed them with this request, which then
- * are the files cap staff see.
+ * mode, a record's files arrive in pieces up to Oculus's own (S-3110), and
+ * PHP's limits, as index.php passed them with this request, are the cap for
+ * everything sent in one (deeds, site images, imports).
  */
 export function uploadsProbe(
   input: Pick<HostCheckInput, "env" | "phpLimits">,
@@ -1022,7 +1023,7 @@ export function uploadsProbe(
       status: "ok",
       using: "PHP's limits, read with each web request",
       detail:
-        "In one-request mode PHP's limits apply first. They are read with each web request (not by cron), and the smaller of them and Oculus's own is the limit staff see.",
+        "In one-request mode PHP's limits apply to each request. They are read with each web request (not by cron). A record's larger files are sent in pieces, up to Oculus's own limit.",
     };
   }
   const php = phpUploadBytes(limits);
@@ -1052,8 +1053,8 @@ export function uploadsProbe(
   return {
     ...base,
     status: php < SMALL_UPLOAD_BYTES ? "warning" : "fallback",
-    using: `PHP's limit, ${bytesText(php)} a file`,
-    detail: `${found} So the largest file that can be uploaded here is ${bytesText(php)} (Oculus's own limit is ${bytesText(own)}); staff are shown that limit, and a larger file is refused before it is sent.`,
+    using: `Oculus's own limit, ${bytesText(own)} a file on a record (sent in pieces); PHP's limit, ${bytesText(php)}, elsewhere`,
+    detail: `${found} A record's larger files are sent in pieces PHP lets through, up to Oculus's own limit of ${bytesText(own)} (OCULUS_FILE_MAX_MIB). Deed scans, site images and imports are sent in one, so ${bytesText(php)} is the most they can be.`,
     fix: limits.spoolsBodies === true ? PHP_POST_FIX : PHP_FIX,
   };
 }

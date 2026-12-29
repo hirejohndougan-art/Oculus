@@ -277,6 +277,34 @@ What happens to a file after you add it:
 
 If an upload is refused, the message says why: the file is larger than the server takes, larger than the virus scanner accepts, your organization has used all its space for files, or someone else changed the record while you were uploading (reload and try again).
 
+### The largest file you can add
+
+Every screen where you add files to a record says it: "Files up to … each". Oculus takes files up to 2 GB, unless whoever runs the server changed that or the virus scanner takes less. A file over the limit is refused, and Oculus says so beside its name.
+
+**A large file is sent in pieces**, one after another, so the web host's own limit doesn't stop it. Keep the page open until it says the file was added; the last step, joining a very large file, can take a minute.
+
+- **If the connection drops,** leave the page open. Oculus waits and carries on from where it stopped, for about ten minutes.
+- **If the page was closed,** choose the same file again in the same browser within two days, and it carries on from there.
+
+Large films fill your storage and your backups, and everyone who watches one uses your hosting. For a long film, think about a smaller MP4 copy here with the original kept somewhere safe, or put it on YouTube or Vimeo and show it on a page with the **Video** element ([The page builder](the-page-builder.md)).
+
+### Video and sound: which files play
+
+Oculus keeps any recording exactly as you added it, and **never converts it**. Whether people can watch it on the page depends on the kind of file and the codec inside it (how the picture and sound were packed). **Which video and sound files play?**, on the screens where you add files, has this list too.
+
+| What you have | Does it play? |
+| --- | --- |
+| **MP4 with H.264 video and AAC sound** | Yes, for almost everyone. **Use this one.** |
+| **MP3** (sound only) | Yes, for almost everyone. Use this for sound. |
+| WebM with VP9 or VP8 video; M4A, WAV or FLAC sound | Yes, in current browsers. |
+| MP4 or WebM with **AV1** video | In most browsers. It is the most modern here and makes the smallest files, but older iPhones, iPads and Macs can't play it. |
+| MP4 with **H.265 (HEVC)** video; MKV | Only in some browsers. Convert it first. |
+| **MOV** (what iPhones usually record), AVI, OGG | No. It is kept, and can be downloaded. Convert it first. |
+
+When you choose a recording, Oculus reads it and warns you beside its name if it won't play for everyone. You can still add it.
+
+**To convert a video,** use a free program such as HandBrake on your computer: choose MP4, with H.264 for video and AAC for sound. Add the MP4 for people to watch. Keep the original too: on the record if it fits, or in your own storage. On a published record, visitors can download the original as well.
+
 ### Adding many files at once
 
 On **Item records**, **Add many files** takes a whole batch: choose files, or **Choose a folder**, up to 500 at a time.

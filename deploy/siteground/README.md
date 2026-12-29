@@ -118,11 +118,12 @@ file. Create it only when you migrate or update, and delete it afterwards.
    another interval), set `OCULUS_CRON_EVERY_MINUTES` to it in
    `~/oculus.env`, so the warning waits for three of those.
 
-   PHP's own limits apply to every request first (T-111g): uploads can be no
-   larger than `post_max_size`. Oculus reads it with each request and shows
-   staff the smaller of it and Oculus's own limit; System settings › Health
-   shows it. To allow larger files, raise it in Site Tools › Devs › PHP
-   Manager › PHP Variables.
+   PHP's own limits apply to every request first (T-111g): one request can
+   carry no more than `post_max_size`. A record's larger files are sent in
+   pieces (S-3110), up to Oculus's own limit (`OCULUS_FILE_MAX_MIB`, 2 GiB
+   unless set); deed scans, site images and imports are sent in one request,
+   so `post_max_size` is their limit. System settings › Health shows both. To
+   raise it: Site Tools › Devs › PHP Manager › PHP Variables.
 
    **Large files go through a folder, not memory (S-199, D-282).** A
    request's body over 256 KiB (an upload) is copied by `index.php` in small
@@ -528,7 +529,7 @@ unavailable", and "Something went wrong" in the admin). So:
 - **Limits on SiteGround's shared plans:** about 80 processes for the
   account (each page is one Node process while it runs), about 0.6–0.7 s and
   130 MB of memory per request, and PHP's `post_max_size` caps the size of
-  a file staff can upload, below Oculus's own (`upload_max_filesize` isn't
+  one request, not of a record's file (sent in pieces, S-3110; `upload_max_filesize` isn't
   used; since S-199 `memory_limit` isn't either). An answer Oculus sends is
   still held once in Node's memory while it is made (S-224).
 - Every request starts the server again, so pages are slower than a normal

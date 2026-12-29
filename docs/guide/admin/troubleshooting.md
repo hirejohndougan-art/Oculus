@@ -33,7 +33,7 @@ Never paste a database URL, a secret key or a password into a message asking for
 
 ## Uploads fail
 
-- The file is larger than Oculus's limit or the host's (PHP's `post_max_size` on shared hosting); System settings › Health shows the smaller one.
+- The file is larger than Oculus's limit or the host's (PHP's `post_max_size` on shared hosting, which doesn't limit files added to records: those are sent in pieces); System settings › Health shows the smaller one.
 - The disk is short of space: uploads are refused when they would leave less free than the floor (5% or 2 GiB, whichever is smaller).
 - The virus scanner can't be reached, or the file is infected: [Virus scanning](scanning.md).
 

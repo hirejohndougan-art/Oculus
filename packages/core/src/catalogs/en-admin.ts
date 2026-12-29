@@ -4181,6 +4181,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
   "admin.records.photo_metadata.a_browser_can_t_play_this":
     "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.",
+  "admin.records.upload_guide.too_many_uploads":
+    "You have 20 large uploads that were never finished. They clear by themselves after two days; then add this file again.",
+  "admin.records.upload_guide.in_pieces":
+    "Large files are sent in pieces. If the connection drops, keep this page open and it carries on by itself.",
+  "admin.records.upload_guide.which_play": "Which video and sound files play?",
+  "admin.records.upload_guide.best":
+    "Best for everyone: MP4 with H.264 video and AAC sound, or MP3 for sound only.",
+  "admin.records.upload_guide.also":
+    "These play in current browsers too: WebM with VP9 or VP8 video, and M4A, WAV or FLAC sound.",
+  "admin.records.upload_guide.av1":
+    "AV1, in MP4 or WebM, is the most modern and makes the smallest files, but older iPhones, iPads and Macs can't play it.",
+  "admin.records.upload_guide.some":
+    "H.265 (HEVC) and MKV play only in some browsers. Convert them to MP4 with H.264 first.",
+  "admin.records.upload_guide.download_only":
+    "MOV (what iPhones usually record), AVI and OGG are kept and can be downloaded, but don't play here.",
+  "admin.records.upload_guide.never_converts":
+    "Oculus never converts a recording. Keep your original, and add an MP4 copy for people to watch.",
+  "admin.records.upload_guide.av1_file":
+    "This video is AV1. Older iPhones, iPads and Macs can't play it; MP4 with H.264 video plays for everyone.",
   "admin.records.ead_import.level.fonds": "{count, plural, one {# fonds} other {# fonds}}",
   "admin.records.ead_import.level.series": "{count, plural, one {# series} other {# series}}",
   "admin.records.ead_import.level.collection":

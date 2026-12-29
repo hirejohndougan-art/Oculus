@@ -414,11 +414,15 @@ describe("the upload size in one-request mode (T-111g)", () => {
       },
       oneRequest,
     );
-    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 62 MiB a file" });
+    expect(p).toMatchObject({
+      status: "fallback",
+      using:
+        "Oculus's own limit, 2048 MiB a file on a record (sent in pieces); PHP's limit, 62 MiB, elsewhere",
+    });
     expect(p.detail).toContain("post_max_size 64 MiB");
     expect(p.detail).toContain("upload_max_filesize 2 MiB (not used");
     expect(p.detail).toContain("max_execution_time 120 s");
-    expect(p.detail).toContain("Oculus's own limit is 500 MiB");
+    expect(p.detail).toContain("up to Oculus's own limit of 2048 MiB");
     expect(p.fix).toContain("PHP Manager");
     // Small enough to matter: a warning, on the Problems list.
     const tiny = uploadsProbe({ env: {}, phpLimits: { postMaxBytes: 2 * MIB } }, oneRequest);
@@ -441,7 +445,11 @@ describe("the upload size in one-request mode (T-111g)", () => {
       },
       oneRequest,
     );
-    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 64 MiB a file" });
+    expect(p).toMatchObject({
+      status: "fallback",
+      using:
+        "Oculus's own limit, 2048 MiB a file on a record (sent in pieces); PHP's limit, 64 MiB, elsewhere",
+    });
     expect(p.detail).toContain("memory_limit 128 MiB (not used for uploads");
     expect(p.fix).toContain("post_max_size");
     expect(p.fix).not.toContain("memory_limit");

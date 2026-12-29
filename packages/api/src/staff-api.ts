@@ -485,6 +485,25 @@ export const GIVING_ROUTES = Object.freeze([
   { method: "GET", path: "/api/volunteer-hours/by-year" },
 ] as const);
 
+/** One piece of a file sent in pieces (S-3110), unless the host takes less in one request. */
+export const FILE_PIECE_BYTES = 16 * 1024 * 1024;
+
+/** A record's file in pieces (S-3110), its module loaded on first use. */
+export function filePiecesRoutes(pieceBytes: number) {
+  return [
+    { method: "POST", path: "/api/records/:id/files/pieces" },
+    // An upload route for its longer time limit: the whole file is hashed.
+    {
+      method: "POST",
+      path: "/api/records/:id/files/pieces/:uploadId",
+      upload: { maxBytes: 1024 },
+    },
+    { method: "GET", path: "/api/file-pieces/:uploadId" },
+    { method: "POST", path: "/api/file-pieces/:uploadId", upload: { maxBytes: pieceBytes } },
+    { method: "DELETE", path: "/api/file-pieces/:uploadId" },
+  ] as const;
+}
+
 /** "Check my setup"'s routes (T-189, D-407), their module loaded on first use. */
 export const SETUP_ROUTES = Object.freeze([
   { method: "GET", path: "/api/system/setup" },
@@ -1087,6 +1106,12 @@ export interface StaffApiOptions {
    * files_unavailable`.
    */
   readonly files?: FileStore;
+  /**
+   * The largest body one request can carry here (S-3110): PHP's limit in
+   * one-request mode; left out, no less than the store's cap. A record's
+   * larger files arrive in pieces; every other screen takes no more than this.
+   */
+  readonly requestMaxBytes?: number | undefined;
   /** For tests: the GET a picture's web address is fetched with (S-2770). */
   readonly pictureGet?: RawGet;
   /**
@@ -2251,8 +2276,22 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
   const files = options.files;
   // The printed forms read downloaded CJK fonts from the files folder (S-127d, D-840).
   setPrintedFontsFilesDir(files?.dir);
-  // The route's own streaming cap is the store's per-file cap (D-086).
-  const uploadLimit = files?.maxFileBytes ?? 1;
+  // The route's own streaming cap is the store's per-file cap (D-086), or
+  // the host's cap on one request when that is smaller (S-3110).
+  const uploadLimit = Math.min(
+    files?.maxFileBytes ?? 1,
+    options.requestMaxBytes ?? Number.POSITIVE_INFINITY,
+  );
+  /** The size of one piece (S-3110). */
+  const pieceBytes = Math.min(
+    FILE_PIECE_BYTES,
+    Math.max(1, options.requestMaxBytes ?? FILE_PIECE_BYTES),
+  );
+  /** What screens that send a file in one request may be given (S-3110). */
+  const oneRequestLimit = (): number | null => {
+    const limit = service.fileUploadLimit();
+    return limit === undefined ? null : Math.min(limit, uploadLimit);
+  };
 
   /**
    * An upload's bytes into the files store, for every staff route that takes
@@ -3362,7 +3401,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const result = await service.listAccessionFiles(context, request.params.id ?? "");
         return answer(result, reply, (value) => ({
           files: value,
-          maxFileBytes: service.fileUploadLimit() ?? null,
+          maxFileBytes: oneRequestLimit(),
         }));
       }),
     },
@@ -3386,6 +3425,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const result = await service.deedOfGift(context, recordId(request));
         return answer(result, reply, (value) => value);
       }),
+    },
+    {
+      // The largest file this server takes (S-3100), for the screens that add
+      // files before there is a record to ask about; as the lists below say it.
+      method: "GET",
+      path: "/api/upload-limit",
+      handler: signedIn("read", false, () =>
+        Promise.resolve({ maxFileBytes: service.fileUploadLimit() ?? null }),
+      ),
     },
     {
       // The asset's files: name, size, sniffed type, who and when. Never
@@ -4308,6 +4356,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             mailAvailable: options.mailAvailable === true,
             // The connector's upload tools (T-128d).
             ...(options.files === undefined ? {} : { files: options.files }),
+            requestMaxBytes: options.requestMaxBytes,
           },
           { service, db: db as TransactionalDb, log, signedIn },
         )
@@ -4623,6 +4672,16 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         ...(options.communityInvitations?.deliver === undefined
           ? {}
           : { deliver: options.communityInvitations.deliver }),
+      }),
+    ),
+    // A record's file in pieces (S-3110), for one the host won't take in one request.
+    ...lazyRoutes(filePiecesRoutes(pieceBytes), async () =>
+      (await import("./file-pieces-api.js")).filePiecesApiRoutes({
+        service,
+        log,
+        signedIn,
+        files,
+        pieceBytes,
       }),
     ),
     // The NAGPRA switch and mark (T-171b1, D-602).
