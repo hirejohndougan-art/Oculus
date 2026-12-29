@@ -28,7 +28,7 @@ import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
 import { RecordLinks } from "./RecordLinks";
-import { Problems } from "./Settings";
+import { KeyTaken, Problems } from "./Settings";
 import {
   NUMBERING_NAMES,
   SEPARATORS,
@@ -570,7 +570,9 @@ function TypeForm(props: {
         <p className={records.meta}>
           {tr("admin.settings.identifier_types.the_server_checks_the_type")}
         </p>
-        {conflict ? (
+        {conflict && stored === undefined ? (
+          <KeyTaken />
+        ) : conflict ? (
           <div role="alert">
             <Note tone="amber">
               {tr("admin.settings.identifier_types.someone_else_changed_this_id")}{" "}

@@ -88,6 +88,18 @@ describe("time zone settings", () => {
     expect((field() as HTMLInputElement).value).toBe("");
   });
 
+  it("writes the day in the admin's language (S-2028)", async () => {
+    browserIn("UTC");
+    server({ "GET /api/organization/time-zone": [200, UTC] }, { ...admin, language: "es" });
+    document.documentElement.lang = "es";
+    try {
+      renderAt("/settings/time-zone");
+      expect(await screen.findByText(/martes, 1 de diciembre de 2026/)).toBeTruthy();
+    } finally {
+      document.documentElement.lang = "en";
+    }
+  });
+
   it("cancelling sends nothing, and a name that can't be a zone is never asked about", async () => {
     browserIn("UTC");
     const sent = server({ "GET /api/organization/time-zone": [200, UTC] });

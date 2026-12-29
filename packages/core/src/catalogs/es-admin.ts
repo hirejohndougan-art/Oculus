@@ -5733,6 +5733,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.settings.load_their_version": "Cargar su versión",
   "admin.settings.settings.saved": "Guardado.",
   "admin.settings.settings.save_sign_in_rules": "Guardar reglas de inicio de sesión",
+  "admin.settings.settings.key_taken":
+    "Ya existe uno con esta clave, así que no se guardó nada. Elija otra clave.",
   "admin.settings.settings.only_system_managers_can_change_this":
     "Solo los administradores del sistema pueden cambiar esto.",
   "admin.settings.settings.that_isn_t_there_any_more":
@@ -6070,6 +6072,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.template_editor.roles_using_name": "Roles que usan {name}",
   "admin.settings.template_editor.fields_on_name": "Campos en {name}",
   "admin.settings.template_editor.field_value": "Campo {value}",
+  "admin.settings.template_editor.name_required": "{name} (obligatorio)",
   "admin.settings.template_editor.add_a_screen": "Agregar una pantalla",
   "admin.settings.time_zone.loading": "Cargando…",
   "admin.settings.time_zone.time_zone": "Zona horaria",
@@ -10717,6 +10720,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "wizard.add_item.batch_saved": "{count, plural, one {# objeto} other {# objetos}}",
   "wizard.add_item.saved_draft": "un registro en borrador",
   "wizard.add_item.saved_drafts": "registros en borrador",
+  "wizard.add_item.files_limit":
+    "Se pueden agregar como máximo {max} archivos a la vez: {count, plural, one {se dejó fuera # archivo} other {se dejaron fuera # archivos}}.",
+  "wizard.add_item.not_sent":
+    "un registro en borrador, pero no se envió a aprobación ({problem}): ábralo y envíelo desde allí",
+  "wizard.add_item.not_sent_many":
+    "registros en borrador, pero {count, plural, one {# de ellos no se envió} other {# de ellos no se enviaron}} a aprobación ({problem}): ábralos y envíelos desde allí",
   "wizard.add_item.saved_for_approval_many": "registros enviados para aprobación",
   "wizard.add_item.files_failed":
     "{what}; no se pudieron agregar {names}: abra el registro y agréguelos desde Archivos",

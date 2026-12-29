@@ -30,7 +30,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { FileTrigger } from "react-aria-components";
 import { t } from "../i18n";
-import { api, problemText } from "../api";
+import { api, serverWords } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice, TextInput } from "../records/controls";
@@ -54,7 +54,7 @@ import styles from "../records/Records.module.css";
 import { mayCatalog } from "./way";
 import { QUESTION_ID, Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
 import { DateInWordsHelper } from "./DateInWords";
-import { stepsFromTemplate, type WizardStep } from "./model";
+import { WizardProblem, stepsFromTemplate, type WizardStep } from "./model";
 import { PlainTerm } from "./PlainTerm";
 import { profileOfTemplate } from "./plain";
 import { addFileToItem, scanTemplateFor } from "./itemFiles";
@@ -431,7 +431,9 @@ export function decodeItem(raw: unknown, template: FieldTemplate): ItemAnswers |
   const stored = typeof a.fields === "object" && a.fields !== null ? a.fields : {};
   for (const f of template.fields) {
     const v = (stored as Record<string, unknown>)[f.key];
-    if (v !== undefined) fields[f.key] = formValueOf(f, storedValueOf(f, v as FormValue));
+    // Kept as a record keeps it, so read as one: a number, a measurement or a
+    // yes or no isn't a form's text (S-2024).
+    if (v !== undefined) fields[f.key] = formValueOf(f, v);
   }
   const dateNotes: Record<string, DateNote> = {};
   if (typeof a.dateNotes === "object" && a.dateNotes !== null) {
@@ -509,6 +511,11 @@ interface Picked {
   readonly n: number;
 }
 
+/** The most files one item, or one batch, is given at once. */
+const MAX_FILES = 500;
+/** What a computer keeps in a folder for itself (.DS_Store, Thumbs.db), never a photo. */
+const NOT_A_PHOTO = /^(\.|thumbs\.db$|desktop\.ini$)/i;
+
 /** The photo or scan step's controls (S-471): choose files, take a photo, or choose a folder. */
 function FilesStep(props: {
   readonly answers: ItemAnswers;
@@ -517,10 +524,13 @@ function FilesStep(props: {
   readonly setPicked: (picked: readonly Picked[]) => void;
 }) {
   const { answers, picked } = props;
+  const [leftOut, setLeftOut] = useState(0);
   const choose = (list: FileList | null) => {
     if (list === null) return;
     // A folder holds other things too: only its files with something in them.
-    const files = [...list].filter((f) => f.size > 0).slice(0, 500 - picked.length);
+    const usable = [...list].filter((f) => f.size > 0 && !NOT_A_PHOTO.test(f.name));
+    const files = usable.slice(0, MAX_FILES - picked.length);
+    setLeftOut(usable.length - files.length);
     const start = picked.reduce((m, p) => Math.max(m, p.n), 0);
     const next = [...picked, ...files.map((file, i) => ({ file, n: start + i + 1 }))];
     props.setPicked(next);
@@ -548,6 +558,11 @@ function FilesStep(props: {
           <Button variant="secondary">{t("wizard.add_item.choose_folder")}</Button>
         </FileTrigger>
       </div>
+      {leftOut === 0 ? null : (
+        <Note tone="amber" alert>
+          {t("wizard.add_item.files_limit", { max: MAX_FILES, count: leftOut })}
+        </Note>
+      )}
       {picked.length === 0 ? null : (
         <div>
           <p className={styles.meta}>{t("wizard.add_item.chosen_files")}</p>
@@ -643,6 +658,8 @@ export function AddItem(props: { readonly siteId: string }) {
   // Files can't be kept with an unfinished wizard: they wait here until the save.
   const [picked, setPicked] = useState<readonly Picked[]>([]);
   const [pickedTotal, setPickedTotal] = useState(0);
+  // A batch that stopped partway goes on as one, even with a single photo left (S-2025).
+  const [stopped, setStopped] = useState(false);
 
   if (abilities.isPending || templates.isPending || types.isPending) {
     return <p role="status">{t("common.loading")}</p>;
@@ -736,17 +753,27 @@ export function AddItem(props: { readonly siteId: string }) {
         : `/sites/${siteId}/authorities/${id}`;
   const choosePicked = (next: readonly Picked[]) => {
     setPicked(next);
+    setStopped(false);
     setPickedTotal(next.reduce((m, p) => Math.max(m, p.n), 0));
   };
 
-  /** Saves one draft item titled `title` and adds `files` to it; the names of files that failed. */
+  /**
+   * Saves one draft item titled `title` and adds `files` to it: the names of
+   * files that failed, and why it wasn't sent for approval when that failed.
+   * Once the item is saved nothing here throws: trying again would make a
+   * second one (S-2025).
+   */
   async function saveOne(
     a: ItemAnswers,
     notSure: readonly string[],
     title: string,
     files: readonly File[],
     forApproval: boolean,
-  ): Promise<{ readonly id: string; readonly failed: readonly string[] }> {
+  ): Promise<{
+    readonly id: string;
+    readonly failed: readonly string[];
+    readonly notSent?: string;
+  }> {
     const form = formFor(a);
     const scanTemplate = scanTemplateOf(form);
     const draft = { ...draftFrom(a, notSure), title };
@@ -768,12 +795,16 @@ export function AddItem(props: { readonly siteId: string }) {
       }
     }
     if (forApproval) {
-      await api(`/api/records/${encodeURIComponent(saved.record.id)}/submit-for-review`, {
-        method: "POST",
-        body: {},
-        ifMatch: saved.version ?? 1,
-        site: siteId,
-      });
+      try {
+        await api(`/api/records/${encodeURIComponent(saved.record.id)}/submit-for-review`, {
+          method: "POST",
+          body: {},
+          ifMatch: saved.version ?? 1,
+          site: siteId,
+        });
+      } catch (error) {
+        return { id: saved.record.id, failed, notSent: serverWords(error) };
+      }
     }
     return { id: saved.record.id, failed };
   }
@@ -790,7 +821,7 @@ export function AddItem(props: { readonly siteId: string }) {
         ? what
         : t("wizard.add_item.files_failed", { what, names: failed.join(", ") });
     const { kind } = formFor(a);
-    if (kind !== "object" || a.batch !== true || picked.length < 2) {
+    if (kind !== "object" || a.batch !== true || (picked.length < 2 && !stopped)) {
       const made = await saveOne(
         a,
         notSure,
@@ -799,9 +830,12 @@ export function AddItem(props: { readonly siteId: string }) {
         forApproval,
       );
       choosePicked([]);
-      const what = forApproval
-        ? t("wizard.add_item.sent_for_approval")
-        : t("wizard.add_item.saved_draft");
+      const what =
+        made.notSent !== undefined
+          ? t("wizard.add_item.not_sent", { problem: made.notSent })
+          : forApproval
+            ? t("wizard.add_item.sent_for_approval")
+            : t("wizard.add_item.saved_draft");
       return {
         title,
         href: pageOf(kind, made.id),
@@ -815,6 +849,7 @@ export function AddItem(props: { readonly siteId: string }) {
     let left = [...picked];
     let done = 0;
     const failed: string[] = [];
+    const notSent: string[] = [];
     for (const p of picked) {
       try {
         const made = await saveOne(
@@ -825,20 +860,29 @@ export function AddItem(props: { readonly siteId: string }) {
           forApproval,
         );
         failed.push(...made.failed);
+        if (made.notSent !== undefined) notSent.push(made.notSent);
       } catch (error) {
         // What was saved stays saved; only the photos left are kept for another try.
         setPicked(left);
-        throw new Error(t("wizard.add_item.batch_stopped", { done, problem: problemText(error) }), {
-          cause: error,
-        });
+        setStopped(true);
+        throw new WizardProblem(
+          t("wizard.add_item.batch_stopped", { done, problem: serverWords(error) }),
+          { cause: error },
+        );
       }
       done += 1;
       left = left.filter((x) => x !== p);
     }
     choosePicked([]);
-    const what = forApproval
-      ? t("wizard.add_item.saved_for_approval_many")
-      : t("wizard.add_item.saved_drafts");
+    const what =
+      notSent.length > 0
+        ? t("wizard.add_item.not_sent_many", {
+            count: notSent.length,
+            problem: [...new Set(notSent)].slice(0, 3).join(" "),
+          })
+        : forApproval
+          ? t("wizard.add_item.saved_for_approval_many")
+          : t("wizard.add_item.saved_drafts");
     return {
       title: t("wizard.add_item.batch_saved", { count: done }),
       href: `/sites/${siteId}/records`,
@@ -1077,7 +1121,8 @@ export function AddItem(props: { readonly siteId: string }) {
         const title = a.title.trim();
         const { kind } = formFor(a);
         if (title === "") return [];
-        const query = new URLSearchParams({ q: title.slice(0, 200), limit: "5" });
+        // Only its own kind: a scan or a place of that name would fill the few asked for.
+        const query = new URLSearchParams({ q: title.slice(0, 200), kind, limit: "5" });
         const reply = await api<{ records: readonly ListedRecord[] }>(
           `/api/records?${query.toString()}`,
           { site: siteId },

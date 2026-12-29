@@ -91,6 +91,19 @@ export function Problems(props: { readonly error: unknown }) {
   );
 }
 
+/**
+ * A new template, type or role under a key another already has (S-2022): the
+ * refusal is the one an edit of an old copy gets, but there is nothing newer
+ * to load, so it asks for another key.
+ */
+export function KeyTaken() {
+  return (
+    <div role="alert">
+      <Note tone="amber">{t("admin.settings.settings.key_taken")}</Note>
+    </div>
+  );
+}
+
 export interface SettingsContext {
   readonly me: Me;
 }
@@ -264,6 +277,8 @@ function SiteRow(props: {
           <RowButton
             label={t("admin.settings.settings.rename_site_name", { siteName: site.siteName })}
             onPress={() => {
+              // The name as it is now, which someone else may have changed (S-2022).
+              setName(site.siteName);
               setEditing(true);
               setDone(false);
             }}
