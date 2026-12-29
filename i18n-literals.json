@@ -1,3 +1,4 @@
 {
-  "packages/api/src/pages.ts": 2
+  "packages/api/src/pages.ts": 2,
+  "packages/api/src/shared-report-page.ts": 22
 }

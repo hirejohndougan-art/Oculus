@@ -1,0 +1,12 @@
+run	found_on	state	problem	could_have
+F54	2026-12-29	held	A research visit or other use of the collection could no longer be marked done or cancelled once one of the records it names had been deleted, or put where the person can't see it	Left finished visits out of the yearly counts for grant reports, or made staff take the record's name off the visit to save it
+F54	2026-12-29	held	The month's list of uses asked the database about every record named, one at a time, and stopped giving names after two thousand	Made a busy month slow to open, and showed records as hidden when they were not
+F54	2026-12-29	held	A research request whose words held a tab, as text pasted from a spreadsheet does, could not be turned into a visit	Left staff unable to book that visitor, with a message about characters nobody can see
+F54	2026-12-29	held	On a WordPress page, a collection whose name has an "and" sign was looked for under the wrong name, and a long name with accents was refused	Showed visitors an empty list, or nothing at all
+F54	2026-12-29	held	In WordPress, the wide and full width chosen for the Oculus block did nothing on the page	Left the collection narrow whatever was chosen
+F54	2026-12-29	held	In WordPress, a mistyped Oculus address wiped the one that worked	Took the collection off every page showing it until someone noticed
+F54	2026-12-29	held	The tool that measures a site of thousands of pages against the host's limits had stopped working halfway	Left nobody able to check that a very large site still fits the host
+F54	2026-12-29	held	On Windows, an update that changed the file that starts Oculus could carry on from the middle of a line of the new one	Made Oculus fail to start right after an update
+F54	2026-12-29	held	On Windows, a crash while starting was taken for a normal end	Closed the window at once with no word of what went wrong
+F54	2026-12-29	held	The checks made before a version goes out missed some of what the server loads at every start, and passed a part that could not load at all for most reasons	Let a slow or broken version reach the live site, which installs new versions by itself
+F54	2026-12-29	held	The check for words not yet translated skipped any visitor page whose file had an unexpected name	Let English words onto Spanish pages with nobody told
