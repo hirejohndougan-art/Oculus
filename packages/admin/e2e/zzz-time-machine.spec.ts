@@ -219,7 +219,7 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
       new RegExp(`/records/${quarter}$`),
     );
     await expect(visitor.locator(".place-nearby")).toContainText("Invented rope mill");
-    await expect(visitor.locator(".place-map svg image").first()).toBeVisible();
+    await expect(visitor.locator(".place-map .leaflet-tile").first()).toBeVisible();
     expect(await fits(visitor), `place, ${size}`).toBe(true);
     await withoutFooterHeading(visitor);
     await accessible(visitor, `A place's page (${size})`);

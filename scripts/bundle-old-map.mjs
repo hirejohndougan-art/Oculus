@@ -1,5 +1,6 @@
-// The old map page's script and stylesheet (T-215, D-1465): the one public
-// page with a moving map. Leaflet (BSD-2-Clause) and Allmaps (MIT) are bundled
+// The old map page's script and stylesheet (T-215, D-1465), and the script of
+// the other public maps that move (S-3120, D-1490), which has Leaflet alone:
+// both use the one stylesheet. Leaflet (BSD-2-Clause) and Allmaps (MIT) are bundled
 // into packages/api/dist/old-map/ with their licenses' texts at the end, so
 // the server needs none of them installed and a page asks this site for one
 // file. Two things are left out on purpose (packages/api/browser): zod, whose
@@ -69,10 +70,11 @@ export function licensesOf(packages) {
     .join("\n\n----\n\n");
 }
 
-export async function bundleOldMap(out = OUT) {
+/** Bundles one of packages/api/browser's scripts, its packages' licenses at the end. */
+async function bundle(name, out) {
   const result = await build({
     absWorkingDir: root,
-    entryPoints: [join(browser, "old-map.js")],
+    entryPoints: [join(browser, `${name}.js`)],
     bundle: true,
     minify: true,
     format: "iife",
@@ -87,6 +89,14 @@ export async function bundleOldMap(out = OUT) {
   const packages = packagesIn(Object.keys(result.metafile.inputs));
   const notes = licensesOf(packages).replaceAll("*/", "* /");
   const script = `${result.outputFiles[0].text}/*!\nThis file holds these packages:\n\n${notes}\n*/\n`;
+  if (!existsSync(out)) mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, `${name}.browser.js`), script);
+  return { bytes: Buffer.byteLength(script), packages: [...packages.keys()] };
+}
+
+export async function bundleOldMap(out = OUT) {
+  const oldMap = await bundle("old-map", out);
+  const liveMap = await bundle("live-map", out);
   // Leaflet's own rules, but for the pictures of controls this page doesn't have.
   const css = readFileSync(
     join(dirname(require.resolve("leaflet/package.json")), "dist", "leaflet.css"),
@@ -94,15 +104,13 @@ export async function bundleOldMap(out = OUT) {
   )
     .replace(/[^{}]*\{[^{}]*url\([^{}]*\}/g, "")
     .replace(/behavior\s*:[^;]*;/g, "");
-  if (!existsSync(out)) mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, "old-map.browser.js"), script);
   writeFileSync(join(out, "old-map.css"), css);
-  return { bytes: Buffer.byteLength(script), packages: [...packages.keys()] };
+  return { ...oldMap, liveMap };
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { bytes, packages } = await bundleOldMap();
+  const { bytes, packages, liveMap } = await bundleOldMap();
   console.log(
-    `Bundled the old map page's script: ${String(Math.round(bytes / 1024))} KB, ${String(packages.length)} packages`,
+    `Bundled the old map page's script: ${String(Math.round(bytes / 1024))} KB, ${String(packages.length)} packages; the moving maps' ${String(Math.round(liveMap.bytes / 1024))} KB`,
   );
 }

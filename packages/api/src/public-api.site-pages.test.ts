@@ -37,6 +37,7 @@ import { buildAdminServer } from "./admin-server.js";
 import { makeJpeg, pngOf } from "../../service/src/images.fixtures.js";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { CSRF_HEADER, FILE_NAME_HEADER } from "./staff-api.js";
+import { liveMapAssets } from "./live-map.js";
 import { PUBLIC_LOOK_CACHE_MS } from "./public-pages.js";
 import {
   INC,
@@ -1957,7 +1958,14 @@ describe("map blocks on the public host (T-086b1)", () => {
     const csp = String(page.headers["content-security-policy"]);
     expect(csp).toContain("img-src 'self' https://tile.openstreetmap.org;");
     expect(csp).toContain("default-src 'none'");
-    expect(csp).not.toContain("script-src");
+    // The map's own script, where the build made it (S-3120): this site's, and no other's.
+    if (liveMapAssets() === null) expect(csp).not.toContain("script-src");
+    else {
+      expect(csp).toContain("script-src 'self';");
+      expect(csp).toContain("connect-src 'self';");
+      expect(body).toMatch(/<script src="\/site\/live-map\.js\?v=[0-9a-f]{16}" defer><\/script>/);
+    }
+    expect(csp).not.toMatch(/unsafe|\*/);
     expect(page.headers["referrer-policy"]).toBe("strict-origin");
     // A page without a map keeps the usual policy.
     const about = await get("/about", BROWSER);
@@ -1978,6 +1986,7 @@ describe("map blocks on the public host (T-086b1)", () => {
     // 2026-12-10) are not the map.
     expect(off.body.slice(off.body.indexOf("<main"))).not.toContain("<svg");
     expect(off.body).toContain(`href="/records/${depot}"`);
+    expect(String(off.headers["content-security-policy"])).not.toContain("script-src");
     expect(String(off.headers["content-security-policy"])).toContain("img-src 'self';");
     expect(off.headers["referrer-policy"]).toBe("no-referrer");
   });

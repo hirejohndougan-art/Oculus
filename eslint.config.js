@@ -41,14 +41,17 @@ export default tseslint.config(
     languageOptions: {
       globals: Object.fromEntries(
         [
+          "clearTimeout",
           "console",
           "createImageBitmap",
           "devicePixelRatio",
           "document",
+          "DOMParser",
           "fetch",
           "location",
           "matchMedia",
           "MessageChannel",
+          "ResizeObserver",
           "setTimeout",
         ].map((name) => [name, "readonly"]),
       ),
