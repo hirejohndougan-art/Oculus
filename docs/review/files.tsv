@@ -2261,7 +2261,7 @@ F43	test	packages/service/src/starter-site.test.ts	380
 F43	test	packages/service/src/themes.test.ts	2767		
 F44	code	packages/service/src/site-media.ts	475	2026-12-29	31f690950d
 F44	code	packages/service/src/site-news.ts	476	2026-12-29	39ad23080c
-F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-29	f02320b01f
+F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-29	62dae0d6b8
 F44	code	packages/service/src/site-page-lists.ts	214	2026-12-29	b0f7496984
 F44	code	packages/service/src/site-page-revisions.ts	232	2026-12-27	ff354a5c30
 F44	code	packages/service/src/site-redirects.ts	173	2026-12-29	ef61343099

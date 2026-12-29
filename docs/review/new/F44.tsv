@@ -1,7 +1,5 @@
 run	found_on	state	problem	could_have
-F44	2026-12-29	held	The Exhibits page couldn't be rearranged: every save was refused for leaving out a part that is no longer used or shown	Left no way to change the wording or order of that page
 F44	2026-12-29	held	Taking a page off the site for more work and deleting the shared block it had used stopped the whole site's changes from being published, with a message about an exhibit that had nothing to do with it	Kept finished changes from reaching visitors, with no clue what to put right
-F44	2026-12-29	held	A shared block could be saved and published with a picture the site doesn't have, though a page with the same mistake is refused	Showed visitors a broken picture on every page with that block
 F44	2026-12-29	held	The site's own small icon could be replaced by any picture, however large or wide, from the Pictures screen	Made every visit load a file of up to 5 MB for a tiny icon, on a small shared server
 F44	2026-12-29	held	A theme that no longer passed the checks after an update couldn't be installed again, though the message said to do that	Left the site's look stuck until another theme was chosen
 F44	2026-12-29	held	An earlier version of the header couldn't be brought back when the site's pages had been arranged before an update gave a page a new part	Took away the way back from a header someone regretted
