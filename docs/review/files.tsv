@@ -1047,26 +1047,26 @@ F19	test	packages/api/src/staff-api.submissions.test.ts	316
 F19	test	packages/api/src/staff-api.test.ts	1294		
 F19	test	packages/api/src/staff-api.themes-all.test.ts	157		
 F19	test	packages/api/src/staff-api.themes.test.ts	1273		
-F20	code	packages/admin/src/records/RecordEditor.tsx	2773		
-F20	code	packages/admin/src/records/RecordMenu.tsx	122		
-F20	code	packages/admin/src/records/RecordPanel.tsx	147		
-F20	code	packages/admin/src/records/RecordPicker.tsx	142		
-F20	code	packages/admin/src/records/Records.module.css	1291		
-F20	code	packages/admin/src/records/ReviewQueue.tsx	150		
-F20	code	packages/admin/src/records/TextPanel.tsx	341		
-F20	code	packages/admin/src/records/TextTab.tsx	223		
-F20	code	packages/admin/src/records/TranscriptionPanel.tsx	137		
-F20	code	packages/admin/src/records/ViewOnPublicSite.tsx	156		
-F20	code	packages/admin/src/records/controls.tsx	249		
-F20	code	packages/admin/src/records/listMemory.ts	42		
-F20	code	packages/admin/src/records/model.ts	1138		
-F20	code	packages/admin/src/records/moments.ts	17		
-F20	code	packages/admin/src/records/queries.ts	363		
-F20	code	packages/admin/src/records/smartFields.ts	248		
-F20	code	packages/admin/src/screens/pending.ts	35		
-F20	code	.github/workflows/gate.yml	171		
-F20	code	.github/workflows/server-build.yml	128		
-F20	code	.github/workflows/windows-window.yml	106		
+F20	code	packages/admin/src/records/RecordEditor.tsx	2773	2026-12-29	d39f936e0a
+F20	code	packages/admin/src/records/RecordMenu.tsx	122	2026-12-29	b7e4667ade
+F20	code	packages/admin/src/records/RecordPanel.tsx	147	2026-12-29	77c2ab6fdf
+F20	code	packages/admin/src/records/RecordPicker.tsx	142	2026-12-29	c95c86715a
+F20	code	packages/admin/src/records/Records.module.css	1291	2026-12-29	c96a259374
+F20	code	packages/admin/src/records/ReviewQueue.tsx	150	2026-12-29	a8f87fdf91
+F20	code	packages/admin/src/records/TextPanel.tsx	341	2026-12-29	ab8813c535
+F20	code	packages/admin/src/records/TextTab.tsx	223	2026-12-29	4fb8a1c2fa
+F20	code	packages/admin/src/records/TranscriptionPanel.tsx	137	2026-12-29	2196c6bb9c
+F20	code	packages/admin/src/records/ViewOnPublicSite.tsx	156	2026-12-29	37f6591b5c
+F20	code	packages/admin/src/records/controls.tsx	249	2026-12-29	3ba1010657
+F20	code	packages/admin/src/records/listMemory.ts	42	2026-12-29	8f8356644b
+F20	code	packages/admin/src/records/model.ts	1138	2026-12-29	c4b7daf108
+F20	code	packages/admin/src/records/moments.ts	17	2026-12-29	2850514ee5
+F20	code	packages/admin/src/records/queries.ts	363	2026-12-29	bad88915d5
+F20	code	packages/admin/src/records/smartFields.ts	248	2026-12-29	163dd63f7d
+F20	code	packages/admin/src/screens/pending.ts	35	2026-12-29	28ff3249aa
+F20	code	.github/workflows/gate.yml	171	2026-12-29	6d28218ad8
+F20	code	.github/workflows/server-build.yml	128	2026-12-29	f93931f2db
+F20	code	.github/workflows/windows-window.yml	106	2026-12-29	06f8155928
 F20	test	packages/admin/src/builder/blueprint/tests/controls-math.cases.d.ts	2		
 F20	test	packages/admin/src/builder/blueprint/tests/controls-math.cases.js	111		
 F20	test	packages/admin/src/records/RecordEditor.test.tsx	1357		
@@ -1076,6 +1076,8 @@ F20	test	packages/admin/src/records/TextTab.test.tsx	288
 F20	test	packages/admin/src/records/ViewOnPublicSite.test.tsx	198		
 F20	test	packages/admin/src/records/model.test.ts	383		
 F20	test	packages/admin/src/wizard/model.test.ts	116		
+F20	test	packages/admin/src/records/RecordTyping.test.tsx	351		
+F20	test	scripts/server-build-publish.test.mjs	106		
 F21	code	packages/core/src/file-formats.ts	844	2026-12-28	66ba86cf86
 F21	code	packages/core/src/file-name-identifiers.ts	259	2026-12-28	dc77660803
 F21	code	packages/core/src/files.ts	273	2026-12-28	58a08b024c

@@ -3636,7 +3636,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.saved_the_public_site_shows_the":
     "Saved. The public site shows the change now.",
   "admin.records.record_editor.saved": "Saved.",
-  "admin.records.record_editor.id_numbers_n": "ID numbers ({n})",
   "admin.records.record_editor.not_saved_changes_to_this_published":
     "Not saved: changes to this published record are reviewed before they are published.",
   "admin.records.record_editor.not_saved_fix_the_problems_marked":

@@ -15,7 +15,13 @@
  * The server checks everything (core's `validateTemplate`, D-076's
  * confirmations); nothing here decides what is allowed.
  */
-import { FIELD_KINDS, RECORD_KINDS, STAFF_ONLY_KINDS, type FieldKind } from "../records/model";
+import {
+  FIELD_KINDS,
+  RECORD_KINDS,
+  STAFF_ONLY_KINDS,
+  typedNumber,
+  type FieldKind,
+} from "../records/model";
 import { t } from "../i18n";
 
 export const KIND_NAMES: Readonly<Record<FieldKind, string>> = {
@@ -560,10 +566,10 @@ export function fieldFromDraft(
   }
   if (d.kind === "number") {
     for (const bound of ["min", "max"] as const) {
-      const typed = d[bound].trim().replace(/,/g, "");
+      const typed = d[bound].trim();
       if (typed === "") continue;
       // Not a number: sent as typed, so the server says what's wrong.
-      out[bound] = /^-?(?:\d+\.?\d*|\.\d+)$/.test(typed) ? Number(typed) : d[bound].trim();
+      out[bound] = typedNumber(typed);
     }
   }
   return out;

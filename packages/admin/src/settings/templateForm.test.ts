@@ -138,6 +138,10 @@ describe("the template form's new kinds (T-192b, D-335)", () => {
   it("sends a number field's smallest and largest values, and only for a number field", () => {
     const out = fieldFromDraft({ ...base, kind: "number", min: "0", max: "1,000" });
     expect(out).toMatchObject({ min: 0, max: 1000 });
+    // "1,5" isn't fifteen: the server says it isn't a number (S-1692).
+    expect(fieldFromDraft({ ...base, kind: "number", min: "1,5", max: "" })).toMatchObject({
+      min: "1,5",
+    });
     expect(fieldFromDraft({ ...base, kind: "number", min: "none", max: "" })).toMatchObject({
       min: "none",
     });

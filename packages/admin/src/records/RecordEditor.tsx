@@ -68,7 +68,7 @@ import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from "rea
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthorityUses } from "../authorities/queries";
-import { useCollectionUnit } from "../collections/queries";
+import { LEVEL_NAMES, useCollectionUnit } from "../collections/queries";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
 import { ItemWizardsLazy, UseWizardLazy } from "../wizard/lazy";
@@ -112,6 +112,7 @@ import {
   LEVELS,
   MOVE_LABELS,
   REVIEW_FIRST,
+  differenceLabel,
   draftOf,
   fieldsShown,
   formValueOf,
@@ -360,6 +361,10 @@ const STAFF_ONLY_ABOVE = () => t("admin.records.record_editor.a_unit_above_this_
 
 /** After publishing a record whose template has no Dublin Core mapping (D-096). */
 const PUBLISHED_UNSHOWN = () => t("admin.records.record_editor.published_but_no_public_site_shows");
+
+/** A person, a family or an organization, in words; nothing before one is chosen. */
+const agentTypeName = (type: string): string =>
+  (AGENT_TYPES as readonly string[]).includes(type) ? t(`card.kind.${type}`) : type;
 
 const MOVE_DONE: Readonly<Record<WorkflowMove, string>> = {
   get "submit-for-review"() {
@@ -735,7 +740,7 @@ function Editor(props: EditorProps) {
         : draftOf(reply.record, template),
     [reply, template, initial],
   );
-  const [draft, setDraft] = useState<Draft>(start);
+  const [draft, putDraft] = useState<Draft>(start);
   const [issues, setIssues] = useState<readonly Issue[]>([]);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
@@ -763,6 +768,15 @@ function Editor(props: EditorProps) {
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
+  // Nothing is typed into a form that is being saved (S-1696): the saved version
+  // starts a fresh one, and what came in between would be gone without a word.
+  const setDraft: typeof putDraft = (change) => {
+    if (!busy) putDraft(change);
+  };
+  // Page text typed on the Text tab and not saved.
+  const [textUnsaved, setTextUnsaved] = useState(false);
+  // Copying the saved record while the form holds changes: asked first (S-1694).
+  const [askDuplicate, setAskDuplicate] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   // The record holds ID numbers (S-717): asked again, to delete it with them.
   const [askDeleteNumbers, setAskDeleteNumbers] = useState(false);
@@ -785,6 +799,9 @@ function Editor(props: EditorProps) {
   // The draft as it was proposed: on screen still, but no longer unsaved work.
   const [proposedAs, setProposedAs] = useState<Draft>();
   const lastChecked = useRef("");
+  // Each check's number: an answer to an older one is dropped.
+  const checks = useRef(0);
+  const [toCheck, setToCheck] = useState(0);
   const leaving = useRef(false);
 
   const can = reply?.can ?? { edit: true, history: false, publish: false, delete: false };
@@ -799,6 +816,12 @@ function Editor(props: EditorProps) {
   const dirty =
     !sameDraft(draft, start, template) &&
     !(proposedAs !== undefined && sameDraft(draft, proposedAs, template));
+  // A new record filled in by a wizard or a message is unsaved work before anything is typed (S-1694).
+  const unsaved =
+    dirty ||
+    (creating &&
+      template !== undefined &&
+      !sameDraft(draft, newDraft(draft.kind, template, start.recordTypeKey), template));
   const readOnly = !can.edit;
   const fieldKeys = useMemo(() => new Set((template?.fields ?? []).map((f) => f.key)), [template]);
   // Smart forms (T-194b, D-612): the values as they would be saved, for the rules.
@@ -883,7 +906,9 @@ function Editor(props: EditorProps) {
       const others = Object.fromEntries(Object.entries(d.fields).filter(([k]) => k !== fieldKey));
       return { ...d, fields: saved === undefined ? others : { ...others, [fieldKey]: saved } };
     });
-    // Its problem goes with what was typed.
+    // Its problem goes with what was typed, and comes back if the same is typed again.
+    lastChecked.current = "";
+    checks.current += 1;
     setIssues((all) => all.filter((i) => issueTarget(i, fieldKeys) !== key));
     closeField(key);
   };
@@ -985,17 +1010,17 @@ function Editor(props: EditorProps) {
 
   // Leaving with unsaved changes: ask in the app; the browser asks on reload.
   const promptPlace = useContext(KeptPromptPlace);
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty &&
-      !leaving.current &&
-      !isSessionEnding() &&
-      currentLocation.pathname !== nextLocation.pathname,
-  );
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => {
+    if (leaving.current || isSessionEnding()) return false;
+    if (currentLocation.pathname !== nextLocation.pathname) return unsaved || textUnsaved;
+    // The open file's text goes when another file, or another tab, is opened (S-1696).
+    const file = (search: string) => new URLSearchParams(search).get("file");
+    return textUnsaved && file(currentLocation.search) !== file(nextLocation.search);
+  });
   // The idle warning says these changes will be lost (T-062, D-098).
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(unsaved || textUnsaved);
   useEffect(() => {
-    if (!dirty) return undefined;
+    if (!unsaved && !textUnsaved) return undefined;
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
@@ -1003,7 +1028,7 @@ function Editor(props: EditorProps) {
     return () => {
       window.removeEventListener("beforeunload", warn);
     };
-  }, [dirty]);
+  }, [unsaved, textUnsaved]);
 
   const base = reply === undefined ? "" : `/api/records/${encodeURIComponent(reply.record.id)}`;
 
@@ -1019,16 +1044,21 @@ function Editor(props: EditorProps) {
     };
     const text = JSON.stringify(body);
     if (!force && text === lastChecked.current) return issues;
+    checks.current += 1;
+    const mine = checks.current;
     try {
       const answer = await api<{ issues: Issue[] }>("/api/records/check", {
         method: "POST",
         body,
         site: siteId,
       });
-      lastChecked.current = text;
-      setIssues(answer.issues);
+      if (mine === checks.current) {
+        lastChecked.current = text;
+        setIssues(answer.issues);
+      }
       return answer.issues;
     } catch (error) {
+      if (mine !== checks.current) return undefined;
       if (error instanceof ApiError && error.status === 422) {
         const found = issuesIn(error.body);
         setIssues(found);
@@ -1047,8 +1077,16 @@ function Editor(props: EditorProps) {
 
   function touch(target: string) {
     setTouched((t) => (t.has(target) ? t : new Set([...t, target])));
-    void check();
+    // Checked once what was just chosen is in the form (S-1690): here it still holds the old value.
+    setToCheck((n) => n + 1);
   }
+  const checkNow = useRef(check);
+  useEffect(() => {
+    checkNow.current = check;
+  });
+  useEffect(() => {
+    if (toCheck > 0) void checkNow.current();
+  }, [toCheck]);
 
   function update(change: Partial<Draft>) {
     setDraft((d) => ({ ...d, ...change }));
@@ -1114,15 +1152,7 @@ function Editor(props: EditorProps) {
                 typeof d === "object" && d !== null ? (d as { name?: unknown }).name : undefined,
               )
               .filter((n): n is string => typeof n === "string")
-              .map((n) =>
-                n.startsWith("fields.")
-                  ? (template?.fields.find((f) => `fields.${f.key}` === n)?.label ?? n.slice(7))
-                  : n === "workflowState"
-                    ? "status"
-                    : n.startsWith("identifiers.")
-                      ? t("admin.records.record_editor.id_numbers_n", { n: n.slice(12) })
-                      : n,
-              )
+              .map((n) => differenceLabel(n, template))
           : [];
         setConflict({ changed });
         return;
@@ -1288,8 +1318,13 @@ function Editor(props: EditorProps) {
   }
 
   /** "Duplicate this record" (T-153a): a new draft from the saved record, then open it. */
-  async function duplicate() {
+  async function duplicate(confirmed = false) {
     if (reply === undefined) return;
+    if ((dirty || textUnsaved) && !confirmed) {
+      setAskDuplicate(true);
+      return;
+    }
+    setAskDuplicate(false);
     setBusy(true);
     try {
       const made = await api<{ record: { id: string } }>(`${base}/duplicate`, {
@@ -1517,7 +1552,8 @@ function Editor(props: EditorProps) {
   const panelId = (tab: RecordTab) => `${baseId}-panel-${tab}`;
   const tabHref = (tab: RecordTab) => {
     const next = new URLSearchParams(search);
-    if (tab === "details") next.delete("tab");
+    // A message beside the tagger opens Files by itself, so there Details is said (S-1695).
+    if (tab === "details" && besideMessage === undefined) next.delete("tab");
     else next.set("tab", tab);
     // The open file belongs to the Text tab (S-624).
     if (tab !== "text") next.delete("file");
@@ -1617,7 +1653,7 @@ function Editor(props: EditorProps) {
                   <Button
                     key={m}
                     variant={m === "publish" ? "primary" : "secondary"}
-                    isDisabled={busy || dirty}
+                    isDisabled={busy || dirty || textUnsaved}
                     onPress={() => void (m === "withdraw" ? askToUnpublish() : move(m))}
                   >
                     {MOVE_LABELS[m]}
@@ -1673,6 +1709,20 @@ function Editor(props: EditorProps) {
         {deleteUses === undefined ? null : <PageUseList found={deleteUses} siteId={siteId} />}
       </ConfirmPanel>
       <ConfirmPanel
+        isOpen={askDuplicate}
+        title={t("admin.records.record_editor.leave_without_saving")}
+        confirmLabel={t("admin.records.record_editor.leave_and_discard_my_changes")}
+        cancelLabel={t("admin.records.record_editor.stay_on_this_record")}
+        danger
+        busy={busy}
+        onCancel={() => {
+          setAskDuplicate(false);
+        }}
+        onConfirm={() => void duplicate(true)}
+      >
+        <p>{t("admin.records.record_editor.you_have_changes_to_this")}</p>
+      </ConfirmPanel>
+      <ConfirmPanel
         isOpen={askUnpublish !== undefined}
         title={t("records.page_uses.title")}
         confirmLabel={t("records.page_uses.confirm")}
@@ -1726,7 +1776,7 @@ function Editor(props: EditorProps) {
       {reply?.can.edit === true && draft.kind === "object" ? (
         <ItemWizardsLazy siteId={siteId} recordId={reply.record.id} />
       ) : null}
-      {moves.length > 0 && dirty ? (
+      {moves.length > 0 && (dirty || textUnsaved) ? (
         <p className={styles.meta}>
           {t("admin.records.record_editor.save_or_discard_your_changes")}
         </p>
@@ -2048,7 +2098,8 @@ function Editor(props: EditorProps) {
                       {asLine(
                         "level",
                         t("records.lines.level"),
-                        draft.level.charAt(0).toUpperCase() + draft.level.slice(1),
+                        (LEVEL_NAMES as Readonly<Record<string, string>>)[draft.level] ??
+                          draft.level,
                         <Choice
                           label={t("admin.records.record_editor.level_required")}
                           value={draft.level}
@@ -2061,7 +2112,7 @@ function Editor(props: EditorProps) {
                           }}
                           options={LEVELS.map((l) => ({
                             id: l,
-                            label: l.charAt(0).toUpperCase() + l.slice(1),
+                            label: LEVEL_NAMES[l],
                           }))}
                         />,
                         { required: true },
@@ -2171,7 +2222,7 @@ function Editor(props: EditorProps) {
                     ? asLine(
                         "agentType",
                         t("admin.records.record_editor.person_family_or_organization"),
-                        draft.agentType.charAt(0).toUpperCase() + draft.agentType.slice(1),
+                        agentTypeName(draft.agentType),
                         <Choice
                           label={t("admin.records.record_editor.person_family_or_organization")}
                           value={draft.agentType}
@@ -2183,7 +2234,7 @@ function Editor(props: EditorProps) {
                           }}
                           options={AGENT_TYPES.map((a) => ({
                             id: a,
-                            label: a.charAt(0).toUpperCase() + a.slice(1),
+                            label: agentTypeName(a),
                           }))}
                         />,
                       )
@@ -2432,6 +2483,8 @@ function Editor(props: EditorProps) {
                             setDraft(start);
                             setOpenFields(new Set());
                             setIssues([]);
+                            lastChecked.current = "";
+                            checks.current += 1;
                             setTouched(new Set());
                             setShowAll(false);
                           }}
@@ -2619,6 +2672,7 @@ function Editor(props: EditorProps) {
                   canPublish={can.publish}
                   fileId={search.get("file") ?? undefined}
                   fileHref={textHref}
+                  onUnsaved={setTextUnsaved}
                   onCloseFile={() => {
                     void navigate(textHref(undefined), { replace: true, preventScrollReset: true });
                   }}

@@ -1,0 +1,14 @@
+run	found_on	state	problem	could_have
+F20	2026-12-29	held	After picking from a list, building a name from its parts or picking a point on the map, the form was checked with the old value	Kept saying something was missing right after it was filled in
+F20	2026-12-29	held	A slow answer about an earlier version of the form could replace a newer one, and the same mistake typed again after a cancel wasn't pointed out	Showed a problem that was already fixed, or hid one until the save
+F20	2026-12-29	held	A place given only a latitude or only a longitude was saved with 0 for the other	Put the place's pin in the ocean, on the public map too, with no warning
+F20	2026-12-29	held	A number typed with a comma for the decimal point lost the comma: 12,50 became 1250	Saved a price, size or position many times too large
+F20	2026-12-29	held	When a template's field was changed to another kind, or stopped holding several values, what records already held was blanked in the form or shown as computer text	Lost the old words at the next save of anything else on the record, or put computer text on the public page
+F20	2026-12-29	held	Copying a record while changes to it were not saved threw the changes away without asking	Lost what had been typed
+F20	2026-12-29	held	Leaving a new record that a guided form or a visitor's message had filled in did not ask first	Lost all the answers given in the guided form
+F20	2026-12-29	held	With a visitor's message open beside a record, the Details tab could not be opened	Kept staff from the record's fields until they opened the record another way
+F20	2026-12-29	held	What was typed in a record, or in a page's text, while a save was on its way disappeared when the save finished	Lost words with no sign of it, most likely on a slow connection
+F20	2026-12-29	held	A page's text that was typed and not saved went without asking when another file, tab or page was opened, or when someone else saved the page	Lost a long piece of typing
+F20	2026-12-29	held	A page's text that could not be loaded showed as an empty box, and files whose reading could not be looked up showed as not read	Made staff think the text was gone and type it again
+F20	2026-12-29	held	A ready-made copy of Oculus for the server that stopped halfway through being published could not be published again, and one that hung held back newer ones for six hours	Left the live site without the update, or made it build on the host, which runs out of memory there
+F20	2026-12-29	held	Levels, kinds of people and the names of what someone else changed were in English or in the program's own words whatever the language	Would have confused staff working in Spanish once it is offered, and showed words like parentId in English

@@ -84,6 +84,8 @@ interface Props {
   /** The address of this tab with a file open, or none. */
   readonly fileHref: (fileId: string | undefined) => string;
   readonly onCloseFile: () => void;
+  /** Whether text was typed and not saved, so leaving asks first (S-1696). */
+  readonly onUnsaved?: (unsaved: boolean) => void;
 }
 
 export default function TextTab(props: Props) {
@@ -173,6 +175,11 @@ function PageTexts(props: Props) {
             </Note>
           )}
         </div>
+        {states.data === undefined && states.isError ? (
+          <Note tone="amber" alert>
+            {problemText(states.error)}
+          </Note>
+        ) : null}
         {files.isPending ? (
           <p role="status">{t("common.loading")}</p>
         ) : files.isError ? (
@@ -195,9 +202,12 @@ function PageTexts(props: Props) {
                   >
                     {f.name}
                   </Link>{" "}
-                  <span className={`${styles.pill} ${styles[TONES[state]]}`}>
-                    {states.isPending ? t("common.loading") : stateLabel(state)}
-                  </span>
+                  {/* Not known isn't "Not read" (S-1697). */}
+                  {states.data === undefined && !states.isPending ? null : (
+                    <span className={`${styles.pill} ${styles[TONES[state]]}`}>
+                      {states.isPending ? t("common.loading") : stateLabel(state)}
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -216,6 +226,7 @@ function PageTexts(props: Props) {
             showImage={servable(open)}
             onClose={props.onCloseFile}
             onChanged={refreshStates}
+            {...(props.onUnsaved === undefined ? {} : { onUnsaved: props.onUnsaved })}
           />
         </Suspense>
       )}
