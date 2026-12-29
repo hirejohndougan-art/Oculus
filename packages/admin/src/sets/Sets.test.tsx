@@ -244,7 +244,7 @@ describe("Sets", () => {
   it("takes no typing while a save is on its way, which its answer would undo (S-2003)", async () => {
     server({ [`PUT /api/sets/${SET}`]: [200, { set: { ...VIEW, name: "Lamps", version: 4 } }] });
     const answer = globalThis.fetch;
-    let go = () => {};
+    let go: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       go = resolve;
     });

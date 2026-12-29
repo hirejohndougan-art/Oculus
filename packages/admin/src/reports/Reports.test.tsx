@@ -190,7 +190,7 @@ describe("Reports", () => {
   /** Holds back the answers to `method path` until the returned function is called. */
   function holdBack(method: string, path: string): () => void {
     const answer = globalThis.fetch;
-    let go = () => {};
+    let go: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       go = resolve;
     });

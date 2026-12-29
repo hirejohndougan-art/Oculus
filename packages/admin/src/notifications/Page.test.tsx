@@ -163,16 +163,22 @@ describe("the notifications page", () => {
         : answer(input, init),
     );
     await userEvent.click(await screen.findByRole("checkbox", { name: /Select all/ }));
+    // The first is the one for all that is ticked.
+    const clear = async () => {
+      const [all] = main().getAllByRole("button", { name: "Clear" });
+      if (all === undefined) throw new Error("no Clear");
+      await userEvent.click(all);
+    };
     const reads = () => sent.filter((r) => r.path === "/api/notifications").length;
     const before = reads();
-    await userEvent.click(main().getAllByRole("button", { name: "Clear" })[0] as HTMLElement);
+    await clear();
     // A part of it may have been done.
     await waitFor(() => {
       expect(reads()).toBe(before + 1);
     });
     expect(await screen.findByText("2 selected")).toBeTruthy();
     down = false;
-    await userEvent.click(main().getAllByRole("button", { name: "Clear" })[0] as HTMLElement);
+    await clear();
     expect(await screen.findByText("None selected")).toBeTruthy();
     // An undo that fails can be asked for again.
     down = true;
