@@ -15,6 +15,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -424,6 +425,42 @@ describe("the second storage location (T-144b7)", () => {
     const missing = await probe({ ...env, OCULUS_SECOND_COPY_DIR: join(root, "nowhere") });
     expect(missing).toMatchObject({ status: "warning" });
     expect(missing.detail).toContain("doesn't exist");
+  });
+
+  it("lets go of removed files' copies whose folder is gone, and never stops at odd ones (S-1882)", async () => {
+    const purged = async (hash: string) => {
+      await saveFixityCheck(w.db, w.a, hash, "ok", undefined, "second");
+      await w.db.execute(sql`
+        INSERT INTO public.file_purge_steps
+          (organization_id, id, kind, sha256, byte_size, removal_id, copy_mtime_ns, epoch, actor,
+           occurred_at)
+        VALUES (${w.a}::uuid, ${randomUUID()}::uuid, 'deleted', ${hash}, 10, ${randomUUID()}::uuid,
+                1, ${randomUUID()}::uuid, 'system:files-purge',
+                clock_timestamp() + interval '1 minute')`);
+    };
+    const shas = join(secondDir, w.a, "sha256");
+    const free = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0")).filter(
+      (xx) => !existsSync(join(shas, xx)),
+    );
+    // Its folder was taken away by hand: the copy went with it.
+    const gone = `${free[0] ?? ""}${"a".repeat(62)}`;
+    await purged(gone);
+    const problems: SecondCopyProblem[] = [];
+    expect(await copy({ problems })).toMatchObject({ removed: 1 });
+    expect(problems).toEqual([]);
+    // A hundred whose folder is a link: left, said once, and new files still get their copy.
+    const odd = free[1] ?? "";
+    symlinkSync(root, join(shas, odd));
+    const names = Array.from({ length: 100 }, (_, i) => odd + String(i).padStart(62, "0"));
+    for (const name of names) await purged(name);
+    const fresh = randomBytes(900);
+    await attach(fresh, "invented-fresh.tif");
+    const started = Date.now();
+    expect(await copy({ problems })).toMatchObject({ removed: 0, copied: 1 });
+    expect(Date.now() - started).toBeLessThan(9_000);
+    expect(problems.map((p) => p.errorCode)).toEqual(["second_copy_odd"]);
+    unlinkSync(join(shas, odd));
+    expect(await copy()).toMatchObject({ removed: 100 });
   });
 });
 

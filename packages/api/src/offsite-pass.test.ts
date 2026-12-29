@@ -402,6 +402,48 @@ describe("off-site copies (S-594)", () => {
     expect(s3.objects.has(key)).toBe(false);
   });
 
+  it("reads a bag already there no longer than a copy may take, nor one of another size (S-1883)", async () => {
+    const name = "oculus-bag-20261224T120000Z-0123abcd";
+    const key = `offsite/${w.a}/bags/${name}.tar`;
+    const bag = randomBytes(3_000_000);
+    writeFileSync(join(bagDir, `${name}.tar`), bag);
+    await w.db.execute(sql`
+      INSERT INTO public.bag_exports (organization_id, id, scope, site_id, contents, name, state,
+        asked_by, started_at, finished_at, bytes)
+      VALUES (${w.a}::uuid, ${randomUUID()}::uuid, 'site', ${w.a1}::uuid, 'public', ${name}, 'done',
+        ${actorOf(w.root)}, now(), now(), ${bag.length})`);
+    // Sent whole by a run that ended before it could say so. This disk is slow.
+    s3.objects.set(key, { body: bag, sha256: sha(bag) });
+    let read = 0;
+    const slow = async (work: () => Promise<unknown>) => {
+      const { ReadStream } = await import("node:fs");
+      const own = ReadStream.prototype._read;
+      read = 0;
+      ReadStream.prototype._read = function (this: unknown, n: number) {
+        read++;
+        setTimeout(() => {
+          own.call(this as never, n);
+        }, 40);
+      };
+      try {
+        await work();
+      } finally {
+        ReadStream.prototype._read = own;
+      }
+    };
+    await slow(() => pass({ maxCopyMs: 300 }));
+    expect(problems).toEqual(["offsite_too_large"]);
+    expect(await copyRow(key)).toMatchObject({ state: "waiting" });
+    // Another size there is another file: known without reading this one.
+    s3.objects.set(key, { body: randomBytes(20), sha256: undefined });
+    await retryNow();
+    await slow(() => pass());
+    expect([problems, read]).toEqual([["offsite_occupied"], 0]);
+    s3.objects.delete(key);
+    await retryNow();
+    expect(await pass()).toMatchObject({ copied: 1 });
+  });
+
   it("leaves other bytes at a key as they are, and records the same bytes found there", async () => {
     const mine = randomBytes(500);
     const same = randomBytes(510);

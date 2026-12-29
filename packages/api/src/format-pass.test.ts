@@ -276,6 +276,20 @@ describe("the format pass (T-144b1)", () => {
     expect(readdirSync(tempRoot)).toEqual([]);
   });
 
+  it("keeps the built-in answer when Siegfried's private copy can't be made (S-1881)", async () => {
+    const gif = Buffer.from("GIF89a with nowhere to copy it to");
+    await attach(gif, "nowhere.gif");
+    const done = await identifyWaitingFormats({
+      db: w.db,
+      store,
+      env: { OCULUS_SIEGFRIED: "/opt/invented/sf" },
+      tempRoot: join(tempRoot, "not-there"),
+      siegfried: () => Promise.reject(new Error("never asked")),
+    });
+    expect(done).toMatchObject({ identified: 1, bySiegfried: 0 });
+    expect(await formatOf(gif)).toMatchObject({ puid: "fmt/4" });
+  });
+
   it("runs a real program as Siegfried: no shell, a fixed argument list, JSON back", async () => {
     const script = join(tempRoot, "..", `fake-sf-${String(process.pid)}.mjs`);
     writeFileSync(
