@@ -51,6 +51,8 @@ export interface StoredInventoryEntry {
   readonly checkedBy: string | null;
   readonly checkedAt: string | null;
   readonly applied: boolean;
+  /** Found though it wasn't on the list: added by its mark (S-1970). */
+  readonly added: boolean;
 }
 
 interface InventoryRow {
@@ -187,13 +189,15 @@ export async function insertInventory(
     ON CONFLICT DO NOTHING`);
 }
 
-/** The entries of one inventory, by title then ID, with the record's title now. */
+/** The entries of one inventory (or its entry for `recordId`), by title then ID, with the record's title now. */
 export async function readInventoryEntries(
   db: Queryable,
   organizationId: OrganizationId,
   inventoryId: string,
+  recordId?: string,
 ): Promise<readonly StoredInventoryEntry[]> {
   if (!isOrganizationId(organizationId) || !UUID.test(inventoryId)) return Object.freeze([]);
+  if (recordId !== undefined && !UUID.test(recordId)) return Object.freeze([]);
   const rows = await db.rows<{
     record_id: string;
     title: string | null;
@@ -204,17 +208,19 @@ export async function readInventoryEntries(
     checked_by: string | null;
     checked_at: string | null;
     applied: boolean;
+    added: boolean;
   }>(sql`
     SELECT e.record_id::text AS record_id, r.title,
            e.expected_location_id::text AS expected_location_id, e.outcome,
            e.found_location_id::text AS found_location_id, e.note,
            e.checked_by::text AS checked_by,
            to_char(e.checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS checked_at,
-           e.applied_at IS NOT NULL AS applied
+           e.applied_at IS NOT NULL AS applied, e.added
     FROM public.inventory_entries e
     LEFT JOIN public.records r
       ON r.organization_id = e.organization_id AND r.id = e.record_id
     WHERE e.organization_id = ${organizationId}::uuid AND e.inventory_id = ${inventoryId}::uuid
+      AND (${recordId ?? null}::uuid IS NULL OR e.record_id = ${recordId ?? null}::uuid)
     ORDER BY lower(coalesce(r.title, '')), e.record_id
     LIMIT ${MAX_INVENTORY_ENTRIES}`);
   return Object.freeze(
@@ -229,6 +235,7 @@ export async function readInventoryEntries(
         checkedBy: r.checked_by,
         checkedAt: r.checked_at,
         applied: r.applied,
+        added: r.added,
       }),
     ),
   );
@@ -268,15 +275,28 @@ export async function saveInventoryEntry(
   await db.execute(sql`
     INSERT INTO public.inventory_entries
       (organization_id, inventory_id, record_id, expected_location_id, outcome,
-       found_location_id, note, checked_by, checked_at)
+       found_location_id, note, checked_by, checked_at, added)
     VALUES (${organizationId}::uuid, ${inventoryId}::uuid, ${entry.recordId}::uuid,
             ${entry.expectedLocationId}::uuid, ${entry.outcome}, ${entry.foundLocationId}::uuid,
             ${entry.note}, ${pending ? null : entry.userId}::uuid,
-            CASE WHEN ${pending}::boolean THEN NULL ELSE clock_timestamp() END)
+            CASE WHEN ${pending}::boolean THEN NULL ELSE clock_timestamp() END, true)
     ON CONFLICT (organization_id, inventory_id, record_id) DO UPDATE
       SET outcome = EXCLUDED.outcome, found_location_id = EXCLUDED.found_location_id,
           note = EXCLUDED.note, checked_by = EXCLUDED.checked_by,
           checked_at = CASE WHEN EXCLUDED.outcome = 'pending' THEN NULL ELSE clock_timestamp() END`);
+}
+
+/** Takes a record off an open inventory that its mark added (S-1970); the trigger refuses any other. */
+export async function removeAddedEntry(
+  db: Queryable,
+  organizationId: OrganizationId,
+  inventoryId: string,
+  recordId: string,
+): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM public.inventory_entries
+    WHERE organization_id = ${organizationId}::uuid AND inventory_id = ${inventoryId}::uuid
+      AND record_id = ${recordId}::uuid AND added`);
 }
 
 /** Finishing: what was never found becomes missing, by this person, now. Returns how many. */
@@ -352,7 +372,8 @@ export interface MissingRecord {
 /**
  * Records flagged missing: the latest finished inventory that lists them
  * marked them missing, and no storage move has been written down since it
- * finished (and no later inventory found them). Of the given sites.
+ * finished (and no later inventory found them). Of the given sites. A record
+ * deleted since isn't listed: nothing could ever find it (S-1970).
  */
 export async function readMissingRecords(
   db: Queryable,
@@ -389,7 +410,7 @@ export async function readMissingRecords(
            to_char(l.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS since,
            l.expected_location_id::text AS expected_location_id
     FROM latest l
-    LEFT JOIN public.records r
+    JOIN public.records r
       ON r.organization_id = ${organizationId}::uuid AND r.id = l.record_id
     WHERE l.outcome = 'missing'
       AND NOT EXISTS (
