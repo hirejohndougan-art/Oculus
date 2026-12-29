@@ -309,6 +309,10 @@ export function rightsRecordOperations(run: SiteRunner): RightsRecordOperations 
           return refusal(["recordId"], "unknown_record", "There is no such record here.");
         }
         if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
+        if (siteId === undefined && typeof recordId === "string") {
+          const home = (await readRecordSites(tx, org, [recordId])).get(recordId)?.siteId;
+          mayAdd = home != null && mayEditSite(access.value, home);
+        }
         const list = await listRightsRecords(tx, org, {
           sites,
           ...(typeof recordId === "string" ? { recordIds: [recordId] } : {}),

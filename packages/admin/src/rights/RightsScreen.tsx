@@ -9,6 +9,7 @@ import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
 import { recordPath } from "../records/model";
 import { RightsForm } from "./RightsForm";
@@ -157,7 +158,7 @@ export default function RightsScreen() {
         <ol>
           {view.history.map((v) => (
             <li key={v.version}>
-              {t("care.done_line", { when: v.savedAt.slice(0, 10), who: v.savedBy })}
+              {t("care.done_line", { when: localDayOf(v.savedAt), who: v.savedBy })}
             </li>
           ))}
         </ol>

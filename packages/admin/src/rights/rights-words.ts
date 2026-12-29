@@ -191,7 +191,8 @@ export function rightsBody(form: RightsForm): Record<string, unknown> {
       isRight || form.amount.trim() === ""
         ? null
         : { amount: form.amount.trim(), currency: form.currency.trim().toUpperCase() },
-    feePaidOn: isRight ? null : day(form.feePaidOn),
+    // Shown only with a fee: a day left behind an emptied fee can't be seen or cleared.
+    feePaidOn: isRight || form.amount.trim() === "" ? null : day(form.feePaidOn),
     credit: form.credit,
     note: form.note,
     remindDays: /^\d{1,4}$/.test(days) ? Number(days) : days,

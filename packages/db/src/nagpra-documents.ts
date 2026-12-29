@@ -94,6 +94,8 @@ export interface StoredNagpraDocumentEvent {
   readonly id: string;
   readonly at: string;
   readonly actor: string;
+  /** The name of who did it. */
+  readonly actorName: string;
   readonly action: string;
   readonly detail: Readonly<Record<string, unknown>>;
 }
@@ -575,14 +577,15 @@ export async function readNagpraDocumentEvents(
     id: string;
     at: string;
     actor: string;
+    actorName: string;
     action: string;
     detail: Record<string, unknown>;
   }>(sql`
-    SELECT id::text AS id, to_char(occurred_at AT TIME ZONE 'UTC', ${ISO}) AS at,
-           actor_id::text AS actor, action, detail
-    FROM public.nagpra_document_events
-    WHERE organization_id = ${organizationId}::uuid AND document_id = ${documentId}::uuid
-    ORDER BY occurred_at DESC, id DESC
+    SELECT e.id::text AS id, to_char(e.occurred_at AT TIME ZONE 'UTC', ${ISO}) AS at,
+           e.actor_id::text AS actor, u.display_name AS "actorName", e.action, e.detail
+    FROM public.nagpra_document_events e JOIN public.users u ON u.id = e.actor_id
+    WHERE e.organization_id = ${organizationId}::uuid AND e.document_id = ${documentId}::uuid
+    ORDER BY e.occurred_at DESC, e.id DESC
     LIMIT ${MAX_NAGPRA_DOCUMENT_HISTORY}`);
   return Object.freeze(
     rows.map((r) => Object.freeze({ ...r, detail: Object.freeze({ ...r.detail }) })),

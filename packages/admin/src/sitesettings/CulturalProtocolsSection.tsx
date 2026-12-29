@@ -143,7 +143,9 @@ function GroupsPanel(props: { readonly siteId: string; readonly groups: readonly
         method: "DELETE",
         site: siteId,
       }),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      // One being changed that is gone can't be saved: the form starts a new one.
+      if (id === editing) reset();
       await queries.invalidateQueries({ queryKey: visitorGroupsKey(siteId) });
       setDone(t("protocols.groups.removed"));
     },
@@ -298,7 +300,9 @@ function ProtocolsPanel(props: {
           body: {
             name: name.trim(),
             access,
-            groupIds: access === "strict" ? [...groupIds] : [],
+            // A ticked group removed since has no box to untick.
+            groupIds:
+              access === "strict" ? groups.filter((g) => groupIds.has(g.id)).map((g) => g.id) : [],
             season:
               seasonFrom.trim() === "" && seasonTo.trim() === ""
                 ? null
@@ -322,7 +326,8 @@ function ProtocolsPanel(props: {
         method: "DELETE",
         site: siteId,
       }),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      if (id === editing) reset();
       await queries.invalidateQueries({ queryKey: culturalProtocolsKey(siteId) });
       await queries.invalidateQueries({ queryKey: visitorGroupsKey(siteId) });
       setDone(t("protocols.removed"));

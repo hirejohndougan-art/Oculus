@@ -22,6 +22,7 @@ import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { Consultation } from "./NagpraConsultation";
@@ -38,6 +39,18 @@ import {
 
 const TEXT_FIELDS = ["description", "location", "acquisition", "hazards", "other"] as const;
 const DETERMINATIONS = ["lineal_descendant", "clearly_identified", "reasonably_identified", "none"];
+
+/** What the fields form shows, as stored: typed text is kept until this itself changes. */
+const fieldsStored = (doc: DocumentView) =>
+  JSON.stringify([
+    doc.title,
+    doc.situation,
+    doc.situationOn,
+    ...TEXT_FIELDS.map((key) => doc[key]),
+    doc.dueSource,
+    doc.dueOn,
+    doc.completedOn,
+  ]);
 
 function FieldsForm(props: { readonly doc: DocumentView }) {
   const { doc } = props;
@@ -293,12 +306,36 @@ function Extensions(props: { readonly doc: DocumentView }) {
   const [decidedOn, setDecidedOn] = useState("");
   const [newDueOn, setNewDueOn] = useState("");
   const waiting = doc.extensions.find((e) => e.outcome === "requested");
-  const decide = (extensionId: string, outcome: "granted" | "denied") =>
-    save(`/extensions/${encodeURIComponent(extensionId)}/decide`, "POST", {
+  const decide = async (extensionId: string, outcome: "granted" | "denied") => {
+    const ok = await save(`/extensions/${encodeURIComponent(extensionId)}/decide`, "POST", {
       outcome,
       decidedOn,
       ...(outcome === "granted" ? { newDueOn } : {}),
     });
+    if (ok) {
+      setDecidedOn("");
+      setNewDueOn("");
+    }
+  };
+  const ask = async () => {
+    const ok = await save("/extensions", "POST", {
+      extension: {
+        requestedOn,
+        agreedBy: agreedBy
+          .split("\n")
+          .map((p) => p.trim())
+          .filter((p) => p !== ""),
+        plan,
+        funding,
+      },
+    });
+    if (ok) {
+      setRequestedOn("");
+      setAgreedBy("");
+      setPlan("");
+      setFunding("");
+    }
+  };
   return (
     <section className={styles.panel} aria-labelledby="nagpra-doc-extensions">
       <h2 id="nagpra-doc-extensions" className={styles.sectionTitle}>
@@ -325,6 +362,11 @@ function Extensions(props: { readonly doc: DocumentView }) {
                 {t("nagpra.docs.extension_agreed", { parties: e.agreedBy.join("; ") })}
               </p>
               <p className={styles.meta}>{e.plan}</p>
+              {e.funding === "" ? null : (
+                <p className={styles.meta}>
+                  {t("nagpra.docs.extension_funding", { text: e.funding })}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -396,19 +438,7 @@ function Extensions(props: { readonly doc: DocumentView }) {
           <div className={styles.actions}>
             <Button
               isDisabled={busy || requestedOn === "" || plan.trim() === ""}
-              onPress={() =>
-                void save("/extensions", "POST", {
-                  extension: {
-                    requestedOn,
-                    agreedBy: agreedBy
-                      .split("\n")
-                      .map((p) => p.trim())
-                      .filter((p) => p !== ""),
-                    plan,
-                    funding,
-                  },
-                })
-              }
+              onPress={() => void ask()}
             >
               {t("nagpra.docs.extension_record")}
             </Button>
@@ -430,7 +460,8 @@ function Drafts(props: { readonly doc: DocumentView; readonly institution: strin
     which === "completion"
       ? draftNoticeOfInventoryCompletion(source)
       : draftNoticeOfIntendedRepatriation(source);
-  const [copied, setCopied] = useState(false);
+  // The very text copied: another draft, or one changed since, isn't.
+  const [copied, setCopied] = useState<string | undefined>();
   return (
     <section className={styles.panel} aria-labelledby="nagpra-doc-drafts">
       <h2 id="nagpra-doc-drafts" className={styles.sectionTitle}>
@@ -476,16 +507,21 @@ function Drafts(props: { readonly doc: DocumentView; readonly institution: strin
             // No clipboard outside a secure page: the draft can still be selected and copied.
             const board = (navigator as { clipboard?: Clipboard }).clipboard;
             if (board === undefined) return;
-            void board.writeText(draft).then(() => {
-              setCopied(true);
-            });
+            void board.writeText(draft).then(
+              () => {
+                setCopied(draft);
+              },
+              () => {
+                setCopied(undefined);
+              },
+            );
           }}
         >
           {t("nagpra.docs.draft_copy")}
         </Button>
       </div>
       <div aria-live="polite">
-        {copied ? <p className={styles.meta}>{t("nagpra.docs.draft_copied")}</p> : null}
+        {copied === draft ? <p className={styles.meta}>{t("nagpra.docs.draft_copied")}</p> : null}
       </div>
     </section>
   );
@@ -518,7 +554,7 @@ function History(props: { readonly id: string }) {
         <ul>
           {history.data.map((e) => (
             <li key={e.id}>
-              {e.at.slice(0, 10)} · {e.actor} · {e.action}
+              {localDayOf(e.at)} · {e.actorName} · {t(`nagpra.docs.did.${e.action}`)}
             </li>
           ))}
         </ul>
@@ -572,7 +608,7 @@ export function NagpraDocument() {
           {t("nagpra.docs.notice_reminder", { text: notice })}
         </Note>
       )}
-      {doc.canChange ? <FieldsForm key={doc.version} doc={doc} /> : null}
+      {doc.canChange ? <FieldsForm key={fieldsStored(doc)} doc={doc} /> : null}
       <Entries doc={doc} />
       <Extensions doc={doc} />
       <Consultation doc={doc} />

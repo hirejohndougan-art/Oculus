@@ -357,8 +357,9 @@ export function nagpraOperations(run: Runner): NagpraOperations {
         const found = await recordFor(tx, who, recordId, "read", true);
         if (!found.ok) return found;
         let mark = await readNagpraMark(tx, who.organizationId, found.recordId);
-        if (mark === undefined) {
-          // A scan is handled as the record it shows (0595's record_nagpra_hides).
+        if (mark === undefined || mark.handling === "") {
+          // A scan is handled as the record it shows (0595's record_nagpra_hides),
+          // even when it has a mark of its own that says nothing about handling.
           const place = await readRecordPlace(tx, who.organizationId, found.recordId);
           if (place?.kind === "digital_asset" && place.represents != null) {
             mark = await readNagpraMark(tx, who.organizationId, place.represents);

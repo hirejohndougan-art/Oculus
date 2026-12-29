@@ -37,7 +37,7 @@ import {
   type NagpraRequestInput,
   type NagpraStep,
 } from "@oculus/core/nagpra-requests";
-import type { Issue } from "@oculus/core";
+import { MAX_STORAGE_NOTE_LENGTH, type Issue } from "@oculus/core";
 import type { Queryable } from "@oculus/db";
 import {
   MAX_EXITS,
@@ -459,7 +459,7 @@ export function nagpraRequestOperations(run: Runner): NagpraRequestOperations {
           const cancelled = validateExit({
             ...Object.fromEntries(Object.entries(exit.value).filter(([k]) => k !== "exitedOn")),
             status: "cancelled",
-            notes: "Cancelled: the transfer was taken back on its NAGPRA request.",
+            notes: cancelledNotes(exit.value.notes),
           });
           if (!cancelled.ok) return prefixed(cancelled.issues, "exit");
           const saved = await updateExit(
@@ -623,8 +623,24 @@ export function nagpraRequestOperations(run: Runner): NagpraRequestOperations {
   };
 }
 
+/** A cancelled exit's notes: what staff wrote on it, then why it was cancelled. */
+function cancelledNotes(before: string | undefined): string {
+  const why = "Cancelled: the transfer was taken back on its NAGPRA request.";
+  if (before === undefined) return why;
+  const room = MAX_STORAGE_NOTE_LENGTH - why.length - 2;
+  return `${before.length <= room ? before : cut(before, room)}\n\n${why}`;
+}
+
+/** Text cut to `max` characters with an ellipsis, never through the middle of one. */
+function cut(text: string, max: number): string {
+  return `${text
+    .slice(0, max - 1)
+    .replace(/[\uD800-\uDBFF]$/u, "")
+    .trimEnd()}…`;
+}
+
 /** A title or names as one line an exit holds. */
 function line(text: string): string {
   const one = text.replace(/\s+/gu, " ").trim();
-  return one.length <= EXIT_LINE ? one : `${one.slice(0, EXIT_LINE - 1).trimEnd()}…`;
+  return one.length <= EXIT_LINE ? one : cut(one, EXIT_LINE);
 }

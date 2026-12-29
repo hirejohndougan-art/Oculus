@@ -164,6 +164,7 @@ export interface HistoryEvent {
   readonly id: string;
   readonly at: string;
   readonly actor: string;
+  readonly actorName: string;
   readonly action: string;
 }
 
