@@ -1,0 +1,18 @@
+run	found_on	state	problem	could_have
+F37	2026-12-29	held	A backup made just before an update could be deleted at once when the new version's number had more digits (0.10 after 0.9), and repeated failed tries pushed out the first, clean one	Left no copy to go back to if the update damaged the database
+F37	2026-12-29	held	Automatic updates put a version back that a person had installed and then gone back from	Brought back a faulty version the same night, over and over
+F37	2026-12-29	held	Automatic updates replaced a newer package a person had uploaded and left waiting	Threw away the package they meant to install
+F37	2026-12-29	held	The desktop version stopped getting updates for good once its settings file was saved with Notepad	Left a computer on an old version without saying so
+F37	2026-12-29	held	The desktop version skipped its update and build steps when its folder was reached through a link or shortcut folder	Started an old copy, or none, without saying why
+F37	2026-12-29	held	The desktop version's update step could look in the wrong place for the settings file	Updated a computer whose owner had turned updates off
+F37	2026-12-29	held	After a database update failed or was withdrawn, the Install button stayed grey and said Installing	Kept the update from being tried again until the page was reloaded
+F37	2026-12-29	held	One failed look at the update's progress replaced the whole Updates page, and with it the database password still being offered	Left an update waiting for a password that no longer came
+F37	2026-12-29	held	The number of backups to keep couldn't be cleared and typed again	Saved the old number, or made it seem impossible to change
+F37	2026-12-29	held	Before the first backup, the Backups page said the backup folder couldn't be made or read when nothing was wrong	Sent someone looking for a problem that wasn't there
+F37	2026-12-29	held	A server that stopped during an update and started again with the same process number refused every later update as already in progress	Blocked all updates until someone deleted a file by hand
+F37	2026-12-29	held	When GitHub failed for a moment, an update already found and checked was forgotten or an older one offered instead	Hid an available update for a day
+F37	2026-12-29	held	Two people asking for an update or a check at the same moment gave one of them an error	Made a working update look broken
+F37	2026-12-29	held	The backup question before an update remembered an earlier No, with the box saying another backup exists still ticked	Let an update go ahead without any backup
+F37	2026-12-29	held	An empty setting for restarting after updates stopped Oculus from starting	Took the site down over a blank line in the settings
+F37	2026-12-29	held	On a Mac, the check of who can change the desktop version's settings missed groups with a space in their name	Let other people on the computer change its settings or secret key unnoticed
+F37	2026-12-29	held	The Problems page showed each problem's state in English whatever the language	Confused someone working in Spanish
