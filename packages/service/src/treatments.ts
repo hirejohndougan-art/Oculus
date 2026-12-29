@@ -57,6 +57,7 @@ import {
 import {
   newPolicyId,
   newTreatmentId,
+  sameCost,
   sumAmounts,
   newValuationId,
   treatmentChange,
@@ -312,11 +313,11 @@ const UNKNOWN_TREATMENT = (): ServiceRefusal =>
   refusal(["treatmentId"], "unknown_treatment", "There is no such treatment here.");
 const UNKNOWN_POLICY = (): ServiceRefusal =>
   refusal(["policyId"], "unknown_policy", "There is no such policy here.");
-const CONFLICT = (): ServiceRefusal =>
+const CONFLICT = (what: "treatment" | "policy"): ServiceRefusal =>
   refusal(
     ["expectedVersion"],
     "version_conflict",
-    "Someone saved this treatment since you read it. Read it again.",
+    `Someone saved this ${what} since you read it. Read it again.`,
   );
 
 /** A policy is reminded again only this many days after its last reminder (as S-303). */
@@ -342,6 +343,12 @@ const BAD_REMINDER_LIST = (): ServiceRefusal =>
     "invalid_list",
     `Give 1 to ${String(MAX_REMINDER_POLICIES)} different policy IDs.`,
   );
+
+/** What of a policy says who may read it. */
+interface NamedByPolicy {
+  readonly recordIds: readonly string[];
+  readonly loanIds?: readonly string[];
+}
 
 type Need = "records.view" | "records.edit" | "records.publish" | "finances.view" | "finances.edit";
 
@@ -458,36 +465,49 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
   }
 
   /**
-   * The home sites of every record the policy names, directly or through a
-   * named loan (T-170c2a), or undefined when a named record isn't an object
-   * or unit of the organization or a named loan isn't the organization's.
+   * For each policy, the home sites of every record it names, directly or
+   * through a named loan (T-170c2a), or undefined when a named record isn't an
+   * object or unit of the organization or a named loan isn't the
+   * organization's. Two or three questions however many policies (S-1974).
    */
+  async function sitesOfPolicies(
+    tx: Queryable,
+    org: OrganizationId,
+    policies: readonly NamedByPolicy[],
+  ): Promise<readonly (ReadonlySet<string | null> | undefined)[]> {
+    const loans = await readLoanRecordIds(tx, org, [
+      ...new Set(policies.flatMap((p) => p.loanIds ?? [])),
+    ]);
+    const sites = await readRecordSites(tx, org, [
+      ...new Set([...policies.flatMap((p) => p.recordIds), ...[...loans.values()].flat()]),
+    ]);
+    return policies.map((policy) => {
+      const out = new Set<string | null>();
+      for (const id of policy.recordIds) {
+        const at = sites.get(id);
+        if (at?.kind !== "object" && at?.kind !== "archival_unit") return undefined;
+        out.add(at.siteId);
+      }
+      for (const loanId of policy.loanIds ?? []) {
+        const named = loans.get(loanId);
+        if (named === undefined) return undefined;
+        for (const id of named) {
+          const at = sites.get(id);
+          if (at === undefined) return undefined;
+          out.add(at.siteId);
+        }
+      }
+      return out;
+    });
+  }
+
+  /** `sitesOfPolicies` for one. */
   async function policySites(
     tx: Queryable,
     org: OrganizationId,
-    policy: { readonly recordIds: readonly string[]; readonly loanIds?: readonly string[] },
+    policy: NamedByPolicy,
   ): Promise<ReadonlySet<string | null> | undefined> {
-    const out = new Set<string | null>();
-    if (policy.recordIds.length > 0) {
-      const sites = await readRecordSites(tx, org, policy.recordIds);
-      if (sites.size !== new Set(policy.recordIds).size) return undefined;
-      for (const { kind, siteId } of sites.values()) {
-        if (kind !== "object" && kind !== "archival_unit") return undefined;
-        out.add(siteId);
-      }
-    }
-    const loanIds = policy.loanIds ?? [];
-    if (loanIds.length > 0) {
-      const loans = await readLoanRecordIds(tx, org, loanIds);
-      if (loans.size !== new Set(loanIds).size) return undefined;
-      const named = [...new Set([...loans.values()].flat())];
-      if (named.length > 0) {
-        const sites = await readRecordSites(tx, org, named);
-        if (sites.size !== named.length) return undefined;
-        for (const { siteId } of sites.values()) out.add(siteId);
-      }
-    }
-    return out;
+    return (await sitesOfPolicies(tx, org, [policy]))[0];
   }
 
   /** Whether `access` holds `permission` for the whole catalog of every one of `sites`. */
@@ -515,7 +535,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     tx: Queryable,
     org: OrganizationId,
     access: Access,
-    policy: { readonly recordIds: readonly string[]; readonly loanIds?: readonly string[] },
+    policy: NamedByPolicy,
     permission: "finances.view" | "finances.edit",
   ): Promise<boolean> {
     const sites = await policySites(tx, org, policy);
@@ -540,13 +560,18 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
     recordId: string | undefined,
     loanId?: string,
   ): Promise<PolicyView[]> {
-    const out: PolicyView[] = [];
-    for (const stored of await readPolicies(tx, org, recordId, loanId)) {
-      const view = policyView(stored);
-      if (view === undefined) continue;
-      if (await coversPolicy(tx, org, access, view.policy, "finances.view")) out.push(view);
-    }
-    return out;
+    const views = (await readPolicies(tx, org, recordId, loanId)).flatMap(
+      (stored) => policyView(stored) ?? [],
+    );
+    const sites = await sitesOfPolicies(
+      tx,
+      org,
+      views.map((v) => v.policy),
+    );
+    return views.filter((_, i) => {
+      const at = sites[i];
+      return at !== undefined && holdsOnSites(access, at, "finances.view");
+    });
   }
 
   return {
@@ -641,19 +666,18 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         ) {
           return UNKNOWN_POLICY();
         }
-        const versions: PolicyView[] = [];
-        let hidden = 0;
-        for (const stored of await readPolicyHistory(tx, org, policyId)) {
-          const view = policyView(stored);
-          if (
-            view !== undefined &&
-            (await coversPolicy(tx, org, access.value, view.policy, "finances.view"))
-          ) {
-            versions.push(view);
-          } else {
-            hidden += 1;
-          }
-        }
+        const stored = await readPolicyHistory(tx, org, policyId);
+        const views = stored.flatMap((v) => policyView(v) ?? []);
+        const sites = await sitesOfPolicies(
+          tx,
+          org,
+          views.map((v) => v.policy),
+        );
+        const versions = views.filter((_, i) => {
+          const at = sites[i];
+          return at !== undefined && holdsOnSites(access.value, at, "finances.view");
+        });
+        const hidden = stored.length - versions.length;
         return { ok: true, value: Object.freeze({ versions: Object.freeze(versions), hidden }) };
       });
     },
@@ -916,9 +940,9 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           if (!(await coversPolicy(tx, org, access.value, before.policy, "finances.edit"))) {
             return NOT_PERMITTED();
           }
-          if (before.version !== expected) return CONFLICT();
+          if (before.version !== expected) return CONFLICT("policy");
         } else if (expected !== 0) {
-          return CONFLICT();
+          return CONFLICT("policy");
         }
         const fields: Record<string, unknown> = {
           id: before?.policy.id ?? newPolicyId(),
@@ -943,7 +967,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           (before?.version ?? 0) + 1,
           access.userId,
         );
-        if (!saved.ok) return CONFLICT();
+        if (!saved.ok) return CONFLICT("policy");
         const view = policyView(saved.value);
         if (view === undefined) throw new Error("A saved policy doesn't read back.");
         return { ok: true, value: view };
@@ -1087,7 +1111,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         let before: { stored: StoredTreatment; treatment: Treatment } | undefined;
         let held: ReadonlySet<Need> | undefined;
         if (isNew) {
-          if (expected !== 0) return CONFLICT();
+          if (expected !== 0) return CONFLICT("treatment");
           const recordId = own(input, "recordId");
           if (!isRecordId(recordId)) return UNKNOWN_RECORD();
           held = await holds(tx, org, checker, recordId);
@@ -1100,7 +1124,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           }
           before = { stored: found.stored, treatment: found.treatment };
           held = found.held;
-          if (found.stored.version !== expected) return CONFLICT();
+          if (found.stored.version !== expected) return CONFLICT("treatment");
         }
         if (!held.has("records.edit")) return NOT_PERMITTED();
         // The fields as sent, with what the service sets.
@@ -1120,7 +1144,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
         if (!held.has("finances.edit")) {
           const stored = before?.treatment.cost;
           const sent = fields.cost;
-          if (sent !== undefined && JSON.stringify(sent) !== JSON.stringify(stored)) {
+          if (sent !== undefined && !sameCost(sent, stored)) {
             return refusal(
               ["cost"],
               "not_permitted",
@@ -1181,7 +1205,7 @@ export function treatmentOperations(run: SiteRunner): TreatmentOperations {
           (before?.stored.version ?? 0) + 1,
           access.userId,
         );
-        if (!saved.ok) return saved.code === "conflict" ? CONFLICT() : UNKNOWN_RECORD();
+        if (!saved.ok) return saved.code === "conflict" ? CONFLICT("treatment") : UNKNOWN_RECORD();
         const view = viewOf(saved.value, held.has("finances.view"));
         if (view === undefined) throw new Error("A saved treatment doesn't read back.");
         return { ok: true, value: view };

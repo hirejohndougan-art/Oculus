@@ -143,5 +143,15 @@ describe("exhibitionOverlaps", () => {
     const undated = ok(exhibition({ number: "EX-U" }));
     expect(exhibitionOverlaps(undated, [a, b])).toEqual([]);
     expect(exhibitionOverlaps(a, [undated])).toEqual([]);
+    // Unless the object has days of its own there (S-1976).
+    const itsOwn = ok(
+      exhibition({
+        number: "EX-O",
+        objects: [{ recordId: LANTERN, onDisplayFrom: "2026-04-01", onDisplayUntil: "2026-04-30" }],
+      }),
+    );
+    expect(exhibitionOverlaps(a, [itsOwn]).map((o) => o.number)).toEqual(["EX-O"]);
+    expect(exhibitionOverlaps(itsOwn, [a])).toHaveLength(1);
+    expect(exhibitionOverlaps(itsOwn, [b, undated])).toEqual([]);
   });
 });

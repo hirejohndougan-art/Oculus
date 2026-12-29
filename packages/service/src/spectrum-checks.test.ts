@@ -20,6 +20,8 @@ import {
   migrate,
   openDatabase,
   type Database,
+  type Row,
+  type Sql,
 } from "@oculus/db";
 import { freshDatabase, type TestDatabase } from "../../db/src/test-database.fixtures.js";
 import { createService, type RecordService, type ServiceResult } from "./service.js";
@@ -139,6 +141,30 @@ afterAll(async () => {
   await db.close();
   await test.drop();
 });
+
+/** The service over `base`, counting the statements its transactions send. */
+function counting(base: Database): { service: RecordService; count: () => number } {
+  let n = 0;
+  const counted: Database = {
+    rows: (q) => base.rows(q),
+    execute: (q) => base.execute(q),
+    close: () => Promise.resolve(),
+    transaction: (work) =>
+      base.transaction((tx) =>
+        work({
+          rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+            n += 1;
+            return tx.rows<R>(q);
+          },
+          execute: (q) => {
+            n += 1;
+            return tx.execute(q);
+          },
+        }),
+      ),
+  };
+  return { service: createService(counted), count: () => n };
+}
 
 describe("what is due a second look (S-634)", () => {
   const propose = (recordId: RecordId, extra: Record<string, unknown> = {}) =>
@@ -325,6 +351,55 @@ describe("one check for objects booked twice (S-634)", () => {
     ]);
     expect(JSON.stringify(seen)).not.toContain("SECRET");
     expect((await bookings(folks.root, [vase], day(0), day(90)))[0]?.detail).not.toBeNull();
+  });
+
+  it("gives no first day it doesn't know, and asks as much for one object as for many (S-1974, S-1976)", async () => {
+    const things = [await object("Invented mask"), await object("Invented fan")];
+    const show = (number: string, objects: readonly RecordId[]) =>
+      service.saveExhibition(
+        here(cataloger),
+        null,
+        {
+          number,
+          title: "Invented closing show",
+          type: "permanent",
+          status: "planned",
+          closesOn: day(500),
+          curatorIds: [],
+          objects: objects.map((recordId) => ({ recordId })),
+        },
+        { expectedVersion: 0 },
+      );
+    ok(await show("EX-20", things.slice(0, 1)));
+    const counted = counting(db);
+    const cost = async (recordIds: readonly RecordId[]) => {
+      const before = counted.count();
+      const query = { recordIds, from: day(450), to: day(460) };
+      const found = ok(await counted.service.recordBookings(as(reader), query));
+      return { asked: counted.count() - before, found };
+    };
+    const one = await cost(things.slice(0, 1));
+    expect(one.found).toMatchObject([{ kind: "exhibition", from: null, until: day(500) }]);
+    ok(await show("EX-21", things));
+    const all = await cost(things);
+    expect(all.found).toHaveLength(3);
+    expect(all.asked).toBe(one.asked);
+    const due = async () => {
+      const before = counted.count();
+      ok(await counted.service.careDue(as(reader), 366));
+      return counted.count() - before;
+    };
+    const treat = (recordId: RecordId | undefined) =>
+      service.saveTreatment(
+        as(cataloger),
+        null,
+        { recordId, status: "proposed", proposedOn: day(-9), proposal: "Dust.", recallOn: day(3) },
+        { expectedVersion: 0 },
+      );
+    ok(await treat(things[0]));
+    const fewer = await due();
+    ok(await treat(things[1]));
+    expect(await due()).toBe(fewer);
   });
 
   it("refuses lists, days and exceptions it can't read", async () => {

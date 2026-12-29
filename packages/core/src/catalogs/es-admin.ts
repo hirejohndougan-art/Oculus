@@ -15828,6 +15828,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "bookings.kind.reading_room": "solicitado en la sala de lectura",
   "bookings.days": "del {from} al {until}",
   "bookings.open": "desde el {from}, sin fecha de fin todavía",
+  "bookings.until": "hasta el {until}",
   "bookings.unchecked": "Oculus no pudo comprobar si ya están reservados.",
   "care_due.title": "Pendientes de una nueva revisión",
   "care_due.lead":

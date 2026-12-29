@@ -24,7 +24,10 @@ import {
   sql,
   type Database,
   type Queryable,
+  type Row,
+  type Sql,
 } from "@oculus/db";
+import { insertPolicyVersion, insertTreatmentVersion } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -203,6 +206,30 @@ const proposal = (w: World, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+/** The service over `base`, counting the statements its transactions send. */
+function counting(base: Database): { service: RecordService; count: () => number } {
+  let n = 0;
+  const counted: Database = {
+    rows: (q) => base.rows(q),
+    execute: (q) => base.execute(q),
+    close: () => Promise.resolve(),
+    transaction: (work) =>
+      base.transaction((tx) =>
+        work({
+          rows: <R extends Row = Row>(q: Sql): Promise<R[]> => {
+            n += 1;
+            return tx.rows<R>(q);
+          },
+          execute: (q) => {
+            n += 1;
+            return tx.execute(q);
+          },
+        }),
+      ),
+  };
+  return { service: createService(counted), count: () => n };
+}
+
 describe("conservation treatments (T-170a)", () => {
   it("is proposed, approved by someone who may publish, and completed; each save a version", async () => {
     const w = await world();
@@ -291,6 +318,100 @@ describe("conservation treatments (T-170a)", () => {
     expect(ok(await service.treatments(at(w.org, w.reader), w.vase)).map((v) => v.version)).toEqual(
       [3],
     );
+  });
+
+  it("takes an approval and a cost as the same whatever order their parts come in (S-1973)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const made = ok(
+      await service.saveTreatment(
+        mgr,
+        null,
+        proposal(w, { cost: { amount: "450", currency: "USD" } }),
+        { expectedVersion: 0 },
+      ),
+    );
+    const id = made.treatment.id;
+    const by = w.reviewer;
+    ok(
+      await service.saveTreatment(
+        at(w.org, by),
+        id,
+        proposal(w, { status: "approved", approval: { by, on: "2026-11-05", note: "Go on." } }),
+        { expectedVersion: 1 },
+      ),
+    );
+    const done = ok(
+      await service.saveTreatment(
+        at(w.org, w.cataloger),
+        id,
+        proposal(w, {
+          status: "completed",
+          completedOn: "2026-11-20",
+          approval: { note: "Go on.", on: "2026-11-05", by },
+          cost: { currency: "USD", amount: "450" },
+        }),
+        { expectedVersion: 2 },
+      ),
+    );
+    expect(done.costHidden).toBe(true);
+    const kept = ok(await service.readTreatment(mgr, id)).treatment;
+    expect(kept).toMatchObject({ status: "completed", cost: { amount: "450", currency: "USD" } });
+  });
+
+  it("answers a save that lost to one already done as a conflict (S-1973)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const made = ok(await service.saveTreatment(mgr, null, proposal(w), { expectedVersion: 0 }));
+    ok(await service.saveTreatment(mgr, made.treatment.id, proposal(w), { expectedVersion: 1 }));
+    // As the second of two saves from version 1, the first already saved.
+    expect(await insertTreatmentVersion(s.writer, made.treatment, 2, w.manager)).toEqual({
+      ok: false,
+      code: "conflict",
+    });
+    const policy = {
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: "FA-9",
+      beginsOn: "2026-01-01",
+      endsOn: "2026-12-31",
+      recordIds: [w.vase],
+    };
+    const first = ok(await service.savePolicy(mgr, null, policy, { expectedVersion: 0 }));
+    ok(await service.savePolicy(mgr, first.policy.id, policy, { expectedVersion: 1 }));
+    expect(await insertPolicyVersion(s.writer, first.policy, 2, w.manager)).toEqual({
+      ok: false,
+      code: "conflict",
+    });
+    const stale = await service.savePolicy(mgr, first.policy.id, policy, { expectedVersion: 1 });
+    expect(stale.ok ? "" : stale.issues[0]?.message).toContain("this policy");
+  });
+
+  it("asks no more of the database for many policies than for one (S-1974)", async () => {
+    const w = await world();
+    const mgr = at(w.org, w.manager);
+    const counted = counting(s.writer);
+    const cost = async (): Promise<number> => {
+      const before = counted.count();
+      const list = ok(await counted.service.listPolicies(mgr));
+      ok(await counted.service.policyHistory(mgr, list[0]?.policy.id));
+      return counted.count() - before;
+    };
+    const policy = (n: number, endsOn = "2026-12-31") => ({
+      kind: "insurance",
+      insurer: "Invented Mutual",
+      policyNumber: `FA-${String(n)}`,
+      beginsOn: "2026-01-01",
+      endsOn,
+      recordIds: [w.vase],
+    });
+    const first = ok(await service.savePolicy(mgr, null, policy(1), { expectedVersion: 0 }));
+    const one = await cost();
+    ok(await service.savePolicy(mgr, first.policy.id, policy(1), { expectedVersion: 1 }));
+    for (const n of [2, 3, 4]) {
+      ok(await service.savePolicy(mgr, null, policy(n, "2027-12-31"), { expectedVersion: 0 }));
+    }
+    expect(await cost()).toBe(one);
   });
 
   it("keeps the pictures it shows, until they are taken off it (S-1631)", async () => {

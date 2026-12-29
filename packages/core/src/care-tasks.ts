@@ -117,6 +117,11 @@ export function careText(
   return text;
 }
 
+/** `text`, at most `max` long, never cut through the middle of a character (S-1978). */
+export function cutText(text: string, max: number): string {
+  return text.length <= max ? text : text.slice(0, max).replace(/[\ud800-\udbff]$/, "");
+}
+
 /** Checks a task's own fields as a person sends them; every problem found. */
 export function checkCareTask(input: Readonly<Record<string, unknown>>): Validated<CareTaskFields> {
   const issues: Issue[] = [];

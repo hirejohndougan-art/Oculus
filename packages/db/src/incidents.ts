@@ -21,6 +21,7 @@ export interface StoredIncident {
   readonly id: string;
   readonly siteId: string;
   readonly version: number;
+  /** What it says; null for a version that isn't the newest (`readIncidentVersions`). */
   readonly definition: unknown;
   /** The name of who saved this version. */
   readonly savedBy: string;
@@ -36,8 +37,7 @@ interface Row {
   saved_at: string;
 }
 
-const COLUMNS = sql`i.id::text AS id, i.site_id::text AS site_id, i.version, i.definition,
-  u.display_name AS saved_by, to_char(i.recorded_at AT TIME ZONE 'UTC', ${ISO}) AS saved_at`;
+const COLUMNS = sql`i.id::text AS id, i.site_id::text AS site_id, i.version, u.display_name AS saved_by, to_char(i.recorded_at AT TIME ZONE 'UTC', ${ISO}) AS saved_at`;
 
 const stored = (r: Row): StoredIncident =>
   Object.freeze({
@@ -79,7 +79,11 @@ export async function insertIncident(
   return true;
 }
 
-/** An incident's saved versions, the newest (the incident) first; none when there is no such one. */
+/**
+ * An incident's saved versions, the newest (the incident) first; none when
+ * there is no such one. Only the newest comes with what it says: a change
+ * log needs who and when, and hundreds of whole versions are megabytes (S-1977).
+ */
 export async function readIncidentVersions(
   db: Queryable,
   organizationId: OrganizationId,
@@ -87,7 +91,9 @@ export async function readIncidentVersions(
 ): Promise<readonly StoredIncident[]> {
   if (!isOrganizationId(organizationId) || !isRecordId(incidentId)) return Object.freeze([]);
   const rows = await db.rows<Row>(sql`
-    SELECT ${COLUMNS} FROM public.incidents i JOIN public.users u ON u.id = i.recorded_by
+    SELECT ${COLUMNS},
+      CASE WHEN i.version = max(i.version) OVER () THEN i.definition END AS definition
+    FROM public.incidents i JOIN public.users u ON u.id = i.recorded_by
     WHERE i.organization_id = ${organizationId}::uuid AND i.id = ${incidentId}::uuid
     ORDER BY i.version DESC LIMIT ${MAX_INCIDENT_VERSIONS}::integer`);
   return Object.freeze(rows.map(stored));
@@ -106,7 +112,7 @@ export async function listIncidents(
   }
   if (recordId !== undefined && !isRecordId(recordId)) return Object.freeze([]);
   const rows = await db.rows<Row>(sql`
-    SELECT ${COLUMNS}
+    SELECT ${COLUMNS}, i.definition
     FROM (
       SELECT DISTINCT ON (id) * FROM public.incidents
       WHERE organization_id = ${organizationId}::uuid

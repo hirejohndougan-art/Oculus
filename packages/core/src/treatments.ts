@@ -421,13 +421,22 @@ export function treatmentChange(before: Treatment, after: Treatment): Issue[] {
   ) {
     issues.add(["recordId"], "fixed", "What was treated, who proposed it and when don't change.");
   }
+  // Each part by itself: the order they are written in says nothing (S-1973).
   if (
     before.approval !== undefined &&
-    JSON.stringify(before.approval) !== JSON.stringify(after.approval)
+    (["by", "on", "note"] as const).some((k) => before.approval?.[k] !== after.approval?.[k])
   ) {
     issues.add(["approval"], "fixed", "An approval, once given, stays as given.");
   }
   return issues.items;
+}
+
+/** Whether two costs, either left out, are the same (S-1973). */
+export function sameCost(a: unknown, b: TreatmentCost | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  if (typeof a !== "object" || a === null) return false;
+  const cost = a as Readonly<Record<string, unknown>>;
+  return Object.keys(cost).length === 2 && cost.amount === b.amount && cost.currency === b.currency;
 }
 
 /** A treatment without its cost, for people who may not see amounts of money (D-338). */

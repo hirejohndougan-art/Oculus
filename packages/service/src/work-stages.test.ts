@@ -19,6 +19,7 @@ import {
   grantWriterRole,
   insertOrganization,
   insertTemplateVersion,
+  lockArrangement,
   migrate,
   openDatabase,
   sql,
@@ -347,6 +348,73 @@ describe("custom working stages (T-193)", () => {
       s.owner.execute(sql`DELETE FROM public.record_stage_events
         WHERE organization_id = ${w.org}::uuid`),
     ).rejects.toThrow(/never changed/);
+  });
+
+  it("only looks at a record's stage: two people with a part of the catalog never wait for each other (S-1972)", async () => {
+    const w = await world();
+    ok(
+      await service.moveRecordStage(at(w.org, w.cataloger, w.s1), w.lantern, {
+        from: null,
+        to: "needs_photo",
+      }),
+    );
+    ok(
+      await insertTemplateVersion(s.owner, {
+        key: "t-unit",
+        organizationId: w.org,
+        label: "Units",
+        appliesTo: ["archival_unit"],
+        fields: ["description", "creator", "date"].map((key) => ({
+          key,
+          label: key,
+          kind: "text",
+          required: false,
+          repeatable: false,
+          visibility: "public",
+          inherited: false,
+        })),
+      }),
+    );
+    ok(
+      await service.saveStageSet(at(w.org, w.root), newRecordId(), {
+        definition: {
+          label: "Invented unit workflow",
+          appliesTo: { kind: "archival_unit" },
+          stages: [{ key: "sorted", label: "Sorted" }],
+        },
+        expectedVersion: 0,
+      }),
+    );
+    const unit = ok(
+      await service.createRecord(at(w.org, folks.root, w.s1), {
+        kind: "archival_unit",
+        level: "fonds",
+        title: "Invented papers",
+        templateKey: "t-unit",
+        fields: {},
+      }),
+    ).record.id;
+    const part = await folks.member(w.org, `part-${w.org}`);
+    await grant(service, folks.root, w.org, {
+      userId: part,
+      role: "cataloger",
+      siteId: w.s1,
+      scope: unit,
+    });
+    await s.owner.transaction(async (q) => {
+      // Someone else is looking (the shared lock), and someone is moving this record on.
+      await lockArrangement(q, w.org, "shared");
+      await q.rows(sql`SELECT 1 FROM public.record_stages
+        WHERE organization_id = ${w.org}::uuid FOR UPDATE`);
+      const looked = await Promise.race([
+        Promise.all([
+          service.recordStage(at(w.org, part, w.s1), unit),
+          service.recordStage(at(w.org, w.reviewer, w.s1), w.lantern),
+        ]),
+        new Promise<"waited">((done) => setTimeout(() => done("waited"), 3_000)),
+      ]);
+      expect(looked).not.toBe("waited");
+    });
   });
 
   it("hides records of other sites, and roles held elsewhere don't count", async () => {

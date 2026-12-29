@@ -205,7 +205,8 @@ export interface RecordStageFacts {
 
 /**
  * The record and its stage, the stage row locked FOR UPDATE (and the
- * record's row FOR SHARE, so it isn't deleted under the move). `hasImage`:
+ * record's row FOR SHARE, so it isn't deleted under the move) unless `lock`
+ * is false, for someone only looking (S-1972). `hasImage`:
  * the record is an image's digital asset holding an image file, or a
  * digital asset of it holds one.
  */
@@ -213,8 +214,10 @@ export async function recordStageFacts(
   db: Queryable,
   organizationId: OrganizationId,
   recordId: string,
+  options: { readonly lock?: boolean } = {},
 ): Promise<RecordStageFacts | undefined> {
   org(organizationId);
+  const lock = options.lock !== false;
   if (!UUID.test(recordId)) return undefined;
   const [row] = await db.rows<{
     id: string;
@@ -235,14 +238,14 @@ export async function recordStageFacts(
       ) AS has_image
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid AND r.id = ${recordId}::uuid
-    FOR SHARE OF r`);
+    ${lock ? sql`FOR SHARE OF r` : sql``}`);
   if (row === undefined) return undefined;
   const [stage] = await db.rows<{ stage_set_id: string; stage_key: string; entered_at: string }>(
     sql`SELECT stage_set_id::text, stage_key,
           to_char(entered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS entered_at
         FROM public.record_stages
         WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
-        FOR UPDATE`,
+        ${lock ? sql`FOR UPDATE` : sql``}`,
   );
   return Object.freeze({
     id: row.id,
