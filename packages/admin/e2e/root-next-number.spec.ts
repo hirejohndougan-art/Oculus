@@ -57,6 +57,9 @@ test("the next ID number is filled in, and can be changed before saving", async 
   await page.setViewportSize({ width: 1280, height: 900 });
   page.setDefaultTimeout(10_000);
   await page.goto(`/sites/${siteId}/records/new?kind=object`);
+  // Named, since other tests in the same run leave templates of their own.
+  await page.getByRole("button", { name: /Template/ }).click();
+  await page.getByRole("option", { name: "Numbered item" }).click();
   await page.getByRole("button", { name: "Start cataloging" }).click();
   const title = page.getByRole("textbox", { name: /^Title/ });
   await title.fill("Invented lantern");
