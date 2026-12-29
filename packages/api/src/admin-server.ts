@@ -141,7 +141,13 @@ import { isProduction } from "./environment.js";
 import { mailerFromEnv, type Mailer } from "./mail.js";
 import type { SystemManagerNotice } from "./people-api.js";
 import { trustedProxyFromEnv } from "./proxy.js";
-import { OAI_ADMIN_EMAIL_ENV, oaiAdminEmail, oaiPmhRoutes } from "./oai-pmh.js";
+import {
+  OAI_ADMIN_EMAIL_ENV,
+  OAI_KEEP_NAMES_ENV,
+  oaiAdminEmail,
+  oaiKeepNames,
+  oaiPmhRoutes,
+} from "./oai-pmh.js";
 import {
   PUBLIC_POOL_SIZE,
   ApiKeyBook,
@@ -2525,6 +2531,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           publicDb,
           sites: publicSites,
           adminEmail: oaiEmail,
+          keepNames: oaiKeepNames(env[OAI_KEEP_NAMES_ENV]),
           // The same in every process (S-1460): the next page may be another's.
           tokenKey: sealKeyFor(keys, "oai token"),
           log,
