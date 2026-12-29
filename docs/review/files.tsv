@@ -2259,54 +2259,54 @@ F43	test	packages/service/src/site-header-versions.test.ts	333
 F43	test	packages/service/src/site-redirects.test.ts	349		
 F43	test	packages/service/src/starter-site.test.ts	380		
 F43	test	packages/service/src/themes.test.ts	2767		
-F44	code	packages/service/src/site-media.ts	475		
-F44	code	packages/service/src/site-news.ts	476		
-F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-27	4bb12569d2
-F44	code	packages/service/src/site-page-lists.ts	214	2026-12-27	b6116a6c99
+F44	code	packages/service/src/site-media.ts	475	2026-12-29	31f690950d
+F44	code	packages/service/src/site-news.ts	476	2026-12-29	39ad23080c
+F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-29	f02320b01f
+F44	code	packages/service/src/site-page-lists.ts	214	2026-12-29	b0f7496984
 F44	code	packages/service/src/site-page-revisions.ts	232	2026-12-27	ff354a5c30
-F44	code	packages/service/src/site-redirects.ts	173		
-F44	code	packages/service/src/site-search.ts	182		
-F44	code	packages/service/src/themes.ts	3048		
-F44	code	packages/api/src/themes-api.ts	1668		
-F44	code	packages/admin/src/settings/MapSettings.tsx	237		
-F44	code	packages/admin/src/settings/PageText.tsx	316		
-F44	code	packages/admin/src/settings/PageTextLazy.tsx	13		
-F44	code	packages/admin/src/settings/PortalSettings.tsx	145		
-F44	code	packages/admin/src/settings/Publishing.tsx	152		
-F44	code	packages/admin/src/settings/RecordLinks.tsx	106		
-F44	code	packages/admin/src/settings/SavedPages.tsx	89		
-F44	code	packages/admin/src/settings/SitePublicPath.tsx	176		
-F44	code	packages/admin/src/settings/StarterLinks.tsx	385		
-F44	code	packages/admin/src/settings/Translations.tsx	362		
-F44	code	packages/admin/src/sitedesign/ArrangeList.module.css	58		
-F44	code	packages/admin/src/sitedesign/ArrangeList.tsx	178		
-F44	code	packages/admin/src/sitedesign/ArrangePage.module.css	139		
-F44	code	packages/admin/src/sitedesign/ArrangePage.tsx	548		
-F44	code	packages/admin/src/sitedesign/BrokenLinksTab.tsx	138		
-F44	code	packages/admin/src/sitedesign/CategoryIcons.tsx	70		
-F44	code	packages/admin/src/sitedesign/EmbedSettings.tsx	149		
-F44	code	packages/admin/src/sitedesign/ExhibitBar.tsx	169	2026-12-27	3193d6b280
-F44	code	packages/admin/src/sitedesign/ExhibitCodes.module.css	52		
-F44	code	packages/admin/src/sitedesign/ExhibitCodes.tsx	157		
-F44	code	packages/admin/src/sitedesign/ExhibitEditor.tsx	454		
+F44	code	packages/service/src/site-redirects.ts	173	2026-12-29	ef61343099
+F44	code	packages/service/src/site-search.ts	182	2026-12-29	72a448237c
+F44	code	packages/service/src/themes.ts	3048	2026-12-29	eb95c2fadd
+F44	code	packages/api/src/themes-api.ts	1668	2026-12-29	4355885f13
+F44	code	packages/admin/src/settings/MapSettings.tsx	237	2026-12-29	16d894ff13
+F44	code	packages/admin/src/settings/PageText.tsx	316	2026-12-29	7d2cf0b932
+F44	code	packages/admin/src/settings/PageTextLazy.tsx	13	2026-12-29	1835213db7
+F44	code	packages/admin/src/settings/PortalSettings.tsx	145	2026-12-29	9e36724c80
+F44	code	packages/admin/src/settings/Publishing.tsx	152	2026-12-29	ed7c93d7a3
+F44	code	packages/admin/src/settings/RecordLinks.tsx	106	2026-12-29	efbf892a88
+F44	code	packages/admin/src/settings/SavedPages.tsx	89	2026-12-29	e87ff62045
+F44	code	packages/admin/src/settings/SitePublicPath.tsx	176	2026-12-29	48deb2ff77
+F44	code	packages/admin/src/settings/StarterLinks.tsx	385	2026-12-29	da7e7828bc
+F44	code	packages/admin/src/settings/Translations.tsx	362	2026-12-29	b327980374
+F44	code	packages/admin/src/sitedesign/ArrangeList.module.css	58	2026-12-29	d90afcc7d5
+F44	code	packages/admin/src/sitedesign/ArrangeList.tsx	178	2026-12-29	6959b89996
+F44	code	packages/admin/src/sitedesign/ArrangePage.module.css	139	2026-12-29	23dd34a147
+F44	code	packages/admin/src/sitedesign/ArrangePage.tsx	548	2026-12-29	d02a8f62c1
+F44	code	packages/admin/src/sitedesign/BrokenLinksTab.tsx	138	2026-12-29	07ba15879a
+F44	code	packages/admin/src/sitedesign/CategoryIcons.tsx	70	2026-12-29	c71f7ad89b
+F44	code	packages/admin/src/sitedesign/EmbedSettings.tsx	149	2026-12-29	59ce19924b
+F44	code	packages/admin/src/sitedesign/ExhibitBar.tsx	169	2026-12-29	93fb2f58bc
+F44	code	packages/admin/src/sitedesign/ExhibitCodes.module.css	52	2026-12-29	e4c0511d77
+F44	code	packages/admin/src/sitedesign/ExhibitCodes.tsx	157	2026-12-29	61c778f064
+F44	code	packages/admin/src/sitedesign/ExhibitEditor.tsx	454	2026-12-29	bc06ed7c09
 F44	code	packages/admin/src/sitedesign/ExhibitEditors.tsx	140	2026-12-27	aa4e6ee03f
-F44	code	packages/admin/src/sitedesign/ExhibitGone.tsx	51		
-F44	code	packages/admin/src/sitedesign/ExhibitHeader.tsx	219		
-F44	code	packages/admin/src/sitedesign/ExhibitLook.tsx	157		
+F44	code	packages/admin/src/sitedesign/ExhibitGone.tsx	51	2026-12-29	fa60f06bbd
+F44	code	packages/admin/src/sitedesign/ExhibitHeader.tsx	219	2026-12-29	49b53e9c5a
+F44	code	packages/admin/src/sitedesign/ExhibitLook.tsx	157	2026-12-29	edfd2055ce
 F44	code	packages/admin/src/sitedesign/ExhibitPages.tsx	309	2026-12-27	818c5f71b7
 F44	code	packages/admin/src/sitedesign/ExhibitPreview.tsx	163	2026-12-27	702b55c3d3
 F44	code	packages/admin/src/sitedesign/ExhibitReview.tsx	187	2026-12-27	373a8a0a92
-F44	code	packages/admin/src/sitedesign/ExhibitTouch.tsx	95		
-F44	code	packages/admin/src/sitedesign/ExhibitsTab.tsx	420		
-F44	code	packages/admin/src/sitedesign/FieldDisplay.tsx	180		
-F44	code	packages/admin/src/sitedesign/HeaderElements.tsx	136		
-F44	code	packages/admin/src/sitedesign/HeaderPictureCard.module.css	122		
-F44	code	packages/admin/src/sitedesign/HeaderPictureCard.tsx	337		
-F44	code	packages/admin/src/sitedesign/HeaderSettings.tsx	99		
-F44	code	packages/admin/src/sitedesign/HeaderVersions.tsx	198		
-F44	code	packages/admin/src/sitedesign/HeadersFootersTab.tsx	524		
-F44	code	packages/admin/src/sitedesign/LessonFields.tsx	370		
-F44	code	packages/admin/src/sitedesign/LookFields.tsx	151		
+F44	code	packages/admin/src/sitedesign/ExhibitTouch.tsx	95	2026-12-29	7e78823461
+F44	code	packages/admin/src/sitedesign/ExhibitsTab.tsx	420	2026-12-29	df08398fa5
+F44	code	packages/admin/src/sitedesign/FieldDisplay.tsx	180	2026-12-29	bf8455f7a1
+F44	code	packages/admin/src/sitedesign/HeaderElements.tsx	136	2026-12-29	27a263fff4
+F44	code	packages/admin/src/sitedesign/HeaderPictureCard.module.css	122	2026-12-29	c1a7dbf38b
+F44	code	packages/admin/src/sitedesign/HeaderPictureCard.tsx	337	2026-12-29	e7e4d13945
+F44	code	packages/admin/src/sitedesign/HeaderSettings.tsx	99	2026-12-29	2d902de31d
+F44	code	packages/admin/src/sitedesign/HeaderVersions.tsx	198	2026-12-29	78490f8e34
+F44	code	packages/admin/src/sitedesign/HeadersFootersTab.tsx	524	2026-12-29	015fe9db44
+F44	code	packages/admin/src/sitedesign/LessonFields.tsx	370	2026-12-29	26f4b70bc7
+F44	code	packages/admin/src/sitedesign/LookFields.tsx	151	2026-12-29	db7227a339
 F44	test	packages/admin/src/settings/PageText.test.tsx	160		
 F44	test	packages/admin/src/settings/PortalSettings.test.tsx	82		
 F44	test	packages/admin/src/settings/Publishing.test.tsx	135		
@@ -3528,3 +3528,4 @@ F49	test	packages/admin/src/care/openForms.test.tsx	294
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
+F44	test	packages/admin/src/settings/RecordLinks.test.tsx	37		
