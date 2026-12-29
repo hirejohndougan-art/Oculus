@@ -166,14 +166,56 @@ function historyLine(history: PublicPlaceHistory | undefined, language?: string)
   ].join(" · ");
 }
 
-/** A place's dates, what became of it and how sure its position is, beside its title. */
+/** A larger place that a place is in: its name, and its page here when it has one. */
+export interface PlaceWithin {
+  readonly label: string;
+  readonly id?: string;
+}
+
+/**
+ * The larger places a place's public output says it is in (T-210j), so a
+ * place that isn't public is never named: its own Dublin Core `isPartOf`,
+ * each linked to its page on this site when the output links it there.
+ */
+export function placesWithin(
+  origin: string,
+  dublinCore: PublicOutput["dublinCore"],
+  jsonLd: PublicOutput["jsonLd"] | undefined,
+): PlaceWithin[] {
+  const dc = dublinCore as Readonly<Record<string, readonly string[] | undefined>>;
+  const start = `${origin}/records/`;
+  const pages = new Map<string, string>();
+  for (const one of [jsonLd?.["dcterms:isPartOf"]].flat() as readonly unknown[]) {
+    if (typeof one !== "object" || one === null) continue;
+    const { "@id": url, "rdfs:label": label } = one as Readonly<Record<string, unknown>>;
+    if (typeof url !== "string" || typeof label !== "string" || !url.startsWith(start)) continue;
+    const id = url.slice(start.length);
+    if (isRecordId(id)) pages.set(label, id);
+  }
+  return [...new Set(dc.isPartOf ?? [])].map((label) => {
+    const id = pages.get(label);
+    return id === undefined ? { label } : { label, id };
+  });
+}
+
+/** Where a place is, its dates, what became of it and how sure its position is, beside its title. */
 export function placeFactsHtml(
   history: PublicPlaceHistory | undefined,
   at: PublicSitePlace | undefined,
   language?: string,
+  within: readonly PlaceWithin[] = [],
 ): SafeHtml | "" {
   const say = (key: string) => pt(language, key);
-  const rows: { label: string; value: string }[] = [];
+  const rows: { label: string; value: string | SafeHtml }[] = [];
+  if (within.length > 0) {
+    rows.push({
+      label: say("public.field.located_in"),
+      value: html`${within.map(
+        ({ label, id }, n) =>
+          html`${n === 0 ? "" : ", "}${id === undefined ? label : html`<a href="/records/${id}">${label}</a>`}`,
+      )}`,
+    });
+  }
   if (history?.opened !== undefined) {
     rows.push({ label: say("public.place.opened"), value: dateWords(history.opened, language) });
   }
@@ -480,6 +522,8 @@ export function placePages(deps: PlaceDeps) {
       readonly id: string;
       readonly title: string;
       readonly history?: PublicPlaceHistory;
+      /** The larger places it is in (T-210j). */
+      readonly within?: readonly PlaceWithin[];
       /** The first page: the only one with more than the list of records. */
       readonly first: boolean;
     },
@@ -489,7 +533,7 @@ export function placePages(deps: PlaceDeps) {
       pt(language, key, values);
     const places = await readPublicSitePlaces(deps.db, site.organizationId, site.siteId, limit);
     const self = places.find((p) => p.id === place.id);
-    const facts = placeFactsHtml(place.history, self, language);
+    const facts = placeFactsHtml(place.history, self, language, place.within);
     if (!place.first) return { facts, sections: html``, shown: new Set() };
 
     const named = await namingInOrder(site, place.id);

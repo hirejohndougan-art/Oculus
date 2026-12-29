@@ -62,6 +62,7 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
         appliesTo: ["place"],
         fields: [
           field("description", "Description", "long_text"),
+          field("part_of", "Located in", "record_link", { recordKinds: ["place"] }),
           field("opened", "Opened", "date"),
           field("closed", "Closed", "date"),
           field("location_certainty", "Certainty", "list", {
@@ -80,7 +81,10 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
     {
       mapping: {
         template: "timed_place",
-        entries: [{ field: "description", term: "description" }],
+        entries: [
+          { field: "description", term: "description" },
+          { field: "part_of", term: "isPartOf" },
+        ],
       },
     },
     once,
@@ -105,7 +109,11 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
     );
     return record.id;
   };
+  const quarter = await make("Invented Old Quarter", 29.4605, -95.0495, {
+    location_certainty: "area",
+  });
   const cafe = await make("Invented corner cafe", 29.46, -95.05, {
+    part_of: { recordId: quarter, label: "Invented Old Quarter" },
     opened: "1922",
     closed: "1948",
     location_certainty: "exact",
@@ -203,6 +211,13 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
 
     await visitor.goto(`${site}/records/${cafe}`);
     await expect(visitor.getByRole("heading", { name: "Nearby", exact: true })).toBeVisible();
+    // Where it is stands with its dates, linked to the larger place (T-210j).
+    const facts = visitor.locator(".place-facts");
+    await expect(facts.getByText("Located in")).toBeVisible();
+    await expect(facts.getByRole("link", { name: "Invented Old Quarter" })).toHaveAttribute(
+      "href",
+      new RegExp(`/records/${quarter}$`),
+    );
     await expect(visitor.locator(".place-nearby")).toContainText("Invented rope mill");
     await expect(visitor.locator(".place-map svg image").first()).toBeVisible();
     expect(await fits(visitor), `place, ${size}`).toBe(true);

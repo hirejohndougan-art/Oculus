@@ -108,6 +108,7 @@ import {
   type MarcFileFormat,
   withEadSettings,
   type BookPlaceKey,
+  type PublicOutput,
   type PublicPlaceHistory,
   type PublicTranslation,
   type DublinCoreValues,
@@ -310,6 +311,8 @@ export interface PublicItemView {
   readonly bookPlace?: Readonly<Partial<Record<BookPlaceKey, string>>>;
   /** When a place stood (T-212). */
   readonly placeHistory?: PublicPlaceHistory;
+  /** A place's JSON-LD, which says where the larger places it is in are (T-210j). */
+  readonly placeJsonLd?: PublicOutput["jsonLd"];
   /** Its values in other languages (S-468): the page shows the visitor's. */
   readonly translations?: readonly PublicTranslation[];
   /**
@@ -3420,6 +3423,9 @@ export function publicApiRoutes(options: PublicApiOptions): OculusRoute[] {
                 ...(inPerson ? { inPerson } : {}),
                 ...(out.bookPlace === undefined ? {} : { bookPlace: out.bookPlace }),
                 ...(out.placeHistory === undefined ? {} : { placeHistory: out.placeHistory }),
+                ...([out.jsonLd["@type"]].flat().includes("dcterms:Location")
+                  ? { placeJsonLd: out.jsonLd }
+                  : {}),
                 ...(relations.length === 0 ? {} : { relations }),
                 ...(out.culturalLabels === undefined ? {} : { culturalLabels: out.culturalLabels }),
                 ...(communityRecords.length === 0 ? {} : { communityRecords }),
