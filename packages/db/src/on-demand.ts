@@ -1612,6 +1612,25 @@ export {
 export { readPublicDay, type PublicDay } from "./public-day.js";
 export { MAX_UNSENT_MAIL, keepUnsentMail, takeUnsentMail, type UnsentMail } from "./unsent-mail.js";
 export {
+  claimStaffMessageMail,
+  insertStaffFile,
+  insertStaffMessage,
+  listConversations,
+  markConversationRead,
+  openConversation,
+  readMessages,
+  readStaffFile,
+  readStaffMailChoices,
+  saveStaffMailChoices,
+  unreadStaffMessages,
+  useStaffFiles,
+  type ConversationPerson,
+  type ConversationRow,
+  type DueStaffMessageMail,
+  type MessageRow,
+  type StaffMailChoices,
+} from "./staff-messages.js";
+export {
   insertStaffProfileEvent,
   listStaffDirectory,
   lockStaffProfile,

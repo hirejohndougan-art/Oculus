@@ -1686,5 +1686,11 @@ export const ES: MessageCatalog = Object.freeze({
     "Este correo no contiene ningún mensaje ni datos de quien lo envió. Un administrador del sitio puede desactivar estos correos en esa pantalla.",
   "mail.messages.subject":
     "{urgent, plural, =0 {Mensajes nuevos del público en {site}} other {Urgente: un aviso del público en {site}}}",
+  "mail.staff_messages.subject":
+    "{count, plural, one {Tiene un mensaje nuevo en Oculus} other {Tiene # mensajes nuevos en Oculus}}",
+  "mail.staff_messages.lead":
+    "{count, plural, one {{from} le escribió en Oculus.} other {Le escribieron en Oculus {from}{more, plural, =0 {} other { y # más}}: # mensajes.}}",
+  "mail.staff_messages.off":
+    "Este correo no contiene nada de lo que escribieron. Puede desactivar estos correos al final de su página Mensajes.",
   "mail.when": "{time} UTC del {day} de {month} de {year}",
 });

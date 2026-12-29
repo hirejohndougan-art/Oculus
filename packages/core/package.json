@@ -56,6 +56,10 @@
       "types": "./dist/personnel.d.ts",
       "import": "./dist/personnel.js"
     },
+    "./staff-messages": {
+      "types": "./dist/staff-messages.d.ts",
+      "import": "./dist/staff-messages.js"
+    },
     "./staff-profile-parts": {
       "types": "./dist/staff-profile-parts.d.ts",
       "import": "./dist/staff-profile-parts.js"

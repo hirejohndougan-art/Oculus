@@ -389,7 +389,11 @@ describe("urgent ones and choices", () => {
     expect((await call("PUT", "/choices", w.reader, { muted: ["security"] })).status).toBe(200);
     expect(await seen(w.reader, "sign_in_alert")).toHaveLength(1);
     await act(w.reader, "snooze", count.urgent, { until: "tomorrow" });
-    expect((await call("GET", "/count", w.reader)).body).toEqual({ unread: 0, urgent: [] });
+    expect((await call("GET", "/count", w.reader)).body).toEqual({
+      messages: 0,
+      unread: 0,
+      urgent: [],
+    });
   });
 
   it("takes a sign-in alert away for good once its person answers for it, until a newer one (S-2200)", async () => {

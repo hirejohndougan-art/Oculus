@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1500_staff_profiles.sql";
+export const CATALOG_DETAIL_MIGRATION = "1501_staff_messages.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -364,6 +364,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "e8cf696250497d28",
     spreadsheet_mappings: "b1b6338b00f4a3d8",
     spreadsheet_updates: "214c08900ebb395a",
+    staff_conversation_people: "2455a0864e4f7d8b",
+    staff_conversations: "70a57b75f2325c4e",
+    staff_files: "2422401959b53f39",
+    staff_mail_choices: "ea465a077b9ef346",
+    staff_messages: "87467124d3957ceb",
     staff_profile_events: "b44dd90621cfaaed",
     staff_profiles: "9a12207480ad6d8a",
     stage_sets: "1a531a71233c620f",
@@ -768,6 +773,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "0337e4d66a8d69f7",
     spreadsheet_mappings: "20117b913bae30c7",
     spreadsheet_updates: "451e09e54a321a70",
+    staff_conversation_people: "ff1759cac3444a7b",
+    staff_conversations: "465da5a4894f25c3",
+    staff_files: "484a82b5b34be28d",
+    staff_mail_choices: "4be3a25120040cde",
+    staff_messages: "9dd5d0b3ced41f79",
     staff_profile_events: "fa2f15b337e2e135",
     staff_profiles: "85e1abe49cc871df",
     stage_sets: "6f8412491140667d",
@@ -1171,6 +1181,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "4ab6377feee8f5b5",
     spreadsheet_mappings: "dca34b343aa2fcda",
     spreadsheet_updates: "2d926062dc26e1ef",
+    staff_conversation_people: "8069e4260aa5760d",
+    staff_conversations: "e49eb3497a848718",
+    staff_files: "e31544c3333eccf1",
+    staff_mail_choices: "fd5641138ca72b74",
+    staff_messages: "5671635fe1d8cc39",
     staff_profile_events: "0008f3773ca570e7",
     staff_profiles: "24c311da2504bc1f",
     stage_sets: "8b6597d4eb29cba3",
@@ -1572,6 +1587,11 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spreadsheet_import_files: "39ae610ddfe934c9",
     spreadsheet_mappings: "d5582d001c168db1",
     spreadsheet_updates: "6b9855553a408674",
+    staff_conversation_people: "e77d0d0c60feb78e",
+    staff_conversations: "b6c3d6f18633a0df",
+    staff_files: "0f75942093c251c2",
+    staff_mail_choices: "f5ee996f215bf2a4",
+    staff_messages: "ff379f2a96349324",
     staff_profile_events: "616a8f53d658cbaf",
     staff_profiles: "31aad493b25248e3",
     stage_sets: "a80da1d6e86754b5",
@@ -2311,6 +2331,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks: "35dc792e7209bb84",
     sites: "e0c63a73d7d6ad84",
     spent_form_seals: "3e4e637c576a23c7",
+    staff_messages: "a44e030bb19d1df5",
     staff_profile_events: "677e02224244912a",
     stage_sets: "cf2125cc4b29b66c",
     storage_container_profiles: "c59ec715704b3232",

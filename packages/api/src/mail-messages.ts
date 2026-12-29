@@ -58,6 +58,7 @@ export type MailKind =
   | "system_manager_notice"
   | "setup_test"
   | "item_messages"
+  | "staff_messages"
   | "visitor_code";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
@@ -1606,6 +1607,46 @@ export function renderSetupTest(
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
+  );
+}
+
+/** What `renderStaffMessages` needs (S-3300): who wrote, never what. */
+export interface StaffMessagesMailInput {
+  readonly email: string;
+  /** The names of those who wrote. */
+  readonly from: readonly string[];
+  readonly count: number;
+}
+
+/** The most people named in one email about messages. */
+const MAX_FROM_IN_MAIL = 5;
+
+/** "Someone wrote to you in Oculus" (S-3300, D-1501), with a link to the messages. */
+export function renderStaffMessages(
+  input: StaffMessagesMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const to = checkAddress(input.email);
+  const count = countOf(input.count);
+  if (count === 0 || !Array.isArray(input.from) || input.from.length === 0) {
+    throw new MailContentError("bad_value");
+  }
+  const from = input.from.slice(0, MAX_FROM_IN_MAIL).map((name) => titleInMail(name, say));
+  const more = input.from.length - from.length;
+  return build(
+    "staff_messages",
+    to,
+    say("mail.staff_messages.subject", { count }),
+    [
+      { text: say("mail.staff_messages.lead", { count, from: from.join(", "), more }) },
+      { link: `${origin}/messages` },
+      { text: say("mail.staff_messages.off") },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
     say.language,
   );
 }

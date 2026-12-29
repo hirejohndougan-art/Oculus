@@ -113,7 +113,7 @@ interface Signed {
 }
 
 /** Anyone whose account is on and who belongs here, with a role or without. */
-async function signedIn(
+export async function signedIn(
   tx: Queryable,
   who: { organizationId: OrganizationId; actor: string },
 ): Promise<Signed | Refusal> {

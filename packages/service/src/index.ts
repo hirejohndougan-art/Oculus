@@ -546,6 +546,11 @@ export type {
   StaffDirectoryOperations,
 } from "./staff-directory.js";
 export type {
+  StaffConversation,
+  StaffConversationRead,
+  StaffMessageOperations,
+} from "./staff-messages.js";
+export type {
   ArchivePictureView,
   PictureUse,
   SitePictureOperations,

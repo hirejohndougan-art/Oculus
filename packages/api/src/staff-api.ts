@@ -545,6 +545,18 @@ export const MOVEMENT_SIGNATURE_ROUTES = Object.freeze([
   { method: "POST", path: "/api/return-reminders" },
 ] as const);
 
+/** Messages between the people who sign in (S-3300, D-1501), their module loaded on first use. */
+export const STAFF_MESSAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/staff-messages" },
+  { method: "POST", path: "/api/staff-messages" },
+  { method: "GET", path: "/api/staff-messages/:id" },
+  { method: "POST", path: "/api/staff-messages/:id" },
+  { method: "PUT", path: "/api/staff-messages/:id/read" },
+  { method: "PUT", path: "/api/staff-mail" },
+  { method: "POST", path: "/api/staff-files", upload: { maxBytes: 5 * 1024 * 1024 } },
+  { method: "GET", path: "/api/staff-files/:fileId" },
+] as const);
+
 /** The people who sign in, for each other (S-3170, D-1500), their module loaded on first use. */
 export const STAFF_DIRECTORY_ROUTES = Object.freeze([
   { method: "GET", path: "/api/staff-directory" },
@@ -4543,6 +4555,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     // The people a site names in public (T-201, D-730).
     ...lazyRoutes(PERSONNEL_ROUTES, async () =>
       (await import("./personnel-api.js")).personnelApiRoutes({ service, log, signedIn }),
+    ),
+    // Messages between them (S-3300, D-1501).
+    ...lazyRoutes(STAFF_MESSAGE_ROUTES, async () =>
+      (await import("./staff-messages-api.js")).staffMessagesApiRoutes({
+        service,
+        log,
+        signedIn,
+      }),
     ),
     // The people who sign in, for each other (S-3170, D-1500).
     ...lazyRoutes(STAFF_DIRECTORY_ROUTES, async () =>

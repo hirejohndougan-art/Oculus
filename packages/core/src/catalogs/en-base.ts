@@ -2863,6 +2863,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "This email holds no message and no sender's details. A site manager can turn these emails off on that screen.",
   "mail.messages.subject":
     "{urgent, plural, =0 {New messages from the public on {site}} other {Urgent: a report from the public on {site}}}",
+  "mail.staff_messages.subject":
+    "{count, plural, one {You have a new message in Oculus} other {You have # new messages in Oculus}}",
+  "mail.staff_messages.lead":
+    "{count, plural, one {{from} wrote to you in Oculus.} other {{from}{more, plural, =0 {} other { and # more}} wrote to you in Oculus: # messages.}}",
+  "mail.staff_messages.off":
+    "This email holds nothing of what they wrote. You can turn these emails off at the bottom of your Messages page.",
   "mail.when": "{time} UTC on {day} {month} {year}",
   // The collection's MARC record beside its EAD finding aid (S-237).
   // The item page's tabs and citations, and the picture overlay (S-625).
