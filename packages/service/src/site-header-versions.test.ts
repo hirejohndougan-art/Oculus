@@ -245,6 +245,29 @@ describe("the site's own (T-209b)", () => {
     ok(await publish());
   });
 
+  it("come back when a full menu's heading page is gone: its links stay under its words (S-1923)", async () => {
+    const gone = page("/gone");
+    ok(await service.saveSitePageChanges(as, site, { pages: [gone], versions: { [gone.id]: 0 } }));
+    const under = [link("One"), link("Two"), link("Three")];
+    const others = Array.from({ length: 29 }, (_, i) => link(`Link ${String(i)}`));
+    await drafts(undefined, {
+      main: [{ ...link("History", gone.id), children: under }, ...others],
+      footer: [],
+    });
+    ok(await publish());
+    await drafts(undefined, { main: [link("Home")], footer: [] });
+    ok(await publish());
+    ok(
+      await service.saveSitePageChanges(as, site, { remove: [gone.id], versions: { [gone.id]: 1 } }),
+    );
+    ok(await publish());
+    // 32 links side by side would be more than a menu holds.
+    expect(ok(await restore(1))).toEqual({ leftOut: 1 });
+    expect((await design()).menus?.menus).toMatchObject({
+      main: [{ label: "History", children: under }, ...others],
+    });
+  });
+
   it("come back when a box, or the builder before this one, leads to what is gone (S-1452)", async () => {
     const gone = page("/gone");
     const to = { type: "page", pageId: gone.id };

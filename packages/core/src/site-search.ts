@@ -44,12 +44,12 @@ export interface SiteSearchSettings {
    * in (S-274): their titles and dates only. Left out, it doesn't.
    */
   readonly exhibitionHistory?: true;
+  /** The picture people see when they share a page with none of its own (S-2860): one of the site's images. */
+  readonly shareImage?: string;
   /**
    * The site's own icon (S-161, D-499): the ID of one of the site's media
    * (a square PNG, JPEG or WebP). Absent: the Oculus icon.
    */
-  /** The picture people see when they share a page with none of its own (S-2860): one of the site's images. */
-  readonly shareImage?: string;
   readonly favicon?: string;
   /**
    * The other websites allowed to show this site's embed pages in a frame

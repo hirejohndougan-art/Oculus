@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor } from "@oculus/core";
 import { sql, writePublicAccess } from "@oculus/db";
+import { publishPagesHeader } from "@oculus/db/on-demand";
 import { createService } from "@oculus/service";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
@@ -399,6 +400,28 @@ describe("importing another site's published events (T-088j3, D-178, D-028)", ()
     }
     // Open again: offered again (the next test imports it).
     expect(await listed()).toContain(ids.other);
+  });
+
+  it("leaves out the events of a site that hides its Events page (S-1927)", async () => {
+    const hide = (hidden: readonly string[]) =>
+      w.db.transaction((tx) => publishPagesHeader(tx, w.b, w.b1, { hidden }, w.root));
+    const offered = async (): Promise<boolean> =>
+      (await call("GET", `/api/sites/${w.a2}/events/importable`, "root")).body.includes(
+        ids.other ?? "none",
+      );
+    const importing = async (): Promise<number> =>
+      (
+        await call("POST", `/api/sites/${w.a2}/events/import`, "root", {
+          body: { sourceSiteId: w.b1, eventId: ids.other ?? "" },
+        })
+      ).statusCode;
+    try {
+      await hide(["events"]);
+      expect([await offered(), await importing()]).toEqual([false, 404]);
+    } finally {
+      await hide(["news"]);
+    }
+    expect(await offered()).toBe(true);
   });
 
   it("refuses what isn't offered as a missing event, and anything else in the body", async () => {

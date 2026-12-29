@@ -330,6 +330,13 @@ describe("a site's adjustments (T-079a, D-135)", () => {
     expect(t.colors.link).toBe("#1d4f73");
   });
 
+  it("may change every colour, font and layout there is at once (S-1920)", () => {
+    const { colors, fonts, layouts } = base();
+    const all = validateThemeAdjustments({ colors, fonts, layouts });
+    expect(codes(all)).toEqual([]);
+    expect(all).toEqual({ ok: true, value: { colors, fonts, layouts } });
+  });
+
   it("choose a page template's layout among its choices (T-084e)", () => {
     const t = base();
     expect(validateThemeAdjustments({ layouts: { item: "stack", collection: "grid" } }).ok).toBe(

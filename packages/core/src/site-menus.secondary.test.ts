@@ -56,6 +56,18 @@ describe("a site's secondary menus (T-206c)", () => {
     expect(none.ok && none.value).toEqual({ main: [], footer: [] });
   });
 
+  it("may all be full: as many menus and links as a site may have (S-1922)", () => {
+    const link = { label: "Hours", link: { type: "page", pageId: PAGE } };
+    const items = Array.from({ length: 10 }, () => ({
+      ...link,
+      children: Array.from({ length: 9 }, () => link),
+    }));
+    const more = Array.from({ length: MAX_SECONDARY_MENUS }, (_, i) =>
+      menu(`mresearch${String(i)}`, `Menu ${String(i)}`, items),
+    );
+    expect(codes(more)).toEqual([]);
+  });
+
   it("are told apart by ID and by name, and checked where they are", () => {
     expect(codes([menu("main", "Other")])).toEqual([["more.0.id", "invalid_menu_id"]]);
     expect(codes([menu("mresearch1", "A"), menu("mresearch1", "B")])).toEqual([

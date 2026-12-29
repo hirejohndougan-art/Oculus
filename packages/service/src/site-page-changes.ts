@@ -50,6 +50,7 @@ import {
   pageRecordIds,
   placeExhibitPages,
   placedGlobalIds,
+  richTextLinks,
   startingExhibitHeader,
   startingExhibitMenu,
   validateSiteHeaderFooter,
@@ -129,6 +130,12 @@ function missingIn(block: SitePageBlock, missing: ReadonlySet<string>): (string 
           ? [["items", i, "link", "recordId"]]
           : [],
       );
+    case "richtext":
+      return richTextLinks(block.content).some(
+        ({ link }) => link.type === "record" && missing.has(link.recordId),
+      )
+        ? [["content"]]
+        : [];
     default:
       return [];
   }
@@ -189,18 +196,21 @@ async function outsideTheSite(
   const notHere = new Set(await mediaNotOnSite(tx, org, site, pageMediaIds(pages)));
   if (notHere.size === 0) return [];
   const none = "This site has no such image. Add it under Pictures first.";
-  return pages.pages.flatMap((page, p): Issue[] => {
-    if (page.blocks.length > 0) {
-      return page.blocks.flatMap((block, b) =>
-        block.type === "media" && notHere.has(block.mediaId)
-          ? [issue(["pages", p, "blocks", b, "mediaId"], "unknown_media", none)]
-          : [],
-      );
-    }
-    return pageMediaIds({ pages: [page] }).some((id) => notHere.has(id))
-      ? [issue(["pages", p], "unknown_media", `The page "${page.title}": ${none}`)]
-      : [];
-  });
+  const inBlocks = (blocks: readonly SitePageBlock[], at: readonly (string | number)[]) =>
+    blocks.flatMap((block, b) =>
+      block.type === "media" && notHere.has(block.mediaId)
+        ? [issue([...at, "blocks", b, "mediaId"], "unknown_media", none)]
+        : [],
+    );
+  return [
+    ...pages.pages.flatMap((page, p): Issue[] => {
+      if (page.blocks.length > 0) return inBlocks(page.blocks, ["pages", p]);
+      return pageMediaIds({ pages: [page] }).some((id) => notHere.has(id))
+        ? [issue(["pages", p], "unknown_media", `The page "${page.title}": ${none}`)]
+        : [];
+    }),
+    ...(pages.globals ?? []).flatMap((global, g) => inBlocks(global.blocks, ["globals", g])),
+  ];
 }
 
 /** The same for what exhibits' own headers and menus link to and show (T-207c). */

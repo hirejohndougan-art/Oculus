@@ -287,7 +287,8 @@ export function leftOutParts(value: unknown, path: Path): readonly Issue[] {
     if (!isArrangedPageKey(key) || !Array.isArray(list)) return [];
     const has = new Set(list.map((e: unknown) => (isPlainObject(e) ? e.part : undefined)));
     return partsOf(key)
-      .filter((p) => !has.has(p.key))
+      // One that draws nothing any more isn't offered, so no list has to name it (S-1921).
+      .filter((p) => !has.has(p.key) && p.retired !== true)
       .map((p) =>
         p.locked === true
           ? lockedIssue([...path, key], p.key, key)
