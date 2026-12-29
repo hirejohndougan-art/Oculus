@@ -103,7 +103,7 @@ export async function representedCandidate(
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.id = ${recordId}::uuid
       AND r.kind = 'digital_asset'
-      AND ${publishedOn(sql`${siteId}::uuid`)}`);
+      AND ${publishedOn(sql`${siteId}::uuid`, sql`p`)}`);
   const id = rows[0]?.id;
   return id !== undefined && isRecordId(id) ? id : undefined;
 }
@@ -116,7 +116,8 @@ export const MAX_COLLECTION_PICTURE_TRIES = 3;
 /**
  * The site's published top-level collections and fonds (S-370: the
  * Collections block), by title: archival units at level `collection` or
- * `fonds`, filed in nothing, published on the site. Candidates only, as
+ * `fonds`, filed in nothing, published on the site or shown there from
+ * another (T-122, S-1565, as the rest below). Candidates only, as
  * the rest of this file: the public page reads each through the public
  * reader before showing it.
  */
@@ -132,11 +133,10 @@ export async function listTopCollectionCandidates(
     SELECT r.id::text AS id
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid
-      AND r.site_id = ${siteId}::uuid
       AND r.kind = 'archival_unit'
       AND r.parent_id IS NULL
       AND r.level IN ('collection', 'fonds')
-      AND r.workflow_state = 'published'
+      AND ${publishedOn(sql`${siteId}::uuid`)}
     ORDER BY lower(r.title), r.title, r.id
     LIMIT ${limit}`);
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));
@@ -167,9 +167,8 @@ export async function listNamedCandidates(
     SELECT r.id::text AS id, r.kind::text AS kind, r.title, r.agent_type::text AS "agentType"
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid
-      AND r.site_id = ${siteId}::uuid
       AND r.kind IN ('agent', 'place')
-      AND r.workflow_state = 'published'
+      AND ${publishedOn(sql`${siteId}::uuid`)}
     ORDER BY r.id
     LIMIT ${MAX_SITE_NAMES}`);
 }
@@ -193,8 +192,7 @@ export async function listCollectionPictureCandidates(
     FROM public.records r
     WHERE r.organization_id = ${organizationId}::uuid
       AND r.parent_id = ${recordId}::uuid
-      AND r.site_id = ${siteId}::uuid
-      AND r.workflow_state = 'published'
+      AND ${publishedOn(sql`${siteId}::uuid`)}
     ORDER BY lower(r.title), r.title, r.id
     LIMIT ${limit}`);
   return rows.map((row) => row.id).filter((id): id is RecordId => isRecordId(id));

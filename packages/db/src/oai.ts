@@ -1049,15 +1049,15 @@ export const NOT_AN_ITEM = sql`(r.kind IN ('agent', 'place')
   OR (r.kind = 'archival_unit' AND r.level IN ('fonds', 'collection', 'series')))`;
 
 /**
- * Whether the record `p` is published on the site `site`: kept there, or
+ * Whether the record `r` is published on the site `site`: kept there, or
  * shown there from another site of the organization (T-122). What a protocol
  * hides isn't asked: the caller lists only what the site showed.
  */
-export function publishedOn(site: Sql): Sql {
-  return sql`(p.workflow_state = 'published' AND (p.site_id = ${site}
+export function publishedOn(site: Sql, r: Sql = sql`r`): Sql {
+  return sql`(${r}.workflow_state = 'published' AND (${r}.site_id = ${site}
     OR EXISTS (SELECT 1 FROM public.record_site_showings w
-               WHERE w.organization_id = p.organization_id AND w.record_id = p.id
-                 AND w.site_id = ${site} AND w.home_site_id = p.site_id)))`;
+               WHERE w.organization_id = ${r}.organization_id AND w.record_id = ${r}.id
+                 AND w.site_id = ${site} AND w.home_site_id = ${r}.site_id)))`;
 }
 
 /**
@@ -1068,7 +1068,7 @@ export function publishedOn(site: Sql): Sql {
 export const SCAN_OF_SHOWN_ITEM = sql`(r.kind = 'digital_asset' AND EXISTS (
   SELECT 1 FROM public.records p
   WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
-    AND ${publishedOn(sql`d.site_id`)}))`;
+    AND ${publishedOn(sql`d.site_id`, sql`p`)}))`;
 
 const scanOfShownItem = () => sql`EXISTS (
   SELECT 1 FROM public.records r
@@ -1378,9 +1378,8 @@ export async function listBesideOnSite(
       ON d.organization_id = s.organization_id AND d.site_id = ${siteId}::uuid
         AND d.record_id = s.id AND NOT d.deleted
     WHERE me.organization_id = ${organizationId}::uuid AND me.id = ${recordId}::uuid
-      AND me.site_id = ${siteId}::uuid AND me.workflow_state = 'published'
-      AND p.kind = 'archival_unit' AND p.site_id = ${siteId}::uuid
-      AND p.workflow_state = 'published'
+      AND ${publishedOn(sql`${siteId}::uuid`, sql`me`)}
+      AND p.kind = 'archival_unit' AND ${publishedOn(sql`${siteId}::uuid`, sql`p`)}
       AND s.id <> me.id AND s.kind <> 'digital_asset' AND s.workflow_state = 'published'
     ORDER BY (s.created_at, s.id) < (me.created_at, me.id), s.created_at, s.id
     LIMIT ${limit}`);

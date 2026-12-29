@@ -21,7 +21,7 @@
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import { publicNow } from "./browse-filters.js";
 import type { Database, Queryable } from "./client.js";
-import { MAX_SHOWN_OFFSET, NOT_AN_ITEM } from "./oai.js";
+import { MAX_SHOWN_OFFSET, NOT_AN_ITEM, SCAN_OF_SHOWN_ITEM } from "./oai.js";
 import { MAX_FACET_VALUE, searchTerms, type SearchQuery } from "./public-search.js";
 import { sql, type Sql } from "./sql.js";
 
