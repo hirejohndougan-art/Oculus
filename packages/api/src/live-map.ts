@@ -41,6 +41,7 @@ const OWN_CSS = `.live-map{height:min(60vh,32rem);min-height:20rem;width:100%;z-
 .live-popup .home-cards li{flex:0 0 9rem}
 .live-popup-list{margin:0;padding:0 2rem 0 0;list-style:none}
 .live-popup-list li{margin:0 0 .5rem}
+.live-popup-cards{padding-top:1.75rem}
 .live-popup button{font:inherit;min-height:2.75rem;padding:.25rem .75rem}
 .live-me{box-sizing:border-box;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);pointer-events:none}
 .live-tools{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin:.5rem 0}

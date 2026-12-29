@@ -249,7 +249,7 @@ function start(section) {
   };
   /** Records at one spot: their cards, some at a time. */
   const openCards = (all, at, keyboard) => {
-    const content = node("div", "live-popup");
+    const content = node("div", "live-popup live-popup-cards");
     const cards = node("div", "");
     const more = node("button", "");
     more.type = "button";
