@@ -3931,7 +3931,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.record_editor.saved_the_public_site_shows_the":
     "Guardado. El sitio público ya muestra el cambio.",
   "admin.records.record_editor.saved": "Guardado.",
-  "admin.records.record_editor.id_numbers_n": "Números de ID ({n})",
   "admin.records.record_editor.not_saved_changes_to_this_published":
     "No se guardó: los cambios a este registro publicado se revisan antes de publicarse.",
   "admin.records.record_editor.not_saved_fix_the_problems_marked":

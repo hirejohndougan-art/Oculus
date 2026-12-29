@@ -10,7 +10,7 @@
  * Loaded only when a file's text is opened (its own chunk). Page text is
  * shown as plain text in a text field, never as markup.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, problemText } from "../api";
 import { Button, Note } from "../components/ui";
@@ -90,6 +90,8 @@ interface Props {
   readonly onClose: () => void;
   /** After its text is saved or asked to be read (the Text tab's states, S-624). */
   readonly onChanged?: () => void;
+  /** Whether text was typed and not saved, so leaving asks first (S-1696). */
+  readonly onUnsaved?: (unsaved: boolean) => void;
 }
 
 export default function TextPanel(props: Props) {
@@ -113,19 +115,39 @@ export default function TextPanel(props: Props) {
       ),
   });
   const current = exists ? one.data : undefined;
-  /** What the person typed, for the page and version it was typed over. */
-  const typedFor = `${String(page)}:${String(current?.version ?? 0)}`;
-  const [typed, setTyped] = useState<{ readonly over: string; readonly text: string }>();
-  const draft = typed?.over === typedFor ? typed.text : undefined;
+  /**
+   * What the person typed on each page, and the version it was typed over (0:
+   * none yet). It stays in sight when the page is read again meanwhile, and is
+   * saved against that version, so a newer one is never overwritten (S-1696).
+   */
+  const [typed, setTyped] = useState<ReadonlyMap<number, { version: number; text: string }>>(
+    new Map(),
+  );
+  const mine = typed.get(page);
+  const draft = mine?.text;
+  const over = mine?.version ?? current?.version ?? 0;
   const setDraft = (value: string | undefined) => {
-    setTyped(value === undefined ? undefined : { over: typedFor, text: value });
+    setTyped((all) => {
+      const next = new Map(all);
+      if (value === undefined) next.delete(page);
+      else next.set(page, { version: over, text: value });
+      return next;
+    });
   };
+  const unsaved = typed.size > 0;
+  const { onUnsaved } = props;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [unsaved, onUnsaved]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "amber" | "green" | "blue"; text: string }>();
   const [conflict, setConflict] = useState(false);
   const text = draft ?? current?.text ?? "";
 
   async function refresh() {
+    // The page as it was saved by someone else replaces what was typed over the older one.
+    setDraft(undefined);
     await queries.invalidateQueries({ queryKey: listKey });
     await queries.invalidateQueries({ queryKey: ["page-text", recordId, file.id, page] });
   }
@@ -145,7 +167,7 @@ export default function TextPanel(props: Props) {
         method: "PUT",
         site: siteId,
         body,
-        ...(current === undefined ? { ifNoneMatch: true } : { ifMatch: current.version }),
+        ...(over === 0 ? { ifNoneMatch: true } : { ifMatch: over }),
       });
       queries.setQueryData(["page-text", recordId, file.id, page], reply.page);
       await queries.invalidateQueries({ queryKey: listKey });
@@ -236,6 +258,7 @@ export default function TextPanel(props: Props) {
               onChange={(id) => {
                 setChosen(Number(id));
                 setNotice(undefined);
+                setConflict(false);
               }}
             />
           ) : null}
@@ -259,6 +282,11 @@ export default function TextPanel(props: Props) {
             <div>
               {exists && one.isPending ? (
                 <p role="status">{t("text_panel.loading")}</p>
+              ) : exists && current === undefined ? (
+                // Never an empty box for a page that has text (S-1697).
+                <Note tone="amber" alert>
+                  {t("text_panel.load_failed")} {problemText(one.error)}
+                </Note>
               ) : (
                 <>
                   {current === undefined ? null : (
@@ -286,7 +314,7 @@ export default function TextPanel(props: Props) {
                     value={text}
                     multiline
                     maxLength={100_000}
-                    isReadOnly={!props.canChange}
+                    isReadOnly={!props.canChange || busy}
                     onChange={setDraft}
                   />
                   {conflict ? (

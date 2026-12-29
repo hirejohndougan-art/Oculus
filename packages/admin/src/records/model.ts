@@ -689,13 +689,18 @@ function newKindPart(kind: FieldKind, value: unknown): PartValue | undefined {
   }
 }
 
+/** Commas only where thousands are parted (S-1692), as core reads a spreadsheet's numbers. */
+const THOUSANDS = /^-?\d{1,3}(?:,\d{3})+(?:\.\d*)?$/;
+
 /**
  * Typed text as a number when it is one ("1,250.5" too), else the text as
  * typed, so the server says what is wrong with it rather than the form
- * guessing (D-073: the server's check is the one that counts).
+ * guessing (D-073: the server's check is the one that counts). "12,5" is
+ * twelve and a half to many people and is never taken for 125.
  */
-function typedNumber(text: string): number | string {
-  const t = text.replace(/,/g, "").trim();
+export function typedNumber(text: string): number | string {
+  const trimmed = text.trim();
+  const t = THOUSANDS.test(trimmed) ? trimmed.replace(/,/g, "") : trimmed;
   return /^-?(?:\d+\.?\d*|\.\d+)$/.test(t) && Number.isFinite(Number(t)) ? Number(t) : text;
 }
 
@@ -752,13 +757,24 @@ export function emptyPart(field: Pick<FieldDefinition, "kind" | "subfields">): P
   return Object.fromEntries(parts.map((p) => [p, ""]));
 }
 
+/** Whether a stored value has the shape these parts are read from: at least one of them, or nothing at all. */
+function isParts(value: unknown, parts: readonly string[]): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length === 0 || keys.some((key) => parts.includes(key));
+}
+
 /** A stored value as the form holds it (anything unexpected becomes text the person can see). */
 function partFrom(field: Pick<FieldDefinition, "kind" | "subfields">, value: unknown): PartValue {
   const known = value === undefined ? undefined : newKindPart(field.kind, value);
   if (known !== undefined) return known;
   const parts = partsOf(field);
-  if (parts === undefined) {
-    return typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value);
+  if (parts === undefined) return valueText(value);
+  if (value !== undefined && !isParts(value, parts)) {
+    // Kept from before the field's kind was changed (S-1693): its words go where
+    // the new kind has room for them, in sight, never dropped at the next save.
+    const room = ["url", "value", "label", "note"].find((p) => parts.includes(p)) ?? parts[0];
+    return Object.fromEntries(parts.map((p) => [p, p === room ? valueText(value) : ""]));
   }
   const out: Record<string, string> = {};
   for (const p of parts) {
@@ -777,7 +793,9 @@ export function formValueOf(field: FieldDefinition, stored: unknown): FormValue 
     const list = Array.isArray(stored) ? stored : stored === undefined ? [] : [stored];
     return list.length === 0 ? [emptyPart(field)] : list.map((v) => partFrom(field, v));
   }
-  return partFrom(field, stored);
+  // A list from when the field repeated (S-1693): one value is itself, several are said together.
+  const one: unknown = Array.isArray(stored) && stored.length < 2 ? stored[0] : stored;
+  return partFrom(field, one);
 }
 
 function isBlank(part: PartValue): boolean {
@@ -910,7 +928,11 @@ export function recordDraft(
   }
   if (draft.kind === "agent" && text(draft.agentType) !== "") out.agentType = text(draft.agentType);
   if (draft.kind === "place" && (text(draft.lat) !== "" || text(draft.lng) !== "")) {
-    out.coordinates = { lat: Number(text(draft.lat)), lng: Number(text(draft.lng)) };
+    // An empty box is left out for the server to ask for (S-1691): Number("") is 0, a real place at sea.
+    out.coordinates = {
+      ...(text(draft.lat) === "" ? {} : { lat: Number(text(draft.lat)) }),
+      ...(text(draft.lng) === "" ? {} : { lng: Number(text(draft.lng)) }),
+    };
   }
   return out;
 }
@@ -965,7 +987,6 @@ export function issuesByTarget(
   return out;
 }
 
-/** Reads `issues` from an API reply body, keeping only well-formed ones. */
 /**
  * A deletion refused only because the record holds ID numbers (S-717): the
  * editor then asks whether to delete it with them.
@@ -974,6 +995,7 @@ export function onlyHoldsNumbers(issues: readonly Issue[]): boolean {
   return issues.length > 0 && issues.every((i) => i.code === "holds_identifiers");
 }
 
+/** Reads `issues` from an API reply body, keeping only well-formed ones. */
 export function issuesIn(body: unknown): readonly Issue[] {
   if (typeof body !== "object" || body === null) return [];
   const list = (body as { issues?: unknown }).issues;
