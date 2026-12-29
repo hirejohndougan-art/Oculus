@@ -3,12 +3,15 @@
  * insurance screen and a loan's policies (T-170d2), each fetched when first
  * shown.
  */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Panels = lazy(() => import("./Conservation"));
-const Insurance = lazy(() => import("./Insurance"));
-const PoliciesOfLoan = lazy(() => import("./Insurance").then((m) => ({ default: m.LoanPolicies })));
+const Panels = lazyPart(() => import("./Conservation"));
+const Insurance = lazyPart(() => import("./Insurance"));
+const PoliciesOfLoan = lazyPart(() =>
+  import("./Insurance").then((m) => ({ default: m.LoanPolicies })),
+);
 
 export function InsuranceLazy() {
   return (

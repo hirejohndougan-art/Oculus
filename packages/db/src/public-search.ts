@@ -57,7 +57,7 @@ export interface PublicSearchDocument {
   readonly types: readonly string[];
   /** Its public `subject` values. */
   readonly subjects: readonly string[];
-  /** The decades (1950, 1960 …) of the years in its public `date`, `created` and `temporal` values. */
+  /** The decades (1950, 1960 …) of the years and decades in its public `date`, `created` and `temporal` values. */
   readonly decades: readonly number[];
   /** Its public `spatial` and `coverage` values (S-203). */
   readonly places?: readonly string[];
@@ -358,13 +358,29 @@ function facetValues(values: readonly string[] | undefined): string[] {
   return [...kept];
 }
 
-/** The years standing alone (four digits) in `values`, at most `MAX_FACET_VALUES` × 4. */
-function yearsOf(values: readonly string[]): number[] {
-  const years: number[] = [];
+/** A year in a public date, or the years a date with unknown digits could mean. */
+interface YearSpan {
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Every year standing alone in a value ("1952", "c. 1950-1959"), and EDTF's
+ * decades and centuries ("195X", "19XX", S-1560: how "1950s" is written). A
+ * year before year 0 ("-0500") has no place in a search by year.
+ */
+const YEARS = /(?<![0-9X])(?<!(?:^|[/,[{.])-)(?:([0-9]{4})|([0-9]{3})X|([0-9]{2})XX)(?![0-9X])/g;
+
+/** The years in `values`, at most `MAX_FACET_VALUES` × 4 and one value's more. */
+function yearsOf(values: readonly string[]): YearSpan[] {
+  const years: YearSpan[] = [];
   for (const value of values) {
     if (years.length >= MAX_FACET_VALUES * 4) break;
-    // Every four-digit year standing alone in the value ("1952", "c. 1950-1959").
-    for (const m of value.matchAll(/(?<![0-9])([0-9]{4})(?![0-9])/g)) years.push(Number(m[1]));
+    for (const [, year, decade, century] of value.matchAll(YEARS)) {
+      const wide = year !== undefined ? 1 : decade !== undefined ? 10 : 100;
+      const from = Number(year ?? decade ?? century) * wide;
+      years.push({ from, to: from + wide - 1 });
+    }
   }
   return years;
 }
@@ -417,9 +433,10 @@ export function publicSearchDocument(
   };
   const years = yearsOf([...of("date"), ...of("created"), ...of("temporal")]);
   const decades = new Set<number>();
-  for (const year of years) {
+  for (const { from, to } of years) {
     if (decades.size >= MAX_FACET_VALUES) break;
-    decades.add(Math.floor(year / 10) * 10);
+    // A century says no decade.
+    if (to - from < 10) decades.add(Math.floor(from / 10) * 10);
   }
   const others = (options.translations ?? []).filter((t) => "term" in t);
   const inAnyLanguage = (term: string): readonly string[] => [
@@ -459,7 +476,12 @@ export function publicSearchDocument(
     ...(options.names === undefined || options.names.length === 0 ? {} : { names: options.names }),
     ...(sortTitle === undefined ? {} : { sortTitle }),
     ...(sortIdentifier === undefined ? {} : { sortIdentifier }),
-    ...(years.length === 0 ? {} : { yearFrom: Math.min(...years), yearTo: Math.max(...years) }),
+    ...(years.length === 0
+      ? {}
+      : {
+          yearFrom: Math.min(...years.map((y) => y.from)),
+          yearTo: Math.max(...years.map((y) => y.to)),
+        }),
     parts: Object.freeze(parts),
     ...(options.sortFields === undefined || Object.keys(options.sortFields).length === 0
       ? {}

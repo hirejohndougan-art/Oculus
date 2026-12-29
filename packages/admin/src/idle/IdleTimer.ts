@@ -56,7 +56,7 @@ export interface IdleTimerOptions {
   readonly ping: () => Promise<unknown>;
   /** A background read of the session; rejects when the server can't be reached. */
   readonly confirm: () => Promise<SessionState>;
-  /** The warning starts; `deadline` is when the session ends. */
+  /** The warning starts, or its end has moved; `deadline` is when the session ends. */
   readonly onWarn: (deadline: number) => void;
   /** The warning ends because the session was used. */
   readonly onWarnEnd: () => void;
@@ -205,6 +205,10 @@ export class IdleTimer {
     if (this.warning && this.now() < this.deadline - this.warnMs) {
       this.warning = false;
       this.options.onWarnEnd();
+    } else if (this.warning) {
+      // Still inside the last minute, but ending later than was said: the
+      // server's time left, at the end of this tab's own (S-2012).
+      this.options.onWarn(this.deadline);
     }
     this.schedule();
   }

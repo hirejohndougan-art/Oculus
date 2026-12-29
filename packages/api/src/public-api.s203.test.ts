@@ -457,14 +457,26 @@ describe("the no-results page (S-203)", () => {
     expect(links(r.body)).toEqual([]);
   });
 
+  it("answers years a visitor mistyped with the search, never a page not found (S-1581)", async () => {
+    const turned = await get("/search?q=invented&from=1951&to=1930");
+    expect(turned.statusCode).toBe(200);
+    expect(links(turned.body).sort()).toEqual(
+      links((await get("/search?q=invented&from=1930&to=1951")).body).sort(),
+    );
+    const odd = await get("/search?q=invented&from=10000&to=1950s");
+    expect(odd.statusCode).toBe(200);
+    expect(odd.body).toContain("Left out: “10000”, “1950s”.");
+    expect(links(odd.body).sort()).toEqual(links((await get("/search?q=invented")).body).sort());
+  });
+
   it("answers what no page of ours makes with 404", async () => {
     for (const bad of [
       "q=a&view=table",
       "q=a&in=secret",
       "q=a&o1=xor&c1=b",
       "q=a&c5=b",
-      "q=a&from=10000",
-      "q=a&from=1950&to=1900",
+      "q=a&from=1950&from=1960",
+      "q=a&from=%01",
       "q=a&sort=random",
       "q=a&exact=yes",
       "q=a&image=2",

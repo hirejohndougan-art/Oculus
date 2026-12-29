@@ -3,10 +3,11 @@
  * first opened so it stays out of the admin's first load (S-546; added by
  * the merge train, train-M3-6).
  */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const Screen = lazy(() => import("./OmekaImport").then((m) => ({ default: m.OmekaImport })));
+const Screen = lazyPart(() => import("./OmekaImport").then((m) => ({ default: m.OmekaImport })));
 
 export function OmekaImportLazy() {
   return (

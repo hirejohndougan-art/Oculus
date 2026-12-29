@@ -19,7 +19,13 @@ import {
   loadSecretKeyring,
   sealKeyFor,
 } from "@oculus/db";
-import { MAX_SITE_SPOTS, addInsights, forgetOldInsights, insightReport } from "@oculus/db/insights";
+import {
+  MAX_SITE_SPOTS,
+  addInsights,
+  eraseInsights,
+  forgetOldInsights,
+  insightReport,
+} from "@oculus/db/insights";
 import type { FastifyInstance } from "fastify";
 import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
@@ -586,6 +592,28 @@ describe("visitor analytics on a public site (T-203)", () => {
     await publishAs(w, w.a, made.id, made.version);
     expect(await named()).toMatchObject([{ title: "Invented hidden letter" }]);
     await empty();
+    // On another site it is shown on, by that site's report too (S-1562).
+    const other = async () => (await insightReport(w.db, w.a, w.a2, day, day)).pages;
+    const visit = {
+      organizationId: w.a,
+      siteId: w.a2,
+      day,
+      layout: "0".repeat(16),
+      device: 0 as const,
+      view: { isNew: true, source: "", campaign: "" },
+      clicks: [],
+      spots: [],
+    };
+    await addInsights(w.db, { ...visit, page: `/records/${made.id}` });
+    await addInsights(w.db, { ...visit, page: "/records/not-a-record" });
+    expect((await other()).map((p) => p.title)).toEqual([null, null]);
+    ok(
+      await w.service.showOnSite({ organizationId: w.a, actor: actorOf(w.root) }, made.id, {
+        siteId: w.a2,
+      }),
+    );
+    expect((await other()).map((p) => p.title).sort()).toEqual(["Invented hidden letter", null]);
+    await eraseInsights(w.db, w.a, w.a2);
   });
 
   it("deletes what is older than the site keeps", async () => {

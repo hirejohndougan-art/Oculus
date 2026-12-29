@@ -12,4 +12,4 @@ body:
   - type: input
     id: version
     attributes:
-      label: Oculus version, if you know it
+      label: Oculus version, if you know it (Settings, Updates)

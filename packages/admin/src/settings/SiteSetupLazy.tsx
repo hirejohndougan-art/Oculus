@@ -1,9 +1,10 @@
 /** System settings › Sites › Set up a site step by step (T-190a, D-613), fetched when opened (the admin's first-load budget). */
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
-const SiteSetup = lazy(() => import("./SiteSetup").then((m) => ({ default: m.SiteSetup })));
-const SiteSetupForSite = lazy(() =>
+const SiteSetup = lazyPart(() => import("./SiteSetup").then((m) => ({ default: m.SiteSetup })));
+const SiteSetupForSite = lazyPart(() =>
   import("./SiteSetup").then((m) => ({ default: m.SiteSetupForSite })),
 );
 

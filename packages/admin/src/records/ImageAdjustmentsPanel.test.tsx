@@ -67,7 +67,9 @@ describe("ImageAdjustmentsPanel", () => {
     expect(decodeURIComponent(preview().src)).toContain("recipe={}");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Turn upside down" }));
-    expect(decodeURIComponent(preview().src)).toContain('recipe={"turns":2}');
+    await waitFor(() => {
+      expect(decodeURIComponent(preview().src)).toContain('recipe={"turns":2}');
+    });
     expect(screen.getByText("Preview, not saved yet.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/Saved\. The picture is shown this way/)).toBeTruthy();
@@ -96,6 +98,59 @@ describe("ImageAdjustmentsPanel", () => {
       { all: true, adjust: { turns: 1, greyscale: true } },
       { fileId: F1, reset: true },
     ]);
+  });
+
+  it("lets a number be typed a key at a time, and asks for the preview once it stops (S-1735)", async () => {
+    const saved = { ...none, brightness: 5, levels: { black: 0, white: 255, gamma: 1 } };
+    fakeServer({ [`GET ${PATH}`]: [200, view(saved)] });
+    show();
+    const brightness = await screen.findByRole<HTMLInputElement>("spinbutton", {
+      name: /^Brightness/,
+    });
+    const asked = new Set<string>();
+    const watch = new MutationObserver(() => {
+      asked.add(decodeURIComponent(preview().src).split("recipe=")[1] ?? "");
+    });
+    watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["src"] });
+    // Emptied, then another number: the box isn't filled in again meanwhile.
+    await userEvent.clear(brightness);
+    expect(brightness.value).toBe("");
+    await userEvent.type(brightness, "-30");
+    expect(brightness.value).toBe("-30");
+    // Below 1 a gamma starts with "0", which is under the least it takes.
+    const gamma = screen.getByRole<HTMLInputElement>("spinbutton", { name: /^Gamma/ });
+    await userEvent.clear(gamma);
+    await userEvent.type(gamma, "0.5");
+    expect(gamma.value).toBe("0.5");
+    await waitFor(() => {
+      expect(decodeURIComponent(preview().src)).toContain('"gamma":0.5');
+    });
+    expect(decodeURIComponent(preview().src)).toContain('"brightness":-30');
+    // One picture for each number typed, at most, never one for each key.
+    expect(asked.size).toBeLessThanOrEqual(2);
+    watch.disconnect();
+    // Out of its limits: leaving the box shows the number used.
+    await userEvent.clear(brightness);
+    await userEvent.type(brightness, "400");
+    await userEvent.tab();
+    expect(brightness.value).toBe("100");
+  });
+
+  it("keeps the changes, and says why, when saving and reading again both fail (S-1731)", async () => {
+    let up = true;
+    fakeServer({
+      [`GET ${PATH}`]: () => (up ? [200, view(null)] : [401, { error: "unauthenticated" }]),
+      [`PUT ${PATH}`]: () => {
+        up = false;
+        return [401, { error: "unauthenticated" }];
+      },
+    });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Turn upside down" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/sign-in has ended/)).toBeTruthy();
+    expect(screen.getByText("Preview, not saved yet.")).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
   });
 
   it("isn't shown to someone who may not adjust", async () => {

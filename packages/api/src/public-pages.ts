@@ -469,6 +469,7 @@ import {
   filtersWithout,
   isSearch,
   parseSearchState,
+  tidyLimits,
   resultHref,
   resultsCsv,
   searchResultsPage,
@@ -919,12 +920,15 @@ function pagePartsOf(stored: PublicSiteLook): Look["pageParts"] {
 /**
  * The footer's links to the site's live legal pages (T-088d, D-170): each
  * of `LEGAL_PAGES` whose fixed place a live page holds, in that order, with
- * its fixed label. Only addresses that are page addresses count.
+ * its fixed label, in the page's language. Only addresses that are page
+ * addresses count.
  */
-function legalOf(stored: PublicSiteLook): readonly DrawnLink[] {
+function legalOf(stored: PublicSiteLook, language?: string): readonly DrawnLink[] {
   const addresses = Object.values(stored.pageAddresses ?? {}).filter((a) => isPageAddress(a));
   return Object.freeze(
-    legalPagesAmong(addresses).map((l) => Object.freeze({ label: l.label, href: l.address })),
+    legalPagesAmong(addresses).map((l) =>
+      Object.freeze({ label: pt(language, `public.legal.${l.kind}`), href: l.address }),
+    ),
   );
 }
 
@@ -1047,6 +1051,12 @@ export function drawnMenu(
     }
   }
   return Object.freeze(out);
+}
+
+/** A letter as its capital, or as it is when its capital is more than one character ("ǰ", S-1563). */
+function capitalOf(letter: string): string {
+  const capital = letter.toUpperCase();
+  return Array.from(capital).length === 1 ? capital : letter;
 }
 
 /** Whether the site hides this standard page (T-205a): it, and all under it, isn't there. */
@@ -1462,7 +1472,8 @@ export function lookOf(
   const notice = noticeOf(stored, now);
   const itemTabs = itemTabsOf(stored);
   const pageParts = pagePartsOf(stored);
-  const legal = legalOf(stored);
+  const languages = languageOfLook(stored, drafts);
+  const legal = legalOf(stored, languages.language);
   const base = {
     siteName: stored.siteName,
     logo,
@@ -1480,7 +1491,7 @@ export function lookOf(
     ...iconVersionOf(stored),
     // On unless the site turned it off (T-108, D-218).
     poweredBy: stored.footerCredit !== false,
-    ...languageOfLook(stored, drafts),
+    ...languages,
   };
   if (stored.theme === null) return Object.freeze({ ...DEFAULT_LOOK, ...base });
   const theme = validateTheme(stored.theme);
@@ -1769,7 +1780,7 @@ export function siteCss(look: Look): string {
     `@media (max-width:48rem) and (min-height:32rem){.zoom-overlay[open]{grid-template:minmax(0,1fr) auto/minmax(0,1fr)}.overlay-story{max-height:52dvh;padding:${unit(1)};border-radius:1rem 1rem 0 0}.story-words{margin:0}.story-words h2{font-size:1.25rem;margin-bottom:${unit(0.35)}}.story-turn{gap:${unit(0.25)};padding:${unit(0.5)}}.story-turn p{display:none}.turn-steps button{flex-direction:row}.story-thumbs{order:1}}@media (max-height:32rem){.zoom-overlay[open]{grid-template-columns:minmax(0,1fr) 17rem}}`,
     // Several pictures in one viewer (John, 2026-12-07): small pictures in one scrolling row.
     `.gallery-pager{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:${unit(0.5)}}.gallery-pager[hidden]{display:none}`,
-    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:var(--accent)}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
+    `.gallery-thumbs{list-style:none;margin:0;padding:0;display:flex;flex-wrap:nowrap;gap:${unit(0.5)};overflow-x:auto;justify-content:flex-start;min-width:0}.gallery-thumbs li{flex:none}.gallery-thumbs button{padding:2px;border:2px solid transparent;background:none;cursor:pointer;line-height:0}.gallery-thumbs button[aria-current=true]{border-color:${color(c.accent)}}.gallery-thumbs img{width:auto;height:3rem;max-width:6rem;object-fit:cover}`,
     // "Available to view in person" (T-132c, D-404): its own look is /site/in-person.css.
     `.home-cards a>.in-person,.collection-card>.in-person{margin-bottom:${unit(0.5)};padding:0}`,
     // An embed page (T-167, D-493): the site's look in another website's frame, no header or footer.
@@ -1821,7 +1832,7 @@ export function siteCss(look: Look): string {
           "@supports (anchor-scope:--a) and (position-try-fallbacks:flip-inline){@media (min-width:48rem){.site-header .site-nav:where(:not(.bpb-has-transform *)) .has-sub{position:static;anchor-name:--sub;anchor-scope:--sub}.site-header .site-nav:where(:not(.bpb-has-transform *)) .sub-menu{position:fixed;position-anchor:--sub;top:anchor(bottom);bottom:-200vh;left:anchor(left);align-self:start;max-width:22rem;position-try-fallbacks:flip-inline}}}",
         ]),
     "@media (hover:hover) and (min-width:48rem){.site-header .site-nav .has-sub:hover details::details-content{content-visibility:visible;display:block}}",
-    `.site-footer .site-nav[aria-label="Legal"] ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
+    `.site-footer .site-legal ul{gap:${unit(0.25)} ${unit(1)};font-size:0.85rem}`,
     `.site-footer .reading-link{font-size:0.85rem}.item-reading-link{margin:${unit(1.5)} 0}`,
     // "Powered by Oculus" (T-108): the footer's own colours, like the legal links.
     // The last line: the site's name and the credit side by side (S-2700).
@@ -2328,7 +2339,8 @@ export function layout(
     built?.blueprint?.footer !== undefined
       ? drawBlueprintPart(built.blueprint.footer, "footer")
       : built?.footer === undefined
-        ? html`${blocksHtml(look.headerFooter?.footer)} ${nav("Footer", look.menus?.footer)}`
+        ? html`${blocksHtml(look.headerFooter?.footer)}
+          ${nav(pt(look.language, "public.nav.footer"), look.menus?.footer)}`
         : html`<div class="site-footer-built">
             ${builderLayoutHtml(built.footer, (w) => drawBuilt(w, "footer"))}
           </div>`
@@ -2386,7 +2398,8 @@ export function layout(
               : html`<main id="main" tabindex="-1">${page.main}</main>`
           }
           <footer class="site-footer" role="contentinfo">
-            ${ownFooter} ${nav("Legal", look.legal)}
+            ${ownFooter}
+            ${look.legal === undefined ? "" : html`<div class="site-legal">${nav(pt(look.language, "public.nav.legal"), look.legal)}</div>`}
             ${
               // One link is enough when the site's own footer has it (S-2700).
               ownFooter.toString().includes(`${READING_PAGE_ADDRESS}"`)
@@ -6989,14 +7002,16 @@ export function parseAdvancedSearch(
  * change another's meaning.
  */
 export function advancedQueryText(parts: AdvancedSearch): string {
-  const words = (text: string | undefined) =>
+  const typed = (text: string | undefined) =>
     (text ?? "")
       .replace(/["-]/g, " ")
       .split(" ")
-      .filter((w) => w !== "" && w.toLowerCase() !== "or");
+      .filter((w) => w !== "");
+  const words = (text: string | undefined) => typed(text).filter((w) => w.toLowerCase() !== "or");
   const out: string[] = [];
   out.push(...words(parts.all));
-  const phrase = words(parts.phrase);
+  // Between quotes "or" is a word like any other: without it "now or never" is never found (S-1591).
+  const phrase = typed(parts.phrase);
   if (phrase.length > 0) out.push(`"${phrase.join(" ")}"`);
   const any = words(parts.any);
   if (any.length > 0) out.push(any.join(" or "));
@@ -7786,6 +7801,13 @@ const MAX_PREVIEW_RECORDS = MAX_PAGE_PICTURES;
 /** A page's ID and address in a preview: never a stored page's. */
 const PREVIEW_ID = "00000000-0000-4000-8000-000000000000";
 
+/** `value` without some of what it holds. */
+function leaving<T extends object, K extends keyof T>(value: T, ...keys: readonly K[]): Omit<T, K> {
+  const out = { ...value };
+  for (const key of keys) Reflect.deleteProperty(out, key);
+  return out;
+}
+
 /** The records a value names, wherever it does. */
 function recordsNamed(value: unknown, out = new Set<string>()): Set<string> {
   if (Array.isArray(value)) for (const v of value) recordsNamed(v, out);
@@ -7903,7 +7925,23 @@ export function publicPages(options: PublicPageOptions): {
       ? Promise.resolve(deedCounter.take(key, limit, windowMs))
       : options.sharedCounts.take("deedForm", key, limit, windowMs);
   const timeLimit = options.timeLimitMs === undefined ? {} : { timeLimitMs: options.timeLimitMs };
-  const slots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
+  const sharedSlots = options.slots ?? new ReadSlots(PUBLIC_POOL_SIZE);
+  /**
+   * The read slots, noting for the request being answered that it was refused
+   * one (S-1593): what was to be read is left out of its page, so the page
+   * isn't saved for the next visitors (`pageCopy`).
+   */
+  const slots = {
+    take: (): boolean => {
+      if (sharedSlots.take()) return true;
+      const asked = visitorRequest();
+      if (asked !== undefined) asked.busy = true;
+      return false;
+    },
+    give: (): void => {
+      sharedSlots.give();
+    },
+  };
   const logoLimits = options.files?.logoStreams;
   const perClient = logoLimits?.perClient ?? MAX_LOGO_STREAMS;
   const logoStreams = new StreamCounter({
@@ -8122,22 +8160,29 @@ export function publicPages(options: PublicPageOptions): {
    * and the identifier (never the page's own address). The same one read as
    * its title; `undefined` when its output doesn't read.
    */
-  const partText = async (site: PublicSite, id: string): Promise<PartText | undefined> => {
+  const partText = async (
+    site: PublicSite,
+    id: string,
+    language?: string,
+  ): Promise<PartText | undefined> => {
     if (!isRecordId(id)) return undefined;
     const out = await readShown(site, id);
-    return out.ok ? partTextFrom(site, id, out.value) : undefined;
+    return out.ok ? partTextFrom(site, id, out.value, language) : undefined;
   };
 
   /** `partText` for a page of a unit's parts, read together (S-1421); one that isn't public is left out. */
   const partTexts = async (
     site: PublicSite,
     parts: readonly { readonly id: string }[],
+    language?: string,
   ): Promise<ReadonlyMap<string, PartText>> => {
     const shown = await readShownList(
       site,
       parts.map((p) => p.id),
     );
-    return new Map([...shown].map(([id, output]) => [id, partTextFrom(site, id, output)] as const));
+    return new Map(
+      [...shown].map(([id, output]) => [id, partTextFrom(site, id, output, language)] as const),
+    );
   };
 
   interface PartText {
@@ -8146,7 +8191,13 @@ export function publicPages(options: PublicPageOptions): {
     readonly medium?: string;
     readonly identifier?: string;
   }
-  const partTextFrom = (site: PublicSite, id: string, output: PublicOutput): PartText => {
+  const partTextFrom = (
+    site: PublicSite,
+    id: string,
+    output: PublicOutput,
+    /** The page's, for a type's name (S-1597). */
+    language?: string,
+  ): PartText => {
     const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
     const format = dc.format?.[0]?.trim();
@@ -8156,7 +8207,7 @@ export function publicPages(options: PublicPageOptions): {
         ? format
         : type === undefined
           ? undefined
-          : facetLabel("type", type);
+          : facetLabel("type", type, language);
     const identifier = dc.identifier?.find((v) => v !== `${site.origin}/records/${id}`);
     return {
       title: dc.title?.[0] ?? "Untitled",
@@ -8386,7 +8437,7 @@ export function publicPages(options: PublicPageOptions): {
           { offset: (page - 1) * pageSize, limit: pageSize, ...timeLimit },
         );
         if (contents === undefined) return undefined;
-        const texts = await partTexts(site, contents.children);
+        const texts = await partTexts(site, contents.children, look.language);
         const parts: ContentsPart[] = contents.children.flatMap((child) => {
           const text = texts.get(child.id);
           return text === undefined ? [] : [{ id: child.id, ...text }];
@@ -8409,6 +8460,9 @@ export function publicPages(options: PublicPageOptions): {
       let reads = TREE_PART_READS;
       let cut = false;
       let next = false;
+      // Of both, what the page's own top-level parts still to come need (S-1590):
+      // one series with many parts never takes the place of the series after it.
+      let held = 0;
       const level = async (
         id: RecordId,
         depth: number,
@@ -8425,7 +8479,10 @@ export function publicPages(options: PublicPageOptions): {
             offset: depth === 1 && view !== undefined ? (page - 1) * pageSize : 0,
             limit: Math.max(
               1,
-              Math.min(budget, depth > 1 ? TREE_PREVIEW : view === undefined ? 200 : pageSize),
+              Math.min(
+                budget - held,
+                depth > 1 ? TREE_PREVIEW : view === undefined ? 200 : pageSize,
+              ),
             ),
             ...timeLimit,
           },
@@ -8435,11 +8492,17 @@ export function publicPages(options: PublicPageOptions): {
           if (view === undefined) cut = true;
           else next = true;
         }
-        const texts = await partTexts(site, contents.children.slice(0, Math.max(0, reads)));
+        const texts = await partTexts(
+          site,
+          contents.children.slice(0, Math.max(0, reads - held)),
+          look.language,
+        );
         const parts: ContentsPart[] = [];
         let more = contents.more;
+        if (depth === 1) held = contents.children.length;
         for (const child of contents.children) {
-          if (budget <= 0 || reads <= 0) {
+          if (depth === 1) held -= 1;
+          if (budget - held <= 0 || reads - held <= 0) {
             cut = true;
             more = true;
             break;
@@ -8448,8 +8511,10 @@ export function publicPages(options: PublicPageOptions): {
           const text = texts.get(child.id);
           if (text === undefined) continue;
           budget -= 1;
+          const room = budget - held > 0 && reads - held > 0;
+          if (child.hasChildren && depth < TREE_DEPTH && !room) cut = true;
           const below =
-            child.hasChildren && depth < TREE_DEPTH
+            child.hasChildren && depth < TREE_DEPTH && room
               ? await level(child.id, depth + 1)
               : { parts: [], more: child.hasChildren };
           parts.push({
@@ -9885,9 +9950,16 @@ export function publicPages(options: PublicPageOptions): {
    */
   const lookFor = async (site: PublicSite): Promise<Look | undefined> => {
     const stored = await read(site);
-    return stored === undefined
-      ? undefined
-      : siteLook({ ...stored, publicRecords: [] }, logoServed(stored), now());
+    if (stored === undefined) return undefined;
+    const look = siteLook({ ...stored, publicRecords: [] }, logoServed(stored), now());
+    // Nor a picture but the logo (S-1595): someone kept out is sent none, so
+    // each would be a broken one. The tab has the Oculus icon.
+    const { headerFooter, search = DEFAULT_SITE_SEARCH } = look;
+    return Object.freeze({
+      ...leaving(look, "iconVersion", "shareImage", "headerFooter"),
+      search: leaving(search, "favicon"),
+      ...(headerFooter === undefined ? {} : { headerFooter: leaving(headerFooter, "pictures") }),
+    });
   };
 
   /**
@@ -9909,10 +9981,15 @@ export function publicPages(options: PublicPageOptions): {
     if (!wantsPage(request.accept)) return json;
     const look = await lookFor(site);
     if (look === undefined) return json;
+    const asked = visitorRequest();
     return {
       page:
         effective === "password"
-          ? passwordPage(look, { state, returnTo: returnTo ?? request.path })
+          ? passwordPage(look, {
+              state,
+              // The whole address asked for, its query too (S-1595): a search, or a language chosen.
+              returnTo: returnTo ?? asked?.touch ?? asked?.url ?? request.path,
+            })
           : restrictedPage(look),
     };
   };
@@ -11462,7 +11539,6 @@ export function publicPages(options: PublicPageOptions): {
 
   /** One file sent from the form's script (T-067c2c2, D-158), as JSON. */
   const takeFile = async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
-    const site = siteOf(request);
     const sent = await fileTarget(request);
     if ("error" in sent) return fileProblem(reply, sent.status, sent.error, sent.message);
     const { forms, store, context, target, words } = sent;
@@ -11476,7 +11552,7 @@ export function publicPages(options: PublicPageOptions): {
       ...(declared === undefined ? {} : { declaredBytes: declared }),
     });
     if (!check.ok) return serviceProblem(reply, check.issues, words);
-    const received = await store.receive(site.organizationId, upload.chunks(), {
+    const received = await store.receive(context.organizationId, upload.chunks(), {
       signal: request.signal,
       usedBytes: check.value.usedBytes,
       maxBytes: check.value.maxFileBytes,
@@ -11708,7 +11784,7 @@ export function publicPages(options: PublicPageOptions): {
           recordText: async (id) => {
             if (!slots.take()) throw new Refusal(503, "busy");
             try {
-              return await asVisitor(token, () => partText(site, id));
+              return await asVisitor(token, () => partText(site, id, look.language));
             } catch (error) {
               throw failed("visitorItems", error);
             } finally {
@@ -13070,7 +13146,7 @@ export function publicPages(options: PublicPageOptions): {
           }
           const page = parseBrowsePage(typeof rawPage === "string" ? rawPage : undefined);
           const letter =
-            typeof rawLetter === "string" ? rawLetter.normalize("NFC").toUpperCase() : undefined;
+            typeof rawLetter === "string" ? capitalOf(rawLetter.normalize("NFC")) : undefined;
           if (
             page === "bad" ||
             (letter !== undefined &&
@@ -13241,7 +13317,7 @@ export function publicPages(options: PublicPageOptions): {
             slots.give();
           }
           if (page === undefined) throw new Refusal(404, "not_found");
-          return newspaperPage(lookOf(stored, logoServed(stored), now()), page);
+          return newspaperPage(siteLook(stored, logoServed(stored), now()), page);
         },
       },
       {
@@ -13394,7 +13470,8 @@ export function publicPages(options: PublicPageOptions): {
             typed === "" && Object.keys(advanced).length > 0 ? advancedQueryText(advanced) : typed;
           // eslint-disable-next-line no-control-regex
           if (/[\u0000-\u001f\u007f]/.test(baseQuery)) throw new Refusal(404, "not_found");
-          const parsed = parseSearchState(request.query, baseQuery, MAX_RESULTS_PAGE);
+          const limits = tidyLimits(request.query);
+          const parsed = parseSearchState(limits.query, baseQuery, MAX_RESULTS_PAGE);
           if (parsed === "bad") throw new Refusal(404, "not_found");
           let state: SearchState = parsed;
           const stored = await read(site);
@@ -13417,6 +13494,7 @@ export function publicPages(options: PublicPageOptions): {
             cards: (cards) => homeCards(cards, look.search, look.language),
             pageNumbers: (page, pages, href) => pageNumbers(page, pages, href, look.language),
             scriptSrc: `/site/search.js?v=${SEARCH_VERSION}`,
+            leftOut: limits.leftOut,
             // The whole advanced search (S-2103): open until something is searched for.
             advanced: (open, siteFacets) =>
               advancedPanel(
@@ -14817,6 +14895,7 @@ export function publicPages(options: PublicPageOptions): {
       const failed = options.faultedAt?.();
       if (failed !== undefined && now() - failed < 60_000) return undefined;
       if (picturesMissedAt !== undefined && now() - picturesMissedAt < 60_000) return undefined;
+      if (visitorRequest()?.busy === true) return undefined;
       // Only a site open to everyone, asked now, as a card's copy (S-258).
       if (options.accessDb !== undefined) {
         const access = await readPublicAccess(options.accessDb, site.organizationId, site.siteId);
@@ -15456,8 +15535,15 @@ export function publicPages(options: PublicPageOptions): {
               const narrowed = [...BROWSE_FILTERS, "letter", "list", "q", "view"].some(
                 (name) => (request.query[name] ?? "") !== "",
               );
-              if (isShownPage(answer) && !narrowed && (page === undefined || page === "1")) {
-                countPage(request, siteOf(request), route.path);
+              // The site alone, never `siteOf`: that would count the visit against its limit twice (S-1594).
+              const site = byOrigin.get(originOf(request) ?? "");
+              if (
+                site !== undefined &&
+                isShownPage(answer) &&
+                !narrowed &&
+                (page === undefined || page === "1")
+              ) {
+                countPage(request, site, route.path);
               }
               return answer;
             },

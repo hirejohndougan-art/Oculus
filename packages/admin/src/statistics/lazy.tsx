@@ -1,12 +1,15 @@
 /** Usage statistics (T-151) and visitors (T-203): the site's screens, fetched when one is opened. */
-import { lazy, Suspense, type ComponentType } from "react";
+import { Suspense, type ComponentType } from "react";
 import { t } from "../i18n";
+import { lazyPart } from "../lazyScreen";
 
 const screens = {
-  usage: lazy(() => import("./Statistics").then((m) => ({ default: m.Statistics }))),
-  visitors: lazy(() => import("./Visitors").then((m) => ({ default: m.Visitors }))),
-  heatmaps: lazy(() => import("./Heatmaps").then((m) => ({ default: m.Heatmaps }))),
-  settings: lazy(() => import("./InsightSettings").then((m) => ({ default: m.InsightSettings }))),
+  usage: lazyPart(() => import("./Statistics").then((m) => ({ default: m.Statistics }))),
+  visitors: lazyPart(() => import("./Visitors").then((m) => ({ default: m.Visitors }))),
+  heatmaps: lazyPart(() => import("./Heatmaps").then((m) => ({ default: m.Heatmaps }))),
+  settings: lazyPart(() =>
+    import("./InsightSettings").then((m) => ({ default: m.InsightSettings })),
+  ),
 } satisfies Record<string, ComponentType>;
 
 /** `/sites/:siteId/statistics`, and `/visitors`, `/heatmaps` and `/settings` under it. */

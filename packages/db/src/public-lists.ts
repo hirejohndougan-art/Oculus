@@ -21,7 +21,7 @@
 import { isOrganizationId, isRecordId, isSiteId } from "@oculus/core";
 import { publicNow } from "./browse-filters.js";
 import type { Database, Queryable } from "./client.js";
-import { MAX_SHOWN_OFFSET, NOT_AN_ITEM } from "./oai.js";
+import { MAX_SHOWN_OFFSET, NOT_AN_ITEM, SCAN_OF_SHOWN_ITEM } from "./oai.js";
 import { MAX_FACET_VALUE, searchTerms, type SearchQuery } from "./public-search.js";
 import { sql, type Sql } from "./sql.js";
 
@@ -113,10 +113,7 @@ function shownNow(
       JOIN public.records r ON r.organization_id = d.organization_id AND r.id = d.record_id
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND ${rule}
-        AND NOT (r.kind = 'digital_asset' AND EXISTS (
-          SELECT 1 FROM public.records p
-          WHERE p.organization_id = r.organization_id AND p.id = r.represents_id
-            AND p.workflow_state = 'published' AND p.site_id = d.site_id))
+        AND NOT ${SCAN_OF_SHOWN_ITEM}
     )`;
 }
 

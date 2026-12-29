@@ -52,7 +52,7 @@ interface Sent {
   ifMatch: string | undefined;
 }
 
-function server(options: { reading?: unknown; putStatus?: number } = {}) {
+function server(options: { reading?: unknown; putStatus?: number; page?: () => unknown } = {}) {
   const sent: Sent[] = [];
   setCsrfToken("c".repeat(43));
   vi.stubGlobal(
@@ -75,6 +75,8 @@ function server(options: { reading?: unknown; putStatus?: number } = {}) {
       }
       if (path === `${TEXT}/read`) return json(202, { reading: { problem: null } });
       if (path === `${TEXT}/1` && method === "GET") {
+        const page = options.page?.();
+        if (page !== undefined) return json(page === null ? 500 : 200, { page });
         return json(200, { page: { ...SUMMARY, text: WORDS } });
       }
       if (path === `${TEXT}/1` && method === "PUT") {
@@ -98,7 +100,7 @@ function server(options: { reading?: unknown; putStatus?: number } = {}) {
 
 function show(options: { canUpload?: boolean; canPublish?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <FilesPanel
         siteId={SITE_1}
@@ -109,6 +111,7 @@ function show(options: { canUpload?: boolean; canPublish?: boolean } = {}) {
       />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
@@ -182,6 +185,38 @@ describe("a file's page text (T-117d)", () => {
     await screen.findByLabelText("Text of page 1");
     await userEvent.click(screen.getByRole("button", { name: "Save as checked" }));
     await screen.findByText(/Someone else saved this page/);
+  });
+
+  it("says a page's text couldn't be read, never an empty box to save over it (S-1697)", async () => {
+    server({ page: () => null });
+    show();
+    await userEvent.click(await screen.findByRole("button", { name: "Text of ledger.png" }));
+    await screen.findByText(/The text couldn't be loaded\./);
+    expect(screen.queryByLabelText("Text of page 1")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save as checked" })).toBeNull();
+  });
+
+  it("keeps what was typed when the page is read again, and saves it over the version it was typed on (S-1696)", async () => {
+    let version = 1;
+    const sent = server({
+      putStatus: 412,
+      page: () => ({ ...SUMMARY, version, text: version === 1 ? WORDS : "Someone else's" }),
+    });
+    const client = show();
+    await userEvent.click(await screen.findByRole("button", { name: "Text of ledger.png" }));
+    const field = await screen.findByLabelText<HTMLTextAreaElement>("Text of page 1");
+    await userEvent.type(field, " mine");
+    version = 2;
+    await client.invalidateQueries();
+    await screen.findByText("Read by machine");
+    expect(field.value).toBe(`${WORDS} mine`);
+    await userEvent.click(screen.getByRole("button", { name: "Save as checked" }));
+    await screen.findByText(/Someone else saved this page/);
+    expect(sent.find((s) => s.method === "PUT")?.ifMatch).toBe('"v1"');
+    await userEvent.click(screen.getByRole("button", { name: "Load it again" }));
+    await waitFor(() => {
+      expect(field.value).toBe("Someone else's");
+    });
   });
 
   it("is read only, with no Read or Save, for people who can't change the record", async () => {

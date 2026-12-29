@@ -1,7 +1,8 @@
 /** Reports shared outside Oculus (T-176b2), fetched when a record or container is shown. */
-import { lazy, Suspense, type ComponentProps } from "react";
+import { Suspense, type ComponentProps } from "react";
+import { lazyPart } from "../lazyScreen";
 
-const Panel = lazy(() => import("./ReportShares"));
+const Panel = lazyPart(() => import("./ReportShares"));
 
 export function ReportSharesLazy(props: ComponentProps<typeof Panel>) {
   return (

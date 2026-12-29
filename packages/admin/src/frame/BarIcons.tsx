@@ -4,13 +4,14 @@
  * people with settings to open. Help, for everyone, lists the guides
  * (HelpGuides.tsx).
  */
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Link } from "react-router";
 import { Button, MenuTrigger, Popover } from "react-aria-components";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
+import { lazyPart } from "../lazyScreen";
 
-const Guides = lazy(() => import("./HelpGuides"));
+const Guides = lazyPart(() => import("./HelpGuides"));
 
 export function SettingsCog(props: { readonly to: string; readonly current: boolean }) {
   return (

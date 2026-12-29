@@ -93,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   forgetLists();
   window.localStorage.clear();
@@ -209,6 +210,47 @@ describe("the idle warning", () => {
     // A new 30 minutes: no sign-out at the old end.
     await act(() => vi.advanceTimersByTimeAsync(2 * MINUTE));
     expect(sent.some((s) => s.path === "/api/sign-out")).toBe(false);
+  });
+
+  it("Stay signed in asks again after an answer that never came (S-2012)", async () => {
+    // Each request's time limit, run out by hand.
+    const limits: AbortController[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const limit = new AbortController();
+      limits.push(limit);
+      return limit.signal;
+    });
+    const sent = server();
+    renderAt("/");
+    await screen.findByRole("heading", { level: 1, name: "What needs you today" });
+    await quiet(sent);
+    const dialog = await untilWarning();
+    // The connection stalls: the next "still here" is never answered.
+    const answer = globalThis.fetch;
+    let stalled = 0;
+    vi.stubGlobal("fetch", (input: string, init: RequestInit = {}) => {
+      const headers = (init.headers ?? {}) as Record<string, string>;
+      if (input !== "/api/session" || headers["x-oculus-background"] !== undefined || stalled > 0)
+        return answer(input, init);
+      stalled += 1;
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new DOMException("timed out", "TimeoutError"));
+        });
+      });
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stay signed in" }));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(stalled).toBe(1);
+    await act(async () => {
+      for (const limit of limits) limit.abort();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.queryByRole("alertdialog")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stay signed in" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
   });
 
   it("sends focus to the main region when the element that had it is gone", async () => {

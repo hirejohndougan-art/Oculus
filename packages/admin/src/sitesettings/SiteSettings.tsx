@@ -34,7 +34,7 @@
  * and its default, SiteLanguagesSection.tsx, its own chunk.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
-import { Suspense, lazy, useState, type SubmitEvent } from "react";
+import { Suspense, useState, type SubmitEvent } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -53,18 +53,19 @@ import {
   type Access,
   type PublicAccessState,
 } from "./publicAccess";
+import { lazyPart } from "../lazyScreen";
 
 /** A site's languages (T-139a4b): its own chunk, loaded with Site settings' page. */
-const SiteLanguagesSection = lazy(() =>
+const SiteLanguagesSection = lazyPart(() =>
   import("./SiteLanguagesSection").then((m) => ({ default: m.SiteLanguagesSection })),
 );
 
-const CulturalProtocolsSection = lazy(() =>
+const CulturalProtocolsSection = lazyPart(() =>
   import("./CulturalProtocolsSection").then((m) => ({ default: m.CulturalProtocolsSection })),
 );
 
 /** Picture size and watermark (T-158b2): its own chunk, loaded with Site settings' page. */
-const ImageRightsPanel = lazy(() =>
+const ImageRightsPanel = lazyPart(() =>
   import("../records/ImageRightsPanel").then((m) => ({ default: m.ImageRightsPanel })),
 );
 

@@ -487,6 +487,17 @@ describe("the public search index's functions (T-080d2)", () => {
     expect(doc.subjects).toEqual(["Boats", "Ships"]);
     expect(doc.decades).toEqual([1950, 1960, 1990]);
     expect(doc.text).toContain("An invented title");
+    // How "1950s" and "1900s" are written (S-1560), and years before year 0.
+    const dated = (...date: string[]) => {
+      const { decades, yearFrom, yearTo } = publicSearchDocument({ created: date });
+      return [decades, yearFrom, yearTo];
+    };
+    expect(dated("195X")).toEqual([[1950], 1950, 1959]);
+    expect(dated("192X~", "1940/195X")).toEqual([[1920, 1940, 1950], 1920, 1959]);
+    expect(dated("19XX")).toEqual([[], 1900, 1999]);
+    expect(dated("1985-XX-XX")).toEqual([[1980], 1985, 1985]);
+    expect(dated("XXXX-12-25", "-0500", "-0500/-0400")).toEqual([[], undefined, undefined]);
+    expect(dated("1909-1912", "1914 -1915")).toEqual([[1900, 1910], 1909, 1915]);
     expect(
       publicSearchDocument({ subject: Array.from({ length: 60 }, (_, i) => `s${String(i)}`) })
         .subjects,

@@ -4,7 +4,7 @@
  * with the person and signing out; the page in between. Every screen after
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -53,15 +53,17 @@ import { ME_KEY, useMe } from "./useMe";
 import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
+import { hasUnsavedChanges, setSessionEnding } from "../idle/unsaved";
 import { rememberConnectReturn } from "../assistant/connectReturn";
-import { lazyScreen } from "../lazyScreen";
+import { lazyPart, lazyScreen } from "../lazyScreen";
 import { applyAdminLanguage, chooseAdminLanguage, loadAdminCatalog, t } from "../i18n";
 
-const SettingsList = lazy(() =>
+const SettingsList = lazyPart(() =>
   import("../settings/SettingsList").then((m) => ({ default: m.SettingsList })),
 );
 
 // Seldom shown, so fetched when they are (S-552).
+const AskLeaving = lazyPart(() => import("./AskLeaving"));
 const SignInSettings = lazyScreen(() =>
   import("../settings/Settings").then((m) => m.SignInSettings),
 );
@@ -222,6 +224,10 @@ export function Frame() {
     retry?: () => void;
   }>();
   const [switching, setSwitching] = useState(false);
+  // Signing out, or going to another organization's site, ends this session:
+  // with changes not saved it asks first, while they can still be saved. The
+  // editor's own question would come after the session had ended (S-2013).
+  const [leaving, setLeaving] = useState<{ readonly to: SiteChoice | "sign-out" }>();
   // On a narrow screen the sidebar is a drawer, opened from the top bar's
   // Menu button and closed by choosing a place, Escape or the backdrop
   // (John, 2026-12-04: on a phone it showed first, the page far below).
@@ -268,6 +274,12 @@ export function Frame() {
           <Note tone="amber" alert>
             {problemText(me.error)}
           </Note>
+        )}
+        {me.error === null ? null : (
+          // An app on a phone's home screen has no reload button (S-2013).
+          <Button variant="secondary" isDisabled={me.isFetching} onPress={() => void me.refetch()}>
+            {t("frame.try_again")}
+          </Button>
         )}
       </main>
     );
@@ -625,11 +637,16 @@ export function Frame() {
     announceSignedOut(person.sessionMarker, "manual");
     // Signing out deletes what Quick capture kept on this phone (T-145c, D-337).
     await clearCaptureQueue();
-    endSession(queries);
-    await navigate("/sign-in", {
-      replace: true,
-      state: { notice: t("admin.frame.frame.you_are_signed_out") },
-    });
+    setSessionEnding(true);
+    try {
+      endSession(queries);
+      await navigate("/sign-in", {
+        replace: true,
+        state: { notice: t("admin.frame.frame.you_are_signed_out") },
+      });
+    } finally {
+      setSessionEnding(false);
+    }
   }
 
   async function signOutOthers() {
@@ -652,6 +669,11 @@ export function Frame() {
       void navigate(`/sites/${site.siteId}/home`);
       return;
     }
+    if (hasUnsavedChanges()) setLeaving({ to: site });
+    else switchTo(site);
+  }
+
+  function switchTo(site: SiteChoice) {
     // Another organization: a new session there first (D-019, D-069).
     setSwitching(true);
     api("/api/organization", { body: { organizationId: site.organizationId } })
@@ -662,8 +684,13 @@ export function Frame() {
         // CSRF token too).
         forgetLists();
         queries.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
-        await queries.invalidateQueries({ queryKey: ME_KEY });
-        await navigate(`/sites/${site.siteId}/home`);
+        setSessionEnding(true);
+        try {
+          await queries.invalidateQueries({ queryKey: ME_KEY });
+          await navigate(`/sites/${site.siteId}/home`);
+        } finally {
+          setSessionEnding(false);
+        }
       })
       .catch((error: unknown) => {
         setStatus({ tone: "amber", text: problemText(error) });
@@ -824,7 +851,10 @@ export function Frame() {
               <Menu
                 className={styles.menu}
                 onAction={(key) => {
-                  if (key === "sign-out") void signOut();
+                  if (key === "sign-out") {
+                    if (hasUnsavedChanges()) setLeaving({ to: "sign-out" });
+                    else void signOut();
+                  }
                   if (key === "sign-out-others") void signOutOthers();
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
@@ -869,7 +899,7 @@ export function Frame() {
         </header>
         {/* After the bar, so a narrow screen can give it a line of its own. */}
         <FindAnything
-          groups={navGroups}
+          groups={shownGroups}
           pinned={pinnedLinks}
           settings={person.systemAdmin ? systemPages() : undefined}
           siteId={viewer ? working?.siteId : undefined}
@@ -881,6 +911,21 @@ export function Frame() {
           {here === undefined || locked === false ? (
             <AreaTabs groups={shownGroups} pinned={pinnedLinks} />
           ) : null}
+          {leaving === undefined ? null : (
+            <Suspense fallback={null}>
+              <AskLeaving
+                signingOut={leaving.to === "sign-out"}
+                onStay={() => {
+                  setLeaving(undefined);
+                }}
+                onLeave={() => {
+                  setLeaving(undefined);
+                  if (leaving.to === "sign-out") void signOut();
+                  else switchTo(leaving.to);
+                }}
+              />
+            </Suspense>
+          )}
           <div aria-live="polite">
             {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
             {status?.retry === undefined ? null : (

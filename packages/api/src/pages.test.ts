@@ -215,3 +215,28 @@ describe("pages with a form posted without a script (S-677)", () => {
     expect(pageSecurityHeaders(page)["referrer-policy"]).toBe("strict-origin");
   });
 });
+
+describe("pages with a script of this server's own (S-1596)", () => {
+  const doc = (inner: SafeHtml) =>
+    html`<!doctype html>
+      <html lang="en">
+        <body>
+          ${inner}
+        </body>
+      </html>`;
+  const policy = (inner: SafeHtml) =>
+    pageSecurityHeaders(pageReply(200, doc(inner)))["content-security-policy"];
+
+  it("may load it, whatever part of the page brought it", () => {
+    expect(
+      policy(html`<dialog open><script src="/site/search.js?v=1"></script></dialog>`),
+    ).toContain("script-src 'self'");
+  });
+
+  it("and no page without one, nor one whose words look like one", () => {
+    expect(policy(html`<p>No script.</p>`)).not.toContain("script-src");
+    expect(policy(html`<p>${'<script src="/site/search.js"></script>'}</p>`)).not.toContain(
+      "script-src",
+    );
+  });
+});

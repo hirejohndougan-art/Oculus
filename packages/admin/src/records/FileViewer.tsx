@@ -62,6 +62,13 @@ export function FileViewer(props: Props) {
   const count = images.length;
   const at = index ?? 0;
   const open = current !== undefined;
+  // Closed and opened again, each image is tried again: "too many files are
+  // open, then try again" was said until the record was left (S-1738).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setFailed(new Map());
+  }
   // Previous and Next go round (from the last image to the first), so the
   // buttons are never disabled and never lose the focus.
   const go = (to: number) => {
@@ -79,6 +86,8 @@ export function FileViewer(props: Props) {
       aria-label={t("admin.records.file_viewer.preview_of_current", { current: current.name })}
       tabIndex={-1}
       onKeyDown={(event) => {
+        // The browser's own keys (Alt and an arrow is Back or Forward).
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.key === "ArrowLeft") go(at - 1);
         else if (event.key === "ArrowRight") go(at + 1);
         else if (event.key === "Escape") props.onClose();

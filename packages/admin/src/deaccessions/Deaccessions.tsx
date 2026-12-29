@@ -11,7 +11,8 @@ import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
-import { REASON_LABELS, STATUS_LABELS, useDeaccessions } from "./queries";
+import { REASON_LABELS, STATUS_LABELS } from "./labels";
+import { useDeaccessions } from "./queries";
 import { t } from "../i18n";
 import { AreaWizards } from "../wizard/AreaWizards";
 

@@ -59,7 +59,7 @@ interface SentUpload {
 }
 
 /** A stand-in for XMLHttpRequest answering each upload with `answer`. */
-function fakeXhr(answer: (n: number) => [number, unknown]) {
+function fakeXhr(answer: (n: number) => [number, unknown] | "hang") {
   const sent: SentUpload[] = [];
   class FakeXhr {
     upload = { onprogress: null as null | ((e: unknown) => void) };
@@ -78,7 +78,9 @@ function fakeXhr(answer: (n: number) => [number, unknown]) {
     }
     send() {
       sent.push({ url: this.url, headers: this.headers });
-      const [status, body] = answer(sent.length);
+      const reply = answer(sent.length);
+      if (reply === "hang") return;
+      const [status, body] = reply;
       setTimeout(() => {
         this.status = status;
         this.responseText = JSON.stringify(body);
@@ -116,6 +118,22 @@ describe("an accession's scans", () => {
     expect(view.getAttribute("rel")).toBe("noopener noreferrer");
     expect(within(table).getByText("Quarantined: can't be downloaded")).toBeTruthy();
     expect(within(table).getByText("Infected (quarantined)")).toBeTruthy();
+  });
+
+  it("names every file that wasn't sent when an upload is cancelled (S-1739)", async () => {
+    fakeServer({ [LIST]: [200, { files: [], maxFileBytes: 10_000 }] });
+    // Never answered: the upload is still on its way when it is cancelled.
+    fakeXhr(() => "hang");
+    show(<AccessionScans accessionId={ACC} />);
+    await screen.findByText("No files yet.");
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, [file("a.pdf", 10), file("b.pdf", 10), file("c.pdf", 10)]);
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel upload" }));
+    const said = (await screen.findByRole("alert")).textContent;
+    expect(said).toContain("a.pdf: cancelled.");
+    expect(said).toContain("b.pdf: cancelled.");
+    expect(said).toContain("c.pdf: cancelled.");
   });
 
   it("uploads several scans one after another, with no If-Match or site", async () => {

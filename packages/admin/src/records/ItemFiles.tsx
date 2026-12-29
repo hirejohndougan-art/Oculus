@@ -25,6 +25,7 @@ import { fileUrl } from "./FileViewer";
 import {
   Thumbnail,
   VIEWABLE,
+  cannotAdd,
   failureText,
   servable,
   sizeText,
@@ -111,9 +112,12 @@ export function ItemFiles(props: Props) {
   const scans = useQuery({
     queryKey: scansKey(recordId),
     queryFn: () =>
-      api<{ scans: ScanEntry[] }>(`/api/records/${encodeURIComponent(recordId)}/scans`, {
-        site: siteId,
-      }),
+      api<{ scans: ScanEntry[]; maxFileBytes?: number | null }>(
+        `/api/records/${encodeURIComponent(recordId)}/scans`,
+        {
+          site: siteId,
+        },
+      ),
     refetchOnWindowFocus: false,
   });
   const [adding, setAdding] = useState<readonly Adding[]>([]);
@@ -155,11 +159,10 @@ export function ItemFiles(props: Props) {
     for (const [i, file] of files.entries()) {
       const entry = batch[i];
       if (entry === undefined) continue;
-      if (file.size === 0) {
-        update(entry.key, {
-          status: "failed",
-          message: t("admin.records.item_files.the_file_is_empty"),
-        });
+      // Before its scan record is made: one without a file would be left (S-1733).
+      const why = cannotAdd(file, scans.data?.maxFileBytes);
+      if (why !== undefined) {
+        update(entry.key, { status: "failed", message: why });
         continue;
       }
       update(entry.key, { status: "sending" });
@@ -234,7 +237,7 @@ export function ItemFiles(props: Props) {
         body: { scans: next.map((s) => s.id) },
         site: siteId,
       });
-      queries.setQueryData(scansKey(recordId), { scans: next });
+      queries.setQueryData(scansKey(recordId), { ...scans.data, scans: next });
     } catch (error) {
       setOrderProblem(
         error instanceof ApiError && error.code === "not_permitted"

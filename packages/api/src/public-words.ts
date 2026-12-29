@@ -48,11 +48,18 @@ export function monthName(month: number, language?: string): string {
   }
 }
 
+/** EDTF's seasons in order: 21 to 24, then 25 to 28 (northern) and 29 to 32 (southern). */
+const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
+
 /** One EDTF date (no interval or set), in words, or undefined. */
 function oneDate(text: string, language?: string): string | undefined {
-  const m = /^(-?\d{4}|\d{2}X{2}|\d{3}X)(?:-(\d{2})(?:-(\d{2}))?)?([?~%]?)$/.exec(text);
+  const m = /^(-?\d{4}|\d{2}X{2}|\d{3}X)(?:-(\d{2}|XX)(?:-(\d{2}|XX))?)?([?~%]?)$/.exec(text);
   if (m === null) return undefined;
-  const [, yearText = "", monthText, dayText, mark = ""] = m;
+  const [, yearText = "", monthAsked, dayAsked, mark = ""] = m;
+  // A day known only by its month, or month and day by the year: what is known (S-1580).
+  if (monthAsked === "XX" && dayAsked !== undefined && dayAsked !== "XX") return undefined;
+  const monthText = monthAsked === "XX" ? undefined : monthAsked;
+  const dayText = dayAsked === "XX" ? undefined : dayAsked;
   let words: string;
   if (/^\d{3}X$/.test(yearText)) {
     if (monthText !== undefined) return undefined;
@@ -61,19 +68,27 @@ function oneDate(text: string, language?: string): string | undefined {
     if (monthText !== undefined) return undefined;
     words = pt(language, "public.date.century", { year: `${yearText.slice(0, 2)}00` });
   } else {
-    const year = yearText.startsWith("-")
-      ? pt(language, "public.date.bce", { year: String(Number(yearText.slice(1))) })
-      : String(Number(yearText));
+    // EDTF counts a year 0, which is 1 BCE; -0043 is 44 BCE (S-1580).
+    const counted = Number(yearText);
+    const year =
+      counted <= 0
+        ? pt(language, "public.date.bce", { year: String(1 - counted) })
+        : String(counted);
     if (monthText === undefined) words = year;
     else {
       const month = Number(monthText);
-      // EDTF's seasons (21–24) and the like: shown as they are.
-      if (month < 1 || month > 12) return undefined;
-      const name = monthName(month, language);
-      words =
-        dayText === undefined
-          ? pt(language, "public.date.month", { month: name, year })
-          : pt(language, "public.date.day", { month: name, day: String(Number(dayText)), year });
+      const season = month >= 21 && month <= 32 ? SEASONS[(month - 21) % 4] : undefined;
+      if (season !== undefined && dayText === undefined) {
+        // "summer 1920", as staff type it (S-1580); quarters and the like as they are.
+        words = pt(language, `public.date.${season}`, { year });
+      } else {
+        if (month < 1 || month > 12) return undefined;
+        const name = monthName(month, language);
+        words =
+          dayText === undefined
+            ? pt(language, "public.date.month", { month: name, year })
+            : pt(language, "public.date.day", { month: name, day: String(Number(dayText)), year });
+      }
     }
   }
   if (mark === "~") return pt(language, "public.date.about", { date: words });
@@ -207,6 +222,8 @@ export interface VisitorLanguageRequest {
    * (S-448): set as the look is made, sent back as `Content-Language`.
    */
   shown?: string;
+  /** Refused a read for want of a free one (S-1593): its page may lack a part, so it isn't saved. */
+  busy?: true;
   /** The theme someone who may change the design tries on here (S-2830): this request's pages are drawn with it. */
   trying?: { readonly key: string; readonly name: string; readonly theme: unknown };
 }

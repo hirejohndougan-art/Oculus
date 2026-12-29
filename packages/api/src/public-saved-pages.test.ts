@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { newSiteId } from "@oculus/core";
+import { newSiteId, type OrganizationId, type SiteId } from "@oculus/core";
 import {
   grantPublicReaderRole,
   openDatabase,
@@ -30,8 +30,13 @@ import {
   publishAs,
   type World,
 } from "./staff-api.fixtures.js";
+import { ReadSlots } from "./public-api.js";
 import { layoutOf } from "./public-insights.js";
+import { publicPages, type PublicPageOptions } from "./public-pages.js";
+import { enterVisitorRequest } from "./public-words.js";
+import { buildServer } from "./server.js";
 import { PAGE_COPY_HEADER, type PageCopyNote } from "./static-cache.js";
+import type { UsageCounter } from "./usage-counter.js";
 
 const ADMIN = "http://localhost";
 const PUBLIC = "http://127.0.0.1";
@@ -247,5 +252,95 @@ describe("which public pages may be saved for the next visitors (S-1004)", () =>
     // The same shape to the click maps (T-203): the unseen ones don't count.
     expect(layoutOf(saved)).toBe(layoutOf(own));
     expect(cards(own)).toHaveLength(2);
+  });
+});
+
+describe("the public pages by themselves", () => {
+  const site = { origin: PUBLIC, siteId: "" as SiteId, organizationId: "" as OrganizationId };
+  /** The pages, whose `refused`th read (from 1) finds no read slot free. */
+  const pagesWith = (refused: number, more: Partial<PublicPageOptions> = {}) => {
+    let asked = 0;
+    class Busy extends ReadSlots {
+      override take(): boolean {
+        asked += 1;
+        return asked !== refused && super.take();
+      }
+    }
+    const pages = publicPages({
+      db: reader,
+      listDb: w.db,
+      accessDb: w.db,
+      cardCopies: true,
+      sites: [{ ...site, siteId: w.a1, organizationId: w.a }],
+      slots: new Busy(4),
+      ...more,
+    });
+    return { pages, asked: () => asked };
+  };
+
+  it("never saves one a busy server left a part out of (S-1593)", async () => {
+    const drawn = async (refused: number) => {
+      const { pages, asked } = pagesWith(refused);
+      const answer = await new Promise<{ body: string; note: string | undefined } | undefined>(
+        (resolve, reject) => {
+          enterVisitorRequest({ url: "/", at: performance.now() }, () => {
+            const at = { protocol: "http", host: "127.0.0.1", url: "/" };
+            pages
+              .notFoundPage({ ...at, accept: BROWSER, ip: "10.83.0.1" })
+              .then(async (page) =>
+                page?.status === 200
+                  ? {
+                      body: page.body,
+                      note: await pages.pageCopy({ ...at, cookie: undefined, routed: false }, page),
+                    }
+                  : undefined,
+              )
+              .then(resolve, reject);
+          });
+        },
+      );
+      return { answer, reads: asked() };
+    };
+    const usual = await drawn(0);
+    expect(usual.answer?.body).toContain("data-random-more");
+    expect(usual.answer?.note).toBeDefined();
+    let without = 0;
+    for (let n = 1; n <= usual.reads; n++) {
+      const { answer } = await drawn(n);
+      if (answer === undefined) continue;
+      if (!answer.body.includes("data-random-more")) without += 1;
+      // The page's own reads: the last is asked as its copy is, and draws nothing.
+      if (n < usual.reads) expect([n, answer.note]).toEqual([n, undefined]);
+    }
+    expect(without).toBeGreaterThan(0);
+  });
+
+  it("counts a visit to a list against its address's limit once (S-1594)", async () => {
+    const counted: unknown[] = [];
+    const { pages } = pagesWith(0, {
+      rateLimits: { public: 2 },
+      usage: {
+        count: (_request: unknown, what: unknown) => counted.push(what),
+      } as unknown as UsageCounter,
+    });
+    const alone = await buildServer({
+      env: { OCULUS_ORIGINS: PUBLIC },
+      logger: false,
+      routes: pages.routes,
+      notFoundPage: pages.notFoundPage,
+    });
+    const once = () =>
+      alone.inject({
+        method: "GET",
+        url: "/browse",
+        headers: { host: "127.0.0.1", accept: BROWSER },
+      });
+    try {
+      expect([(await once()).statusCode, (await once()).statusCode]).toEqual([200, 200]);
+      expect((await once()).statusCode).toBe(429);
+      expect(counted).toHaveLength(2);
+    } finally {
+      await alone.close();
+    }
   });
 });

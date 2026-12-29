@@ -33,7 +33,7 @@ export const SEARCH_SCRIPT = `"use strict";
     var base = form.getAttribute("data-choices") || "";
     if (!CHOICES.test(base)) return;
     var cache = {};
-    function get(facet, typed, done) {
+    function get(facet, typed, done, missed) {
       if (!FACETS[facet]) return;
       var key = facet + "\\n" + typed;
       if (cache[key]) { done(cache[key]); return; }
@@ -42,13 +42,13 @@ export const SEARCH_SCRIPT = `"use strict";
         "&lang=" + encodeURIComponent(document.documentElement.lang || "en"));
       x.setRequestHeader("Accept", "application/json");
       x.onload = function () {
-        if (x.status !== 200) return;
-        var answer;
-        try { answer = JSON.parse(x.responseText); } catch (e) { return; }
-        if (!answer || !Array.isArray(answer.choices)) return;
+        var answer = null;
+        try { if (x.status === 200) answer = JSON.parse(x.responseText); } catch (e) { answer = null; }
+        if (!answer || !Array.isArray(answer.choices)) { if (missed) missed(); return; }
         cache[key] = answer.choices;
         done(answer.choices);
       };
+      if (missed) x.onerror = missed;
       x.send();
     }
     function fillLists() {
@@ -66,7 +66,8 @@ export const SEARCH_SCRIPT = `"use strict";
               o.textContent = typeof c.label === "string" ? c.label : c.value;
               list.appendChild(o);
             }
-          });
+          // A busy server may answer when the panel is next opened (S-1586).
+          }, function () { list.removeAttribute("data-filled"); });
         })(lists[i]);
       }
     }
