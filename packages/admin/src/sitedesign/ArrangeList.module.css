@@ -51,6 +51,9 @@
   min-width: 0;
   overflow-wrap: break-word;
 }
+.below {
+  flex: 1 1 100%;
+}
 .buttons {
   display: flex;
   flex-wrap: wrap;

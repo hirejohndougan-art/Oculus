@@ -24,6 +24,10 @@ export interface Arranged {
   readonly locked?: string;
   /** More about it, under its name. */
   readonly more?: ReactNode;
+  /** Another button of its own, beside those that move it (S-3180). */
+  readonly beside?: ReactNode;
+  /** Under the whole row: the question asked before it is taken out. */
+  readonly below?: ReactNode;
 }
 
 /** Drawn, not a character: the buttons' names say what they do. */
@@ -41,8 +45,10 @@ export function ArrangeList(props: {
   readonly onMove: (from: number, to: number) => void;
   /** Left out where nothing can be taken out. */
   readonly onRemove?: (id: string) => void;
+  /** `onRemove` only asks: nothing is said to be out yet (S-3180). */
+  readonly asksFirst?: boolean;
 }) {
-  const { items, onMove, onRemove } = props;
+  const { items, onMove, onRemove, asksFirst = false } = props;
   const idBase = useId();
   const [said, setSaid] = useState("");
   const move = (from: number, to: number) => {
@@ -151,19 +157,23 @@ export function ArrangeList(props: {
               >
                 <Arrow d="M6 1v10M2 7l4 4 4-4" />
               </Button>
+              {item.beside}
               {item.locked !== undefined || onRemove === undefined ? null : (
                 <Button
                   variant="secondary"
                   aria-label={t("admin.sitedesign.arrange.remove_label", { name: item.name })}
                   onPress={() => {
                     onRemove(item.id);
-                    setSaid(t("admin.sitedesign.arrange.removed", { name: item.name }));
+                    setSaid(
+                      asksFirst ? "" : t("admin.sitedesign.arrange.removed", { name: item.name }),
+                    );
                   }}
                 >
                   {t("admin.sitedesign.arrange.remove")}
                 </Button>
               )}
             </div>
+            {item.below === undefined ? null : <div className={styles.below}>{item.below}</div>}
           </li>
         ))}
       </ol>

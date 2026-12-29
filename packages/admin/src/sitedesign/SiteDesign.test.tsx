@@ -2150,9 +2150,28 @@ describe("pages (T-084d2)", () => {
     renderAt(`${DESIGN}/pages`);
     const about = await screen.findByRole("group", { name: /^Page: About/ });
     expect(within(about).getByText("/about")).toBeTruthy();
-    expect((await moreOf(about)).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect((await moreOf(about)).queryByRole("button", { name: "Delete" })).toBeNull();
     const picnic = await screen.findByRole("group", { name: /^Page: Picnic/ });
-    expect((await moreOf(picnic)).getByRole("button", { name: "Remove" })).toBeTruthy();
+    // Copy is in the row, not under More; the standard page has none (S-3180).
+    expect(within(picnic).getByRole("button", { name: "Copy Picnic" })).toBeTruthy();
+    expect(within(about).queryByRole("button", { name: /^Copy/ })).toBeNull();
+    // Delete asks first (S-3180).
+    await userEvent.click((await moreOf(picnic)).getByRole("button", { name: "Delete" }));
+    const ask = within(picnic).getByRole("region", { name: "Delete Picnic?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText(/Taken off when you save/)).toBeNull();
+    await userEvent.click(within(picnic).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(picnic).getByRole("button", { name: "Delete it" }));
+    expect(screen.getByText("Taken off when you save: Picnic")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /^Page: Picnic/ })).toBeNull();
+  });
+
+  it("leads from Edit straight to the page (T-205d)", async () => {
+    const PICNIC = { ...ABOUT, id: "1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d", title: "Picnic" };
+    serverWith({ pages: [ABOUT, { ...PICNIC, address: "/picnic" }] });
+    renderAt(`${DESIGN}/pages`);
+    const about = await screen.findByRole("group", { name: /^Page: About/ });
+    const picnic = await screen.findByRole("group", { name: /^Page: Picnic/ });
     // Edit leads straight to the page.
     expect(within(picnic).getByRole("link", { name: "Edit Picnic" }).getAttribute("href")).toBe(
       `${DESIGN}/pages/${PICNIC.id}/builder`,
@@ -2279,6 +2298,7 @@ describe("pages (T-084d2)", () => {
         name: "Use Oculus's own home page",
       }),
     );
+    await user.click(screen.getByRole("button", { name: "Delete it" }));
     await user.click(screen.getByRole("button", { name: "Save pages" }));
     expect(await screen.findByText("Pages saved in the draft. Publish to show them.")).toBeTruthy();
     expect(put()).toEqual({ remove: [GLOBAL], versions: { [GLOBAL]: 1 } });
@@ -3278,11 +3298,11 @@ describe("every page in the Pages tab (T-205d)", () => {
       ["Picnic", "Live"],
     ]);
     expect(screen.queryByRole("group", { name: "Page: Browse" })).toBeNull();
-    expect((await moreOf(await row("Our story"))).queryByRole("button", { name: "Remove" })).toBe(
+    expect((await moreOf(await row("Our story"))).queryByRole("button", { name: "Delete" })).toBe(
       null,
     );
     expect(
-      (await moreOf(await row("Picnic"))).getByRole("button", { name: "Remove" }),
+      (await moreOf(await row("Picnic"))).getByRole("button", { name: "Delete" }),
     ).toBeTruthy();
     // Only one that is there is a draft.
     await show(/^Drafts \(1\)$/);

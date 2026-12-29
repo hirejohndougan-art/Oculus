@@ -9,7 +9,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
-import { TextInput } from "../records/controls";
+import { ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { EMPTY_BUILT } from "../builder/pages";
@@ -51,6 +51,8 @@ function Pages(props: {
   const [adding, setAdding] = useState<FreshPart>();
   /** The names of those put in here, which the lists may not have read yet. */
   const [put, setPut] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The one Remove was pressed on, until it is answered (S-3180). */
+  const [asking, setAsking] = useState<{ readonly id: string; readonly deleted: boolean }>();
   const [room, setRoom] = useState(SCREENFUL);
   const [saved, setSaved] = useState(false);
   const { coverPageId, pageIds } = exhibit;
@@ -112,6 +114,61 @@ function Pages(props: {
     setTitle("");
   }
 
+  function takeOut(id: string, deleted: boolean) {
+    setAsking(undefined);
+    change(withoutExhibitPages(exhibit, new Set([id])));
+    // One never saved just goes.
+    if (fresh.some((p) => p.id === id)) setFresh(fresh.filter((p) => p.id !== id));
+    else setOut(new Map([...out, [id, deleted]]));
+  }
+
+  /** "Remove it?", and whether the page is deleted as well. */
+  const question = (id: string) => {
+    if (asking?.id !== id) return undefined;
+    const name = nameOf(id);
+    const unsavedPage = fresh.some((p) => p.id === id);
+    // Kept, it would be a page of the site's own: a site manager's to add (T-207f).
+    const deleted = !unsavedPage && (exhibitOnly || asking.deleted);
+    return (
+      <ConfirmPanel
+        isOpen
+        danger
+        title={t(deleted ? "page_list.delete_sure" : "exhibit.pages.remove_sure", { name })}
+        confirmLabel={t(deleted ? "page_list.delete_yes" : "exhibit.pages.remove_yes")}
+        onConfirm={() => {
+          takeOut(id, deleted);
+        }}
+        onCancel={() => {
+          setAsking(undefined);
+        }}
+      >
+        <p>
+          {t(
+            unsavedPage
+              ? "exhibit.pages.never_saved"
+              : deleted
+                ? "exhibit.pages.deleted"
+                : "exhibit.pages.comes_out",
+            { name },
+          )}
+        </p>
+        {unsavedPage || exhibitOnly ? null : (
+          <CheckboxField
+            isSelected={asking.deleted}
+            onChange={(next) => {
+              setAsking({ id, deleted: next });
+            }}
+          >
+            <CheckboxButton className={settings.check}>
+              <span className={settings.box} aria-hidden="true" />
+              {t("exhibit.pages.delete_too")}
+            </CheckboxButton>
+          </CheckboxField>
+        )}
+      </ConfirmPanel>
+    );
+  };
+
   const link = (id: string) =>
     fresh.some((p) => p.id === id) ? (
       <span className={records.meta}>{t("exhibit.pages.new")}</span>
@@ -165,14 +222,16 @@ function Pages(props: {
           items={shown.map((id, n) => ({
             id,
             name: nameOf(id),
+            // One not saved yet can't be copied.
+            beside: fresh.some((p) => p.id === id)
+              ? undefined
+              : copies.button({ id, name: nameOf(id) }, unsaved),
+            below: question(id),
             more: (
               <>
                 {" "}
                 {link(id)}
                 {pill(id)}
-                {fresh.some((p) => p.id === id) ? null : (
-                  <> {copies.button({ id, name: nameOf(id) }, unsaved)}</>
-                )}
                 {why("pageIds", n).map((reason) => (
                   <Note key={reason} tone="amber">
                     {reason}
@@ -186,14 +245,9 @@ function Pages(props: {
             next.splice(to, 0, ...next.splice(from, 1));
             change({ ...exhibit, pageIds: next });
           }}
+          asksFirst
           onRemove={(id) => {
-            change(withoutExhibitPages(exhibit, new Set([id])));
-            // One never saved just goes.
-            if (fresh.some((p) => p.id === id)) setFresh(fresh.filter((p) => p.id !== id));
-            else {
-              // Kept, it would be a page of the site's own: a site manager's to add (T-207f).
-              setOut(new Map([...out, [id, exhibitOnly]]));
-            }
+            setAsking({ id, deleted: false });
           }}
         />
       )}
@@ -217,14 +271,15 @@ function Pages(props: {
       />
       {[...out].map(([id, deleted]) => (
         <div key={id} className={styles.menuRow} role="group" aria-label={nameOf(id)}>
-          <p>
-            {t(exhibitOnly ? "exhibit.pages.deleted" : "exhibit.pages.comes_out", {
+          <p role="status">
+            {t(deleted ? "exhibit.pages.deleted" : "exhibit.pages.comes_out", {
               name: nameOf(id),
             })}
           </p>
-          {exhibitOnly ? null : (
+          {/* Deleting was asked about above; here it can only be taken back. */}
+          {exhibitOnly || !deleted ? null : (
             <CheckboxField
-              isSelected={deleted}
+              isSelected
               onChange={(next) => {
                 setSaved(false);
                 setOut(new Map([...out, [id, next]]));

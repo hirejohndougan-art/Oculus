@@ -148,6 +148,7 @@ describe("someone who may edit only an exhibit", () => {
     await screen.findByRole("heading", { level: 2, name: "Pages" });
     expect(screen.queryByRole("combobox")).toBeNull();
     await press(/Remove/);
+    await press("Delete it");
     await screen.findByText("Depot will be deleted when you save.");
     expect(screen.queryByRole("checkbox")).toBeNull();
   });

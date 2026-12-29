@@ -8394,6 +8394,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.pages.edit": "Edit {name} in the page builder",
   "exhibit.pages.comes_out":
     "{name} comes out of this exhibit and its menus when you save, and stays one of the site's pages.",
+  "exhibit.pages.remove_sure": "Remove {name} from this exhibit?",
+  "exhibit.pages.remove_yes": "Remove it",
+  "exhibit.pages.never_saved": "{name} was never saved, so it goes at once.",
   "exhibit.pages.delete_too": "Delete the page too",
   "exhibit.pages.new_title": "Title of a new page",
   "exhibit.pages.add_new": "Add a new page",
@@ -8682,6 +8685,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "part_picker.none": "Nothing matches. Try another word.",
   "part_picker.gone": "One that is gone",
   "part_picker.more": "{count} more. Type to find it.",
+  "page_list.delete": "Delete",
+  "page_list.delete_sure": "Delete {name}?",
+  "page_list.delete_yes": "Delete it",
+  "page_list.delete_says":
+    "It goes when you save your changes. Until then, leaving without saving keeps it.",
+  "page_list.delete_home":
+    "Your own home page goes when you save your changes, and Oculus's takes its place. Until then, leaving without saving keeps it.",
   "page_list.home_back": "Use Oculus's own home page",
   "page_list.draft_check": "This page is still a draft. Publishing leaves it out.",
   "page_list.only_drafts":
