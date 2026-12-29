@@ -2814,38 +2814,38 @@ F52	test	packages/admin/src/settings/RelationshipTypes.test.tsx	102
 F52	test	packages/admin/src/sw.test.ts	194		
 F52	test	packages/api/src/home-banner.test.ts	64		
 F52	test	packages/api/src/idle-sign-out.test.ts	375		
-F53	code	packages/admin/src/settings/Settings.tsx	756		
-F53	code	packages/admin/src/settings/SettingsList.tsx	152	2026-12-27	80f32491f5
-F53	code	packages/admin/src/settings/SettingsPageFrame.tsx	25	2026-12-27	0792252212
-F53	code	packages/admin/src/settings/TemplateEditor.tsx	1554		
-F53	code	packages/admin/src/settings/TimeZone.tsx	242		
-F53	code	packages/admin/src/settings/downloadParts.ts	155		
-F53	code	packages/admin/src/settings/identifierTypeForm.ts	241		
-F53	code	packages/admin/src/settings/settingsPages.ts	117	2026-12-27	0e0f7303ac
-F53	code	packages/admin/src/settings/templateForm.ts	677		
-F53	code	packages/admin/src/styles.d.ts	2		
-F53	code	packages/admin/src/styles/global.css	86		
-F53	code	packages/admin/src/styles/tokens.css	72		
-F53	code	packages/admin/src/tx.tsx	40		
-F53	code	packages/admin/src/types.ts	101		
-F53	code	packages/admin/src/wizard/AddItem.tsx	1106		
-F53	code	packages/admin/src/wizard/AreaWizards.tsx	180		
-F53	code	packages/admin/src/wizard/DateInWords.tsx	80		
-F53	code	packages/admin/src/wizard/DraftList.tsx	169		
-F53	code	packages/admin/src/wizard/ItemWizards.tsx	10		
-F53	code	packages/admin/src/wizard/PlainTerm.tsx	271		
-F53	code	packages/admin/src/wizard/UnfinishedWizards.tsx	57		
-F53	code	packages/admin/src/wizard/Wizard.tsx	752		
-F53	code	packages/admin/src/wizard/drafts.ts	107		
-F53	code	packages/admin/src/wizard/have.ts	212		
-F53	code	packages/admin/src/wizard/lazy.tsx	35		
-F53	code	packages/admin/src/wizard/model.ts	202		
-F53	code	packages/admin/src/wizard/plain.ts	234		
-F53	code	packages/admin/src/wizard/registry.ts	206		
-F53	code	packages/admin/src/wizard/startItem.ts	38		
-F53	code	packages/admin/src/wizard/way.ts	59		
-F53	code	packages/admin/vite.config.ts	125		
-F53	code	packages/admin/words-plugin.ts	283		
+F53	code	packages/admin/src/settings/Settings.tsx	756	2026-12-29	bd7549ce43
+F53	code	packages/admin/src/settings/SettingsList.tsx	152	2026-12-29	5b56e226a6
+F53	code	packages/admin/src/settings/SettingsPageFrame.tsx	25	2026-12-29	0792252212
+F53	code	packages/admin/src/settings/TemplateEditor.tsx	1554	2026-12-29	df0b7bf2f2
+F53	code	packages/admin/src/settings/TimeZone.tsx	242	2026-12-29	a2762ac6c7
+F53	code	packages/admin/src/settings/downloadParts.ts	155	2026-12-29	17a39886b7
+F53	code	packages/admin/src/settings/identifierTypeForm.ts	241	2026-12-29	7fa51c946c
+F53	code	packages/admin/src/settings/settingsPages.ts	117	2026-12-29	7abbfaeabf
+F53	code	packages/admin/src/settings/templateForm.ts	677	2026-12-29	78150e126e
+F53	code	packages/admin/src/styles.d.ts	2	2026-12-29	5e55ecda7d
+F53	code	packages/admin/src/styles/global.css	86	2026-12-29	19b2bb76a6
+F53	code	packages/admin/src/styles/tokens.css	72	2026-12-29	4aef0bdaa9
+F53	code	packages/admin/src/tx.tsx	40	2026-12-29	ce5bd45d77
+F53	code	packages/admin/src/types.ts	101	2026-12-29	19303f4952
+F53	code	packages/admin/src/wizard/AddItem.tsx	1106	2026-12-29	b7e9bc8960
+F53	code	packages/admin/src/wizard/AreaWizards.tsx	180	2026-12-29	22681e01b2
+F53	code	packages/admin/src/wizard/DateInWords.tsx	80	2026-12-29	67763ba6d6
+F53	code	packages/admin/src/wizard/DraftList.tsx	169	2026-12-29	ad865fd0de
+F53	code	packages/admin/src/wizard/ItemWizards.tsx	10	2026-12-29	5121571968
+F53	code	packages/admin/src/wizard/PlainTerm.tsx	271	2026-12-29	56085be296
+F53	code	packages/admin/src/wizard/UnfinishedWizards.tsx	57	2026-12-29	3201c3a1bb
+F53	code	packages/admin/src/wizard/Wizard.tsx	752	2026-12-29	4ed0b0e67e
+F53	code	packages/admin/src/wizard/drafts.ts	107	2026-12-29	988fbf4683
+F53	code	packages/admin/src/wizard/have.ts	212	2026-12-29	6efaa34bb9
+F53	code	packages/admin/src/wizard/lazy.tsx	35	2026-12-29	22ffd25aec
+F53	code	packages/admin/src/wizard/model.ts	202	2026-12-29	c2a6b555ad
+F53	code	packages/admin/src/wizard/plain.ts	234	2026-12-29	cbda639f15
+F53	code	packages/admin/src/wizard/registry.ts	206	2026-12-29	68122e6591
+F53	code	packages/admin/src/wizard/startItem.ts	38	2026-12-29	bba24aa6d1
+F53	code	packages/admin/src/wizard/way.ts	59	2026-12-29	5c1e8c1469
+F53	code	packages/admin/vite.config.ts	125	2026-12-29	f955be4d0e
+F53	code	packages/admin/words-plugin.ts	283	2026-12-29	c05d7581f4
 F53	test	packages/admin/src/settings/SettingsList.test.tsx	148		
 F53	test	packages/admin/src/settings/TimeZone.test.tsx	237		
 F53	test	packages/admin/src/settings/downloadParts.test.ts	112		
@@ -3518,3 +3518,4 @@ F06	test	packages/api/src/static-cache.sweep.test.ts	45
 F22	test	packages/api/src/asset-pictures-limits.test.ts	145		
 F23	test	packages/api/src/pastperfect-files.test.ts	28		
 F31	code	packages/admin/src/loans/useLoanSite.ts	15	2026-12-28	044e7bd073
+F53	test	packages/admin/src/wizard/drafts.test.ts	78		
