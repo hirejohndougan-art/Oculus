@@ -260,15 +260,13 @@ it("two versions compared have the page's look, and either can be changed for an
 });
 
 it("a version drawn to compare is given the page's styles once it has loaded", async () => {
-  const { dressFrame, srcdoc } = (await import("./compare")) as {
-    dressFrame: (frame: HTMLIFrameElement) => void;
-    srcdoc: (render: object) => string;
-  };
+  const { dressFrame, srcdoc } = await import("./compare");
   const frame = document.createElement("iframe");
   document.body.append(frame);
   const inside = frame.contentDocument;
   if (inside === null) throw new Error("no frame");
-  inside.write(srcdoc({ css: ".bpb-el-a{color:red}", html: "<p>Then</p>" }));
+  const drawn = srcdoc({ css: ".bpb-el-a{color:red}", html: "<p>Then</p>" });
+  inside.documentElement.innerHTML = drawn.replace("<!DOCTYPE html>", "");
   dressFrame(frame);
   const rules = inside.adoptedStyleSheets.flatMap((sheet) =>
     Array.from(sheet.cssRules).map((rule) => rule.cssText),

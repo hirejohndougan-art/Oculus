@@ -16,7 +16,7 @@ interface Canvas {
   readonly endEdit: () => void;
   readonly editingId: () => string | null;
 }
-type Inside = Window & typeof globalThis & { eval: (code: string) => void; CSS: unknown };
+type Inside = Window & typeof globalThis & { eval: (code: string) => void };
 
 let frame: HTMLIFrameElement;
 let canvas: Canvas;
@@ -49,7 +49,7 @@ beforeEach(() => {
   inside().body.innerHTML = '<div id="bpb-root"></div>';
   Object.assign(view.parent, { BPBEditor: bridge });
   // What jsdom has none of.
-  view.CSS = { escape: (text: string) => text };
+  Object.assign(view, { CSS: { escape: (text: string) => text } });
   view.eval(SCRIPT);
   canvas = bridge.canvasReady.mock.calls[0]?.[0] as Canvas;
   canvas.render(PAGE, "");

@@ -1,0 +1,25 @@
+run	found_on	state	problem	could_have
+F41	2026-12-29	held	Comparing two versions of a page showed them without any styles, marked none of the changes, and failed when another version was chosen	Left staff unable to see what changed before putting an old version back
+F41	2026-12-29	held	Comparing versions, and the page being built, carried scripts meant for visitors, which tried to run inside the staff pages	Ran a visitor page's code where someone is signed in as staff
+F41	2026-12-29	held	After opening the header or footer from a page, there was no way back to the page	Made people leave and lose the changes they had not saved
+F41	2026-12-29	held	Opening the header while a save was still going left the page saying Saving for good	Made it impossible to save the page again without loading it anew
+F41	2026-12-29	held	A header opened from a page followed the page's rules, not its own, so its main menu could be deleted	Let someone take the menu off every page, or have the whole header refused when saving
+F41	2026-12-29	held	From an exhibit's page, Header opened the whole site's header instead of the exhibit's	Changed every page of the site by mistake while working on one exhibit
+F41	2026-12-29	held	Copying several chosen elements at once copied only the last one	Lost work without a word
+F41	2026-12-29	held	Typing a heading on a page with a table of contents stopped after a quarter of a second, and the last letters were lost	Made it nearly impossible to write on that page
+F41	2026-12-29	held	Changing a heading whose link opens a new tab added the words (opens in a new tab) to the heading, again at each change	Put odd words in headings the public reads
+F41	2026-12-29	held	Seen as a visitor, the page could still be typed in, dragged and pasted into	Changed a page someone only meant to look at
+F41	2026-12-29	held	When an old version or a replacement was refused, the builder still said it was loaded	Made people save the page believing it was the older one
+F41	2026-12-29	held	Discarding a draft with a newly marked part left the draft on the screen and said the live version was open	Put the thrown-away draft back at the next save
+F41	2026-12-29	held	The fields for text style, background, borders and shadows, and those inside lists, had no names for screen readers, or another field's	Left blind staff unable to tell the fields apart
+F41	2026-12-29	held	A page found by typing its name in a link could be chosen only with a mouse	Kept people who use a keyboard from linking to a page
+F41	2026-12-29	held	The builder let a section have ten columns, while the server takes six at most	Made a page that could not be saved until columns were taken out
+F41	2026-12-29	held	A column moved or pasted into another section kept its width	Left gaps, or pushed the last column to a line of its own
+F41	2026-12-29	held	A color half typed, or written another way, was kept as it was	Had the whole page refused at the next save
+F41	2026-12-29	held	One message took away the next: an error could vanish as soon as it appeared	Left people not knowing why something was refused
+F41	2026-12-29	held	The Delete key reached the page behind an open window	Deleted part of the page unseen
+F41	2026-12-29	held	Clicking into a text box and out again counted as a change	Saved a page nobody had changed, and filled the list of steps to undo
+F41	2026-12-29	held	Every record or search link looked itself up as if it were a page's name each time it was shown	Asked the server several needless questions for each click
+F41	2026-12-29	held	A record's picture that could not be looked up once, as when the server was busy, stayed missing until the page was loaded again	Made people think the picture was gone
+F41	2026-12-29	held	Finding a picture's source put back the picture as it was before	Lost a description typed while waiting
+F41	2026-12-29	held	When publishing the header would also publish the footer, the footer was named in English only	Mixed two languages for someone reading in Spanish

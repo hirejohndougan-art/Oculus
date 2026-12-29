@@ -1,21 +1,15 @@
 // @vitest-environment jsdom
 /** The settings panel's own fields (F41): their names, the keyboard, and what they ask for and save. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createElement, useState, type ComponentType } from "react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { createElement, useState } from "react";
+import { afterEach, beforeAll, expect, it } from "vitest";
+import type * as Controls from "./controls";
 import { setBlueprintHost, type BlueprintRequest } from "./wp";
 import fixture from "./tests/config.fixture.json";
 
 type Settings = Record<string, unknown>;
-interface FieldProps {
-  readonly control: object;
-  readonly settings: Settings;
-  readonly onChange: (patch: Settings) => void;
-  readonly device: string;
-  readonly setDevice: () => void;
-}
-let Field: ComponentType<FieldProps>;
-let MediaSource: ComponentType<{ v: object; line: boolean; onChange: (v: object) => void }>;
+let Field: typeof Controls.Field;
+let MediaSource: typeof Controls.MediaSource;
 let calls: BlueprintRequest[] = [];
 let answer: (path: string) => unknown = () => [];
 
@@ -28,10 +22,7 @@ beforeAll(async () => {
     },
     media: () => Promise.resolve([]),
   });
-  ({ Field, MediaSource } = (await import("./controls")) as unknown as {
-    Field: typeof Field;
-    MediaSource: typeof MediaSource;
-  });
+  ({ Field, MediaSource } = await import("./controls"));
 });
 afterEach(() => {
   cleanup();

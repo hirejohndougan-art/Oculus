@@ -174,7 +174,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
     .first()
     .click();
   const versions = page.getByRole("dialog", { name: "Compare versions" });
-  const then = versions.frameLocator("iframe").first();
+  const then = versions.locator("iframe").first().contentFrame();
   const drawn = then.getByRole("heading", { name: "Visit the invented archive" });
   await expect(drawn).toBeVisible();
   expect(await drawn.evaluate((h) => getComputedStyle(h).color)).toBe(
