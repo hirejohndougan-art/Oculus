@@ -210,10 +210,12 @@ test("a page is built part by part, with a plain header and footer", async ({ pa
   await expect(canvas.locator(".bpbc-seen")).toBeVisible();
   await expect(canvas.locator(".bpbc-seen h1")).toHaveText("Picking day");
   // It reaches both sides, as visitors see it.
-  const wide = await canvas.locator("#bpb-root").evaluate((root) => [
-    root.getBoundingClientRect().width,
-    root.ownerDocument.documentElement.clientWidth,
-  ]);
+  const wide = await canvas
+    .locator("#bpb-root")
+    .evaluate((root) => [
+      root.getBoundingClientRect().width,
+      root.ownerDocument.documentElement.clientWidth,
+    ]);
   expect(wide[0]).toBe(wide[1]);
   await shot(page, "header");
   await checked("The builder, a header");

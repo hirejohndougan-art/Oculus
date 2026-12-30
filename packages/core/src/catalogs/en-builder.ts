@@ -133,14 +133,16 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.el_none": "Nothing matches. Try another word.",
   "builder.plain.el_back": "Back to elements",
   "builder.plain.more_tools": "More tools",
-  "builder.plain.more_tools_what": "Saved sections, earlier versions, the accessibility check and the rest",
+  "builder.plain.more_tools_what":
+    "Saved sections, earlier versions, the accessibility check and the rest",
   "builder.plain.tools_back": "Back to more tools",
   "builder.plain.drop": "Drag something here to add it",
   "builder.plain.exhibits": "All exhibits",
   "builder.plain.design": "Design",
   "builder.plain.page_up": "Move up: {name}",
   "builder.plain.page_down": "Move down: {name}",
-  "builder.plain.order_help": "Drag a page, or use the arrows, to change the order. The menu follows this list.",
+  "builder.plain.order_help":
+    "Drag a page, or use the arrows, to change the order. The menu follows this list.",
   "builder.plain.pages_more": "Copy, take out or bring in pages",
   "builder.plain.this_page": "This page",
   "builder.plain.look_header": "These show on every page.",

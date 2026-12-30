@@ -73,7 +73,9 @@ export function ExhibitEditor() {
   });
   const only = useExhibitOnly(siteId);
   // Who else may edit it is a site manager's to say (T-207f).
-  const known = TABS.find((one) => one === (tab ?? "overview") && (only !== true || one !== "editors"));
+  const known = TABS.find(
+    (one) => one === (tab ?? "overview") && (only !== true || one !== "editors"),
+  );
   if (first.data?.kind !== "exhibit" || known === undefined || only === undefined) {
     const waiting = first.error === null && (first.data === undefined || only === undefined);
     return (

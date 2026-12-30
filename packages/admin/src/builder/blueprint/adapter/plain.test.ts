@@ -38,7 +38,13 @@ it("a page is moved among the others, and the menu's links follow where they sto
   const long = {
     ...EXHIBIT,
     pageIds: ["a", "b", "c"],
-    menu: [to("m", "Start"), to("a", "A"), { label: "Shop", link: { type: "url" } }, to("b", "B"), to("c", "C")],
+    menu: [
+      to("m", "Start"),
+      to("a", "A"),
+      { label: "Shop", link: { type: "url" } },
+      to("b", "B"),
+      to("c", "C"),
+    ],
   } as unknown as Exhibit;
   const next = reordered(long, "c", 0);
   expect([next.coverPageId, next.pageIds]).toEqual(["m", ["c", "a", "b"]]);

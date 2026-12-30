@@ -149,14 +149,16 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.el_none": "Nada coincide. Pruebe otra palabra.",
   "builder.plain.el_back": "Volver a los elementos",
   "builder.plain.more_tools": "Más herramientas",
-  "builder.plain.more_tools_what": "Secciones guardadas, versiones anteriores, la revisión de accesibilidad y lo demás",
+  "builder.plain.more_tools_what":
+    "Secciones guardadas, versiones anteriores, la revisión de accesibilidad y lo demás",
   "builder.plain.tools_back": "Volver a más herramientas",
   "builder.plain.drop": "Arrastre algo aquí para añadirlo",
   "builder.plain.exhibits": "Todas las exhibiciones",
   "builder.plain.design": "Diseño",
   "builder.plain.page_up": "Subir: {name}",
   "builder.plain.page_down": "Bajar: {name}",
-  "builder.plain.order_help": "Arrastre una página, o use las flechas, para cambiar el orden. El menú sigue esta lista.",
+  "builder.plain.order_help":
+    "Arrastre una página, o use las flechas, para cambiar el orden. El menú sigue esta lista.",
   "builder.plain.pages_more": "Copiar, quitar o traer páginas",
   "builder.plain.this_page": "Esta página",
   "builder.plain.look_header": "Esto se ve en todas las páginas.",
@@ -169,7 +171,8 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.look_add_footer": "Añadir al pie",
   "builder.plain.look_footer": "Parte de abajo",
   "builder.plain.look_top": "Parte de arriba",
-  "builder.plain.look_none": "Esta exhibición se muestra con el encabezado y el menú del sitio principal.",
+  "builder.plain.look_none":
+    "Esta exhibición se muestra con el encabezado y el menú del sitio principal.",
   "builder.plain.look_give": "Darle los suyos",
   "builder.plain.look_theme": "Cámbielos para todo el sitio, en Diseño.",
   "builder.plain.d.card": "Su tarjeta",

@@ -20,6 +20,7 @@ import type {
   SiteThemeUnreadable,
   SiteThemeView,
 } from "../../../sitedesign/types";
+import { without } from "../../../sitedesign/exhibits";
 import { readSecondaryMenus } from "../../../sitedesign/secondaryMenus";
 import { lazyPart } from "../../../lazyScreen";
 import { needsReload, openBlueprint } from "../open";
@@ -125,7 +126,10 @@ export function EditorScreen() {
   const [problem, setProblem] = useState<string>();
   const [asked, setAsked] = useState<Asked>();
   const [forms, setForms] = useState<Forms>({ turn: 0 });
-  const [building, setBuilding] = useState<{ readonly exhibitId: string; readonly only: boolean }>();
+  const [building, setBuilding] = useState<{
+    readonly exhibitId: string;
+    readonly only: boolean;
+  }>();
   /** Tells the builder what the exhibit is called now. */
   const named = useRef<(name: string) => void>(undefined);
   const sayName = useCallback((name: string) => named.current?.(name), []);
@@ -198,7 +202,7 @@ export function EditorScreen() {
         details: (into) => {
           show({ details: into });
           return () => {
-            setForms(({ details: _, ...was }) => was);
+            setForms((was) => without(was, "details"));
           };
         },
         open: (window) => {
@@ -319,7 +323,7 @@ export function EditorScreen() {
             }}
             onClose={(changed, exhibit) => {
               const { window: closed } = forms;
-              setForms(({ window: _, ...was }) => was);
+              setForms((was) => without(was, "window"));
               if (!changed || closed === undefined || !SHOWN_HERE.has(closed)) return;
               // The page that was open may have been taken out of the exhibit there.
               const still =

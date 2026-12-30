@@ -190,7 +190,7 @@ function widgetConfig(name: string, menus: Record<string, string>, inExhibit: bo
     icon: info.icon,
     type: info.type,
     categories: info.categories,
-    keywords: [...(info.keywords ?? []), info.title],
+    keywords: [...info.keywords, info.title],
     show: info.show || HEADER_WIDGETS.has(name) || name === MENU_WIDGET,
     /** Where it may go: a page, or a header or footer. */
     on: {

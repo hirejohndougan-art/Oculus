@@ -7,7 +7,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import {
+  accessible,
+  ask,
+  collectErrors,
+  openSeedSite,
+  savedInBuilder,
+  signInRoot,
+} from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
 const SHOTS = join("test-results", "time-machine");
@@ -192,8 +199,7 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
   await drawing.getByRole("button", { name: "Use this route" }).click();
   await expect(editor.getByText("3 points drawn.")).toBeVisible();
   await expect(canvas.locator("polyline.route")).toHaveCount(1);
-  await editor.getByRole("button", { name: "Save draft" }).first().click();
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  await savedInBuilder(page);
   await page.goto(`/sites/${siteId}/design/exhibits/${uuid(8)}/publish`);
   await page.getByRole("button", { name: "Publish the exhibit" }).click();
   await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();

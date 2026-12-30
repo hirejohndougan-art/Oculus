@@ -30,9 +30,7 @@ export function MyExhibits(props: { readonly siteId: string; readonly siteName: 
           <ul>
             {list.parts.map((e) => (
               <li key={e.id}>
-                <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}`}>
-                  {e.name}
-                </TextLink>{" "}
+                <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}`}>{e.name}</TextLink>{" "}
                 <span className={records.meta}>
                   {t(
                     `exhibit.state.${!e.live ? "new" : e.unpublished === true ? "changed" : "live"}`,

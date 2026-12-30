@@ -91,10 +91,7 @@ export const GROUPS = [
       "table-of-contents",
     ],
   ],
-  [
-    "numbers",
-    ["data-table", "chart", "counter", "stats-grid", "progress-bar", "progress-ring"],
-  ],
+  ["numbers", ["data-table", "chart", "counter", "stats-grid", "progress-bar", "progress-ring"]],
   [
     "visiting",
     [

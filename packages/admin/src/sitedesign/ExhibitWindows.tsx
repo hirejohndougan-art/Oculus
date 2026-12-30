@@ -151,9 +151,7 @@ function Held(props: Shown & { readonly first: PartView<Exhibit> }) {
           )}
       {open === undefined ? null : (
         <PictureDialog
-          title={t(
-            open === "publish" && exhibitOnly ? "builder.plain.review_ask" : TITLES[open],
-          )}
+          title={t(open === "publish" && exhibitOnly ? "builder.plain.review_ask" : TITLES[open])}
           close={close}
         >
           {forms[open]()}
@@ -179,7 +177,8 @@ function Unfinished(props: { readonly siteId: string; readonly exhibit: Exhibit 
       // As they are now, each time the window is opened.
       gcTime: 0,
     })),
-    combine: (answers) => answers.flatMap((a) => (a.data === undefined || a.data === "" ? [] : [a.data])),
+    combine: (answers) =>
+      answers.flatMap((a) => (a.data === undefined || a.data === "" ? [] : [a.data])),
   });
   if (names.length === 0) return null;
   return (

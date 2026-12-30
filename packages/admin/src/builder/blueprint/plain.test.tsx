@@ -99,12 +99,11 @@ const panel = (name: string) => screen.findByRole("complementary", { name });
 
 it("opens on what can be added, with one panel and four tabs, and no other set of tools", async () => {
   const left = await panel("Elements");
-  expect(within(tabs()).getAllByRole("button").map((b) => b.textContent)).toEqual([
-    "Elements",
-    "Pages",
-    "Look",
-    "Details",
-  ]);
+  expect(
+    within(tabs())
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["Elements", "Pages", "Look", "Details"]);
   expect(within(left).getByRole("button", { name: "Heading" })).toBeTruthy();
   expect(root.querySelectorAll("aside")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: /all tools|fewer tools/i })).toBeNull();

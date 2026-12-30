@@ -9,7 +9,7 @@ const all: readonly Element[] = Object.entries(ALL_WIDGETS).map(([name, w]) => (
   name,
   title: w.title,
   icon: w.icon,
-  ...(w.keywords === undefined ? {} : { keywords: w.keywords }),
+  keywords: w.keywords,
 }));
 const named = (add: string) => `The ${add}`;
 const tiles = (elements: readonly Element[], words?: string) =>
@@ -64,7 +64,7 @@ describe("the list of elements", () => {
           add === undefined
             ? `builder.el.${tile.replaceAll("-", "_")}`
             : `builder.plain.add.${add}`;
-        expect(t(key as Parameters<typeof t>[0]), key).not.toBe(key);
+        expect(t(key), key).not.toBe(key);
       }
     }
   });

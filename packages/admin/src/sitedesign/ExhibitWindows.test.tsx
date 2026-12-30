@@ -58,7 +58,9 @@ function show(window: ExhibitWindow | undefined, exhibitOnly = false) {
   const onClose = vi.fn();
   const onNamed = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <MemoryRouter>
         <ExhibitWindows
           siteId={SITE_1}
@@ -98,7 +100,7 @@ it("names the pages that still have words to write, before publishing", async ()
   const { onClose } = show("publish");
   const asks = await screen.findByRole("dialog", { name: "Publish this exhibit" });
   const still = await within(asks).findByText(/Still has words in \[square brackets\]/);
-  const names = within(still.closest("p, div") as HTMLElement).getAllByRole("listitem");
+  const names = within(still).getAllByRole("listitem");
   expect(names.map((n) => n.textContent)).toEqual(["Arrival"]);
   expect(await within(asks).findByRole("button", { name: /^Publish/ })).toBeTruthy();
   await userEvent.click(within(asks).getByRole("button", { name: /Close/ }));
