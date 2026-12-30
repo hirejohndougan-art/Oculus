@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-30 8:17 AM CT · Merge run · Merged: B43 (S-3380) and full review run F55 (John's list)
+
+- Moving maps open where most of their pins are, and 10 problems fixed by the review, S-2040 to S-2049. The full test passed on PostgreSQL 15 and 19 (run 52750135891): 16,239 tests and 85 in the browser. Baseline 16,224 to 16,239. All 43 build groups and 55 of the 56 review runs are merged; F56 is left and may start. No database update of its own, but 1485, 1486 and 1500 to 1507 (the merge before) come first where they aren't on yet.
+- B43's row reached main with its branch, not before it.
+- For F56: packages/api/src/map-opening.ts and its test belong to no run yet, and npm audit names minimatch 11.0.23 (moderate, development only).
+
 ## 2026-12-30 3:34 AM CT · Merge run · Merged: B26 to B42 (S-1938, S-1947, S-3121, S-3160 to S-3240, S-3300 to S-3374) and full review runs F45 and F47 (John's list)
 
 - Profiles, messages, tickets, visitors' messages, managing people and sites, Help inside Oculus, one simpler builder, the Storage page, missing items, backup progress, and 35 problems fixed by the review. The full test passed on PostgreSQL 15 and 19 (run 52706549013): 16,224 tests and 85 in the browser. Baseline 15,831 to 16,224. All 42 build groups and 54 of the 56 review runs are merged; F55 and F56 are left. **Needs the database update:** 1485, 1486 (B31's 1510, renumbered), 1500 to 1507.

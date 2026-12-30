@@ -184,3 +184,5 @@ MERGED WITH JOHN'S LEAVE: John's list, B22 to B25, F34, F36, F40 to F44 and F50 
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-29 8:58 PM CT
 MERGED WITH JOHN'S LEAVE: John's list, B26 to B42, F45 and F47 · autopilot/merge-run · 2026-12-30 3:34 AM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-30 3:34 AM CT
+MERGED WITH JOHN'S LEAVE: John's list, B43 and F55 · autopilot/merge-run · 2026-12-30 8:17 AM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2026-12-30 8:17 AM CT
