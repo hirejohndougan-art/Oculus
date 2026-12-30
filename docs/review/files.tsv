@@ -3608,47 +3608,47 @@ F10	test	packages/api/src/public-subjects-now.test.ts	285
 F10	code	packages/api/src/public-name-lists.ts	401		
 F10	code	packages/api/src/public-name-card.ts	552		
 F10	code	packages/api/src/public-subject-pages.ts	565		
-F14	code	packages/db/migrations/1130_last_organization.sql	9		
-F14	code	packages/db/migrations/1131_connector_lost_answer.sql	9		
-F14	code	packages/db/migrations/1445_public_search_names.sql	12		
-F14	code	packages/db/migrations/1234_removed_file_lookup.sql	13		
-F14	code	packages/db/migrations/1483_file_text_pages_read.sql	14		
-F14	code	packages/db/migrations/1235_lapsed_removals.sql	18		
-F14	code	packages/db/migrations/1132_unsent_mail.sql	22		
-F14	code	packages/db/migrations/1401_missed_addresses.sql	27		
-F14	code	packages/db/migrations/1402_public_site_share_image.sql	27		
-F14	code	packages/db/migrations/1451_reply_acceptances.sql	27		
-F14	code	packages/db/migrations/1453_slow_records.sql	27		
-F14	code	packages/db/migrations/1484_inventory_found_unlisted.sql	33		
-F14	code	packages/db/migrations/1233_site_media_released.sql	34		
-F14	code	packages/db/migrations/1173_site_places.sql	35		
-F14	code	packages/db/migrations/1400_news_waits.sql	40		
-F14	code	packages/db/migrations/1485_backup_progress.sql	41		
-F14	code	packages/db/migrations/1486_missing_marks.sql	44		
-F14	code	packages/db/migrations/1410_exhibits_put_away.sql	48		
-F14	code	packages/db/migrations/1500_staff_profiles.sql	55		
-F14	code	packages/db/migrations/1425_site_media_citation.sql	57		
-F14	code	packages/db/migrations/1452_import_jobs.sql	57		
-F14	code	packages/db/migrations/1206_provider_word_alone.sql	66		
-F14	code	packages/db/migrations/1475_handwriting.sql	67		
-F14	code	packages/db/migrations/1507_page_versions_kept.sql	67		
-F14	code	packages/db/migrations/1171_deletion_keeps_stage.sql	72		
-F14	code	packages/db/migrations/1502_staff_tickets.sql	72		
-F14	code	packages/db/migrations/1450_draft_versions.sql	80		
-F14	code	packages/db/migrations/1501_staff_messages.sql	83		
-F14	code	packages/db/migrations/1430_site_media_browser.sql	88		
-F14	code	packages/db/migrations/1481_picture_words_by_pattern.sql	94		
-F14	code	packages/db/migrations/1503_visitor_messages.sql	100		
-F14	code	packages/db/migrations/1172_place_certainty.sql	112		
-F14	code	packages/db/migrations/1506_site_deletions.sql	128		
-F14	code	packages/db/migrations/1170_deletion_keeps_beside.sql	132		
-F14	code	packages/db/migrations/1505_site_creations.sql	138		
-F14	code	packages/db/migrations/1440_main_pictures.sql	146		
-F14	code	packages/db/migrations/1470_partner_collections.sql	148		
-F14	code	packages/db/migrations/1482_restored_place_names.sql	162		
-F14	code	packages/db/migrations/1465_old_maps.sql	165		
-F14	code	packages/db/migrations/1504_site_manager_invitations.sql	185		
-F14	code	packages/db/migrations/1480_walks_by_index.sql	304		
+F14	code	packages/db/migrations/1130_last_organization.sql	9	2026-12-30	b6c4e26402
+F14	code	packages/db/migrations/1131_connector_lost_answer.sql	9	2026-12-30	2600014b6f
+F14	code	packages/db/migrations/1445_public_search_names.sql	12	2026-12-30	e6633fdb12
+F14	code	packages/db/migrations/1234_removed_file_lookup.sql	13	2026-12-30	5a50e98768
+F14	code	packages/db/migrations/1483_file_text_pages_read.sql	14	2026-12-30	063799b71c
+F14	code	packages/db/migrations/1235_lapsed_removals.sql	18	2026-12-30	1db4c248b7
+F14	code	packages/db/migrations/1132_unsent_mail.sql	22	2026-12-30	35c0b5da85
+F14	code	packages/db/migrations/1401_missed_addresses.sql	27	2026-12-30	e9ecae7bfa
+F14	code	packages/db/migrations/1402_public_site_share_image.sql	27	2026-12-30	c7b03bf1a2
+F14	code	packages/db/migrations/1451_reply_acceptances.sql	27	2026-12-30	87c4c6610c
+F14	code	packages/db/migrations/1453_slow_records.sql	27	2026-12-30	ed78a5591a
+F14	code	packages/db/migrations/1484_inventory_found_unlisted.sql	33	2026-12-30	27f538c788
+F14	code	packages/db/migrations/1233_site_media_released.sql	34	2026-12-30	794d0b3871
+F14	code	packages/db/migrations/1173_site_places.sql	35	2026-12-30	2e5132c8ef
+F14	code	packages/db/migrations/1400_news_waits.sql	40	2026-12-30	5598b4c718
+F14	code	packages/db/migrations/1485_backup_progress.sql	41	2026-12-30	02f699e613
+F14	code	packages/db/migrations/1486_missing_marks.sql	44	2026-12-30	fef6cdbd35
+F14	code	packages/db/migrations/1410_exhibits_put_away.sql	48	2026-12-30	82439250d6
+F14	code	packages/db/migrations/1500_staff_profiles.sql	55	2026-12-30	98355fc4af
+F14	code	packages/db/migrations/1425_site_media_citation.sql	57	2026-12-30	a36578856f
+F14	code	packages/db/migrations/1452_import_jobs.sql	57	2026-12-30	d9d021a30d
+F14	code	packages/db/migrations/1206_provider_word_alone.sql	66	2026-12-30	4c4e2bb309
+F14	code	packages/db/migrations/1475_handwriting.sql	67	2026-12-30	d00d9e06f7
+F14	code	packages/db/migrations/1507_page_versions_kept.sql	67	2026-12-30	994028e694
+F14	code	packages/db/migrations/1171_deletion_keeps_stage.sql	72	2026-12-30	70d7855925
+F14	code	packages/db/migrations/1502_staff_tickets.sql	72	2026-12-30	2c204a5264
+F14	code	packages/db/migrations/1450_draft_versions.sql	80	2026-12-30	b2fc559575
+F14	code	packages/db/migrations/1501_staff_messages.sql	83	2026-12-30	707348a4c5
+F14	code	packages/db/migrations/1430_site_media_browser.sql	88	2026-12-30	bf2871a77a
+F14	code	packages/db/migrations/1481_picture_words_by_pattern.sql	94	2026-12-30	7bd0c6040e
+F14	code	packages/db/migrations/1503_visitor_messages.sql	100	2026-12-30	a35e79dc5c
+F14	code	packages/db/migrations/1172_place_certainty.sql	112	2026-12-30	c77e4e16d4
+F14	code	packages/db/migrations/1506_site_deletions.sql	128	2026-12-30	21862f4bb1
+F14	code	packages/db/migrations/1170_deletion_keeps_beside.sql	132	2026-12-30	49b685e3c7
+F14	code	packages/db/migrations/1505_site_creations.sql	138	2026-12-30	c0bfc64019
+F14	code	packages/db/migrations/1440_main_pictures.sql	146	2026-12-30	5ea04b886d
+F14	code	packages/db/migrations/1470_partner_collections.sql	148	2026-12-30	dd007eea3b
+F14	code	packages/db/migrations/1482_restored_place_names.sql	162	2026-12-30	98baea6b65
+F14	code	packages/db/migrations/1465_old_maps.sql	165	2026-12-30	7eed2ddfc9
+F14	code	packages/db/migrations/1504_site_manager_invitations.sql	185	2026-12-30	1ee1c2655b
+F14	code	packages/db/migrations/1480_walks_by_index.sql	304	2026-12-30	293e5aedc2
 F15	test	packages/core/src/issues.test.ts	22		
 F15	test	packages/core/src/date-text.test.ts	32		
 F15	code	packages/api/src/slow-reads-kept.ts	38		
