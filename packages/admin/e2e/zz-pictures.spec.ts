@@ -191,7 +191,7 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   await page.getByRole("button", { name: "Delete folder" }).click();
   await expect(shelves.getByRole("button", { name: /^Farms/ })).toHaveCount(0);
   // Another test's page may have had this ID: put back, it has a version of its own (S-1938).
-  const farms = `/api/sites/${siteId}/design/pages/${uuid(1)}`;
+  const farms = `/api/sites/${siteId}/pages/${uuid(1)}`;
   const left = (await ask(page, siteId, "GET", farms, undefined)) as { page: { version: number } };
   await ask(page, siteId, "PUT", `/api/sites/${siteId}/design/pages`, {
     ...{ pages: [], remove: [uuid(1)], versions: { [uuid(1)]: left.page.version } },
