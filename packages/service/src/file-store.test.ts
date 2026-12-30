@@ -1177,8 +1177,8 @@ describe("an upload in pieces (S-3110)", () => {
   it("changes nothing of a file once it is joined, however late a piece's bytes come", async () => {
     const id = await begin();
     await pieces.addPiece(org, person, id, 0, chunksOf(whole));
-    let start = () => {};
-    let goOn = () => {};
+    let start: () => void = () => undefined;
+    let goOn: () => void = () => undefined;
     const started = new Promise<void>((resolve) => (start = resolve));
     const joined = new Promise<void>((resolve) => (goOn = resolve));
     // Sent again with other bytes, by a connection still open as the file is joined and checked.
