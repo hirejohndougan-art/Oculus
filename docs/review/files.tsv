@@ -3105,398 +3105,398 @@ F54	test	scripts/shared-host.test.mjs	31
 F54	test	scripts/test-database.test.mjs	47		
 F54	test	scripts/windows-window-check.test.mjs	101		
 F54	test	scripts/wordpress-plugin.test.mjs	178		
-F55	light	packages/core/src/artifact-icons-data.ts	1938		
-F55	light	packages/core/src/artifact-icons.ts	265		
-F55	light	packages/core/src/blueprint/art.ts	236		
-F55	light	packages/core/src/blueprint/base-css.ts	1486		
-F55	light	packages/core/src/catalogs/en-base.ts	2829		
-F55	light	packages/core/src/catalogs/en-builder.ts	141		
-F55	light	packages/core/src/catalogs/en-reading.ts	57		
-F55	light	packages/core/src/catalogs/en.ts	15		
-F55	light	packages/core/src/catalogs/es-late.ts	160		
-F55	light	packages/core/src/catalogs/es.ts	1426		
-F55	light	packages/core/src/catalogs/load.ts	27		
-F55	light	packages/core/src/common-passwords.ts	2122		
-F55	light	packages/db/src/catalog-fingerprints.ts	3799		
-F55	light	packages/service/vendor/libwebp/build.sh	40		
-F55	light	packages/service/vendor/libwebp/oculus_webp.c	59		
-F55	light	packages/admin/src/accessions/Links.module.d.css.ts	23		
-F55	light	packages/admin/src/accessions/Printouts.module.d.css.ts	17		
-F55	light	packages/admin/src/assistant/ClaudePanel.module.d.css.ts	16		
+F55	light	packages/core/src/artifact-icons-data.ts	1938	2026-12-30	f026217317
+F55	light	packages/core/src/artifact-icons.ts	265	2026-12-30	fcf07543e9
+F55	light	packages/core/src/blueprint/art.ts	236	2026-12-30	d37ea5a348
+F55	light	packages/core/src/blueprint/base-css.ts	1486	2026-12-30	0809a15873
+F55	light	packages/core/src/catalogs/en-base.ts	2829	2026-12-30	884f6d87ec
+F55	light	packages/core/src/catalogs/en-builder.ts	141	2026-12-30	dd1bfcaac5
+F55	light	packages/core/src/catalogs/en-reading.ts	57	2026-12-30	d1051af5ea
+F55	light	packages/core/src/catalogs/en.ts	15	2026-12-30	f0cb72360f
+F55	light	packages/core/src/catalogs/es-late.ts	160	2026-12-30	047c97854b
+F55	light	packages/core/src/catalogs/es.ts	1426	2026-12-30	6f338cbd34
+F55	light	packages/core/src/catalogs/load.ts	27	2026-12-30	455cbbdfbe
+F55	light	packages/core/src/common-passwords.ts	2122	2026-12-30	6ed9a81558
+F55	light	packages/db/src/catalog-fingerprints.ts	3799	2026-12-30	d9a492b72e
+F55	light	packages/service/vendor/libwebp/build.sh	40	2026-12-30	3902bc4ff6
+F55	light	packages/service/vendor/libwebp/oculus_webp.c	59	2026-12-30	0db24a7b66
+F55	light	packages/admin/src/accessions/Links.module.d.css.ts	23	2026-12-30	ca9be1da52
+F55	light	packages/admin/src/accessions/Printouts.module.d.css.ts	17	2026-12-30	ad2644215b
+F55	light	packages/admin/src/assistant/ClaudePanel.module.d.css.ts	16	2026-12-30	0ab612749c
 F55	light	packages/admin/src/builder/blueprint/adapter/PicturePicker.module.d.css.ts	13		
-F55	light	packages/admin/src/collections/Collections.module.d.css.ts	14		
-F55	light	packages/admin/src/components/AuthLayout.module.d.css.ts	18		
-F55	light	packages/admin/src/components/OrganizationPicker.module.d.css.ts	8		
-F55	light	packages/admin/src/components/SignInPictures.module.d.css.ts	8		
-F55	light	packages/admin/src/components/ui.module.d.css.ts	18		
-F55	light	packages/admin/src/frame/FindAnything.module.d.css.ts	12		
-F55	light	packages/admin/src/frame/Frame.module.d.css.ts	65		
-F55	light	packages/admin/src/frame/HomeScreen.module.d.css.ts	20		
-F55	light	packages/admin/src/icons/ArtifactIcon.module.css	6		
-F55	light	packages/admin/src/icons/ArtifactIcon.module.d.css.ts	5		
-F55	light	packages/admin/src/icons/ArtifactIcon.tsx	44		
-F55	light	packages/admin/src/icons/EmptyPicture.module.css	11		
-F55	light	packages/admin/src/icons/EmptyPicture.module.d.css.ts	6		
-F55	light	packages/admin/src/icons/EmptyPicture.tsx	18		
-F55	light	packages/admin/src/icons/FallingIcons.module.css	54		
-F55	light	packages/admin/src/icons/FallingIcons.module.d.css.ts	7		
-F55	light	packages/admin/src/icons/FallingIcons.tsx	87		
-F55	light	packages/admin/src/icons/IconPicker.module.css	55		
-F55	light	packages/admin/src/icons/IconPicker.module.d.css.ts	10		
-F55	light	packages/admin/src/icons/IconPicker.tsx	114		
-F55	light	packages/admin/src/icons/NavIcon.module.css	15		
-F55	light	packages/admin/src/icons/NavIcon.module.d.css.ts	6		
-F55	light	packages/admin/src/icons/NavIcon.tsx	14		
-F55	light	packages/admin/src/icons/artifact-icons-data.ts	1938		
-F55	light	packages/admin/src/icons/artifact-icons.ts	272		
-F55	light	packages/admin/src/idle/Idle.module.d.css.ts	9		
-F55	light	packages/admin/src/inventories/CameraScan.module.d.css.ts	7		
-F55	light	packages/admin/src/notifications/bell.module.d.css.ts	9		
-F55	light	packages/admin/src/notifications/notifications.module.d.css.ts	35		
-F55	light	packages/admin/src/notifications/urgent.module.d.css.ts	7		
-F55	light	packages/admin/src/people/People.module.d.css.ts	23		
-F55	light	packages/admin/src/phototags/PhotoTagger.module.d.css.ts	10		
-F55	light	packages/admin/src/records/MapPicker.module.d.css.ts	10		
-F55	light	packages/admin/src/records/Records.module.d.css.ts	132		
-F55	light	packages/admin/src/records/RightsGuide.module.d.css.ts	9		
-F55	light	packages/admin/src/screens/SetUp.module.d.css.ts	10		
-F55	light	packages/admin/src/settings/Settings.module.d.css.ts	25		
-F55	light	packages/admin/src/settings/UpdatesCard.module.d.css.ts	39		
-F55	light	packages/admin/src/sitedesign/ArrangeList.module.d.css.ts	9		
-F55	light	packages/admin/src/sitedesign/ArrangePage.module.d.css.ts	22		
-F55	light	packages/admin/src/sitedesign/ExhibitCodes.module.d.css.ts	7		
-F55	light	packages/admin/src/sitedesign/HeaderPictureCard.module.d.css.ts	14		
-F55	light	packages/admin/src/sitedesign/PartPicture.module.d.css.ts	7		
-F55	light	packages/admin/src/sitedesign/SiteDesign.module.d.css.ts	50		
-F55	light	packages/admin/src/statistics/Insights.module.d.css.ts	19		
-F55	light	packages/admin/src/submissions/Submissions.module.d.css.ts	11		
-F55	light	packages/admin/src/uses/Uses.module.d.css.ts	6		
-F55	light	packages/admin/src/wizard/DeedPreview.module.d.css.ts	13		
-F55	light	design/public-site-themes/canvas/Admin-edit-bar.dc.html	25		
-F55	light	design/public-site-themes/canvas/Admin-editing-page.dc.html	25		
-F55	light	design/public-site-themes/canvas/Admin-page-templates.dc.html	25		
-F55	light	design/public-site-themes/canvas/Admin-publish-check.dc.html	25		
-F55	light	design/public-site-themes/canvas/Admin-theme-settings.dc.html	25		
-F55	light	design/public-site-themes/canvas/Admin-themes.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/Main.dc.html	68		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T02-Broadsheet.dc.html	54		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T03-CardCatalog.dc.html	63		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T04-GalleryWall.dc.html	54		
-F55	light	design/public-site-themes/canvas/T05-Bayou-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T05-Bayou.dc.html	60		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T06-SwissGrid.dc.html	55		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T07-FindingAid.dc.html	62		
-F55	light	design/public-site-themes/canvas/T08-Timeline-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T08-Timeline.dc.html	62		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T09-MapRoom.dc.html	60		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T10-MuseumLabel.dc.html	51		
-F55	light	design/public-site-themes/canvas/T11-Ledger-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T11-Ledger.dc.html	57		
-F55	light	design/public-site-themes/canvas/T12-Depot-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T12-Depot.dc.html	60		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T13-Blueprint.dc.html	60		
-F55	light	design/public-site-themes/canvas/T14-Postcard-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T14-Postcard.dc.html	60		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T15-PlainAccess.dc.html	60		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T16-Courthouse.dc.html	60		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T17-ContactSheet.dc.html	61		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T18-LibraryStacks.dc.html	65		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T19-CoastalLight.dc.html	56		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-404.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-collection.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-entity.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-findingaid.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-item-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-item.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-notpublic.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-password.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-phone.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-search.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive-tablet.dc.html	25		
-F55	light	design/public-site-themes/canvas/T20-NightArchive.dc.html	65		
-F55	light	design/tokens/tokens.css	96		
-F55	light	docs/design/placeholders/make.py	121		
-F55	light	mockup/screens/Accessions.dc.html	87		
-F55	light	mockup/screens/AdminDashboard.dc.html	87		
-F55	light	mockup/screens/AdminRecord.dc.html	87		
-F55	light	mockup/screens/AdminSiteEditor.dc.html	118		
-F55	light	mockup/screens/Authorities.dc.html	87		
-F55	light	mockup/screens/Browse.dc.html	180		
-F55	light	mockup/screens/Checkouts.dc.html	87		
-F55	light	mockup/screens/Collections.dc.html	87		
-F55	light	mockup/screens/Conservators.dc.html	87		
-F55	light	mockup/screens/DataCleaning.dc.html	87		
-F55	light	mockup/screens/Deeds.dc.html	87		
-F55	light	mockup/screens/Donors.dc.html	87		
-F55	light	mockup/screens/EffectiveRecord.dc.html	87		
-F55	light	mockup/screens/ExhibitsAdmin.dc.html	87		
-F55	light	mockup/screens/FindingAid.dc.html	164		
-F55	light	mockup/screens/FindingAidAdmin.dc.html	87		
-F55	light	mockup/screens/Fonds.dc.html	87		
-F55	light	mockup/screens/Item.dc.html	180		
-F55	light	mockup/screens/Items.dc.html	87		
-F55	light	mockup/screens/Login.dc.html	87		
-F55	light	mockup/screens/Main.dc.html	241		
-F55	light	mockup/screens/NeedsScanning.dc.html	87		
-F55	light	mockup/screens/NeedsSorting.dc.html	87		
-F55	light	mockup/screens/OCR.dc.html	89		
-F55	light	mockup/screens/Preservation.dc.html	87		
-F55	light	mockup/screens/Reports.dc.html	87		
-F55	light	mockup/screens/Researchers.dc.html	87		
-F55	light	mockup/screens/ScanInbox.dc.html	87		
-F55	light	mockup/screens/Series.dc.html	87		
-F55	light	mockup/screens/Settings.dc.html	87		
-F55	light	mockup/screens/Sites.dc.html	87		
-F55	light	mockup/screens/Storage.dc.html	87		
-F55	light	mockup/screens/Subjects.dc.html	87		
-F55	light	mockup/screens/Submissions.dc.html	87		
-F55	light	mockup/screens/Whereabouts.dc.html	87		
-F55	light	mockup/screens/WizAccession.dc.html	87		
-F55	light	mockup/screens/WizCatalog.dc.html	87		
-F55	light	mockup/screens/WizCollection.dc.html	87		
-F55	light	mockup/screens/WizImport.dc.html	87		
-F55	light	mockup/screens/WizSetup.dc.html	87		
-F55	light	mockup/screens/WizSite.dc.html	87		
-F55	light	tools/artifact-icons/aliases.py	785		
-F55	light	tools/artifact-icons/batch1.py	142		
-F55	light	tools/artifact-icons/batch2.py	125		
-F55	light	tools/artifact-icons/batch3.py	126		
-F55	light	tools/artifact-icons/batch4.py	126		
-F55	light	tools/artifact-icons/batch5.py	125		
-F55	light	tools/artifact-icons/batch6.py	125		
-F55	light	tools/artifact-icons/batch7.py	125		
-F55	light	tools/artifact-icons/batch8.py	104		
-F55	light	tools/artifact-icons/build.py	269		
-F55	light	tools/artifact-icons/drawings1.py	135		
-F55	light	tools/artifact-icons/drawings2.py	252		
-F55	light	tools/blueprint-export/art.php	17		
-F55	light	tools/blueprint-export/css.mjs	247		
-F55	light	tools/blueprint-export/draw.php	20		
-F55	light	tools/blueprint-export/golden.mjs	591		
-F55	light	tools/blueprint-export/settings.mjs	467		
-F55	light	tools/blueprint-export/shims.php	26		
-F55	light	tools/blueprint-export/widgets.php	35		
-F55	light	tools/mockup-generator/build.py	53		
-F55	light	tools/mockup-generator/core.py	312		
-F55	light	tools/mockup-generator/screens1.py	168		
-F55	light	tools/mockup-generator/screens2.py	178		
-F55	light	tools/mockup-generator/screens3.py	118		
-F55	light	tools/mockup-generator/wiz.py	49		
-F55	light	tools/mockup-generator/wizards.py	191		
-F55	light	tools/theme-generator/admin.py	390		
-F55	light	tools/theme-generator/build.py	53		
-F55	light	tools/theme-generator/motifs.py	741		
-F55	light	tools/theme-generator/pages.py	493		
-F55	light	tools/theme-generator/themes.py	113		
-F55	light	packages/core/src/artifact-icon-drawings.ts	2150		
-F55	light	packages/core/src/blueprint/data.ts	3536		
-F55	light	packages/core/src/catalogs/en-admin.ts	13370		
-F55	light	packages/core/src/catalogs/es-admin.ts	15179		
-F55	light	packages/admin/src/icons/artifact-icon-drawings.ts	2150		
+F55	light	packages/admin/src/collections/Collections.module.d.css.ts	14	2026-12-30	41113773c8
+F55	light	packages/admin/src/components/AuthLayout.module.d.css.ts	18	2026-12-30	398766fc31
+F55	light	packages/admin/src/components/OrganizationPicker.module.d.css.ts	8	2026-12-30	8993fa5075
+F55	light	packages/admin/src/components/SignInPictures.module.d.css.ts	8	2026-12-30	ea40d52c30
+F55	light	packages/admin/src/components/ui.module.d.css.ts	18	2026-12-30	0ef07ed41a
+F55	light	packages/admin/src/frame/FindAnything.module.d.css.ts	12	2026-12-30	806483401a
+F55	light	packages/admin/src/frame/Frame.module.d.css.ts	65	2026-12-30	46a659cf76
+F55	light	packages/admin/src/frame/HomeScreen.module.d.css.ts	20	2026-12-30	d6a5b17d67
+F55	light	packages/admin/src/icons/ArtifactIcon.module.css	6	2026-12-30	ac370f2f09
+F55	light	packages/admin/src/icons/ArtifactIcon.module.d.css.ts	5	2026-12-30	e8b6e69166
+F55	light	packages/admin/src/icons/ArtifactIcon.tsx	44	2026-12-30	65158c6c66
+F55	light	packages/admin/src/icons/EmptyPicture.module.css	11	2026-12-30	91b3098ac7
+F55	light	packages/admin/src/icons/EmptyPicture.module.d.css.ts	6	2026-12-30	55b649ff0e
+F55	light	packages/admin/src/icons/EmptyPicture.tsx	18	2026-12-30	b884300168
+F55	light	packages/admin/src/icons/FallingIcons.module.css	54	2026-12-30	d0df32c24f
+F55	light	packages/admin/src/icons/FallingIcons.module.d.css.ts	7	2026-12-30	22c8e356dd
+F55	light	packages/admin/src/icons/FallingIcons.tsx	87	2026-12-30	58949fbdaf
+F55	light	packages/admin/src/icons/IconPicker.module.css	55	2026-12-30	d4cc0cad0f
+F55	light	packages/admin/src/icons/IconPicker.module.d.css.ts	10	2026-12-30	6bd6f1708e
+F55	light	packages/admin/src/icons/IconPicker.tsx	114	2026-12-30	76bca0843e
+F55	light	packages/admin/src/icons/NavIcon.module.css	15	2026-12-30	fd775e9af0
+F55	light	packages/admin/src/icons/NavIcon.module.d.css.ts	6	2026-12-30	0cacfeb5d0
+F55	light	packages/admin/src/icons/NavIcon.tsx	14	2026-12-30	4c8d06436d
+F55	light	packages/admin/src/icons/artifact-icons-data.ts	1938	2026-12-30	f026217317
+F55	light	packages/admin/src/icons/artifact-icons.ts	272	2026-12-30	c089c24890
+F55	light	packages/admin/src/idle/Idle.module.d.css.ts	9	2026-12-30	1980ad7142
+F55	light	packages/admin/src/inventories/CameraScan.module.d.css.ts	7	2026-12-30	1142f36091
+F55	light	packages/admin/src/notifications/bell.module.d.css.ts	9	2026-12-30	d78f5c0313
+F55	light	packages/admin/src/notifications/notifications.module.d.css.ts	35	2026-12-30	b819188c13
+F55	light	packages/admin/src/notifications/urgent.module.d.css.ts	7	2026-12-30	614d5f625a
+F55	light	packages/admin/src/people/People.module.d.css.ts	23	2026-12-30	fbc349fe84
+F55	light	packages/admin/src/phototags/PhotoTagger.module.d.css.ts	10	2026-12-30	9d47ed0b7d
+F55	light	packages/admin/src/records/MapPicker.module.d.css.ts	10	2026-12-30	37d8cd73b9
+F55	light	packages/admin/src/records/Records.module.d.css.ts	132	2026-12-30	03b094b302
+F55	light	packages/admin/src/records/RightsGuide.module.d.css.ts	9	2026-12-30	7539befc3b
+F55	light	packages/admin/src/screens/SetUp.module.d.css.ts	10	2026-12-30	edf6935ccb
+F55	light	packages/admin/src/settings/Settings.module.d.css.ts	25	2026-12-30	b35ccc963c
+F55	light	packages/admin/src/settings/UpdatesCard.module.d.css.ts	39	2026-12-30	c2eefb7801
+F55	light	packages/admin/src/sitedesign/ArrangeList.module.d.css.ts	9	2026-12-30	1207804aad
+F55	light	packages/admin/src/sitedesign/ArrangePage.module.d.css.ts	22	2026-12-30	228f87a58c
+F55	light	packages/admin/src/sitedesign/ExhibitCodes.module.d.css.ts	7	2026-12-30	f7f9679605
+F55	light	packages/admin/src/sitedesign/HeaderPictureCard.module.d.css.ts	14	2026-12-30	3211fa6c66
+F55	light	packages/admin/src/sitedesign/PartPicture.module.d.css.ts	7	2026-12-30	d3903c7b65
+F55	light	packages/admin/src/sitedesign/SiteDesign.module.d.css.ts	50	2026-12-30	b1a1172a25
+F55	light	packages/admin/src/statistics/Insights.module.d.css.ts	19	2026-12-30	b56ca6130f
+F55	light	packages/admin/src/submissions/Submissions.module.d.css.ts	11	2026-12-30	cdb9c4a108
+F55	light	packages/admin/src/uses/Uses.module.d.css.ts	6	2026-12-30	fd1814c36d
+F55	light	packages/admin/src/wizard/DeedPreview.module.d.css.ts	13	2026-12-30	4ff4e0115a
+F55	light	design/public-site-themes/canvas/Admin-edit-bar.dc.html	25	2026-12-30	c4277d7173
+F55	light	design/public-site-themes/canvas/Admin-editing-page.dc.html	25	2026-12-30	5a69bb7430
+F55	light	design/public-site-themes/canvas/Admin-page-templates.dc.html	25	2026-12-30	36c20816bb
+F55	light	design/public-site-themes/canvas/Admin-publish-check.dc.html	25	2026-12-30	f11426254d
+F55	light	design/public-site-themes/canvas/Admin-theme-settings.dc.html	25	2026-12-30	6d6a4a7cd8
+F55	light	design/public-site-themes/canvas/Admin-themes.dc.html	25	2026-12-30	9476d87118
+F55	light	design/public-site-themes/canvas/Main-404.dc.html	25	2026-12-30	6a06caac3c
+F55	light	design/public-site-themes/canvas/Main-collection.dc.html	25	2026-12-30	2f13d1f926
+F55	light	design/public-site-themes/canvas/Main-entity.dc.html	25	2026-12-30	5c2fd9b18f
+F55	light	design/public-site-themes/canvas/Main-findingaid.dc.html	25	2026-12-30	d86baa12da
+F55	light	design/public-site-themes/canvas/Main-item-phone.dc.html	25	2026-12-30	4bb75d6c57
+F55	light	design/public-site-themes/canvas/Main-item.dc.html	25	2026-12-30	cc59c7e07e
+F55	light	design/public-site-themes/canvas/Main-notpublic.dc.html	25	2026-12-30	dab391c1c0
+F55	light	design/public-site-themes/canvas/Main-password.dc.html	25	2026-12-30	c94b96a83e
+F55	light	design/public-site-themes/canvas/Main-phone.dc.html	25	2026-12-30	cb35e3f2d8
+F55	light	design/public-site-themes/canvas/Main-search.dc.html	25	2026-12-30	4d98bbf4d3
+F55	light	design/public-site-themes/canvas/Main-tablet.dc.html	25	2026-12-30	265d8feb2a
+F55	light	design/public-site-themes/canvas/Main.dc.html	68	2026-12-30	cb0ed75739
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-404.dc.html	25	2026-12-30	63b2c613f4
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-collection.dc.html	25	2026-12-30	f39031df80
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-entity.dc.html	25	2026-12-30	f1e57c461b
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-findingaid.dc.html	25	2026-12-30	aae4c9bef0
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-item-phone.dc.html	25	2026-12-30	e3438063e9
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-item.dc.html	25	2026-12-30	f640ab57e0
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-notpublic.dc.html	25	2026-12-30	3bc241e74a
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-password.dc.html	25	2026-12-30	84a09dc3f9
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-phone.dc.html	25	2026-12-30	ca85199bbb
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-search.dc.html	25	2026-12-30	4d0e05f86f
+F55	light	design/public-site-themes/canvas/T02-Broadsheet-tablet.dc.html	25	2026-12-30	d3805fdbf4
+F55	light	design/public-site-themes/canvas/T02-Broadsheet.dc.html	54	2026-12-30	25d26c57c4
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-404.dc.html	25	2026-12-30	ff4e4f67bd
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-collection.dc.html	25	2026-12-30	72172cba04
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-entity.dc.html	25	2026-12-30	b70c3492ad
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-findingaid.dc.html	25	2026-12-30	7ce0be176c
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-item-phone.dc.html	25	2026-12-30	579cb3fcbd
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-item.dc.html	25	2026-12-30	8d3fad7d9a
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-notpublic.dc.html	25	2026-12-30	a6c1946c06
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-password.dc.html	25	2026-12-30	a93387f0c0
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-phone.dc.html	25	2026-12-30	23035e4395
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-search.dc.html	25	2026-12-30	7148707cff
+F55	light	design/public-site-themes/canvas/T03-CardCatalog-tablet.dc.html	25	2026-12-30	ef022d79dd
+F55	light	design/public-site-themes/canvas/T03-CardCatalog.dc.html	63	2026-12-30	fa63438200
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-404.dc.html	25	2026-12-30	b21e4e6167
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-collection.dc.html	25	2026-12-30	8e59701e26
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-entity.dc.html	25	2026-12-30	4d97250e1f
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-findingaid.dc.html	25	2026-12-30	3f38b587ef
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-item-phone.dc.html	25	2026-12-30	e8fc63ba4b
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-item.dc.html	25	2026-12-30	a1ec220ddd
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-notpublic.dc.html	25	2026-12-30	af00196eed
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-password.dc.html	25	2026-12-30	755a35aed0
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-phone.dc.html	25	2026-12-30	6e0c29a370
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-search.dc.html	25	2026-12-30	edff792a53
+F55	light	design/public-site-themes/canvas/T04-GalleryWall-tablet.dc.html	25	2026-12-30	c3179b1679
+F55	light	design/public-site-themes/canvas/T04-GalleryWall.dc.html	54	2026-12-30	074b832155
+F55	light	design/public-site-themes/canvas/T05-Bayou-404.dc.html	25	2026-12-30	e3142f838a
+F55	light	design/public-site-themes/canvas/T05-Bayou-collection.dc.html	25	2026-12-30	e90f024948
+F55	light	design/public-site-themes/canvas/T05-Bayou-entity.dc.html	25	2026-12-30	beadd465d5
+F55	light	design/public-site-themes/canvas/T05-Bayou-findingaid.dc.html	25	2026-12-30	371b8987c1
+F55	light	design/public-site-themes/canvas/T05-Bayou-item-phone.dc.html	25	2026-12-30	98aed335a9
+F55	light	design/public-site-themes/canvas/T05-Bayou-item.dc.html	25	2026-12-30	fb9bce3d71
+F55	light	design/public-site-themes/canvas/T05-Bayou-notpublic.dc.html	25	2026-12-30	7c54cb2c7f
+F55	light	design/public-site-themes/canvas/T05-Bayou-password.dc.html	25	2026-12-30	e9c703e53e
+F55	light	design/public-site-themes/canvas/T05-Bayou-phone.dc.html	25	2026-12-30	1b205f02f5
+F55	light	design/public-site-themes/canvas/T05-Bayou-search.dc.html	25	2026-12-30	6bda034e29
+F55	light	design/public-site-themes/canvas/T05-Bayou-tablet.dc.html	25	2026-12-30	a2e43b7b48
+F55	light	design/public-site-themes/canvas/T05-Bayou.dc.html	60	2026-12-30	227a76a5b1
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-404.dc.html	25	2026-12-30	7a9dbcc73d
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-collection.dc.html	25	2026-12-30	715342842f
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-entity.dc.html	25	2026-12-30	e916f96d3d
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-findingaid.dc.html	25	2026-12-30	c422058bc1
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-item-phone.dc.html	25	2026-12-30	0f30098d88
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-item.dc.html	25	2026-12-30	a9ba6ec52e
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-notpublic.dc.html	25	2026-12-30	ab495dc006
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-password.dc.html	25	2026-12-30	21a580086c
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-phone.dc.html	25	2026-12-30	b1d59ef380
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-search.dc.html	25	2026-12-30	765a8445ff
+F55	light	design/public-site-themes/canvas/T06-SwissGrid-tablet.dc.html	25	2026-12-30	e4e45dec8b
+F55	light	design/public-site-themes/canvas/T06-SwissGrid.dc.html	55	2026-12-30	3c2be9bf82
+F55	light	design/public-site-themes/canvas/T07-FindingAid-404.dc.html	25	2026-12-30	11de17ad98
+F55	light	design/public-site-themes/canvas/T07-FindingAid-collection.dc.html	25	2026-12-30	90f602f2d6
+F55	light	design/public-site-themes/canvas/T07-FindingAid-entity.dc.html	25	2026-12-30	ccac14d517
+F55	light	design/public-site-themes/canvas/T07-FindingAid-findingaid.dc.html	25	2026-12-30	7c2e99d268
+F55	light	design/public-site-themes/canvas/T07-FindingAid-item-phone.dc.html	25	2026-12-30	2eeaada224
+F55	light	design/public-site-themes/canvas/T07-FindingAid-item.dc.html	25	2026-12-30	fd2eba7b46
+F55	light	design/public-site-themes/canvas/T07-FindingAid-notpublic.dc.html	25	2026-12-30	ee2d070270
+F55	light	design/public-site-themes/canvas/T07-FindingAid-password.dc.html	25	2026-12-30	a04d958f78
+F55	light	design/public-site-themes/canvas/T07-FindingAid-phone.dc.html	25	2026-12-30	980424fa0a
+F55	light	design/public-site-themes/canvas/T07-FindingAid-search.dc.html	25	2026-12-30	c0ab3bd932
+F55	light	design/public-site-themes/canvas/T07-FindingAid-tablet.dc.html	25	2026-12-30	2451d4ba54
+F55	light	design/public-site-themes/canvas/T07-FindingAid.dc.html	62	2026-12-30	31e46a3ab2
+F55	light	design/public-site-themes/canvas/T08-Timeline-404.dc.html	25	2026-12-30	c85fb6eb16
+F55	light	design/public-site-themes/canvas/T08-Timeline-collection.dc.html	25	2026-12-30	839e2bb301
+F55	light	design/public-site-themes/canvas/T08-Timeline-entity.dc.html	25	2026-12-30	6c215ece8f
+F55	light	design/public-site-themes/canvas/T08-Timeline-findingaid.dc.html	25	2026-12-30	b5119bf55e
+F55	light	design/public-site-themes/canvas/T08-Timeline-item-phone.dc.html	25	2026-12-30	0d075c2e0a
+F55	light	design/public-site-themes/canvas/T08-Timeline-item.dc.html	25	2026-12-30	9325e41490
+F55	light	design/public-site-themes/canvas/T08-Timeline-notpublic.dc.html	25	2026-12-30	2d1b7cfd5c
+F55	light	design/public-site-themes/canvas/T08-Timeline-password.dc.html	25	2026-12-30	f63bea8861
+F55	light	design/public-site-themes/canvas/T08-Timeline-phone.dc.html	25	2026-12-30	07f45ce8ab
+F55	light	design/public-site-themes/canvas/T08-Timeline-search.dc.html	25	2026-12-30	b26259facc
+F55	light	design/public-site-themes/canvas/T08-Timeline-tablet.dc.html	25	2026-12-30	abd1b1ece0
+F55	light	design/public-site-themes/canvas/T08-Timeline.dc.html	62	2026-12-30	6c7a338509
+F55	light	design/public-site-themes/canvas/T09-MapRoom-404.dc.html	25	2026-12-30	3e00b348aa
+F55	light	design/public-site-themes/canvas/T09-MapRoom-collection.dc.html	25	2026-12-30	8766823289
+F55	light	design/public-site-themes/canvas/T09-MapRoom-entity.dc.html	25	2026-12-30	747ab48b03
+F55	light	design/public-site-themes/canvas/T09-MapRoom-findingaid.dc.html	25	2026-12-30	ffcff4dcd3
+F55	light	design/public-site-themes/canvas/T09-MapRoom-item-phone.dc.html	25	2026-12-30	f3143588fa
+F55	light	design/public-site-themes/canvas/T09-MapRoom-item.dc.html	25	2026-12-30	de19eb469a
+F55	light	design/public-site-themes/canvas/T09-MapRoom-notpublic.dc.html	25	2026-12-30	9f0a60963d
+F55	light	design/public-site-themes/canvas/T09-MapRoom-password.dc.html	25	2026-12-30	bd13e529ac
+F55	light	design/public-site-themes/canvas/T09-MapRoom-phone.dc.html	25	2026-12-30	af60c51dd9
+F55	light	design/public-site-themes/canvas/T09-MapRoom-search.dc.html	25	2026-12-30	1de764967f
+F55	light	design/public-site-themes/canvas/T09-MapRoom-tablet.dc.html	25	2026-12-30	bfbe587651
+F55	light	design/public-site-themes/canvas/T09-MapRoom.dc.html	60	2026-12-30	e0fbb92888
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-404.dc.html	25	2026-12-30	dda7549f2c
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-collection.dc.html	25	2026-12-30	5ac46fb95c
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-entity.dc.html	25	2026-12-30	f161397752
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-findingaid.dc.html	25	2026-12-30	12af3ae5f4
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-item-phone.dc.html	25	2026-12-30	5e5a797eea
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-item.dc.html	25	2026-12-30	1fdf620396
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-notpublic.dc.html	25	2026-12-30	96e6325f61
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-password.dc.html	25	2026-12-30	5355d5f17d
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-phone.dc.html	25	2026-12-30	6c076c44e2
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-search.dc.html	25	2026-12-30	65b9a630eb
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel-tablet.dc.html	25	2026-12-30	0079e0ff30
+F55	light	design/public-site-themes/canvas/T10-MuseumLabel.dc.html	51	2026-12-30	0b05de9e25
+F55	light	design/public-site-themes/canvas/T11-Ledger-404.dc.html	25	2026-12-30	dc242b796e
+F55	light	design/public-site-themes/canvas/T11-Ledger-collection.dc.html	25	2026-12-30	673a87ebfa
+F55	light	design/public-site-themes/canvas/T11-Ledger-entity.dc.html	25	2026-12-30	9386dad16d
+F55	light	design/public-site-themes/canvas/T11-Ledger-findingaid.dc.html	25	2026-12-30	2f57b5debe
+F55	light	design/public-site-themes/canvas/T11-Ledger-item-phone.dc.html	25	2026-12-30	ca17696328
+F55	light	design/public-site-themes/canvas/T11-Ledger-item.dc.html	25	2026-12-30	8266e2beeb
+F55	light	design/public-site-themes/canvas/T11-Ledger-notpublic.dc.html	25	2026-12-30	db5fcdb6b7
+F55	light	design/public-site-themes/canvas/T11-Ledger-password.dc.html	25	2026-12-30	1e07772fc7
+F55	light	design/public-site-themes/canvas/T11-Ledger-phone.dc.html	25	2026-12-30	bba03ef712
+F55	light	design/public-site-themes/canvas/T11-Ledger-search.dc.html	25	2026-12-30	7789703cd8
+F55	light	design/public-site-themes/canvas/T11-Ledger-tablet.dc.html	25	2026-12-30	2386e11da7
+F55	light	design/public-site-themes/canvas/T11-Ledger.dc.html	57	2026-12-30	3f736ca9ae
+F55	light	design/public-site-themes/canvas/T12-Depot-404.dc.html	25	2026-12-30	835cd848a4
+F55	light	design/public-site-themes/canvas/T12-Depot-collection.dc.html	25	2026-12-30	d276fbca6f
+F55	light	design/public-site-themes/canvas/T12-Depot-entity.dc.html	25	2026-12-30	8b4c589ac7
+F55	light	design/public-site-themes/canvas/T12-Depot-findingaid.dc.html	25	2026-12-30	7c8f4a5b29
+F55	light	design/public-site-themes/canvas/T12-Depot-item-phone.dc.html	25	2026-12-30	8c35bc754e
+F55	light	design/public-site-themes/canvas/T12-Depot-item.dc.html	25	2026-12-30	bce9ec90cd
+F55	light	design/public-site-themes/canvas/T12-Depot-notpublic.dc.html	25	2026-12-30	336e330558
+F55	light	design/public-site-themes/canvas/T12-Depot-password.dc.html	25	2026-12-30	b76e8d4bc9
+F55	light	design/public-site-themes/canvas/T12-Depot-phone.dc.html	25	2026-12-30	929c818bb0
+F55	light	design/public-site-themes/canvas/T12-Depot-search.dc.html	25	2026-12-30	bcd0dbb484
+F55	light	design/public-site-themes/canvas/T12-Depot-tablet.dc.html	25	2026-12-30	d43e7d7352
+F55	light	design/public-site-themes/canvas/T12-Depot.dc.html	60	2026-12-30	4480629341
+F55	light	design/public-site-themes/canvas/T13-Blueprint-404.dc.html	25	2026-12-30	fd95103cec
+F55	light	design/public-site-themes/canvas/T13-Blueprint-collection.dc.html	25	2026-12-30	c7814d2d17
+F55	light	design/public-site-themes/canvas/T13-Blueprint-entity.dc.html	25	2026-12-30	2f899b3e51
+F55	light	design/public-site-themes/canvas/T13-Blueprint-findingaid.dc.html	25	2026-12-30	1a93d38ffa
+F55	light	design/public-site-themes/canvas/T13-Blueprint-item-phone.dc.html	25	2026-12-30	1e055b127a
+F55	light	design/public-site-themes/canvas/T13-Blueprint-item.dc.html	25	2026-12-30	eb2fa5e417
+F55	light	design/public-site-themes/canvas/T13-Blueprint-notpublic.dc.html	25	2026-12-30	e349772acd
+F55	light	design/public-site-themes/canvas/T13-Blueprint-password.dc.html	25	2026-12-30	fd20f49456
+F55	light	design/public-site-themes/canvas/T13-Blueprint-phone.dc.html	25	2026-12-30	2a03cd4357
+F55	light	design/public-site-themes/canvas/T13-Blueprint-search.dc.html	25	2026-12-30	6272dfbd87
+F55	light	design/public-site-themes/canvas/T13-Blueprint-tablet.dc.html	25	2026-12-30	6d504cf5cf
+F55	light	design/public-site-themes/canvas/T13-Blueprint.dc.html	60	2026-12-30	a88d42ef7d
+F55	light	design/public-site-themes/canvas/T14-Postcard-404.dc.html	25	2026-12-30	afba98e329
+F55	light	design/public-site-themes/canvas/T14-Postcard-collection.dc.html	25	2026-12-30	dddb063bd3
+F55	light	design/public-site-themes/canvas/T14-Postcard-entity.dc.html	25	2026-12-30	56c6a9af77
+F55	light	design/public-site-themes/canvas/T14-Postcard-findingaid.dc.html	25	2026-12-30	803895564a
+F55	light	design/public-site-themes/canvas/T14-Postcard-item-phone.dc.html	25	2026-12-30	5bcc84bbd9
+F55	light	design/public-site-themes/canvas/T14-Postcard-item.dc.html	25	2026-12-30	3c5b04e09e
+F55	light	design/public-site-themes/canvas/T14-Postcard-notpublic.dc.html	25	2026-12-30	e53fab0244
+F55	light	design/public-site-themes/canvas/T14-Postcard-password.dc.html	25	2026-12-30	c28d41a6fb
+F55	light	design/public-site-themes/canvas/T14-Postcard-phone.dc.html	25	2026-12-30	638316fe8c
+F55	light	design/public-site-themes/canvas/T14-Postcard-search.dc.html	25	2026-12-30	f0687087d0
+F55	light	design/public-site-themes/canvas/T14-Postcard-tablet.dc.html	25	2026-12-30	0aea344403
+F55	light	design/public-site-themes/canvas/T14-Postcard.dc.html	60	2026-12-30	139d27755d
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-404.dc.html	25	2026-12-30	7bf7df8f0f
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-collection.dc.html	25	2026-12-30	2846d82f24
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-entity.dc.html	25	2026-12-30	d2c337dd8f
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-findingaid.dc.html	25	2026-12-30	c4253cd841
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-item-phone.dc.html	25	2026-12-30	46a387b103
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-item.dc.html	25	2026-12-30	2014dadc79
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-notpublic.dc.html	25	2026-12-30	c74bfd6179
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-password.dc.html	25	2026-12-30	e5b1e1bbee
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-phone.dc.html	25	2026-12-30	10f42355ba
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-search.dc.html	25	2026-12-30	c2283512ba
+F55	light	design/public-site-themes/canvas/T15-PlainAccess-tablet.dc.html	25	2026-12-30	5a01c45766
+F55	light	design/public-site-themes/canvas/T15-PlainAccess.dc.html	60	2026-12-30	5010f17628
+F55	light	design/public-site-themes/canvas/T16-Courthouse-404.dc.html	25	2026-12-30	eae66f0e77
+F55	light	design/public-site-themes/canvas/T16-Courthouse-collection.dc.html	25	2026-12-30	e5ddcf0b90
+F55	light	design/public-site-themes/canvas/T16-Courthouse-entity.dc.html	25	2026-12-30	875a9e64b5
+F55	light	design/public-site-themes/canvas/T16-Courthouse-findingaid.dc.html	25	2026-12-30	9bceb80de3
+F55	light	design/public-site-themes/canvas/T16-Courthouse-item-phone.dc.html	25	2026-12-30	28a0694282
+F55	light	design/public-site-themes/canvas/T16-Courthouse-item.dc.html	25	2026-12-30	309d970b15
+F55	light	design/public-site-themes/canvas/T16-Courthouse-notpublic.dc.html	25	2026-12-30	cd9fb5c2f3
+F55	light	design/public-site-themes/canvas/T16-Courthouse-password.dc.html	25	2026-12-30	c51e6a87d8
+F55	light	design/public-site-themes/canvas/T16-Courthouse-phone.dc.html	25	2026-12-30	b1d3c945a9
+F55	light	design/public-site-themes/canvas/T16-Courthouse-search.dc.html	25	2026-12-30	b7aecc17f6
+F55	light	design/public-site-themes/canvas/T16-Courthouse-tablet.dc.html	25	2026-12-30	b3db4ba909
+F55	light	design/public-site-themes/canvas/T16-Courthouse.dc.html	60	2026-12-30	58b7c111a6
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-404.dc.html	25	2026-12-30	f7dfb9550f
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-collection.dc.html	25	2026-12-30	6b9311a4f5
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-entity.dc.html	25	2026-12-30	302451d408
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-findingaid.dc.html	25	2026-12-30	bbc9cc615a
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-item-phone.dc.html	25	2026-12-30	044a637173
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-item.dc.html	25	2026-12-30	aaa0fcab48
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-notpublic.dc.html	25	2026-12-30	e30e0bd0e2
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-password.dc.html	25	2026-12-30	977cc55cde
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-phone.dc.html	25	2026-12-30	f04a1631bc
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-search.dc.html	25	2026-12-30	f62004acc3
+F55	light	design/public-site-themes/canvas/T17-ContactSheet-tablet.dc.html	25	2026-12-30	4ae98a23fe
+F55	light	design/public-site-themes/canvas/T17-ContactSheet.dc.html	61	2026-12-30	3b5b08d37f
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-404.dc.html	25	2026-12-30	dc89d12d49
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-collection.dc.html	25	2026-12-30	ddd701ef4d
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-entity.dc.html	25	2026-12-30	f1c7930906
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-findingaid.dc.html	25	2026-12-30	3cd75d0f31
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-item-phone.dc.html	25	2026-12-30	e78584ec1c
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-item.dc.html	25	2026-12-30	5a055d6333
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-notpublic.dc.html	25	2026-12-30	53ce844da6
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-password.dc.html	25	2026-12-30	5e8b21a726
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-phone.dc.html	25	2026-12-30	dcaa22428a
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-search.dc.html	25	2026-12-30	d1f340d786
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks-tablet.dc.html	25	2026-12-30	9f4598c05c
+F55	light	design/public-site-themes/canvas/T18-LibraryStacks.dc.html	65	2026-12-30	502c39c93c
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-404.dc.html	25	2026-12-30	0735a3cd65
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-collection.dc.html	25	2026-12-30	32d51d95ca
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-entity.dc.html	25	2026-12-30	dd559c4c62
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-findingaid.dc.html	25	2026-12-30	97b4ad9d72
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-item-phone.dc.html	25	2026-12-30	821b286ad8
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-item.dc.html	25	2026-12-30	6eb8b2dae9
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-notpublic.dc.html	25	2026-12-30	b3db985266
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-password.dc.html	25	2026-12-30	57915ae1a2
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-phone.dc.html	25	2026-12-30	500822761e
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-search.dc.html	25	2026-12-30	11c6636873
+F55	light	design/public-site-themes/canvas/T19-CoastalLight-tablet.dc.html	25	2026-12-30	be3d3d2db5
+F55	light	design/public-site-themes/canvas/T19-CoastalLight.dc.html	56	2026-12-30	d11eb28fe8
+F55	light	design/public-site-themes/canvas/T20-NightArchive-404.dc.html	25	2026-12-30	6adaff8c59
+F55	light	design/public-site-themes/canvas/T20-NightArchive-collection.dc.html	25	2026-12-30	c8b4347503
+F55	light	design/public-site-themes/canvas/T20-NightArchive-entity.dc.html	25	2026-12-30	e9228f9be5
+F55	light	design/public-site-themes/canvas/T20-NightArchive-findingaid.dc.html	25	2026-12-30	249883b91c
+F55	light	design/public-site-themes/canvas/T20-NightArchive-item-phone.dc.html	25	2026-12-30	53c9479062
+F55	light	design/public-site-themes/canvas/T20-NightArchive-item.dc.html	25	2026-12-30	d123050eab
+F55	light	design/public-site-themes/canvas/T20-NightArchive-notpublic.dc.html	25	2026-12-30	5bc345840e
+F55	light	design/public-site-themes/canvas/T20-NightArchive-password.dc.html	25	2026-12-30	730caa55c3
+F55	light	design/public-site-themes/canvas/T20-NightArchive-phone.dc.html	25	2026-12-30	f6d89c699e
+F55	light	design/public-site-themes/canvas/T20-NightArchive-search.dc.html	25	2026-12-30	6859aff819
+F55	light	design/public-site-themes/canvas/T20-NightArchive-tablet.dc.html	25	2026-12-30	5d96339ed8
+F55	light	design/public-site-themes/canvas/T20-NightArchive.dc.html	65	2026-12-30	14f253f7b2
+F55	light	design/tokens/tokens.css	96	2026-12-30	5f07bb9820
+F55	light	docs/design/placeholders/make.py	121	2026-12-30	747891dcc1
+F55	light	mockup/screens/Accessions.dc.html	87	2026-12-30	4e5299a320
+F55	light	mockup/screens/AdminDashboard.dc.html	87	2026-12-30	f3ed6a6e88
+F55	light	mockup/screens/AdminRecord.dc.html	87	2026-12-30	69d1ade638
+F55	light	mockup/screens/AdminSiteEditor.dc.html	118	2026-12-30	6924a593f0
+F55	light	mockup/screens/Authorities.dc.html	87	2026-12-30	fd594a12bb
+F55	light	mockup/screens/Browse.dc.html	180	2026-12-30	002435d1d5
+F55	light	mockup/screens/Checkouts.dc.html	87	2026-12-30	bb9c6741da
+F55	light	mockup/screens/Collections.dc.html	87	2026-12-30	e5834c5f95
+F55	light	mockup/screens/Conservators.dc.html	87	2026-12-30	e4b7863b61
+F55	light	mockup/screens/DataCleaning.dc.html	87	2026-12-30	cb85f899f7
+F55	light	mockup/screens/Deeds.dc.html	87	2026-12-30	9497a306fe
+F55	light	mockup/screens/Donors.dc.html	87	2026-12-30	7fad90e6a9
+F55	light	mockup/screens/EffectiveRecord.dc.html	87	2026-12-30	01ee8e5444
+F55	light	mockup/screens/ExhibitsAdmin.dc.html	87	2026-12-30	2260f0e935
+F55	light	mockup/screens/FindingAid.dc.html	164	2026-12-30	28863d3541
+F55	light	mockup/screens/FindingAidAdmin.dc.html	87	2026-12-30	716753128d
+F55	light	mockup/screens/Fonds.dc.html	87	2026-12-30	35bc21c458
+F55	light	mockup/screens/Item.dc.html	180	2026-12-30	23f6609af9
+F55	light	mockup/screens/Items.dc.html	87	2026-12-30	b6e162ee85
+F55	light	mockup/screens/Login.dc.html	87	2026-12-30	9bf22352b7
+F55	light	mockup/screens/Main.dc.html	241	2026-12-30	ef2e6556b0
+F55	light	mockup/screens/NeedsScanning.dc.html	87	2026-12-30	30a7951703
+F55	light	mockup/screens/NeedsSorting.dc.html	87	2026-12-30	7082ea2164
+F55	light	mockup/screens/OCR.dc.html	89	2026-12-30	9883902a40
+F55	light	mockup/screens/Preservation.dc.html	87	2026-12-30	0f4c9f7841
+F55	light	mockup/screens/Reports.dc.html	87	2026-12-30	948584f052
+F55	light	mockup/screens/Researchers.dc.html	87	2026-12-30	26f413d48c
+F55	light	mockup/screens/ScanInbox.dc.html	87	2026-12-30	65dacd8c78
+F55	light	mockup/screens/Series.dc.html	87	2026-12-30	1cb2103ebf
+F55	light	mockup/screens/Settings.dc.html	87	2026-12-30	6f5de0c2f5
+F55	light	mockup/screens/Sites.dc.html	87	2026-12-30	a422c41f60
+F55	light	mockup/screens/Storage.dc.html	87	2026-12-30	72449bf57f
+F55	light	mockup/screens/Subjects.dc.html	87	2026-12-30	639ca37767
+F55	light	mockup/screens/Submissions.dc.html	87	2026-12-30	5403617b39
+F55	light	mockup/screens/Whereabouts.dc.html	87	2026-12-30	0f54155ba4
+F55	light	mockup/screens/WizAccession.dc.html	87	2026-12-30	d454b0b354
+F55	light	mockup/screens/WizCatalog.dc.html	87	2026-12-30	30e375fe54
+F55	light	mockup/screens/WizCollection.dc.html	87	2026-12-30	6b4d0d569f
+F55	light	mockup/screens/WizImport.dc.html	87	2026-12-30	caeea798ad
+F55	light	mockup/screens/WizSetup.dc.html	87	2026-12-30	a6f9c7c932
+F55	light	mockup/screens/WizSite.dc.html	87	2026-12-30	18a61ee5af
+F55	light	tools/artifact-icons/aliases.py	785	2026-12-30	94798af217
+F55	light	tools/artifact-icons/batch1.py	142	2026-12-30	865530c5df
+F55	light	tools/artifact-icons/batch2.py	125	2026-12-30	e532ede981
+F55	light	tools/artifact-icons/batch3.py	126	2026-12-30	ecdd7cd70d
+F55	light	tools/artifact-icons/batch4.py	126	2026-12-30	98de6e5e05
+F55	light	tools/artifact-icons/batch5.py	125	2026-12-30	8f4ff509a4
+F55	light	tools/artifact-icons/batch6.py	125	2026-12-30	d3096408fb
+F55	light	tools/artifact-icons/batch7.py	125	2026-12-30	4ee9322d50
+F55	light	tools/artifact-icons/batch8.py	104	2026-12-30	14917dc619
+F55	light	tools/artifact-icons/build.py	269	2026-12-30	d15b546ff3
+F55	light	tools/artifact-icons/drawings1.py	135	2026-12-30	215a1b1b2d
+F55	light	tools/artifact-icons/drawings2.py	252	2026-12-30	1eafc7b0f7
+F55	light	tools/blueprint-export/art.php	17	2026-12-30	5c937215d7
+F55	light	tools/blueprint-export/css.mjs	247	2026-12-30	202b3df1a1
+F55	light	tools/blueprint-export/draw.php	20	2026-12-30	5329aa6d80
+F55	light	tools/blueprint-export/golden.mjs	591	2026-12-30	b717ed5da9
+F55	light	tools/blueprint-export/settings.mjs	467	2026-12-30	c8b297351e
+F55	light	tools/blueprint-export/shims.php	26	2026-12-30	fb3e9d18d8
+F55	light	tools/blueprint-export/widgets.php	35	2026-12-30	25d510f2ff
+F55	light	tools/mockup-generator/build.py	53	2026-12-30	095e359f70
+F55	light	tools/mockup-generator/core.py	312	2026-12-30	924037e927
+F55	light	tools/mockup-generator/screens1.py	168	2026-12-30	460eab88da
+F55	light	tools/mockup-generator/screens2.py	178	2026-12-30	a3dcb1ba4b
+F55	light	tools/mockup-generator/screens3.py	118	2026-12-30	0d5a0088c1
+F55	light	tools/mockup-generator/wiz.py	49	2026-12-30	3e7029f4a8
+F55	light	tools/mockup-generator/wizards.py	191	2026-12-30	ba2e568cd9
+F55	light	tools/theme-generator/admin.py	390	2026-12-30	b3828696ac
+F55	light	tools/theme-generator/build.py	53	2026-12-30	77c67fda32
+F55	light	tools/theme-generator/motifs.py	741	2026-12-30	66c054af6d
+F55	light	tools/theme-generator/pages.py	493	2026-12-30	2ec6ab66a6
+F55	light	tools/theme-generator/themes.py	113	2026-12-30	478b757133
+F55	light	packages/core/src/artifact-icon-drawings.ts	2150	2026-12-30	323f015304
+F55	light	packages/core/src/blueprint/data.ts	3536	2026-12-30	a9e4a6733e
+F55	light	packages/core/src/catalogs/en-admin.ts	13370	2026-12-30	cca3e560a6
+F55	light	packages/core/src/catalogs/es-admin.ts	15179	2026-12-30	6887fb2104
+F55	light	packages/admin/src/icons/artifact-icon-drawings.ts	2150	2026-12-30	399cef56b8
 F55	test	packages/admin/src/icons/ArtifactIcon.test.tsx	32		
 F55	test	packages/admin/src/icons/FallingIcons.test.tsx	45		
 F55	test	packages/api/src/item-message-privacy.test.ts	30		
@@ -4019,73 +4019,73 @@ F54	test	packages/admin/e2e/zzz-full-map.spec.ts	358
 F54	test	packages/admin/e2e/zzz-old-maps.spec.ts	467		
 F54	test	packages/admin/e2e/root-exhibit-reading.spec.ts	478		
 F54	code	scripts/shared-host-pages.mjs	498		
-F55	light	design/2026-12-27-mockups/names-and-places/Main.dc.html	24		
-F55	light	design/2026-12-27-mockups/names-and-places/NowName.dc.html	24		
-F55	light	design/2026-12-27-mockups/design-area/Broken.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/Changes.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/Events.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/News.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/Old.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/Theme.dc.html	28		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/PersonPlain.dc.html	28		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/Place.dc.html	28		
-F55	light	design/2026-12-27-mockups/design-area/Header.dc.html	29		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/Person.dc.html	29		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/PersonPhone.dc.html	29		
-F55	light	design/2026-12-27-mockups/design-area/Layouts.dc.html	31		
-F55	light	design/2026-12-27-mockups/design-area/Sharing.dc.html	31		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard3-phone.dc.html	32		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemA-phone.dc.html	33		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemA.dc.html	33		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemB.dc.html	33		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemB2.dc.html	33		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemC.dc.html	33		
-F55	light	design/2026-12-27-mockups/exhibit-builder/ItemD.dc.html	33		
-F55	light	design/2026-12-27-mockups/names-and-places/Card.dc.html	33		
-F55	light	design/2026-12-27-mockups/names-and-places/CardPhone.dc.html	33		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/Subject.dc.html	33		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/Subjects.dc.html	33		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/SubjectsPhone.dc.html	33		
-F55	light	design/2026-12-27-mockups/design-area/Media-phone.dc.html	34		
-F55	light	design/2026-12-27-mockups/design-area/Pages.dc.html	34		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/ListPhone.dc.html	34		
-F55	light	design/2026-12-27-mockups/public-people-places-subjects/Main.dc.html	34		
-F55	light	design/2026-12-27-mockups/design-area/Colors.dc.html	37		
-F55	light	design/2026-12-27-mockups/design-area/Media-add.dc.html	38		
-F55	light	design/2026-12-27-mockups/design-area/Media.dc.html	38		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Footer.dc.html	39		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard1.dc.html	39		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard3.dc.html	39		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard2.dc.html	40		
-F55	light	design/2026-12-27-mockups/names-and-places/Idea.dc.html	40		
-F55	light	design/2026-12-27-mockups/photo-viewer/A-phone.dc.html	40		
-F55	light	design/2026-12-27-mockups/photo-viewer/B-phone.dc.html	40		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Opening.dc.html	42		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard4.dc.html	42		
-F55	light	design/2026-12-27-mockups/photo-viewer/B.dc.html	42		
-F55	light	design/2026-12-27-mockups/photo-viewer/Turn-phone.dc.html	43		
-F55	light	design/2026-12-27-mockups/photo-viewer/C-phone.dc.html	44		
-F55	light	design/2026-12-27-mockups/photo-viewer/D-phone.dc.html	44		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Header.dc.html	45		
-F55	light	design/2026-12-27-mockups/photo-viewer/D.dc.html	45		
-F55	light	design/2026-12-27-mockups/photo-viewer/Turn-backend.dc.html	46		
-F55	light	design/2026-12-27-mockups/photo-viewer/Turn-public.dc.html	46		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Overview.dc.html	47		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Page.dc.html	47		
-F55	light	design/2026-12-27-mockups/photo-viewer/C.dc.html	47		
-F55	light	design/2026-12-27-mockups/design-area/Main.dc.html	49		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard5.dc.html	49		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Add.dc.html	50		
-F55	light	design/2026-12-27-mockups/photo-viewer/Main.dc.html	53		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Menu-phone.dc.html	70		
-F55	light	design/2026-12-27-mockups/design-area/Menus.dc.html	72		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Menu1.dc.html	76		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Menu2.dc.html	76		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Menu3.dc.html	76		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Menu4.dc.html	76		
-F55	light	design/2026-12-27-mockups/exhibit-builder/PickArchive.dc.html	77		
-F55	light	design/2026-12-27-mockups/exhibit-builder/PickUpload.dc.html	77		
-F55	light	design/2026-12-27-mockups/exhibit-builder/PickWeb.dc.html	77		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Main.dc.html	79		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Past.dc.html	79		
-F55	light	design/2026-12-27-mockups/exhibit-builder/Trash.dc.html	79		
+F55	light	design/2026-12-27-mockups/names-and-places/Main.dc.html	24	2026-12-30	4073195988
+F55	light	design/2026-12-27-mockups/names-and-places/NowName.dc.html	24	2026-12-30	b5d1304b98
+F55	light	design/2026-12-27-mockups/design-area/Broken.dc.html	28	2026-12-30	e5c6e47e2f
+F55	light	design/2026-12-27-mockups/design-area/Changes.dc.html	28	2026-12-30	3f178fec71
+F55	light	design/2026-12-27-mockups/design-area/Events.dc.html	28	2026-12-30	887b6e7214
+F55	light	design/2026-12-27-mockups/design-area/News.dc.html	28	2026-12-30	44b79d8f2d
+F55	light	design/2026-12-27-mockups/design-area/Old.dc.html	28	2026-12-30	311686751f
+F55	light	design/2026-12-27-mockups/design-area/Theme.dc.html	28	2026-12-30	68abcd1d68
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/PersonPlain.dc.html	28	2026-12-30	b5c2f75873
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/Place.dc.html	28	2026-12-30	93a836e7e2
+F55	light	design/2026-12-27-mockups/design-area/Header.dc.html	29	2026-12-30	c9c6cb5c87
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/Person.dc.html	29	2026-12-30	a5f4cfdf8e
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/PersonPhone.dc.html	29	2026-12-30	be46b70155
+F55	light	design/2026-12-27-mockups/design-area/Layouts.dc.html	31	2026-12-30	f0bbd53c75
+F55	light	design/2026-12-27-mockups/design-area/Sharing.dc.html	31	2026-12-30	6898bce9e9
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard3-phone.dc.html	32	2026-12-30	c7cf709281
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemA-phone.dc.html	33	2026-12-30	bdf15b623b
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemA.dc.html	33	2026-12-30	aa09f83661
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemB.dc.html	33	2026-12-30	ef9c9018b9
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemB2.dc.html	33	2026-12-30	1188687f7c
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemC.dc.html	33	2026-12-30	b760a6b448
+F55	light	design/2026-12-27-mockups/exhibit-builder/ItemD.dc.html	33	2026-12-30	d2415a5a83
+F55	light	design/2026-12-27-mockups/names-and-places/Card.dc.html	33	2026-12-30	b7448d6984
+F55	light	design/2026-12-27-mockups/names-and-places/CardPhone.dc.html	33	2026-12-30	4bf570f09b
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/Subject.dc.html	33	2026-12-30	1e993aebca
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/Subjects.dc.html	33	2026-12-30	a674bb2431
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/SubjectsPhone.dc.html	33	2026-12-30	d62eda1911
+F55	light	design/2026-12-27-mockups/design-area/Media-phone.dc.html	34	2026-12-30	3a4f421481
+F55	light	design/2026-12-27-mockups/design-area/Pages.dc.html	34	2026-12-30	ff9f14f9a2
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/ListPhone.dc.html	34	2026-12-30	4b0272c24a
+F55	light	design/2026-12-27-mockups/public-people-places-subjects/Main.dc.html	34	2026-12-30	b07262afd6
+F55	light	design/2026-12-27-mockups/design-area/Colors.dc.html	37	2026-12-30	168df32efe
+F55	light	design/2026-12-27-mockups/design-area/Media-add.dc.html	38	2026-12-30	ebba850b5e
+F55	light	design/2026-12-27-mockups/design-area/Media.dc.html	38	2026-12-30	3ccf8206ea
+F55	light	design/2026-12-27-mockups/exhibit-builder/Footer.dc.html	39	2026-12-30	3a17937717
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard1.dc.html	39	2026-12-30	ebe2ebc353
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard3.dc.html	39	2026-12-30	7d6237b58d
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard2.dc.html	40	2026-12-30	9cfacc0975
+F55	light	design/2026-12-27-mockups/names-and-places/Idea.dc.html	40	2026-12-30	958d3c9e7e
+F55	light	design/2026-12-27-mockups/photo-viewer/A-phone.dc.html	40	2026-12-30	165d8c062c
+F55	light	design/2026-12-27-mockups/photo-viewer/B-phone.dc.html	40	2026-12-30	3ecf7d9790
+F55	light	design/2026-12-27-mockups/exhibit-builder/Opening.dc.html	42	2026-12-30	a8c498f121
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard4.dc.html	42	2026-12-30	3d4d9e0129
+F55	light	design/2026-12-27-mockups/photo-viewer/B.dc.html	42	2026-12-30	e6fa0d51a2
+F55	light	design/2026-12-27-mockups/photo-viewer/Turn-phone.dc.html	43	2026-12-30	24d6ffa668
+F55	light	design/2026-12-27-mockups/photo-viewer/C-phone.dc.html	44	2026-12-30	40dcf59471
+F55	light	design/2026-12-27-mockups/photo-viewer/D-phone.dc.html	44	2026-12-30	04313efdb1
+F55	light	design/2026-12-27-mockups/exhibit-builder/Header.dc.html	45	2026-12-30	e58b672249
+F55	light	design/2026-12-27-mockups/photo-viewer/D.dc.html	45	2026-12-30	739c86f611
+F55	light	design/2026-12-27-mockups/photo-viewer/Turn-backend.dc.html	46	2026-12-30	bdf07b2c89
+F55	light	design/2026-12-27-mockups/photo-viewer/Turn-public.dc.html	46	2026-12-30	f843cb9557
+F55	light	design/2026-12-27-mockups/exhibit-builder/Overview.dc.html	47	2026-12-30	20e8e34e5a
+F55	light	design/2026-12-27-mockups/exhibit-builder/Page.dc.html	47	2026-12-30	e62a2a312d
+F55	light	design/2026-12-27-mockups/photo-viewer/C.dc.html	47	2026-12-30	f6e2a22c02
+F55	light	design/2026-12-27-mockups/design-area/Main.dc.html	49	2026-12-30	47cd88a88e
+F55	light	design/2026-12-27-mockups/exhibit-builder/Wizard5.dc.html	49	2026-12-30	0003e28400
+F55	light	design/2026-12-27-mockups/exhibit-builder/Add.dc.html	50	2026-12-30	c581956452
+F55	light	design/2026-12-27-mockups/photo-viewer/Main.dc.html	53	2026-12-30	e3fb71ffc9
+F55	light	design/2026-12-27-mockups/exhibit-builder/Menu-phone.dc.html	70	2026-12-30	403d828169
+F55	light	design/2026-12-27-mockups/design-area/Menus.dc.html	72	2026-12-30	668574e9c1
+F55	light	design/2026-12-27-mockups/exhibit-builder/Menu1.dc.html	76	2026-12-30	caf24e5fc6
+F55	light	design/2026-12-27-mockups/exhibit-builder/Menu2.dc.html	76	2026-12-30	485734c6e5
+F55	light	design/2026-12-27-mockups/exhibit-builder/Menu3.dc.html	76	2026-12-30	554d6f78bd
+F55	light	design/2026-12-27-mockups/exhibit-builder/Menu4.dc.html	76	2026-12-30	f324098492
+F55	light	design/2026-12-27-mockups/exhibit-builder/PickArchive.dc.html	77	2026-12-30	056b8e4513
+F55	light	design/2026-12-27-mockups/exhibit-builder/PickUpload.dc.html	77	2026-12-30	3e19cd707f
+F55	light	design/2026-12-27-mockups/exhibit-builder/PickWeb.dc.html	77	2026-12-30	ad0d3b4788
+F55	light	design/2026-12-27-mockups/exhibit-builder/Main.dc.html	79	2026-12-30	f388b92e19
+F55	light	design/2026-12-27-mockups/exhibit-builder/Past.dc.html	79	2026-12-30	c814458c53
+F55	light	design/2026-12-27-mockups/exhibit-builder/Trash.dc.html	79	2026-12-30	ea93041455
