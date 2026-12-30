@@ -310,8 +310,14 @@ describe("a site's public path name, stored (S-197)", () => {
     expect(!refused.ok && refused.issues[0]?.code).toBe("invalid_request");
   });
 
-  it("is for system managers only, and a site the settings file lists is changed there", async () => {
-    for (const who of [w.manager, w.cataloger, w.stranger]) {
+  it("is for system managers and the site's own manager, and a site the settings file lists is changed there", async () => {
+    // A site manager's reach is their own site (S-3340, D-1505).
+    const far = await w.service.setSitePublicPath(
+      { organizationId: w.a, actor: `user:${w.manager}` },
+      { siteId: w.a2, publicPath: "hijack" },
+    );
+    expect(!far.ok && far.issues[0]?.code).toBe("unknown_site");
+    for (const who of [w.cataloger, w.stranger]) {
       const refused = await w.service.setSitePublicPath(
         { organizationId: who === w.stranger ? w.b : w.a, actor: `user:${who}` },
         { siteId: w.a1, publicPath: "hijack" },

@@ -2357,7 +2357,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_pages: "4802bc0785d5e6f0",
     site_password_events: "95eb30508a16b339",
     site_passwords: "277d7cedb931a9d3",
-    site_public_access: "ef1933d42115575e",
+    site_public_access: "d7a45e859f8c643f",
     site_public_access_events: "fb971faf427db9de",
     site_public_path_events: "afd92e5186d3e535",
     site_publish_dates: "b6c63e52f2d347bb",

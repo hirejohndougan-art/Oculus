@@ -136,6 +136,9 @@ describe("every System settings route needs a usable session", () => {
     const before = await siteCount();
     for (const who of ["manager", "cataloger", "stranger"]) {
       for (const r of routes()) {
+        // Making, renaming and addressing their own sites is a site manager's
+        // too (S-3340, D-1505; sites-managed-api.test.ts).
+        if (who === "manager" && r.url.startsWith("/api/sites")) continue;
         const reply = await call(r.method, r.url, {
           as: who,
           ...(r.body === undefined ? {} : { body: r.body }),
@@ -400,11 +403,12 @@ describe("sites' public addresses (S-197)", () => {
     for (const who of ["manager", "cataloger"]) {
       const list = await call("GET", "/api/sites/public-paths", { as: who });
       expect([who, list.status]).toEqual([who, 403]);
-      const put = await call("PUT", `/api/sites/${w.a1}/public-path`, {
+      // A site manager's reach is their own site (S-3340): another one is refused.
+      const put = await call("PUT", `/api/sites/${who === "manager" ? w.a2 : w.a1}/public-path`, {
         as: who,
         body: { publicPath: "hijack" },
       });
-      expect([who, put.status]).toEqual([who, 403]);
+      expect([who, put.status]).toEqual([who, who === "manager" ? 404 : 403]);
     }
     const stale = await call("PUT", `/api/sites/${w.a1}/public-path`, {
       as: "stale",

@@ -497,7 +497,7 @@ describe("the database's own guards (0152)", () => {
       SELECT t.tgenabled::text AS enabled FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
       WHERE NOT t.tgisinternal
         AND c.relname IN ('site_public_access', 'site_public_access_events', 'site_visitor_unlocks')`);
-    expect(triggers).toHaveLength(6);
+    expect(triggers).toHaveLength(7);
     expect(triggers.every((t) => t.enabled === "A")).toBe(true);
   });
 

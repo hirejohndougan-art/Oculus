@@ -284,6 +284,28 @@ describe("deleting a site (S-3350)", () => {
     expect((await restore(site, "manager")).status).toBe(200);
   });
 
+  it("is a person's own to make and to delete, never Claude's", async () => {
+    const site = await made();
+    const at = {
+      organizationId: w.a,
+      actor: actorOf(w.manager),
+      assistant: true,
+      assistantVia: "connector",
+    } as const;
+    const before = (await siteNames()).length;
+    expect(
+      ok(await w.service.managedSites({ organizationId: w.a, actor: at.actor })).sites,
+    ).not.toEqual([]);
+    for (const refused of [
+      await w.service.createSite(at, { name: "By Claude" }),
+      await w.service.renameSite(at, { siteId: site.id, name: "By Claude" }),
+      await w.service.askSiteDeletion(at, site.id, { name: site.name, reason: "x" }),
+    ]) {
+      expect(refused.ok).toBe(false);
+    }
+    expect((await siteNames()).length).toBe(before);
+  });
+
   it("stays closed while it is in the trash, whoever opens it", async () => {
     const site = await made();
     await ask(site, "root");

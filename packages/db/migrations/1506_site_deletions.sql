@@ -125,3 +125,4 @@ END
 $$;
 CREATE TRIGGER site_public_access_trash BEFORE INSERT OR UPDATE ON public.site_public_access
   FOR EACH ROW EXECUTE FUNCTION public.site_public_access_trash();
+ALTER TABLE public.site_public_access ENABLE ALWAYS TRIGGER site_public_access_trash;

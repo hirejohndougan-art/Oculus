@@ -35,6 +35,7 @@ import {
 } from "@oculus/db/on-demand";
 import { actorUser, notPermitted } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
+import { isAssistantRequest } from "./assistant.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 export interface ManagedSites {
@@ -140,6 +141,13 @@ export function managedSiteOperations(run: Runner): ManagedSiteOperations {
     tx: Queryable,
     who: { organizationId: OrganizationId; actor: string },
   ): Promise<Person | ServiceRefusal> {
+    if (await isAssistantRequest(tx)) {
+      return refusal(
+        [],
+        "not_through_assistant",
+        "Claude can't delete a site. A person does that.",
+      );
+    }
     const userId = actorUser(who.actor);
     if (userId === undefined) return notPermitted();
     const system = await isActiveManagerOfAll(tx, userId);

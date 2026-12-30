@@ -99,6 +99,7 @@ import {
   writeDesignDraft,
 } from "@oculus/db";
 import { RecordAccess, actorUser, notPermitted, readAccess, readExhibitAccess } from "./access.js";
+import { isAssistantRequest } from "./assistant.js";
 import type { ServiceContext, ServiceResult } from "./service.js";
 
 /** Runs one operation in its transaction (service.ts's `run`). */
@@ -718,7 +719,9 @@ export function adminOperations(run: Runner): AdminOperations {
           grantPermissions(g).includes("site.people") &&
           (siteId === null || g.siteId === null || g.siteId === siteId),
       );
-    if (!keeps(null)) return notPermitted();
+    // A person's own decision, never Claude's: a new site would be outside
+    // the sites Claude was given (D-210).
+    if (!keeps(null) || (await isAssistantRequest(tx))) return notPermitted();
     if (request !== undefined) {
       const siteId = own(request, "siteId");
       const organizationId = own(request, "organizationId") ?? who.organizationId;

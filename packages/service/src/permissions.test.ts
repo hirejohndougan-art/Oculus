@@ -481,12 +481,14 @@ describe("every role against every operation", () => {
       [
         "create a site",
         (_, c) => service.createSite(c, { name: "Invented extra site" }),
-        [NP, NP, NP, NP, NP, NP, "ok", NP],
+        // A site manager makes their own since John's decision (S-3340, D-1505).
+        ["ok", NP, NP, NP, NP, NP, "ok", NP],
       ],
       [
         "rename a site",
         (_, c) => service.renameSite(c, { siteId: w.a2, name: "Invented renamed site" }),
-        [NP, NP, NP, NP, NP, NP, "ok", NP],
+        // Another site than the one this site manager manages.
+        ["unknown_site", NP, NP, NP, NP, NP, "ok", NP],
       ],
       [
         "read System settings",
