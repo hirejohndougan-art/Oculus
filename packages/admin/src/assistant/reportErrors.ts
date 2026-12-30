@@ -40,6 +40,9 @@ export function reportError(kind: "js_error" | "unhandled_rejection", error: unk
 
 export function watchErrors(): void {
   window.addEventListener("error", (event) => {
+    // The browser's own note that a size was measured again on the next frame:
+    // nothing failed, and it carries no error (S-3373).
+    if (event.error == null && /^ResizeObserver loop\b/.test(event.message)) return;
     reportError("js_error", event.error);
   });
   window.addEventListener("unhandledrejection", (event) => {

@@ -33,9 +33,14 @@ const BUNDLE = join(DIST, "cgi.memory-test.bundle.js");
 const BUNDLER = fileURLToPath(new URL("../../../scripts/bundle-cgi.mjs", import.meta.url));
 const runnable = process.platform === "linux" && existsSync(PLAIN);
 
-/** The ceilings (MB): measured on Linux with Node 22: about 175 MB resident and 4.2 GB of address space at the password step (its WebAssembly), 135 MB and 2.2 GB at the code step; room above that. */
+/**
+ * The ceilings (MB), measured on Linux with Node 22 and index.php's flags:
+ * about 160 MB resident and 1.0 GB of address space at the password step
+ * (S-3370; it was 4.2 GB). The address space must stay well under the 2 GB
+ * SiteGround gives a process.
+ */
 const MAX_PEAK_RSS_MB = 320;
-const MAX_PEAK_VM_MB = 5000;
+const MAX_PEAK_VM_MB = 1500;
 /** How far the bundle may pass the unbundled files, on top of equal. */
 const MARGIN_RSS_MB = 40;
 const MARGIN_VM_MB = 128;
@@ -125,13 +130,20 @@ function answer(script: string, name: string, request: Record<string, unknown>):
       join(work, "peak.cjs"),
       "--v8-pool-size=1",
       "--disable-wasm-trap-handler",
-      "--wasm-max-mem-pages=16384",
+      "--wasm-max-mem-pages=2048",
       script,
     ],
     {
       input: JSON.stringify({ remoteAddress: "192.0.2.7", https: false, ...request }),
       encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", PEAK_FILE: peakFile, ...env },
+      env: {
+        PATH: process.env.PATH ?? "",
+        PEAK_FILE: peakFile,
+        // As index.php sets them.
+        MALLOC_ARENA_MAX: "1",
+        UV_THREADPOOL_SIZE: "1",
+        ...env,
+      },
       maxBuffer: 1 << 26,
     },
   );
@@ -187,6 +199,16 @@ async function signIn(script: string, label: string, userId: string) {
 }
 
 describe.skipIf(!runnable)("the bundle's memory against the unbundled files (S-560)", () => {
+  it("starts Node with the flags index.php gives it", () => {
+    const front = readFileSync(
+      fileURLToPath(new URL("../../../deploy/siteground/index.php", import.meta.url)),
+      "utf8",
+    );
+    expect(front).toContain(
+      "[$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=2048', $script]",
+    );
+  });
+
   it("signs in with a code through both, and the bundle needs no more than the files", async () => {
     const plain = await signIn(PLAIN, "plain", w.manager);
     const bundled = await signIn(BUNDLE, "bundle", w.cataloger);

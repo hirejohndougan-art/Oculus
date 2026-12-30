@@ -375,9 +375,14 @@ export function createThumbnailRenderer(options: ThumbnailRendererOptions = {}):
           const full: ThumbnailJob = { ...job, timeoutMs };
           const sent: ThumbnailJob =
             options.check === undefined ? full : { ...full, check: options.check };
-          child.send(sent, (error) => {
-            if (error !== null) end({ ok: false, code: "failed" });
-          });
+          // Refused the memory for its copy, it throws here, past every caller (S-3372).
+          try {
+            child.send(sent, (error) => {
+              if (error !== null) end({ ok: false, code: "failed" });
+            });
+          } catch {
+            end({ ok: false, code: "failed" });
+          }
           return;
         }
         if (message.id !== job.id) return;

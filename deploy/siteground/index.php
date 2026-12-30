@@ -31,6 +31,11 @@ if (is_readable($envFile)) {
 }
 $node = $env['OCULUS_NODE_BIN'] ?? 'node';
 $app = $env['OCULUS_APP_DIR'] ?? ($home . '/oculus-src');
+// One version for the whole request (S-3371): the folder is a link an update
+// turns to the new version, and a Node start that met both answered nothing.
+// Read afresh, since PHP remembers where a link led.
+clearstatcache(true, $app);
+$app = realpath($app) ?: $app;
 $env['PATH'] = $env['PATH'] ?? '/usr/local/bin:/usr/bin:/bin';
 $env['HOME'] = $env['HOME'] ?? $home;
 // Shared hosting caps the threads an account may run (fork/pthread_create
@@ -312,8 +317,11 @@ oculusSend($answer, $env);
  * $exit is Node's exit status.
  */
 function oculusRunNode($node, $script, $app, $env, $home, $request, &$exit) {
+    // 2048 pages (128 MB), as the background jobs (D-982, S-3370): Node reserves
+    // it whole for a reader of its own and again for a password check, and at
+    // 1 GB each a sign-in stood at the host's limit (about 2 GB a process).
     $proc = proc_open(
-        [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=16384', $script],
+        [$node, '--v8-pool-size=1', '--disable-wasm-trap-handler', '--wasm-max-mem-pages=2048', $script],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $home . '/oculus-cgi.log', 'a']],
         $pipes,
         $app,

@@ -102,6 +102,41 @@ describe.skipIf(!hasPhp())("index.php and the one-file build (S-268)", () => {
     expect(started({ bundle: "older" })).toBe("/packages/api/dist/cgi.js");
   });
 
+  it("stays with one version when an update switches during the request (S-3371)", () => {
+    const root = mkdtempSync(join(home, "switch-"));
+    for (const slot of ["a", "b"]) {
+      mkdirSync(join(root, slot, "packages", "api", "dist"), { recursive: true });
+      writeFileSync(join(root, slot, "packages", "api", "dist", "cgi.js"), `// ${slot}\n`);
+    }
+    const link = join(root, "app");
+    symlinkSync(join(root, "a"), link);
+    const web = join(root, "www", "site", "public_html");
+    mkdirSync(web, { recursive: true });
+    writeFileSync(join(web, "index.php"), readFileSync(INDEX));
+    const fakeNode = join(root, "fake-node.sh");
+    // The switch lands as Node starts; the script it was given is read after it.
+    writeFileSync(
+      fakeNode,
+      `#!/bin/sh\nfor a in "$@"; do script="$a"; done\ncat > /dev/null\nln -sfn '${join(root, "b")}' '${link}'\ncat "$script" > '${join(root, "ran.txt")}'\nprintf '{"status":200,"headers":{},"body":""}'\n`,
+    );
+    chmodSync(fakeNode, 0o700);
+    writeFileSync(
+      join(root, "oculus.env"),
+      `OCULUS_NODE_BIN='${fakeNode}'\nOCULUS_APP_DIR='${link}'\n`,
+    );
+    const env = {
+      PATH: process.env.PATH ?? "/usr/bin:/bin",
+      HOME: root,
+      REQUEST_METHOD: "GET",
+      REQUEST_URI: "/",
+    };
+    spawnSync("php", [join(web, "index.php")], { env });
+    expect(readFileSync(join(root, "ran.txt"), "utf8")).toBe("// a\n");
+    // The next request gets the new one.
+    spawnSync("php", [join(web, "index.php")], { env });
+    expect(readFileSync(join(root, "ran.txt"), "utf8")).toBe("// b\n");
+  });
+
   it("never starts a bundle that is a link", () => {
     expect(started({ bundle: "link" })).toBe("/packages/api/dist/cgi.js");
   });

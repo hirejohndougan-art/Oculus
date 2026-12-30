@@ -187,12 +187,18 @@ export function errorAnswer(status: number, text: string): CgiAnswer {
   };
 }
 
+/** Start-up warnings that last until someone acts: `cgi-cron.js` gives them each run instead. */
+const SAID_BY_CRON: ReadonlySet<string> = new Set([
+  "files_not_scanned",
+  "files_shared_or_restored",
+]);
+
 /**
- * The log for one request: everything but the start-up record that no
- * scanner is set up, which `cgi-cron.js` gives instead (D-225).
+ * The log for one request: everything but the start-up records above (D-225,
+ * S-3373), which every page would add again until the log held little else.
  */
 export function cgiLog(record: ApiLogRecord): void {
-  if (record.event === "startup_warning" && record.code === "files_not_scanned") return;
+  if (record.event === "startup_warning" && SAID_BY_CRON.has(record.code ?? "")) return;
   defaultLog(record);
 }
 

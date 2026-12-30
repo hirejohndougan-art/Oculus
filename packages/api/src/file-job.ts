@@ -167,8 +167,14 @@ export function runFileJob<T>(
         if (message.ready === true) {
           started = true;
           begin();
-          // Gone in the meantime: `exit` says so.
-          child.send(job as object, () => undefined);
+          // Gone in the meantime: `exit` says so. The copy made to send a large
+          // file can be refused its memory, which throws here, past every
+          // caller: it ended the whole background run (S-3372).
+          try {
+            child.send(job as object, () => undefined);
+          } catch {
+            finish({ ok: false, why: "refused" });
+          }
         } else answered(message.answer as T);
       });
       child.once("exit", (_code, signal) => {

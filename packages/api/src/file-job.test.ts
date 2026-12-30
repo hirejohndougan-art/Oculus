@@ -198,3 +198,15 @@ describe("running a reader on one file (S-994)", () => {
     60_000,
   );
 });
+
+describe.runIf(process.platform === "linux")("a file that can't be handed over", () => {
+  it("fails that file, not the run (S-3372)", async () => {
+    // What the host's refusal of memory does too: the copy to send throws.
+    const done = await runFileJob(
+      "pdf-facts-worker",
+      { copied: () => "never" },
+      { heapMb: 256, timeoutMs: 60_000, apart: true },
+    );
+    expect(done).toEqual({ ok: false, why: "refused" });
+  }, 60_000);
+});
