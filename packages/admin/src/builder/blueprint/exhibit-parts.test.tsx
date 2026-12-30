@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** A page of an exhibit in the full editor: "Header" is the exhibit's own, never the site's (F41). */
+/** A page of an exhibit in the builder: its header is the exhibit's own, never the site's (F41). */
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openBlueprint } from "./open";
@@ -14,7 +14,7 @@ const plain: Partial<Plain> = {
   name: "Lamps",
   leave: "#overview",
   // Someone who may edit only the exhibit has no footer to open.
-  every: [{ id: "header", name: "Header", href: "#exhibit-header", here: false }],
+  header: "#exhibit-header",
   pages: [],
   kind: "page",
   inExhibit: true,
@@ -61,10 +61,11 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 it("goes to the exhibit's header, and offers no footer that can't be opened", async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "All tools" }));
-  fireEvent.click(await screen.findByRole("tab", { name: "Page" }));
-  expect(screen.queryByRole("button", { name: "Footer" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Header" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^More tools/ }));
+  await screen.findByRole("heading", { name: "More tools" });
+  for (const name of ["Header", "Footer"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Look" }));
   await vi.waitFor(() => {
     expect(goes).toEqual(["#exhibit-header"]);
   });

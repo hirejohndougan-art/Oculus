@@ -37,6 +37,7 @@ import {
   settingsText,
   storedFiles,
 } from "./full-backup.js";
+import { cleanUpNow } from "./backup-cleanup.js";
 import type { BackupProgress } from "./scheduled-backups.js";
 
 let home: string;
@@ -329,6 +330,20 @@ describe("a full backup put aside and carried on (S-3190)", () => {
     expect(readdirSync(join(home, "backups"))).toHaveLength(2);
     await expect(ending(false)).rejects.toThrow();
     expect(readdirSync(join(home, "backups"))).toEqual([]);
+  });
+
+  it("keeps the unfinished file when its process is told to exit at once", async () => {
+    const dir = manyFiles();
+    let left: string[] = [];
+    await step(dir, {
+      onProgress: (p) => {
+        if (p.step !== "files" || p.filesDone !== 6) return;
+        cleanUpNow(); // What the process does on its way out.
+        left = readdirSync(join(home, "backups"));
+      },
+    });
+    expect(left).toHaveLength(2);
+    await checkWhole();
   });
 });
 

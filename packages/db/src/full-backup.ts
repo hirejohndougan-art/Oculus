@@ -36,8 +36,8 @@
  * the last listed entry and carries on after it. The database's copy is the
  * one made at the start; files added since are in the backup too, as with
  * any file added while a backup is made. With neither file there, it starts
- * from the beginning. The journal and the unfinished
- * file are deleted when the backup is finished or fails.
+ * from the beginning. The journal and the unfinished file are deleted when
+ * the backup is finished or fails.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
