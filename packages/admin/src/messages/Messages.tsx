@@ -147,24 +147,26 @@ function Thread(props: { readonly id: string; readonly siteId: string | undefine
             {t("messages.older")}
           </Button>
         ) : null}
-        <ol aria-live="polite">
-          {shown.map((m) => {
-            const author = names.get(m.author);
-            const mine = m.author === me.userId;
-            return (
-              <li key={m.seq} className={mine ? styles.mine : styles.theirs}>
-                <p className={styles.quiet}>
-                  {t("messages.by", {
-                    name: mine ? t("messages.you") : (author?.displayName ?? ""),
-                    when: shortWhenText(m.sentAt),
-                  })}
-                </p>
-                {m.body === "" ? null : <p className={styles.said}>{m.body}</p>}
-                <Attached records={m.records} files={m.files} />
-              </li>
-            );
-          })}
-        </ol>
+        {shown.length === 0 ? null : (
+          <ol aria-live="polite">
+            {shown.map((m) => {
+              const author = names.get(m.author);
+              const mine = m.author === me.userId;
+              return (
+                <li key={m.seq} className={mine ? styles.mine : styles.theirs}>
+                  <p className={styles.quiet}>
+                    {t("messages.by", {
+                      name: mine ? t("messages.you") : (author?.displayName ?? ""),
+                      when: shortWhenText(m.sentAt),
+                    })}
+                  </p>
+                  {m.body === "" ? null : <p className={styles.said}>{m.body}</p>}
+                  <Attached records={m.records} files={m.files} />
+                </li>
+              );
+            })}
+          </ol>
+        )}
         <div ref={end} />
       </div>
       <div className={styles.answer}>
@@ -332,32 +334,34 @@ export default function Messages() {
               {t(asked === "" ? "messages.none" : "messages.none_found")}
             </p>
           ) : null}
-          <ul>
-            {list.map((c) => (
-              <li key={c.id}>
-                <Link
-                  className={styles.row}
-                  to={`/messages/${c.id}`}
-                  {...(c.id === conversationId ? { "aria-current": "page" as const } : {})}
-                  data-unread={c.unread > 0}
-                >
-                  <Face conversation={c} me={me.userId} />
-                  <span className={styles.rowWords}>
-                    <span className={styles.rowName}>{nameOf(c, me.userId)}</span>
-                    <span className={styles.rowLast}>{lastWords(c, me.userId)}</span>
-                  </span>
-                  <span className={styles.rowSide}>
-                    <span className={styles.quiet}>{shortWhenText(c.lastAt)}</span>
-                    {c.unread === 0 ? null : (
-                      <span className={styles.unread}>
-                        {t("messages.unread", { count: c.unread })}
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {list.length === 0 ? null : (
+            <ul>
+              {list.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    className={styles.row}
+                    to={`/messages/${c.id}`}
+                    {...(c.id === conversationId ? { "aria-current": "page" as const } : {})}
+                    data-unread={c.unread > 0}
+                  >
+                    <Face conversation={c} me={me.userId} />
+                    <span className={styles.rowWords}>
+                      <span className={styles.rowName}>{nameOf(c, me.userId)}</span>
+                      <span className={styles.rowLast}>{lastWords(c, me.userId)}</span>
+                    </span>
+                    <span className={styles.rowSide}>
+                      <span className={styles.quiet}>{shortWhenText(c.lastAt)}</span>
+                      {c.unread === 0 ? null : (
+                        <span className={styles.unread}>
+                          {t("messages.unread", { count: c.unread })}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <section className={styles.pane} aria-label={t("messages.open_one")}>
           {open ? (

@@ -123,32 +123,34 @@ export default function Directory() {
         <Note tone="blue">{t("admin.people.people_list.only_the_first_2_000")}</Note>
       ) : null}
       {shown.length === 0 ? <p>{t("colleagues.nobody")}</p> : null}
-      <ul className={styles.cards}>
-        {shown.map((p) => (
-          <li key={p.userId} className={styles.card}>
-            <div className={styles.who}>
-              <Avatar person={p} size="medium" />
-              <div>
-                <h2 className={styles.name}>
-                  <TextLink href={`/directory/${p.userId}`}>{p.displayName}</TextLink>
-                </h2>
-                {p.profile.title === "" ? null : <p className={styles.job}>{p.profile.title}</p>}
-                <p className={styles.quiet}>{rolesText(p, sites)}</p>
+      {shown.length === 0 ? null : (
+        <ul className={styles.cards}>
+          {shown.map((p) => (
+            <li key={p.userId} className={styles.card}>
+              <div className={styles.who}>
+                <Avatar person={p} size="medium" />
+                <div>
+                  <h2 className={styles.name}>
+                    <TextLink href={`/directory/${p.userId}`}>{p.displayName}</TextLink>
+                  </h2>
+                  {p.profile.title === "" ? null : <p className={styles.job}>{p.profile.title}</p>}
+                  <p className={styles.quiet}>{rolesText(p, sites)}</p>
+                </div>
               </div>
-            </div>
-            {p.profile.subjects.length === 0 ? null : (
-              <p className={`${styles.quiet} ${styles.subjects}`}>
-                {t("colleagues.ask_about", { subjects: p.profile.subjects.join(", ") })}
-              </p>
-            )}
-            {p.userId === me.userId ? null : (
-              <TextLink href={`/messages?to=${p.userId}`}>
-                {t("messages.to", { name: p.displayName })}
-              </TextLink>
-            )}
-          </li>
-        ))}
-      </ul>
+              {p.profile.subjects.length === 0 ? null : (
+                <p className={`${styles.quiet} ${styles.subjects}`}>
+                  {t("colleagues.ask_about", { subjects: p.profile.subjects.join(", ") })}
+                </p>
+              )}
+              {p.userId === me.userId ? null : (
+                <TextLink href={`/messages?to=${p.userId}`}>
+                  {t("messages.to", { name: p.displayName })}
+                </TextLink>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
