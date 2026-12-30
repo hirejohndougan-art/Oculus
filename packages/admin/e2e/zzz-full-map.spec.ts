@@ -129,6 +129,12 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
     await publish(record.id, 1);
     return record.id;
   };
+  /** Takes a record off the public site, whatever its version is now. */
+  const withdraw = async (id: string) => {
+    const { version } = await ask(page, siteId, "GET", `/api/records/${id}`, undefined);
+    const tag = { "if-match": `"v${String(version)}"` };
+    await ask(page, siteId, "POST", `/api/records/${id}/withdraw`, {}, tag);
+  };
   const photo = async (title: string, color: string, fields: object) => {
     const { record } = (await ask(page, siteId, "POST", "/api/records", {
       record: {
@@ -154,19 +160,36 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
     await publish(record.id, (sent.version as number | undefined) ?? 1);
     return record.id;
   };
+  // What earlier tests left on the public map is set aside meanwhile, so the counts are this test's.
+  const before = await page.context().request.get(`${site}/map`, {
+    headers: { accept: "text/html" },
+  });
+  expect(before.status()).toBe(200);
+  const others = [
+    ...new Set(
+      [...(await before.text()).matchAll(/\/records\/([0-9a-f-]{36})/g)].map((m) => m[1] ?? ""),
+    ),
+  ];
+  for (const id of others) await withdraw(id);
+
   const exact = { location_certainty: "exact" };
   const depot = await place("Invented depot", 29.46, -95.05, { ...exact, opened: "1902" });
-  await place("Invented corner cafe", 29.4603, -95.0503, {
+  const cafe = await place("Invented corner cafe", 29.4603, -95.0503, {
     ...exact,
     opened: "1922",
     closed: "1948",
   });
-  await place("Invented rope mill", 29.4605, -95.0497, { opened: "1910", closed: "1930" });
-  await place("Invented far farm", 29.52, -95.12, exact);
+  const mill = await place("Invented rope mill", 29.4605, -95.0497, {
+    opened: "1910",
+    closed: "1930",
+  });
+  const far = await place("Invented far farm", 29.52, -95.12, exact);
   const there = { place_link: { recordId: depot, label: "Invented depot" } };
-  await photo("Crowd at the invented depot", "#7a3b2e", there);
-  await photo("The invented depot in winter", "#4a5b6e", there);
-  await photo("The depot's invented baggage cart", "#5e6e3a", there);
+  const photos = [
+    await photo("Crowd at the invented depot", "#7a3b2e", there),
+    await photo("The invented depot in winter", "#4a5b6e", there),
+    await photo("The depot's invented baggage cart", "#5e6e3a", there),
+  ];
 
   for (const [size, width] of [
     ["phone", 375],
@@ -276,4 +299,11 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
   await expect(reader.getByText("Crowd at the invented depot")).toBeVisible();
   await plain.close();
   expect(errors).toEqual([]);
+
+  // Taken off again, so the tests after this one find the public site's places as they were.
+  for (const id of [...photos, depot, cafe, mill, far]) await withdraw(id);
+  for (const id of others) {
+    const { version } = await ask(page, siteId, "GET", `/api/records/${id}`, undefined);
+    await publish(id, version as number);
+  }
 });
