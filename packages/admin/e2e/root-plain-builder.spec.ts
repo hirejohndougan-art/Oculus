@@ -208,6 +208,13 @@ test("a page is built part by part, with a plain header and footer", async ({ pa
   await saved();
   await expect(canvas.locator("#bpb-root").getByText("Welcome")).toBeVisible();
   await expect(canvas.locator(".bpbc-seen")).toBeVisible();
+  await expect(canvas.locator(".bpbc-seen h1")).toHaveText("Picking day");
+  // It reaches both sides, as visitors see it.
+  const wide = await canvas.locator("#bpb-root").evaluate((root) => [
+    root.getBoundingClientRect().width,
+    root.ownerDocument.documentElement.clientWidth,
+  ]);
+  expect(wide[0]).toBe(wide[1]);
   await shot(page, "header");
   await checked("The builder, a header");
   await page.setViewportSize({ width: 1640, height: 860 });
@@ -222,6 +229,8 @@ test("a page is built part by part, with a plain header and footer", async ({ pa
   // The footer is the whole site's, and says so.
   await panel.getByRole("button", { name: "Bottom of the page" }).click();
   await expect(panel.getByText(/^This footer belongs to the whole site/)).toBeVisible();
+  // It is published by itself, not with the exhibit it was opened from.
+  await expect(bar.getByRole("button", { name: "Save draft" })).toBeVisible();
   await shot(page, "footer");
   // The checker can't see a footer's ground, which the canvas's own stylesheets give it: both
   // colors are read from the page, and are far enough apart to read (WCAG 1.4.3).

@@ -291,6 +291,8 @@ export default function App() {
   const plainData = config.plain || null;
   const plain = !!plainData;
   const inPart = !!(config.post || {}).templateType;
+  // An exhibit is published whole; the footer is the site's, also when it is opened from an exhibit.
+  const wholeExhibit = !!config.exhibit && "footer" !== (config.post || {}).templateType;
   const [visitor, setVisitor] = useState(false);
   // Which tab is open. A page opens on what can be put on it; a header or footer is the look of every page.
   const [tab, setTab] = useState(() => {
@@ -2338,7 +2340,7 @@ export default function App() {
     }));
     const buttons = (
       <>
-        {(!published || draftsOn) && !config.exhibit && (
+        {(!published || draftsOn) && !wholeExhibit && (
           <Button
             variant="secondary"
             onClick={() => save("draft")}
@@ -2352,7 +2354,7 @@ export default function App() {
             {__("Save draft", "blueprint-builder")}
           </Button>
         )}
-        {config.exhibit ? (
+        {wholeExhibit ? (
           // An exhibit is published whole, in a window that says what of it isn't finished (S-3240).
           <Button variant="primary" onClick={() => openWindow("publish")}>
             {p.canPublish
@@ -2960,10 +2962,12 @@ export default function App() {
           <>
             {header && <p className="pl-help">{t("builder.plain.look_header")}</p>}
             {plainLook()}
-            <Opens
-              title={t(exhibit ? "builder.plain.menus" : "builder.plain.change_menu")}
-              run={() => (exhibit ? openWindow("menus") : goTo(plainData.menus))}
-            />
+            {header && (
+              <Opens
+                title={t(exhibit ? "builder.plain.menus" : "builder.plain.change_menu")}
+                run={() => (exhibit ? openWindow("menus") : goTo(plainData.menus))}
+              />
+            )}
             {header && colors}
             {header && exhibit && (
               <Opens
@@ -3041,7 +3045,7 @@ export default function App() {
           ? __("Update page", "blueprint-builder")
           : __("Publish page", "blueprint-builder"),
         icon: "bolt",
-        run: () => (config.exhibit ? openWindow("publish") : save("publish")),
+        run: () => (wholeExhibit ? openWindow("publish") : save("publish")),
         words: "save",
       },
       ...(published && !safety.draftsOn(state.status)

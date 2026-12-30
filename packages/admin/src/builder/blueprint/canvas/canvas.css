@@ -886,6 +886,14 @@ html.bpb-is-canvas .bpb .leaflet-container {
     700 15px "Open Sans",
     sans-serif;
 }
+/* The page under a header brings the site's own rules again: the header keeps both sides. */
+.bpb-is-canvas .site-header-bp {
+  display: block;
+  padding: 0;
+}
+.bpb-is-canvas .site-header-bp > .bpb {
+  width: 100%;
+}
 /* The page a header or footer is seen with, there to look at only. */
 .bpbc-seen {
   padding: 24px 0;

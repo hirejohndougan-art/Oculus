@@ -171,6 +171,9 @@ export class OwnWidgets {
         html === null
           ? null
           : new DOMParser().parseFromString(html, "text/html").querySelector("main");
+      // The preview is drawn without the page's title.
+      const title = main?.querySelector(":scope > h1");
+      if (title) title.textContent = this.site.copy(id)?.title ?? "";
       const page = this.shown(main);
       return page === undefined ? {} : { page, css };
     } catch {
