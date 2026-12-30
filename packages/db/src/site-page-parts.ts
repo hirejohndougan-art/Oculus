@@ -413,7 +413,8 @@ async function replaceMembers(
  * Puts these parts in the design's draft, and takes `remove` off in it. A
  * part that is as it would be already keeps its version; one made the same
  * as what is live again has no draft. One that was never live and is
- * removed is gone. Returns each saved part's version now.
+ * removed is gone; put back, its version is one it never had (S-1938).
+ * Returns each saved part's version now.
  *
  * `order`, when given, is every part of the site in order (a save of the
  * whole set); left out, a new part goes last and the rest keep their places.

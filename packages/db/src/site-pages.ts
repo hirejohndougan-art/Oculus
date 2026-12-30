@@ -15,13 +15,15 @@ import {
 import type { Queryable } from "./client.js";
 import { sql } from "./sql.js";
 
-/** The writer's grants on 0158's and 1040's tables (D-067 allow-list, roles.ts), and on 0851's. */
+/** The writer's grants on 0158's, 1040's and 1507's tables (D-067 allow-list, roles.ts), and on 0851's. */
 export const SITE_PAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> =
   Object.freeze({
     // Made at the first publish, then changed; never deleted.
     site_pages: Object.freeze(["INSERT", "UPDATE"]),
     // A page goes when it is taken off the site; its published versions stay in site_page_revisions.
     site_page_parts: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // The last version of each one deleted, kept by 1507's trigger (S-1938).
+    site_page_part_versions: Object.freeze(["INSERT", "UPDATE"]),
     site_exhibit_pages: Object.freeze(["INSERT", "DELETE"]),
     // Who may edit one exhibit, and where its review stands (T-207f, 1071).
     site_exhibit_editors: Object.freeze(["INSERT", "DELETE"]),

@@ -59,6 +59,7 @@ import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
 import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
 import { PageList, ShowMore, type ListedPage } from "./PageList";
+import { AskBeforeLeaving } from "./AskBeforeLeaving";
 import { SaveProblems } from "./SaveProblems";
 import { LessonFields, lessonOf, lessonRowOf, type LessonRow } from "./LessonFields";
 import { PartPicker, type FreshPart } from "./PartPicker";
@@ -1204,6 +1205,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
 
   return (
     <form className={records.panel} aria-labelledby="pages-title" onSubmit={submit}>
+      <AskBeforeLeaving unsaved={unsaved} />
       <h2 id="pages-title" className={records.sectionTitle}>
         {t("admin.sitedesign.pages_tab.pages")}
       </h2>

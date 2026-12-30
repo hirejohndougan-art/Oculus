@@ -81,6 +81,7 @@ import { ItemSeen, PageLayouts } from "./PageLayouts";
 import { LookFields, badColors, contrastRefusals, labelOf, pickedLook } from "./LookFields";
 import { MyExhibits } from "./MyExhibits";
 import { MenusTab } from "./MenusTab";
+import { AskBeforeLeaving } from "./AskBeforeLeaving";
 import { SaveProblems, isConflict } from "./SaveProblems";
 import { StarterThemes } from "./StarterThemes";
 
@@ -646,6 +647,9 @@ function ThemeSettingsTab(props: {
   const [every, setEvery] = useState(false);
   // "Load their version" answered: said here too, for the same reason.
   const [loaded, setLoaded] = useState(0);
+  // What is typed and not saved, in the colours and fonts or by the logo: asked about once for both.
+  const [typedLook, setTypedLook] = useState(false);
+  const [typedLogo, setTypedLogo] = useState(false);
   const queries = useQueryClient();
   if (props.current === null) {
     return <Note tone="blue">{t("admin.sitedesign.site_design.choose_a_theme_on_the")}</Note>;
@@ -653,6 +657,7 @@ function ThemeSettingsTab(props: {
   const current = props.current;
   return (
     <>
+      <AskBeforeLeaving unsaved={typedLook || typedLogo} />
       {current.unreadableAdjustments === true ? <Unreadable /> : null}
       <ColoursAndFonts
         // From each version afresh: fields never keep values an older
@@ -665,6 +670,7 @@ function ThemeSettingsTab(props: {
         draft={props.draft}
         every={every}
         onEvery={setEvery}
+        onTyped={setTypedLook}
         onSaved={(version) => {
           setSavedVersion(version);
           setLoaded(0);
@@ -695,7 +701,7 @@ function ThemeSettingsTab(props: {
         </Status>
       ) : null}
       <Warnings view={current} />
-      <Logo siteId={props.siteId} />
+      <Logo siteId={props.siteId} onTyped={setTypedLogo} />
     </>
   );
 }
@@ -708,6 +714,8 @@ function ColoursAndFonts(props: {
   /** Every color is shown, not only the main ones: still so after a save. */
   readonly every: boolean;
   readonly onEvery: (every: boolean) => void;
+  /** Whether something in it isn't saved, each time that changes. */
+  readonly onTyped: (typed: boolean) => void;
   /** The version a save made; `undefined` when a new try starts (its message goes). */
   readonly onSaved: (version: number | undefined) => void;
   /** Reads the other person's version (the form then starts again from it). */
@@ -727,6 +735,13 @@ function ColoursAndFonts(props: {
     ...(current.adjustments.fonts ?? {}),
   });
   const save = useSaveTheme(props.siteId, props.draft, current.version);
+  const { onTyped } = props;
+  const typed =
+    JSON.stringify(pickedLook(colors, fonts)) !==
+    JSON.stringify(pickedLook(current.adjustments.colors ?? {}, current.adjustments.fonts ?? {}));
+  useEffect(() => {
+    onTyped(typed);
+  }, [typed, onTyped]);
   const bad = badColors(colors);
   // What the site would be drawn with: what is typed over the theme.
   const under = base ?? current.effective;
@@ -1041,8 +1056,12 @@ const SCAN_CHECK_MS = 15_000;
 /** Scan results the server sends a logo's image for (as it does files, D-113). */
 const SHOWN_SCANS = ["clean", "not_scanned", "not_yet_scanned", "too_large_to_scan"];
 
-function Logo(props: { readonly siteId: string }) {
-  const { siteId } = props;
+function Logo(props: {
+  readonly siteId: string;
+  /** Whether something here isn't saved, each time that changes. */
+  readonly onTyped: (typed: boolean) => void;
+}) {
+  const { siteId, onTyped } = props;
   const queries = useQueryClient();
   const path = `/api/sites/${encodeURIComponent(siteId)}/logo`;
   const logo = useQuery({
@@ -1131,6 +1150,13 @@ function Logo(props: { readonly siteId: string }) {
   }
 
   const current = logo.data;
+  const typed =
+    file !== undefined ||
+    description.trim() !== "" ||
+    (newDescription !== undefined && newDescription.trim() !== current?.description);
+  useEffect(() => {
+    onTyped(typed);
+  }, [typed, onTyped]);
   return (
     <section className={records.panel} aria-labelledby="logo-title">
       <h2 id="logo-title" className={records.sectionTitle}>

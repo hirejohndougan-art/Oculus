@@ -2398,7 +2398,9 @@ describe("pages (T-084d2)", () => {
     expect(
       (await screen.findAllByText(/Addresses starting \/records are the public site's own/)).length,
     ).toBeGreaterThan(0);
-    await router.navigate(`${DESIGN}/menus`);
+    // The refused change isn't saved, so leaving it is asked about (S-1947).
+    void router.navigate(`${DESIGN}/menus`);
+    await userEvent.click(await screen.findByRole("button", { name: "Leave and lose my changes" }));
     // The site's pages are there to add; one added says so.
     await userEvent.click(await screen.findByRole("button", { name: "Add About <i>us</i>" }));
     expect(await screen.findByText("In the menu")).toBeTruthy();

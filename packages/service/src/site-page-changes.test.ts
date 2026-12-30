@@ -230,6 +230,61 @@ describe("saving some of a site's pages (T-208a)", () => {
     expect((await live()).pages).toEqual([]);
   });
 
+  it("gives one put back a version it never had, so an old screen can't match it (S-1938)", async () => {
+    const [a, b] = [page("/a"), page("/b")];
+    const versionOf = async (id: string) => ok(await service.readSitePage(as, site, id)).version;
+    const old = (id: string, title: string) =>
+      save({ pages: [{ ...(id === a.id ? a : b), title }], versions: { [id]: 1 } });
+    ok(await save({ pages: [a, b], versions: news(a, b) }));
+    // Never published, thrown away with the draft, and put back.
+    ok(await service.discardSiteDesignDraft(as, site));
+    const back = ok(await save({ pages: [{ ...a, title: "Put back" }], versions: news(a) }));
+    expect(back.versions).toEqual({ [a.id]: 2 });
+    expect(codes(await old(a.id, "From an old screen"))).toEqual(["version_conflict"]);
+    // Published, taken off, and put back.
+    ok(await save({ pages: [b], versions: news(b) }));
+    ok(await publish());
+    ok(await save({ remove: [b.id], versions: { [b.id]: await versionOf(b.id) } }));
+    ok(await publish());
+    const again = ok(await save({ pages: [{ ...b, title: "Put back" }], versions: news(b) }));
+    expect(again.versions).toEqual({ [b.id]: 4 });
+    for (const read of [1, 2, 3]) {
+      const late = await save({ pages: [b], versions: { [b.id]: read } });
+      expect(codes(late)).toEqual(["version_conflict"]);
+    }
+    // Whoever reads it now saves it, and a new page still starts at 1.
+    ok(await save({ pages: [{ ...b, title: "Read again" }], versions: { [b.id]: 4 } }));
+    const c = page("/c");
+    expect(ok(await save({ pages: [c], versions: news(c) })).versions).toEqual({ [c.id]: 1 });
+    expect((await drafted())?.pages.map((p) => p.title).sort()).toEqual([
+      "At /c",
+      "Put back",
+      "Read again",
+    ]);
+  });
+
+  it("publishes no exhibit put back since by the tag of the one before (S-1938)", async () => {
+    const [a, b] = [page("/tides"), page("/tides/high")];
+    const tides = {
+      id: randomUUID() as string,
+      title: "Tides",
+      coverPageId: a.id,
+      pageIds: [b.id],
+    };
+    const whole = { pages: [a, b], versions: news(a, b, tides) };
+    ok(await save({ ...whole, exhibits: [tides] }));
+    const { tag } = ok(await service.readSiteExhibit(as, site, tides.id));
+    const all = [tides.id, a.id, b.id];
+    ok(await save({ remove: all, versions: Object.fromEntries(all.map((id) => [id, 1])) }));
+    ok(await save({ ...whole, exhibits: [{ ...tides, title: "Not looked at" }] }));
+    expect(
+      codes(await service.publishSiteExhibit(as, site, tides.id, { expectedDraft: tag })),
+    ).toEqual(["version_conflict"]);
+    expect((await live()).exhibits ?? []).toEqual([]);
+    const now = ok(await service.readSiteExhibit(as, site, tides.id));
+    ok(await service.publishSiteExhibit(as, site, tides.id, { expectedDraft: now.tag }));
+  });
+
   it("keeps an address one page's, over live and draft, and lets two swap", async () => {
     const [a, b] = [page("/a"), page("/b")];
     ok(await save({ pages: [a], versions: news(a) }));
