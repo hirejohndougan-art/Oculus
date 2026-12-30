@@ -383,6 +383,11 @@ const COVERED = [
   // 1484 (S-1970) adds inventory_entries.added, false for every entry made
   // before it: its own test below keeps them, as entries that were listed.
   "1484_inventory_found_unlisted.sql",
+  // 1501 (S-3300) sets how its own new staff_files are stored: nothing before it.
+  "1501_staff_messages.sql",
+  // 1502 (S-3310) adds staff_mail_choices.tickets, on for everyone: the test
+  // of 1503 below keeps a choice made before it.
+  "1502_staff_tickets.sql",
   // 1503 (S-3360) adds what item_messages keeps of the page, the words and
   // Junk, empty for every message before it: its own test below keeps them,
   // none in Junk.
@@ -2656,8 +2661,8 @@ describe("upgrading a database that holds data", () => {
     }
   });
 
-  it("keeps visitors' messages through 1503, none of them in Junk", async () => {
-    const { db, url } = await migratedTo("1484");
+  it("keeps a choice about email, and visitors' messages with none in Junk, through 1503", async () => {
+    const { db, url } = await migratedTo("1501");
     const [org, person] = [randomUUID(), randomUUID()];
     await db.execute(
       sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
@@ -2677,6 +2682,9 @@ describe("upgrading a database that holds data", () => {
         UPDATE public.item_messages SET state = 'answered', state_changed_by = ${person}::uuid,
           state_changed_at = now(), note = 'Called back.', note_by = ${person}::uuid,
           note_at = now() WHERE kind = 'privacy'`);
+      await q.execute(sql`
+        INSERT INTO public.staff_mail_choices (organization_id, user_id, messages)
+        VALUES (${org}::uuid, ${person}::uuid, false)`);
     });
     const rows = () =>
       db.rows<{ row: Record<string, unknown> }>(
@@ -2685,6 +2693,9 @@ describe("upgrading a database that holds data", () => {
     const before = await rows();
     const result = await migrate({ connectionString: url });
     expect(result.applied).toContain("1503_visitor_messages.sql");
+    expect(await db.rows(sql`SELECT messages, tickets FROM public.staff_mail_choices`)).toEqual([
+      { messages: false, tickets: true },
+    ]);
     const added = {
       language: null,
       words_hash: null,
