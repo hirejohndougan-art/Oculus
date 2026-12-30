@@ -234,6 +234,7 @@ import type { NagpraOperations } from "./nagpra.js";
 import type { NagpraDocumentOperations } from "./nagpra-documents.js";
 import type { NagpraRequestOperations } from "./nagpra-requests.js";
 import type { TranscriptionOperations } from "./transcriptions.js";
+import type { ManagedSiteOperations } from "./sites-managed.js";
 import type { ItemMessageOperations } from "./item-messages.js";
 import type { SubmissionDraftOperations } from "./submission-drafts.js";
 import type { ExitOperations } from "./exits.js";
@@ -1160,6 +1161,7 @@ export interface RecordService
     NagpraRequestOperations,
     TranscriptionOperations,
     ItemMessageOperations,
+    ManagedSiteOperations,
     SubmissionDraftOperations,
     ExitOperations,
     ApiKeyOperations,
@@ -7965,6 +7967,18 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         "transcriptionTables",
         "transcriptionTarget",
         "transcriptionOpenHere",
+      ],
+    ),
+    // The Sites screen, and asking for a site to be deleted (S-3340, S-3350).
+    ...onDemand<ManagedSiteOperations>(
+      async () => (await import("./sites-managed.js")).managedSiteOperations(run),
+      [
+        "managedSites",
+        "siteDeletionBlocks",
+        "askSiteDeletion",
+        "answerSiteDeletion",
+        "cancelSiteDeletion",
+        "restoreSite",
       ],
     ),
     // Messages from the public about an item (T-196a).

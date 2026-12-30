@@ -318,6 +318,8 @@ const ALL_TABLES = [
   "site_archive_pictures",
   "site_builder_templates",
   "site_checks",
+  "site_creations",
+  "site_deletions",
   "site_design_draft_versions",
   "site_design_drafts",
   "site_design_publications",

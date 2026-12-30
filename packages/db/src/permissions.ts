@@ -168,18 +168,27 @@ export async function loadAccess(
   // has unlocked (S-086a: someone else's rights, asked in a request
   // that isn't theirs; the request's session says nothing about them).
   const whole = user.system_admin || options.standing === true;
+  // A site in the trash is closed to everyone but system managers (S-3350,
+  // D-1506), whoever asks and whatever is unlocked.
+  const trashed = user.system_admin ? [] : await sitesInTrash(db, organizationId);
+  const open = <T extends { readonly siteId: SiteId | null }>(all: readonly T[]) =>
+    withoutSites(db, organizationId, all, trashed);
   const access: Access = Object.freeze({
     organizationId,
     systemManager: user.system_admin,
     grants: Object.freeze(
-      whole ? grants : await withoutLockedSites(db, organizationId, userId, grants),
+      whole
+        ? await open(grants)
+        : await open(await withoutLockedSites(db, organizationId, userId, grants)),
     ),
     ...(exhibits.length === 0
       ? {}
       : {
           exhibits: Object.freeze(
             // A site this session hasn't unlocked keeps its exhibits closed too.
-            whole ? exhibits : await withoutLockedSites(db, organizationId, userId, exhibits),
+            whole
+              ? await open(exhibits)
+              : await open(await withoutLockedSites(db, organizationId, userId, exhibits)),
           ),
         }),
   });
@@ -229,8 +238,34 @@ async function withoutLockedSites<T extends { readonly siteId: SiteId | null }>(
         WHERE u.session_id = ${sessionId}::uuid AND s.user_id = ${userId}::uuid
           AND u.organization_id = p.organization_id AND u.site_id = p.site_id
           AND u.password_version = p.version)`);
-  if (locked.length === 0) return grants;
-  const closed = new Set(locked.map((r) => r.site_id));
+  return withoutSites(
+    db,
+    organizationId,
+    grants,
+    locked.map((r) => r.site_id),
+  );
+}
+
+/** The organization's sites in the trash (S-3350). */
+async function sitesInTrash(
+  db: Queryable,
+  organizationId: OrganizationId,
+): Promise<readonly string[]> {
+  const rows = await db.rows<{ site_id: string }>(sql`
+    SELECT site_id::text AS site_id FROM public.site_deletions
+    WHERE organization_id = ${organizationId}::uuid AND state = 'trash'`);
+  return rows.map((r) => r.site_id);
+}
+
+/** The grants with these sites left out: one on every site becomes one for each of the others. */
+async function withoutSites<T extends { readonly siteId: SiteId | null }>(
+  db: Queryable,
+  organizationId: OrganizationId,
+  grants: readonly T[],
+  sites: readonly string[],
+): Promise<readonly T[]> {
+  if (sites.length === 0 || grants.length === 0) return grants;
+  const closed = new Set(sites);
   const everySite = grants.some((g) => g.siteId === null)
     ? (
         await db.rows<{ id: string }>(sql`
@@ -650,7 +685,11 @@ export async function sitesForPerson(
            s.id::text AS site_id, s.name AS site_name
     FROM public.sites s
     JOIN public.organizations o ON o.id = s.organization_id
-    WHERE EXISTS (SELECT 1 FROM person WHERE system_admin)
+    -- One in the trash is on the Sites screen only, until it is put back (S-3350).
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.site_deletions d
+      WHERE d.organization_id = s.organization_id AND d.site_id = s.id AND d.state = 'trash')
+      AND (EXISTS (SELECT 1 FROM person WHERE system_admin)
        OR (EXISTS (SELECT 1 FROM person) AND EXISTS (
             SELECT 1 FROM public.role_assignments a
             JOIN public.organization_members m
@@ -666,7 +705,7 @@ export async function sitesForPerson(
               AND NOT EXISTS (
                 SELECT 1 FROM public.site_exhibits_put_away t
                 WHERE t.organization_id = e.organization_id AND t.site_id = e.site_id
-                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash')))
+                  AND t.exhibit_id = e.exhibit_id AND t.place = 'trash'))))
     ORDER BY o.name, s.name, s.id`);
   return Object.freeze(
     rows.map((r) =>

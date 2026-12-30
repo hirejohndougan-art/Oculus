@@ -51,6 +51,8 @@ export const NOTIFICATION_KINDS = Object.freeze({
   exhibits_to_review: { group: "review", sort: "condition" },
   // Tickets nobody has looked at, and answers to one's own (S-3310).
   tickets_new: { group: "review", sort: "condition" },
+  // A site manager asks for their site to be deleted (S-3350).
+  site_deletions_asked: { group: "review", sort: "condition" },
   // Due and overdue.
   loan_overdue: { group: "due", sort: "condition" },
   loan_due_soon: { group: "due", sort: "condition" },

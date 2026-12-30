@@ -23,6 +23,7 @@ import { mainPictureApiRoutes } from "./main-pictures-api.js";
 import { oldMapApiRoutes } from "./old-maps-api.js";
 import { photoTagApiRoutes } from "./photo-tags-api.js";
 import { itemMessageApiRoutes } from "./item-messages-api.js";
+import { managedSiteApiRoutes } from "./sites-managed-api.js";
 import { assessmentApiRoutes } from "./assessments-api.js";
 import { careApiRoutes } from "./care-api.js";
 import { emergencyApiRoutes } from "./emergency-api.js";
@@ -92,6 +93,7 @@ import {
   OLD_MAP_ROUTES,
   PHOTO_TAG_ROUTES,
   ITEM_MESSAGE_ROUTES,
+  MANAGED_SITE_ROUTES,
   lazyRoutes,
 } from "./staff-api.js";
 import type { OculusRoute } from "./routes.js";
@@ -127,6 +129,7 @@ describe("lazy routes", () => {
       [OLD_MAP_ROUTES, oldMapApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
+      [MANAGED_SITE_ROUTES, managedSiteApiRoutes(shared)],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],

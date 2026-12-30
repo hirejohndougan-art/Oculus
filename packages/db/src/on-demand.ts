@@ -1676,3 +1676,17 @@ export {
   type StaffProfileAction,
   type StoredStaffProfile,
 } from "./staff-profiles.js";
+export {
+  SITE_TRASH_DAYS,
+  askForSiteDeletion,
+  isActiveManagerOfAll,
+  isSiteManager,
+  keepSiteCreation,
+  listManagedSites,
+  lockSiteForDeletion,
+  moveSiteDeletion,
+  openSiteDeletion,
+  siteDeletionBlocks,
+  siteDeletionsAsked,
+} from "./site-deletions.js";
+export type { ManagedSite, SiteDeletion, SiteDeletionBlocks } from "./site-deletions.js";
