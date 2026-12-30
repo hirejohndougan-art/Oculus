@@ -95,8 +95,7 @@ import {
   UPLOAD_ADDRESS_PATH,
   uploadAddressCaller,
 } from "./connector-uploads.js";
-import { connectorActions } from "./connector-actions.js";
-import { runCall } from "./staff-actions.js";
+import type { ConnectorActions } from "./connector-actions.js";
 import type { DownloadQueue } from "./download-queue.js";
 import type { UpdateChecker } from "./update-github.js";
 import { claimedType, uploadName } from "./staff-api.js";
@@ -224,18 +223,27 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     ...(options.updates === undefined ? {} : { updates: options.updates }),
     ...(options.logsEnv === undefined ? {} : { logsEnv: options.logsEnv }),
   };
-  // Everything the admin's screens do (S-3410, D-1507).
-  const actions = connectorActions({
-    routes: shared.staffRoutes ?? (() => []),
-    requestMaxBytes: options.requestMaxBytes,
-    ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
-    ...(admin === undefined ? {} : { adminOrigin: admin }),
-  });
-  const tools: readonly AssistantTool[] = [
-    ...ASSISTANT_TOOLS,
-    ...connectorUploadTools(uploadDeps),
-    ...(shared.staffRoutes === undefined ? [] : actions.tools),
-  ];
+  // Everything the admin's screens do (S-3410, D-1507), loaded with the first
+  // MCP request or action upload, never at start-up.
+  let tools: readonly AssistantTool[] = [...ASSISTANT_TOOLS, ...connectorUploadTools(uploadDeps)];
+  let loading: Promise<ConnectorActions> | undefined;
+  async function loadActions(): Promise<ConnectorActions> {
+    const { connectorActions } = await import("./connector-actions.js");
+    const made = connectorActions({
+      routes: shared.staffRoutes ?? (() => []),
+      requestMaxBytes: options.requestMaxBytes,
+      ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
+      ...(admin === undefined ? {} : { adminOrigin: admin }),
+    });
+    if (shared.staffRoutes !== undefined) tools = [...tools, ...made.tools];
+    return made;
+  }
+  /** Loaded once, however many ask at the same time; a failed load is tried again. */
+  const theActions = (): Promise<ConnectorActions> =>
+    (loading ??= loadActions().catch((error: unknown) => {
+      loading = undefined;
+      throw error;
+    }));
 
   /** The admin's origin, when the request came to it; a 404 otherwise. */
   function adminOnly(request: OculusRequest): string {
@@ -486,6 +494,8 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     const who = UUID.test(request.params.grant ?? "")
       ? await liveConnectorGrant(db, request.params.grant)
       : undefined;
+    const actions = await theActions();
+    const { runCall } = await import("./staff-actions.js");
     const call =
       who === undefined || typeof called !== "string"
         ? undefined
@@ -915,6 +925,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
         const who = await caller(request, reply);
         if ("challenge" in who) return who.challenge;
         await limited("connectorMcp", who.grantId, MCP_CALLS_PER_MINUTE, 60_000);
+        await theActions();
         const body = request.body;
         if (Array.isArray(body)) {
           if (body.length === 0 || body.length > MAX_MCP_BATCH) {

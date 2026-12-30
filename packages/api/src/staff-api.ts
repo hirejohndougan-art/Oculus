@@ -220,7 +220,6 @@ import type { SecondStore } from "./second-copy-pass.js";
 import type { PathSiteSettings } from "./path-sites.js";
 import type { SyncTransport } from "./sync-transport.js";
 import type { ToolSetting } from "./assistant-tools.js";
-import { claudeRequests, claudeSessions } from "./staff-actions.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
@@ -1914,6 +1913,22 @@ export function refused(
   reply.status(422);
   return { error: "invalid", issues };
 }
+
+// ---------------------------------------------------------------------------
+// Claude's own calls (S-3410): made and run by staff-actions.ts, loaded only with them.
+
+/** Requests made here for Claude, with who they are for (`signedIn` reads it). */
+export const claudeRequests = new WeakMap<
+  OculusRequest,
+  { readonly session: FullSession; readonly context: ServiceContext }
+>();
+
+/**
+ * The sessions made here for those calls. They say nothing of a system
+ * manager, so `recentSignIn`, which asks only system managers for their
+ * password again, knows them by this.
+ */
+export const claudeSessions = new WeakSet<FullSession>();
 
 // ---------------------------------------------------------------------------
 // The routes

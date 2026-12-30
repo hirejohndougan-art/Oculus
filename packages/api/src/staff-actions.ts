@@ -24,6 +24,7 @@ import type { ServiceContext } from "@oculus/service";
 import type { ToolKind, ToolOutcome } from "./assistant-tools.js";
 import { Refusal } from "./errors.js";
 import { isFileReply } from "./file-replies.js";
+import { claudeRequests, claudeSessions } from "./staff-api.js";
 import type {
   OculusReply,
   OculusRequest,
@@ -31,19 +32,6 @@ import type {
   OculusUpload,
   RequestHeaderName,
 } from "./routes.js";
-
-/** Requests made here for Claude, with who they are for (`signedIn` reads it). */
-export const claudeRequests = new WeakMap<
-  OculusRequest,
-  { readonly session: FullSession; readonly context: ServiceContext }
->();
-
-/**
- * The sessions made here for those calls. They say nothing of a system
- * manager, so `recentSignIn`, which asks only system managers for their
- * password again, knows them by this.
- */
-export const claudeSessions = new WeakSet<FullSession>();
 
 /** One action of the list: what it does and what it takes, as far as the code says. */
 export interface StaffAction {
