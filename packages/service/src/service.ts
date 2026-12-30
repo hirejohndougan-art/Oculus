@@ -436,6 +436,7 @@ import {
   type PublicValueSource,
   type InheritedValue,
   type RecordList,
+  type RecordListSort,
   type RecordTypeSummary,
   type StateListEntry,
   sql,
@@ -926,6 +927,8 @@ export interface ScanSummary {
   readonly title: string;
   readonly mediaType?: string;
   readonly state: WorkflowState;
+  /** Its files are hidden from the public (T-132a), said beside its picture (S-3530); left out when not. */
+  readonly hidden?: true;
   /** Its first picture, and the recipe it is shown with (S-2780); absent for a scan with none. */
   readonly picture?: { readonly fileId: string; readonly adjust?: ImageAdjustment };
 }
@@ -1031,6 +1034,8 @@ export interface ItemList {
   readonly records: readonly ItemListEntry[];
   /** Present when there are more: pass it as `after` for the next page. */
   readonly next?: string;
+  /** With `page`: how many records there are on every page together (S-3500). */
+  readonly total?: number;
 }
 
 /** One record in the items list. */
@@ -1595,8 +1600,10 @@ export interface RecordService
    * record of the site, last changed first or by title. Only records of
    * whole sites the person may see every record of (as `searchRecords`),
    * and of the working site when one is given. `options`: `query`,
-   * `state`, `recordType`, `sort` (`updated` or `title`, without a
-   * query), `after` (the previous page's `next`) and `limit` (1 to 100).
+   * `state`, `recordType`, `kinds`, `sort` (`updated`, `title`, `kind` or
+   * `state`) and `descending`, `limit` (1 to 100), and `after` (the previous
+   * page's `next`) or `page` (from 1, S-3500: the reply then says the
+   * `total`, and a search may be sorted too).
    */
   listItems(context: ServiceContext, options?: unknown): Promise<ServiceResult<ItemList>>;
   /**
@@ -6652,9 +6659,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           state: WorkflowState;
           file_id: string | null;
           recipe: unknown;
+          hidden: boolean;
         }>(sql`
           SELECT r.id::text AS id, r.title, r.media_type, r.workflow_state AS state,
-                 f.id::text AS file_id, a.recipe
+                 f.id::text AS file_id, a.recipe,
+                 EXISTS (SELECT 1 FROM public.hidden_assets x
+                         WHERE x.organization_id = r.organization_id
+                           AND x.record_id = r.id) AS hidden
           FROM public.records r
           -- Its first picture (S-2780), so a page of many scans asks once.
           LEFT JOIN LATERAL (
@@ -6698,6 +6709,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               title: r.title,
               mediaType: r.media_type,
               state: r.state,
+              ...(r.hidden ? { hidden: true as const } : {}),
               ...(r.file_id === null ? {} : { picture: pictureOf(r.file_id, r.recipe) }),
             }),
           );
@@ -7325,11 +7337,15 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
           "recordType",
           "kinds",
           "sort",
+          "descending",
           "after",
+          "page",
           "limit",
         ]);
         if (!opts.ok) return opts;
         const query = own(opts.value, "query");
+        const page = own(opts.value, "page");
+        const descending = own(opts.value, "descending");
         const state = own(opts.value, "state");
         const recordType = own(opts.value, "recordType");
         const kinds = own(opts.value, "kinds");
@@ -7342,9 +7358,25 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
         if (after !== undefined && typeof after !== "string") {
           return refusal(["after"], "invalid_after", "after is the previous page's next.");
         }
-        if (query !== undefined && sort !== undefined) {
-          return refusal(["sort"], "invalid_sort", "Search results come best match first.");
+        if (page !== undefined && (!isWholeNumber(page, 1) || after !== undefined)) {
+          return refusal(["page"], "invalid_page", "page is a whole number from 1, without after.");
         }
+        if (descending !== undefined && typeof descending !== "boolean") {
+          return refusal(["descending"], "invalid_sort", "descending is true or false.");
+        }
+        // A cursor only knows where a best-match page ended.
+        if (query !== undefined && sort !== undefined && page === undefined) {
+          return refusal(
+            ["sort"],
+            "invalid_sort",
+            "Search results come best match first unless a page is asked for by number.",
+          );
+        }
+        const ordered = {
+          ...(sort === undefined ? {} : { sort: sort as RecordListSort }),
+          ...(descending === undefined ? {} : { descending }),
+          ...(page === undefined ? {} : { count: true }),
+        };
         const access = await readAccess(tx, org, who.actor);
         if (!access.ok) return access;
         if (!holdsAnywhere(access.value, "records.view")) return notPermitted();
@@ -7372,6 +7404,8 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             const found = await searchStoredRecords(tx, org, query as string, {
               limit,
               ...(after === undefined ? {} : { after }),
+              ...(page === undefined ? {} : { offset: (page - 1) * limit }),
+              ...ordered,
               sites,
               ...filters,
               // Marked records' page text only where nagpra.view is held (T-171b3b, D-605).
@@ -7399,12 +7433,13 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
                   ),
                 ),
                 ...(found.value.next === undefined ? {} : { next: found.value.next }),
+                ...(found.value.total === undefined ? {} : { total: found.value.total }),
               }),
             };
           }
-          let offset = 0;
+          let offset = page === undefined ? 0 : (page - 1) * limit;
           if (after !== undefined) {
-            if (!/^(0|[1-9][0-9]{0,4})$/.test(after)) {
+            if (!/^(0|[1-9][0-9]{0,6})$/.test(after)) {
               return refusal(["after"], "invalid_after", "after is the previous page's next.");
             }
             offset = Number(after);
@@ -7414,7 +7449,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
               sites,
               offset,
               limit,
-              ...(sort === undefined ? {} : { sort: sort as "updated" | "title" }),
+              ...ordered,
               ...filters,
             });
           if (!listed.ok) return { ok: false, issues: listed.issues };
@@ -7423,6 +7458,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
             value: Object.freeze({
               records: await withStaffOnlyMarks(tx, who, access.value, listed.value.records),
               ...(listed.value.next === undefined ? {} : { next: String(listed.value.next) }),
+              ...(listed.value.total === undefined ? {} : { total: listed.value.total }),
             }),
           };
         } catch (error) {

@@ -1,14 +1,15 @@
 /**
  * Item records (DESIGN.md §8 "Items", T-046): the working site's records,
- * searched with staff search or listed newest change first or by title,
- * filtered by status and record type, a page at a time. Search words and
+ * searched with staff search, ordered by any column, filtered by status and
+ * by kind or type, a page at a time by its number (S-3500), and ticked to be
+ * changed several at once (S-3510). Search words and
  * filters stay in this tab's memory (never in the page's address or in
  * storage), so coming back from a record finds the list as it was.
  */
 import { CareDueLazy } from "../care/lazy";
 import { RightsDueLazy } from "../rights/lazy";
 import { ReturnsDueLazy } from "../movements/lazy";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MissingPill, useMissingIndex } from "../inventories/MissingPill";
@@ -17,8 +18,26 @@ import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { Choice, StaffOnlyPill, StatePill, TextInput } from "./controls";
-import { KIND_LABELS, STATE_LABELS, recordPath, shortWhenText, whenText } from "./model";
-import { useItems, useRecordTypes, useSiteAbilities, type ListParams } from "./queries";
+import {
+  KIND_LABELS,
+  RECORD_KINDS,
+  STATE_LABELS,
+  recordPath,
+  shortWhenText,
+  whenText,
+} from "./model";
+import { useRecordTypes, useSiteAbilities } from "./queries";
+import { ItemPager } from "./ItemPager";
+import pagerStyles from "./ItemPager.module.css";
+import { PickBox, PickedRecords } from "./PickedRecords";
+import {
+  FIRST_PAGE,
+  pageCount,
+  useItemPage,
+  usualDir,
+  type ItemPageParams,
+  type ItemSort,
+} from "./itemPages";
 import { rememberList, rememberedList } from "./listMemory";
 import styles from "./Records.module.css";
 import { saveSet, setsKey } from "../sets/queries";
@@ -30,20 +49,56 @@ import { useMe } from "../frame/useMe";
 import { AreaWizardsLazy } from "../wizard/lazy";
 import { mayCatalog, readWay } from "../wizard/way";
 
-const START: ListParams = { q: "", state: "", type: "", sort: "updated", after: undefined };
+/** What the Order box offers, each a column and a way; the headings do the same. */
+const ORDERS: readonly { readonly id: `${ItemSort}-${"asc" | "desc"}`; readonly key: string }[] = [
+  { id: "updated-desc", key: "admin.records.item_list.last_changed_first" },
+  { id: "updated-asc", key: "items.list.oldest" },
+  { id: "title-asc", key: "admin.records.item_list.title_a_to_z" },
+  { id: "title-desc", key: "items.list.title_z" },
+  { id: "kind-asc", key: "items.list.kind_a" },
+  { id: "kind-desc", key: "items.list.kind_z" },
+  { id: "state-asc", key: "items.list.state_first" },
+  { id: "state-desc", key: "items.list.state_last" },
+];
+
+/** A column's heading: pressed, the list is ordered by it; pressed again, the other way. */
+function SortHeading(props: {
+  readonly column: ItemSort;
+  readonly params: ItemPageParams;
+  readonly onSort: (sort: ItemSort, dir: "asc" | "desc") => void;
+  readonly children: string;
+}) {
+  const { column, params } = props;
+  const on = params.sort === column;
+  return (
+    <th scope="col" aria-sort={!on ? "none" : params.dir === "asc" ? "ascending" : "descending"}>
+      <button
+        type="button"
+        className={pagerStyles.sort}
+        onClick={() => {
+          props.onSort(column, !on ? usualDir(column) : params.dir === "asc" ? "desc" : "asc");
+        }}
+      >
+        {props.children}
+        <svg viewBox="0 0 10 14" aria-hidden="true" focusable="false">
+          <path d="M2 5l3-3 3 3" data-on={on && params.dir === "asc"} />
+          <path d="M2 9l3 3 3-3" data-on={on && params.dir === "desc"} />
+        </svg>
+      </button>
+    </th>
+  );
+}
 
 export function ItemList(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
   const location = useLocation();
   const notice = (location.state as { notice?: unknown } | null)?.notice;
   const saved = rememberedList(siteId);
-  const [params, setParamsState] = useState<ListParams>(saved?.params ?? START);
-  // The `after` of every page shown so far, for "Previous page".
-  const [pages, setPagesState] = useState<(string | undefined)[]>(
-    saved === undefined ? [undefined] : [...saved.pages],
-  );
+  const [params, setParamsState] = useState<ItemPageParams>(saved?.params ?? FIRST_PAGE);
+  // The ticked records, by ID, with their titles; kept from page to page.
+  const [picked, setPicked] = useState<ReadonlyMap<string, string>>(new Map());
   const [words, setWords] = useState(saved?.params.q ?? "");
-  const items = useItems(siteId, params);
+  const items = useItemPage(siteId, params);
   const types = useRecordTypes(siteId);
   const abilities = useSiteAbilities(siteId);
   const navigate = useNavigate();
@@ -54,17 +109,26 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const [setProblem, setSetProblem] = useState<string | undefined>();
   const [keeping, setKeeping] = useState(false);
 
-  function update(next: ListParams, nextPages: (string | undefined)[]) {
+  function update(next: ItemPageParams) {
     setParamsState(next);
-    setPagesState(nextPages);
-    rememberList(siteId, { params: next, pages: nextPages });
+    rememberList(siteId, { params: next });
   }
-  function filter(change: Partial<ListParams>) {
-    update({ ...params, ...change, after: undefined }, [undefined]);
+  /** Other records are listed: nothing out of sight stays ticked. */
+  function filter(change: Partial<ItemPageParams>) {
+    setPicked(new Map());
+    update({ ...params, ...change, page: 1 });
   }
   function search(event: { preventDefault: () => void }) {
     event.preventDefault();
-    filter({ q: words });
+    // Best match first to begin with; no words, the list's usual order.
+    filter(
+      words.trim() === ""
+        ? { q: "", ...(params.sort === "best" ? { sort: "updated", dir: "desc" } : {}) }
+        : { q: words, sort: "best" },
+    );
+  }
+  function order(sort: ItemSort, dir: "asc" | "desc") {
+    update({ ...params, sort, dir, page: 1 });
   }
 
   const searching = params.q.trim() !== "";
@@ -86,7 +150,18 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
       : artifactIconFor(typeLabel(r.recordTypeKey));
   };
   const records = items.data?.records ?? [];
-  const filtered = searching || params.state !== "" || params.type !== "";
+  const filtered = searching || params.state !== "" || params.kind !== "" || params.type !== "";
+  const total = items.data?.total ?? records.length;
+  const pages = pageCount(total, params.size);
+  const mayChange = canCreate || abilities.data?.review === true;
+  // Records left meanwhile (deleted, or no longer matching): back to the last page there is.
+  const past = items.isSuccess && !items.isPlaceholderData && params.page > pages;
+  useEffect(() => {
+    if (!past) return;
+    const next = { ...params, page: pages };
+    setParamsState(next);
+    rememberList(siteId, { params: next });
+  }, [past, pages, params, siteId]);
 
   return (
     <>
@@ -149,7 +224,10 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               variant="secondary"
               onPress={() => {
                 setWords("");
-                filter({ q: "" });
+                filter({
+                  q: "",
+                  ...(params.sort === "best" ? { sort: "updated", dir: "desc" } : {}),
+                });
               }}
             >
               {t("admin.records.item_list.clear_search")}
@@ -169,33 +247,55 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         />
         <Choice
           label={t("admin.records.item_list.record_type")}
-          value={params.type}
-          onChange={(type) => {
-            filter({ type });
+          value={
+            params.type !== ""
+              ? `type:${params.type}`
+              : params.kind !== ""
+                ? `kind:${params.kind}`
+                : ""
+          }
+          onChange={(chosen) => {
+            filter({
+              kind: chosen.startsWith("kind:") ? chosen.slice(5) : "",
+              type: chosen.startsWith("type:") ? chosen.slice(5) : "",
+            });
           }}
           options={[
             { id: "", label: t("admin.records.item_list.any_type") },
-            ...(types.data ?? []).map((t) => ({ id: t.key, label: t.label })),
+            // Every kind there is, whether or not the organization made types of its own.
+            ...RECORD_KINDS.map((kind) => ({
+              id: `kind:${kind}`,
+              label: KIND_LABELS[kind] ?? kind,
+            })),
+            ...(types.data ?? []).map((type) => ({
+              id: `type:${type.key}`,
+              label: `${KIND_LABELS[type.kind] ?? type.kind} · ${type.label}`,
+            })),
           ]}
         />
         <Choice
           label={t("admin.records.item_list.order")}
-          value={searching ? "best" : params.sort}
-          isDisabled={searching}
-          help={searching ? t("admin.records.item_list.search_results_come_best_match") : undefined}
-          onChange={(sort) => {
-            filter({ sort: sort === "title" ? "title" : "updated" });
+          value={params.sort === "best" ? "best" : `${params.sort}-${params.dir}`}
+          onChange={(chosen) => {
+            const [sort, dir] = chosen.split("-");
+            if (sort === "best") update({ ...params, sort, page: 1 });
+            else order(sort as ItemSort, dir === "asc" ? "asc" : "desc");
           }}
-          options={
-            searching
-              ? [{ id: "best", label: t("admin.records.item_list.best_match") }]
-              : [
-                  { id: "updated", label: t("admin.records.item_list.last_changed_first") },
-                  { id: "title", label: t("admin.records.item_list.title_a_to_z") },
-                ]
-          }
+          options={[
+            ...(searching ? [{ id: "best", label: t("admin.records.item_list.best_match") }] : []),
+            ...ORDERS.map(({ id, key }) => ({ id, label: t(key) })),
+          ]}
         />
       </form>
+
+      {mayChange && (records.length > 0 || picked.size > 0) ? (
+        <PickedRecords
+          siteId={siteId}
+          shown={records.map((r) => ({ id: r.recordId, title: r.title }))}
+          picked={picked}
+          onPick={setPicked}
+        />
+      ) : null}
 
       <div aria-live="polite" aria-busy={items.isFetching}>
         {items.isPending ? (
@@ -238,21 +338,38 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </div>
         ) : (
           <div className={styles.tableWrap}>
-            <table className={`${styles.table} ${styles.cardTable}`}>
+            <table
+              className={`${styles.table} ${styles.cardTable} ${mayChange ? pagerStyles.picking : ""}`}
+            >
               <caption>
-                {t("admin.records.item_list.what_page_pages_number", {
+                {t("items.list.caption", {
                   what: searching
                     ? t("admin.records.item_list.search_results")
                     : t("admin.records.item_list.records"),
-                  pages: pages.length,
+                  page: params.page,
+                  pages,
+                  total,
                 })}
               </caption>
               <thead>
                 <tr>
-                  <th scope="col">{t("admin.records.item_list.title")}</th>
-                  <th scope="col">{t("admin.records.item_list.kind_and_type")}</th>
-                  <th scope="col">{t("admin.records.item_list.status")}</th>
-                  <th scope="col">{t("admin.records.item_list.last_changed")}</th>
+                  {mayChange ? (
+                    <th scope="col" className={pagerStyles.pick}>
+                      {t("items.list.select")}
+                    </th>
+                  ) : null}
+                  <SortHeading column="title" params={params} onSort={order}>
+                    {t("admin.records.item_list.title")}
+                  </SortHeading>
+                  <SortHeading column="kind" params={params} onSort={order}>
+                    {t("admin.records.item_list.kind_and_type")}
+                  </SortHeading>
+                  <SortHeading column="state" params={params} onSort={order}>
+                    {t("admin.records.item_list.status")}
+                  </SortHeading>
+                  <SortHeading column="updated" params={params} onSort={order}>
+                    {t("admin.records.item_list.last_changed")}
+                  </SortHeading>
                 </tr>
               </thead>
               <tbody>
@@ -260,8 +377,22 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                   const href = recordPath(siteId, r.recordId);
                   const flag = missing.get(r.recordId);
                   return (
-                    <tr key={r.recordId}>
-                      <td>
+                    <tr key={r.recordId} data-picked={picked.has(r.recordId)}>
+                      {mayChange ? (
+                        <td className={pagerStyles.pick}>
+                          <PickBox
+                            title={r.title}
+                            picked={picked.has(r.recordId)}
+                            onChange={(on) => {
+                              const next = new Map(picked);
+                              if (on) next.set(r.recordId, r.title);
+                              else next.delete(r.recordId);
+                              setPicked(next);
+                            }}
+                          />
+                        </td>
+                      ) : null}
+                      <td className={mayChange ? pagerStyles.named : undefined}>
                         {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
                       </td>
                       <td>
@@ -343,30 +474,20 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         </form>
       ) : null}
 
-      {pages.length > 1 || (items.data?.next ?? null) !== null ? (
-        <nav className={styles.pager} aria-label={t("admin.records.item_list.pages")}>
-          <Button
-            variant="secondary"
-            isDisabled={pages.length <= 1}
-            onPress={() => {
-              const back = pages.slice(0, -1);
-              update({ ...params, after: back.at(-1) }, back);
-            }}
-          >
-            {t("admin.records.item_list.previous_page")}
-          </Button>
-          <Button
-            variant="secondary"
-            isDisabled={(items.data?.next ?? null) === null}
-            onPress={() => {
-              const next = items.data?.next ?? undefined;
-              if (next === undefined) return;
-              update({ ...params, after: next }, [...pages, next]);
-            }}
-          >
-            {t("admin.records.item_list.next_page")}
-          </Button>
-        </nav>
+      {total > 0 ? (
+        <ItemPager
+          page={params.page}
+          pages={pages}
+          size={params.size}
+          onPage={(page) => {
+            update({ ...params, page });
+          }}
+          onSize={(size) => {
+            // The same records stay in sight: the page the first of them is on now.
+            const first = (params.page - 1) * params.size;
+            update({ ...params, size, page: Math.floor(first / size) + 1 });
+          }}
+        />
       ) : null}
     </>
   );

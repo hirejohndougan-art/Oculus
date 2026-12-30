@@ -11,6 +11,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { useSitePagesNamed } from "./sitePagesNamed";
 import { useItems } from "../records/queries";
 import { KIND_LABELS, recordPath } from "../records/model";
+import { FIRST_PAGE } from "../records/itemPages";
 import { rememberList } from "../records/listMemory";
 import { useStorage, type StorageView } from "../storage/queries";
 import { t } from "../i18n";
@@ -174,8 +175,7 @@ export function FindAnything(props: {
   const all = () => {
     if (siteId === undefined) return;
     rememberList(siteId, {
-      params: { q: query.trim(), state: "", type: "", sort: "updated", after: undefined },
-      pages: [undefined],
+      params: { ...FIRST_PAGE, q: query.trim(), sort: "best" },
     });
   };
   const open = searching && shown;

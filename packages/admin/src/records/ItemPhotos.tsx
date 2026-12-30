@@ -16,7 +16,9 @@ import { useOneAtATime } from "../photoviewer/oneAtATime";
 import { imageAdjustmentsKey } from "../photoviewer/recipes";
 import { thumbUrl } from "../photoviewer/thumbs";
 import { Thumbnail, VIEWABLE, servable, type FileListReply } from "./FilesPanel";
+import { HidePhoto } from "./HidePhoto";
 import { scansKey, type ScanEntry } from "./ItemFiles";
+import { assetHiddenKey, type AssetHidden } from "./assetHidden";
 import { filesKey } from "./queries";
 import styles from "./ItemPhotos.module.css";
 
@@ -27,6 +29,8 @@ export interface ItemPhoto {
   readonly title: string;
   readonly fileId?: string | undefined;
   readonly adjust?: ImageAdjustment | undefined;
+  /** Hidden from the public (S-3530). */
+  readonly hidden?: boolean;
 }
 
 /** The scans of an item or a unit, or a scan's own pictures; undefined until they are read. */
@@ -62,6 +66,13 @@ export function useItemPhotos(
     retry: false,
     enabled: own,
   });
+  const hidden = useQuery({
+    queryKey: assetHiddenKey(recordId),
+    queryFn: () =>
+      api<AssetHidden>(`/api/records/${encodeURIComponent(recordId)}/hidden`, { site: siteId }),
+    retry: false,
+    enabled: own,
+  });
   if (!own) {
     return scans.data?.scans.map((s) => ({
       key: s.id,
@@ -69,6 +80,7 @@ export function useItemPhotos(
       title: s.title,
       fileId: s.picture?.fileId,
       adjust: s.picture?.adjust,
+      hidden: s.hidden === true,
     }));
   }
   return files.data?.files
@@ -79,8 +91,13 @@ export function useItemPhotos(
       title: f.name,
       fileId: f.id,
       adjust: adjustments.data?.files.find((a) => a.fileId === f.id)?.adjust ?? undefined,
+      hidden: hidden.data?.hidden === true,
     }));
 }
+
+/** What it is called, saying it is hidden: the mark on the picture isn't read out. */
+const nameOf = (p: ItemPhoto) =>
+  p.hidden === true ? t("records.photos.hidden_named", { title: p.title }) : p.title;
 
 /** A small picture's width with the space after it, and how many the row shows at once. */
 const SMALL_STEP = 80;
@@ -90,6 +107,8 @@ const ARROW = { previous: "M15 5l-7 7 7 7", next: "M9 5l7 7-7 7" } as const;
 
 export function ItemPhotos(props: {
   readonly siteId: string;
+  /** The record whose page this is. */
+  readonly recordId: string;
   readonly photos: readonly ItemPhoto[];
   /** They are scans with pages of their own, not this record's files. */
   readonly linked: boolean;
@@ -124,7 +143,7 @@ export function ItemPhotos(props: {
         <button
           type="button"
           className={styles.open}
-          aria-label={t("records.photos.open_named", { title: open.title })}
+          aria-label={t("records.photos.open_named", { title: nameOf(open) })}
           onClick={() => {
             setLarge(true);
           }}
@@ -141,6 +160,9 @@ export function ItemPhotos(props: {
               }}
             />
           )}
+          {open.hidden === true ? (
+            <span className={styles.hiddenWord}>{t("records.photos.hidden")}</span>
+          ) : null}
           <span className={styles.openWord} aria-hidden="true">
             {t("records.photos.open_large")}
           </span>
@@ -187,7 +209,8 @@ export function ItemPhotos(props: {
                 <li key={p.key}>
                   <button
                     type="button"
-                    aria-label={t("records.flow.show", { title: p.title })}
+                    aria-label={t("records.flow.show", { title: nameOf(p) })}
+                    data-hidden={p.hidden === true}
                     aria-current={n === at}
                     onClick={() => {
                       setAsked(n);
@@ -205,6 +228,11 @@ export function ItemPhotos(props: {
                         }}
                       />
                     ) : null}
+                    {p.hidden === true ? (
+                      <span className={styles.hiddenSmall} aria-hidden="true">
+                        {t("records.photos.hidden")}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );
@@ -215,8 +243,8 @@ export function ItemPhotos(props: {
       <p className={styles.title}>
         {props.linked ? <TextLink href={recordOf(open)}>{open.title}</TextLink> : open.title}
       </p>
-      {open.fileId === undefined ? null : (
-        <div className={styles.buttons}>
+      <div className={styles.buttons}>
+        {open.fileId === undefined ? null : (
           <Button
             variant="secondary"
             onPress={() => {
@@ -225,8 +253,21 @@ export function ItemPhotos(props: {
           >
             {t("records.flow.turn")}
           </Button>
-        </div>
-      )}
+        )}
+        <HidePhoto
+          siteId={siteId}
+          recordId={open.recordId}
+          {...(props.linked
+            ? {
+                all: {
+                  itemId: props.recordId,
+                  count,
+                  hidden: photos.filter((p) => p.hidden === true).length,
+                },
+              }
+            : {})}
+        />
+      </div>
       <PhotoViewer
         siteId={siteId}
         photos={seen.map((p): ViewerPhoto => ({

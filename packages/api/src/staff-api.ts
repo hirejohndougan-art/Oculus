@@ -960,6 +960,9 @@ export const RECORD_SET_ROUTES = Object.freeze([
   { method: "POST", path: "/api/sets/:id/batch-box/apply" },
   { method: "POST", path: "/api/sets/:id/batch-exhibition/preview" },
   { method: "POST", path: "/api/sets/:id/batch-exhibition/apply" },
+  // Records ticked in the Items list (S-3510).
+  { method: "POST", path: "/api/picked-records" },
+  { method: "POST", path: "/api/picked-records/undo" },
 ] as const);
 
 /** Authority merges' routes (T-138d1), their module loaded on first use. */
@@ -3925,13 +3928,18 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         // One kind or more, comma-separated: what a picker of people asks for (S-1793).
         const kind = queryText(request, "kind");
         const sort = queryText(request, "sort");
+        const dir = queryText(request, "dir");
         const after = queryText(request, "after");
         const limit = queryNumber(request, "limit", 100);
+        // By its number (S-3500): the reply then says how many records there are.
+        const page = queryNumber(request, "page", 1_000_000);
         if (
           (state !== undefined && !/^[a-z_]{1,40}$/.test(state)) ||
           (recordType !== undefined && !/^[a-z][a-z0-9_-]{0,63}$/.test(recordType)) ||
           (kind !== undefined && !/^[a-z_]{1,20}(?:,[a-z_]{1,20}){0,9}$/.test(kind)) ||
-          (sort !== undefined && sort !== "updated" && sort !== "title") ||
+          (sort !== undefined && !["updated", "title", "kind", "state"].includes(sort)) ||
+          (dir !== undefined && dir !== "asc" && dir !== "desc") ||
+          (page !== undefined && after !== undefined) ||
           (after !== undefined && !/^[0-9a-f.-]{1,80}$/.test(after)) ||
           query?.trim() === ""
         ) {
@@ -3943,12 +3951,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
           ...(recordType === undefined ? {} : { recordType }),
           ...(kind === undefined ? {} : { kinds: kind.split(",") }),
           ...(sort === undefined ? {} : { sort }),
+          ...(dir === undefined ? {} : { descending: dir === "desc" }),
           ...(after === undefined ? {} : { after }),
+          ...(page === undefined ? {} : { page }),
           ...(limit === undefined ? {} : { limit }),
         });
         return answer(result, reply, (value) => ({
           records: value.records,
           next: value.next ?? null,
+          ...(value.total === undefined ? {} : { total: value.total }),
         }));
       }),
     },

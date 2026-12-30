@@ -359,12 +359,12 @@ export {
   MAX_REPORT_SCAN,
   readReportRecords,
 } from "./record-list.js";
+export type { RecordListSort } from "./record-order.js";
 export type { ReportRecordRow } from "./record-list.js";
 export type {
   ListedRecord,
   RecordList,
   RecordListOptions,
-  RecordListSort,
   RecordTypeSummary,
 } from "./record-list.js";
 export {

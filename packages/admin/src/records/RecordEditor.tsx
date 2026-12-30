@@ -1980,6 +1980,7 @@ function Editor(props: EditorProps) {
               <ItemPhotos
                 key={`photos-${reply.record.id}`}
                 siteId={siteId}
+                recordId={reply.record.id}
                 photos={photos}
                 linked={reply.record.kind !== "digital_asset"}
               />

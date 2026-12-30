@@ -95,6 +95,12 @@ import {
   type WorkflowState,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
+import {
+  isRecordListSort,
+  recordOrder,
+  usualDescending,
+  type RecordListSort,
+} from "./record-order.js";
 import { sql } from "./sql.js";
 
 /** The most characters (UTF-16 units) a search query may have. */
@@ -127,11 +133,21 @@ export interface SearchResults {
   readonly hits: readonly SearchHit[];
   /** Present when there are more hits: pass it as `after` for the next page. */
   readonly next?: string;
+  /** With `count`: how many hits there are on every page together. */
+  readonly total?: number;
 }
 
 export interface SearchOptions {
   readonly limit?: number;
   readonly after?: string;
+  /** Hits to skip, to go straight to a page (S-3500); never with `after`. */
+  readonly offset?: number;
+  /** Ordered by a column in place of the best match first (S-3500); never with `after`. */
+  readonly sort?: RecordListSort;
+  /** The other way round; left out, the column's usual way. */
+  readonly descending?: boolean;
+  /** Count the hits too. */
+  readonly count?: boolean;
   /** Only records whose home site is one of these; `"all"` (default) for every record. */
   readonly sites?: "all" | readonly string[];
   /** Only records in this workflow state (T-046). */
@@ -155,12 +171,18 @@ const MAX_SEARCH_SITES = 1000;
 const OPTIONS: ReadonlySet<string> = new Set([
   "limit",
   "after",
+  "offset",
+  "sort",
+  "descending",
+  "count",
   "sites",
   "state",
   "recordType",
   "kinds",
   "markedTextSites",
 ]);
+/** As deep as the plain list goes (record-list.ts). */
+const MAX_SEARCH_OFFSET = 1_000_000;
 /** The rank is ts_rank times this, as a whole number. */
 const RANK_SCALE = 1_000_000;
 /** group (0 identifier, 1 text only) . rank key . record ID */
@@ -202,6 +224,10 @@ interface Cursor {
 interface ReadOptions {
   limit: number;
   after: Cursor | null;
+  offset: number;
+  sort: RecordListSort | null;
+  descending: boolean;
+  count: boolean;
   sites: readonly SiteId[] | null;
   state: WorkflowState | null;
   recordType: string | null;
@@ -231,6 +257,10 @@ function readOptions(options: unknown): Validated<ReadOptions> {
       value: {
         limit: DEFAULT_SEARCH_LIMIT,
         after: null,
+        offset: 0,
+        sort: null,
+        descending: false,
+        count: false,
         sites: null,
         state: null,
         recordType: null,
@@ -253,12 +283,16 @@ function readOptions(options: unknown): Validated<ReadOptions> {
       return refused(
         [String(key)],
         "unknown_option",
-        "Only limit, after, sites, state, recordType, kinds and markedTextSites can be given: staff search has no other scope.",
+        "Only limit, after, offset, sort, descending, count, sites, state, recordType, kinds and markedTextSites can be given: staff search has no other scope.",
       );
     }
   }
   let limitValue: unknown;
   let afterValue: unknown;
+  let offsetValue: unknown;
+  let sortValue: unknown;
+  let descendingValue: unknown;
+  let countValue: unknown;
   let sitesValue: unknown;
   let stateValue: unknown;
   let typeValue: unknown;
@@ -267,6 +301,10 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   try {
     limitValue = ownValue(options, "limit");
     afterValue = ownValue(options, "after");
+    offsetValue = ownValue(options, "offset");
+    sortValue = ownValue(options, "sort");
+    descendingValue = ownValue(options, "descending");
+    countValue = ownValue(options, "count");
     sitesValue = ownValue(options, "sites");
     stateValue = ownValue(options, "state");
     typeValue = ownValue(options, "recordType");
@@ -301,7 +339,44 @@ function readOptions(options: unknown): Validated<ReadOptions> {
   if (kindsValue !== undefined && !isKindList(kindsValue)) {
     return refused(["kinds"], "invalid_kinds", "kinds is a list of record kinds.");
   }
+  const offset = offsetValue ?? 0;
+  if (
+    typeof offset !== "number" ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    offset > MAX_SEARCH_OFFSET ||
+    (offset > 0 && afterValue !== undefined)
+  ) {
+    return refused(
+      ["offset"],
+      "invalid_offset",
+      `The offset is a whole number from 0 to ${String(MAX_SEARCH_OFFSET)}, without a cursor.`,
+    );
+  }
+  if (sortValue !== undefined && (!isRecordListSort(sortValue) || afterValue !== undefined)) {
+    return refused(
+      ["sort"],
+      "invalid_sort",
+      "sort is updated, title, kind or state, without a cursor.",
+    );
+  }
+  for (const [key, value] of [
+    ["descending", descendingValue],
+    ["count", countValue],
+  ] as const) {
+    if (value !== undefined && typeof value !== "boolean") {
+      return refused([key], "invalid_options", `${key} is true or false.`);
+    }
+  }
+  const sort = sortValue ?? null;
   const filters = {
+    offset,
+    sort,
+    descending:
+      typeof descendingValue === "boolean"
+        ? descendingValue
+        : sort !== null && usualDescending(sort),
+    count: countValue === true,
     sites: sites.value,
     state: stateValue ?? null,
     recordType: typeValue ?? null,
@@ -337,6 +412,7 @@ interface HitRow {
   by_text: boolean;
   grp: number;
   rank_key: string;
+  total: string | null;
 }
 
 /**
@@ -380,7 +456,8 @@ export async function searchRecords(
   if (text === "") return refused(["query"], "empty_query", "Type something to search for.");
   const key = identifierKey(text);
   const numberKey = key === "" ? null : key;
-  const { limit, after, sites, state, recordType, kinds, markedTextSites } = read.value;
+  const { limit, after, offset, sort, count } = read.value;
+  const { sites, state, recordType, kinds, markedTextSites } = read.value;
   const org = organizationId;
   // Every record (null), or only those whose home site is listed; and the
   // state and record type filters (T-046), all in the query (narrowing only).
@@ -437,8 +514,9 @@ export async function searchRecords(
     SELECT id::text AS id, title, kind, record_type_key, site_id::text AS site_id,
            workflow_state, version,
            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at,
-           by_identifier, by_text, grp, rank_key::text AS rank_key
-    FROM hits
+           by_identifier, by_text, grp, rank_key::text AS rank_key,
+           CASE WHEN ${count}::boolean THEN (SELECT count(*) FROM hits)::text END AS total
+    FROM hits r
     WHERE ${after?.group ?? null}::integer IS NULL
        OR grp > ${after?.group ?? null}::integer
        OR (grp = ${after?.group ?? null}::integer
@@ -446,8 +524,20 @@ export async function searchRecords(
                 OR (rank_key = ${after?.rankKey ?? null}::bigint AND id > ${after?.id ?? null}::uuid)))
     -- The hits' own columns, not the text output columns of the same names:
     -- ordered as text, a rank with fewer digits would sort above a higher one.
-    ORDER BY hits.grp, hits.rank_key DESC, hits.id
+    ${sort === null ? sql`ORDER BY r.grp, r.rank_key DESC, r.id` : recordOrder(sort, read.value.descending)}
+    OFFSET ${offset}::integer
     LIMIT ${limit + 1}::integer`);
+  let total = count ? Number(rows[0]?.total ?? 0) : undefined;
+  if (count && rows.length === 0 && offset > 0) {
+    // Past the last page (records left meanwhile): still said how many there are.
+    const first = await searchRecords(db, organizationId, query, {
+      ...options,
+      offset: 0,
+      limit: 1,
+    });
+    if (!first.ok) return first;
+    total = first.value.total;
+  }
 
   const hits = rows.slice(0, limit).map((row): SearchHit => {
     if (!isRecordId(row.id)) throw new Error("A stored record ID is not a record ID.");
@@ -472,7 +562,11 @@ export async function searchRecords(
     ok: true,
     value: Object.freeze({
       hits: Object.freeze(hits),
-      ...(last === undefined ? {} : { next: `${String(last.grp)}.${last.rank_key}.${last.id}` }),
+      // A cursor says where a best-match page ended; other orders go by `offset`.
+      ...(last === undefined || sort !== null
+        ? {}
+        : { next: `${String(last.grp)}.${last.rank_key}.${last.id}` }),
+      ...(total === undefined ? {} : { total }),
     }),
   };
 }
