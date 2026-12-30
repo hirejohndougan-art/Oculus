@@ -1672,7 +1672,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button,.old-map-tools button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.old-map-outline{fill:${color(c.link)};fill-opacity:0.18;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round}.old-map-fade{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.old-map-fade label{font-weight:600;flex:1 0 100%}.old-map-fade input{flex:1 1 10rem;min-height:2.75rem}.old-map-fade output{flex:0 0 8rem}.old-map-places{margin:0}.old-map-places dt{font-weight:600}.old-map-places dd{margin:0 0 ${unit(0.75)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}main:has(.full-map){max-width:none}.live-pin{background:${color(c.link)};color:#ffffff;border:3px solid #ffffff}.live-pin-approximate{background:#ffffff;border:3px dashed ${color(c.link)}}.live-pin-here{background:${color(c.accent)}}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button,.old-map-tools button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.old-map-outline{fill:${color(c.link)};fill-opacity:0.18;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round}.old-map-fade{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.old-map-fade label{font-weight:600;flex:1 0 100%}.old-map-fade input{flex:1 1 10rem;min-height:2.75rem}.old-map-fade output{flex:0 0 8rem}.old-map-places{margin:0}.old-map-places dt{font-weight:600}.old-map-places dd{margin:0 0 ${unit(0.75)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}main:has(.full-map){max-width:none}.live-pin{background:${color(c.link)};color:#ffffff;border:3px solid #ffffff}.live-pin-approximate{background:#ffffff;border:3px dashed ${color(c.link)}}.live-pin-here{background:${color(c.accent)}}.live-pin-approximate{color:${color(c.link)}}.live-route{fill:none;stroke:${color(c.link)};stroke-width:5}.live-route-edge{fill:none;stroke:#ffffff;stroke-width:9}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -2513,6 +2513,8 @@ export interface PageRecordMaps {
   readonly address: string;
   readonly views: ReadonlyMap<boolean, RecordMapView>;
   readonly draw: typeof recordMapHtml;
+  /** Whether the site has its full map, which says what is at a pin (S-3121). */
+  readonly fullMap: boolean;
 }
 
 /** A public record's files on a page (T-200d3): all of them, and its recordings when they play there. */
@@ -3565,6 +3567,7 @@ export function sitePage(
               ...(block.heading === undefined ? {} : { heading: block.heading }),
               index,
               address: maps.address,
+              fullMap: maps.fullMap,
               ...(look.language === undefined ? {} : { language: look.language }),
             });
       }
@@ -8916,12 +8919,19 @@ export function publicPages(options: PublicPageOptions): {
     look: Look,
     url: string,
   ): Promise<PageReply | undefined | "unavailable"> => {
-    const asked = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] ?? "").getAll("at");
+    const query = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] ?? "");
+    const asked = query.getAll("at");
     const at = asked[0];
     if (asked.length > 1 || (at !== undefined && !isRecordId(at))) return undefined;
+    const group = query.getAll("here");
+    const here = group[0]?.split(",");
+    if (group.length > 1 || (at !== undefined && here !== undefined)) return undefined;
     if (!slots.take()) return "unavailable";
     try {
-      const { fullMapPages } = await import("./public-map.js");
+      const { MAX_HERE, fullMapPages } = await import("./public-map.js");
+      if (here !== undefined && (here.length > MAX_HERE || !here.every(isRecordId))) {
+        return undefined;
+      }
       const pages = fullMapPages(placeDeps, await placesOf());
       const { language } = look;
       if (at !== undefined) {
@@ -8931,6 +8941,14 @@ export function publicPages(options: PublicPageOptions): {
           title: pt(language, "public.fullmap.title"),
           suffix: ` · ${pin.title}`,
           parts: { list: pin.body },
+        });
+      }
+      if (here !== undefined) {
+        const some = await pages.here(site, here, language);
+        if (some === undefined) return undefined;
+        return listPage(look, "map", {
+          title: pt(language, "public.fullmap.title"),
+          parts: { list: some.body },
         });
       }
       const map = await pages.map(site, language);
@@ -9547,6 +9565,7 @@ export function publicPages(options: PublicPageOptions): {
     kinds: readonly boolean[],
     query: Readonly<Record<string, unknown>> | undefined,
   ): Promise<PageRecordMaps | undefined> => {
+    const look = await read(site);
     if (!slots.take()) return undefined;
     try {
       const [module, onDemand] = await Promise.all([
@@ -9585,7 +9604,12 @@ export function publicPages(options: PublicPageOptions): {
       for (const linkedPlaces of kinds) {
         views.set(linkedPlaces, await module.readRecordMap(reads, { tiles, linkedPlaces, ask }));
       }
-      return { address, views, draw: module.recordMapHtml };
+      return {
+        address,
+        views,
+        draw: module.recordMapHtml,
+        fullMap: look !== undefined && !hides(look, "map"),
+      };
     } catch (error) {
       log({
         event: "service_error",

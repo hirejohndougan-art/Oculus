@@ -251,13 +251,28 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
     await visitor.goto(`${site}${at}`);
     const me = visitor.getByRole("button", { name: "Show where I am" });
     await expect(me).toBeVisible();
-    await expect(visitor.locator("circle.me")).toHaveCount(0);
+    await expect(visitor.locator(".live-me")).toHaveCount(0);
     await expect(
       visitor.getByRole("link", { name: /^Directions to Invented corner cafe/ }),
     ).toBeVisible();
     expect(await fits(visitor), `tour, ${size}`).toBe(true);
     await withoutFooterHeading(visitor);
     await accessible(visitor, `A tour (${size})`);
+    // Its map moves (S-3121): every stop keeps its number, and says the way there.
+    const walk = visitor.getByRole("application", { name: "The stops" });
+    await expect(walk.getByRole("button", { name: /^[123]\. / })).toHaveCount(3);
+    await expect(walk.locator("path.live-route")).toHaveCount(1);
+    await walk.getByRole("button", { name: "Zoom in" }).click();
+    await visitor.waitForTimeout(500);
+    await walk.getByRole("button", { name: /^1\. Invented corner cafe/ }).focus();
+    await visitor.keyboard.press("Enter");
+    await expect(
+      walk.locator(".leaflet-popup").getByRole("link", { name: /^Directions to/ }),
+    ).toBeVisible();
+    await visitor.waitForTimeout(400);
+    await visitor.screenshot({ path: join(SHOTS, `tour-stop-${size}.png`) });
+    await visitor.keyboard.press("Escape");
+    await expect(walk.locator(".leaflet-popup")).toHaveCount(0);
     // Refused, the tour still works.
     await me.click();
     await expect(
@@ -267,13 +282,13 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
     const sent: string[] = [];
     visitor.on("request", (r) => sent.push(r.url()));
     await me.click();
-    await expect(visitor.locator("circle.me")).toHaveCount(1);
+    await expect(visitor.locator(".live-me")).toHaveCount(1);
     await expect(
       visitor.getByText("The nearest stop is Invented corner cafe, about 50 ft (10 m) away."),
     ).toBeVisible();
     await visitor.screenshot({ path: join(SHOTS, `tour-${size}.png`), fullPage: true });
     await visitor.getByRole("button", { name: "Stop showing where I am" }).click();
-    await expect(visitor.locator("circle.me")).toHaveCount(0);
+    await expect(visitor.locator(".live-me")).toHaveCount(0);
     expect(sent).toEqual([]);
     expect(said).toEqual([]);
     await context.close();

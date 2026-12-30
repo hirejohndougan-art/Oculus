@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { insertTemplateVersion } from "@oculus/db";
 import { pngOf } from "../../service/src/images.fixtures.js";
 import { makeExhibitHosts, type ExhibitHosts } from "./exhibit-hosts.fixtures.js";
+import { liveMapAssets } from "./live-map.js";
 import { distanceWords, inYear, metersBetween } from "./public-places.js";
 import { FILE_NAME_HEADER } from "./staff-api.js";
 import { INC, actorOf, makeAs, ok, publishAs } from "./staff-api.fixtures.js";
@@ -363,6 +364,9 @@ describe("a tour (T-214)", () => {
     expect(page).toContain(
       "https://www.google.com/maps/dir/?api=1&amp;destination=29.460000%2C-95.050000&amp;travelmode=walking",
     );
+    // Its stops, numbered, and its line for the map that moves (S-3121).
+    expect(page).toMatch(/data-at="29\.462,-95\.05" data-approximate="" data-number="1"/);
+    if (liveMapAssets() !== null) expect(page).toContain("&quot;route&quot;:[[");
     // Without scripts there is no button that does nothing.
     expect(page).toContain("data-tour-me hidden");
     // No line is made up between the stops of one nobody drew.

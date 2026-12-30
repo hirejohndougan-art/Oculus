@@ -13,6 +13,7 @@ import {
   type RecordMapReads,
   type StoredMapPoint,
 } from "./record-map.js";
+import { liveMapAssets } from "./live-map.js";
 
 const id = (n: number): string => `0b1c2d3e-4f5a-4b6c-8d7e-${n.toString(16).padStart(12, "0")}`;
 const PLACE = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d";
@@ -246,7 +247,13 @@ describe("drawing a records map", () => {
     expect(body).toContain("3 records on the map.");
     expect(body).toContain("Invented &lt;record&gt;");
     expect(body).toContain("© OpenStreetMap contributors");
-    expect(body).not.toContain("<script");
+    // The map that moves, where the build made its script (S-3121): this site's own, no other.
+    expect(body.match(/<script/g) ?? []).toHaveLength(liveMapAssets() === null ? 0 : 1);
+    expect(
+      body.replace(/<script src="\/site\/live-map\.js\?v=[0-9a-f]{16}" defer>/, ""),
+    ).not.toContain("<script");
+    // Every record on it, by its position, with the titles the page read and no other.
+    expect(view.records.map((r) => r.id).sort()).toEqual([id(1), id(2), id(3)]);
   });
 
   it("says which positions are estimates, on the pin and in the list (T-210b)", async () => {

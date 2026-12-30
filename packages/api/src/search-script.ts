@@ -395,7 +395,15 @@ export const TOUR_SCRIPT = `"use strict";
       dot = null;
       button.textContent = start;
     }
+    // On a map that moves (S-3121) the dot is that map's.
+    function show(at) { tour.dispatchEvent(new CustomEvent("oculus-here", { detail: at })); }
     function put(at) {
+      if (tour.hasAttribute("data-live-on")) {
+        if (dot && !dot.moving) dot.remove();
+        dot = { moving: true, remove: function () { show(null); } };
+        show(at);
+        return true;
+      }
       if (!map) return true;
       var scale = 256 * Math.pow(2, Number(map.getAttribute("data-map-zoom")));
       var lat = at.lat * Math.PI / 180;

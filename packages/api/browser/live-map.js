@@ -7,7 +7,10 @@
  *
  * Pins that would touch are one numbered pin that zooms in to them. A pin
  * opens a bubble with its name, its note and, where the page leads to the full
- * map, the pictures at it, asked of this site alone. Leaflet draws the tiles
+ * map, the pictures at it, asked of this site alone. A records map's pins are
+ * its section's own (`records`), since its list is a page at a time; a tour's
+ * are numbered, with its line and, when it says `oculus-here`, where the
+ * visitor is (S-3121). Leaflet draws the tiles
  * of the install's map provider (D-179); nothing else is asked for anything.
  *
  * Bundled by scripts/bundle-old-map.mjs with Leaflet.
@@ -29,7 +32,20 @@ function start(section) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const say = (key, n) => words[key].replace("{n}", String(n));
 
+  // A records map: any record's address is made from the first one its list links to.
+  const listed = section.querySelector('.map-places a[href*="/records/"]')?.getAttribute("href");
+  const recordAt = (id) => `${listed.slice(0, listed.indexOf("/records/"))}/records/${id}`;
   const read = () =>
+    facts.records?.map(([lat, lng, id, approximate, title]) => ({
+      at: L.latLng(lat, lng),
+      title: title ?? words.one,
+      named: title !== undefined,
+      href: listed === undefined ? undefined : recordAt(id),
+      note: approximate === 1 ? facts.approximate : "",
+      id,
+      approximate: approximate === 1,
+      here: false,
+    })) ??
     [...section.querySelectorAll("[data-at]")].flatMap((element) => {
       const [lat, lng] = element.getAttribute("data-at").split(",").map(Number);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
@@ -39,13 +55,22 @@ function start(section) {
         {
           element,
           at: L.latLng(lat, lng),
-          title: (named?.textContent ?? "").trim(),
+          // Its own words: an exhibit's page adds "opens in a new tab" to its links.
+          title: [...(named?.childNodes ?? [])]
+            .filter((n) => n.nodeType === 3)
+            .map((n) => n.data)
+            .join("")
+            .trim(),
+          link: link?.namespaceURI === "http://www.w3.org/1999/xhtml" ? link : undefined,
           href: link?.getAttribute("href") ?? undefined,
           note: element.querySelector(":scope > .muted")?.textContent.trim() ?? "",
           id: element.getAttribute("data-id") ?? undefined,
           kind: element.getAttribute("data-kind") ?? undefined,
           approximate: element.hasAttribute("data-approximate"),
           here: element.hasAttribute("data-here-pin"),
+          number: element.getAttribute("data-number") ?? undefined,
+          directions: element.querySelector(".tour-directions") ?? undefined,
+          named: true,
         },
       ];
     });
@@ -83,11 +108,21 @@ function start(section) {
     if (!place.contains(event.relatedTarget)) map.scrollWheelZoom.disable();
   });
 
+  const route =
+    facts.route === undefined ? [] : facts.route.map(([lat, lng]) => L.latLng(lat, lng));
+  if (route.length > 1) {
+    // The site's own colors, from its stylesheet.
+    for (const name of ["route-edge", "route"]) {
+      L.polyline(route, { className: `live-${name}`, interactive: false }).addTo(map);
+    }
+  }
   const boundsOf = (of) => L.latLngBounds(of.map((p) => p.at));
   const fit = (of, animate) => {
     // One pin alone at the closest zoom would show a few yards of street.
     if (of.length > 0) {
-      map.fitBounds(boundsOf(of), {
+      const bounds = boundsOf(of);
+      for (const corner of route) bounds.extend(corner);
+      map.fitBounds(bounds, {
         padding: [40, 40],
         maxZoom: facts.zoom ?? 16,
         animate: animate && !calm,
@@ -118,15 +153,17 @@ function start(section) {
     return made;
   };
   const linkTo = (p) => {
+    // As the page has it, so it opens as it does there.
+    if (p.link !== undefined) return p.link.cloneNode(true);
     const made = node(p.href === undefined ? "span" : "a", "", p.title);
     if (p.href !== undefined) made.href = p.href;
     return made;
   };
 
   const kept = new Map();
-  /** What the full map says is at a pin. */
-  const picturesAt = (id) => {
-    const address = `${from.getAttribute("action") ?? from.getAttribute("href")}?at=${encodeURIComponent(id)}`;
+  /** What the full map says is at a pin (`at`), or of some records of a records map (`here`). */
+  const picturesAt = (what, id) => {
+    const address = `${from.getAttribute("action") ?? from.getAttribute("href")}?${what}=${id}`;
     const asked =
       kept.get(id) ??
       fetch(address, { headers: { accept: "text/html" }, credentials: "same-origin" })
@@ -178,15 +215,26 @@ function start(section) {
     const title = node("p", "live-popup-title");
     title.append(linkTo(p));
     content.append(title);
+    if (p.number !== undefined) title.prepend(`${p.number}. `);
     if (p.note !== "") content.append(node("p", "muted", p.note));
+    if (p.directions !== undefined) {
+      const row = node("p", "");
+      row.append(p.directions.cloneNode(true));
+      content.append(row);
+    }
     const popup = open(p.at, content, p, keyboard);
     if (p.id === undefined || from === null) return;
+    fill(popup, content, facts.records === undefined ? "at" : "here", p.id);
+  };
+  /** Puts what the full map answers in a bubble. */
+  const fill = (popup, content, what, id, done) => {
     const waiting = node("p", "muted", words.loading);
     waiting.setAttribute("role", "status");
     content.append(waiting);
-    picturesAt(p.id)
+    picturesAt(what, id)
       .then((part) => {
         waiting.remove();
+        done?.();
         content.append(...[...part.childNodes].map((n) => document.importNode(n, true)));
         if (!popup.isOpen()) return;
         // Its size is known at once: a card's picture keeps its shape while it loads.
@@ -199,7 +247,32 @@ function start(section) {
         waiting.textContent = words.failed;
       });
   };
+  /** Records at one spot: their cards, some at a time. */
+  const openCards = (all, at, keyboard) => {
+    const content = node("div", "live-popup live-popup-cards");
+    const cards = node("div", "");
+    const more = node("button", "");
+    more.type = "button";
+    content.append(cards, more);
+    let drawn = 0;
+    const next = () => {
+      const some = all.slice(drawn, drawn + 12);
+      drawn += some.length;
+      more.hidden = true;
+      fill(popup, cards, "here", some.map((p) => p.id).join(","), () => {
+        more.hidden = drawn >= all.length;
+        more.textContent = say("more_here", all.length - drawn);
+      });
+    };
+    const popup = open(at, content, all[0], keyboard);
+    more.addEventListener("click", next);
+    next();
+  };
   const openMany = (all, at, keyboard) => {
+    if (facts.records !== undefined && from !== null) {
+      openCards(all, at, keyboard);
+      return;
+    }
     const content = node("div", "live-popup");
     const list = node("ul", "live-popup-list");
     for (const p of all) {
@@ -230,7 +303,9 @@ function start(section) {
     const groups = [];
     for (const p of wanted()) {
       const spot = map.project(p.at, zoom);
-      const near = groups.find((g) => g.spot.distanceTo(spot) < TOUCHING);
+      // A tour's stops keep their numbers, however close.
+      const near =
+        p.number === undefined ? groups.find((g) => g.spot.distanceTo(spot) < TOUCHING) : undefined;
       if (near === undefined) groups.push({ spot, all: [p] });
       else near.all.push(p);
     }
@@ -243,7 +318,7 @@ function start(section) {
       const same =
         !one &&
         (zoom >= map.getMaxZoom() || bounds.getNorthEast().distanceTo(bounds.getSouthWest()) < 4);
-      const size = one ? (first.here ? 30 : 24) : 36;
+      const size = one ? (first.here || first.number !== undefined ? 30 : 24) : 36;
       const look = one
         ? `live-pin${first.approximate ? " live-pin-approximate" : ""}${first.here ? " live-pin-here" : ""}`
         : "live-pin live-pin-many";
@@ -251,14 +326,16 @@ function start(section) {
         icon: L.divIcon({
           className: look,
           iconSize: [size, size],
-          html: one ? "" : String(all.length),
+          html: one ? (first.number ?? "") : String(all.length),
         }),
         riseOnHover: true,
       }).addTo(layer);
       const element = marker.getElement();
       for (const p of all) pinOf.set(p, element);
       const label = one
-        ? [first.title, first.note].filter((t) => t !== "").join(", ")
+        ? [first.number === undefined ? first.title : `${first.number}. ${first.title}`, first.note]
+            .filter((t) => t !== "")
+            .join(", ")
         : say(same ? "cluster_same" : "cluster", all.length);
       element.setAttribute("aria-label", label);
       element.title = one ? first.title : label;
@@ -335,6 +412,21 @@ function start(section) {
     });
   }
   new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(place);
+
+  // Where the visitor is, on a tour that was asked to show it; the view stays theirs.
+  let me;
+  section.addEventListener("oculus-here", ({ detail }) => {
+    me?.remove();
+    me = undefined;
+    if (detail === null) return;
+    me = L.marker([detail.lat, detail.lng], {
+      icon: L.divIcon({ className: "live-me", iconSize: [20, 20] }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(map);
+    me.getElement().setAttribute("role", "img");
+    me.getElement().setAttribute("aria-label", words.me);
+  });
 
   // Another year: the same view, with that year's pins.
   section.addEventListener("oculus-map", () => {
