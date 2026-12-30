@@ -152,6 +152,17 @@ test("News is cards and Events a calendar with a list under it", async ({ page }
   await page.getByRole("button", { name: "Edit Strawberry season" }).click();
   await expect(page.getByRole("radio", { name: "An invented depot" })).toBeVisible();
   await look(page, "news-edit");
+  // Leaving with something typed asks first, and staying keeps it (S-1947).
+  const title = page.getByRole("textbox", { name: /^Title/ });
+  await title.fill("Strawberry season again");
+  await page.getByRole("link", { name: "Menus", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Leave without saving?" })).toBeVisible();
+  await look(page, "news-leave");
+  await page.getByRole("button", { name: "Stay here" }).click();
+  await expect(title).toHaveValue("Strawberry season again");
+  await page.getByRole("link", { name: "Menus", exact: true }).click();
+  await page.getByRole("button", { name: "Leave and lose my changes" }).click();
+  await expect(page).toHaveURL(/\/design\/menus$/);
 
   const now = new Date();
   const time = (day: number, hour: number, month = 0) =>

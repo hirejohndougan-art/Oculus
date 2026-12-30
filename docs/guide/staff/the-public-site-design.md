@@ -18,6 +18,8 @@ Most of Design works on a **draft**. You change things, save, and visitors still
 - **Each exhibit by itself**: its pages, header, menus and words are its own draft, published from the exhibit, never with the site.
 - **Live at once** (no draft): the logo, Pictures, Redirects, Search and sharing, and Site settings.
 
+Leave Pages, News, Events, Theme settings or Google with something typed and not saved, and Oculus asks "Leave without saving?": **Stay here** keeps it, **Leave and lose my changes** doesn't.
+
 While a draft exists a bar says "Not published yet: …" and lists the parts. Press **Publish changes** to publish them all, or **Discard changes** (it asks "Throw these changes away?"). If an accessibility check finds problems when you publish, Oculus lists them and offers **Go back and fix them** or **Publish anyway**: a warning, not a block. If the live site changed since your draft began, publishing is refused rather than overwrite it: reload and redo. If two people edit at once you see "Someone else changed this while you had it open…" with **Load their version**. Who published what, and when, is recorded.
 
 The page opens on **Themes**. The tabs are Menus, Pages, Themes, Theme settings, Page templates, Headers and Footers, Redirects, Search and sharing, Pictures, News, Events and Broken links.
