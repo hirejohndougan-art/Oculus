@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1484_inventory_found_unlisted.sql";
+export const CATALOG_DETAIL_MIGRATION = "1507_page_versions_kept.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -339,6 +339,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_news_posts: "3a835fed39f1d07f",
     site_ocr_languages: "2c12b3cb4071548a",
     site_packs: "72fb57ca8f0f4fee",
+    site_page_part_versions: "cd87e022d421eeaf",
     site_page_parts: "601b96ca2c8ee546",
     site_page_revision_events: "7830dfb3d1f595f0",
     site_page_revisions: "f62169c98f6e5427",
@@ -741,6 +742,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_news_posts: "98fcc036630941be",
     site_ocr_languages: "7b85be19f122ee66",
     site_packs: "07d840556e64244c",
+    site_page_part_versions: "36862a4caf4965d5",
     site_page_parts: "532f46d3fbbe74ee",
     site_page_revision_events: "381585c16518accd",
     site_page_revisions: "19ca0056c74719e2",
@@ -1142,6 +1144,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_news_posts: "51853a6e1148fb0a",
     site_ocr_languages: "93da36b99c52140d",
     site_packs: "e6fc013b9feea82c",
+    site_page_part_versions: "62c60a391bdc168b",
     site_page_parts: "668a6afc4cda69c5",
     site_page_revision_events: "634e088ec7f266b2",
     site_page_revisions: "ad795e80d10daa4e",
@@ -1541,6 +1544,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_news_posts: "66636c73126b19b4",
     site_ocr_languages: "23382f08fa416627",
     site_packs: "69ab7f46abfc5b58",
+    site_page_part_versions: "0cf57b768b3730b7",
     site_page_parts: "5afbe44b020b3f93",
     site_page_revision_events: "ed20910d14ff889d",
     site_page_revisions: "c631af17685c3441",
@@ -1998,7 +2002,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_media_check: "618fd401071c3cf6",
     site_menus_step: "a0ede2c67410f0b0",
     site_news_events_step: "1a07d0e2caaa79da",
+    site_page_parts_remember: "52c662ac16628c44",
     site_page_parts_step: "ce40ae8fc107d8e5",
+    site_page_parts_version: "42307281e53acb6f",
     site_page_prints: "ceb96c0e7c6f831f",
     site_page_revision_events_append_only: "619028b664545923",
     site_page_revision_events_check_new: "243cc414c21389bd",
@@ -2286,7 +2292,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_media_events: "4620a7ac74427570",
     site_menus: "ee3701d29554f785",
     site_news_posts: "fd1de23669c4ca9d",
-    site_page_parts: "934d5a0a0c3858df",
+    site_page_parts: "4b58816989dd470d",
     site_page_revision_events: "81f445d1b018c4e4",
     site_page_revisions: "344dd3ed5e4ef6ea",
     site_pages: "4802bc0785d5e6f0",
