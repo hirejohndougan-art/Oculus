@@ -1996,6 +1996,8 @@ export default function App() {
               {
                 label: state.saving ? __("Saving…", "blueprint-builder") : publishLabel,
                 icon: "upload",
+                // Oculus: on the bar, where an exhibit is published whole (S-3240).
+                hidden: plain,
                 big: true,
                 disabled: updateOff,
                 tip: published ? __("Make your changes live", "blueprint-builder") : undefined,

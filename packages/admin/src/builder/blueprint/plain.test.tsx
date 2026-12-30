@@ -229,6 +229,8 @@ it("has every other tool of the editor under More tools", async () => {
   const left = await panel("Elements");
   for (const name of ["Structure", "History", /Accessibility/])
     expect(within(left).getByRole("button", { name })).toBeTruthy();
+  // Publishing is on the bar alone, where an exhibit goes public whole.
+  expect(within(left).queryByRole("button", { name: /^(Publish|Update)$/ })).toBeNull();
   fireEvent.click(within(left).getByRole("button", { name: "History" }));
   press(/Back to more tools/);
   press(/^‹ Elements/);
