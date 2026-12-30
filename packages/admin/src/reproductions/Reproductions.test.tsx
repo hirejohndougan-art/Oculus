@@ -4,7 +4,7 @@
 // file and a reference, its fee kept; an editor who may not approve is told
 // so; and how a digital file was made. Everything is invented.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import type { ReactNode } from "react";
@@ -288,6 +288,43 @@ describe("on a record's page", () => {
         reproduction: { ...empty, maker: "Ada", capturedOn: "2020-05-01", method: "scan" },
         expectedVersion: 0,
       });
+    });
+  });
+
+  it("a digital file's details changed by someone else meanwhile are never saved over (S-1969)", async () => {
+    const url = `/api/records/${SCAN}/reproduction`;
+    const details = {
+      maker: "",
+      makerId: null,
+      capturedOn: null,
+      method: null,
+      reference: "",
+      rightsHolder: "",
+      rightsNote: "",
+      note: "",
+    };
+    let version = 1;
+    const sent = fakeServer({
+      [`GET ${url}`]: () => [
+        200,
+        { reproduction: details, version, mayEdit: true, makerTitle: null, history: [] },
+      ],
+      [`PUT ${url}`]: [412, { error: "version_conflict" }],
+    });
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queries}>
+        <CopyPanel recordId={SCAN} siteId={SITE_1} />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Change how this copy was made" }),
+    );
+    version = 2;
+    await act(() => queries.invalidateQueries());
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(sent.find((s) => s.method === "PUT")?.body).toMatchObject({ expectedVersion: 1 });
     });
   });
 });

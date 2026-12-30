@@ -201,7 +201,7 @@ describe("reports shared outside Oculus", () => {
         list({
           mayShare: false,
           shares: [
-            share({ open: false, revokedAt: "2026-12-21T00:00:00.000Z", revokedByName: "Boss" }),
+            share({ open: false, revokedAt: "2026-12-21T18:00:00.000Z", revokedByName: "Boss" }),
             share({ id: CHECK, open: false, opened: 0, lastOpenedAt: null, downloaded: 0 }),
           ],
         }),
