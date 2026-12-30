@@ -2,7 +2,7 @@
 // The notification bell and its panel (T-202b): there for everyone, its
 // count in words, the list read only when it is opened; groups, links,
 // snooze, clear, mark read and undo; Escape and the focus coming back.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StaffNotification } from "@oculus/core/notifications";
@@ -197,6 +197,42 @@ describe("the bell", () => {
     expect(sent.some((r) => (r.body as { action?: string } | undefined)?.action === "read")).toBe(
       true,
     );
+  });
+
+  it("pulses for what is new, red on every screen for what is urgent, until it is opened (S-3400)", async () => {
+    server([note(), LOAN]);
+    const first = renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("button", { name: "Notifications, 1 unread" });
+    const ring = await screen.findByTestId("bell-pulse");
+    expect(ring.dataset.urgent).toBe("false");
+    // Only once for what isn't urgent: another screen doesn't start it again.
+    await act(() => first.router.navigate("/notifications"));
+    expect(screen.getByTestId("bell-pulse")).toBe(ring);
+    cleanup();
+
+    // Read or not, an urgent one is on the bell until it is dealt with.
+    server([{ ...ALERT, read: true }]);
+    const { router } = renderAt(`/sites/${SITE_1}`);
+    const bell = await screen.findByRole("button", {
+      name: "Notifications, none unread, 1 urgent",
+    });
+    expect(bell.textContent).toBe("!");
+    const red = await screen.findByTestId("bell-pulse");
+    expect(red.dataset.urgent).toBe("true");
+    await act(() => router.navigate("/notifications"));
+    expect(screen.getByTestId("bell-pulse")).not.toBe(red);
+    await openBell();
+    expect(screen.queryByTestId("bell-pulse")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await act(() => router.navigate(`/sites/${SITE_1}`));
+    expect(screen.queryByTestId("bell-pulse")).toBeNull();
+  });
+
+  it("doesn't pulse when there is nothing", async () => {
+    server([{ ...LOAN, read: true }]);
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("button", { name: "Notifications, none unread" });
+    expect(screen.queryByTestId("bell-pulse")).toBeNull();
   });
 
   it("marks everything read, and says when that failed", async () => {

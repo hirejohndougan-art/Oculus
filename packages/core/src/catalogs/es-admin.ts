@@ -4524,7 +4524,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.screens.move_to_authenticator.start_setting_up": "Empezar la configuración",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Inicio de sesión en dos pasos",
   "two_step.wrong_codes":
-    "Se escribieron códigos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días, la última el {when}, por alguien que ya había dado la contraseña correcta. Si fue usted, elija «Fui yo» en la notificación y desaparecerá. Si no, elija una contraseña nueva con «¿Olvidó su contraseña?» en la pantalla de inicio de sesión y avise a su administrador del sistema.",
+    "Se escribieron códigos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días, la última el {when}, por alguien que ya había dado la contraseña correcta. Si fue usted, elija «Fui yo» en la notificación, en la campana, y desaparecerá. Si no, elija una contraseña nueva con «¿Olvidó su contraseña?» en la pantalla de inicio de sesión y avise a su administrador del sistema.",
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "Aquí no hay nada que cambiar: su inicio de sesión en dos pasos ya usa una aplicación de autenticación, o su organización solo usa códigos enviados por correo. Para cambiarlo, pida a un administrador del sistema que lo restablezca.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -9824,7 +9824,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "settings.category.safekeeping": "Archivos y resguardo",
   "home.needs": "Lo que le espera hoy",
   "home.nothing_needed": "Nada le espera en este momento.",
-  "home.nothing_else": "Nada más le espera en este momento.",
   "home.not_today": "Hoy no",
   "home.not_today_one": "Hoy no: {what}",
   "home.see_all": "Ver los {count}",
@@ -13919,7 +13918,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{sent, plural, =0 {No se envió correo a nadie} one {Se envió correo a # persona} other {Se envió correo a # personas}} sobre {reminded, plural, =0 {nada} one {# devolución} other {# devoluciones}}; {skipped, plural, =0 {ninguna omitida} one {# omitida} other {# omitidas}}.",
   "notifications.title": "Notificaciones",
   "notifications.bell":
-    "Notificaciones, {count, plural, =0 {ninguna sin leer} one {# sin leer} other {# sin leer}}",
+    "Notificaciones, {count, plural, =0 {ninguna sin leer} one {# sin leer} other {# sin leer}}{urgent, plural, =0 {} one {, # urgente} other {, # urgentes}}",
   "notifications.none": "Nada requiere su atención por ahora.",
   "notifications.new": "Sin leer:",
   "notifications.urgent": "Urgente",
@@ -13989,11 +13988,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.group.work": "Su trabajo",
   "notifications.group.system": "Sistema",
   "notifications.group.security": "Seguridad",
-  "notifications.banner": "Urgente",
-  "notifications.look": "Verlo",
-  "notifications.look_at": "Verlo: {what}",
-  "notifications.snooze_tomorrow": "Posponer hasta mañana",
-  "notifications.snooze_tomorrow_one": "Posponer hasta mañana: {what}",
   "notifications.kind.records_to_review":
     "{count, plural, one {# registro está} other {#{more, select, yes {+} other {}} registros están}} en espera de revisión",
   "notifications.kind.changes_to_review":
@@ -15581,7 +15575,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Este registro tiene números de identificación. Se eliminan con él y, mientras tanto, quedan libres para otros registros. Al restaurarlo desde la lista de eliminados los recupera, si ningún otro registro ha tomado uno.",
   "preservation.fixity.new": "Nuevo:",
   "preservation.fixity.unseen":
-    "{count, plural, one {# archivo no pasó su comprobación y nadie lo ha revisado todavía.} other {# archivos no pasaron su comprobación y nadie los ha revisado todavía.}} Un mensaje permanece en la parte superior de todas las pantallas hasta que alguien lo haga.",
+    "{count, plural, one {# archivo no pasó su comprobación y nadie lo ha revisado todavía.} other {# archivos no pasaron su comprobación y nadie los ha revisado todavía.}} La campana lo muestra como urgente hasta que alguien lo haga.",
   "preservation.fixity.emailed":
     "Se envía un solo correo sobre cada uno a los administradores del sistema.",
   "preservation.fixity.no_email":

@@ -1,0 +1,29 @@
+/* A ring that spreads from the bell three times, then stops (S-3400). It
+   grows and fades slowly: it never flashes. */
+.pulse {
+  position: absolute;
+  inset: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--link);
+  opacity: 0;
+  pointer-events: none;
+  animation: pulse 1.5s ease-out 3;
+}
+.pulse[data-urgent="true"] {
+  background: var(--pill-red-text);
+}
+@keyframes pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}

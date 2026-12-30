@@ -75,7 +75,7 @@ async function giveWork(db: Database): Promise<void> {
   await db.execute(sql`DELETE FROM public.notification_people`);
 }
 
-/** A good backup, so no later test meets the banner. */
+/** A good backup, so no later test meets it. */
 async function fixBackup(db: Database): Promise<void> {
   await db.execute(sql`
     INSERT INTO public.backup_runs (id, kind, started_at, finished_at, outcome, file_name,
@@ -112,10 +112,15 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
     await signInRoot(page);
     const bell = page.getByRole("button", { name: /^Notifications/ });
     const panel = page.getByRole("dialog", { name: "Notifications" });
-    // Only the urgent one is above the screen.
-    const banner = page.getByRole("region", { name: "Urgent" });
-    await expect(banner.getByText(/The last backup failed/)).toBeVisible();
-    await expect(banner.locator("p")).toHaveCount(1);
+    // The urgent one is said by the bell, and pulses; nothing lies over the page (S-3400).
+    const pulse = page.getByTestId("bell-pulse");
+    await expect(bell).toHaveAccessibleName(/, 1 urgent$/);
+    await expect(pulse).toHaveAttribute("data-urgent", "true");
+    await expect(pulse).toHaveCSS("animation-iteration-count", "3");
+    await page.screenshot({ path: join(SHOTS, "bell-pulsing.png") });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(pulse).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: null });
 
     for (const [name, width, height] of [
       ["desktop", 1280, 860],
@@ -125,7 +130,7 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
         await page.emulateMedia({ colorScheme });
         await page.setViewportSize({ width, height });
         await page.goto("/");
-        await expect(bell).toHaveAccessibleName(/, \d+ unread$/);
+        await expect(bell).toHaveAccessibleName(/, \d+ unread, 1 urgent$/);
         await bell.click();
         await expect(panel.getByRole("link", { name: /3 new messages/ })).toBeVisible();
         const box = await panel.boundingBox();
@@ -149,7 +154,6 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
 
         await page.goto("/notifications");
         await expect(page.getByRole("link", { name: /42 records made/ })).toBeVisible();
-        await expect(banner).toBeVisible();
         await page.screenshot({
           path: join(SHOTS, `page-${name}-${colorScheme}.png`),
           fullPage: true,
@@ -162,7 +166,7 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
       }
     }
 
-    // Dismiss one, put it back, snooze the urgent one: the banner goes with it.
+    // Dismiss one, put it back, snooze the urgent one: the bell says no more of it.
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto("/");
     await bell.click();
@@ -174,13 +178,13 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
     await panel.getByRole("button", { name: /^Tomorrow/ }).click();
     await expect(panel.getByRole("link", { name: /backup failed/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await expect(banner).toHaveCount(0);
+    await expect(bell).toHaveAccessibleName(/unread$/);
     await page.goto("/notifications");
     await page.getByLabel("Show", { exact: true }).selectOption("Snoozed");
     await expect(page.getByRole("link", { name: /backup failed/ })).toBeVisible();
-    // Brought back, ticked and dismissed, urgent as it is (S-3400): the banner goes too.
+    // Brought back, ticked and dismissed, urgent as it is (S-3400).
     await page.getByRole("button", { name: /^Bring back: .*backup failed/ }).click();
-    await expect(banner).toBeVisible();
+    await expect(bell).toHaveAccessibleName(/, 1 urgent$/);
     await page.getByLabel("Show", { exact: true }).selectOption("In the bell now");
     await page.getByRole("checkbox", { name: /^Select: .*backup failed/ }).check();
     await expect(page.getByText(/^Dismissing an urgent one doesn't fix it/)).toBeVisible();
@@ -188,7 +192,7 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
     await page.getByRole("button", { name: "Dismiss", exact: true }).click();
     await expect(page.getByText("Dismissed.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /backup failed/ })).toHaveCount(0);
-    await expect(banner).toHaveCount(0);
+    await expect(bell).toHaveAccessibleName(/unread$/);
     expect(errors).toEqual([]);
   } finally {
     await fixBackup(db);

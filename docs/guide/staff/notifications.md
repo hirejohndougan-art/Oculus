@@ -1,6 +1,6 @@
 # Notifications: the bell
 
-The bell at the top of every page, gathers everything Oculus has to tell you, on every site you use. The number on it is what you haven't read. You see only what your role lets you see, and the list is yours alone.
+The bell at the top of every page, gathers everything Oculus has to tell you, on every site you use. The number on it is what you haven't read, and it pulses for a few seconds when something new comes (never, if your device is set to show less motion). You see only what your role lets you see, and the list is yours alone.
 
 ## Opening it
 
@@ -23,7 +23,7 @@ Choose a notification to go to the thing it is about. That also marks it read.
 
 None of this changes the thing itself, or anyone else's list. A notification also leaves by itself once it is dealt with: when the loan comes back, say, or the messages are read.
 
-**Urgent** ones (a failed backup, updates that have stopped, wrong two-step codes) also show in a yellow box above every page. They can be snoozed or dismissed like any other. Dismissing one doesn't fix it: it comes back if it happens again, such as when the next backup fails too.
+**Urgent** ones (a failed backup, updates that have stopped, wrong two-step codes) come first, and the bell pulses red on each page until you open it. They can be snoozed or dismissed like any other. Dismissing one doesn't fix it: it comes back if it happens again, such as when the next backup fails too.
 
 **Wrong two-step codes** say when the last one was typed. If it was you, choose **That was me** and it goes for good; it comes back only if another wrong code is typed. If it wasn't you, choose a new password and tell your system manager.
 

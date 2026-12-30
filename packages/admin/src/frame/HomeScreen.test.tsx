@@ -74,14 +74,13 @@ describe("a site's home", () => {
     expect(router.state.location.pathname).toBe(`/sites/${SITE_1}/home`);
     const part = heading.closest("section");
     if (part === null) throw new Error("the section");
-    // One of the three: another is the second site's, and the urgent one is
-    // in the frame's own note above.
+    // Two of the three, the urgent one first: another is the second site's.
     await waitFor(() => {
       expect(
         within(part)
           .getAllByRole("link")
           .map((l) => l.getAttribute("href")),
-      ).toEqual([LOAN.link]);
+      ).toEqual([ALERT.link, LOAN.link]);
     });
     const nav = screen.getByRole("navigation", { name: "Oculus" });
     expect(within(nav).getByRole("link", { name: "Home" }).getAttribute("href")).toBe(
@@ -119,11 +118,6 @@ describe("a site's home", () => {
     const recent = screen.getByRole("region", { name: "Changed last" });
     expect(within(recent).getAllByRole("listitem")).toHaveLength(4);
     expect(container.querySelector("b")).toBeNull();
-  });
-
-  it("says there is nothing else when only something urgent is open", async () => {
-    open([ALERT]);
-    expect(await screen.findByText("Nothing else needs you right now.")).toBeTruthy();
   });
 
   it("leaves out what there is none of", async () => {

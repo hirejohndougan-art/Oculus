@@ -4434,7 +4434,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.move_to_authenticator.start_setting_up": "Start setting up",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Two-step sign-in",
   "two_step.wrong_codes":
-    'Wrong codes were typed for your account {recent, plural, one {once} other {# times}} in the last 30 days, the last on {when}, by someone who had already given the right password. If that was you, choose "That was me" on the notification and it goes away. If it wasn\'t, choose a new password with "Forgot your password?" on the sign-in screen, and tell your system manager.',
+    'Wrong codes were typed for your account {recent, plural, one {once} other {# times}} in the last 30 days, the last on {when}, by someone who had already given the right password. If that was you, choose "That was me" on the notification, in the bell, and it goes away. If it wasn\'t, choose a new password with "Forgot your password?" on the sign-in screen, and tell your system manager.',
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "There is nothing to change here: your two-step sign-in already uses an authenticator app, or your organization uses emailed codes only. To change it, ask a system manager to reset it.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -7638,7 +7638,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "When the other copy was last found unchanged, choose Put back from the other copy: Oculus reads that copy again first and writes it over the damaged one only if it is still unchanged. Oculus never does this by itself; a second copy found missing is copied there again by the background job. A file over 1 GB is put back by hand (the second location keeps the files folder's layout).",
   "preservation.fixity.new": "New:",
   "preservation.fixity.unseen":
-    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} A message stays at the top of every screen until someone has.",
+    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} The bell shows it as urgent until someone has.",
   "preservation.fixity.emailed": "System managers are emailed once about each.",
   "preservation.fixity.no_email":
     "Email isn't set up on this server, so nobody was emailed. Whoever runs the server can turn it on.",
@@ -9643,7 +9643,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.category.safekeeping": "Files and safekeeping",
   "home.needs": "What needs you today",
   "home.nothing_needed": "Nothing needs you right now.",
-  "home.nothing_else": "Nothing else needs you right now.",
   "home.not_today": "Not today",
   "home.not_today_one": "Not today: {what}",
   "home.see_all": "See all {count}",
@@ -13879,7 +13878,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Staff notifications (T-202, D-820).
   "notifications.title": "Notifications",
   "notifications.bell":
-    "Notifications, {count, plural, =0 {none unread} one {# unread} other {# unread}}",
+    "Notifications, {count, plural, =0 {none unread} one {# unread} other {# unread}}{urgent, plural, =0 {} other {, # urgent}}",
   "notifications.none": "Nothing needs you right now.",
   "notifications.new": "Unread:",
   "notifications.urgent": "Urgent",
@@ -13946,11 +13945,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.group.work": "Your work",
   "notifications.group.system": "System",
   "notifications.group.security": "Security",
-  "notifications.banner": "Urgent",
-  "notifications.look": "Look at it",
-  "notifications.look_at": "Look at it: {what}",
-  "notifications.snooze_tomorrow": "Snooze until tomorrow",
-  "notifications.snooze_tomorrow_one": "Snooze until tomorrow: {what}",
   // What each kind says: no donor, no visitor, no NAGPRA or protocol detail.
   "notifications.kind.records_to_review":
     "{count, plural, one {# record is} other {#{more, select, yes {+} other {}} records are}} waiting for review",
