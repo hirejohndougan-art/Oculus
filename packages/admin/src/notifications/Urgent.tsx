@@ -1,11 +1,11 @@
 /**
  * The banner above every screen (T-202d, D-820): only what is urgent, which
- * stays until it is fixed or snoozed, or the person answers for it (S-2200). Everything else is in the bell. Its
+ * stays until it is fixed, snoozed or cleared (S-2200, S-3400). Everything else is in the bell. Its
  * own chunk, loaded when there is something to say.
  */
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { isClearableKind, type StaffNotification } from "@oculus/core/notifications";
+import { isAnswerableKind, type StaffNotification } from "@oculus/core/notifications";
 import { problemText } from "../api";
 import { t } from "../i18n";
 import { changeNotifications } from "./data";
@@ -41,16 +41,17 @@ export default function UrgentBanner(props: { readonly urgent: readonly StaffNot
               <Link to={n.link} aria-label={t("notifications.look_at", { what: text })}>
                 {t("notifications.look")}
               </Link>
-              {isClearableKind(n.kind) ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  aria-label={t("notifications.was_me_one", { what: text })}
-                  onClick={() => void away(n, "clear")}
-                >
-                  {t("notifications.was_me")}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={t(
+                  isAnswerableKind(n.kind) ? "notifications.was_me_one" : "notifications.clear_one",
+                  { what: text },
+                )}
+                onClick={() => void away(n, "clear")}
+              >
+                {t(isAnswerableKind(n.kind) ? "notifications.was_me" : "notifications.clear")}
+              </button>
               <button
                 type="button"
                 disabled={busy}

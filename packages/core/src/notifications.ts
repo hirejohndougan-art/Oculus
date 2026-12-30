@@ -17,7 +17,7 @@
  * Every notification has a `level`, which only rises: when the newest thing
  * behind it arrived, or how bad it is. A mark holds for the level it was
  * made at, so a cleared or read one shows again only when it gets worse or
- * happens again. `urgent` ones can be snoozed, never cleared or turned off.
+ * happens again. `urgent` ones can be cleared too (S-3400), never turned off.
  */
 
 export const NOTIFICATION_GROUPS = Object.freeze([
@@ -33,7 +33,7 @@ export interface NotificationKindRule {
   readonly group: NotificationGroup;
   readonly sort: "event" | "condition";
   readonly urgent?: true;
-  /** Urgent, but the person can say it is dealt with ("That was me", S-2200); a new one shows again. */
+  /** Cleared by saying it is dealt with ("That was me", S-2200). */
   readonly answerable?: true;
 }
 
@@ -112,10 +112,9 @@ export function notificationRule(kind: NotificationKind): NotificationKindRule {
   return NOTIFICATION_KINDS[kind];
 }
 
-/** Whether a person may clear one of this kind: an urgent one stays until it is over, unless they can answer for it. */
-export function isClearableKind(kind: NotificationKind): boolean {
-  const rule = notificationRule(kind);
-  return rule.urgent !== true || rule.answerable === true;
+/** Whether one of this kind is cleared by answering for it, in its own words. */
+export function isAnswerableKind(kind: NotificationKind): boolean {
+  return notificationRule(kind).answerable === true;
 }
 
 /** Events are shown, and kept, this long. */
@@ -205,8 +204,7 @@ export function markedNotification(
     urgent,
     read: marks.readLevel !== null && fact.level <= marks.readLevel,
     snoozedUntil: snoozed ? marks.snoozedUntil : null,
-    cleared:
-      isClearableKind(fact.kind) && marks.clearedLevel !== null && fact.level <= marks.clearedLevel,
+    cleared: marks.clearedLevel !== null && fact.level <= marks.clearedLevel,
   });
 }
 

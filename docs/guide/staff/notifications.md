@@ -14,16 +14,16 @@ Choose the bell. The most recent notifications show in groups:
 
 Choose a notification to go to the thing it is about. That also marks it read.
 
-## Snoozing and clearing
+## Snoozing and dismissing
 
 - **Snooze** hides one until later today, tomorrow, next week or a day you pick. It comes back at 8:00 in the morning, your time (later today: about three hours on).
-- **Clear** takes one away. It comes back only if something new happens or it gets worse, such as another message, or a loan a month later still out.
+- **Dismiss** takes one away, whatever it is. It comes back only if something new happens or it gets worse, such as another message, or a loan a month later still out.
 - **Undo** puts back what you just did.
-- **Mark all read** and **Clear group** do several at once.
+- **Mark all read** and **Dismiss group** do several at once.
 
 None of this changes the thing itself, or anyone else's list. A notification also leaves by itself once it is dealt with: when the loan comes back, say, or the messages are read.
 
-**Urgent** ones (a failed backup, updates that have stopped, wrong two-step codes) also show in a yellow box above every page. They can be snoozed, but not cleared until they are over.
+**Urgent** ones (a failed backup, updates that have stopped, wrong two-step codes) also show in a yellow box above every page. They can be snoozed or dismissed like any other. Dismissing one doesn't fix it: it comes back if it happens again, such as when the next backup fails too.
 
 **Wrong two-step codes** say when the last one was typed. If it was you, choose **That was me** and it goes for good; it comes back only if another wrong code is typed. If it wasn't you, choose a new password and tell your system manager.
 
@@ -32,8 +32,8 @@ None of this changes the thing itself, or anyone else's list. A notification als
 **View all**, at the foot of the panel, opens a page with every notification. There you can:
 
 - open and shut each group;
-- show only the unread, snoozed or cleared ones, one group or one site, or search the words;
-- tick several, then mark them read, snooze them, clear them or bring them back;
+- show only the unread, snoozed or dismissed ones, one group or one site, or search the words;
+- tick several, then mark them read, snooze them, dismiss them or bring them back;
 - turn off a group you don't want, under **What your bell shows**. Urgent ones still show.
 
 News about finished work stays for 30 days. Emails Oculus sends are the same as before.

@@ -88,7 +88,7 @@ describe("the bell", () => {
     );
   });
 
-  it("shows each group with its links, sites and times, and no Clear on an urgent one", async () => {
+  it("shows each group with its links, sites and times, and an urgent one's own way to dismiss it", async () => {
     server([ALERT, note(), SECOND_SITE, LOAN]);
     renderAt(`/sites/${SITE_1}`);
     const panel = await openBell();
@@ -101,27 +101,28 @@ describe("the bell", () => {
     expect(link.getAttribute("href")).toBe("/loans/l1");
     expect(link.textContent).toContain("Dec 1, 2026");
     const security = within(panel).getByRole("region", { name: "Security" });
-    expect(within(security).queryByRole("button", { name: /^Clear/ })).toBeNull();
+    expect(within(security).queryByRole("button", { name: /^Dismiss: / })).toBeNull();
+    expect(within(security).getByRole("button", { name: /^That was me/ })).toBeTruthy();
     expect(within(security).getByRole("button", { name: /^Snooze/ })).toBeTruthy();
   });
 
-  it("clears one, takes it back with Undo, and clears a group but not what is urgent", async () => {
+  it("dismisses one, takes it back with Undo, and dismisses a whole group", async () => {
     const sent = server([note(), SECOND_SITE, LOAN]);
     renderAt(`/sites/${SITE_1}`);
     const panel = await openBell();
     await userEvent.click(
-      await within(panel).findByRole("button", { name: /^Clear: Loan LO-2026-003/ }),
+      await within(panel).findByRole("button", { name: /^Dismiss: Loan LO-2026-003/ }),
     );
     await waitFor(() => {
       expect(within(panel).queryByRole("region", { name: "Due and overdue" })).toBeNull();
     });
-    expect(within(panel).getByRole("status").textContent).toContain("Cleared.");
+    expect(within(panel).getByRole("status").textContent).toContain("Dismissed.");
     // The button went with its row: the keyboard is still in the panel.
     expect(panel.contains(document.activeElement)).toBe(true);
     await userEvent.click(within(panel).getByRole("button", { name: "Undo" }));
     await within(panel).findByRole("region", { name: "Due and overdue" });
     await userEvent.click(
-      within(panel).getByRole("button", { name: "Clear group: Needs your review" }),
+      within(panel).getByRole("button", { name: "Dismiss group: Needs your review" }),
     );
     await screen.findByRole("button", { name: "Notifications, none unread", hidden: true });
     const last = sent.filter((r) => r.path === "/api/notifications/changes").at(-1);

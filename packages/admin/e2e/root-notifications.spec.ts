@@ -162,11 +162,11 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
       }
     }
 
-    // Clear one, put it back, snooze the urgent one: the banner goes with it.
+    // Dismiss one, put it back, snooze the urgent one: the banner goes with it.
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto("/");
     await bell.click();
-    await panel.getByRole("button", { name: /^Clear: .*42 records/ }).click();
+    await panel.getByRole("button", { name: /^Dismiss: .*42 records/ }).click();
     await expect(panel.getByRole("link", { name: /42 records/ })).toHaveCount(0);
     await panel.getByRole("button", { name: "Undo" }).click();
     await expect(panel.getByRole("link", { name: /42 records/ })).toBeVisible();
@@ -178,6 +178,17 @@ test("the bell, its panel and its page, on a desktop and a phone, light and dark
     await page.goto("/notifications");
     await page.getByLabel("Show", { exact: true }).selectOption("Snoozed");
     await expect(page.getByRole("link", { name: /backup failed/ })).toBeVisible();
+    // Brought back, ticked and dismissed, urgent as it is (S-3400): the banner goes too.
+    await page.getByRole("button", { name: /^Bring back: .*backup failed/ }).click();
+    await expect(banner).toBeVisible();
+    await page.getByLabel("Show", { exact: true }).selectOption("In the bell now");
+    await page.getByRole("checkbox", { name: /^Select: .*backup failed/ }).check();
+    await expect(page.getByText(/^Dismissing an urgent one doesn't fix it/)).toBeVisible();
+    await page.screenshot({ path: join(SHOTS, "dismissing-urgent.png"), fullPage: true });
+    await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+    await expect(page.getByText("Dismissed.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /backup failed/ })).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
     await fixBackup(db);

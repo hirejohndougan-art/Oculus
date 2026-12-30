@@ -54,9 +54,10 @@ describe("a person's marks", () => {
     expect(mark({ snoozedUntil: "2026-12-23T15:00:00.000Z" }).snoozedUntil).toBeNull();
   });
 
-  it("never clear an urgent one", () => {
+  it("clear an urgent one too, until it happens again (S-3400)", () => {
     const urgent: NotificationFact = { ...fact, kind: "backup_failed" };
-    expect(mark({ clearedLevel: 99 }, urgent)).toMatchObject({ urgent: true, cleared: false });
+    expect(mark({ clearedLevel: 10 }, urgent)).toMatchObject({ urgent: true, cleared: true });
+    expect(mark({ clearedLevel: 10 }, { ...urgent, level: 11 }).cleared).toBe(false);
   });
 
   it("clear a wrong-codes alert the person answers for, until there is a newer one (S-2200)", () => {

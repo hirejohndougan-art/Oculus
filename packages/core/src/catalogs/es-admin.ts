@@ -13973,8 +13973,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.selected":
     "{count, plural, =0 {Ninguna seleccionada} one {# seleccionada} other {# seleccionadas}}",
   "notifications.mark_read": "Marcar como leídas",
-  "notifications.urgent_stay":
-    "Las urgentes se pueden posponer, pero permanecen hasta que se resuelvan. Una alerta de inicio de sesión desaparece cuando usted indica que fue usted.",
+  "notifications.urgent_not_fixed":
+    "Descartar una urgente no la resuelve. Vuelve si ocurre otra vez.",
   "notifications.none_match": "Ninguna notificación coincide.",
   "notifications.show_more": "Mostrar más (quedan {count})",
   "notifications.home": "Volver a sus sitios",
