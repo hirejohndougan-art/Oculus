@@ -1,6 +1,6 @@
 # Sites
 
-An install holds one **organization** and one or more **sites**. A site is a catalog with its own ID numbers, people, roles and public website: for example a society's archive and the library it hosts, or an archive and a cemetery project. This page is for the system manager.
+An install holds one **organization** and one or more **sites**. A site is a catalog with its own ID numbers, people, roles and public website: for example a society's archive and the library it hosts, or an archive and a cemetery project. This page is for system managers and site managers.
 
 ## What a site is
 
@@ -8,7 +8,15 @@ An install holds one **organization** and one or more **sites**. A site is a cat
 - Each site has its own ID number rules, templates in use, settings and public design (the staff guide's [public site design](../staff/the-public-site-design.md)).
 - Everything lives in the one database and one files folder. Sites are not separate installs: for two organizations that must be kept apart, run two installs.
 
-The first site is made by `npm run setup`. After that, only the system manager makes and renames sites, in the admin under **Settings › Sites**. A site's ID (a lowercase UUID) is shown there; you need it to publish a site (below).
+The first site is made by `npm run setup`. After that, sites are made in the admin, on **Manage sites** (below). A system manager also has **Settings › Sites**, with a site's password and the step-by-step way to set up a new site.
+
+## Making and managing sites
+
+**Manage sites**, under the site's name at the top of the menu, lists the sites you manage; a system manager sees every site. Each shows its web address, how many records it has, who manages it and who can see it.
+
+- **Make a site** needs a name. A site manager needs nobody's approval: they become the new site's manager, and it starts **closed to visitors** until they open it in its settings.
+- **Rename** changes the name everywhere. **Change address** changes the site's name in its web address; links to the old one are sent on.
+- **Settings and who can see it** opens the site's own settings, where it is opened or closed to visitors.
 
 ## Giving a site a public address
 
@@ -32,9 +40,25 @@ Setting `OCULUS_OAI_ADMIN_EMAIL` turns on OAI-PMH at `/oai` on the public sites,
 
 A harvester remembers each record by a name. On a site with a web address of its own the name holds that address (`oai:archive.example.org:<record ID>`). On a site at a path it holds the site's ID instead (`oai:site-<site ID>.oculus.invalid:<record ID>`), so renaming the site or its path, or moving Oculus to another address, changes nothing for harvesters but where to ask. If such a site later gets a web address of its own, put its ID in `OCULUS_OAI_KEEP_NAMES` to keep the same names (D-1485).
 
-## Removing or merging sites
+## Deleting a site
 
-The admin has no way to delete a site that has records, and this guide does not describe one: a site's history is in the change log. To retire a site, withdraw its public address and its records' publication, and leave it. If you need two sites joined, ask for help before you move records.
+A site manager can ask for their own site to be deleted: **Manage sites**, **Delete**, then a reason and the site's name typed. A system manager is told in their notifications and answers there with **Approve, to the trash** or **Say no**. Until then nothing changes, and the request can be taken back. A system manager's own deletion needs no second yes.
+
+A site in the **Trash** closes at once, to visitors and to its staff. Its records, files, people and settings stay as they were, for at least 30 days, and its site manager or a system manager can **Put it back** exactly as it was.
+
+**Nothing is erased, not even after the 30 days.** Oculus has no way yet to erase a site for good. Until it has, a site stays in the trash, and backups hold it like everything else.
+
+Oculus refuses, and says why, while:
+
+- something of the site is on a loan that isn't closed, in or out;
+- one of its records is shown on another site, or offered to one;
+- another site's records use a person, a place or a collection of this one;
+- a donor recorded here also gave things to another site;
+- it is on the shared portal, or it is the organization's only site.
+
+Storage places and gifts belong to the organization, not to one site, so they are never touched.
+
+To join two sites, ask for help before you move records.
 
 ## Checking a site
 

@@ -461,6 +461,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   staff_tickets: ["INSERT", "UPDATE"],
   staff_ticket_posts: ["INSERT"],
   staff_ticket_people: ["INSERT", "UPDATE", "DELETE"],
+  // Who made a site (S-3340, D-1505, 1505), and asking for one to be deleted
+  // (S-3350, D-1506, 1506): kept, never deleted.
+  site_creations: ["INSERT"],
+  site_deletions: ["INSERT", "UPDATE"],
   // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],

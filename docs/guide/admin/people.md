@@ -12,7 +12,8 @@ Each install has **one system manager**: the first account, the one `npm run set
 - make site managers, and give roles on **every site**;
 - send someone a password reset link, reset their two-step sign-in, or sign them out everywhere;
 - make, change and delete custom roles (below);
-- change the System settings, make and rename sites, and set site passwords.
+- change the System settings and set site passwords;
+- approve deleting a site ([Sites](sites.md#deleting-a-site)). Site managers make and rename their own sites.
 
 The system manager's account can't be disabled ("This is the last active system manager"). Keep its password and two-step sign-in safe, and its recovery codes somewhere other than the computer it signs in from.
 

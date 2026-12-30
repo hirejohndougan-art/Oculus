@@ -105,6 +105,13 @@ export function sitePublicAccessOperations(run: Runner): SitePublicAccessOperati
             "A site's public access is open, password or restricted.",
           );
         }
+        if (access !== "restricted") {
+          // A site in the trash stays closed until it is put back (S-3350).
+          const { openSiteDeletion } = await import("@oculus/db/on-demand");
+          if ((await openSiteDeletion(tx, who.organizationId, site.siteId))?.state === "trash") {
+            return refusal(["access"], "in_trash", "This site is in the trash. Put it back first.");
+          }
+        }
         const written = await writePublicAccess(
           tx,
           who.organizationId,

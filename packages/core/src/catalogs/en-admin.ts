@@ -14013,6 +14013,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     'Your change of {named, select, yes {"{name}"} other {a record}} {detail, select, closed {was closed, because the record changed meanwhile} other {was turned down}}',
   "notifications.kind.tickets_new":
     "{count, plural, one {A ticket is} other {# tickets are}} waiting for someone to look",
+  "notifications.kind.site_deletions_asked":
+    "{count, plural, one {Someone asks} other {People ask}} for {count, plural, one {a site} other {# sites}} to be deleted",
   "notifications.kind.ticket_answered":
     '{named, select, yes {There is news of your ticket "{name}"} other {There is news of one of your tickets}}',
   "notifications.kind.import_finished":
@@ -14675,4 +14677,89 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "visitorbox.choose": "Choose a message.",
   "visitorbox.who_reads":
     "Visitors’ names and contact details are read only by a site’s managers and the people they choose.",
+  "sites.title": "Sites",
+  "sites.lead": "The sites you manage. You can make another whenever you need one.",
+  "sites.lead_system": "Every site of this organization.",
+  "sites.not_yours": "This page is for a site’s managers and for system managers.",
+  "sites.for_changes": "For changes to sites",
+  "sites.action_for": "{action}: {name}",
+  "sites.address": "Web address",
+  "sites.records": "Records",
+  "sites.n_records": "{count, plural, one {# record} other {# records}}",
+  "sites.managers": "Managers",
+  "sites.no_managers": "Nobody yet",
+  "sites.settings": "Settings and who can see it",
+  "sites.in_trash": "In the trash",
+  "sites.access.open": "Open to everyone",
+  "sites.access.password": "Open with a password",
+  "sites.access.restricted": "Closed to visitors",
+  "sites.new.title": "Make a site",
+  "sites.new.help":
+    "You become its site manager. It starts closed to visitors, so you can set it up first and open it in its settings when it is ready.",
+  "sites.new.help_system": "It has its own ID numbers, records, people and public pages.",
+  "sites.new.name": "Its name",
+  "sites.new.address": "Name in its web address",
+  "sites.new.address_help":
+    "It will be at {base}{what}/. Leave it empty to have one made from the name.",
+  "sites.new.make": "Make the site",
+  "sites.new.made": "{name} is made.",
+  "sites.new.open": "Open {name}",
+  "sites.new.set_up": "Its settings",
+  "sites.new.done": "Done",
+  "sites.rename.rename": "Rename",
+  "sites.rename.of": "Rename {name}",
+  "sites.rename.new_name": "New name",
+  "sites.rename.save": "Save the name",
+  "sites.rename.done": "It is called {name} now.",
+  "sites.delete.delete": "Delete",
+  "sites.delete.title": "Delete {name}?",
+  "sites.delete.help":
+    "A system manager is asked first. Until they say yes, nothing changes. Then the site closes to visitors and staff.",
+  "sites.delete.help_system":
+    "The site closes to visitors and staff at once, and goes to the trash.",
+  "sites.delete.kept":
+    "It stays in the trash, with everything in it, for at least {count, plural, one {# day} other {# days}}, and can be put back as it was. Nothing is erased by itself after that either.",
+  "sites.delete.reason": "Why?",
+  "sites.delete.type_name": "To be sure, type its name: {name}",
+  "sites.delete.ask": "Ask for it to be deleted",
+  "sites.delete.to_trash": "Put it in the trash",
+  "sites.delete.asked":
+    "A system manager is asked to delete {name}. Nothing changes until they answer.",
+  "sites.delete.in_trash": "{name} is in the trash.",
+  "sites.asked.by": "{name} asked for this site to be deleted, {when}:",
+  "sites.asked.waiting": "A system manager answers. Nothing has changed yet.",
+  "sites.asked.yours_to_answer": "Nothing changes until you answer.",
+  "sites.asked.approve": "Approve, to the trash",
+  "sites.asked.say_no": "Say no",
+  "sites.asked.said_no": "{name} stays.",
+  "sites.asked.sure": "Put {name} in the trash?",
+  "sites.asked.take_back": "Take the request back",
+  "sites.asked.taken_back": "The request is taken back. {name} stays.",
+  "sites.asked.turned_down": "{name} said no to deleting this site, {when}.",
+  "sites.trash.title": "Trash",
+  "sites.trash.help":
+    "Sites here are closed to visitors and staff. Each is kept whole for at least {count, plural, one {# day} other {# days}}, and Oculus doesn’t erase it by itself after that.",
+  "sites.trash.none": "The trash is empty.",
+  "sites.trash.by": "Asked for by {asked}, put in the trash by {approved}, {when}:",
+  "sites.trash.kept_until": "Kept at least until {when}.",
+  "sites.trash.put_back": "Put it back",
+  "sites.trash.is_back": "{name} is back as it was.",
+  "sites.manage": "Manage sites",
+  "sites.no.gone": "That site isn’t there any more.",
+  "sites.no.name_differs": "Type the site’s name exactly as it is.",
+  "sites.no.invalid_reason": "Say why, in at most 1,000 characters.",
+  "sites.no.last_site": "It can’t be deleted: it is the only site this organization has.",
+  "sites.no.loans_open":
+    "It can’t be deleted yet: something of this site is on a loan that isn’t closed. Close every loan first.",
+  "sites.no.shared_elsewhere":
+    "It can’t be deleted yet: some of its records are shown on another site, or offered to one. Stop sharing them first.",
+  "sites.no.used_elsewhere":
+    "It can’t be deleted yet: another site’s records use a person, a place or a collection of this one. Change those records first.",
+  "sites.no.gifts_elsewhere":
+    "It can’t be deleted yet: a donor recorded here also gave things to another site. Record that donor on the other site first.",
+  "sites.no.on_portal":
+    "It can’t be deleted yet: it is on the shared portal. Take it off there first.",
+  "sites.no.already_asked": "That has been asked for already.",
+  "sites.no.not_asked": "Nobody is asking for this site to be deleted any more.",
+  "sites.no.not_in_trash": "This site isn’t in the trash any more.",
 });

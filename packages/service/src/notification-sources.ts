@@ -861,6 +861,34 @@ const tickets: NotificationSource = {
   },
 };
 
+/** Sites whose managers ask for them to be deleted (S-3350): system managers answer. */
+const siteDeletions: NotificationSource = {
+  kinds: ["site_deletions_asked"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      if (!access.value.systemManager) return { ok: true, value: undefined };
+      const { siteDeletionsAsked } = await import("@oculus/db/on-demand");
+      return { ok: true, value: await siteDeletionsAsked(tx, who.organizationId) };
+    });
+    return from(found, (asked) =>
+      asked === undefined
+        ? []
+        : [
+            {
+              kind: "site_deletions_asked" as const,
+              id: "all",
+              level: levelOf(asked.newest),
+              at: asked.newest,
+              count: asked.count,
+              link: "/manage-sites",
+            },
+          ],
+    );
+  },
+};
+
 /** What a system manager looks after, for the whole install. */
 const system: NotificationSource = {
   kinds: [
@@ -1466,6 +1494,7 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   memberships,
   nagpra,
   tickets,
+  siteDeletions,
   ownWork,
   system,
   storedFiles,

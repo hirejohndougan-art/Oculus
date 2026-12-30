@@ -14012,6 +14012,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Su cambio de {named, select, yes {«{name}»} other {un registro}} {detail, select, closed {se cerró porque el registro cambió entretanto} other {se rechazó}}",
   "notifications.kind.tickets_new":
     "{count, plural, one {Un ticket espera} other {# tickets esperan}} a que alguien lo revise",
+  "notifications.kind.site_deletions_asked":
+    "{count, plural, one {Piden eliminar un sitio} other {Piden eliminar # sitios}}",
   "notifications.kind.ticket_answered":
     '{named, select, yes {Hay novedades de su ticket "{name}"} other {Hay novedades de uno de sus tickets}}',
   "notifications.kind.import_finished":
@@ -16501,4 +16503,91 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "visitorbox.choose": "Elija un mensaje.",
   "visitorbox.who_reads":
     "Los nombres y datos de contacto de los visitantes solo los leen los responsables de un sitio y las personas que ellos eligen.",
+  "sites.title": "Sitios",
+  "sites.lead": "Los sitios que administra. Puede crear otro cuando lo necesite.",
+  "sites.lead_system": "Todos los sitios de esta organización.",
+  "sites.not_yours":
+    "Esta página es para los administradores de un sitio y los administradores del sistema.",
+  "sites.for_changes": "Para los cambios en los sitios",
+  "sites.action_for": "{action}: {name}",
+  "sites.address": "Dirección web",
+  "sites.records": "Registros",
+  "sites.n_records": "{count, plural, one {# registro} other {# registros}}",
+  "sites.managers": "Administradores",
+  "sites.no_managers": "Nadie todavía",
+  "sites.settings": "Configuración y quién puede verlo",
+  "sites.in_trash": "En la papelera",
+  "sites.access.open": "Abierto a todos",
+  "sites.access.password": "Abierto con contraseña",
+  "sites.access.restricted": "Cerrado a los visitantes",
+  "sites.new.title": "Crear un sitio",
+  "sites.new.help":
+    "Usted será su administrador. Empieza cerrado a los visitantes, para que pueda prepararlo primero y abrirlo en su configuración cuando esté listo.",
+  "sites.new.help_system":
+    "Tiene sus propios números de identificación, registros, personas y páginas públicas.",
+  "sites.new.name": "Su nombre",
+  "sites.new.address": "Nombre en su dirección web",
+  "sites.new.address_help":
+    "Estará en {base}{what}/. Déjelo vacío para que se forme a partir del nombre.",
+  "sites.new.make": "Crear el sitio",
+  "sites.new.made": "{name} está creado.",
+  "sites.new.open": "Abrir {name}",
+  "sites.new.set_up": "Su configuración",
+  "sites.new.done": "Listo",
+  "sites.rename.rename": "Cambiar el nombre",
+  "sites.rename.of": "Cambiar el nombre de {name}",
+  "sites.rename.new_name": "Nombre nuevo",
+  "sites.rename.save": "Guardar el nombre",
+  "sites.rename.done": "Ahora se llama {name}.",
+  "sites.delete.delete": "Eliminar",
+  "sites.delete.title": "¿Eliminar {name}?",
+  "sites.delete.help":
+    "Primero se le pide a un administrador del sistema. Hasta que diga que sí, nada cambia. Después el sitio se cierra para los visitantes y el personal.",
+  "sites.delete.help_system":
+    "El sitio se cierra de inmediato para los visitantes y el personal, y va a la papelera.",
+  "sites.delete.kept":
+    "Se queda en la papelera, con todo lo que contiene, al menos {count, plural, one {# día} other {# días}}, y se puede devolver como estaba. Después tampoco se borra nada por sí solo.",
+  "sites.delete.reason": "¿Por qué?",
+  "sites.delete.type_name": "Para estar seguros, escriba su nombre: {name}",
+  "sites.delete.ask": "Pedir que se elimine",
+  "sites.delete.to_trash": "Ponerlo en la papelera",
+  "sites.delete.asked":
+    "Se le pide a un administrador del sistema que elimine {name}. Nada cambia hasta que responda.",
+  "sites.delete.in_trash": "{name} está en la papelera.",
+  "sites.asked.by": "{name} pidió que se elimine este sitio, {when}:",
+  "sites.asked.waiting": "Responde un administrador del sistema. Todavía no ha cambiado nada.",
+  "sites.asked.yours_to_answer": "Nada cambia hasta que usted responda.",
+  "sites.asked.approve": "Aprobar, a la papelera",
+  "sites.asked.say_no": "Decir que no",
+  "sites.asked.said_no": "{name} se queda.",
+  "sites.asked.sure": "¿Poner {name} en la papelera?",
+  "sites.asked.take_back": "Retirar la petición",
+  "sites.asked.taken_back": "La petición está retirada. {name} se queda.",
+  "sites.asked.turned_down": "{name} dijo que no a eliminar este sitio, {when}.",
+  "sites.trash.title": "Papelera",
+  "sites.trash.help":
+    "Los sitios que están aquí están cerrados para los visitantes y el personal. Cada uno se conserva completo al menos {count, plural, one {# día} other {# días}}, y Oculus tampoco lo borra por sí solo después.",
+  "sites.trash.none": "La papelera está vacía.",
+  "sites.trash.by": "Lo pidió {asked}; lo puso en la papelera {approved}, {when}:",
+  "sites.trash.kept_until": "Se conserva al menos hasta {when}.",
+  "sites.trash.put_back": "Devolverlo",
+  "sites.trash.is_back": "{name} está de vuelta como estaba.",
+  "sites.manage": "Administrar los sitios",
+  "sites.no.gone": "Ese sitio ya no está.",
+  "sites.no.name_differs": "Escriba el nombre del sitio exactamente como es.",
+  "sites.no.invalid_reason": "Diga por qué, en 1000 caracteres como máximo.",
+  "sites.no.last_site": "No se puede eliminar: es el único sitio que tiene esta organización.",
+  "sites.no.loans_open":
+    "Todavía no se puede eliminar: algo de este sitio está en un préstamo que no está cerrado. Cierre antes todos los préstamos.",
+  "sites.no.shared_elsewhere":
+    "Todavía no se puede eliminar: algunos de sus registros se muestran en otro sitio o se le han ofrecido. Deje antes de compartirlos.",
+  "sites.no.used_elsewhere":
+    "Todavía no se puede eliminar: los registros de otro sitio usan una persona, un lugar o una colección de este. Cambie antes esos registros.",
+  "sites.no.gifts_elsewhere":
+    "Todavía no se puede eliminar: un donante registrado aquí también dio objetos a otro sitio. Registre antes a ese donante en el otro sitio.",
+  "sites.no.on_portal":
+    "Todavía no se puede eliminar: está en el portal compartido. Quítelo antes de allí.",
+  "sites.no.already_asked": "Eso ya se ha pedido.",
+  "sites.no.not_asked": "Ya nadie pide que se elimine este sitio.",
+  "sites.no.not_in_trash": "Este sitio ya no está en la papelera.",
 });

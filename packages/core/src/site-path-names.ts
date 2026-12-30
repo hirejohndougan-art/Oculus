@@ -26,6 +26,8 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // System settings › API keys (T-162b2, D-350).
   "api-keys",
   "audit",
+  // The sites a person manages (S-3340).
+  "manage-sites",
   // The people who sign in, their profiles, messages and tickets (S-3170, S-3300, S-3310).
   "directory",
   "profile",

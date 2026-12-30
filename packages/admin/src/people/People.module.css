@@ -143,3 +143,14 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stack > p {
+  margin: 0;
+}
+.line {
+  display: block;
+}

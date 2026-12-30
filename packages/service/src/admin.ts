@@ -61,6 +61,7 @@ import {
   DEFAULT_ASSIGNMENT_PAGE,
   MAX_ASSIGNMENT_PAGE,
   deleteRoleAssignment,
+  insertPeopleEvent,
   insertRoleAssignment,
   insertSite,
   listStoredPathSites,
@@ -87,6 +88,7 @@ import {
   renameSite as renameStoredSite,
   sitesForPerson,
   writeOrganizationTimeZone,
+  writePublicAccess,
   writeSystemSettings,
   type Queryable,
   type RoleAssignment,
@@ -97,6 +99,7 @@ import {
   writeDesignDraft,
 } from "@oculus/db";
 import { RecordAccess, actorUser, notPermitted, readAccess, readExhibitAccess } from "./access.js";
+import { isAssistantRequest } from "./assistant.js";
 import type { ServiceContext, ServiceResult } from "./service.js";
 
 /** Runs one operation in its transaction (service.ts's `run`). */
@@ -692,6 +695,43 @@ export function adminOperations(run: Runner): AdminOperations {
     return { ok: true, value: access.userId };
   }
 
+  /**
+   * Who may make a site, or rename and address this one (S-3340, D-1505): a
+   * system manager; a site manager (the built-in role, for a whole site) one
+   * more, and their own. A site out of reach answers as a missing one.
+   */
+  async function siteKeeper(
+    tx: Queryable,
+    who: { organizationId: OrganizationId; actor: string },
+    request?: unknown,
+  ): Promise<ServiceResult<{ readonly userId: UserId; readonly system: boolean }>> {
+    const access = await readAccess(tx, who.organizationId, who.actor);
+    if (!access.ok) return access;
+    const a = access.value;
+    if (permits(a, "system.settings", { on: "organization" })) {
+      return { ok: true, value: { userId: access.userId, system: true } };
+    }
+    const keeps = (siteId: SiteId | null): boolean =>
+      a.grants.some(
+        (g) =>
+          g.role === "site_manager" &&
+          g.scope === null &&
+          grantPermissions(g).includes("site.people") &&
+          (siteId === null || g.siteId === null || g.siteId === siteId),
+      );
+    // A person's own decision, never Claude's: a new site would be outside
+    // the sites Claude was given (D-210).
+    if (!keeps(null) || (await isAssistantRequest(tx))) return notPermitted();
+    if (request !== undefined) {
+      const siteId = own(request, "siteId");
+      const organizationId = own(request, "organizationId") ?? who.organizationId;
+      if (organizationId !== who.organizationId || !isSiteId(siteId) || !keeps(siteId)) {
+        return refusal(["siteId"], "unknown_site", UNKNOWN_SITE);
+      }
+    }
+    return { ok: true, value: { userId: access.userId, system: false } };
+  }
+
   return {
     async myAccess(context) {
       return run("myAccess", context, async (tx, who) => {
@@ -781,7 +821,7 @@ export function adminOperations(run: Runner): AdminOperations {
 
     async createSite(context, request, options) {
       return run("createSite", context, async (tx, who) => {
-        const allowed = await systemManager(tx, who);
+        const allowed = await siteKeeper(tx, who);
         if (!allowed.ok) return allowed;
         if (!hasOnly(request, ["organizationId", "name", "publicPath"])) {
           return refusal(
@@ -798,6 +838,8 @@ export function adminOperations(run: Runner): AdminOperations {
             "An organization ID is a lowercase version 4 UUID.",
           );
         }
+        // A site manager's is in the organization they work in, and theirs.
+        if (!allowed.value.system && organizationId !== who.organizationId) return notPermitted();
         const id = newSiteId();
         const asked = own(request, "publicPath");
         if (asked !== undefined && asked !== null) {
@@ -806,6 +848,35 @@ export function adminOperations(run: Runner): AdminOperations {
         }
         const made = await insertSite(tx, { id, organizationId, name: own(request, "name") });
         if (!made.ok) return made;
+        const { userId, system } = allowed.value;
+        const { keepSiteCreation } = await import("@oculus/db/on-demand");
+        await keepSiteCreation(tx, organizationId, id, userId);
+        if (!system) {
+          // Theirs from the start, as given by themselves (1505), and closed
+          // to visitors until they open it.
+          const given = await insertRoleAssignment(tx, {
+            id: newRecordId(),
+            organizationId,
+            userId,
+            role: "site_manager",
+            siteId: id,
+            scope: null,
+            grantedBy: userId,
+          });
+          if (!given.ok) return given;
+          await insertPeopleEvent(tx, {
+            id: newRecordId(),
+            organizationId,
+            actorId: userId,
+            subjectId: userId,
+            kind: "role_granted",
+            role: "site_manager",
+            siteId: id,
+            scope: null,
+          });
+          const closed = await writePublicAccess(tx, organizationId, id, "restricted", 0, userId);
+          if (!closed.ok) return closed;
+        }
         // Left out: a name suggested from the site's, never one in use
         // (current or former) nor one the settings file holds (S-197).
         let publicPath: string | null = null;
@@ -822,7 +893,7 @@ export function adminOperations(run: Runner): AdminOperations {
             organizationId,
             id,
             publicPath,
-            allowed.value,
+            allowed.value.userId,
           );
           if (!written.ok) return written;
         }
@@ -834,7 +905,7 @@ export function adminOperations(run: Runner): AdminOperations {
           const starter = starterSite(randomUUID);
           const { lockSitePages, saveWholePages } = await import("./site-page-changes.js");
           await lockSitePages(tx, organizationId, id);
-          await saveWholePages(tx, organizationId, id, starter.pages, allowed.value);
+          await saveWholePages(tx, organizationId, id, starter.pages, allowed.value.userId);
           const parts = [
             ["pages", pagesDraftDocument(starter.pages)],
             ["menus", starter.menus],
@@ -848,7 +919,7 @@ export function adminOperations(run: Runner): AdminOperations {
               part,
               { document, basedOn: 0 },
               0,
-              allowed.value,
+              allowed.value.userId,
             );
             if (!drafted.ok) return drafted;
           }
@@ -859,7 +930,7 @@ export function adminOperations(run: Runner): AdminOperations {
 
     async setSitePublicPath(context, request, options) {
       return run("setSitePublicPath", context, async (tx, who) => {
-        const allowed = await systemManager(tx, who);
+        const allowed = await siteKeeper(tx, who, request);
         if (!allowed.ok) return allowed;
         if (!hasOnly(request, ["organizationId", "siteId", "publicPath"])) {
           return refusal(
@@ -895,7 +966,7 @@ export function adminOperations(run: Runner): AdminOperations {
           organizationId,
           siteId,
           typeof asked === "string" ? asked : null,
-          allowed.value,
+          allowed.value.userId,
         );
         if (!written.ok) return written;
         return {
@@ -929,7 +1000,7 @@ export function adminOperations(run: Runner): AdminOperations {
 
     async renameSite(context, request) {
       return run("renameSite", context, async (tx, who) => {
-        const allowed = await systemManager(tx, who);
+        const allowed = await siteKeeper(tx, who, request);
         if (!allowed.ok) return allowed;
         if (!hasOnly(request, ["organizationId", "siteId", "name"])) {
           return refusal(

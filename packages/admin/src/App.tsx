@@ -102,6 +102,7 @@ import { CollectionUsesLazy } from "./uses/lazy";
 import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
 import { ColleagueLazy, DirectoryLazy, EditProfileLazy } from "./colleagues/lazy";
+import { ManageSitesLazy } from "./sites/lazy";
 import { NewTicketLazy, TicketLazy, TicketsLazy } from "./tickets/lazy";
 import { MessagesLazy, VisitorsLazy } from "./messages/lazy";
 import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
@@ -632,6 +633,8 @@ export const ROUTES: RouteObject[] = [
           { path: "language", element: <LanguageScreen /> },
           // The guides, whole (S-3320).
           { path: "help", element: <HelpScreen /> },
+          // The sites a person manages, or every site (S-3340, S-3350).
+          { path: "manage-sites", element: <ManageSitesLazy /> },
           // The people who sign in, for each other, and one's own profile (S-3170).
           { path: "tickets", element: <TicketsLazy /> },
           { path: "tickets/new", element: <NewTicketLazy /> },

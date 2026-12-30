@@ -894,6 +894,15 @@ export const OLD_MAP_ROUTES = Object.freeze([
   { method: "DELETE", path: "/api/old-maps/:fileId" },
 ] as const);
 
+/** The Sites screen's routes (S-3340, S-3350), their module loaded on first use. */
+export const MANAGED_SITE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/managed-sites" },
+  { method: "POST", path: "/api/managed-sites/:id/deletion" },
+  { method: "PUT", path: "/api/managed-sites/:id/deletion" },
+  { method: "DELETE", path: "/api/managed-sites/:id/deletion" },
+  { method: "POST", path: "/api/managed-sites/:id/restore" },
+] as const);
+
 /** Messages from the public about an item: staff routes (T-196a), their module loaded on first use. */
 export const ITEM_MESSAGE_ROUTES = Object.freeze([
   { method: "GET", path: "/api/item-messages" },
@@ -2020,6 +2029,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       };
       return handler(request, reply, { session, context });
     };
+  }
+
+  /** Making or changing a site: a site manager too enters their password and a code first (S-3340). */
+  async function recentForSiteManager(
+    context: ServiceContext,
+    session: FullSession,
+  ): Promise<void> {
+    if (session.recentlyAuthenticated || session.systemAdmin) return;
+    if ((await service.managedSites(context)).ok) {
+      throw new Refusal(403, "reauthentication_required");
+    }
   }
 
   function answer<T>(
@@ -4573,6 +4593,15 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ...lazyRoutes(OLD_MAP_ROUTES, async () =>
       (await import("./old-maps-api.js")).oldMapApiRoutes({ service, log, signedIn }),
     ),
+    // The Sites screen, and asking for a site to be deleted (S-3340, S-3350).
+    ...lazyRoutes(MANAGED_SITE_ROUTES, async () =>
+      (await import("./sites-managed-api.js")).managedSiteApiRoutes({
+        service,
+        log,
+        signedIn,
+        paths: options.pathSites,
+      }),
+    ),
     // Messages from the public about an item (T-196a).
     ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>
       (await import("./item-messages-api.js")).itemMessageApiRoutes({
@@ -5260,8 +5289,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
-    // System settings (T-048a, D-087): sites and the sign-in rules, for
-    // system managers only (the service refuses everyone else). Making or
+    // System settings (T-048a, D-087): the sign-in rules are system managers'
+    // only, and sites a site manager's own too (S-3340, D-1505; the service
+    // refuses everyone else). Making or
     // renaming a site and changing the rules also need a recent sign-in
     // (the T-041 review, D-072), checked here from the session.
     {
@@ -5272,6 +5302,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["organizationId", "name", "publicPath"], reply);
         if (extra) return extra;
         recentSignIn(session);
+        await recentForSiteManager(context, session);
         const result = await service.createSite(context, body, {
           fixed: options.pathSites?.fixed ?? [],
           starter: true,
@@ -5306,6 +5337,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["organizationId", "publicPath"], reply);
         if (extra) return extra;
         recentSignIn(session);
+        await recentForSiteManager(context, session);
         const result = await service.setSitePublicPath(
           context,
           { ...body, siteId: request.params.id ?? "" },
@@ -5322,6 +5354,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         const extra = onlyKeys(body, ["organizationId", "name"], reply);
         if (extra) return extra;
         recentSignIn(session);
+        await recentForSiteManager(context, session);
         const result = await service.renameSite(context, {
           ...body,
           siteId: request.params.id ?? "",

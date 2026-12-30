@@ -305,6 +305,11 @@ export async function organizationSiteIds(
   const rows = await db.rows<{ id: string }>(sql`
     SELECT id::text AS id FROM public.sites
     WHERE organization_id = ${organizationId}::uuid
+      -- One in the trash is nobody's to work on (S-3350).
+      AND NOT EXISTS (
+        SELECT 1 FROM public.site_deletions d
+        WHERE d.organization_id = sites.organization_id AND d.site_id = sites.id
+          AND d.state = 'trash')
     ORDER BY id LIMIT 1000`);
   return Object.freeze(rows.map((r) => r.id));
 }
