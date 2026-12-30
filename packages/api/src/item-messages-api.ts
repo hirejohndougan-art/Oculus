@@ -3,7 +3,7 @@
  * managers: `GET /api/sites/:siteId/item-messages`
  * (`?state=&kind=&record=&before=&limit=`: `{ messages, next }`, urgent first,
  * then newest; `before` is the `next` given, as JSON), `GET`, `PUT`
- * (`{ state?, note? }`) and `DELETE /api/sites/:siteId/item-messages/:id`,
+ * (`{ state?, note?, junk? }`) and `DELETE /api/sites/:siteId/item-messages/:id`,
  * and `GET /api/records/:id/item-messages/count` (`{ all, unread }` over the
  * sites the person manages or reads). A site or message out of reach
  * answers 404. The people a site's managers choose to read them besides
@@ -16,6 +16,12 @@
  * `GET /api/sites/:siteId/item-messages/:id/file`, always as a download,
  * for the message's readers; a scan the server won't send is refused as
  * files are, and a message without a file answers 404.
+ * In Messages (S-3360): `GET /api/item-messages?junk=&state=&find=&before=&limit=`
+ * is every site the person reads, `{ sites, messages, next, unread, junk,
+ * urgentJunk, mail }` (`mail`: whether a reply can be emailed); `PUT` takes
+ * `junk` too, and `POST /api/sites/:siteId/item-messages/:id/replies`
+ * `{ body }` answers the visitor by email (`409 mail_not_set_up` without a
+ * mail sender, `502 mail_failed` when it won't take it, nothing kept).
  * Loaded on first use (staff-api.ts `ITEM_MESSAGE_ROUTES`). Visitors send
  * through the public host (`/site/messages/:recordId`), never these routes.
  *
@@ -25,6 +31,7 @@
 import type { RecordService } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import { fileReply } from "./file-replies.js";
+import type { VisitorReplyMailInput } from "./mail-messages.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import {
@@ -34,11 +41,14 @@ import {
   queryNumber,
   queryText,
   refused,
+  redactedError,
   type ApiLogRecord,
   type Handler,
 } from "./staff-api.js";
 
 interface Shared {
+  /** Emails a visitor a reply (S-3360): the mailer's, when email really goes out. */
+  readonly reply?: ((mail: VisitorReplyMailInput) => Promise<void>) | undefined;
   readonly service: RecordService;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
@@ -72,6 +82,56 @@ function cursorOf(text: string | undefined): unknown {
 export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
   const { service, log, signedIn } = shared;
   return [
+    {
+      method: "GET",
+      path: "/api/item-messages",
+      handler: signedIn("read", false, async (request, reply, { context }) => {
+        const state = queryText(request, "state");
+        const find = queryText(request, "find");
+        const before = cursorOf(queryText(request, "before"));
+        const limit = queryNumber(request, "limit", 100);
+        const result = await service.visitorMessages(context, {
+          junk: queryText(request, "junk") === "true",
+          ...(state === undefined ? {} : { state }),
+          ...(find === undefined ? {} : { find }),
+          ...(before === undefined ? {} : { before }),
+          ...(limit === undefined ? {} : { limit }),
+        });
+        if (!result.ok) return refused(result, reply, log);
+        return { ...result.value, mail: shared.reply !== undefined };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:siteId/item-messages/:id/replies",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["body"], reply);
+        if (extra) return extra;
+        const send = shared.reply;
+        if (send === undefined) throw new Refusal(409, "mail_not_set_up");
+        const result = await service.replyToItemMessage(
+          context,
+          request.params.siteId ?? "",
+          request.params.id ?? "",
+          body,
+          async (mail) => {
+            try {
+              await send(mail);
+            } catch (error) {
+              log({ event: "service_error", operation: "visitorReply", ...redactedError(error) });
+              throw new Refusal(502, "mail_failed");
+            }
+          },
+        );
+        if (!result.ok) {
+          missing(result);
+          return refused(result, reply, log);
+        }
+        reply.status(201);
+        return { message: result.value };
+      }),
+    },
     {
       method: "GET",
       path: "/api/sites/:siteId/item-messages",
@@ -142,7 +202,7 @@ export function itemMessageApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/sites/:siteId/item-messages/:id",
       handler: signedIn("write", true, async (request, reply, { context }) => {
         const body = objectBody(request);
-        const extra = onlyKeys(body, ["state", "note"], reply);
+        const extra = onlyKeys(body, ["state", "note", "junk"], reply);
         if (extra) return extra;
         const result = await service.updateItemMessage(
           context,

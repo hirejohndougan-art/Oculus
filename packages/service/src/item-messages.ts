@@ -28,7 +28,7 @@
  *
  * Nothing a visitor sends changes a record by itself.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
   cleanFileName,
@@ -41,12 +41,24 @@ import {
 } from "@oculus/core";
 import type { Access, OrganizationId, RecordId, SiteId, UserId } from "@oculus/core";
 import {
+  ITEM_MESSAGE_CODES_SENT,
+  ITEM_MESSAGE_CODE_DIGITS,
+  ITEM_MESSAGE_CODE_MINUTES,
+  ITEM_MESSAGE_CODE_TRIES,
   PUBLIC_ITEM_MESSAGE_ACTOR,
+  REPEATED_DAYS,
+  REPEATED_ITEMS,
+  REPEATED_WORDS_FROM_ANYONE,
+  holdsWebLink,
   isItemMessageKind,
   isItemMessageState,
   itemMessageUrgent,
   validateItemMessage,
   validateItemMessageNote,
+  validateItemMessageReply,
+  wordsCompared,
+  type ItemMessage,
+  type ItemMessageJunk,
   type ItemMessageKind,
   type ItemMessageState,
 } from "@oculus/core/item-messages";
@@ -55,7 +67,9 @@ import {
   lockOrganizationFiles,
   organizationFileBytes,
   organizationHasContent,
+  organizationSiteIds,
   queueScan,
+  readSite,
   scanState,
   scanStates,
   siteOfOrganization,
@@ -64,26 +78,37 @@ import {
 } from "@oculus/db";
 import {
   addItemMessageReader,
+  countItemMessageBoxes,
   countItemMessagesOfRecord,
   countRecentItemMessages,
   deleteItemMessage,
   insertItemMessage,
+  insertItemMessageReply,
   itemMessageReaderCandidates,
   itemMessageReaderSites,
   itemMessageRecordTitle,
+  itemMessageReplier,
+  junkSameWords,
+  keepItemMessageCode,
   listItemMessageReaders,
+  listItemMessageReplies,
   listItemMessages,
   lockSiteItemMessages,
   readItemMessage,
   readItemMessageAlertSetting,
   recordPublicOnSite,
   removeItemMessageReader,
+  sameWordsElsewhere,
   saveItemMessageAlertSetting,
+  senderInJunk,
+  setItemMessageJunk,
+  tryItemMessageCode,
   updateItemMessage,
   type ItemMessageAlertSetting,
   type ItemMessageCursor,
   type ItemMessagePerson,
   type StoredItemMessage,
+  type StoredItemMessageReply,
   ITEM_MESSAGE_FILE_MAX_BYTES,
   ITEM_MESSAGE_FILE_TYPES,
   insertItemMessageFile,
@@ -125,8 +150,63 @@ export interface ItemMessageView {
   readonly note: string | null;
   readonly noteBy: string | null;
   readonly noteAt: string | null;
+  /** When its sender proved their address (S-3360). */
+  readonly confirmedAt: string | null;
+  /** Why it is in Junk (S-3360); null when it isn't. */
+  readonly junk: ItemMessageJunk | null;
+  readonly junkAt: string | null;
   /** The photo or document sent with it (T-196c2), staff only. */
   readonly file: ItemMessageFileView | null;
+}
+
+/** One message opened: with what staff answered (S-3360). */
+export interface ItemMessageOpened extends ItemMessageView {
+  readonly replies: readonly StoredItemMessageReply[];
+}
+
+/** The six digits to email a sender, so they prove their address (S-3360). In this email only. */
+export interface ItemMessageCode {
+  readonly email: string;
+  readonly code: string;
+  readonly expiresAt: string;
+  readonly siteName: string;
+}
+
+/** What a visitor's message became; `code` when it waits in Junk for its sender to prove their address. */
+export interface ItemMessageTaken {
+  readonly id: string;
+  readonly receivedAt: string;
+  readonly code?: ItemMessageCode;
+}
+
+/** What the public host says of a message it hands over (S-3360). */
+export interface ItemMessageHow {
+  /** The page's language. */
+  readonly language?: string | undefined;
+  /** Whether a code can be emailed. */
+  readonly codes?: boolean;
+}
+
+/** A reply to email a visitor (S-3360); their answer goes to `replyTo`. */
+export interface ItemMessageReplyMail {
+  readonly email: string;
+  readonly replyTo: string;
+  readonly staffName: string;
+  readonly siteName: string;
+  readonly itemTitle: string;
+  readonly body: string;
+  /** What they wrote. */
+  readonly wrote: string;
+  readonly language: string | null;
+}
+
+/** The Visitors and Junk lists in Messages (S-3360): every site the person reads. */
+export interface VisitorMessages extends ItemMessageList {
+  /** The sites, and where the person may also delete. */
+  readonly sites: readonly { readonly siteId: string; readonly manage: boolean }[];
+  readonly unread: number;
+  readonly junk: number;
+  readonly urgentJunk: number;
 }
 
 /** A file sent with a message, as staff see it (T-196c2): its bytes come from `itemMessageFileContent`. */
@@ -184,7 +264,21 @@ export interface ItemMessageOperations {
     recordId: unknown,
     message: unknown,
     sealNonce: unknown,
-  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+    how?: ItemMessageHow,
+  ): Promise<ServiceResult<ItemMessageTaken>>;
+  /** The code a sender typed (the public host only, S-3360): right or not, never why. */
+  confirmItemMessage(
+    context: unknown,
+    siteId: unknown,
+    messageId: unknown,
+    code: unknown,
+  ): Promise<ServiceResult<{ readonly confirmed: boolean }>>;
+  /** Another code for a message that waits for one (the public host only, S-3360). */
+  anotherItemMessageCode(
+    context: unknown,
+    siteId: unknown,
+    messageId: unknown,
+  ): Promise<ServiceResult<ItemMessageCode>>;
   /**
    * Checked before a byte of a visitor's file is received (the public host
    * only, T-196c2): the item takes messages, files can be kept here, the
@@ -209,7 +303,8 @@ export interface ItemMessageOperations {
     message: unknown,
     sealNonce: unknown,
     file: { readonly received: ReceivedFile; readonly name: unknown },
-  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>>;
+    how?: ItemMessageHow,
+  ): Promise<ServiceResult<ItemMessageTaken>>;
   /** A message's file, to download (its readers; a scan the server won't send is refused as files are). */
   itemMessageFileContent(
     context: unknown,
@@ -228,12 +323,40 @@ export interface ItemMessageOperations {
       readonly limit?: unknown;
     },
   ): Promise<ServiceResult<ItemMessageList>>;
+  /**
+   * The Visitors list in Messages, or Junk (S-3360): every site the person
+   * reads, urgent first, then newest. Someone who reads none gets empty lists.
+   */
+  visitorMessages(
+    context: unknown,
+    options?: {
+      readonly junk?: boolean;
+      readonly state?: unknown;
+      readonly find?: unknown;
+      readonly before?: unknown;
+      readonly limit?: unknown;
+    },
+  ): Promise<ServiceResult<VisitorMessages>>;
   readItemMessage(
     context: unknown,
     siteId: unknown,
     messageId: unknown,
-  ): Promise<ServiceResult<ItemMessageView>>;
-  /** `{ state?, note? }`: marks it new, read, answered or closed, and/or sets the note. */
+  ): Promise<ServiceResult<ItemMessageOpened>>;
+  /**
+   * Answers a visitor by email (S-3360): `{ body }`, handed to `send` and
+   * then kept with the message, which becomes answered.
+   */
+  replyToItemMessage(
+    context: unknown,
+    siteId: unknown,
+    messageId: unknown,
+    input: unknown,
+    send: (mail: ItemMessageReplyMail) => Promise<void>,
+  ): Promise<ServiceResult<ItemMessageOpened>>;
+  /**
+   * `{ state?, note?, junk? }`: marks it new, read, answered or closed, sets
+   * the note, and/or puts it in Junk or takes it out (S-3360).
+   */
   updateItemMessage(
     context: unknown,
     siteId: unknown,
@@ -328,12 +451,79 @@ const QUOTA = (): ServiceRefusal =>
 const UNKNOWN_FILE = (): ServiceRefusal =>
   refusal(["messageId"], "unknown_file", "This message has no file.");
 
+const IN_JUNK = (): ServiceRefusal =>
+  refusal(["messageId"], "in_junk", "This message is in Junk. Take it out to answer it.");
+
+/** A code as kept: with its message, so it is no other's. */
+const codeHash = (messageId: string, code: string): string =>
+  createHash("sha256").update(`item-message-code:${messageId}:${code}`).digest("hex");
+
 /** A listing's time as the store gives it (UTC, microseconds), or `undefined`. */
 function cursorTime(value: unknown): string | undefined {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)) {
     return undefined;
   }
   return Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+/** A list's options (untrusted), checked. */
+function listAsked(options: unknown): ServiceResult<{
+  readonly state?: ItemMessageState;
+  readonly kind?: ItemMessageKind;
+  readonly recordId?: RecordId;
+  readonly before?: ItemMessageCursor;
+  readonly limit: number;
+}> {
+  const state = own(options, "state");
+  if (state !== undefined && !isItemMessageState(state)) {
+    return refusal(["state"], "invalid_state", "A message is new, read, answered or closed.");
+  }
+  const kind = own(options, "kind");
+  if (kind !== undefined && !isItemMessageKind(kind)) {
+    return refusal(["kind"], "invalid_kind", "This isn't a kind of message.");
+  }
+  const recordId = own(options, "recordId");
+  if (recordId !== undefined && !isRecordId(recordId)) {
+    return refusal(["recordId"], "invalid_record", "This isn't a record's ID.");
+  }
+  const rawLimit = own(options, "limit");
+  const limit =
+    rawLimit === undefined
+      ? 50
+      : typeof rawLimit === "number" &&
+          Number.isSafeInteger(rawLimit) &&
+          rawLimit >= 1 &&
+          rawLimit <= MAX_ITEM_MESSAGES_LISTED
+        ? rawLimit
+        : undefined;
+  if (limit === undefined) {
+    return refusal(
+      ["limit"],
+      "invalid_limit",
+      `List 1 to ${String(MAX_ITEM_MESSAGES_LISTED)} at a time.`,
+    );
+  }
+  const before = own(options, "before");
+  let cursor: ItemMessageCursor | undefined;
+  if (before !== undefined) {
+    const urgent = own(before, "urgent");
+    const at = cursorTime(own(before, "receivedAt"));
+    const id = own(before, "id");
+    if (typeof urgent !== "boolean" || at === undefined || !isRecordId(id)) {
+      return refusal(["before"], "invalid_cursor", "This isn't where a list goes on from.");
+    }
+    cursor = { urgent, receivedAt: at, id };
+  }
+  return {
+    ok: true,
+    value: {
+      ...(state === undefined ? {} : { state }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(recordId === undefined ? {} : { recordId }),
+      ...(cursor === undefined ? {} : { before: cursor }),
+      limit,
+    },
+  };
 }
 
 export function itemMessageOperations(
@@ -391,7 +581,8 @@ export function itemMessageOperations(
           ),
         });
       }
-      out.push(Object.freeze({ ...row, file }));
+      const { language: _language, ...shown } = row;
+      out.push(Object.freeze({ ...shown, file }));
     }
     return Object.freeze(out);
   }
@@ -406,6 +597,96 @@ export function itemMessageOperations(
     return one;
   }
 
+  /** One page of a list, and where the next goes on from. */
+  async function listed(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    sites: SiteId | readonly SiteId[],
+    asked: Parameters<typeof listItemMessages>[3],
+  ): Promise<ItemMessageList> {
+    const rows = await listItemMessages(tx, organizationId, sites, {
+      ...asked,
+      limit: asked.limit + 1,
+    });
+    const shown = rows.slice(0, asked.limit);
+    const last = shown.at(-1);
+    return Object.freeze({
+      messages: await views(tx, organizationId, shown),
+      next:
+        rows.length > asked.limit && last !== undefined
+          ? Object.freeze({ urgent: last.urgent, receivedAt: last.receivedAt, id: last.id })
+          : null,
+    });
+  }
+
+  /** A message opened, with its replies (S-3360). */
+  async function opened(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    row: StoredItemMessage,
+  ): Promise<ItemMessageOpened> {
+    return Object.freeze({
+      ...(await viewOne(tx, organizationId, row)),
+      replies: await listItemMessageReplies(tx, organizationId, row.id),
+    });
+  }
+
+  /** Six digits for a message, kept hashed; undefined once it was sent often enough. */
+  async function newCode(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    siteId: SiteId,
+    messageId: string,
+    email: string,
+  ): Promise<ItemMessageCode | undefined> {
+    const code = String(randomInt(10 ** ITEM_MESSAGE_CODE_DIGITS)).padStart(
+      ITEM_MESSAGE_CODE_DIGITS,
+      "0",
+    );
+    const expiresAt = await keepItemMessageCode(tx, organizationId, messageId, {
+      hash: codeHash(messageId, code),
+      minutes: ITEM_MESSAGE_CODE_MINUTES,
+      most: ITEM_MESSAGE_CODES_SENT,
+    });
+    if (expiresAt === undefined) return undefined;
+    const site = await readSite(tx, organizationId, siteId);
+    return Object.freeze({ email, code, expiresAt, siteName: site?.name ?? "" });
+  }
+
+  /** Why a message goes to Junk as it comes, or undefined (S-3360). */
+  async function junkOf(
+    tx: Queryable,
+    organizationId: OrganizationId,
+    item: { readonly siteId: SiteId; readonly recordId: RecordId },
+    message: ItemMessage,
+    wordsHash: string,
+    codes: boolean,
+  ): Promise<ItemMessageJunk | undefined> {
+    if (await senderInJunk(tx, organizationId, item.siteId, message.email)) return "sender";
+    // A few words alike ("Who is this?") are one message only from one address.
+    const words = {
+      hash: wordsHash,
+      days: REPEATED_DAYS,
+      ...(wordsCompared(message.message).length >= REPEATED_WORDS_FROM_ANYONE
+        ? {}
+        : { email: message.email }),
+    };
+    const same = await sameWordsElsewhere(tx, organizationId, item.siteId, {
+      ...words,
+      recordId: item.recordId,
+    });
+    if (same.items >= REPEATED_ITEMS - 1 && !same.cleared) {
+      await junkSameWords(tx, organizationId, item.siteId, words);
+      return "repeated";
+    }
+    // A privacy or takedown request often names a page. Where no code can be
+    // sent, its sender couldn't take it out of Junk, so it isn't put there.
+    return holdsWebLink(message.name, message.message, message.howKnown) &&
+      (codes || !itemMessageUrgent(message.kind))
+      ? "link"
+      : undefined;
+  }
+
   /**
    * Takes a message in the caller's transaction: the item public on the
    * site now, core's checks, the site's daily limit, the seal spent.
@@ -417,8 +698,9 @@ export function itemMessageOperations(
     recordId: unknown,
     message: unknown,
     sealNonce: unknown,
+    how: ItemMessageHow = {},
     id?: string,
-  ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>> {
+  ): Promise<ServiceResult<ItemMessageTaken>> {
     if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
     const item = await publicItem(tx, who.organizationId, siteId, recordId);
     if (!item.ok) return item;
@@ -442,14 +724,26 @@ export function itemMessageOperations(
     if (!(await spendFormSeal(tx, who.organizationId, "item_message", sealNonce))) {
       return refusal(["seal"], "seal_spent", "This message has been sent already.");
     }
+    const wordsHash = createHash("sha256")
+      .update(wordsCompared(checked.value.message))
+      .digest("hex");
+    const codes = how.codes === true;
+    const junk = await junkOf(tx, who.organizationId, item, checked.value, wordsHash, codes);
     const taken = await insertItemMessage(tx, who.organizationId, {
       siteId: item.siteId,
       recordId: item.recordId,
       message: checked.value,
       urgent: itemMessageUrgent(checked.value.kind),
+      wordsHash,
+      ...(typeof how.language === "string" && /^[A-Za-z0-9-]{2,35}$/.test(how.language)
+        ? { language: how.language }
+        : {}),
+      ...(junk === undefined ? {} : { junk }),
       ...(id === undefined ? {} : { id }),
     });
-    return { ok: true, value: taken };
+    if (junk !== "link" || !codes) return { ok: true, value: taken };
+    const code = await newCode(tx, who.organizationId, item.siteId, taken.id, checked.value.email);
+    return { ok: true, value: code === undefined ? taken : Object.freeze({ ...taken, code }) };
   }
 
   /**
@@ -533,10 +827,43 @@ export function itemMessageOperations(
       });
     },
 
-    receiveItemMessage(context, siteId, recordId, message, sealNonce) {
+    receiveItemMessage(context, siteId, recordId, message, sealNonce, how) {
       return run("receiveItemMessage", context, (tx, who) =>
-        take(tx, who, siteId, recordId, message, sealNonce),
+        take(tx, who, siteId, recordId, message, sealNonce, how),
       );
+    },
+
+    confirmItemMessage(context, siteId, messageId, code) {
+      return run("confirmItemMessage", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId) || !isRecordId(messageId)) return UNKNOWN_MESSAGE();
+        const digits = typeof code === "string" ? code.replace(/[\s\u00a0-]/gu, "") : "";
+        // Any answer keeps the try it counted (a refusal would undo it).
+        const confirmed = await tryItemMessageCode(
+          tx,
+          who.organizationId,
+          siteId,
+          messageId,
+          codeHash(messageId, /^[0-9]{6}$/.test(digits) ? digits : "none"),
+          ITEM_MESSAGE_CODE_TRIES,
+        );
+        return { ok: true, value: Object.freeze({ confirmed }) };
+      });
+    },
+
+    anotherItemMessageCode(context, siteId, messageId) {
+      return run("anotherItemMessageCode", context, async (tx, who) => {
+        if (who.actor !== PUBLIC_ITEM_MESSAGE_ACTOR) return PUBLIC_ONLY();
+        if (!isSiteId(siteId)) return UNKNOWN_MESSAGE();
+        const row = await readItemMessage(tx, who.organizationId, siteId, String(messageId), {
+          lock: true,
+        });
+        if (row?.junk !== "link" || row.confirmedAt !== null) return UNKNOWN_MESSAGE();
+        const code = await newCode(tx, who.organizationId, siteId, row.id, row.senderEmail);
+        return code === undefined
+          ? refusal(["messageId"], "no_more_codes", "No more codes are sent for this message.")
+          : { ok: true, value: code };
+      });
     },
 
     mayAttachItemMessageFile(context, siteId, recordId, check) {
@@ -561,7 +888,7 @@ export function itemMessageOperations(
       });
     },
 
-    async receiveItemMessageWithFile(context, siteId, recordId, message, sealNonce, file) {
+    async receiveItemMessageWithFile(context, siteId, recordId, message, sealNonce, file, how) {
       const received = file.received;
       try {
         if (store === undefined) return NO_STORE();
@@ -608,10 +935,7 @@ export function itemMessageOperations(
         const taken = await run(
           "receiveItemMessageWithFile",
           context,
-          async (
-            tx,
-            who,
-          ): Promise<ServiceResult<{ readonly id: string; readonly receivedAt: string }>> => {
+          async (tx, who): Promise<ServiceResult<ItemMessageTaken>> => {
             if (received.organizationId !== who.organizationId) return wrongOrganization();
             const message = await take(
               tx,
@@ -620,6 +944,7 @@ export function itemMessageOperations(
               recordId,
               checked.value,
               sealNonce,
+              how,
               messageId,
             );
             if (!message.ok) return message;
@@ -719,63 +1044,45 @@ export function itemMessageOperations(
       return run("listItemMessages", context, async (tx, who) => {
         const site = await reach(tx, who, siteId, "read");
         if (!site.ok) return site;
-        const state = own(options, "state");
-        if (state !== undefined && !isItemMessageState(state)) {
-          return refusal(["state"], "invalid_state", "A message is new, read, answered or closed.");
+        const asked = listAsked(options);
+        if (!asked.ok) return asked;
+        return {
+          ok: true,
+          value: await listed(tx, who.organizationId, site.siteId, asked.value),
+        };
+      });
+    },
+
+    visitorMessages(context, options) {
+      return run("visitorMessages", context, async (tx, who) => {
+        const access = await readAccess(tx, who.organizationId, who.actor);
+        if (!access.ok) return access;
+        const { junk, find } = { junk: own(options, "junk"), find: own(options, "find") };
+        const asked = listAsked(options);
+        if (!asked.ok) return asked;
+        if (find !== undefined && (typeof find !== "string" || find.length > 200)) {
+          return refusal(["find"], "invalid_find", "Look for at most 200 characters.");
         }
-        const kind = own(options, "kind");
-        if (kind !== undefined && !isItemMessageKind(kind)) {
-          return refusal(["kind"], "invalid_kind", "This isn't a kind of message.");
-        }
-        const recordId = own(options, "recordId");
-        if (recordId !== undefined && !isRecordId(recordId)) {
-          return refusal(["recordId"], "invalid_record", "This isn't a record's ID.");
-        }
-        const rawLimit = own(options, "limit");
-        const limit =
-          rawLimit === undefined
-            ? 50
-            : typeof rawLimit === "number" &&
-                Number.isSafeInteger(rawLimit) &&
-                rawLimit >= 1 &&
-                rawLimit <= MAX_ITEM_MESSAGES_LISTED
-              ? rawLimit
-              : undefined;
-        if (limit === undefined) {
-          return refusal(
-            ["limit"],
-            "invalid_limit",
-            `List 1 to ${String(MAX_ITEM_MESSAGES_LISTED)} at a time.`,
-          );
-        }
-        const before = own(options, "before");
-        let cursor: ItemMessageCursor | undefined;
-        if (before !== undefined) {
-          const urgent = own(before, "urgent");
-          const at = cursorTime(own(before, "receivedAt"));
-          const id = own(before, "id");
-          if (typeof urgent !== "boolean" || at === undefined || !isRecordId(id)) {
-            return refusal(["before"], "invalid_cursor", "This isn't where a list goes on from.");
-          }
-          cursor = { urgent, receivedAt: at, id };
-        }
-        const rows = await listItemMessages(tx, who.organizationId, site.siteId, {
-          ...(state === undefined ? {} : { state }),
-          ...(kind === undefined ? {} : { kind }),
-          ...(recordId === undefined ? {} : { recordId }),
-          ...(cursor === undefined ? {} : { before: cursor }),
-          limit: limit + 1,
+        const wholly = await wholeSites(tx, who.organizationId, access.value, "site.settings");
+        const managed = (
+          wholly === "all" ? await organizationSiteIds(tx, who.organizationId) : wholly
+        ) as readonly SiteId[];
+        const chosen = (await itemMessageReaderSites(tx, who.organizationId, access.userId)).filter(
+          (s) => access.value.grants.some((g) => g.siteId === null || g.siteId === s),
+        );
+        const sites = [...new Set([...managed, ...chosen])];
+        const list = await listed(tx, who.organizationId, sites, {
+          ...asked.value,
+          junk: junk === true,
+          ...(typeof find === "string" ? { find: find.trim() } : {}),
         });
-        const shown = rows.slice(0, limit);
-        const last = shown.at(-1);
+        const counted = await countItemMessageBoxes(tx, who.organizationId, sites);
         return {
           ok: true,
           value: Object.freeze({
-            messages: await views(tx, who.organizationId, shown),
-            next:
-              rows.length > limit && last !== undefined
-                ? Object.freeze({ urgent: last.urgent, receivedAt: last.receivedAt, id: last.id })
-                : null,
+            ...list,
+            ...counted,
+            sites: sites.map((siteId) => ({ siteId, manage: managed.includes(siteId) })),
           }),
         };
       });
@@ -787,7 +1094,59 @@ export function itemMessageOperations(
         if (!site.ok) return site;
         const row = await readItemMessage(tx, who.organizationId, site.siteId, String(messageId));
         if (row === undefined) return UNKNOWN_MESSAGE();
-        return { ok: true, value: await viewOne(tx, who.organizationId, row) };
+        return { ok: true, value: await opened(tx, who.organizationId, row) };
+      });
+    },
+
+    async replyToItemMessage(context, siteId, messageId, input, send) {
+      const checked = validateItemMessageReply(own(input, "body"));
+      if (!checked.ok) return { ok: false, issues: checked.issues };
+      const id = String(messageId);
+      const ready = await run(
+        "itemMessageReply",
+        context,
+        async (tx, who): Promise<ServiceResult<ItemMessageReplyMail>> => {
+          const site = await reach(tx, who, siteId, "read");
+          if (!site.ok) return site;
+          const row = await readItemMessage(tx, who.organizationId, site.siteId, id);
+          if (row === undefined) return UNKNOWN_MESSAGE();
+          if (row.junk !== null) return IN_JUNK();
+          const from = await itemMessageReplier(tx, site.userId);
+          if (from === undefined) return UNKNOWN_SITE();
+          return {
+            ok: true,
+            value: Object.freeze({
+              email: row.senderEmail,
+              replyTo: from.email,
+              staffName: from.name,
+              siteName: (await readSite(tx, who.organizationId, site.siteId))?.name ?? "",
+              itemTitle: row.recordTitle,
+              body: checked.value,
+              wrote: row.message,
+              language: row.language,
+            }),
+          };
+        },
+      );
+      if (!ready.ok) return ready;
+      // Outside a transaction: one tried again would send it twice.
+      await send(ready.value);
+      return run("replyToItemMessage", context, async (tx, who) => {
+        const site = await reach(tx, who, siteId, "read");
+        if (!site.ok) return site;
+        const row = await readItemMessage(tx, who.organizationId, site.siteId, id, { lock: true });
+        if (row === undefined) return UNKNOWN_MESSAGE();
+        await insertItemMessageReply(tx, who.organizationId, id, site.userId, checked.value);
+        const answered = await updateItemMessage(
+          tx,
+          who.organizationId,
+          site.siteId,
+          id,
+          { state: "answered" },
+          site.userId,
+        );
+        if (answered === undefined) return UNKNOWN_MESSAGE();
+        return { ok: true, value: await opened(tx, who.organizationId, answered) };
       });
     },
 
@@ -796,15 +1155,19 @@ export function itemMessageOperations(
         const site = await reach(tx, who, siteId, "read");
         if (!site.ok) return site;
         if (typeof change !== "object" || change === null || Array.isArray(change)) {
-          return refusal([], "invalid_change", "A change is { state?, note? }.");
+          return refusal([], "invalid_change", "A change is { state?, note?, junk? }.");
         }
         const keys = Object.keys(change);
-        if (keys.length === 0 || keys.some((k) => k !== "state" && k !== "note")) {
-          return refusal([], "invalid_change", "A change is { state?, note? }.");
+        if (keys.length === 0 || keys.some((k) => !["state", "note", "junk"].includes(k))) {
+          return refusal([], "invalid_change", "A change is { state?, note?, junk? }.");
         }
         const state = own(change, "state");
         if (state !== undefined && !isItemMessageState(state)) {
           return refusal(["state"], "invalid_state", "A message is new, read, answered or closed.");
+        }
+        const junk = own(change, "junk");
+        if (junk !== undefined && typeof junk !== "boolean") {
+          return refusal(["junk"], "invalid_change", "A message is in Junk or it isn't.");
         }
         let note: string | null | undefined;
         if (keys.includes("note")) {
@@ -815,6 +1178,9 @@ export function itemMessageOperations(
         const id = String(messageId);
         const row = await readItemMessage(tx, who.organizationId, site.siteId, id, { lock: true });
         if (row === undefined) return UNKNOWN_MESSAGE();
+        if (junk !== undefined && junk !== (row.junk !== null)) {
+          await setItemMessageJunk(tx, who.organizationId, site.siteId, id, junk, site.userId);
+        }
         const changed = await updateItemMessage(
           tx,
           who.organizationId,

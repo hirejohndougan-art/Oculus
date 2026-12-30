@@ -320,6 +320,7 @@ import type {
   CareReminderMailInput,
   LoanReminderMailInput,
   DateReminderMailInput,
+  VisitorReplyMailInput,
   PolicyReminderMailInput,
 } from "./mail-messages.js";
 import { deedSubmissionApiRoutes } from "./deed-submissions-api.js";
@@ -895,6 +896,8 @@ export const OLD_MAP_ROUTES = Object.freeze([
 
 /** Messages from the public about an item: staff routes (T-196a), their module loaded on first use. */
 export const ITEM_MESSAGE_ROUTES = Object.freeze([
+  { method: "GET", path: "/api/item-messages" },
+  { method: "POST", path: "/api/sites/:siteId/item-messages/:id/replies" },
   { method: "GET", path: "/api/sites/:siteId/item-messages" },
   { method: "GET", path: "/api/sites/:siteId/item-messages/:id" },
   { method: "GET", path: "/api/sites/:siteId/item-messages/:id/file" },
@@ -1270,6 +1273,10 @@ export interface StaffApiOptions {
   /** Reminders of other dates coming up, to staff (S-629): the mailer's delivery, when mail is set up. */
   readonly dates?: {
     readonly remind?: (message: DateReminderMailInput) => Promise<void>;
+  };
+  /** Emails a visitor staff's reply to their message (S-3360): the mailer's, when mail is set up. */
+  readonly itemMessages?: {
+    readonly reply?: (message: VisitorReplyMailInput) => Promise<void>;
   };
   readonly deedFormLinks?: {
     readonly siteOrigin?: (siteId: string) => string | undefined;
@@ -4567,7 +4574,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // Messages from the public about an item (T-196a).
     ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>
-      (await import("./item-messages-api.js")).itemMessageApiRoutes({ service, log, signedIn }),
+      (await import("./item-messages-api.js")).itemMessageApiRoutes({
+        service,
+        log,
+        signedIn,
+        reply: options.itemMessages?.reply,
+      }),
     ),
     // Custom working stages beside the publishing states (T-193, D-470).
     ...lazyRoutes(WORK_STAGE_ROUTES, async () =>

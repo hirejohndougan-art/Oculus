@@ -95,11 +95,15 @@ import {
   renderStaffMessages,
   renderStaffTickets,
   renderVisitorCode,
+  renderVisitorMessageCode,
+  renderVisitorReply,
   renderSetupTest,
   type ItemMessagesMailInput,
   type StaffMessagesMailInput,
   type StaffTicketsMailInput,
   type VisitorCodeMailInput,
+  type VisitorMessageCodeMailInput,
+  type VisitorReplyMailInput,
   type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
   renderFixityFailed,
@@ -298,6 +302,7 @@ export function smtpTransport(config: SmtpConfig, testing: SmtpTestingOptions = 
         // reinterprets it (it is core's stored form, checked again by the
         // message builder).
         to: { name: "", address: mail.to },
+        ...(mail.replyTo === undefined ? {} : { replyTo: { name: "", address: mail.replyTo } }),
         subject: mail.subject,
         text: mail.text,
         html: mail.html,
@@ -362,7 +367,9 @@ export function devTransport(options: DevTransportOptions): MailTransport {
       }
       log({ event: "mail_dev", operation: mail.kind });
       if (dir === undefined && !show) return Promise.resolve();
-      let body = `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`;
+      let body = `To: ${mail.to}\n${
+        mail.replyTo === undefined ? "" : `Reply-To: ${mail.replyTo}\n`
+      }Subject: ${mail.subject}\n\n${mail.text}`;
       for (const a of mail.attachments ?? []) {
         body += `[attached: ${a.fileName}, ${String(a.content.byteLength)} bytes]\n`;
       }
@@ -422,6 +429,9 @@ export interface Mailer {
   readonly deliverStaffMessages: (message: StaffMessagesMailInput) => Promise<void>;
   /** A visitor's code for signing in to a public site (T-172c, D-658): queued, never awaited. */
   readonly deliverVisitorCode: (message: VisitorCodeMailInput) => Promise<void>;
+  /** The code for a visitor's message with a web link, and staff's reply to one (S-3360). */
+  readonly deliverVisitorMessageCode: (message: VisitorMessageCodeMailInput) => Promise<void>;
+  readonly deliverVisitorReply: (message: VisitorReplyMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
   /** A membership renewal reminder (T-142g2): a notice, no token. */
   readonly deliverMembershipReminder: (message: MembershipReminderMailInput) => Promise<void>;
@@ -712,6 +722,15 @@ export function createMailer(options: MailerOptions): Mailer {
     deliverVisitorCode: (message) =>
       // In the language of the page they asked on (S-467).
       hand("visitor_code", undefined, () => renderVisitorCode(message, message.language)),
+    // Both in the language of the page they wrote on (S-3360).
+    deliverVisitorMessageCode: async (message) => {
+      await loadPublicWords(message.language ?? "en");
+      return hand("visitor_message_code", undefined, () => renderVisitorMessageCode(message));
+    },
+    deliverVisitorReply: async (message) => {
+      await loadPublicWords(message.language ?? "en");
+      return hand("visitor_reply", undefined, () => renderVisitorReply(message));
+    },
     realSender: isRealSender(options.transport.sender),
     writeIn: (ask) => {
       languageOf = ask;

@@ -419,7 +419,11 @@ import {
 import type { BrowseFound } from "@oculus/db/browse-filters";
 import type { OculusRequest, OculusRoute, OculusReply } from "./routes.js";
 import { MIN_DOWNLOAD_BYTES, MIN_DOWNLOAD_WINDOW_MS, type ApiLogRecord } from "./staff-api.js";
-import type { DeedCopyMailInput, VisitorCodeMailInput } from "./mail-messages.js";
+import type {
+  DeedCopyMailInput,
+  VisitorCodeMailInput,
+  VisitorMessageCodeMailInput,
+} from "./mail-messages.js";
 import {
   assetVersion,
   BROWSE_FILTERS,
@@ -7511,6 +7515,10 @@ export interface PublicPageOptions {
     readonly submit: RecordService["receiveItemMessage"];
     /** A message with a photo or document (T-196c2b); left out, the form takes no file. */
     readonly submitWithFile?: RecordService["receiveItemMessageWithFile"];
+    /** A message with a web link (S-3360): its code, emailed, typed, and sent again. */
+    readonly deliverCode?: (message: VisitorMessageCodeMailInput) => Promise<void>;
+    readonly confirm?: RecordService["confirmItemMessage"];
+    readonly anotherCode?: RecordService["anotherItemMessageCode"];
     /** Milliseconds now, for the seal and the counts (tests). */
     readonly clock?: () => number;
   };

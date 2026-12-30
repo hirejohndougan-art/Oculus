@@ -193,7 +193,8 @@ export function laneOf(kind: MailKind): MailLane {
     kind === "system_manager_notice" ||
     kind === "item_messages" ||
     kind === "staff_messages" ||
-    kind === "staff_tickets"
+    kind === "staff_tickets" ||
+    kind === "visitor_reply"
     ? "notice"
     : kind === "membership_reminder" ||
         kind === "policy_reminder" ||
@@ -202,7 +203,7 @@ export function laneOf(kind: MailKind): MailLane {
         kind === "date_reminder" ||
         kind === "setup_test"
       ? "bulk"
-      : kind === "visitor_code"
+      : kind === "visitor_code" || kind === "visitor_message_code"
         ? "visitor"
         : "link";
 }

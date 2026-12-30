@@ -1935,9 +1935,17 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             seal: new SubmissionSeal(sealKeyFor(keys, "item message")),
             target: (context, siteId, recordId) =>
               service.itemMessageTarget(context, siteId, recordId),
-            submit: (context, siteId, recordId, message, sealNonce) =>
-              service.receiveItemMessage(context, siteId, recordId, message, sealNonce),
-            submitWithFile: (context, siteId, recordId, message, sealNonce, file) =>
+            // A code for a message with a web link (S-3360), when mail is set up.
+            ...(mailer === undefined || (production && !realMail)
+              ? {}
+              : { deliverCode: mailer.deliverVisitorMessageCode }),
+            confirm: (context, siteId, messageId, code) =>
+              service.confirmItemMessage(context, siteId, messageId, code),
+            anotherCode: (context, siteId, messageId) =>
+              service.anotherItemMessageCode(context, siteId, messageId),
+            submit: (context, siteId, recordId, message, sealNonce, how) =>
+              service.receiveItemMessage(context, siteId, recordId, message, sealNonce, how),
+            submitWithFile: (context, siteId, recordId, message, sealNonce, file, how) =>
               service.receiveItemMessageWithFile(
                 context,
                 siteId,
@@ -1945,6 +1953,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
                 message,
                 sealNonce,
                 file,
+                how,
               ),
             ...(options.formClock === undefined ? {} : { clock: options.formClock }),
           },
@@ -2425,6 +2434,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             loans: { remind: mailer.deliverLoanReminder },
             // Rights and other dates coming up, to staff (S-629).
             dates: { remind: mailer.deliverDateReminder },
+            // Replies to visitors (S-3360). In production only when email goes out.
+            ...(production && !realMail ? {} : { itemMessages: { reply: mailer.deliverVisitorReply } }),
           }),
       // Reports shared outside Oculus open on the admin's own address (T-176b2).
       ...(adminOrigin === undefined || adminOrigin === ""

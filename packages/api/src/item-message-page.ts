@@ -32,6 +32,7 @@
 import { PUBLIC_ITEM_MESSAGE_ACTOR, ITEM_MESSAGE_KINDS } from "@oculus/core/item-messages";
 import type { FileStore, RecordService } from "@oculus/service";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
+import type { VisitorMessageCodeMailInput } from "./mail-messages.js";
 import { layout, type Look } from "./public-pages.js";
 import { pt } from "./public-words.js";
 import type { SharedCounts } from "./rate-limit.js";
@@ -57,6 +58,10 @@ export interface ItemMessageRequest {
     readonly submit: RecordService["receiveItemMessage"];
     /** With a file (T-196c2b); left out, the form takes no file. */
     readonly submitWithFile?: RecordService["receiveItemMessageWithFile"];
+    /** The code for a message with a web link (S-3360); left out, none is asked for. */
+    readonly deliverCode?: (message: VisitorMessageCodeMailInput) => Promise<void>;
+    readonly confirm?: RecordService["confirmItemMessage"];
+    readonly anotherCode?: RecordService["anotherItemMessageCode"];
   };
   /** Where a visitor's file is received (T-196c2b); left out, the form takes no file. */
   readonly store?: FileStore;
@@ -270,6 +275,119 @@ export function itemMessageSentPage(
   );
 }
 
+/** The page that asks for the emailed digits (S-3360). */
+function itemMessageCodePage(
+  look: Look,
+  recordId: string,
+  messageId: string,
+  said: { readonly problem?: string; readonly note?: string } = {},
+  status: 200 | 422 | 429 = 200,
+): PageReply {
+  const language = look.language;
+  const { problem, note } = said;
+  const heading = pt(language, "public.message.code_title");
+  return pageReply(
+    status,
+    layout(look, {
+      title: heading,
+      main: html`<h1>${heading}</h1>
+        <form
+          class="site-form item-message panel"
+          method="post"
+          action="/site/messages/${recordId}"
+        >
+          <p>${pt(language, "public.message.code_why")}</p>
+          ${note === undefined ? "" : html`<p role="status">${note}</p>`}
+          <input type="hidden" name="waiting" value="${messageId}" />
+          <div class="form-field">
+            <label for="m-code">${pt(language, "public.message.code")}</label>
+            ${
+              problem === undefined
+                ? ""
+                : html`<p class="problem" id="m-code-problem" role="alert">${problem}</p>`
+            }
+            <input
+              id="m-code"
+              name="code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="12"
+              ${
+                problem === undefined
+                  ? ""
+                  : html` aria-invalid="true" aria-describedby="m-code-problem"`
+              }
+            />
+          </div>
+          <p>
+            <button type="submit">${pt(language, "public.message.code_send")}</button>
+            <button type="submit" name="again" value="1">
+              ${pt(language, "public.message.code_again")}
+            </button>
+          </p>
+        </form>`,
+    }),
+  );
+}
+
+/** Tries of a code, and codes sent again, an address may make in an hour. */
+export const CODES_PER_ADDRESS_PER_HOUR = 30;
+
+/** Emails a code; what the page says when it couldn't be sent. */
+async function sendCode(
+  r: ItemMessageRequest,
+  code: Omit<VisitorMessageCodeMailInput, "language">,
+): Promise<string | undefined> {
+  try {
+    if (r.messages.deliverCode === undefined) throw new Error("no mail");
+    await r.messages.deliverCode({ ...code, language: r.look.language });
+    return undefined;
+  } catch {
+    return pt(r.look.language, "public.message.problem.code_not_sent");
+  }
+}
+
+/** The digits typed, or another code asked for (S-3360). */
+async function takeCode(r: ItemMessageRequest, title: string): Promise<PageReply> {
+  const { fields = {}, messages, look } = r;
+  const language = look.language;
+  const waiting = fields.waiting ?? "";
+  const { confirm, anotherCode } = messages;
+  if (confirm === undefined || anotherCode === undefined || !isRecordId(waiting)) {
+    return r.notFound();
+  }
+  const key = `code:${r.client}`;
+  let allowed: boolean;
+  if (r.shared === undefined) {
+    allowed = r.counts.allows(key, CODES_PER_ADDRESS_PER_HOUR, 3_600_000);
+    if (allowed) r.counts.count(key);
+  } else {
+    allowed = await r.shared.take(
+      "itemMessageCode",
+      r.client,
+      CODES_PER_ADDRESS_PER_HOUR,
+      3_600_000,
+    );
+  }
+  const page = (said: Parameters<typeof itemMessageCodePage>[3], status: 200 | 422 | 429) =>
+    itemMessageCodePage(look, r.recordId, waiting, said, status);
+  if (!allowed) {
+    return page({ problem: pt(language, "public.message.problem.code_too_many") }, 429);
+  }
+  if (fields.again !== undefined) {
+    const code = await anotherCode(context(r.site), r.site.siteId, waiting);
+    if (!code.ok) return page({ problem: pt(language, "public.message.problem.no_more_codes") }, 422);
+    const problem = await sendCode(r, code.value);
+    return problem === undefined
+      ? page({ note: pt(language, "public.message.code_sent_again") }, 200)
+      : page({ problem }, 422);
+  }
+  const tried = await confirm(context(r.site), r.site.siteId, waiting, fields.code ?? "");
+  if (tried.ok && tried.value.confirmed) return itemMessageSentPage(look, r.recordId, title);
+  return page({ problem: pt(language, "public.message.problem.code") }, 422);
+}
+
 /** The message from a post: the form's fields as the service takes them, empty ones left out. */
 export function itemMessageFromPost(
   fields: Readonly<Record<string, string>>,
@@ -377,6 +495,7 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
   const { counts, shared, now } = r;
   const seal = r.messages.seal;
   const files = takesFiles(r);
+  if (r.fields?.waiting !== undefined) return takeCode(r, title);
   // A multipart post (T-196c2b): its fields and file read here; anything
   // unreadable answers as a broken post, with nothing kept.
   let fields: Readonly<Record<string, string>> = r.fields ?? {};
@@ -466,6 +585,7 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
     );
   }
   const submitWithFile = r.messages.submitWithFile;
+  const how = { language, codes: r.messages.deliverCode !== undefined };
   let result: Awaited<ReturnType<RecordService["receiveItemMessage"]>>;
   if (file !== undefined && r.store !== undefined && submitWithFile !== undefined) {
     // Into the store's temporary area; the service checks it and keeps it or not.
@@ -490,6 +610,7 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
       itemMessageFromPost(fields),
       SubmissionSeal.nonceOf(token),
       { received: received.file, name: file.fileName },
+      how,
     );
   } else {
     result = await r.messages.submit(
@@ -498,6 +619,7 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
       r.recordId,
       itemMessageFromPost(fields),
       SubmissionSeal.nonceOf(token),
+      how,
     );
   }
   if (!result.ok) {
@@ -519,6 +641,17 @@ export async function takeItemMessage(r: ItemMessageRequest): Promise<PageReply>
   if (shared === undefined) {
     counts.count(client);
     counts.count(whole);
+  }
+  const { id, code } = result.value;
+  if (code !== undefined) {
+    const problem = await sendCode(r, code);
+    return itemMessageCodePage(
+      r.look,
+      r.recordId,
+      id,
+      problem === undefined ? {} : { problem },
+      problem === undefined ? 200 : 422,
+    );
   }
   return itemMessageSentPage(r.look, r.recordId, title);
 }

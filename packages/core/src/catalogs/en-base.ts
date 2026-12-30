@@ -2730,6 +2730,16 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "Type it on the page that asked for it. It works once, only in the browser where you asked for it, and stops working at {when} (10 minutes).",
   "mail.visitor.never":
     "Never give this code to anyone. If you didn't ask for it, ignore this email: nobody can sign in without the code.",
+  "mail.visitor_message.lead": "You wrote to {site}. This code shows that this address is yours:",
+  "mail.visitor_message.once":
+    "Type it on the page that asked for it, and your message goes to the staff. It stops working at {when} (30 minutes).",
+  "mail.visitor_message.never":
+    "If you didn't write to them, ignore this email. Your address was typed by someone else, and their message won't be read as yours.",
+  "mail.visitor_reply.subject": "Your message about {item}",
+  "mail.visitor_reply.lead": "{name} at {site} answers your message about {item}:",
+  "mail.visitor_reply.answer":
+    "To write back, answer this email. It goes to {name}, at {email}.",
+  "mail.visitor_reply.wrote": "You wrote:",
   "mail.invitation.subject": "You're invited to Oculus",
   "mail.invitation.lead":
     "You've been invited to join {organization} in Oculus, its collections system. Open this link to accept and choose your password:",
@@ -3087,6 +3097,20 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.message.sent":
     "Your message has reached {site}. They may contact you at the address you gave.",
   "public.message.already": "This message was already sent. There's no need to send it again.",
+  "public.message.code_title": "Check your email",
+  "public.message.code_why":
+    "Your message has a web link in it, so we make sure it comes from a person. We sent six digits to the address you gave. Type them here, and your message goes to the staff.",
+  "public.message.code": "The six digits",
+  "public.message.code_send": "Send my message",
+  "public.message.code_again": "Send me a new code",
+  "public.message.code_sent_again": "A new code is on its way. The one before it no longer works.",
+  "public.message.problem.code":
+    "That isn't the code, or it no longer works. Check the email, or ask for a new code.",
+  "public.message.problem.code_not_sent":
+    "The email couldn't be sent just now. Wait a minute, then ask for a new code.",
+  "public.message.problem.no_more_codes":
+    "No more codes can be sent for this message. The staff can still find it among the messages held back.",
+  "public.message.problem.code_too_many": "That's too many tries for now. Try again in an hour.",
   "public.message.back": "Back to {title}",
   // Volunteer transcription on the public item page (T-140c).
   "public.transcribe.link": "Help transcribe this item",

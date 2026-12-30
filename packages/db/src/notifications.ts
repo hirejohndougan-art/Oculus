@@ -284,7 +284,8 @@ export async function newItemMessagesBySite(
       SELECT s.site_id::text AS site_id, count(*)::int AS n, bool_or(s.urgent) AS urgent,
              to_char(max(s.received_at) AT TIME ZONE 'UTC', ${STAMP}) AS newest
       FROM public.item_messages s
-      WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'new' AND ${here}
+      WHERE s.organization_id = ${organizationId}::uuid AND s.state = 'new' AND s.junk IS NULL
+        AND ${here}
       GROUP BY s.site_id ORDER BY s.site_id`,
   );
 }
