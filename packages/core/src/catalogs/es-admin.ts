@@ -5062,6 +5062,17 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.claude_settings.claude_connector": "Conector de Claude",
   "admin.settings.claude_settings.lets_staff_connect_claude_s":
     "Permite que el personal conecte las aplicaciones de Claude (claude.ai, las aplicaciones de escritorio y teléfono, Claude Code) a Oculus, cada persona iniciando sesión con su cuenta de Oculus («Sign in with Oculus»). No necesita clave de API: Claude funciona con el plan de Claude de cada persona. Los mismos niveles de abajo deciden lo que puede hacer, y cada persona elige solo lectura, cambios o todo al conectarse.",
+  "admin.settings.claude_settings.desktop_why":
+    "Para usar la aplicación de Claude con el Oculus de este equipo, añádale la extensión de Oculus:",
+  "admin.settings.claude_settings.desktop_step_save":
+    "Guarde esta configuración y luego asígnese un nivel en la lista de quién puede usar Claude, más abajo.",
+  "admin.settings.claude_settings.desktop_step_download": "Descargar la extensión de Oculus",
+  "admin.settings.claude_settings.desktop_step_install":
+    "Abra el archivo descargado. La aplicación de Claude le pedirá instalarlo. Elija las carpetas donde están sus fotos y archivos.",
+  "admin.settings.claude_settings.desktop_step_connect":
+    "En Claude, escriba «Conéctate a Oculus». Se abre una página aquí: elija qué puede hacer Claude y pulse Permitir.",
+  "admin.settings.claude_settings.desktop_privacy":
+    "Oculus debe estar abierto mientras Claude lo usa. Lo que Claude lee se envía a Anthropic con su propia cuenta de Claude; los archivos van directamente a Oculus.",
   "admin.settings.claude_settings.server_logs": "Claude puede leer los registros del servidor",
   "admin.settings.claude_settings.server_logs_help":
     "Solo para las conexiones de los administradores del sistema. Cuando una página o una tarea en segundo plano falla, Claude puede leer el final de los registros de páginas, tareas y actualizaciones del servidor para averiguar por qué. No puede cambiarlos ni abrir ningún otro archivo, y antes se ocultan contraseñas, claves, direcciones de correo y direcciones de red. Cada lectura aparece en lo que ha hecho Claude.",

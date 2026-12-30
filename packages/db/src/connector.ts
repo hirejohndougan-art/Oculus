@@ -510,7 +510,8 @@ export async function liveConnectorGrant(
 }
 
 /** What a sealed connector item is for: each has its own seal context. */
-export type ConnectorSealPurpose = "upload-address" | "download-job" | "download-result";
+export type ConnectorSealPurpose =
+  "upload-address" | "action-address" | "download-job" | "download-result";
 
 const sealContext = (purpose: ConnectorSealPurpose, grantId: string): string =>
   `oculus/connector-${purpose}/v1/${grantId}`;

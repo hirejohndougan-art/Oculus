@@ -220,6 +220,7 @@ import type { SecondStore } from "./second-copy-pass.js";
 import type { PathSiteSettings } from "./path-sites.js";
 import type { SyncTransport } from "./sync-transport.js";
 import type { ToolSetting } from "./assistant-tools.js";
+import { claudeRequests, claudeSessions } from "./staff-actions.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { OmekaReadOptions, OmekaReadResult } from "./omeka-snapshot-read.js";
@@ -1973,6 +1974,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 
   function signedIn(bucket: RateBucket, unsafe: boolean, handler: Handler) {
     return async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+      // A call the Claude connector made in this process (S-3410): known by the
+      // object itself, so nothing sent over the network is ever taken for one.
+      const claudes = claudeRequests.get(request);
+      if (claudes !== undefined) {
+        const site = request.headers[SITE_HEADER];
+        if (site !== undefined && !isSiteId(site)) throw new Refusal(422, "invalid_site");
+        return handler(request, reply, {
+          session: claudes.session,
+          context: { ...claudes.context, ...(site === undefined ? {} : { siteId: site }) },
+        });
+      }
       const token = request.cookies[OCULUS_COOKIES.session];
       if (token === undefined) throw new Refusal(401, "unauthenticated");
       // Before the database is asked: a change without the token (or with
@@ -2518,7 +2530,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       keyring: options.importKeys,
     });
 
-  return [
+  const all: OculusRoute[] = [
     {
       // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
       // and planned, nothing is written.
@@ -4418,7 +4430,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(options.files === undefined ? {} : { files: options.files }),
             requestMaxBytes: options.requestMaxBytes,
           },
-          { service, db: db as TransactionalDb, log, signedIn },
+          {
+            service,
+            db: db as TransactionalDb,
+            log,
+            signedIn,
+            // What the admin's screens can do, for the connector's actions (S-3410).
+            staffRoutes: () => all,
+          },
         )
       : []),
     // Deed of gift templates (T-069d, D-145).
@@ -6794,6 +6813,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
   ];
+  return all;
 
   /** One of a share's moves (D-094): no body. */
   function shareMove(
@@ -6820,7 +6840,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 export function recentSignIn(session: FullSession): void {
   // Anyone else is the service's to refuse (`not_permitted`), so a person
   // who may not make the change is never told to sign in again for it.
-  if (session.systemAdmin && !session.recentlyAuthenticated) {
+  // Claude's calls (S-3410) never carry one, whoever they are for.
+  if ((session.systemAdmin || claudeSessions.has(session)) && !session.recentlyAuthenticated) {
     throw new Refusal(403, "reauthentication_required");
   }
 }

@@ -4953,6 +4953,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.claude_connector": "Claude connector",
   "admin.settings.claude_settings.lets_staff_connect_claude_s":
     "Lets staff connect Claude's own apps (claude.ai, the desktop and phone apps, Claude Code) to Oculus, each signing in with their Oculus account (\"Sign in with Oculus\"). It needs no API key: Claude works on each person's own Claude plan. The same levels below decide what it may do, and each person chooses read-only, changes, or everything when they connect.",
+  "admin.settings.claude_settings.desktop_why":
+    "To use the Claude app with the Oculus on this computer, add the Oculus extension to it:",
+  "admin.settings.claude_settings.desktop_step_save":
+    "Save these settings, then give yourself a level under Who can use Claude, below.",
+  "admin.settings.claude_settings.desktop_step_download": "Download the Oculus extension",
+  "admin.settings.claude_settings.desktop_step_install":
+    "Open the downloaded file. The Claude app asks to install it. Choose the folders your photos and files are in.",
+  "admin.settings.claude_settings.desktop_step_connect":
+    'In Claude, say "Connect to Oculus". A page opens here: choose what Claude may do and press Allow.',
+  "admin.settings.claude_settings.desktop_privacy":
+    "Oculus must be open while Claude uses it. What Claude reads is sent to Anthropic under your own Claude account; files go straight into Oculus.",
   "admin.settings.claude_settings.server_logs": "Claude can read the server's log files",
   "admin.settings.claude_settings.server_logs_help":
     "For system managers' connections only. When a page or a background job crashes, Claude can read the end of the server's page, job and update logs to find out why. It can't change them or open any other file, and passwords, keys, email and network addresses are blanked out first. Each time is listed under What Claude has done.",

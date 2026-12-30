@@ -2249,6 +2249,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : {
             connector: {
               adminOrigin,
+              ...(options.desktop === true ? { desktop: true } : {}),
               // Seals the connector's upload addresses and downloads (T-128d).
               keyring: keys,
               downloadQueue,
