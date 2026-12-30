@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-29 8:20 PM CT · Chat with John · Built, for the next merge run: S-3240 (B35)
+
+- The page builder has one bar, and Elements, Pages, Look and Details in one panel on the left, opening on the elements. Exhibits open in it. The admin's 2,822 tests and 23 browser tests pass; the full test is the merge run's.
+
 ## 2026-12-29 5:35 PM CT · Chat with John · Built and held: S-3230
 
 - Exhibits are ticked and moved, deleted, put back or erased together, and the Trash can be emptied at once. Exhibits that only link to each other can now be erased together; one at a time was refused, and the 30-day erasing still refuses them (not fixed here).
