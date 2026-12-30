@@ -2426,63 +2426,63 @@ F46	test	packages/service/src/authorities.test.ts	1093
 F46	test	packages/service/src/memberships.test.ts	606		
 F46	test	packages/service/src/people.fixtures.ts	137		
 F46	test	packages/service/src/volunteers.test.ts	291		
-F47	code	packages/api/src/memberships-api.ts	519		
-F47	code	packages/api/src/people-api.ts	659		
-F47	code	packages/api/src/personnel-api.ts	168		
-F47	code	packages/api/src/reproductions-api.ts	135		
-F47	code	packages/admin/src/authorities/Authorities.tsx	295		
-F47	code	packages/admin/src/authorities/AuthorityScreen.tsx	237		
-F47	code	packages/admin/src/authorities/DataCleaning.tsx	233		
-F47	code	packages/admin/src/authorities/LinkNames.tsx	706		
-F47	code	packages/admin/src/authorities/MergePanel.tsx	202		
-F47	code	packages/admin/src/authorities/queries.ts	159		
-F47	code	packages/admin/src/people/AdminNav.tsx	44		
-F47	code	packages/admin/src/people/Audit.tsx	911		
-F47	code	packages/admin/src/people/Invite.tsx	125		
-F47	code	packages/admin/src/people/People.module.css	145		
-F47	code	packages/admin/src/people/PeopleList.tsx	114		
-F47	code	packages/admin/src/people/Person.tsx	963		
-F47	code	packages/admin/src/people/ProviderAccounts.tsx	90		
-F47	code	packages/admin/src/people/Reauth.tsx	239		
-F47	code	packages/admin/src/people/Roles.tsx	72		
-F47	code	packages/admin/src/people/inviteProblem.ts	31		
-F47	code	packages/admin/src/people/shared.tsx	98		
-F47	code	packages/admin/src/people/types.ts	642		
-F47	code	packages/admin/src/readingroom/CopiesAndStatistics.tsx	402		
-F47	code	packages/admin/src/readingroom/ReadingRoom.tsx	685		
-F47	code	packages/admin/src/readingroom/ReadingRoomNav.ts	26		
-F47	code	packages/admin/src/readingroom/lazy.tsx	16		
-F47	code	packages/admin/src/records/AuthorityLookup.tsx	186		
-F47	code	packages/admin/src/records/NameComposer.tsx	143		
-F47	code	packages/admin/src/records/nameParts.ts	79		
-F47	code	packages/admin/src/reportshares/ReportReplies.tsx	206		
-F47	code	packages/admin/src/reportshares/ReportShares.tsx	355		
-F47	code	packages/admin/src/reportshares/lazy.tsx	12		
-F47	code	packages/admin/src/reportshares/words.ts	12		
-F47	code	packages/admin/src/reproductions/CopyPanel.tsx	189		
-F47	code	packages/admin/src/reproductions/RecordRequests.tsx	35		
-F47	code	packages/admin/src/reproductions/RequestForm.tsx	224		
-F47	code	packages/admin/src/reproductions/RequestLines.tsx	35		
-F47	code	packages/admin/src/reproductions/RequestList.tsx	93		
-F47	code	packages/admin/src/reproductions/RequestScreen.tsx	199		
-F47	code	packages/admin/src/reproductions/RequestSteps.tsx	203		
-F47	code	packages/admin/src/reproductions/lazy.tsx	33		
-F47	code	packages/admin/src/reproductions/reproduction-words.ts	192		
-F47	code	packages/admin/src/shares/SharedWithSite.tsx	438		
-F47	code	packages/admin/src/shares/SharingPanel.tsx	325		
-F47	code	packages/admin/src/shares/ShowMore.tsx	59		
-F47	code	packages/admin/src/shares/SiteShowingsPanel.tsx	170		
-F47	code	packages/admin/src/shares/SiteShowingsScreen.tsx	249		
-F47	code	packages/admin/src/shares/model.ts	110		
-F47	code	packages/admin/src/shares/paging.ts	85		
-F47	code	packages/admin/src/shares/queries.ts	158		
-F47	code	packages/admin/src/uses/Uses.module.css	10		
-F47	code	packages/admin/src/uses/Uses.tsx	563		
-F47	code	packages/admin/src/uses/lazy.tsx	14		
-F47	code	packages/admin/src/uses/parts.tsx	52		
-F47	code	packages/admin/src/uses/use-words.ts	188		
-F47	code	packages/admin/src/wizard/AddPerson.tsx	385		
-F47	code	packages/admin/src/wizard/AddTeamMember.tsx	506		
+F47	code	packages/api/src/memberships-api.ts	519	2026-12-29	90f171343e
+F47	code	packages/api/src/people-api.ts	659	2026-12-29	378b29cb13
+F47	code	packages/api/src/personnel-api.ts	168	2026-12-29	bfa0a79578
+F47	code	packages/api/src/reproductions-api.ts	135	2026-12-29	04ed496083
+F47	code	packages/admin/src/authorities/Authorities.tsx	295	2026-12-29	7d02d4377f
+F47	code	packages/admin/src/authorities/AuthorityScreen.tsx	237	2026-12-29	b52bd464a8
+F47	code	packages/admin/src/authorities/DataCleaning.tsx	233	2026-12-29	e65435b8a0
+F47	code	packages/admin/src/authorities/LinkNames.tsx	706	2026-12-29	01e02b29b2
+F47	code	packages/admin/src/authorities/MergePanel.tsx	202	2026-12-29	ac6d8e7456
+F47	code	packages/admin/src/authorities/queries.ts	159	2026-12-29	0f492e7acd
+F47	code	packages/admin/src/people/AdminNav.tsx	44	2026-12-29	a64cce32bb
+F47	code	packages/admin/src/people/Audit.tsx	911	2026-12-29	2f16cc3e14
+F47	code	packages/admin/src/people/Invite.tsx	125	2026-12-29	299d4fb359
+F47	code	packages/admin/src/people/People.module.css	145	2026-12-29	377eb32b71
+F47	code	packages/admin/src/people/PeopleList.tsx	114	2026-12-29	2b968b4d64
+F47	code	packages/admin/src/people/Person.tsx	963	2026-12-29	87b1aac3ca
+F47	code	packages/admin/src/people/ProviderAccounts.tsx	90	2026-12-29	eb9901cf90
+F47	code	packages/admin/src/people/Reauth.tsx	239	2026-12-29	c5e1d6937d
+F47	code	packages/admin/src/people/Roles.tsx	72	2026-12-29	fefdb3c13d
+F47	code	packages/admin/src/people/inviteProblem.ts	31	2026-12-29	fab971183c
+F47	code	packages/admin/src/people/shared.tsx	98	2026-12-29	f4ecd24f2e
+F47	code	packages/admin/src/people/types.ts	642	2026-12-29	4e7d509c69
+F47	code	packages/admin/src/readingroom/CopiesAndStatistics.tsx	402	2026-12-29	f181b2f364
+F47	code	packages/admin/src/readingroom/ReadingRoom.tsx	685	2026-12-29	1eddfeb841
+F47	code	packages/admin/src/readingroom/ReadingRoomNav.ts	26	2026-12-29	fb0b7efd31
+F47	code	packages/admin/src/readingroom/lazy.tsx	16	2026-12-29	e17b5faf64
+F47	code	packages/admin/src/records/AuthorityLookup.tsx	186	2026-12-29	e2a002668e
+F47	code	packages/admin/src/records/NameComposer.tsx	143	2026-12-29	016c89ac46
+F47	code	packages/admin/src/records/nameParts.ts	79	2026-12-29	343f28d098
+F47	code	packages/admin/src/reportshares/ReportReplies.tsx	206	2026-12-29	beff76557e
+F47	code	packages/admin/src/reportshares/ReportShares.tsx	355	2026-12-29	1e1693d340
+F47	code	packages/admin/src/reportshares/lazy.tsx	12	2026-12-29	95c5b8da4f
+F47	code	packages/admin/src/reportshares/words.ts	12	2026-12-29	c65f028df9
+F47	code	packages/admin/src/reproductions/CopyPanel.tsx	189	2026-12-29	666a6f9430
+F47	code	packages/admin/src/reproductions/RecordRequests.tsx	35	2026-12-29	0d3ba09f94
+F47	code	packages/admin/src/reproductions/RequestForm.tsx	224	2026-12-29	6564879fe4
+F47	code	packages/admin/src/reproductions/RequestLines.tsx	35	2026-12-29	4014d56912
+F47	code	packages/admin/src/reproductions/RequestList.tsx	93	2026-12-29	c4126cc059
+F47	code	packages/admin/src/reproductions/RequestScreen.tsx	199	2026-12-29	34c562580e
+F47	code	packages/admin/src/reproductions/RequestSteps.tsx	203	2026-12-29	0b419eb75b
+F47	code	packages/admin/src/reproductions/lazy.tsx	33	2026-12-29	350ed5efef
+F47	code	packages/admin/src/reproductions/reproduction-words.ts	192	2026-12-29	eaad6034ab
+F47	code	packages/admin/src/shares/SharedWithSite.tsx	438	2026-12-29	47b8fa0ee9
+F47	code	packages/admin/src/shares/SharingPanel.tsx	325	2026-12-29	f9de266f6b
+F47	code	packages/admin/src/shares/ShowMore.tsx	59	2026-12-29	a071c7c43a
+F47	code	packages/admin/src/shares/SiteShowingsPanel.tsx	170	2026-12-29	aa61f21c5b
+F47	code	packages/admin/src/shares/SiteShowingsScreen.tsx	249	2026-12-29	c39dc0e24a
+F47	code	packages/admin/src/shares/model.ts	110	2026-12-29	fd4d88bd2a
+F47	code	packages/admin/src/shares/paging.ts	85	2026-12-29	ae2c1804ac
+F47	code	packages/admin/src/shares/queries.ts	158	2026-12-29	a47eab5ff1
+F47	code	packages/admin/src/uses/Uses.module.css	10	2026-12-29	1ba16aaf83
+F47	code	packages/admin/src/uses/Uses.tsx	563	2026-12-29	6dd5f3e865
+F47	code	packages/admin/src/uses/lazy.tsx	14	2026-12-29	6c7dc5ce44
+F47	code	packages/admin/src/uses/parts.tsx	52	2026-12-29	90a95b9ab9
+F47	code	packages/admin/src/uses/use-words.ts	188	2026-12-29	f0a0120abd
+F47	code	packages/admin/src/wizard/AddPerson.tsx	385	2026-12-29	b6f52826b0
+F47	code	packages/admin/src/wizard/AddTeamMember.tsx	506	2026-12-29	c982aea3c1
 F47	test	packages/admin/src/authorities/DataCleaning.test.tsx	86		
 F47	test	packages/admin/src/authorities/LinkNames.test.tsx	366		
 F47	test	packages/admin/src/people/Audit.file-holds.test.ts	52		
@@ -3528,3 +3528,8 @@ F49	test	packages/admin/src/care/openForms.test.tsx	294
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
+F47	code	packages/admin/src/people/changeProblem.ts	49	2026-12-29	e0b7430cbd
+F47	test	packages/admin/src/people/PeopleWords.test.tsx	209		
+F47	test	packages/admin/src/shares/paging.test.ts	29		
+F47	test	packages/admin/src/readingroom/ReadingRoomForms.test.tsx	122		
+F47	test	packages/admin/src/records/NameComposer.test.tsx	31		
