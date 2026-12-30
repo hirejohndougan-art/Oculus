@@ -70,6 +70,9 @@ test("a person fills in their profile, and others find them", async ({ page }) =
   await page.getByLabel("Name, job or subject").fill("deeds");
   await expect(page.getByRole("link", { name: "Vera Colleague", exact: true })).toBeHidden();
   await page.getByRole("main").getByRole("heading", { level: 2 }).getByRole("link").click();
+  // Their own page, not the list still, which says the same of them.
+  await expect(page).toHaveURL(/\/directory\/[^/]+$/);
+  await expect(page.locator("h1#colleague")).toBeVisible();
   await expect(page.getByText("Keeper of invented maps")).toBeVisible();
   await picture(page, "person");
   await accessible(page, "one person");
