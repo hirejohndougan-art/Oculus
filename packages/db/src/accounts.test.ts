@@ -2111,6 +2111,7 @@ describe("the database's own guards", () => {
       ORDER BY 1`);
     expect(rows.map((r) => r.name)).toEqual([
       "invitations.invitations_check_new",
+      "invitations.invitations_role_required",
       "invitations.invitations_settle_once",
       "invitations.zzzz_invitations_keep_identity",
       "organization_members.organization_members_check_invitation",

@@ -179,10 +179,9 @@ describe("an invitation that gives a role (S-473)", () => {
       expect(r.status, JSON.stringify(grant)).toBe(422);
       expect((r.json.issues as { code: string; path: string[] }[])[0]).toMatchObject({ code });
     }
-    // Inviting stays a system manager's: a role in it opens nothing to a site manager.
-    for (const as of ["manager", "other"]) {
-      expect((await invite(as, { email: email(), grant: base })).status).toBe(403);
-    }
+    // A role in it opens nothing to someone who manages no site (a site
+    // manager's own invitations: site-manager-invitations.test.ts, D-1504).
+    expect((await invite("other", { email: email(), grant: base })).status).toBe(403);
     expect(box).toHaveLength(before);
   });
 

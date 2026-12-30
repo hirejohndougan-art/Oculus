@@ -12,6 +12,9 @@
  *   sessions (never a token or an address) and two-step status.
  * - `GET /api/roles`: the built-in roles and the organization's custom roles
  *   (T-041a), with their permissions.
+ * - `GET /api/invitations`: `{ invitations }`, not answered yet, those the
+ *   viewer could have sent; `DELETE /api/invitations/:id` withdraws one
+ *   (S-3330, D-1504).
  * - `POST /api/invitations` `{ email, expiresInDays?, grant? }`: 201
  *   `{ invitationId, email, expiresAt, grant? }`; `grant` `{ role, siteId,
  *   scope }` is the role they get on joining (S-473), as
@@ -130,6 +133,8 @@ const FIXED: Readonly<Record<string, readonly [number, string]>> = {
   unknown_provider: [404, "not_found"],
   // T-150b (D-330): a request out of reach or gone is the same 404.
   unknown_removal: [404, "not_found"],
+  // S-3330 (D-1504): an invitation out of reach, answered or withdrawn.
+  unknown_invitation: [404, "not_found"],
   no_session: [401, "unauthenticated"],
   reauthentication_required: [403, "reauthentication_required"],
   too_many_attempts: [401, "too_many_attempts"],
@@ -155,6 +160,7 @@ const WITH_ISSUES: Readonly<Record<string, number>> = {
   ask_another_system_manager: 409,
   no_second_system_manager: 409,
   already_member: 409,
+  already_invited: 409,
   already_granted: 409,
   whole_catalog_only: 422,
   account_disabled: 409,
@@ -335,6 +341,26 @@ export function peopleApiRoutes(options: PeopleApiOptions, shared: Shared): Ocul
           reply.status(201);
           return value;
         });
+      }),
+    },
+    {
+      method: "GET",
+      path: "/api/invitations",
+      handler: signedIn("read", false, async (_request, reply, { context }) =>
+        answer(await service.listInvitations(context), reply, (invitations) => ({ invitations })),
+      ),
+    },
+    {
+      method: "DELETE",
+      path: "/api/invitations/:id",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const read = bodyOf(request, reply, []);
+        if ("refusal" in read) return read.refusal;
+        const result = await service.withdrawInvitation(
+          changeContext(request, context),
+          request.params.id ?? "",
+        );
+        return answer(result, reply, (value) => value);
       }),
     },
     accountRoute("/api/people/:id/disable", (request, context) =>

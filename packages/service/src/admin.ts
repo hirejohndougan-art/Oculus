@@ -406,9 +406,20 @@ export async function checkInvitedRole(
     const place = await readRecordPlace(tx, org, scope);
     const onSite =
       place !== undefined && (siteId === null ? place.siteId !== null : place.siteId === siteId);
-    // Only system managers invite, and they may view every record; anyone
-    // else is told nothing about the unit.
-    if (!onSite || !access.value.systemManager) {
+    // Whoever invites views every record of the site: a system manager, or
+    // its site manager (S-3330). Anyone else is told nothing about the unit.
+    if (
+      !onSite ||
+      !(
+        access.value.systemManager ||
+        access.value.grants.some(
+          (g) =>
+            g.role === "site_manager" &&
+            g.scope === null &&
+            (g.siteId === null || g.siteId === siteId),
+        )
+      )
+    ) {
       return refusal(["grant", "scope"], "unknown_record", "The organization has no such record.");
     }
     if (place.kind !== "archival_unit") {

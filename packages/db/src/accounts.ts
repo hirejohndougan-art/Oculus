@@ -309,12 +309,26 @@ async function isActiveSystemAdmin(q: Queryable, userId: UserId): Promise<boolea
 
 const NOT_PERMITTED = "Only a system admin can do that.";
 
+/** Whether `userId` is an active site manager of the site (1504, D-1504), read in `q`. */
+async function managesSite(
+  q: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  siteId: SiteId,
+): Promise<boolean> {
+  const rows = await q.rows<{ ok: boolean }>(sql`
+    SELECT public.is_site_manager(${organizationId}::uuid, ${userId}::uuid, ${siteId}::uuid) AS ok`);
+  return rows[0]?.ok === true;
+}
+
 /**
- * Invites `email` to join `organizationId`. Only an active system admin may
- * invite (`not_permitted`; T-041 adds site managers). Refused for a person
+ * Invites `email` to join `organizationId`. An active system admin may, and
+ * a site manager with a role below site manager on their own site
+ * (`not_permitted` otherwise; S-3330, D-1504). Refused for a person
  * already in the organization (`already_member`). Any pending invitation
  * for the same organization and address is revoked, so only the newest
- * link works. The reply never says whether the address has an account in
+ * link works; a site manager never replaces one that isn't for a site they
+ * manage (`already_invited`). The reply never says whether the address has an account in
  * another organization (D-019).
  *
  * **The token never reaches the inviter**: it goes only to `deliver`, for
@@ -393,7 +407,14 @@ export async function createInvitation(
       // waits and then revokes the first instead of failing the unique index.
       await tx.rows(sql`
         SELECT pg_advisory_xact_lock(68, hashtext(${organizationId} || ' ' || ${email}))`);
-      if (!(await isActiveSystemAdmin(tx, invitedBy))) {
+      const admin = await isActiveSystemAdmin(tx, invitedBy);
+      if (
+        !admin &&
+        (role === undefined ||
+          role.siteId === null ||
+          role.role === "site_manager" ||
+          !(await managesSite(tx, organizationId, invitedBy, role.siteId)))
+      ) {
         return refused("not_permitted", NOT_PERMITTED);
       }
       const org = await tx.rows<{ name: string }>(sql`
@@ -409,6 +430,28 @@ export async function createInvitation(
         WHERE m.organization_id = ${organizationId}::uuid AND u.email = ${email}`);
       if (member.length > 0) {
         return refused("already_member", "That person is already in this organization.", ["email"]);
+      }
+      if (!admin) {
+        // Someone else's invitation for another site, or for a role a site
+        // manager can't give, stays as it is.
+        const others = await tx.rows(sql`
+          SELECT 1 FROM public.invitations i
+          LEFT JOIN public.invitation_roles r
+            ON r.organization_id = i.organization_id AND r.invitation_id = i.id
+          WHERE i.organization_id = ${organizationId}::uuid AND i.email = ${email}
+            AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+            AND i.expires_at > statement_timestamp()
+            AND i.invited_by <> ${invitedBy}::uuid
+            AND NOT coalesce(r.role <> 'site_manager' AND r.site_id IS NOT NULL
+                  AND public.is_site_manager(${organizationId}::uuid, ${invitedBy}::uuid, r.site_id),
+                false)`);
+        if (others.length > 0) {
+          return refused(
+            "already_invited",
+            "Someone else has invited this person already. Ask a system manager to add them to your site.",
+            ["email"],
+          );
+        }
       }
       await tx.execute(sql`
         UPDATE public.invitations SET revoked_at = now(), revoked_by = ${invitedBy}::uuid
@@ -438,7 +481,13 @@ export async function createInvitation(
   } catch (error) {
     // The inviter was disabled or lost admin between the check and the
     // INSERT: the database's own check refused it.
-    if (constraintOf(error) === "invitations_invited_by_admin") {
+    if (
+      [
+        "invitations_invited_by_admin",
+        "invitation_roles_given_by",
+        "invitations_role_required",
+      ].includes(constraintOf(error) ?? "")
+    ) {
       return refused("not_permitted", NOT_PERMITTED);
     }
     return databaseRefusal(error);
@@ -621,7 +670,20 @@ export async function revokeInvitation(
     return refused("invalid_request", "Give the organization, invitation and user IDs only.");
   }
   return inTransaction(db, async (tx) => {
-    if (!(await isActiveSystemAdmin(tx, by))) return refused("not_permitted", NOT_PERMITTED);
+    // Any system manager; a site manager one that gives a role on their site (S-3330).
+    if (!(await isActiveSystemAdmin(tx, by))) {
+      const [carried] = await tx.rows<{ role: string; site_id: string | null }>(sql`
+        SELECT role, site_id::text AS site_id FROM public.invitation_roles
+        WHERE organization_id = ${organizationId}::uuid AND invitation_id = ${invitationId}::uuid`);
+      if (
+        carried === undefined ||
+        carried.site_id === null ||
+        carried.role === "site_manager" ||
+        !(await managesSite(tx, organizationId, by, carried.site_id as SiteId))
+      ) {
+        return refused("not_permitted", NOT_PERMITTED);
+      }
+    }
     const n = await tx.execute(sql`
       UPDATE public.invitations SET revoked_at = now(), revoked_by = ${by}::uuid
       WHERE organization_id = ${organizationId}::uuid AND id = ${invitationId}::uuid
@@ -686,7 +748,9 @@ async function usableInvitation(
  * that adds the person, as granted by whoever invited them, and logs it.
  * `role_assignments`' triggers decide again now: when the inviter may no
  * longer give it, or the role, the site or the unit is gone, the person
- * joins without it (`false`). Nothing else is swallowed.
+ * joins without it (`false`). Nothing else is swallowed. An invitation from a
+ * site manager is to their site and nothing else (S-3330, D-1504): when its
+ * role can't be given any more, nobody joins by it (`RoleNotGiven`).
  */
 async function giveInvitedRole(
   tx: Queryable,
@@ -699,15 +763,35 @@ async function giveInvitedRole(
     site_id: string | null;
     scope: string | null;
     invited_by: string;
+    by_site_manager: boolean;
   }>(sql`
     SELECT r.role, r.site_id::text AS site_id, r.scope_record_id::text AS scope,
-           i.invited_by::text AS invited_by
+           i.invited_by::text AS invited_by, i.by_site_manager
     FROM public.invitation_roles r
     JOIN public.invitations i
       ON i.organization_id = r.organization_id AND i.id = r.invitation_id
     WHERE r.organization_id = ${organizationId}::uuid AND r.invitation_id = ${invitationId}::uuid`);
   if (carried === undefined) return false;
   const inviter = carried.invited_by as UserId;
+  const given = await giveCarriedRole(tx, organizationId, userId, inviter, carried);
+  if (!given && carried.by_site_manager) throw new RoleNotGiven();
+  return given;
+}
+
+/** Nobody joins by a site manager's invitation whose role can't be given any more. */
+class RoleNotGiven extends Error {}
+
+async function giveCarriedRole(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  userId: UserId,
+  inviter: UserId,
+  carried: {
+    readonly role: string;
+    readonly site_id: string | null;
+    readonly scope: string | null;
+  },
+): Promise<boolean> {
   // Both people's rows, as every role change locks them.
   await lockPeopleForRoleChange(tx, [inviter, userId]);
   await tx.execute(sql`SAVEPOINT oculus_invited_role`);
@@ -841,6 +925,7 @@ export async function acceptInvitation(
       return { ok: true, value: { userId, organizationId: claimed.organizationId } };
     });
   } catch (error) {
+    if (error instanceof RoleNotGiven) return refused("invalid_invitation", INVALID_INVITATION);
     // Another invitation made an account for this address meanwhile.
     if (sqlState(error) === "23505" && constraintOf(error) === "users_email_key") {
       return refused(
@@ -902,6 +987,9 @@ export async function acceptInvitationForUser(
     await giveInvitedRole(tx, claimed.organizationId, claimed.id, userId);
     return { ok: true, value: { userId, organizationId: claimed.organizationId } };
   }).catch((error: unknown) => {
+    if (error instanceof RoleNotGiven) {
+      return refused<Membership>("invalid_invitation", INVALID_INVITATION);
+    }
     if (error instanceof AlreadyMember) {
       return refused<Membership>("already_member", "You are already in this organization.");
     }

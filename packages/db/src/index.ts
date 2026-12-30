@@ -683,6 +683,7 @@ export {
   setAccountDisabled,
   databaseNow,
   invitationMadeSince,
+  pendingInvitations,
   insertPeopleEvent,
   insertApiKey,
   listApiKeys,
@@ -1528,7 +1529,7 @@ export {
   insertRemovalRequest,
   listOpenRemovals,
 } from "./people.js";
-export type { OpenGrantRequest, OpenRemoval, RemovalAction } from "./people.js";
+export type { OpenGrantRequest, OpenRemoval, PendingInvitation, RemovalAction } from "./people.js";
 
 export {
   readRelationshipTypes,

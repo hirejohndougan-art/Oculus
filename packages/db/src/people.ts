@@ -404,6 +404,76 @@ export async function invitationMadeSince(
   return row?.id;
 }
 
+/** An invitation not answered yet, and still good (S-3330). */
+export interface PendingInvitation {
+  readonly invitationId: string;
+  readonly email: string;
+  /** The role it gives; null when a system manager sent it without one. */
+  readonly grant: {
+    readonly role: string;
+    readonly siteId: string | null;
+    readonly scope: string | null;
+  } | null;
+  readonly invitedBy: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * The invitations nobody has answered yet: all of them, or (`siteIds`) those
+ * that give a role below site manager on one of the sites. One by its ID, or
+ * for one address, when asked.
+ */
+export async function pendingInvitations(
+  db: Queryable,
+  organizationId: OrganizationId,
+  options: {
+    readonly siteIds?: readonly SiteId[];
+    readonly invitationId?: string;
+    readonly email?: string;
+  } = {},
+): Promise<readonly PendingInvitation[]> {
+  const sites = options.siteIds ?? null;
+  const rows = await db.rows<{
+    id: string;
+    email: string;
+    role: string | null;
+    site_id: string | null;
+    scope: string | null;
+    invited_by: string;
+    expires_at: string;
+  }>(sql`
+    SELECT i.id::text AS id, i.email, r.role, r.site_id::text AS site_id,
+      r.scope_record_id::text AS scope, u.display_name AS invited_by,
+      to_char(i.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at
+    FROM public.invitations i
+    JOIN public.users u ON u.id = i.invited_by
+    LEFT JOIN public.invitation_roles r
+      ON r.organization_id = i.organization_id AND r.invitation_id = i.id
+    WHERE i.organization_id = ${organizationId}::uuid
+      AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > clock_timestamp()
+      AND (${sites === null}::boolean
+           OR (r.role <> 'site_manager' AND r.site_id = ANY (${[...(sites ?? [])]}::uuid[])))
+      AND (${options.invitationId ?? null}::uuid IS NULL
+           OR i.id = ${options.invitationId ?? null}::uuid)
+      AND (${options.email ?? null}::text IS NULL OR i.email = ${options.email ?? null})
+    ORDER BY i.created_at DESC, i.id
+    LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) =>
+      Object.freeze({
+        invitationId: r.id,
+        email: r.email,
+        grant:
+          r.role === null
+            ? null
+            : Object.freeze({ role: r.role, siteId: r.site_id, scope: r.scope }),
+        invitedBy: r.invited_by,
+        expiresAt: r.expires_at,
+      }),
+    ),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Disabling
 
@@ -489,6 +559,8 @@ export const PEOPLE_EVENT_KINDS = Object.freeze([
   "system_manager_grant_cancelled",
   // S-444 (D-742): their account at a sign-in provider was untied.
   "provider_account_untied",
+  // S-3330 (D-1504): a pending invitation was withdrawn.
+  "invitation_withdrawn",
 ] as const);
 
 export type PeopleEventKind = (typeof PEOPLE_EVENT_KINDS)[number];
