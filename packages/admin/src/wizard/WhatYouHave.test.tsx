@@ -7,6 +7,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { COLLECTION_PROFILES } from "@oculus/core/profiles";
 import { applyAdminLanguage, loadAdminCatalog } from "../i18n";
 import type { FieldDefinition, FieldTemplate } from "../records/model";
 import { A1 } from "../records/records.fixtures";
@@ -23,6 +24,7 @@ import {
   NOT_SURE,
   asksOf,
   fillsOf,
+  formFor,
   haveOf,
   havesFor,
   kindOf,
@@ -178,6 +180,54 @@ describe("what each answer means (S-931d)", () => {
     expect(typeFor(types, "document")).toBe("letter");
     expect(typeFor(types, "recording")).toBe("");
     expect(typeFor([], "photo")).toBe("");
+  });
+
+  // S-3160: with the local history profile, every answer once got the first item form there was.
+  it("asks each answer with its own form, whatever order the site's types are in", () => {
+    const profile = COLLECTION_PROFILES.filter((p) =>
+      ["local-history", "historic-house"].includes(p.key),
+    );
+    const types = [
+      ...new Map(
+        profile
+          .flatMap((p) => p.recordTypes)
+          .map((x) => [
+            x.key,
+            { key: x.key, label: x.label, kind: x.kind, defaultTemplateKey: x.templateKey },
+          ]),
+      ).values(),
+    ];
+    const templates = [...new Set(profile.flatMap((p) => p.templates))].map((key) => {
+      const kind = types.find((x) => x.defaultTemplateKey === key)?.kind ?? "";
+      return { key, version: 1, template: template(key, kind) };
+    });
+    const forms = (all: typeof types) =>
+      Object.fromEntries(HAVES.map((h) => [h, formFor(templates, all, h)?.key]));
+    const right = {
+      photo: "photograph",
+      document: "document",
+      object: "spectrum-object",
+      recording: "recording",
+      container: "dacs-archival-unit",
+      person: "isaar-cpf-agent",
+      place: "place-authority",
+      event: "historic-event",
+    };
+    const byKey = [...types].sort((a, b) => a.key.localeCompare(b.key));
+    expect(forms(byKey)).toEqual(right);
+    expect(forms([...byKey].reverse())).toEqual(right);
+    // The type offered is that form's own.
+    expect(typeFor(byKey, "document")).toBe("document");
+    expect(typeFor(byKey, "recording")).toBe("recording");
+  });
+
+  it("finds a form by its name on a site with no types, and falls back to the first there is", () => {
+    const summary = (x: FieldTemplate) => ({ key: x.key, version: 1, template: x });
+    const templates = [ITEM, template("photograph", "object"), PLACE].map(summary);
+    expect(formFor(templates, [], "photo")?.key).toBe("photograph");
+    expect(formFor(templates, [], "document")?.key).toBe("t-item");
+    expect(formFor(templates, [], "place")?.key).toBe("t-place");
+    expect(formFor(templates, [], "event")).toBeUndefined();
   });
 
   it("keeps what was typed when the answer changes, and replaces only what it filled in", () => {

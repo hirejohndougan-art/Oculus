@@ -172,7 +172,10 @@ export function BatchUpload(props: { readonly siteId: string }) {
   const chosenType = objectTypes.find((t) => t.key === recordType);
   const templateKey =
     chosenType?.defaultTemplateKey ??
-    (itemTemplate === "" ? (objectTemplates[0]?.key ?? "") : itemTemplate);
+    // Most batches are photos (S-3160): their own form first, where there is one.
+    (itemTemplate === ""
+      ? ((objectTemplates.find((t) => t.key === "photograph") ?? objectTemplates[0])?.key ?? "")
+      : itemTemplate);
   const scanTemplates = (templates.data ?? []).filter((t) =>
     t.template.appliesTo.includes("digital_asset"),
   );

@@ -1,7 +1,7 @@
 /**
  * Standards presets: starting templates (PLATFORM_PLAN.md §1, decision D-012).
  *
- * Seven field templates an organization can start from instead of a blank
+ * Field templates an organization can start from instead of a blank
  * one, built with the T-005 template model (`templates.ts`, D-010):
  * - `dacs-archival-unit`: archival units described with DACS (the default
  *   for US organizations).
@@ -22,6 +22,10 @@
  * - `newspaper-title` and `newspaper-issue` (T-118, D-444): a newspaper
  *   and each of its issues, both archival units, an issue filed under its
  *   title with its pages as its files.
+ * - `photograph`, `document`, `oral-history`, `recording`, `map-or-plan`,
+ *   `clothing-textile`, `grave-marker`, `historic-building` and
+ *   `historic-event` (S-3160): plain forms for the kinds of thing most local
+ *   collections hold.
  *
  * They are plain, frozen data with no organization: an organization's
  * template is made from one with `templateFromPreset`, which adds the
@@ -3444,6 +3448,875 @@ export const ISDF_FUNCTION_PRESET: TemplatePreset = deepFreeze({
   fields: ISDF_FIELDS,
 });
 
+// ---------------------------------------------------------------------------
+// Everyday kinds of item, building, grave and event (S-3160): forms for what
+// most historical societies, archives, house museums and family history
+// groups hold, beside the standards' own forms above. The item forms keep
+// Spectrum's field keys wherever a field means the same, so their public
+// fields go out as the same Dublin Core terms, and a record moved between
+// them keeps its values. A person's name typed as text is staff only (it may
+// be a living person's); the linked record beside it shows on the public site
+// only while that person's own record is published.
+
+/** Spectrum's field with this key, with the words or rules a form changes. */
+function spectrumField(key: string, change: Partial<FieldDefinition> = {}): FieldDefinition {
+  const field = SPECTRUM_FIELDS.find((f) => f.key === key);
+  if (field === undefined) throw new Error(`Spectrum has no field ${key}.`);
+  return { ...field, ...change };
+}
+
+function choiceField(
+  key: string,
+  label: string,
+  visibility: "public" | "staff",
+  options: readonly (readonly [string, string])[],
+  standards: readonly StandardMapping[],
+  help?: string,
+): FieldDefinition {
+  return {
+    key,
+    label,
+    ...(help === undefined ? {} : { help }),
+    kind: "list",
+    required: false,
+    repeatable: false,
+    visibility,
+    inherited: false,
+    options: options.map(([value, text]) => ({ value, label: text })),
+    standards,
+  };
+}
+
+const LINK_HELP = "Shown on the public site only while the linked record is published.";
+
+function linkField(
+  key: string,
+  label: string,
+  help: string,
+  recordKinds: readonly RecordKind[],
+  term: DublinCoreTerm,
+): FieldDefinition {
+  return {
+    key,
+    label,
+    help: `${help} ${LINK_HELP}`,
+    kind: "record_link",
+    required: false,
+    repeatable: true,
+    visibility: "public",
+    inherited: false,
+    recordKinds,
+    standards: [dcterms(term)],
+  };
+}
+
+const ITEM_NUMBER = spectrumField("object_number", {
+  label: "Item number",
+  help: "The number that identifies the item, such as an accession number.",
+  required: false,
+});
+const OTHER_NUMBERS = spectrumField("other_numbers");
+const DESCRIPTION = spectrumField("brief_description", {
+  label: "Description",
+  help: "What it is and what it shows or says, in a few sentences.",
+});
+const PLACES_LINKED = linkField(
+  "place_link",
+  "Places (linked records)",
+  "The place records it shows or is about.",
+  ["place"],
+  "spatial",
+);
+const RELATED_ITEMS = linkField(
+  "related_items",
+  "Related items",
+  "Other items it belongs with.",
+  ["object", "archival_unit", "digital_asset"],
+  "relation",
+);
+/** How it came, where it is and what staff note: every item form's last fields. */
+const ITEM_KEEPING: readonly FieldDefinition[] = [
+  spectrumField(RIGHTS_FIELD_KEY),
+  spectrumField("object_history"),
+  spectrumField("acquisition_method"),
+  spectrumField("acquisition_source"),
+  spectrumField("acquisition_date"),
+  spectrumField("credit_line"),
+  spectrumField("current_location"),
+  spectrumField("comments"),
+];
+
+/** People named on an item: as written (staff only), and as linked records. */
+function peopleFields(label: string, help: string): readonly FieldDefinition[] {
+  return [
+    linkField(
+      "people",
+      `${label} (linked records)`,
+      "Their person, family or organization records.",
+      ["agent"],
+      "relation",
+    ),
+    extraField(
+      "people_named",
+      `${label}, as written`,
+      "text",
+      "staff",
+      `Staff only: ${help} One per line.`,
+      [spectrum("Content - person")],
+      true,
+    ),
+  ];
+}
+
+export const PHOTOGRAPH_PRESET: TemplatePreset = deepFreeze({
+  key: "photograph",
+  label: "Photograph",
+  description:
+    "Prints, slides, negatives, postcards and album pages: who took it, when, what and where it shows, the people in it, and the process.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    choiceField(
+      "photograph_type",
+      "Kind of photograph",
+      "public",
+      [
+        ["print", "Print"],
+        ["negative", "Negative"],
+        ["slide", "Slide or transparency"],
+        ["glass_plate", "Glass plate or lantern slide"],
+        ["cased_or_tintype", "Tintype, ambrotype or daguerreotype"],
+        ["card_mounted", "Card photograph (cabinet card, carte de visite, stereograph)"],
+        ["postcard", "Postcard"],
+        ["album_page", "Album or album page"],
+        ["digital", "Digital photograph"],
+        ["other", "Other"],
+      ],
+      [dcterms("type")],
+    ),
+    DESCRIPTION,
+    spectrumField("makers", {
+      label: "Photographer or studio",
+      help: "Leave it empty when nobody knows.",
+    }),
+    spectrumField("production_date", {
+      label: "Date taken",
+      help: "1909, 1909~ for about, 1909? for uncertain, 190X for the 1900s.",
+    }),
+    ...peopleFields("People shown", "the names, left to right, including anyone still living."),
+    spectrumField("associated_places", { label: "Places shown" }),
+    PLACES_LINKED,
+    spectrumField("subjects"),
+    choiceField(
+      "color",
+      "Color",
+      "public",
+      [
+        ["black_and_white", "Black and white"],
+        ["color", "Color"],
+        ["sepia", "Sepia or toned"],
+        ["hand_colored", "Hand colored"],
+      ],
+      [spectrum("Colour")],
+    ),
+    spectrumField("techniques", {
+      label: "Photographic process",
+      help: "Such as gelatin silver print or cyanotype.",
+    }),
+    spectrumField("dimensions", { help: "Such as 8 x 10 in. One measurement each." }),
+    spectrumField("inscriptions", {
+      label: "Writing on the front or back",
+      help: "Copied as written. Published: leave out private details of living people.",
+    }),
+    RELATED_ITEMS,
+    ...ITEM_KEEPING,
+  ],
+});
+
+export const DOCUMENT_PRESET: TemplatePreset = deepFreeze({
+  key: "document",
+  label: "Letter, document or manuscript",
+  description:
+    "One paper item: a letter, diary, deed, minute book, ledger, certificate, program or scrapbook, with who wrote it, to whom, when and what it says. For a whole box or collection, use an archival unit form.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    choiceField(
+      "document_type",
+      "Kind of document",
+      "public",
+      [
+        ["letter", "Letter or postcard message"],
+        ["diary", "Diary or journal"],
+        ["legal", "Deed, will or other legal paper"],
+        ["minutes", "Minutes"],
+        ["ledger", "Ledger or account book"],
+        ["certificate", "Certificate, diploma or license"],
+        ["report", "Report or study"],
+        ["program", "Program, flyer or brochure"],
+        ["clipping", "Newspaper clipping"],
+        ["scrapbook", "Scrapbook"],
+        ["speech", "Speech or manuscript"],
+        ["other", "Other"],
+      ],
+      [dcterms("type")],
+    ),
+    DESCRIPTION,
+    spectrumField("makers", { label: "Written or made by" }),
+    extraField(
+      "recipients",
+      "Sent or given to",
+      "text",
+      "staff",
+      "Staff only until the organization chooses to publish it: it can name a private person.",
+      [spectrum("Associated person")],
+      true,
+    ),
+    spectrumField("production_date", { label: "Date written or made" }),
+    ...peopleFields("People mentioned", "anyone it names who matters to a researcher."),
+    spectrumField("associated_places", { label: "Places it is about" }),
+    PLACES_LINKED,
+    spectrumField("subjects"),
+    extraField(
+      "languages",
+      "Languages",
+      "controlled_term",
+      "public",
+      undefined,
+      [dcterms("language")],
+      true,
+    ),
+    spectrumField("dimensions", {
+      label: "Pages and size",
+      help: "Such as 4 pages, 8 x 10 in.",
+    }),
+    spectrumField("materials", { help: "Such as paper, parchment or ink." }),
+    spectrumField("inscriptions", {
+      label: "Seals, stamps and markings",
+      help: "Letterheads, postmarks, seals and later writing on it.",
+    }),
+    RELATED_ITEMS,
+    ...ITEM_KEEPING,
+  ],
+});
+
+export const ORAL_HISTORY_PRESET: TemplatePreset = deepFreeze({
+  key: "oral-history",
+  label: "Oral history interview",
+  description:
+    "One interview: who was interviewed and by whom, when and where, what it covers, its recordings and transcript, and whether the releases are signed.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    linkField(
+      "narrators",
+      "Narrators (linked records)",
+      "The people interviewed.",
+      ["agent"],
+      "creator",
+    ),
+    linkField(
+      "interviewers",
+      "Interviewers (linked records)",
+      "The people who asked the questions.",
+      ["agent"],
+      "contributor",
+    ),
+    extraField(
+      "people_named",
+      "Narrators and interviewers, as given",
+      "text",
+      "staff",
+      "Staff only: names as each person gave them. One per line.",
+      [spectrum("Content - person")],
+      true,
+    ),
+    spectrumField("production_date", { label: "Date of the interview" }),
+    extraField("project", "Project or series", "text", "public", undefined, [dcterms("isPartOf")]),
+    DESCRIPTION,
+    extraField("time_period", "Years it talks about", "text", "public", "Such as 1935 to 1960.", [
+      dcterms("temporal"),
+    ]),
+    spectrumField("subjects"),
+    spectrumField("associated_places", { label: "Places it talks about" }),
+    PLACES_LINKED,
+    extraField(
+      "languages",
+      "Languages",
+      "controlled_term",
+      "public",
+      undefined,
+      [dcterms("language")],
+      true,
+    ),
+    spectrumField("dimensions", { label: "Length", help: "Such as 1 hour 12 minutes." }),
+    linkField(
+      "recordings",
+      "Recordings (linked files)",
+      "The sound or video files, when they have records of their own.",
+      ["digital_asset"],
+      "hasFormat",
+    ),
+    RELATED_ITEMS,
+    choiceField(
+      "release_status",
+      "Release forms",
+      "staff",
+      [
+        ["both_signed", "Narrator's and interviewer's signed"],
+        ["narrator_signed", "Only the narrator's signed"],
+        ["interviewer_signed", "Only the interviewer's signed"],
+        ["not_signed", "Not signed"],
+      ],
+      [spectrum("Rights information (information group)")],
+      "Staff only. Don't publish an interview until its releases are signed. The release forms are under Deeds of gift.",
+    ),
+    extraField(
+      "interview_restrictions",
+      "What may not be shared",
+      "long_text",
+      "staff",
+      "Staff only: what the narrator asked to keep closed, and until when. Oculus doesn't act on this field: set the record's own access to match.",
+      [spectrum("Rights information (information group)")],
+    ),
+    choiceField(
+      "transcript_status",
+      "Transcript",
+      "staff",
+      [
+        ["none", "Not started"],
+        ["draft", "Draft"],
+        ["narrator_review", "With the narrator to check"],
+        ["finished", "Finished"],
+      ],
+      [spectrum("Recording progress")],
+      "Staff only.",
+    ),
+    ...ITEM_KEEPING,
+  ],
+});
+
+export const RECORDING_PRESET: TemplatePreset = deepFreeze({
+  key: "recording",
+  label: "Film, video or sound recording",
+  description:
+    "Home movies, films, videotapes, records and audio tapes: what is on it, who made it, its format and length, and whether it can still be played.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    choiceField(
+      "recording_type",
+      "Kind of recording",
+      "public",
+      [
+        ["film", "Film"],
+        ["video", "Video"],
+        ["sound", "Sound"],
+      ],
+      [dcterms("type")],
+    ),
+    DESCRIPTION,
+    spectrumField("makers", { label: "Made by" }),
+    spectrumField("production_date", { label: "Date recorded" }),
+    ...peopleFields("People seen or heard", "including anyone still living."),
+    spectrumField("associated_places", { label: "Places shown" }),
+    PLACES_LINKED,
+    spectrumField("subjects"),
+    extraField(
+      "languages",
+      "Languages",
+      "controlled_term",
+      "public",
+      undefined,
+      [dcterms("language")],
+      true,
+    ),
+    spectrumField("materials", {
+      label: "Format",
+      help: "Such as 8 mm film, VHS, compact cassette or 78 rpm disc.",
+    }),
+    spectrumField("dimensions", {
+      label: "Length",
+      help: "Running time, and how many reels, tapes or discs.",
+    }),
+    spectrumField("inscriptions", {
+      label: "Writing on the case or label",
+      help: "Copied as written. Published: leave out private details of living people.",
+    }),
+    linkField(
+      "recordings",
+      "Digital copies (linked files)",
+      "The files made from it, when they have records of their own.",
+      ["digital_asset"],
+      "hasFormat",
+    ),
+    RELATED_ITEMS,
+    extraField(
+      "playback",
+      "Can it be played?",
+      "long_text",
+      "staff",
+      "Staff only: what machine it needs, and mold, vinegar smell, shrinking or breaks.",
+      [spectrum("Object condition and technical assessment information (information group)")],
+    ),
+    ...ITEM_KEEPING,
+  ],
+});
+
+export const MAP_PRESET: TemplatePreset = deepFreeze({
+  key: "map-or-plan",
+  label: "Map, plan or drawing",
+  description:
+    "Maps, plats, surveys, fire insurance maps, blueprints and architectural drawings: the area or building shown, who drew it, its scale and sheets.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    choiceField(
+      "map_type",
+      "Kind of map or drawing",
+      "public",
+      [
+        ["map", "Map"],
+        ["plat", "Plat or survey"],
+        ["fire_insurance", "Fire insurance map"],
+        ["chart", "Nautical chart"],
+        ["aerial", "Aerial photograph or bird's-eye view"],
+        ["architectural", "Architectural drawing or blueprint"],
+        ["engineering", "Engineering drawing"],
+        ["other", "Other"],
+      ],
+      [dcterms("type")],
+    ),
+    DESCRIPTION,
+    spectrumField("makers", { label: "Mapmaker, surveyor or architect" }),
+    extraField("publisher", "Publisher", "text", "public", undefined, [dcterms("publisher")]),
+    spectrumField("production_date", {
+      label: "Date drawn or published",
+      help: "When it shows an earlier time, say so in the description.",
+    }),
+    spectrumField("associated_places", { label: "Area or building shown" }),
+    PLACES_LINKED,
+    spectrumField("subjects"),
+    extraField("scale", "Scale", "text", "public", "As written, such as 1 inch = 200 feet.", [
+      marc21("255 $a"),
+    ]),
+    spectrumField("number_of_objects", { label: "Number of sheets" }),
+    spectrumField("dimensions"),
+    spectrumField("materials", { help: "Such as linen, tracing paper or blueprint." }),
+    spectrumField("inscriptions", { label: "Title block and markings" }),
+    RELATED_ITEMS,
+    ...ITEM_KEEPING,
+  ],
+});
+
+export const CLOTHING_PRESET: TemplatePreset = deepFreeze({
+  key: "clothing-textile",
+  label: "Clothing or textile",
+  description:
+    "Dresses, uniforms, hats, quilts, flags and linens: the Spectrum object form with who wore or used it, the occasion, measurements, construction, label and how it must be handled added.",
+  appliesTo: ["object"],
+  fields: objectFieldsWith([
+    linkField(
+      "people",
+      "Worn or used by (linked records)",
+      "Their person or organization records.",
+      ["agent"],
+      "relation",
+    ),
+    extraField(
+      "people_named",
+      "Worn or used by, as told",
+      "text",
+      "staff",
+      "Staff only: names as the family gave them. One per line.",
+      [spectrum("Associated person")],
+      true,
+    ),
+    extraField(
+      "occasion",
+      "Occasion or use",
+      "text",
+      "public",
+      "Such as wedding, school band or everyday work.",
+      [spectrum("Associated activity")],
+    ),
+    extraField(
+      "garment_measurements",
+      "Garment measurements",
+      "text",
+      "public",
+      "Chest, waist, length and so on, laid flat. One per line.",
+      [spectrum("Dimension")],
+      true,
+    ),
+    extraField(
+      "construction",
+      "Construction and decoration",
+      "long_text",
+      "public",
+      "Hand or machine sewn, fastenings, lining, pattern, embroidery or trim.",
+      [spectrum("Physical description")],
+    ),
+    extraField("label_text", "Maker's or store label", "text", "public", "Copied as written.", [
+      spectrum("Inscription content"),
+    ]),
+    extraField(
+      "handling",
+      "Handling and display needs",
+      "long_text",
+      "staff",
+      "Staff only: whether it can go on a form, be folded, or take light.",
+      [spectrum("Comments")],
+    ),
+  ]),
+});
+
+export const GRAVE_MARKER_PRESET: TemplatePreset = deepFreeze({
+  key: "grave-marker",
+  label: "Grave or grave marker",
+  description:
+    "One burial or stone in a cemetery survey: who is buried there, the cemetery, the stone and its carving. The names, birth date, wording and plot are staff only to begin with, since a stone can name someone still living.",
+  appliesTo: ["object"],
+  fields: [
+    ITEM_NUMBER,
+    OTHER_NUMBERS,
+    linkField(
+      "people",
+      "Buried here (linked records)",
+      "Their person or family records.",
+      ["agent"],
+      "relation",
+    ),
+    extraField(
+      "people_named",
+      "Names on the marker",
+      "text",
+      "staff",
+      "Staff only: copied as carved, one per line. A stone can name a husband or wife still living.",
+      [spectrum("Associated person")],
+      true,
+    ),
+    linkField(
+      "place_link",
+      "Cemetery (linked record)",
+      "The cemetery's place record.",
+      ["place"],
+      "spatial",
+    ),
+    extraField(
+      "plot",
+      "Section, row and plot",
+      "text",
+      "staff",
+      "Staff only to begin with: an exact spot can help thieves and vandals.",
+      [spectrum("Associated place")],
+    ),
+    extraField(
+      "birth_date",
+      "Born",
+      "date",
+      "staff",
+      "Staff only until you know everyone named has died.",
+      [spectrum("Associated date")],
+    ),
+    extraField("death_date", "Died", "date", "public", "As carved, or from a record.", [
+      spectrum("Associated date"),
+    ]),
+    choiceField(
+      "marker_type",
+      "Kind of marker",
+      "public",
+      [
+        ["headstone", "Headstone"],
+        ["flat", "Flat marker"],
+        ["footstone", "Footstone"],
+        ["monument", "Family monument"],
+        ["obelisk", "Obelisk or column"],
+        ["ledger", "Ledger or slab"],
+        ["mausoleum", "Mausoleum or crypt"],
+        ["cross", "Cross"],
+        ["homemade", "Homemade or concrete"],
+        ["none", "No marker"],
+        ["other", "Other"],
+      ],
+      [dcterms("type")],
+    ),
+    DESCRIPTION,
+    spectrumField("inscriptions", {
+      label: "What the marker says",
+      help: "Staff only until you know everyone named has died. Copied line by line.",
+      visibility: "staff",
+    }),
+    extraField(
+      "military_service",
+      "Military service",
+      "text",
+      "public",
+      "Branch, unit, rank and war, for someone who has died.",
+      [spectrum("Associated activity")],
+      true,
+    ),
+    extraField(
+      "symbols",
+      "Symbols and emblems",
+      "text",
+      "public",
+      "Such as lamb, clasped hands or Woodmen of the World.",
+      [spectrum("Content - object")],
+      true,
+    ),
+    spectrumField("materials", { help: "Such as marble, granite, zinc or wood." }),
+    spectrumField("makers", { label: "Carver or monument company" }),
+    spectrumField("dimensions"),
+    choiceField(
+      "marker_condition",
+      "Condition",
+      "staff",
+      [
+        ["sound", "Sound"],
+        ["worn", "Worn, still readable"],
+        ["unreadable", "Can't be read"],
+        ["leaning", "Leaning or sunken"],
+        ["broken", "Broken"],
+        ["missing", "Missing"],
+      ],
+      [spectrum("Object condition and technical assessment information (information group)")],
+      "Staff only.",
+    ),
+    extraField("survey_date", "Date surveyed", "date", "staff", "Staff only.", [
+      spectrum("Recording date"),
+    ]),
+    RELATED_ITEMS,
+    spectrumField(RIGHTS_FIELD_KEY),
+    spectrumField("comments"),
+  ],
+});
+
+/** National Register of Historic Places registration form (NPS Form 10-900) sections. */
+function nrhp(element: string): StandardMapping {
+  return { standard: "nrhp-10-900", element };
+}
+
+function placeFieldsWith(extra: readonly FieldDefinition[]): readonly FieldDefinition[] {
+  const at = PLACE_FIELDS.findIndex((f) => f.key === RIGHTS_FIELD_KEY);
+  return [...PLACE_FIELDS.slice(0, at), ...extra, ...PLACE_FIELDS.slice(at)];
+}
+
+export const HISTORIC_BUILDING_PRESET: TemplatePreset = deepFreeze({
+  key: "historic-building",
+  label: "Historic building or site",
+  description:
+    "Houses, churches, schools, businesses, bridges, cemeteries and markers, as a historic resources survey describes them: the Place form with its use, architect, style, changes, significance and designations added, in the sections of the National Register form.",
+  appliesTo: ["place"],
+  fields: placeFieldsWith([
+    choiceField(
+      "building_type",
+      "Kind of building or site",
+      "public",
+      [
+        ["house", "House"],
+        ["commercial", "Store or business"],
+        ["church", "Church or other place of worship"],
+        ["school", "School"],
+        ["government", "Government building"],
+        ["industrial", "Factory, mill or warehouse"],
+        ["farm", "Farm or ranch"],
+        ["railroad", "Railroad building"],
+        ["bridge", "Bridge or other structure"],
+        ["cemetery", "Cemetery"],
+        ["marker", "Monument or historical marker"],
+        ["park", "Park or landscape"],
+        ["other", "Other"],
+      ],
+      [nrhp("Section 5. Classification")],
+    ),
+    extraField(
+      "uses",
+      "Uses over time",
+      "text",
+      "public",
+      "Such as grocery, 1912 to 1940; library since 1986. One per line.",
+      [nrhp("Section 6. Function or Use")],
+      true,
+    ),
+    extraField(
+      "architect",
+      "Architect or builder",
+      "controlled_term",
+      "public",
+      undefined,
+      [nrhp("Section 8. Architect/Builder")],
+      true,
+    ),
+    extraField(
+      "architectural_style",
+      "Architectural style",
+      "controlled_term",
+      "public",
+      "Such as Queen Anne, Craftsman or no particular style.",
+      [nrhp("Section 7. Architectural Classification")],
+      true,
+    ),
+    extraField(
+      "building_materials",
+      "Materials",
+      "text",
+      "public",
+      "Foundation, walls and roof. One per line.",
+      [nrhp("Section 7. Materials")],
+      true,
+    ),
+    extraField(
+      "alterations",
+      "Changes made to it",
+      "long_text",
+      "public",
+      "Additions, removals and restorations, with dates.",
+      [nrhp("Section 7. Narrative Description")],
+    ),
+    extraField(
+      "significance",
+      "Why it matters",
+      "long_text",
+      "public",
+      "Its part in local, state or national history.",
+      [nrhp("Section 8. Statement of Significance")],
+    ),
+    extraField(
+      "designations",
+      "Designations and markers",
+      "text",
+      "public",
+      "National Register, state or local landmark, with the year. One per line.",
+      [nrhp("Section 3. State/Federal Agency Certification")],
+      true,
+    ),
+    extraField(
+      "survey_notes",
+      "Survey notes",
+      "long_text",
+      "staff",
+      "Staff only: owner, contact, condition, threats and who surveyed it.",
+      [nrhp("Section 11. Form Prepared By")],
+    ),
+  ]),
+});
+
+export const HISTORIC_EVENT_PRESET: TemplatePreset = deepFreeze({
+  key: "historic-event",
+  label: "Historic event",
+  description:
+    "A storm, fire, founding, festival, election or other thing that happened, linked to the people, places and items that tell its story.",
+  appliesTo: ["event"],
+  fields: [
+    choiceField(
+      "event_type",
+      "Kind of event",
+      "public",
+      [
+        ["founding", "Founding, opening or dedication"],
+        ["closing", "Closing or demolition"],
+        ["storm", "Storm or flood"],
+        ["fire", "Fire or accident"],
+        ["celebration", "Festival, parade or celebration"],
+        ["civic", "Election, meeting or vote"],
+        ["military", "War or military event"],
+        ["sports", "Sports event"],
+        ["religious", "Religious event"],
+        ["other", "Other"],
+      ],
+      [dcterms("type")],
+    ),
+    extraField(
+      "date",
+      "Date",
+      "date",
+      "public",
+      "One day or a span: 1961-09-11, 1961-09-08/1961-09-13, or 1900~ for about.",
+      [dcterms("date")],
+    ),
+    extraField("description", "What happened", "long_text", "public", undefined, [
+      dcterms("description"),
+    ]),
+    extraField(
+      "significance",
+      "What came of it",
+      "long_text",
+      "public",
+      "What changed because of it.",
+      [dcterms("description")],
+    ),
+    {
+      key: "places",
+      label: "Where it happened",
+      kind: "place",
+      required: false,
+      repeatable: true,
+      visibility: "public",
+      inherited: false,
+      standards: [dcterms("spatial")],
+    },
+    PLACES_LINKED,
+    linkField(
+      "people",
+      "People and organizations (linked records)",
+      "Who took part, led it or was affected.",
+      ["agent"],
+      "relation",
+    ),
+    linkField(
+      "part_of",
+      "Part of",
+      "The larger event it belongs to, such as a festival held every year.",
+      ["event"],
+      "isPartOf",
+    ),
+    linkField(
+      "related_items",
+      "Items about it",
+      "Photographs, papers, recordings and objects that show or tell of it.",
+      ["object", "archival_unit", "digital_asset"],
+      "relation",
+    ),
+    extraField(
+      "subjects",
+      "Subjects",
+      "controlled_term",
+      "public",
+      undefined,
+      [dcterms("subject")],
+      true,
+    ),
+    {
+      key: RIGHTS_FIELD_KEY,
+      label: "Rights statement",
+      help: RIGHTS_HELP,
+      kind: "rights",
+      required: false,
+      repeatable: false,
+      visibility: "public",
+      inherited: false,
+      standards: [dcterms("rights")],
+    },
+    extraField(
+      "sources",
+      "Sources",
+      "long_text",
+      "staff",
+      "Staff only until the organization chooses to publish it: a source can name a private person.",
+      [ead("source")],
+    ),
+    extraField("staff_notes", "Staff notes", "long_text", "staff", "Staff only.", [
+      ead("processinfo"),
+    ]),
+  ],
+});
+
 /** Every built-in preset, in the order the admin screens offer them. */
 export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   DACS_ARCHIVAL_UNIT_PRESET,
@@ -3453,7 +4326,16 @@ export const STANDARD_PRESETS: readonly TemplatePreset[] = Object.freeze([
   ISDIAH_INSTITUTION_PRESET,
   ISDF_FUNCTION_PRESET,
   PLACE_PRESET,
+  HISTORIC_BUILDING_PRESET,
+  HISTORIC_EVENT_PRESET,
+  PHOTOGRAPH_PRESET,
+  DOCUMENT_PRESET,
+  ORAL_HISTORY_PRESET,
+  RECORDING_PRESET,
+  MAP_PRESET,
   SPECTRUM_OBJECT_PRESET,
+  CLOTHING_PRESET,
+  GRAVE_MARKER_PRESET,
   FINE_ART_OBJECT_PRESET,
   ANTHROPOLOGY_OBJECT_PRESET,
   NATURAL_HISTORY_SPECIMEN_PRESET,

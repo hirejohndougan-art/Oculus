@@ -47,7 +47,6 @@ import {
   type FormValue,
   type ListedRecord,
   type RecordTypeSummary,
-  type TemplateSummary,
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
@@ -65,6 +64,7 @@ import {
   asksOf,
   fillsAs,
   fillsOf,
+  formFor as formOfHave,
   haveHint,
   haveLabel,
   haveOf,
@@ -285,19 +285,6 @@ export function itemGroupOf(field: FieldDefinition): ItemGroup | undefined {
     return "what";
   }
   return undefined;
-}
-
-/** The template for a kind of record: its first type's own, else the first for that kind. */
-export function itemTemplate(
-  templates: readonly TemplateSummary[],
-  types: readonly RecordTypeSummary[],
-  kind = "object",
-): FieldTemplate | undefined {
-  const forItems = templates.filter((t) => t.template.appliesTo.includes(kind));
-  const typed = types.find((t) => t.kind === kind);
-  return (
-    forItems.find((t) => t.key === typed?.defaultTemplateKey)?.template ?? forItems[0]?.template
-  );
 }
 
 /** The site's item types that use `template` (the ones this wizard can file under). */
@@ -680,7 +667,7 @@ export function AddItem(props: { readonly siteId: string }) {
   const haves = havesFor(
     (kind) =>
       createKinds.includes(kind) &&
-      itemTemplate(templates.data ?? [], types.data ?? [], kind) !== undefined,
+      (templates.data ?? []).some((x) => x.template.appliesTo.includes(kind)),
   );
   const firstHave = haves[0];
   if (firstHave === undefined) {
@@ -694,7 +681,8 @@ export function AddItem(props: { readonly siteId: string }) {
   }
   const formOf = (have: Have): Form | undefined => {
     const kind = kindOf(have);
-    const template = itemTemplate(templates.data ?? [], types.data ?? [], kind);
+    // S-3160: each answer has its own form where the site has one.
+    const template = formOfHave(templates.data ?? [], types.data ?? [], have);
     return template === undefined
       ? undefined
       : { kind, template, types: itemTypes(types.data ?? [], template, kind) };

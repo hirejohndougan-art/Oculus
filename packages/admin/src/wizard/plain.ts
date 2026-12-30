@@ -31,6 +31,14 @@ export const TEMPLATE_PROFILES: Readonly<Record<string, string>> = Object.freeze
   // T-175a's word record; the catalog has no language examples yet, so its
   // steps keep the local-history ones.
   "dictionary-entry": "language-materials",
+  // S-3160: no examples of their own in the catalog yet either.
+  "mods-item": "small-library",
+  "isadg-archival-unit": "archives-isadg",
+  "rad-archival-unit": "archives-rad",
+  "clothing-textile": "historic-house",
+  "grave-marker": "cemeteries-family-history",
+  "newspaper-title": "newspapers",
+  "newspaper-issue": "newspapers",
 });
 
 /**

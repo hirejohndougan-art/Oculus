@@ -546,6 +546,119 @@ export const DIGITAL_ASSET_DUBLIN_CORE: DublinCoreMappingPreset = mapping(
   ],
 );
 
+/**
+ * Everyday kinds of item, building, grave and event (S-3160). The item forms
+ * keep Spectrum's keys, so the fields they share go out as Spectrum's terms do.
+ */
+const SPECTRUM_TERM = new Map(SPECTRUM_ENTRIES);
+function shared(...keys: readonly string[]): (readonly [string, DublinCoreTerm])[] {
+  return keys.map((key) => {
+    const term = SPECTRUM_TERM.get(key);
+    if (term === undefined) throw new Error(`Spectrum maps no ${key}.`);
+    return [key, term] as const;
+  });
+}
+const ITEM_ENTRIES = [
+  ...shared(
+    "object_number",
+    "brief_description",
+    "production_date",
+    "subjects",
+    "associated_places",
+    "dimensions",
+    RIGHTS_FIELD_KEY,
+  ),
+  ["place_link", "spatial"],
+  ["related_items", "relation"],
+] as readonly (readonly [string, DublinCoreTerm])[];
+
+export const PHOTOGRAPH_DUBLIN_CORE: DublinCoreMappingPreset = mapping("photograph", [
+  ...ITEM_ENTRIES,
+  ...shared("makers"),
+  ["photograph_type", "type"],
+  ["techniques", "medium"],
+  ["people", "relation"],
+  ["inscriptions", "description"],
+]);
+export const DOCUMENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("document", [
+  ...ITEM_ENTRIES,
+  ...shared("makers", "materials"),
+  ["document_type", "type"],
+  ["people", "relation"],
+  ["languages", "language"],
+  ["inscriptions", "description"],
+]);
+export const ORAL_HISTORY_DUBLIN_CORE: DublinCoreMappingPreset = mapping("oral-history", [
+  ...ITEM_ENTRIES,
+  ["narrators", "creator"],
+  ["interviewers", "contributor"],
+  ["project", "isPartOf"],
+  ["time_period", "temporal"],
+  ["languages", "language"],
+  ["recordings", "hasFormat"],
+]);
+export const RECORDING_DUBLIN_CORE: DublinCoreMappingPreset = mapping("recording", [
+  ...ITEM_ENTRIES,
+  ...shared("makers", "materials"),
+  ["recording_type", "type"],
+  ["people", "relation"],
+  ["languages", "language"],
+  ["recordings", "hasFormat"],
+  ["inscriptions", "description"],
+]);
+export const MAP_DUBLIN_CORE: DublinCoreMappingPreset = mapping("map-or-plan", [
+  ...ITEM_ENTRIES,
+  ...shared("makers", "materials"),
+  ["map_type", "type"],
+  ["publisher", "publisher"],
+  ["scale", "description"],
+  ["number_of_objects", "extent"],
+  ["inscriptions", "description"],
+]);
+export const CLOTHING_DUBLIN_CORE: DublinCoreMappingPreset = mapping("clothing-textile", [
+  ...SPECTRUM_ENTRIES,
+  ["people", "relation"],
+  ["occasion", "description"],
+  ["garment_measurements", "extent"],
+  ["construction", "description"],
+  ["label_text", "description"],
+]);
+export const GRAVE_MARKER_DUBLIN_CORE: DublinCoreMappingPreset = mapping("grave-marker", [
+  ...shared("object_number", "brief_description", "materials", "makers", "dimensions"),
+  ["people", "relation"],
+  ["place_link", "spatial"],
+  ["death_date", "date"],
+  ["marker_type", "type"],
+  ["military_service", "description"],
+  ["symbols", "description"],
+  ["related_items", "relation"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+export const HISTORIC_BUILDING_DUBLIN_CORE: DublinCoreMappingPreset = mapping("historic-building", [
+  ...PLACE_DUBLIN_CORE.entries.map((e) => [e.field, e.term] as const),
+  ["building_type", "type"],
+  ["uses", "description"],
+  ["architect", "creator"],
+  ["architectural_style", "subject"],
+  ["building_materials", "medium"],
+  ["alterations", "description"],
+  ["significance", "description"],
+  ["designations", "description"],
+]);
+export const HISTORIC_EVENT_DUBLIN_CORE: DublinCoreMappingPreset = mapping("historic-event", [
+  ["event_type", "type"],
+  ["date", "date"],
+  ["description", "description"],
+  ["significance", "description"],
+  ["places", "spatial"],
+  ["place_link", "spatial"],
+  ["people", "relation"],
+  ["part_of", "isPartOf"],
+  ["related_items", "relation"],
+  ["subjects", "subject"],
+  [RIGHTS_FIELD_KEY, "rights"],
+]);
+
 const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
   [
     DACS_DUBLIN_CORE,
@@ -565,6 +678,15 @@ const BY_TEMPLATE: ReadonlyMap<string, DublinCoreMappingPreset> = new Map(
     NEWSPAPER_ISSUE_DUBLIN_CORE,
     DICTIONARY_ENTRY_DUBLIN_CORE,
     DIGITAL_ASSET_DUBLIN_CORE,
+    PHOTOGRAPH_DUBLIN_CORE,
+    DOCUMENT_DUBLIN_CORE,
+    ORAL_HISTORY_DUBLIN_CORE,
+    RECORDING_DUBLIN_CORE,
+    MAP_DUBLIN_CORE,
+    CLOTHING_DUBLIN_CORE,
+    GRAVE_MARKER_DUBLIN_CORE,
+    HISTORIC_BUILDING_DUBLIN_CORE,
+    HISTORIC_EVENT_DUBLIN_CORE,
   ].map((m) => [m.template, m]),
 );
 
