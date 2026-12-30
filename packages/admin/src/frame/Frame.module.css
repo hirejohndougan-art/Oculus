@@ -354,6 +354,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The search beside it needs the room (FindAnything.module.css). */
+@media (max-width: 1439px) {
+  .accountName {
+    max-width: 130px;
+  }
+}
+@media (max-width: 1100px) {
+  .accountName {
+    display: none;
+  }
+}
 .navList {
   display: flex;
   flex-direction: column;

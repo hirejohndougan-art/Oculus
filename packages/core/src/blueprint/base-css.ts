@@ -111,7 +111,7 @@ export const BASE_RULES: readonly string[] = [
   ".bpb-icon-widget{line-height: 0;}",
   ".bpb-icon-widget a{display: inline-block; color: inherit;}",
   ".bpb-anchor-placeholder{font-size: 12px; color: #6b7686; padding: 4px 8px; border: 1px dashed #b9c3d3; display: inline-block;}",
-  ".bpb-empty-widget{padding: 14px; font-size: 13px; color: #6b7686; background: #f5f7fa; border: 1px dashed #c7cdd7; text-align: center;}",
+  ".bpb-empty-widget{padding: 14px; font-size: 13px; color: #5a6473; background: #f5f7fa; border: 1px dashed #c7cdd7; text-align: center;}",
   ".bpb-bgroup{--bpb-bgroup-grow: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 12px;}",
   ".bpb-bgroup__btn{flex: var(--bpb-bgroup-grow) 1 auto; border: 2px solid transparent; font-family: inherit;}",
   ".bpb-bgroup--equal .bpb-bgroup__btn{flex: 1 1 0;}",

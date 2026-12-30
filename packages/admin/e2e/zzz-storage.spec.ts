@@ -51,6 +51,8 @@ test("many boxes stay easy to find, open and move", async ({ page }) => {
   await add({ name: "Folder F2-C17", level: 3, container: true, containerType: "Folder" });
   const room = await add({ name: "Invented strongroom", level: 0 });
   await add({ name: "Shelf A", level: 1, parentId: room });
+  // More than the list shows at once on a phone, whatever earlier tests left.
+  for (let n = 1; n <= 8; n += 1) await add({ name: `Invented attic ${String(n)}`, level: 0 });
 
   await page.goto("/storage");
   const list = page.getByRole("list", { name: "Locations" });
@@ -110,8 +112,26 @@ test("many boxes stay easy to find, open and move", async ({ page }) => {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(wide).toBeLessThanOrEqual(0);
-  await accessible(page, "Storage on a phone");
+  // The list scrolls on its own; Alfa takes the rows out of sight in it to lie over what is under
+  // it. Unrolled, every row is checked where it is.
   await page.screenshot({ path: join(SHOTS, "phone.png"), fullPage: true });
+  await list.evaluate((ul) => {
+    ul.style.maxHeight = "none";
+  });
+  await accessible(page, "Storage on a phone");
+
+  // The top bar has room for its search and every button, however wide the window (S-3300).
+  const search = page.getByRole("searchbox", { name: "Search everything" });
+  const plus = page.getByRole("button", { name: "Add", exact: true }).first();
+  for (const width of [1440, 1280, 1101, 1100, 900]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [box, button] = [await search.boundingBox(), await plus.boundingBox()];
+    expect(box?.width, `the search at ${String(width)}`).toBeGreaterThan(150);
+    expect((box?.x ?? 0) + (box?.width ?? 0), `the search at ${String(width)}`).toBeLessThan(
+      button?.x ?? 0,
+    );
+  }
+  await page.screenshot({ path: join(SHOTS, "narrow.png") });
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/storage/box-sizes");

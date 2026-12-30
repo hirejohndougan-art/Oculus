@@ -5,7 +5,8 @@
   top: 10px;
   left: 28px;
   z-index: 25;
-  width: min(520px, calc(100% - 480px));
+  /* What is left beside Add, five icons' room and a long name (S-3300 added one). */
+  width: min(520px, calc(100% - 670px));
 }
 .box {
   box-sizing: border-box;
@@ -83,6 +84,17 @@
   padding: 0 10px;
   border-top: 1px solid var(--border);
   color: var(--link);
+}
+/* The name gives way first (Frame.module.css), so there is room to type. */
+@media (max-width: 1439px) {
+  .find {
+    width: min(520px, calc(100% - 580px));
+  }
+}
+@media (max-width: 1100px) {
+  .find {
+    width: calc(100% - 440px);
+  }
 }
 @media (max-width: 860px) {
   .find {
