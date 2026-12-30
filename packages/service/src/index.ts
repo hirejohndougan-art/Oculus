@@ -560,3 +560,4 @@ export type {
 export type { AskedFile, DeletionQuestion, DeletionWithFiles } from "./record-deletion.js";
 export type { PartnersView, PartnerOperations } from "./partner-collections.js";
 export type { HandwritingOperations, HandwritingPageView, HandwritingView } from "./handwriting.js";
+export type { ManagedSites } from "./sites-managed.js";

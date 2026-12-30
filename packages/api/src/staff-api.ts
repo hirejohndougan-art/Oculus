@@ -4594,7 +4594,12 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
     ),
     // The Sites screen, and asking for a site to be deleted (S-3340, S-3350).
     ...lazyRoutes(MANAGED_SITE_ROUTES, async () =>
-      (await import("./sites-managed-api.js")).managedSiteApiRoutes({ service, log, signedIn }),
+      (await import("./sites-managed-api.js")).managedSiteApiRoutes({
+        service,
+        log,
+        signedIn,
+        paths: options.pathSites,
+      }),
     ),
     // Messages from the public about an item (T-196a).
     ...lazyRoutes(ITEM_MESSAGE_ROUTES, async () =>
@@ -5283,10 +5288,9 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
         return answer(result, reply, (value) => value);
       }),
     },
-    // A site manager's own sites too (S-3340, D-1505): asked for a recent
-    // sign-in as system managers are, and only someone who may be.
-    // System settings (T-048a, D-087): sites and the sign-in rules, for
-    // system managers only (the service refuses everyone else). Making or
+    // System settings (T-048a, D-087): the sign-in rules are system managers'
+    // only, and sites a site manager's own too (S-3340, D-1505; the service
+    // refuses everyone else). Making or
     // renaming a site and changing the rules also need a recent sign-in
     // (the T-041 review, D-072), checked here from the session.
     {

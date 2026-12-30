@@ -43,6 +43,8 @@ export interface ManagedSite {
   readonly siteId: SiteId;
   readonly name: string;
   readonly publicPath: string | null;
+  /** Who its public pages are open to. */
+  readonly access: PublicAccess;
   readonly records: number;
   /** Its site managers' names, those of every site included. */
   readonly managers: readonly string[];
@@ -91,6 +93,7 @@ export async function listManagedSites(
     site_id: SiteId;
     name: string;
     public_path: string | null;
+    access: PublicAccess;
     records: string;
     managers: string[] | null;
     manages: boolean;
@@ -107,6 +110,11 @@ export async function listManagedSites(
     SELECT s.id::text AS site_id, s.name,
       (SELECT p.name FROM public.site_public_paths p
         WHERE p.organization_id = s.organization_id AND p.site_id = s.id AND p."current") AS public_path,
+      CASE WHEN w.access IS NULL OR w.access = 'open' THEN 'open'
+        WHEN w.access = 'password' AND EXISTS (SELECT 1 FROM public.site_passwords p
+          WHERE p.organization_id = s.organization_id AND p.site_id = s.id
+            AND p.password_hash IS NOT NULL) THEN 'password'
+        ELSE 'restricted' END AS access,
       (SELECT count(*) FROM public.records r
         WHERE r.organization_id = s.organization_id AND r.site_id = s.id) AS records,
       (SELECT array_agg(DISTINCT u.display_name ORDER BY u.display_name)
@@ -122,6 +130,7 @@ export async function listManagedSites(
       to_char((d.trashed_at + make_interval(days => ${SITE_TRASH_DAYS})) AT TIME ZONE 'UTC', ${ISO})
         AS kept_until
     FROM public.sites s
+    LEFT JOIN public.site_public_access w ON w.organization_id = s.organization_id AND w.site_id = s.id
     LEFT JOIN LATERAL (
       SELECT * FROM public.site_deletions x
       WHERE x.organization_id = s.organization_id AND x.site_id = s.id
@@ -137,6 +146,7 @@ export async function listManagedSites(
         siteId: r.site_id,
         name: r.name,
         publicPath: r.public_path,
+        access: r.access,
         records: Number(r.records),
         managers: Object.freeze([...(r.managers ?? [])]),
         manages: r.manages,

@@ -129,7 +129,7 @@ describe("lazy routes", () => {
       [OLD_MAP_ROUTES, oldMapApiRoutes(shared)],
       [PHOTO_TAG_ROUTES, photoTagApiRoutes(shared)],
       [ITEM_MESSAGE_ROUTES, itemMessageApiRoutes(shared)],
-      [MANAGED_SITE_ROUTES, managedSiteApiRoutes(shared)],
+      [MANAGED_SITE_ROUTES, managedSiteApiRoutes({ ...shared, paths: undefined })],
       [ASSESSMENT_ROUTES, assessmentApiRoutes(shared)],
       [CARE_ROUTES, careApiRoutes(shared)],
       [EMERGENCY_ROUTES, emergencyApiRoutes(shared)],

@@ -2,7 +2,9 @@
  * The Sites screen over HTTP (S-3340, S-3350, D-1505, D-1506; service:
  * sites-managed.ts), mounted by `staffApiRoutes` behind the same rules as
  * every staff route (D-079), and loaded on first use. Every answer is the
- * screen again: `{ systemManager, mayCreate, trashDays, sites }`.
+ * screen again: `{ systemManager, mayCreate, trashDays, sites }`, with where
+ * their addresses go (`base`, null when this install serves none at a path)
+ * and those the server's settings file holds (`fixed`).
  *
  * - `GET /api/managed-sites`.
  * - `POST /api/managed-sites/:id/deletion` `{ name, reason }`: asks; a system
@@ -13,7 +15,7 @@
  * Every change needs a recent sign-in. A site out of reach answers 404, and
  * what keeps a site from being deleted `409 site_in_use` with each reason.
  */
-import type { RecordService, ServiceResult } from "@oculus/service";
+import type { ManagedSites, RecordService, ServiceResult } from "@oculus/service";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -21,6 +23,13 @@ import { objectBody, onlyKeys, refused, type ApiLogRecord, type Handler } from "
 
 interface Shared {
   readonly service: RecordService;
+  /** Sites at a path on the admin's address (S-197). */
+  readonly paths:
+    | {
+        readonly base: string;
+        readonly fixed: readonly { readonly name: string; readonly siteId: string }[];
+      }
+    | undefined;
   readonly log: (record: ApiLogRecord) => void;
   readonly signedIn: (
     bucket: RateBucket,
@@ -40,9 +49,13 @@ const IN_USE: ReadonlySet<string> = new Set([
 const CONFLICTS: ReadonlySet<string> = new Set(["already_asked", "not_asked", "not_in_trash"]);
 
 export function managedSiteApiRoutes(shared: Shared): OculusRoute[] {
-  const { service, log, signedIn } = shared;
-  function answer<T>(result: ServiceResult<T>, reply: OculusReply): unknown {
-    if (result.ok) return result.value;
+  const { service, log, signedIn, paths } = shared;
+  function answer(result: ServiceResult<ManagedSites>, reply: OculusReply): unknown {
+    if (result.ok) {
+      const { sites, ...rest } = result.value;
+      const fixed = (paths?.fixed ?? []).filter((f) => sites.some((s) => s.siteId === f.siteId));
+      return { ...rest, sites, base: paths?.base ?? null, fixed };
+    }
     const code = result.issues[0]?.code ?? "";
     if (code === "unknown_site") throw new Refusal(404, "not_found");
     if (IN_USE.has(code) || CONFLICTS.has(code)) {

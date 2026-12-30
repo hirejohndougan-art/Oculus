@@ -5,7 +5,7 @@
  * sign-in sits inside it. A skip link jumps past the sidebar.
  */
 import { Suspense, useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button as AriaButton,
@@ -785,6 +785,12 @@ export function Frame() {
             onChoose={chooseSite}
             isDisabled={switching}
           />
+        ) : null}
+        {person.systemAdmin || siteSettingsLinks.length > 0 ? (
+          // Its managers' (the page itself refuses anyone else, S-3340).
+          <Link className={styles.publicLink} to="/manage-sites">
+            {t("sites.manage")}
+          </Link>
         ) : null}
         <PinnedLinks links={pinnedLinks} />
         {working === undefined ? null : (

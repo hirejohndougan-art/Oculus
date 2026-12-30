@@ -1,5 +1,7 @@
 // The class names of People.module.css (checked by css-modules.test.ts).
 declare const styles: {
+  readonly line: string;
+  readonly stack: string;
   readonly actions: string;
   readonly check: string;
   readonly checkLabel: string;
