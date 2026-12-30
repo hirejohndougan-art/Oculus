@@ -24,7 +24,7 @@ import { isArrangedPageKey } from "@oculus/core/page-part-list";
 import { problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
-import { Choice, TextInput } from "../records/controls";
+import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { useCopies } from "./copies";
@@ -69,6 +69,8 @@ interface Row {
   readonly problem?: ReactNode;
   /** Where it is edited, or what makes it. */
   readonly edit?: ReactNode;
+  /** Its Copy button, in the row and not under More (S-3180). */
+  readonly copy?: ReactNode;
   /** What is under More. */
   readonly more: readonly ReactNode[];
 }
@@ -133,6 +135,8 @@ export function PageList(props: {
   const [exhibit, setExhibit] = useState("");
   /** The row whose More is open. */
   const [open, setOpen] = useState<string>();
+  /** The page Delete was pressed on, until it is answered (S-3180). */
+  const [asking, setAsking] = useState<ListedPage>();
   // Those that can stand at a standard address: the site's own there, and any made here.
   const pages = [...props.standard, ...props.fresh];
   const settled = useSettled(find.trim());
@@ -192,24 +196,20 @@ export function PageList(props: {
             {t("admin.sitedesign.pages_tab.edit")}
           </WayLink>
         ),
+      // One that is saved; a standard page is only what it is at its own address (T-207n).
+      ...(standard || page.version === 0 ? {} : { copy: copies.button(page) }),
       more: [
         ...(page.builder === undefined ? [] : [settings(t("page_list.settings"))]),
-        // One that is saved; a standard page is only what it is at its own address (T-207n).
-        ...(standard || page.version === 0 ? [] : [<span key="copy">{copies.button(page)}</span>]),
         ...(page.removable
           ? [
               <Button
                 key="remove"
                 variant="secondary"
                 onPress={() => {
-                  props.onRemove(page);
+                  setAsking(page);
                 }}
               >
-                {t(
-                  page.address === "/"
-                    ? "page_list.home_back"
-                    : "admin.sitedesign.pages_tab.remove",
-                )}
+                {t(page.address === "/" ? "page_list.home_back" : "page_list.delete")}
               </Button>,
             ]
           : []),
@@ -437,6 +437,7 @@ export function PageList(props: {
                   )}
                   <div className={styles.buttons}>
                     {r.edit}
+                    {r.copy}
                     {r.more.length === 0 ? null : (
                       <Button
                         variant="secondary"
@@ -451,6 +452,35 @@ export function PageList(props: {
                     )}
                   </div>
                   {open === r.key ? <div className={styles.more}>{r.more}</div> : null}
+                  {asking?.id !== r.key ? null : (
+                    <div className={styles.ask}>
+                      <ConfirmPanel
+                        isOpen
+                        danger
+                        title={t("page_list.delete_sure", { name: r.name })}
+                        confirmLabel={t("page_list.delete_yes")}
+                        onConfirm={() => {
+                          setAsking(undefined);
+                          props.onRemove(asking);
+                        }}
+                        onCancel={() => {
+                          setAsking(undefined);
+                        }}
+                      >
+                        <p>
+                          {t(
+                            // One with nowhere to write it yet was never saved.
+                            asking.builder === undefined
+                              ? "exhibit.pages.never_saved"
+                              : asking.address === "/"
+                                ? "page_list.delete_home"
+                                : "page_list.delete_says",
+                            { name: r.name },
+                          )}
+                        </p>
+                      </ConfirmPanel>
+                    </div>
+                  )}
                   {r.problem}
                 </div>
               </li>

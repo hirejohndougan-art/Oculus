@@ -237,6 +237,7 @@ describe("a site with many exhibits (T-208c)", () => {
     expect(within(pages).getAllByRole("listitem")).toHaveLength(50);
     await userEvent.click(screen.getByRole("button", { name: "Show more" }));
     await userEvent.click(await screen.findByRole("button", { name: "Remove Page 080" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove it" }));
     await userEvent.click(screen.getByRole("button", { name: "Save pages" }));
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     expect(store.whole().exhibits).toHaveLength(71);

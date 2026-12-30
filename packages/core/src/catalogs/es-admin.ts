@@ -8489,6 +8489,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibit.pages.edit": "Editar {name} en el creador de páginas",
   "exhibit.pages.comes_out":
     "{name} sale de esta exhibición y de sus menús cuando guarde, y queda como una página del sitio.",
+  "exhibit.pages.remove_sure": "¿Quitar {name} de esta exposición?",
+  "exhibit.pages.remove_yes": "Quitarla",
+  "exhibit.pages.never_saved": "{name} nunca se guardó, así que desaparece al momento.",
   "exhibit.pages.delete_too": "Eliminar también la página",
   "exhibit.pages.new_title": "Título de una página nueva",
   "exhibit.pages.add_new": "Añadir una página nueva",
@@ -8779,6 +8782,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "part_picker.none": "Nada coincide. Pruebe con otra palabra.",
   "part_picker.gone": "Una que ya no existe",
   "part_picker.more": "{count} más. Escriba para encontrarla.",
+  "page_list.delete": "Eliminar",
+  "page_list.delete_sure": "¿Eliminar {name}?",
+  "page_list.delete_yes": "Eliminarla",
+  "page_list.delete_says":
+    "Se elimina cuando guarde los cambios. Hasta entonces, salir sin guardar la conserva.",
+  "page_list.delete_home":
+    "Su propia página de inicio se elimina cuando guarde los cambios, y la de Oculus ocupa su lugar. Hasta entonces, salir sin guardar la conserva.",
   "page_list.home_back": "Usar la página de inicio de Oculus",
   "page_list.draft_check": "Esta página todavía es un borrador. Al publicar, se queda fuera.",
   "page_list.only_drafts":

@@ -587,10 +587,20 @@ describe("an exhibit's Pages (T-207d)", () => {
   it("takes one out of it and its menus in one save, deleting the page only when asked", async () => {
     const { put, kept } = serve(`/${RAILS.id}/pages`);
     await screen.findByText("Arrival");
+    // Asked first (S-3180): Cancel leaves it where it was.
     await press("Remove Arrival");
+    const ask = await screen.findByRole("region", { name: "Remove Arrival from this exhibit?" });
+    await userEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Remove Arrival" })).toBeTruthy();
+    expect(screen.queryByText(/comes out of this exhibit/)).toBeNull();
+    await press("Remove Arrival");
+    await press("Remove it");
     await press("Remove Moving day");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Delete the page too" }));
+    expect(screen.getByRole("region", { name: "Delete Moving day?" })).toBeTruthy();
+    await press("Delete it");
     const out = await screen.findByRole("group", { name: "Moving day" });
-    await userEvent.click(within(out).getByRole("checkbox", { name: "Delete the page too" }));
+    expect(within(out).getByText("Moving day will be deleted when you save.")).toBeTruthy();
     await press("Save pages");
     await screen.findByText("Saved in the exhibit's draft. Publish it to show it.");
     expect(put()[0]?.body).toMatchObject({
@@ -750,6 +760,9 @@ describe("copying (T-207n)", () => {
     const { sent } = serve(`/${RAILS.id}/pages`);
     const others = await screen.findByRole("list", { name: "Other pages, in order" });
     await within(others).findByText("Arrival");
+    // Beside the arrows that move it (S-3180).
+    const down = within(others).getByRole("button", { name: "Move down: Arrival" });
+    expect(down.nextElementSibling?.getAttribute("aria-label")).toBe("Copy Arrival");
     await press("Copy Arrival");
     const said = await screen.findByText(/Copied as a draft: "Copy of Arrival"/);
     expect(within(said).getByRole("link").getAttribute("href")).toBe(
