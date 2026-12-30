@@ -142,6 +142,10 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   await expect(page.getByText("1 selected")).toBeVisible();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page.getByRole("button", { name: "Publish them" }).click();
+  // Its first page has the same title as the other's: the check asks once more.
+  await expect(page.getByText(/so 1 exhibit isn't on the site yet:/)).toBeVisible();
+  await shoot(page, "publishing-warned");
+  await page.getByRole("button", { name: "Publish them anyway" }).click();
   await expect(page.getByText("1 exhibit is on the site. Visitors see it now.")).toBeVisible();
   const seen = await browser.newPage();
   await seen.goto(`${publicSite}/exhibits`);
