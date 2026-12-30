@@ -2658,7 +2658,7 @@ describe("upgrading a database that holds data", () => {
   });
 
   it("keeps a choice about email, and visitors' messages with none in Junk, through 1503", async () => {
-    const { db, url } = await migratedTo("1501");
+    const { db, url } = await migratedTo("1502");
     const [org, person] = [randomUUID(), randomUUID()];
     await db.execute(
       sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
