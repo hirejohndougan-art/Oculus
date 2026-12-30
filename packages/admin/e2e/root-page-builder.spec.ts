@@ -217,6 +217,7 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await toElements(page);
   await editor.getByRole("button", { name: "Buttons", exact: true }).first().click();
   const hovered = canvas.locator(".bpb-button").first();
+  await moreChoices(page);
   await editor.getByRole("tab", { name: "Style", exact: true }).click();
   // Every section of the tab is opened, to find the one with a hover colour.
   const shut = editor.locator('.bpb-psection__head[aria-expanded="false"]');
