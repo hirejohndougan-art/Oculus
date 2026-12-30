@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import "../words";
 import {
   ADDS,
-  addAfter,
+  addBeside,
   canMove,
   movePart,
   partOf,
@@ -69,7 +69,7 @@ describe("a page's parts", () => {
 
   it("have something new put after any of them, or at the end, with an ID for everything", () => {
     for (const after of ["intro", "list", "s2", "s3", undefined]) {
-      const { elements, open } = addAfter(PAGE, after, pieceOf("photo_words"), ids());
+      const { elements, open } = addBeside(PAGE, after, pieceOf("photo_words"), ids());
       const order = read(elements);
       expect(order.filter((id) => !id.startsWith("new"))).toEqual(read(PAGE));
       const at =
@@ -79,7 +79,19 @@ describe("a page's parts", () => {
         list.flatMap((e) => [e.id, ...all(e.elements ?? [])]);
       expect(new Set(all(elements)).size).toBe(all(elements).length);
     }
-    expect(read(addAfter([], undefined, pieceOf("words"), ids()).elements)).toHaveLength(1);
+    expect(read(addBeside([], undefined, pieceOf("words"), ids()).elements)).toHaveLength(1);
+  });
+
+  it("have something new dropped above any of them", () => {
+    for (const before of ["intro", "list", "s2", "s3"]) {
+      const { elements, open } = addBeside(PAGE, before, pieceOf("photo_words"), ids(), "before");
+      const order = read(elements);
+      expect(order.filter((id) => !id.startsWith("new"))).toEqual(read(PAGE));
+      const next = read(partOf(PAGE, before)?.elements ?? [w(before)])[0] ?? "";
+      const at = order.indexOf(next);
+      expect(order.slice(0, at)).toContain(open);
+      expect(order[at - 1]).toMatch(/^new/);
+    }
   });
 
   it("have a picture's side changed", () => {

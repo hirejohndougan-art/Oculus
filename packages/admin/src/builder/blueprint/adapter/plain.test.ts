@@ -2,7 +2,7 @@
 // page of the site in place of the opening page. Every name is invented.
 import { expect, it } from "vitest";
 import type { Exhibit } from "../../../sitedesign/exhibits";
-import { renamed, swapped } from "./plain";
+import { renamed, reordered, swapped } from "./plain";
 
 const to = (pageId: string, label: string) => ({ label, link: { type: "page", pageId } });
 const EXHIBIT = {
@@ -32,4 +32,26 @@ it("a page of the site is swapped in, and the opening page there was stays as a 
   expect(next.menu?.at(-1)).toEqual(to("m", "Lamps of the town"));
   expect(swapped(EXHIBIT, "m", "x")).toBe(EXHIBIT);
   expect(swapped(EXHIBIT, "a", "x")).toBe(EXHIBIT);
+});
+
+it("a page is moved among the others, and the menu's links follow where they stood", () => {
+  const long = {
+    ...EXHIBIT,
+    pageIds: ["a", "b", "c"],
+    menu: [to("m", "Start"), to("a", "A"), { label: "Shop", link: { type: "url" } }, to("b", "B"), to("c", "C")],
+  } as unknown as Exhibit;
+  const next = reordered(long, "c", 0);
+  expect([next.coverPageId, next.pageIds]).toEqual(["m", ["c", "a", "b"]]);
+  expect(next.menu?.map((m) => m.label)).toEqual(["Start", "C", "Shop", "A", "B"]);
+  // A menu in an order of its own is left as it is.
+  const own = { ...long, menu: [to("c", "C"), to("a", "A")] } as unknown as Exhibit;
+  expect(reordered(own, "b", 0).menu).toBe(own.menu);
+  expect(reordered(own, "b", 0).pageIds).toEqual(["b", "a", "c"]);
+  for (const [page, at] of [
+    ["m", 1],
+    ["a", 0],
+    ["a", 3],
+    ["a", -1],
+  ] as const)
+    expect(reordered(long, page, at)).toBe(long);
 });

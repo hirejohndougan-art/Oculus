@@ -19,6 +19,7 @@ import { keptIn, keptNow, lostKept } from "./kept";
 import * as tree from "./tree";
 import {
   WidgetsPanel,
+  fitsHere,
   ElementPanel,
   Navigator,
   SiteSettingsPanel,
@@ -2504,11 +2505,24 @@ export default function App() {
 
   /** One of an exhibit's own forms, over the page; what waits here is saved first. */
   const openWindow = (what) => {
-    if (!stateRef.current.dirty) {
-      config.exhibit.open(what);
+    const show = (ok) => ok && config.exhibit.open(what);
+    const go = () => (stateRef.current.dirty ? void save("draft").then(show) : show(true));
+    if ("publish" !== what) {
+      go();
       return;
     }
-    save("draft").then((ok) => ok && config.exhibit.open(what));
+    // The page that is open is checked first, as before any publish (save, above).
+    const canvas = stylebookRef.current ? null : canvasRef.current;
+    runPublishCheck(canvas, stateRef.current.elements).then((issues) =>
+      issues.length
+        ? setCheckDlg({
+            issues,
+            status: "draft",
+            blocked: issues.some((i) => i.stop),
+            resolve: show,
+          })
+        : go(),
+    );
   };
 
   const openTab = (next) => {
@@ -2526,6 +2540,8 @@ export default function App() {
     setTools(false);
     setTab(next);
   };
+  // "Page settings", from the search for commands, are on the Pages tab.
+  const tabNow = "page" === panel && !inPart ? "pages" : tab;
   const openTabRef = useRef(null);
   openTabRef.current = openTab;
 
@@ -2780,6 +2796,7 @@ export default function App() {
       __("Footer", "blueprint-builder"),
       __("Side panel", "blueprint-builder"),
       __("Dark editor", "blueprint-builder"),
+      __("Page title", "blueprint-builder"),
     ];
     const groups = ribbonProps()
       .tabs.filter((one) => !one.contextual)
@@ -2813,6 +2830,7 @@ export default function App() {
   function plainPanel() {
     const own = "element" === panel;
     const listed = "widgets" === panel || "page" === panel;
+    const tab = tabNow;
     const { exhibit } = config;
     const moreTools = (
       <Opens
@@ -2866,6 +2884,13 @@ export default function App() {
             <h1>{panelTitle}</h1>
             {"a11y" === panel && <A11yPanel canvas={() => canvasRef.current} />}
             {"history" === panel && historyPanel()}
+            {"notes" === panel && (
+              <NotesPanel
+                notes={notes}
+                setNotes={setNotes}
+                canvasDoc={() => frameRef.current && frameRef.current.contentDocument}
+              />
+            )}
           </>
         );
       }
@@ -3189,7 +3214,7 @@ export default function App() {
         {plain ? plainBar() : <Ribbon {...ribbonProps()} />}
         {plain && !visitor && (
           <PlainTabs
-            tab={"element" === panel ? undefined : tab}
+            tab={"element" === panel ? undefined : tabNow}
             open={openTab}
             details={!!config.exhibit}
           />

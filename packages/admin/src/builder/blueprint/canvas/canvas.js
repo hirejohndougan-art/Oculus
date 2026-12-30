@@ -508,9 +508,6 @@
   root.addEventListener(
     "click",
     function (e) {
-      if (e.target.closest(".bpbc-here")) {
-        return;
-      }
       var link = e.target.closest("a, button, input[type=submit]");
       if (link) {
         e.preventDefault();
