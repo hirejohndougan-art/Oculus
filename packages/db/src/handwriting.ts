@@ -227,7 +227,11 @@ export async function readHandwriting(
       };
 }
 
-/** A record's own pictures and those of its scans, that aren't open already or checked by a person. */
+/**
+ * A record's own pictures and those of its scans, that aren't open already or
+ * checked by a person: those first, so asking again goes on to the pictures
+ * past the most taken at once (S-2041).
+ */
 export async function addHandwriting(
   tx: Queryable,
   at: { readonly organizationId: OrganizationId; readonly siteId: SiteId; readonly actor: UserId },
@@ -251,7 +255,7 @@ export async function addHandwriting(
            OR (r.represents_id = ${recordId}::uuid AND r.kind = 'digital_asset'))
       AND f.media_type LIKE 'image/%' AND f.media_type <> 'image/svg+xml'
       AND ${seen(options.marked)}
-    ORDER BY (r.id = ${recordId}::uuid) DESC, r.created_at, r.id, f.id
+    ORDER BY open, (r.id = ${recordId}::uuid) DESC, r.created_at, r.id, f.id
     LIMIT ${MAX_HANDWRITING_ADDED}`);
   let added = 0;
   for (const file of files) {

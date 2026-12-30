@@ -1,0 +1,5 @@
+run	found_on	state	problem	could_have
+F55	2026-12-30	held	The next number suggested for an item lost its first part when the number has letters in two parts, such as DHS-PHO-0012	Given new items a wrong number, PHO-0013 for DHS-PHO-0013
+F55	2026-12-30	held	Only the first 200 pictures of a record could ever be sent to have their handwriting read	Left the later pages of a long diary or ledger unread, with no word of why
+F55	2026-12-30	held	The page of a person or place named by more than 5,000 records lost its list of records, its people and its subjects	Made the page of a much used place, such as the town itself, look nearly empty
+F55	2026-12-30	held	A long import that lost the database for one moment stopped saying it was at work	Let the background job start the same import a second time beside the first

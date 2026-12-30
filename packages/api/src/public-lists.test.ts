@@ -11,6 +11,7 @@ import {
   writeOaiStamps,
   writePublicSearchDocuments,
 } from "@oculus/db";
+import { publicRecordsWithName } from "@oculus/db/public-lists";
 import { pngOf } from "../../service/src/images.fixtures.js";
 import { HOSTS, makeExhibitHosts, type ExhibitHosts } from "./exhibit-hosts.fixtures.js";
 import { FILE_NAME_HEADER } from "./staff-api.js";
@@ -603,6 +604,14 @@ describe("a name's page as a card (S-2910)", () => {
     for (const key of ["draft", "withdrawn", "held", "elsewhere"]) {
       expect(await status(`/records/${ids[key] ?? ""}`), key).toBe(404);
     }
+  });
+
+  it("still has its own facts when more records name it than are read at once (S-2042)", async () => {
+    // Those with a picture are read first, and the name itself has none.
+    const most = { most: 1 };
+    const { a, a1 } = h.w;
+    const found = await publicRecordsWithName(h.w.db, a, a1, ids.cafe ?? "", most);
+    expect(found?.ids).toHaveLength(1);
   });
 
   it("lists all of them on pages, the old numbered addresses with them", async () => {

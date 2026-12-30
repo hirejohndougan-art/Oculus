@@ -454,10 +454,16 @@ export async function publicRecordsWithName(
   organizationId: string,
   siteId: string,
   recordId: string,
-  options: Asked = {},
+  /** `most`: the most records read, fewer in a test. */
+  options: Asked & { readonly most?: number } = {},
 ): Promise<RecordsNaming | undefined> {
-  const { timeLimitMs = 5_000 } = options;
-  check(organizationId, siteId, timeLimitMs, isRecordId(recordId));
+  const { timeLimitMs = 5_000, most = MAX_RECORDS_WITH } = options;
+  check(
+    organizationId,
+    siteId,
+    timeLimitMs,
+    isRecordId(recordId) && whole(most, MAX_RECORDS_WITH, 1),
+  );
   return reading(db, timeLimitMs, async (tx) => {
     const rows = await tx.rows<Row & { list: NameList | null; heading: string | null }>(sql`
       WITH RECURSIVE ${shownNow(organizationId, siteId)},
@@ -469,8 +475,10 @@ export async function publicRecordsWithName(
          OR (b.list IS NOT NULL AND b.record_id = ANY (own.names))
          OR (b.list IS NULL AND own.heading = ANY (b.subjects))
          OR (b.list IS NULL AND own.list = 'places' AND own.heading = ANY (b.places))
-      ORDER BY b.has_image DESC, b.year_from NULLS LAST, b.sort_title, b.record_id
-      LIMIT ${MAX_RECORDS_WITH + 1}`);
+      -- Its own row first: without it there is no page's worth to tell (S-2042).
+      ORDER BY b.record_id = own.record_id DESC, b.has_image DESC, b.year_from NULLS LAST,
+               b.sort_title, b.record_id
+      LIMIT ${most + 1}`);
     const own = rows.find((row) => row.id === recordId);
     if (own === undefined) return undefined;
     const records = rows.filter((row) => row.list === null);

@@ -21,6 +21,10 @@ describe("numbersIn", () => {
     expect(read("LIB-424")).toEqual(["LIB-|424"]);
     expect(read("AB20C36N2574B")).toEqual(["AB20C36N|2574"]);
     expect(read("History of the depot")).toEqual([]);
+    // A hyphen inside a number is part of it (S-2040); only one between two numbers is a range.
+    expect(read("DHS-PHO-0012")).toEqual(["DHS-PHO-|0012"]);
+    expect(read("DHS-PHO-0012-DHS-PHO-0015")).toEqual(["DHS-PHO-|0012", "DHS-PHO-|0015"]);
+    expect(read("AB1-PHO-07")).toEqual(["AB1-PHO-|07"]);
   });
 });
 
@@ -28,6 +32,12 @@ describe("nextNumberAfter", () => {
   it("fills in the whole number of a plain series", () => {
     expect(nextNumberAfter(["LIB-1", "LIB-9", "LIB-10"])).toEqual({ value: "LIB-11" });
     expect(nextNumberAfter(["LIB-001", "LIB-002"], "LIB-")).toEqual({ value: "LIB-003" });
+  });
+
+  it("keeps the whole start of a number with letters in two parts (S-2040)", () => {
+    const used = ["DHS-PHO-0011", "DHS-PHO-0012", "DHS-MAP-0001"];
+    expect(nextNumberAfter(used)).toEqual({ value: "DHS-PHO-0013" });
+    expect(nextNumberAfter(used, "DHS-MAP-")).toEqual({ value: "DHS-MAP-0002" });
   });
 
   it("asks for the start of a built-up number, and shows one", () => {

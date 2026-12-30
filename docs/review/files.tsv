@@ -3702,7 +3702,7 @@ F24	code	packages/admin/src/photoviewer/PhotoViewer.tsx	357
 F25	test	packages/api/src/review-queue-scope.test.ts	130		
 F25	code	packages/db/src/report-reply-acceptances.ts	134	2026-12-30	c8c0b9c52d
 F25	test	packages/core/src/handwriting.test.ts	165		
-F25	code	tools/handwriting/read_handwriting.py	165		
+F25	code	tools/handwriting/read_handwriting.py	165	2026-12-30	ccac3c65f3
 F25	code	packages/api/src/handwriting-api.ts	196	2026-12-30	1acee9de90
 F25	code	packages/core/src/handwriting.ts	259	2026-12-30	f13145e97c
 F25	test	packages/api/src/handwriting.test.ts	306		
@@ -3997,7 +3997,7 @@ F54	test	packages/admin/e2e/zzz-visitors.spec.ts	86
 F54	test	packages/admin/e2e/root-next-number.spec.ts	93		
 F54	test	packages/admin/e2e/zzz-colleagues.spec.ts	93		
 F54	test	packages/admin/e2e/zzz-place-point.spec.ts	115		
-F54	code	scripts/bundle-old-map.mjs	116		
+F54	code	scripts/bundle-old-map.mjs	116	2026-12-30	bd8fe04b53
 F54	test	packages/admin/e2e/zzz-partners.spec.ts	124		
 F54	test	packages/admin/e2e/root-exhibit-wizard.spec.ts	125		
 F54	test	packages/admin/e2e/root-missing.spec.ts	130		
@@ -4018,7 +4018,7 @@ F54	test	packages/admin/e2e/zzz-time-machine.spec.ts	302
 F54	test	packages/admin/e2e/zzz-full-map.spec.ts	358		
 F54	test	packages/admin/e2e/zzz-old-maps.spec.ts	467		
 F54	test	packages/admin/e2e/root-exhibit-reading.spec.ts	478		
-F54	code	scripts/shared-host-pages.mjs	498		
+F54	code	scripts/shared-host-pages.mjs	498	2026-12-30	b695bb6a4a
 F55	light	design/2026-12-27-mockups/names-and-places/Main.dc.html	24	2026-12-30	4073195988
 F55	light	design/2026-12-27-mockups/names-and-places/NowName.dc.html	24	2026-12-30	b5d1304b98
 F55	light	design/2026-12-27-mockups/design-area/Broken.dc.html	28	2026-12-30	e5c6e47e2f
