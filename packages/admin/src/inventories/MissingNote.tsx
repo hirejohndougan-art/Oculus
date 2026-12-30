@@ -1,6 +1,6 @@
 /**
- * The missing flag (S-501, T-148, D-501) on a record's own screen and in the
- * record list: a record a finished inventory, a mark or a damage and loss
+ * The missing flag (S-501, T-148, D-501) on a record's own screen (the record
+ * list's is MissingPill.tsx): a record a finished inventory, a mark or a damage and loss
  * incident says is missing says so until a later move, inventory or mark
  * finds it (`GET /api/missing-records`). Someone who may edit the site's
  * whole catalog marks one item missing from More, and "Found it" clears the
@@ -8,8 +8,8 @@
  * is a reminder, not a gate.
  */
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, problemText } from "../api";
+import { useQueryClient } from "@tanstack/react-query";
+import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { localDayOf } from "../localDay";
@@ -148,26 +148,5 @@ export function MissingNote(props: {
       </Note>
       {said}
     </>
-  );
-}
-
-/** The site's missing records by ID, for the record list's flags; empty when unread. */
-export function useMissingIndex(siteId: string): ReadonlyMap<string, MissingRecord> {
-  const read = useQuery({
-    queryKey: missingKey(siteId),
-    queryFn: async () =>
-      (await api<{ missing: MissingRecord[] }>("/api/missing-records", { site: siteId })).missing,
-    staleTime: 60_000,
-    retry: false,
-  });
-  return new Map((read.data ?? []).map((m) => [m.recordId, m]));
-}
-
-/** The record list's small flag. */
-export function MissingPill(props: { readonly flag: MissingRecord }) {
-  return (
-    <span className={styles.meta}>
-      {t("inventory.missing_pill", { day: localDayOf(props.flag.since) })}
-    </span>
   );
 }

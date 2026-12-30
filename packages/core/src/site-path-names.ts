@@ -34,6 +34,13 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   "profiles",
   // A person's own public profile (T-201).
   "my-profile",
+  // What everyone who signs in has: their profile, the People page, Messages,
+  // Tickets and Help (S-3170, S-3300, S-3310, S-3320).
+  "directory",
+  "help",
+  "messages",
+  "profile",
+  "tickets",
   // System settings › Text on pages (S-619) and Printed fonts (S-127d).
   "offsite",
   "page-text",

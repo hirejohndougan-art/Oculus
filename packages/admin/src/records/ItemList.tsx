@@ -11,7 +11,7 @@ import { ReturnsDueLazy } from "../movements/lazy";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { MissingPill, useMissingIndex } from "../inventories/MissingNote";
+import { MissingPill, useMissingIndex } from "../inventories/MissingPill";
 import { Link as AriaLink } from "react-aria-components";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";

@@ -31,7 +31,7 @@ export const PLACES: readonly (readonly [RegExp, string])[] = [
   [page("storage/care-due"), `${GIFTS}#treatments-and-valuations-due-a-second-look`],
   [page("storage"), `${CARE}#rooms-shelves-and-boxes`],
   [site("(?:move-by-scanning|wizards/move-objects)"), `${CARE}#rooms-shelves-and-boxes`],
-  [site("inventories/missing"), "staff/inventory-checks#printing-what-is-missing"],
+  [site("inventories/missing"), "staff/inventory-checks#missing-items"],
   [site("inventories/[^/]+"), "staff/inventory-checks#marking-what-you-find"],
   [site("inventories"), "staff/inventory-checks#starting-one"],
   [site("care"), `${CARE}#care-that-repeats`],
