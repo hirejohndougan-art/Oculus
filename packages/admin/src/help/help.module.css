@@ -295,6 +295,28 @@
     padding: 18px 16px 28px;
   }
 }
+/* What Help asks, and its two choices (S-3320). */
+.ask {
+  margin: 0;
+  padding: 10px 12px 4px;
+  font: 700 16px var(--font-heading);
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  width: min(320px, 82vw);
+  box-sizing: border-box;
+  min-height: 60px;
+  font-weight: 600;
+}
+.choiceMore {
+  min-height: 1.4em;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: 400;
+}
 /* Printing a topic prints it alone: a copy of it, there only while it prints (printTopic). */
 .sheet {
   display: none;

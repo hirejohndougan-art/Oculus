@@ -6,6 +6,7 @@
  */
 import { Header, Menu, MenuItem, MenuSection, Separator, Text } from "react-aria-components";
 import { useLocation, useNavigate } from "react-router";
+import css from "../help/help.module.css";
 import { findTopic, shortTitle } from "../help/guides";
 import { topicFor } from "../help/places";
 import { useGuides } from "../help/useGuides";
@@ -31,15 +32,15 @@ export default function HelpGuides(props: {
       }}
     >
       <MenuSection>
-        <Header className={styles.helpAsk}>{t("help.ask")}</Header>
+        <Header className={css.ask}>{t("help.ask")}</Header>
         {pathname === "/help" ? null : (
           <MenuItem
             id="page"
-            className={`${styles.menuItem} ${styles.helpChoice}`}
+            className={`${styles.menuItem} ${css.choice}`}
             textValue={t("help.this_page")}
           >
             <Text slot="label">{t("help.this_page")}</Text>
-            <Text slot="description" className={styles.helpMore} lang="en">
+            <Text slot="description" className={css.choiceMore} lang="en">
               {found === undefined
                 ? ""
                 : found.topic === found.guide.topics[0]
@@ -50,11 +51,11 @@ export default function HelpGuides(props: {
         )}
         <MenuItem
           id="full"
-          className={`${styles.menuItem} ${styles.helpChoice}`}
+          className={`${styles.menuItem} ${css.choice}`}
           textValue={t("help.full")}
         >
           <Text slot="label">{t("help.full")}</Text>
-          <Text slot="description" className={styles.helpMore}>
+          <Text slot="description" className={css.choiceMore}>
             {t("help.full_more")}
           </Text>
         </MenuItem>

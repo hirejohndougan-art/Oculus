@@ -1,5 +1,8 @@
 // The class names of help.module.css (checked by css-modules.test.ts).
 declare const styles: {
+  readonly ask: string;
+  readonly choice: string;
+  readonly choiceMore: string;
   readonly bar: string;
   readonly barButton: string;
   readonly barName: string;

@@ -197,28 +197,6 @@
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
-/* What Help asks, and its two choices (S-3320). */
-.helpAsk {
-  margin: 0;
-  padding: 10px 12px 4px;
-  font: 700 16px var(--font-heading);
-}
-.helpChoice {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  width: min(320px, 82vw);
-  box-sizing: border-box;
-  min-height: 60px;
-  font-weight: 600;
-}
-.helpMore {
-  min-height: 1.4em;
-  color: var(--text-muted);
-  font-size: var(--size-caption);
-  font-weight: 400;
-}
 /* Help's own window shows help alone. */
 .frame[data-help-window] .sidebar,
 .frame[data-help-window] .topbar {
