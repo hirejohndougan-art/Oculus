@@ -6,7 +6,14 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { ApiError, api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Avatar } from "../colleagues/Avatar";
@@ -22,6 +29,7 @@ import records from "../records/Records.module.css";
 import { TextInput } from "../records/controls";
 import { shortWhenText } from "../records/model";
 import { Attached } from "./Attached";
+import { Boxes } from "./Boxes";
 import { Compose, NOTHING, isNothing, sent, type Words } from "./Compose";
 import { MailChoice } from "./MailChoice";
 import {
@@ -212,7 +220,9 @@ function NewMessage(props: {
   const [to, setTo] = useState(props.to);
   const [find, setFind] = useState("");
   const [name, setName] = useState("");
-  const [words, setWords] = useState<Words>(NOTHING);
+  // What to start from, such as a visitor's question passed on (S-3360).
+  const handed = useLocation().state as { readonly words?: Words } | null;
+  const [words, setWords] = useState<Words>(handed?.words ?? NOTHING);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   useUnsavedChanges(!isNothing(words));
@@ -323,6 +333,7 @@ export default function Messages() {
     <>
       <PeopleTabs />
       <h1 className={records.pageTitle}>{t("messages.title")}</h1>
+      <Boxes box="staff" />
       <div className={styles.box} data-open={open}>
         <div className={styles.list}>
           <div className={styles.listTop}>

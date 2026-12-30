@@ -28,7 +28,12 @@
  *   handed to the service, which checks its bytes, size and name; a refused
  *   file is said beside the field and nothing is kept. A form shown again
  *   for any other reason asks for the file again (S-1750).
+ * - **A web link in it** (S-3360): the message waits in Junk, and the page
+ *   asks for the six digits emailed to the address given; typed right, it
+ *   goes to the staff. The digits are posted here with the message's ID, at
+ *   most `CODES_PER_ADDRESS_PER_HOUR` tries an address.
  */
+import { isRecordId } from "@oculus/core";
 import { PUBLIC_ITEM_MESSAGE_ACTOR, ITEM_MESSAGE_KINDS } from "@oculus/core/item-messages";
 import type { FileStore, RecordService } from "@oculus/service";
 import { html, pageReply, type PageReply, type SafeHtml } from "./pages.js";
@@ -377,7 +382,8 @@ async function takeCode(r: ItemMessageRequest, title: string): Promise<PageReply
   }
   if (fields.again !== undefined) {
     const code = await anotherCode(context(r.site), r.site.siteId, waiting);
-    if (!code.ok) return page({ problem: pt(language, "public.message.problem.no_more_codes") }, 422);
+    if (!code.ok)
+      return page({ problem: pt(language, "public.message.problem.no_more_codes") }, 422);
     const problem = await sendCode(r, code.value);
     return problem === undefined
       ? page({ note: pt(language, "public.message.code_sent_again") }, 200)

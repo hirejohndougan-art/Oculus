@@ -101,7 +101,7 @@ import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
 import { ColleagueLazy, DirectoryLazy, EditProfileLazy } from "./colleagues/lazy";
 import { NewTicketLazy, TicketLazy, TicketsLazy } from "./tickets/lazy";
-import { MessagesLazy } from "./messages/lazy";
+import { MessagesLazy, VisitorsLazy } from "./messages/lazy";
 import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
 import { IncidentsLazy } from "./incidents/lazy";
 import { PlanningLazy } from "./planning/lazy";
@@ -624,6 +624,14 @@ export const ROUTES: RouteObject[] = [
           { path: "tickets/:number", element: <TicketLazy /> },
           { path: "messages", element: <MessagesLazy /> },
           { path: "messages/:conversationId", element: <MessagesLazy /> },
+          // What visitors sent about items, and Junk (S-3360).
+          { path: "messages/visitors", element: <VisitorsLazy box="visitors" /> },
+          {
+            path: "messages/visitors/:siteId/:messageId",
+            element: <VisitorsLazy box="visitors" />,
+          },
+          { path: "messages/junk", element: <VisitorsLazy box="junk" /> },
+          { path: "messages/junk/:siteId/:messageId", element: <VisitorsLazy box="junk" /> },
           { path: "directory", element: <DirectoryLazy /> },
           { path: "directory/:userId", element: <ColleagueLazy /> },
           { path: "profile", element: <EditProfileLazy /> },

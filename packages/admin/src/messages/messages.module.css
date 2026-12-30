@@ -181,6 +181,25 @@
   box-sizing: border-box;
   overflow-wrap: break-word;
 }
+.letter {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 20px;
+}
+.letter > p:empty {
+  display: none;
+}
+.replies {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .answer {
   padding: 14px 20px 18px;
   border-top: 1px solid var(--border);

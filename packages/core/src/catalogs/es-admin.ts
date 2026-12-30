@@ -16212,6 +16212,54 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "tickets.email_me":
     "Enviarme un correo cuando haya novedades de mis tickets o uno nuevo que deba revisar",
   "messages.make_ticket": "Crear un ticket con esto",
+  "itemmessages.in_messages": "Leer y responder a estos en Mensajes",
+  "visitorbox.boxes": "Mensajes de quién",
+  "visitorbox.box.staff": "Personal",
+  "visitorbox.box.visitors": "Visitantes",
+  "visitorbox.box.junk": "No deseados",
+  "visitorbox.box_count": "{box} ({count})",
+  "visitorbox.missing": "No existe ese mensaje, o no le corresponde leerlo.",
+  "visitorbox.visitor_to": "Visitante de {site}",
+  "visitorbox.stands": "En qué punto está",
+  "visitorbox.ask": "Preguntar a un compañero",
+  "visitorbox.ask_words": "Un visitante escribió sobre {item}:\n«{words}»\n\n",
+  "visitorbox.to_junk": "No deseado",
+  "visitorbox.junked": "Pasó a No deseados. Lo que llegue de esta dirección también irá allí.",
+  "visitorbox.not_junk": "Sí es deseado",
+  "visitorbox.unjunked": "Pasó a Visitantes.",
+  "visitorbox.why.link": "Retenido porque tiene un enlace y quien lo envió no confirmó su correo.",
+  "visitorbox.why.repeated": "Retenido porque el mismo mensaje se envió sobre varios objetos.",
+  "visitorbox.why.sender":
+    "Retenido porque otro mensaje de esta dirección se marcó como no deseado.",
+  "visitorbox.why.staff": "Alguien del personal lo marcó como no deseado.",
+  "visitorbox.erased": "Los no deseados se borran a los 30 días.",
+  "visitorbox.urgent": "Urgente: {kind}",
+  "visitorbox.urgent_item": "Urgente: {item}",
+  "visitorbox.urgent_junk":
+    "{count, plural, one {# mensaje de aquí dice que es urgente} other {# mensajes de aquí dicen que son urgentes}}. Mírelos primero: los no deseados se borran a los 30 días.",
+  "visitorbox.more_here": "Notas, etiquetar fotos y más, en Mensajes sobre objetos",
+  "visitorbox.replies": "Respuestas",
+  "visitorbox.replied": "{name} respondió por correo, {when}",
+  "visitorbox.reply": "Escribir a {name}",
+  "visitorbox.reply_help":
+    "Verá su nombre y su dirección de correo, {email}. Su respuesta llegará a su propio correo.",
+  "visitorbox.send": "Enviar por correo",
+  "visitorbox.sent": "Su respuesta va en camino a {email}.",
+  "visitorbox.mail_not_set_up":
+    "Oculus no tiene correo configurado, así que no puede enviar una respuesta. Escríbale desde su propio correo y luego marque este mensaje como respondido.",
+  "visitorbox.mail_failed":
+    "El correo no se pudo enviar en este momento y no se guardó nada. Vuelva a intentarlo en un minuto.",
+  "visitorbox.not_yours":
+    "Los mensajes de los visitantes los leen los responsables de un sitio y las personas que ellos eligen.",
+  "visitorbox.none":
+    "Todavía no hay mensajes de visitantes. Llegan desde «¿Sabe algo más sobre este objeto?» en la página pública de un objeto.",
+  "visitorbox.no_junk": "No hay nada en No deseados.",
+  "visitorbox.none_found": "Ningún mensaje coincide.",
+  "visitorbox.show_more": "Mostrar más",
+  "visitorbox.open_one": "Mensaje abierto",
+  "visitorbox.choose": "Elija un mensaje.",
+  "visitorbox.who_reads":
+    "Los nombres y datos de contacto de los visitantes solo los leen los responsables de un sitio y las personas que ellos eligen.",
   "omeka_report.read.disk_full":
     "El servidor se quedó sin espacio en disco. Libere espacio y continuará donde estaba.",
 });

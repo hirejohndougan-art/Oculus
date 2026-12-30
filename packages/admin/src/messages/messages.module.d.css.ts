@@ -8,6 +8,7 @@ declare const styles: {
   readonly buttons: string;
   readonly compose: string;
   readonly fresh: string;
+  readonly letter: string;
   readonly list: string;
   readonly listTop: string;
   readonly mail: string;
@@ -17,6 +18,7 @@ declare const styles: {
   readonly pane: string;
   readonly picker: string;
   readonly quiet: string;
+  readonly replies: string;
   readonly row: string;
   readonly rowLast: string;
   readonly rowName: string;

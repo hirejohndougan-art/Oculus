@@ -2435,7 +2435,9 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
             // Rights and other dates coming up, to staff (S-629).
             dates: { remind: mailer.deliverDateReminder },
             // Replies to visitors (S-3360). In production only when email goes out.
-            ...(production && !realMail ? {} : { itemMessages: { reply: mailer.deliverVisitorReply } }),
+            ...(production && !realMail
+              ? {}
+              : { itemMessages: { reply: mailer.deliverVisitorReply } }),
           }),
       // Reports shared outside Oculus open on the admin's own address (T-176b2).
       ...(adminOrigin === undefined || adminOrigin === ""

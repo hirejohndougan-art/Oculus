@@ -334,7 +334,7 @@ const itemMessages: NotificationSource = {
       return { ok: true, value: readable };
     });
     return from(found, (sites) =>
-      waiting("item_messages", sites, (siteId) => `/sites/${siteId}/item-messages`).map((f, i) =>
+      waiting("item_messages", sites, () => "/messages/visitors").map((f, i) =>
         sites[i]?.urgent === true ? { ...f, detail: "urgent" } : f,
       ),
     );

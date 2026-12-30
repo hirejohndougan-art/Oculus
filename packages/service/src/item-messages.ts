@@ -150,6 +150,8 @@ export interface ItemMessageView {
   readonly note: string | null;
   readonly noteBy: string | null;
   readonly noteAt: string | null;
+  /** The language of the page it was written on (S-3360). */
+  readonly language: string | null;
   /** When its sender proved their address (S-3360). */
   readonly confirmedAt: string | null;
   /** Why it is in Junk (S-3360); null when it isn't. */
@@ -581,8 +583,7 @@ export function itemMessageOperations(
           ),
         });
       }
-      const { language: _language, ...shown } = row;
-      out.push(Object.freeze({ ...shown, file }));
+      out.push(Object.freeze({ ...row, file }));
     }
     return Object.freeze(out);
   }

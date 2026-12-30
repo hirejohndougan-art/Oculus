@@ -2737,8 +2737,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "If you didn't write to them, ignore this email. Your address was typed by someone else, and their message won't be read as yours.",
   "mail.visitor_reply.subject": "Your message about {item}",
   "mail.visitor_reply.lead": "{name} at {site} answers your message about {item}:",
-  "mail.visitor_reply.answer":
-    "To write back, answer this email. It goes to {name}, at {email}.",
+  "mail.visitor_reply.answer": "To write back, answer this email. It goes to {name}, at {email}.",
   "mail.visitor_reply.wrote": "You wrote:",
   "mail.invitation.subject": "You're invited to Oculus",
   "mail.invitation.lead":

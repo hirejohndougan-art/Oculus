@@ -7,6 +7,7 @@ import { csrfTokenFor, newRecordId, type OrganizationId, type UserId } from "@oc
 import { PUBLIC_ITEM_MESSAGE_ACTOR } from "@oculus/core/item-messages";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { renderVisitorReply, type VisitorReplyMailInput } from "./mail-messages.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, staffApiRoutes } from "./staff-api.js";
 import { fullSession, makeWorld, publishAs, type World } from "./staff-api.fixtures.js";
@@ -17,10 +18,28 @@ let app: FastifyInstance;
 const tokens: Record<string, string> = {};
 let unit = "";
 let n = 0;
+/** The same, with no email set up. */
+let without: FastifyInstance;
+const replies: VisitorReplyMailInput[] = [];
 
 beforeAll(async () => {
   w = await makeWorld();
   app = await buildServer({
+    env: TEST_ENV,
+    routes: staffApiRoutes({
+      db: w.db,
+      service: w.service,
+      log: () => undefined,
+      itemMessages: {
+        reply: (mail) => {
+          if (mail.body === "refused") return Promise.reject(new Error("refused"));
+          replies.push(mail);
+          return Promise.resolve();
+        },
+      },
+    }),
+  });
+  without = await buildServer({
     env: TEST_ENV,
     routes: staffApiRoutes({ db: w.db, service: w.service, log: () => undefined }),
   });
@@ -61,13 +80,20 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.close();
+  await without.close();
   await w.db.close();
   await w.testDb.drop();
 });
 
-async function call(method: "GET" | "PUT" | "DELETE", url: string, as: string, body?: unknown) {
+async function call(
+  method: "GET" | "PUT" | "POST" | "DELETE",
+  url: string,
+  as: string,
+  body?: unknown,
+  server = app,
+) {
   const token = tokens[as] ?? "";
-  const res = await app.inject({
+  const res = await server.inject({
     method,
     url,
     headers: {
@@ -83,6 +109,57 @@ async function call(method: "GET" | "PUT" | "DELETE", url: string, as: string, b
     json: res.body === "" ? {} : res.json<Record<string, unknown>>(),
   };
 }
+
+describe("visitors' messages in Messages (S-3360)", () => {
+  const all = "/api/item-messages";
+  it("lists every site's for those who read them, and answers by email", async () => {
+    const mine = await call("GET", all, "manager");
+    expect(mine.json).toMatchObject({
+      sites: [{ siteId: w.a1, manage: true }],
+      unread: 2,
+      junk: 0,
+      mail: true,
+    });
+    expect((await call("GET", all, "cataloger")).json).toMatchObject({ sites: [], messages: [] });
+    expect((await call("GET", all, "manager", undefined, without)).json.mail).toBe(false);
+    const id = (mine.json.messages as { id: string }[])[1]?.id ?? "";
+    const path = `/api/sites/${w.a1}/item-messages/${id}`;
+    expect((await call("POST", `${path}/replies`, "cataloger", { body: "Hi" })).status).toBe(404);
+    expect((await call("POST", `${path}/replies`, "manager", { body: "" })).status).toBe(422);
+    expect(
+      (await call("POST", `${path}/replies`, "manager", { body: "Hi", to: "x@y.org" })).status,
+    ).toBe(422);
+    const off = await call("POST", `${path}/replies`, "manager", { body: "Hi" }, without);
+    expect([off.status, off.json.error]).toEqual([409, "mail_not_set_up"]);
+    const failed = await call("POST", `${path}/replies`, "manager", { body: "refused" });
+    expect([failed.status, failed.json.error]).toEqual([502, "mail_failed"]);
+    expect(replies).toEqual([]);
+    const done = await call("POST", `${path}/replies`, "manager", { body: "Thank you.\nCome in!" });
+    expect(done.status).toBe(201);
+    expect(done.json.message).toMatchObject({
+      state: "answered",
+      replies: [{ body: "Thank you.\nCome in!" }],
+    });
+    const [sent] = replies;
+    if (sent === undefined) throw new Error("nothing sent");
+    const mail = renderVisitorReply(sent);
+    expect(mail).toMatchObject({ to: "visitor@example.org", replyTo: sent.replyTo });
+    expect(mail.text).toContain("Thank you.\n\nCome in!");
+    expect(mail.text).toContain("You wrote:\n\nInvented message 1");
+    expect((await call("PUT", path, "manager", { state: "new" })).status).toBe(200);
+  });
+
+  it("moves one to Junk and back", async () => {
+    const id = ((await call("GET", all, "manager")).json.messages as { id: string }[])[1]?.id ?? "";
+    const path = `/api/sites/${w.a1}/item-messages/${id}`;
+    expect((await call("PUT", path, "cataloger", { junk: true })).status).toBe(404);
+    expect((await call("PUT", path, "manager", { junk: true })).status).toBe(200);
+    const junk = await call("GET", `${all}?junk=true`, "manager");
+    expect(junk.json).toMatchObject({ messages: [{ id, junk: "staff" }], junk: 1, unread: 1 });
+    expect((await call("PUT", path, "manager", { junk: false })).status).toBe(200);
+    expect((await call("GET", all, "manager")).json).toMatchObject({ junk: 0, unread: 2 });
+  });
+});
 
 describe("item messages over HTTP (T-196a)", () => {
   it("lists a site's messages for its managers, urgent first, and pages them", async () => {
