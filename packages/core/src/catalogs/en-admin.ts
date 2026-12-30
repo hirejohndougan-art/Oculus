@@ -14207,7 +14207,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "colleagues.photo_closer": "Bring the photo closer",
   "colleagues.photo_remove": "Remove the photo",
   "colleagues.photo_unreadable": "That file can’t be read as a picture. Choose a JPEG or PNG.",
-  "colleagues.field.displayName": "Name",
+  "colleagues.field.display_name": "Name",
   "colleagues.field.title": "Job or role",
   "colleagues.field.about": "About",
   "colleagues.field.subjects": "Ask about",

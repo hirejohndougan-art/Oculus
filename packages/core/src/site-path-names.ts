@@ -26,6 +26,11 @@ export const RESERVED_PATH_SITE_NAMES: ReadonlySet<string> = new Set([
   // System settings › API keys (T-162b2, D-350).
   "api-keys",
   "audit",
+  // The people who sign in, their profiles, messages and tickets (S-3170, S-3300, S-3310).
+  "directory",
+  "profile",
+  "messages",
+  "tickets",
   // System settings › Archivematica (T-144b6, D-548; added by train-M3-14).
   "archivematica",
   // System settings › Bags (T-144b5, D-547; added by train-M3-12).
