@@ -1,0 +1,13 @@
+run	found_on	state	problem	could_have
+F45	2026-12-29	held	In Site settings, who may see the public site, the languages, the footer line and Advanced design were shown as they were on an earlier visit, though someone else had changed them since	Showed a closed site as open, and one Save could undo a colleague's change unseen
+F45	2026-12-29	held	A menu changed while the change before it was still being saved lost the later one if the person went to another screen	Left a menu on the site without its last link, with nothing said
+F45	2026-12-29	held	Edit on another news post or event opened it over the one being written, and pressing it during a save could put one post's words into another	Lost a post not saved yet, or wrote over a different one
+F45	2026-12-29	held	A page layout chosen by someone else since the screen was last open was put back to the old one by the next save, and a refused save gave no way on	Undid a colleague's design work unseen
+F45	2026-12-29	held	After the password was asked for, installing a theme or pack or saving a copy of the look left the lists as they were, and a refusal was never said	Made people install the same thing twice, or think it was installed when it wasn't
+F45	2026-12-29	held	A page or shared block that couldn't be deleted because something still used it could not be put back, so nothing else on the Pages screen could be saved	Made someone leave the screen and lose everything else typed there
+F45	2026-12-29	held	The Google screen opened with the words of an earlier visit, and when someone else had saved since, Save was refused with no way to load their version	Left people typing into old words that could never be saved
+F45	2026-12-29	held	A news post or event changed by someone else could not be published, hidden or deleted from the list until the screen was opened again	Kept a wrong post on the public site longer than it had to be
+F45	2026-12-29	held	A new logo put in place of the old one still showed the old picture in Design	Made people think the new logo hadn't been saved, and send it again
+F45	2026-12-29	held	A new post or event opened with the last one's error beside its boxes	Pointed people to a mistake they hadn't made
+F45	2026-12-29	held	When the list of installed packs couldn't be read, Design said none were installed	Led someone to install a pack again, which was then refused
+F45	2026-12-29	held	A pack deleted after it was ticked stopped the choice of the others from being saved	Left a site without the page sections its staff had chosen

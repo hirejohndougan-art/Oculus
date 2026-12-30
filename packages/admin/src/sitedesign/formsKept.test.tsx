@@ -445,6 +445,43 @@ describe("themes and packs installed after the password was asked for", () => {
     expect(await screen.findByRole("heading", { name: "The copy" })).toBeTruthy();
   });
 
+  it("a pack removed since it was ticked isn't offered with the others", async () => {
+    const pack = (key: string, name: string) => ({
+      key,
+      name,
+      version: "1.0.0",
+      count: 1,
+      offered: false,
+    });
+    let packs = [pack("basics", "Basics"), pack("tours", "Tours")];
+    const sent = server(
+      {
+        [`GET ${SITE}/packs`]: () => [200, { packs }],
+        [`PUT ${SITE}/packs`]: () => [200, { packs }],
+        "GET /api/packs": () => [
+          200,
+          { packs: packs.map((p) => ({ pack: { ...p, presets: [] }, revision: 1 })) },
+        ],
+        "DELETE /api/packs/basics": () => {
+          packs = packs.slice(1);
+          return [200, { removed: true }];
+        },
+      },
+      true,
+    );
+    renderAt(`${DESIGN}/themes`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Basics" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Tours" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Basics" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove the pack" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("checkbox", { name: "Basics" })).toBeNull();
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Save what the builder offers" }));
+    await screen.findByText(/The page builder offers these packs/);
+    expect(puts(sent)[0]?.body).toEqual({ offered: ["tours"] });
+  });
+
   it("packs that can't be read aren't said to be none", async () => {
     server({ "GET /api/packs": [404, { error: "not_found" }] }, true);
     renderAt(`${DESIGN}/themes`);
