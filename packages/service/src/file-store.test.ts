@@ -1174,6 +1174,30 @@ describe("an upload in pieces (S-3110)", () => {
     expect(await next.piecesReceived(org, person, id)).toBeUndefined();
   });
 
+  it("changes nothing of a file once it is joined, however late a piece's bytes come", async () => {
+    const id = await begin();
+    await pieces.addPiece(org, person, id, 0, chunksOf(whole));
+    let start = () => {};
+    let goOn = () => {};
+    const started = new Promise<void>((resolve) => (start = resolve));
+    const joined = new Promise<void>((resolve) => (goOn = resolve));
+    // Sent again with other bytes, by a connection still open as the file is joined and checked.
+    async function* late() {
+      yield whole.slice(0, 10);
+      start();
+      await joined;
+      yield new Uint8Array(100).fill(7);
+    }
+    const again = pieces.addPiece(org, person, id, 0, late());
+    await started;
+    const file = await pieces.finishPieces(org, person, id);
+    if (file === undefined) throw new Error("not joined");
+    expect(await pieces.place(file)).toBe("stored");
+    goOn();
+    expect(await again).toMatchObject({ ok: false, code: "missing" });
+    expect(sha(readFileSync(pieces.pathFor(org, file.sha256)))).toBe(sha(whole));
+  });
+
   it("keeps what arrived before a broken connection, and refuses a gap or too much", async () => {
     const id = await begin();
     async function* broken() {

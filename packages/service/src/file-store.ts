@@ -2366,6 +2366,12 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
           if (to + chunk.byteLength > file.size) {
             return { ok: false, code: "file_too_large", received: (await handle.stat()).size };
           }
+          // Joined or given up while this waited for its bytes: the file open here
+          // may be one that has been checked, scanned and kept, and is left as it is.
+          const now = await lstat(file.path).catch(() => undefined);
+          if (now?.ino !== info.ino || now.dev !== info.dev) {
+            return { ok: false, code: "missing", received: 0 };
+          }
           let offset = 0;
           while (offset < chunk.byteLength) {
             const { bytesWritten } = await handle.write(
