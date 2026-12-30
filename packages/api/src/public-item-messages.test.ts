@@ -243,7 +243,7 @@ describe("a message with a web link (S-3360)", () => {
   const codeSent = async () => {
     await mailer.outbox.idle();
     const mail = mails.at(-1);
-    return { mail, code: (mail?.secrets[0] ?? "") as string };
+    return { mail, code: (mail?.secrets[0] ?? "") };
   };
 
   it("asks for the six digits emailed to the sender, and then goes to the staff", async () => {
