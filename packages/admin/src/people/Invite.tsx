@@ -8,7 +8,6 @@ import { useState, type SubmitEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOutletContext, useSearchParams } from "react-router";
 import { ApiError, api } from "../api";
-import { PeopleTabs } from "../colleagues/PeopleTabs";
 import type { FrameContext } from "../frame/Frame";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
@@ -102,7 +101,6 @@ export function Invite() {
 
   return (
     <>
-      <PeopleTabs />
       <div>
         <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
         <p className={frame.lead}>{t("admin.people.invite.they_get_an_email_with")}</p>

@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useOutletContext } from "react-router";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
-import { PeopleTabs, PeopleViews } from "../colleagues/PeopleTabs";
+import { PeopleViews } from "../colleagues/PeopleTabs";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
@@ -29,7 +29,6 @@ export function PeopleList() {
   if (people.error !== null) {
     return (
       <>
-        <PeopleTabs />
         <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>
         <Note tone="amber">
           {refused(people.error)
@@ -52,7 +51,6 @@ export function PeopleList() {
   );
   return (
     <>
-      <PeopleTabs />
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>

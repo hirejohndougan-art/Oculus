@@ -427,7 +427,7 @@ export async function openArea(page: Page, name: string): Promise<Locator> {
 export async function makeMember(input: {
   readonly email: string;
   readonly displayName: string;
-  readonly roles: readonly ("read_only" | "cataloger" | "donor_relations")[];
+  readonly roles: readonly ("read_only" | "cataloger" | "donor_relations" | "site_manager")[];
 }): Promise<void> {
   const { databaseUrl, rootEmail, password, siteName } = seed();
   const db = openDatabase(databaseUrl, { max: 2 });

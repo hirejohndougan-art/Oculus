@@ -120,7 +120,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "people.waiting.sent_again":
     "Una invitación nueva va en camino a {email}. El enlace anterior ya no funciona.",
   "people.waiting.withdraw": "Retirarla",
-  "people.waiting.withdraw_from": "Retirar la invitación a {email}",
+  "people.waiting.withdraw_from": "Retirarla: la invitación a {email}",
   "people.waiting.ask": "¿Retirar la invitación a {email}?",
   "people.waiting.ask_help": "El enlace de su correo deja de funcionar. Puede volver a invitarla.",
   "people.waiting.withdrawn": "Se retiró la invitación a {email}.",

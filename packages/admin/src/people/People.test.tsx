@@ -757,7 +757,7 @@ describe("inviting to one's own site (S-3330)", () => {
       grant,
     });
     await user.click(
-      within(box).getByRole("button", { name: "Withdraw the invitation to late@example.org" }),
+      within(box).getByRole("button", { name: "Withdraw it: the invitation to late@example.org" }),
     );
     expect(sent.some((s) => s.method === "DELETE")).toBe(false);
     await user.click(

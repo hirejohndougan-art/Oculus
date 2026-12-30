@@ -7189,6 +7189,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - An urgent request (privacy, takedown, harmful content) with a link isn't held where no email is set up, since its sender couldn't prove their address; the Junk list says when something in it is urgent.
 - *Rejected:* picture puzzles and an outside spam service (visitors' words would leave the server); deleting by rule at once (a real request could vanish unread).
 
+## D-1504: A site manager invites new people to their own site, with any role below site manager there (S-3330; John, 2026-12-29; amends D-019, D-068, D-072 and D-084)
+- Only the built-in site manager's role does, never a custom role that manages people. Their invitation always carries a role, on one site they manage; the database holds every writer to it (1504), and nobody joins by it once its sender no longer manages that site. A recent sign-in is asked for, as for every invitation.
+- They see and withdraw the invitations that give such a role on their sites, whoever sent them, and never replace one for another site or a higher role (`already_invited`). Told `already_member` as system managers are: since D-1500 everyone sees who works here.
+- Passwords, two-step sign-in, sessions and turning an account off stay system managers' alone. Someone with no role on their sites stays out of reach but for their name (Q-10).
+- People, Manage takes the place of the separate list, at its old address; a person's roles and account are beneath their profile. *Rejected:* an approval for each invitation (John decided against one); inviting without a role (the person would belong to the organization and to no site).
+
 ## D-1490: Public maps move in the visitor's browser, over the server's own drawing (S-3120; 2026-12-29, John: "people will want to zoom in and see items on a map and interact with them"; amends D-179 and D-484)
 - D-179's maps had no script, and a zoom was to be a link to a new page (D-484). Now Leaflet, which the old maps already use, draws the same tiles in the same place once the page has loaded. Without scripts the server's drawing and its list are the page, as before.
 - The pins are read from the page's own list, so the script knows nothing a visitor can't see. What is at a pin is a page of its own (`/map?at=`), read when one is opened: checking every record's public links for the whole map would be too much for a shared host.

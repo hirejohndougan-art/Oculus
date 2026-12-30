@@ -2388,7 +2388,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "people.waiting.sent_again":
     "A new invitation is on its way to {email}. The link before it no longer works.",
   "people.waiting.withdraw": "Withdraw it",
-  "people.waiting.withdraw_from": "Withdraw the invitation to {email}",
+  "people.waiting.withdraw_from": "Withdraw it: the invitation to {email}",
   "people.waiting.ask": "Withdraw the invitation to {email}?",
   "people.waiting.ask_help": "The link in their email stops working. You can invite them again.",
   "people.waiting.withdrawn": "The invitation to {email} was withdrawn.",

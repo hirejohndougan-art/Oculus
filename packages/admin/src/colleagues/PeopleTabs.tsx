@@ -9,8 +9,6 @@ const current = (here: boolean) => (here ? { "aria-current": "page" as const } :
 
 export function PeopleTabs() {
   const { pathname } = useLocation();
-  // Managing people is a view of the People page, at the address it always had.
-  const people = under(pathname, "/directory") || under(pathname, "/people");
   return (
     <nav className={frame.areaTabs} aria-label={t("messages.tabs")}>
       <ul className={frame.areaTabList}>
@@ -20,7 +18,11 @@ export function PeopleTabs() {
           </Link>
         </li>
         <li>
-          <Link className={frame.areaTab} to="/directory" {...current(people)}>
+          <Link
+            className={frame.areaTab}
+            to="/directory"
+            {...current(under(pathname, "/directory"))}
+          >
             {t("colleagues.title")}
           </Link>
         </li>
