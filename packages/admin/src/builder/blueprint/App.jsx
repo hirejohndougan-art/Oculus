@@ -2819,7 +2819,7 @@ export default function App() {
               dispatch({ type: "SELECT", id: there.id });
               return;
             }
-            const made = addAfter([], undefined, tree.newWidget("slides"), tree.uid);
+            const made = addBeside([], undefined, tree.newWidget("slides"), tree.uid);
             put([...made.elements, ...elements], "Added slides");
             dispatch({ type: "SELECT", id: made.open });
           }}
