@@ -252,10 +252,10 @@ export function AddTeamMember(props: {
       </>
     );
   }
-  // Only a system manager invites by email; a site manager gives a role to
+  // Someone who manages people but invites nobody (S-3330) gives a role to
   // someone already here, and isn't asked for an address (S-1966).
-  const mayInvite = (a: MemberAnswers): MemberAnswers =>
-    rights.manageAccounts ? a : { ...a, mode: "existing" };
+  const asAllowed = (a: MemberAnswers): MemberAnswers =>
+    mayInvite(rights) ? a : { ...a, mode: "existing" };
   const names = siteNames(me.data);
   const siteChoices: { id: string; label: string }[] = [
     ...(rights.manageAccounts ? [...names.keys()] : rights.manageSites).map((id) => ({
@@ -362,11 +362,11 @@ export function AddTeamMember(props: {
         title={t("wizard.team.title")}
         lead={t("wizard.team.lead")}
         steps={MEMBER_STEPS}
-        initial={mayInvite(EMPTY)}
+        initial={asAllowed(EMPTY)}
         draftId={props.draftId ?? undefined}
         decode={(raw) => {
           const read = decodeMember(raw);
-          return read === undefined ? undefined : mayInvite(read);
+          return read === undefined ? undefined : asAllowed(read);
         }}
         encode={(a) => ({ ...a })}
         label={(a) =>
