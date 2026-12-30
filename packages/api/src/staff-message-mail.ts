@@ -1,5 +1,6 @@
 /**
- * The email that says someone wrote to you in Oculus (S-3300, D-1501), every
+ * The emails that say someone wrote to you in Oculus (S-3300, D-1501), or that
+ * there is news of a ticket (S-3310, D-1502), every
  * minute beside the other notices (admin-server.ts; in one-request mode, in
  * each cron run), only with a real mail sender. Someone who opens their
  * messages within five minutes gets none, and nobody gets two about the same
@@ -9,8 +10,8 @@
  * only, never with an address.
  */
 import type { Database } from "@oculus/db";
-import { claimStaffMessageMail } from "@oculus/db/on-demand";
-import type { StaffMessagesMailInput } from "./mail-messages.js";
+import { claimStaffMessageMail, claimTicketMail } from "@oculus/db/on-demand";
+import type { StaffMessagesMailInput, StaffTicketsMailInput } from "./mail-messages.js";
 import { redactedError, type ApiLogRecord } from "./staff-api.js";
 
 /** How long a message waits to be opened before an email says it is there. */
@@ -19,6 +20,8 @@ export const STAFF_MESSAGE_WAIT_SECONDS = 5 * 60;
 export interface StaffMessageMailOptions {
   readonly db: Database;
   readonly deliver: (message: StaffMessagesMailInput) => Promise<void>;
+  /** The same for tickets (S-3310). */
+  readonly deliverTickets?: (message: StaffTicketsMailInput) => Promise<void>;
   readonly log: (record: ApiLogRecord) => void;
   /** How many more emails the mailer takes now. */
   readonly room?: () => number;
@@ -36,10 +39,20 @@ export async function sendStaffMessageMail(options: StaffMessageMailOptions): Pr
       limit,
     }),
   );
+  const { deliver, deliverTickets } = options;
+  const tickets =
+    deliverTickets === undefined
+      ? []
+      : await options.db.transaction((tx) =>
+          claimTicketMail(tx, { waitSeconds: options.waitSeconds ?? STAFF_MESSAGE_WAIT_SECONDS }),
+        );
   let sent = 0;
-  for (const mail of due) {
+  for (const hand of [
+    ...due.map((mail) => () => deliver(mail)),
+    ...tickets.map((mail) => () => deliverTickets?.(mail)),
+  ]) {
     try {
-      await options.deliver(mail);
+      await hand();
       sent += 1;
     } catch (error) {
       options.log({

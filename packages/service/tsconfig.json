@@ -42,6 +42,7 @@
       "@oculus/core/movement-signatures": ["../core/src/movement-signatures.ts"],
       "@oculus/core/emergency": ["../core/src/emergency.ts"],
       "@oculus/core/personnel": ["../core/src/personnel.ts"],
+      "@oculus/core/staff-tickets": ["../core/src/staff-tickets.ts"],
       "@oculus/core/staff-messages": ["../core/src/staff-messages.ts"],
       "@oculus/core/staff-profile": ["../core/src/staff-profile.ts"],
       "@oculus/core/partner-collections": ["../core/src/partner-collections.ts"],

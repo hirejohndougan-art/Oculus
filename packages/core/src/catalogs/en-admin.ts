@@ -13829,6 +13829,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     '{named, select, yes {Your change of "{name}" was approved} other {{count, plural, one {A change of yours was} other {# changes of yours were}} approved}}',
   "notifications.kind.change_turned_down":
     'Your change of {named, select, yes {"{name}"} other {a record}} {detail, select, closed {was closed, because the record changed meanwhile} other {was turned down}}',
+  "notifications.kind.tickets_new":
+    "{count, plural, one {A ticket is} other {# tickets are}} waiting for someone to look",
+  "notifications.kind.ticket_answered":
+    '{named, select, yes {There is news of your ticket "{name}"} other {There is news of one of your tickets}}',
   "notifications.kind.import_finished":
     "{detail, select, ead {Your finding aid import finished: {count, plural, one {# record} other {# records}} made} omeka {Your Omeka import finished} other {Your newspaper import finished}}",
   "notifications.kind.import_failed":

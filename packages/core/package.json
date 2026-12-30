@@ -56,6 +56,10 @@
       "types": "./dist/personnel.d.ts",
       "import": "./dist/personnel.js"
     },
+    "./staff-tickets": {
+      "types": "./dist/staff-tickets.d.ts",
+      "import": "./dist/staff-tickets.js"
+    },
     "./staff-messages": {
       "types": "./dist/staff-messages.d.ts",
       "import": "./dist/staff-messages.js"

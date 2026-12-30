@@ -2928,11 +2928,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         }),
       );
       // Someone wrote to a person who hasn't opened it (S-3300).
-      const deliverStaffMessages = mailer.deliverStaffMessages;
+      const { deliverStaffMessages, deliverStaffTickets } = mailer;
       staffMessageMail = import("./staff-message-mail.js").then(({ startStaffMessageMail }) =>
         startStaffMessageMail({
           db: options.db,
           deliver: deliverStaffMessages,
+          deliverTickets: deliverStaffTickets,
           log: jobLog,
           room: () => outbox.room("notice"),
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),

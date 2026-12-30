@@ -49,6 +49,8 @@ export const NOTIFICATION_KINDS = Object.freeze({
   copy_requests: { group: "review", sort: "condition" },
   report_replies: { group: "review", sort: "condition" },
   exhibits_to_review: { group: "review", sort: "condition" },
+  // Tickets nobody has looked at, and answers to one's own (S-3310).
+  tickets_new: { group: "review", sort: "condition" },
   // Due and overdue.
   loan_overdue: { group: "due", sort: "condition" },
   loan_due_soon: { group: "due", sort: "condition" },
@@ -63,6 +65,7 @@ export const NOTIFICATION_KINDS = Object.freeze({
   memberships_ending: { group: "due", sort: "condition" },
   nagpra_due: { group: "due", sort: "condition" },
   // Your work.
+  ticket_answered: { group: "work", sort: "condition" },
   record_sent_back: { group: "work", sort: "condition" },
   exhibit_sent_back: { group: "work", sort: "condition" },
   records_published: { group: "work", sort: "event" },

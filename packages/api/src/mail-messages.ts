@@ -59,6 +59,7 @@ export type MailKind =
   | "setup_test"
   | "item_messages"
   | "staff_messages"
+  | "staff_tickets"
   | "visitor_code";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
@@ -1645,6 +1646,54 @@ export function renderStaffMessages(
       { link: `${origin}/messages` },
       { text: say("mail.staff_messages.off") },
     ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
+    say.language,
+  );
+}
+
+/** What `renderStaffTickets` needs (S-3310): numbers, never a title or a word of a ticket. */
+export interface StaffTicketsMailInput {
+  readonly email: string;
+  /** The person's own tickets with something new in them. */
+  readonly answered: readonly number[];
+  /** How many tickets came in, for a system manager. */
+  readonly fresh: number;
+}
+
+/** "Your ticket has an answer", or "a ticket came in" (S-3310, D-1502), with links. */
+export function renderStaffTickets(
+  input: StaffTicketsMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const to = checkAddress(input.email);
+  const fresh = countOf(input.fresh);
+  const numbers = input.answered.map(countOf);
+  if (fresh + numbers.length === 0) throw new MailContentError("bad_value");
+  const parts: Part[] = [];
+  for (const number of numbers.slice(0, 10)) {
+    parts.push({ text: say("mail.staff_tickets.answered", { number: String(number) }) });
+    parts.push({ link: `${origin}/tickets/${String(number)}` });
+  }
+  if (fresh > 0 || numbers.length > 10) {
+    parts.push({
+      text: say(fresh > 0 ? "mail.staff_tickets.fresh" : "mail.staff_tickets.more", {
+        count: fresh > 0 ? fresh : numbers.length - 10,
+      }),
+    });
+    parts.push({ link: `${origin}/tickets` });
+  }
+  parts.push({ text: say("mail.staff_tickets.off") });
+  return build(
+    "staff_tickets",
+    to,
+    say(
+      numbers.length === 0 ? "mail.staff_tickets.subject_fresh" : "mail.staff_tickets.subject",
+      numbers.length === 0 ? { count: fresh } : { count: numbers.length },
+    ),
+    parts,
     [],
     Date.now() + NOTICE_LIFE_MS,
     say.language,

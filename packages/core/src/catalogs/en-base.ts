@@ -2869,6 +2869,17 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "{count, plural, one {{from} wrote to you in Oculus.} other {{from}{more, plural, =0 {} other { and # more}} wrote to you in Oculus: # messages.}}",
   "mail.staff_messages.off":
     "This email holds nothing of what they wrote. You can turn these emails off at the bottom of your Messages page.",
+  "mail.staff_tickets.subject":
+    "{count, plural, one {Your ticket in Oculus has news} other {# of your tickets in Oculus have news}}",
+  "mail.staff_tickets.subject_fresh":
+    "{count, plural, one {A new ticket in Oculus} other {# new tickets in Oculus}}",
+  "mail.staff_tickets.answered": "Ticket {number} has an answer, or stands somewhere new.",
+  "mail.staff_tickets.fresh":
+    "{count, plural, one {A new ticket has come in.} other {# new tickets have come in.}}",
+  "mail.staff_tickets.more":
+    "{count, plural, one {Another of your tickets has news.} other {# more of your tickets have news.}}",
+  "mail.staff_tickets.off":
+    "This email holds nothing of what the tickets say. You can turn these emails off at the bottom of the Tickets page.",
   "mail.when": "{time} UTC on {day} {month} {year}",
   // The collection's MARC record beside its EAD finding aid (S-237).
   // The item page's tabs and citations, and the picture overlay (S-625).

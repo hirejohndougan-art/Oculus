@@ -106,11 +106,11 @@ const UNKNOWN = () =>
   refusal(["conversationId"], "unknown_conversation", "There is no such conversation.");
 
 /** What was attached is theirs and unsent, or nothing is sent. */
-async function takeFiles(
+export async function takeFiles(
   tx: Queryable,
   org: OrganizationId,
   userId: UserId,
-  words: StaffWords,
+  words: Pick<StaffWords, "files">,
 ): Promise<ServiceRefusal | undefined> {
   const taken = await useStaffFiles(tx, org, userId, words.files);
   return taken === words.files.length
@@ -265,12 +265,19 @@ export function staffMessageOperations(run: Runner): StaffMessageOperations {
       return run("chooseStaffMail", context, async (tx, who) => {
         const me = await signedIn(tx, who);
         if (!me.ok) return me;
-        const messages = own(choices, "messages");
-        if (!hasOnly(choices, ["messages"]) || typeof messages !== "boolean") {
-          return refusal([], "invalid_request", "Send messages: true or false.");
+        const was = await readStaffMailChoices(tx, who.organizationId, me.userId);
+        const messages = own(choices, "messages") ?? was.messages;
+        const tickets = own(choices, "tickets") ?? was.tickets;
+        if (
+          !hasOnly(choices, ["messages", "tickets"]) ||
+          typeof messages !== "boolean" ||
+          typeof tickets !== "boolean"
+        ) {
+          return refusal([], "invalid_request", "Send messages and tickets: true or false.");
         }
-        await saveStaffMailChoices(tx, who.organizationId, me.userId, { messages });
-        return { ok: true, value: Object.freeze({ messages }) };
+        const chosen = Object.freeze({ messages, tickets });
+        await saveStaffMailChoices(tx, who.organizationId, me.userId, chosen);
+        return { ok: true, value: chosen };
       });
     },
 

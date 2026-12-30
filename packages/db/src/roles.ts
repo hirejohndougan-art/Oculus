@@ -450,6 +450,10 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   staff_messages: ["INSERT"],
   staff_files: ["INSERT", "UPDATE", "DELETE"],
   staff_mail_choices: ["INSERT", "UPDATE"],
+  // Tickets (S-3310, D-1502, 1502).
+  staff_tickets: ["INSERT", "UPDATE"],
+  staff_ticket_posts: ["INSERT"],
+  staff_ticket_people: ["INSERT", "UPDATE", "DELETE"],
   // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],

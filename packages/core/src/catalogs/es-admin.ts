@@ -13830,6 +13830,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{named, select, yes {Se aprobó su cambio de «{name}»} other {{count, plural, one {Se aprobó un cambio suyo} other {Se aprobaron # cambios suyos}}}}",
   "notifications.kind.change_turned_down":
     "Su cambio de {named, select, yes {«{name}»} other {un registro}} {detail, select, closed {se cerró porque el registro cambió entretanto} other {se rechazó}}",
+  "notifications.kind.tickets_new":
+    "{count, plural, one {Un ticket espera} other {# tickets esperan}} a que alguien lo revise",
+  "notifications.kind.ticket_answered":
+    '{named, select, yes {Hay novedades de su ticket "{name}"} other {Hay novedades de uno de sus tickets}}',
   "notifications.kind.import_finished":
     "{detail, select, ead {Terminó la importación de su instrumento de descripción: {count, plural, one {# registro creado} other {# registros creados}}} omeka {Terminó su importación de Omeka} other {Terminó su importación de periódicos}}",
   "notifications.kind.import_failed":

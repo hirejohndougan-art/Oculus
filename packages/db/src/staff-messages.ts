@@ -292,7 +292,14 @@ export async function readStaffFile(
         JOIN public.staff_conversation_people p
           ON p.organization_id = m.organization_id AND p.conversation_id = m.conversation_id
         WHERE m.organization_id = f.organization_id AND m.files @> ARRAY[f.id]
-          AND p.user_id = ${userId}::uuid))`);
+          AND p.user_id = ${userId}::uuid)
+        -- A ticket's, for whoever sent it and system managers (S-3310).
+        OR EXISTS (
+        SELECT 1 FROM public.staff_ticket_posts p
+        JOIN public.staff_tickets t ON t.organization_id = p.organization_id AND t.number = p.number
+        JOIN public.users u ON u.id = ${userId}::uuid
+        WHERE p.organization_id = f.organization_id AND p.files @> ARRAY[f.id]
+          AND (u.system_admin OR (t.reporter_id = u.id AND p.kind <> 'note'))))`);
   return row === undefined
     ? undefined
     : { name: row.name, bytes: new Uint8Array(Buffer.from(row.bytes, "base64")) };
@@ -300,6 +307,7 @@ export async function readStaffFile(
 
 export interface StaffMailChoices {
   readonly messages: boolean;
+  readonly tickets: boolean;
 }
 
 export async function readStaffMailChoices(
@@ -307,10 +315,10 @@ export async function readStaffMailChoices(
   organizationId: OrganizationId,
   userId: UserId,
 ): Promise<StaffMailChoices> {
-  const [row] = await db.rows<{ messages: boolean }>(sql`
-    SELECT messages FROM public.staff_mail_choices
+  const [row] = await db.rows<StaffMailChoices>(sql`
+    SELECT messages, tickets FROM public.staff_mail_choices
     WHERE organization_id = ${organizationId}::uuid AND user_id = ${userId}::uuid`);
-  return { messages: row?.messages ?? true };
+  return { messages: row?.messages ?? true, tickets: row?.tickets ?? true };
 }
 
 export async function saveStaffMailChoices(
@@ -320,9 +328,10 @@ export async function saveStaffMailChoices(
   choices: StaffMailChoices,
 ): Promise<void> {
   await tx.execute(sql`
-    INSERT INTO public.staff_mail_choices (organization_id, user_id, messages)
-    VALUES (${organizationId}::uuid, ${userId}::uuid, ${choices.messages})
-    ON CONFLICT (organization_id, user_id) DO UPDATE SET messages = excluded.messages`);
+    INSERT INTO public.staff_mail_choices (organization_id, user_id, messages, tickets)
+    VALUES (${organizationId}::uuid, ${userId}::uuid, ${choices.messages}, ${choices.tickets})
+    ON CONFLICT (organization_id, user_id) DO UPDATE
+    SET messages = excluded.messages, tickets = excluded.tickets`);
 }
 
 /** Someone to email, with who wrote to them. */

@@ -550,6 +550,7 @@ export type {
   StaffConversationRead,
   StaffMessageOperations,
 } from "./staff-messages.js";
+export type { OpenedTicket, StaffTicket, StaffTicketOperations } from "./staff-tickets.js";
 export type {
   ArchivePictureView,
   PictureUse,
