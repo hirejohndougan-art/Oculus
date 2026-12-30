@@ -23,7 +23,6 @@ export default function HelpGuides(props: {
   return (
     <Menu
       className={styles.menu}
-      aria-label={t("help.ask")}
       onAction={(key) => {
         if (key === "page") props.onPage();
         if (key === "full") props.onFull(topic);

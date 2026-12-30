@@ -43,7 +43,7 @@ describe("help with this page", () => {
     server();
     renderAt("/storage");
     await userEvent.click(await helpButton());
-    expect(await screen.findByRole("menu", { name: "What do you need help with?" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "What do you need help with?" })).toBeTruthy();
     expect(
       await screen.findByText("Looking after the collection: Rooms, shelves and boxes"),
     ).toBeTruthy();

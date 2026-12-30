@@ -714,7 +714,7 @@ describe("Settings in the sidebar (T-204a)", () => {
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
     // Help is for everyone, and asks which (S-3320).
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
-    const choices = await screen.findByRole("menu", { name: "What do you need help with?" });
+    const choices = await screen.findByRole("group", { name: "What do you need help with?" });
     expect(within(choices).getByRole("menuitem", { name: "This page" })).toBeTruthy();
     expect(within(choices).getByRole("menuitem", { name: "Full help" })).toBeTruthy();
   });
