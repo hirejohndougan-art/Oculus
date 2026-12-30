@@ -145,7 +145,7 @@ export async function makeStaffCaller<J = unknown>(
               // A file's bytes go as they are.
               payload:
                 headers["content-type"] === "application/octet-stream"
-                  ? String(body)
+                  ? (body as string)
                   : JSON.stringify(body),
             }),
       });
