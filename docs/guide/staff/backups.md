@@ -20,6 +20,17 @@ In **System settings › Backups**:
 
 The server's background job makes each backup (on shared hosting, the cron job your host runs every few minutes), so it may start a few minutes after the time you chose. **Back up now** asks for one at the next run. **Latest backups** shows each one and how it ended; a backup that failed, or one that started more than two hours late because the background job didn't run, also appears on the **Problems** list.
 
+## Watching, pausing and stopping a backup
+
+While a backup is being made, the tab shows what it is doing and how far it is, and brings itself up to date every few seconds. You can leave the page: the backup keeps going.
+
+- **How far it is.** The database is copied first. How long that takes isn't known beforehand, so the tab says how much is copied so far. Then come the files of a full backup, with a bar, the number of files and the size.
+- **Pause** puts a full backup aside within seconds, or once the database is copied. **Resume** carries on from the last whole file, when the background job next runs (usually within a few minutes). A paused backup takes up disk space and no other backup starts meanwhile, so it ends by itself after 24 hours. A database backup can't be paused, only stopped.
+- **Stop** ends the backup and deletes what it has made so far. Backups you already have are kept. A scheduled one that you stop isn't started again until its next time.
+- **Cancel it**, beside a backup asked for that is still waiting, takes the request back.
+
+If the server restarts, or the host ends the background job, while a full backup is being made, it carries on by itself from the last whole file at a later run.
+
 If the tab says no connection for backups is set, or the server's PostgreSQL tools are too old, Oculus can't make backups on this server yet: whoever looks after the server can fix the first (see the admin guide), and until then keep your host's own backups (on SiteGround: Site Tools › Security › Backups).
 
 ## Downloading a backup

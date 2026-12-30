@@ -17,6 +17,8 @@ A backup holds every private record and person's account. Treat each copy like t
 
 Scheduled backups need a connection that can read every table (the owner's) and a place to keep them. Set `OCULUS_BACKUP_DATABASE_URL` (or `OCULUS_UPDATE_MIGRATE_DATABASE_URL`) and, if you don't want `~/oculus-backups`, `OCULUS_BACKUP_DIR`: [Settings, Scheduled backups](settings.md#scheduled-backups). A system manager then chooses the schedule in System settings › Backups. Backups need `pg_dump` as new as the database server.
 
+While a full backup is being made or paused, the folder holds its unfinished file (`.oculus-full-….partial`) and a list of what is in it (`.journal`). Leave both: a backup that was paused, or that the host ended, carries on from them. Oculus deletes them when the backup is finished or stopped.
+
 Keep each install's backup folder to itself: two installs sharing a folder would delete each other's backups, so the second is refused.
 
 ## Making one by hand

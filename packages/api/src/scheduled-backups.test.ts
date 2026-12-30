@@ -16,11 +16,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  askBackupRun,
   BackupError,
+  listBackupRuns,
   readBackupSettings,
   requestBackup,
   sql,
@@ -33,6 +36,7 @@ import {
   backupPlace,
   HEARTBEAT_GIVE_UP_MS,
   keptBackupPath,
+  makeBackupFor,
   OWNER_MARKER,
   removeFailedFiles,
   runDueBackup,
@@ -362,6 +366,129 @@ describe("the background job", () => {
     expect(list).toContain("oculus-full/database.oculus-backup");
     expect(list).toContain(`oculus-full/files/${org}/sha256/ab/ab${"0".repeat(62)}`);
   }, 120_000);
+});
+
+describe("progress, pause, resume and stop (S-3190)", () => {
+  const org = "0c0c0c0c-0000-4000-8000-000000000003";
+  /** Every stored file is its own SHA-256's name, as the store keeps them. */
+  function storedFilesHere(count: number): void {
+    for (let i = 0; i < count; i++) {
+      const data = `invented ${String(i)}`.repeat(1000);
+      const hash = createHash("sha256").update(data).digest("hex");
+      const dir = join(home, "files", org, "sha256", hash.slice(0, 2));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, hash), data);
+    }
+  }
+  const current = async () => (await listBackupRuns(db))[0];
+  const job = (make?: MakeBackup, signal?: AbortSignal) =>
+    runDueBackup(
+      {
+        db,
+        env: { ...env(), OCULUS_BACKUP_DATABASE_URL: w.testDb.url },
+        log: (r) => logged.push(r),
+        appDir: appDir(),
+        progressMs: 10,
+        ...(make === undefined ? {} : { make }),
+      },
+      signal,
+    );
+  const askNow = async (action: "pause" | "resume" | "stop"): Promise<void> => {
+    const run = await current();
+    expect(await askBackupRun(db, run?.id ?? "", action, w.root)).toMatchObject({ ok: true });
+  };
+  /** The real full backup, with `then` done as soon as it is at the files. */
+  const whenAtFiles =
+    (then: () => Promise<void> | void): MakeBackup =>
+    (input) => {
+      let asked = false;
+      return makeBackupFor(env())({
+        ...input,
+        onProgress: (p) => {
+          input.onProgress?.(p);
+          if (p.step !== "files" || asked) return;
+          asked = true;
+          void then();
+        },
+      });
+    };
+
+  it("pauses a real full backup, lets the process go, and finishes the same file later", async () => {
+    storedFilesHere(400);
+    await requestBackup(db, "full", w.root);
+    const paused = await job(whenAtFiles(() => askNow("pause")));
+    expect(paused).toMatchObject({ ran: true, outcome: "paused" });
+    const run = await current();
+    expect(run?.pausedAt).toBeInstanceOf(Date);
+    expect(run?.progress?.step).toBe("files");
+    expect(run?.progress?.filesDone).toBeLessThan(400);
+    const dir = join(home, "backups");
+    expect(listing(dir).some((n) => n.endsWith(".oculus-full.tar"))).toBe(false);
+    expect(listing(dir)).toHaveLength(2);
+    // Nothing happens to it until it is asked for, and it isn't a leftover.
+    expect(await job()).toMatchObject({ ran: false });
+    for (const n of listing(dir)) utimesSync(join(dir, n), new Date(0), new Date(0));
+    await askNow("resume");
+    expect(await job()).toMatchObject({ ran: true, outcome: "ok" });
+    expect(listing(dir)).toHaveLength(1);
+    expect((await listBackupRuns(db)).map((r) => r.outcome)).toEqual(["ok"]);
+    const list = execFileSync("tar", ["-tf", join(dir, listing(dir)[0] ?? "")], {
+      encoding: "utf8",
+    });
+    expect(list.split("\n").filter((l) => l.includes("/sha256/"))).toHaveLength(400);
+    expect(problems()).toEqual([]);
+  }, 120_000);
+
+  it("stops one at work, deletes what it made, and is no problem to report", async () => {
+    storedFilesHere(400);
+    await requestBackup(db, "full", w.root);
+    expect(await job(whenAtFiles(() => askNow("stop")))).toMatchObject({ outcome: "cancelled" });
+    expect(listing(join(home, "backups"))).toEqual([]);
+    expect((await current())?.outcome).toBe("cancelled");
+    expect(problems()).toEqual([]);
+  }, 120_000);
+
+  it("deletes a paused one's unfinished file once it is stopped", async () => {
+    storedFilesHere(400);
+    await requestBackup(db, "full", w.root);
+    await job(whenAtFiles(() => askNow("pause")));
+    await askNow("stop");
+    expect(await job()).toEqual({ ran: false, reason: "off" });
+    expect(listing(join(home, "backups"))).toEqual([]);
+  }, 120_000);
+
+  it("carries on by itself after the server stopped in the middle", async () => {
+    storedFilesHere(400);
+    await requestBackup(db, "full", w.root);
+    const controller = new AbortController();
+    const cut = await job(
+      whenAtFiles(() => {
+        controller.abort();
+      }),
+      controller.signal,
+    );
+    expect(cut).toMatchObject({ outcome: "paused" });
+    expect((await current())?.asked).toBe("resume");
+    expect(await job()).toMatchObject({ outcome: "ok" });
+    expect(problems()).toEqual([]);
+  }, 120_000);
+
+  it("records a finished file whose process died before it could say so", async () => {
+    await requestBackup(db, "full", w.root);
+    // Written, then the process is gone: nothing is recorded.
+    let file = "";
+    const controller = new AbortController();
+    await job((input) => {
+      file = input.file;
+      controller.abort();
+      return Promise.reject(new BackupError("interrupted", "stopped"));
+    }, controller.signal);
+    writeFileSync(file, "whole", { mode: 0o600 });
+    expect(await job(() => Promise.reject(new Error("made again")))).toMatchObject({
+      outcome: "ok",
+    });
+    expect((await current())?.bytes).toBe(5);
+  });
 });
 
 describe("a run that can't beat, and a file never recorded (S-228)", () => {

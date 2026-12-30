@@ -22,6 +22,8 @@ import {
   saveIntoFolder,
   type SavePart,
 } from "./downloadParts";
+import { BackupInProgress, type BackupAction, type BackupProgressView } from "./BackupInProgress";
+import { size } from "./backupSize";
 import { t } from "../i18n";
 
 export const BACKUPS_KEY = ["system", "backups"] as const;
@@ -44,11 +46,15 @@ export interface BackupRunView {
   readonly scheduledFor: string | null;
   readonly startedAt: string;
   readonly finishedAt: string | null;
-  readonly outcome: "ok" | "failed" | "interrupted" | null;
+  readonly outcome: "ok" | "failed" | "interrupted" | "cancelled" | null;
   readonly fileName: string | null;
   readonly bytes: number | null;
   readonly errorCode: string | null;
   readonly removedAt: string | null;
+  /** The backup being made: how far it is and what was asked of it (S-3190). */
+  readonly progress?: BackupProgressView | null;
+  readonly asked?: BackupAction | null;
+  readonly pausedAt?: string | null;
 }
 
 export interface BackupsView {
@@ -131,6 +137,9 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   get heartbeat_lost() {
     return t("admin.settings.backups.the_backup_was_stopped_because_it");
   },
+  get paused_too_long() {
+    return t("admin.settings.backups.the_backup_was_paused_too_long");
+  },
   get folder_not_absolute() {
     return t("admin.settings.backups.the_backup_folder_must_be_a");
   },
@@ -202,17 +211,6 @@ const STOPPED: Readonly<Record<string, string>> = {
   },
 };
 
-function size(bytes: number | null): string {
-  if (bytes === null) return "";
-  if (bytes < 1024 * 1024)
-    return t("admin.settings.backups.value_kb", { value: Math.max(1, Math.round(bytes / 1024)) });
-  if (bytes < 1024 * 1024 * 1024)
-    return t("admin.settings.backups.to_fixed_mb", { toFixed: (bytes / (1024 * 1024)).toFixed(1) });
-  return t("admin.settings.backups.to_fixed_gb", {
-    toFixed: (bytes / (1024 * 1024 * 1024)).toFixed(1),
-  });
-}
-
 function timeText(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 }
@@ -237,7 +235,12 @@ function scheduleOf(s: BackupsView["settings"]): BackupSchedule {
 }
 
 function outcomeText(run: BackupRunView): string {
-  if (run.outcome === null) return t("admin.settings.backups.running");
+  if (run.outcome === null) {
+    return run.pausedAt != null && run.asked !== "resume"
+      ? t("admin.settings.backups.paused")
+      : t("admin.settings.backups.running");
+  }
+  if (run.outcome === "cancelled") return t("admin.settings.backups.stopped_by_a_person");
   if (run.outcome === "ok") {
     return run.removedAt === null
       ? t("admin.settings.backups.made_bytes", { bytes: size(run.bytes) })
@@ -248,6 +251,9 @@ function outcomeText(run: BackupRunView): string {
     ? t("admin.settings.backups.stopped_why", { why: why ?? "" })
     : t("admin.settings.backups.failed_why", { why: why ?? "" });
 }
+
+/** How often the tab looks again while a backup is made or waited for. */
+export const WATCH_MS = 5000;
 
 export function Backups() {
   const queries = useQueryClient();
@@ -269,6 +275,16 @@ export function Backups() {
   const read = useQuery({
     queryKey: BACKUPS_KEY,
     queryFn: () => api<BackupsView>("/api/system/backups"),
+    // Only while there is something to watch, and only while the page is seen.
+    refetchInterval: (query) => {
+      const now = query.state.data;
+      if (now === undefined) return false;
+      const paused = now.runs.some(
+        (r) => r.outcome === null && r.pausedAt != null && r.asked == null,
+      );
+      const watched = now.settings.requestedAt !== null || now.runs.some((r) => r.outcome === null);
+      return watched && !paused ? WATCH_MS : false;
+    },
   });
 
   const title = <h2 className={styles.panelTitle}>{t("admin.settings.backups.backups")}</h2>;
@@ -316,7 +332,9 @@ export function Backups() {
           setProblem(
             error instanceof ApiError && error.code === "version_conflict"
               ? t("admin.settings.backups.someone_else_changed_the_schedule_meanwhile")
-              : problemText(error),
+              : error instanceof ApiError && error.code === "not_running"
+                ? t("admin.settings.backups.the_backup_has_ended_already")
+                : problemText(error),
           );
           if (error instanceof ApiError && error.code === "version_conflict") {
             setDraft(undefined);
@@ -353,6 +371,29 @@ export function Backups() {
     void send(async () => {
       await api("/api/system/backups/run", { body: { kind: shown.kind } });
       return t("admin.settings.backups.asked_for_the_background_job_makes");
+    });
+  }
+
+  /** Asks for the backup being made to be paused, carried on or stopped (S-3190). */
+  function ask(runId: string, action: BackupAction) {
+    void send(async () => {
+      await api(`/api/system/backups/${encodeURIComponent(runId)}/ask`, { body: { action } });
+      return action === "pause"
+        ? t("admin.settings.backups.asked_to_pause")
+        : action === "resume"
+          ? t("admin.settings.backups.asked_to_carry_on")
+          : t("admin.settings.backups.asked_to_stop");
+    });
+  }
+
+  function withdraw() {
+    void send(async () => {
+      const { withdrawn } = await api<{ withdrawn: boolean }>("/api/system/backups/run", {
+        method: "DELETE",
+      });
+      return withdrawn
+        ? t("admin.settings.backups.the_request_is_taken_back")
+        : t("admin.settings.backups.the_backup_has_started_already");
     });
   }
 
@@ -433,6 +474,7 @@ export function Backups() {
   const set = (change: Partial<BackupSchedule>) => {
     setDraft({ ...shown, ...change });
   };
+  const unfinished = view.runs.find((r) => r.outcome === null);
   const folderProblem =
     view.config.folderProblem === null ? undefined : BACKUP_PROBLEMS[view.config.folderProblem];
 
@@ -458,6 +500,17 @@ export function Backups() {
       {folderProblem === undefined ? null : <Note tone="amber">{folderProblem}</Note>}
 
       {reauth.form}
+
+      {unfinished === undefined ? null : (
+        <BackupInProgress
+          key={unfinished.id}
+          run={unfinished}
+          busy={busy}
+          onAsk={(action) => {
+            ask(unfinished.id, action);
+          }}
+        />
+      )}
 
       <section className={styles.panel} aria-labelledby="backup-schedule">
         <h2 id="backup-schedule" className={styles.panelTitle}>
@@ -617,7 +670,12 @@ export function Backups() {
             </Button>
           </div>
           {view.settings.requestedAt === null ? null : (
-            <p className={styles.muted}>{t("admin.settings.backups.a_backup_asked_for_is")}</p>
+            <p className={styles.muted}>
+              {t("admin.settings.backups.a_backup_asked_for_is")}{" "}
+              <Button variant="link" isDisabled={busy} onPress={withdraw}>
+                {t("admin.settings.backups.take_it_back")}
+              </Button>
+            </p>
           )}
         </form>
       </section>

@@ -383,6 +383,9 @@ const COVERED = [
   // 1484 (S-1970) adds inventory_entries.added, false for every entry made
   // before it: its own test below keeps them, as entries that were listed.
   "1484_inventory_found_unlisted.sql",
+  // 1485 (S-3190) adds backup_runs' progress, attempt 1 and partial_kept false
+  // for every run made before it, and an outcome: its own test below keeps them.
+  "1485_backup_progress.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2646,6 +2649,40 @@ describe("upgrading a database that holds data", () => {
         ),
       ).rejects.toMatchObject({ constraint: "inventory_entries_kept" });
     }
+  });
+
+  it("keeps backup runs through 1485, ended or under way", async () => {
+    const { db, url } = await migratedTo("1484");
+    await db.execute(sql`
+      INSERT INTO public.backup_runs
+        (id, kind, started_at, finished_at, outcome, file_name, byte_count, error_code)
+      VALUES
+        (${randomUUID()}::uuid, 'full', '2026-01-01', '2026-01-02', 'ok',
+         'oculus-full-20260101T000000Z-0a1b2c3d.oculus-full.tar', 5, NULL),
+        (${randomUUID()}::uuid, 'database', '2026-01-03', '2026-01-04', 'failed', NULL, NULL,
+         'no_tools'),
+        (${randomUUID()}::uuid, 'full', '2026-01-05', NULL, NULL, NULL, NULL, NULL)`);
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(r) AS row FROM public.backup_runs r ORDER BY started_at`,
+      );
+    const before = await rows();
+    expect(before).toHaveLength(3);
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1485_backup_progress.sql");
+    const added = {
+      step: null,
+      files_done: null,
+      files_total: null,
+      bytes_done: null,
+      bytes_total: null,
+      asked: null,
+      paused_at: null,
+      attempt: 1,
+      resumed_bytes: null,
+      partial_kept: false,
+    };
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, ...added } })));
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {

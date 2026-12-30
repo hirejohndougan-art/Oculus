@@ -5,10 +5,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -25,7 +28,16 @@ import {
   listArchive,
   padding,
 } from "./backup-archive.js";
-import { FullBackupError, fullBackup, settingsText, storedFiles } from "./full-backup.js";
+import {
+  FullBackupError,
+  FullBackupPaused,
+  fullBackup,
+  partialPaths,
+  removePartial,
+  settingsText,
+  storedFiles,
+} from "./full-backup.js";
+import type { BackupProgress } from "./scheduled-backups.js";
 
 let home: string;
 const ORG = "0c0c0c0c-0000-4000-8000-000000000001";
@@ -158,6 +170,165 @@ describe("the full backup", () => {
       "oculus-full/database.oculus-backup",
       "oculus-full/settings.txt",
     ]);
+  });
+});
+
+describe("a full backup put aside and carried on (S-3190)", () => {
+  const file = () => join(home, "backups", "oculus-full-20261207T083000Z-0a1b2c3d.oculus-full.tar");
+
+  /** Ten originals of 3 KB, so there is something left after a pause. */
+  function manyFiles(): string {
+    const dir = join(home, "files");
+    for (let i = 0; i < 10; i++) {
+      const data = `original ${String(i)} `.repeat(250);
+      const hash = sha(data);
+      mkdirSync(join(dir, ORG, "sha256", hash.slice(0, 2)), { recursive: true });
+      writeFileSync(join(dir, ORG, "sha256", hash.slice(0, 2), hash), data);
+    }
+    return dir;
+  }
+
+  async function step(
+    filesDir: string,
+    options: {
+      pauseAt?: number;
+      signal?: AbortSignal;
+      keep?: boolean;
+      database?: () => void;
+      said?: BackupProgress[];
+      onProgress?: (p: BackupProgress) => void;
+    } = {},
+  ) {
+    mkdirSync(join(home, "backups"), { recursive: true, mode: 0o700 });
+    let done = 0;
+    return fullBackup({
+      connectionString: "postgresql://owner@localhost/invented",
+      file: file(),
+      filesDir,
+      databaseBytes: 1000,
+      makeDatabase: (path) => {
+        options.database?.();
+        return fakeDatabase(path);
+      },
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      onProgress: (p) => {
+        done = p.filesDone;
+        options.said?.push(p);
+        options.onProgress?.(p);
+      },
+      resumable: {
+        pausing: () => done >= (options.pauseAt ?? Infinity),
+        keepWhenStopped: () => options.keep === true,
+      },
+    });
+  }
+
+  async function checkWhole(): Promise<void> {
+    const handle = await open(file(), "r");
+    try {
+      const listed = await listArchive(handle);
+      const manifest = listed.at(-1);
+      expect(manifest?.path).toBe("oculus-full/MANIFEST.json");
+      const text = execFileSync("tar", ["-xOf", file(), "oculus-full/MANIFEST.json"], {
+        encoding: "utf8",
+      });
+      const { entries } = JSON.parse(text) as { entries: { path: string; sha256: string }[] };
+      expect(entries.map((e) => e.path)).toEqual(listed.slice(0, -1).map((e) => e.path));
+      expect(new Set(entries.map((e) => e.path)).size).toBe(13);
+      for (const e of entries) {
+        const data = execFileSync("tar", ["-xOf", file(), e.path]);
+        expect(sha(data)).toBe(e.sha256);
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+
+  it("carries on after the last whole file, copying the database only once", async () => {
+    const dir = manyFiles();
+    let databases = 0;
+    const database = () => {
+      databases++;
+    };
+    await expect(step(dir, { pauseAt: 4, database })).rejects.toBeInstanceOf(FullBackupPaused);
+    expect(readdirSync(join(home, "backups")).sort()).toEqual(
+      Object.values(partialPaths(file()))
+        .map((p) => p.slice(join(home, "backups").length + 1))
+        .sort(),
+    );
+    await expect(step(dir, { pauseAt: 7, database })).rejects.toBeInstanceOf(FullBackupPaused);
+    const said: BackupProgress[] = [];
+    await step(dir, { database, said });
+    expect(databases).toBe(1);
+    expect(said[0]).toMatchObject({ step: "files", filesDone: 7, filesTotal: 10 });
+    expect(said.at(-1)).toMatchObject({ step: "finishing", filesDone: 10 });
+    expect(said.at(-1)?.bytesDone).toBe(said.at(-1)?.bytesTotal);
+    expect(readdirSync(join(home, "backups"))).toHaveLength(1);
+    await checkWhole();
+  });
+
+  it("carries on from a file cut off partway, and from a journal cut short", async () => {
+    const dir = manyFiles();
+    await expect(step(dir, { pauseAt: 5 })).rejects.toBeInstanceOf(FullBackupPaused);
+    const { partial, journal } = partialPaths(file());
+    // A process killed while writing: half a file more, half a line more.
+    appendFileSync(partial, "half of the next file");
+    appendFileSync(journal, '{"path":"oculus-full/files/x');
+    await step(dir);
+    await checkWhole();
+  });
+
+  it("copies again what the journal lists but the disk lost", async () => {
+    const dir = manyFiles();
+    await expect(step(dir, { pauseAt: 5 })).rejects.toBeInstanceOf(FullBackupPaused);
+    const { partial } = partialPaths(file());
+    truncateSync(partial, statSync(partial).size - 5000);
+    await step(dir);
+    await checkWhole();
+  });
+
+  it("holds a file added while it was paused", async () => {
+    const dir = manyFiles();
+    await expect(step(dir, { pauseAt: 5 })).rejects.toBeInstanceOf(FullBackupPaused);
+    const hash = sha("added later");
+    mkdirSync(join(dir, ORG, "sha256", hash.slice(0, 2)), { recursive: true });
+    writeFileSync(join(dir, ORG, "sha256", hash.slice(0, 2), hash), "added later");
+    const { manifest } = await step(dir);
+    expect(manifest.entries.some((e) => e.path.endsWith(hash))).toBe(true);
+    expect(manifest.entries).toHaveLength(14);
+  });
+
+  it("starts from the beginning when the unfinished file is gone", async () => {
+    const dir = manyFiles();
+    await expect(step(dir, { pauseAt: 5 })).rejects.toBeInstanceOf(FullBackupPaused);
+    await removePartial(file());
+    expect(readdirSync(join(home, "backups"))).toEqual([]);
+    let databases = 0;
+    await step(dir, {
+      database: () => {
+        databases++;
+      },
+    });
+    expect(databases).toBe(1);
+    await checkWhole();
+  });
+
+  it("keeps the unfinished file when its process is stopping, not when a person stopped it", async () => {
+    const dir = manyFiles();
+    const ending = (keep: boolean) => {
+      const controller = new AbortController();
+      return step(dir, {
+        signal: controller.signal,
+        keep,
+        onProgress: (p) => {
+          if (p.filesDone >= 6) controller.abort();
+        },
+      });
+    };
+    await expect(ending(true)).rejects.toThrow();
+    expect(readdirSync(join(home, "backups"))).toHaveLength(2);
+    await expect(ending(false)).rejects.toThrow();
+    expect(readdirSync(join(home, "backups"))).toEqual([]);
   });
 });
 

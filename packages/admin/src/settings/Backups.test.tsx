@@ -270,4 +270,106 @@ describe("Backups", () => {
     renderAt("/settings/backups");
     expect(await screen.findByText("Only system managers can set up backups.")).toBeTruthy();
   });
+
+  describe("the backup being made (S-3190)", () => {
+    const ID = "00000000-0000-4000-8000-000000000009";
+    const making = (more: Record<string, unknown> = {}) => ({
+      ...VIEW,
+      runs: [
+        {
+          id: ID,
+          kind: "full",
+          scheduledFor: null,
+          startedAt: "2026-12-07T09:00:00.000Z",
+          finishedAt: null,
+          outcome: null,
+          fileName: null,
+          bytes: null,
+          errorCode: null,
+          removedAt: null,
+          progress: {
+            step: "files",
+            filesDone: 1200,
+            filesTotal: 4800,
+            bytesDone: 256 * 1024 * 1024,
+            bytesTotal: 1024 * 1024 * 1024,
+          },
+          asked: null,
+          pausedAt: null,
+          ...more,
+        },
+        ...VIEW.runs,
+      ],
+    });
+    const asked = `POST /api/system/backups/${ID}/ask`;
+
+    it("shows how far it is", async () => {
+      server(making());
+      renderAt("/settings/backups");
+      const bar = await screen.findByRole("progressbar", { name: "How far the backup is" });
+      expect(bar).toHaveProperty("value", 25);
+      expect(screen.getByText("25% done: 1,200 of 4,800 files, 256.0 MB of 1.0 GB")).toBeTruthy();
+      expect(screen.getByText("Copying the photos, scans and other files.")).toBeTruthy();
+    });
+
+    it("pauses, and offers to resume a paused one", async () => {
+      const user = userEvent.setup();
+      const sent = server(making(), { [asked]: [202, { run: {} }] });
+      renderAt("/settings/backups");
+      await user.click(await screen.findByRole("button", { name: "Pause" }));
+      await screen.findByText("Asked to pause.");
+      expect(sent.find((s) => s.path.endsWith("/ask"))?.body).toEqual({ action: "pause" });
+      cleanup();
+      const again = server(making({ pausedAt: "2026-12-07T09:30:00.000Z" }), {
+        [asked]: [202, { run: {} }],
+      });
+      renderAt("/settings/backups");
+      await user.click(await screen.findByRole("button", { name: "Resume" }));
+      await screen.findByText("Asked to resume.");
+      expect(again.find((s) => s.path.endsWith("/ask"))?.body).toEqual({ action: "resume" });
+    });
+
+    it("asks before stopping", async () => {
+      const user = userEvent.setup();
+      const sent = server(making(), { [asked]: [202, { run: {} }] });
+      renderAt("/settings/backups");
+      await user.click(await screen.findByRole("button", { name: "Stop" }));
+      expect(screen.getByText(/What it has made so far is deleted/)).toBeTruthy();
+      expect(sent.some((s) => s.path.endsWith("/ask"))).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Stop the backup" }));
+      await screen.findByText("Asked to stop.");
+      expect(sent.find((s) => s.path.endsWith("/ask"))?.body).toEqual({ action: "stop" });
+    });
+
+    it("offers no pause for a database backup, and says how much is copied so far", async () => {
+      server(
+        making({
+          kind: "database",
+          progress: {
+            step: "database",
+            filesDone: 0,
+            filesTotal: null,
+            bytesDone: 5 * 1024 * 1024,
+            bytesTotal: null,
+          },
+        }),
+      );
+      renderAt("/settings/backups");
+      expect(await screen.findByText("5.0 MB so far")).toBeTruthy();
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy();
+    });
+
+    it("cancels a backup asked for that hasn't started", async () => {
+      const user = userEvent.setup();
+      server(
+        { ...VIEW, settings: { ...VIEW.settings, requestedAt: "2026-12-07T09:00:00.000Z" } },
+        { "DELETE /api/system/backups/run": [200, { withdrawn: true }] },
+      );
+      renderAt("/settings/backups");
+      await user.click(await screen.findByRole("button", { name: "Cancel it" }));
+      expect(await screen.findByText(/No backup will be made for that request/)).toBeTruthy();
+    });
+  });
 });

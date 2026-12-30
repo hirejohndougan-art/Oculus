@@ -209,6 +209,50 @@ describe("the Backups tab's routes", () => {
   });
 });
 
+describe("the backup being made (S-3190)", () => {
+  const ID = "0d0d0d0d-0000-4000-8000-000000000001";
+  const ask = (action: unknown, as = "root", id = ID) =>
+    call("POST", `/api/system/backups/${id}/ask`, { as, body: { action } });
+
+  it("shows how far it is, and asks the job to pause, resume or stop it", async () => {
+    await w.db.execute(sql`DELETE FROM public.backup_runs`);
+    await w.db.execute(sql`INSERT INTO public.backup_runs
+      (id, kind, step, files_done, files_total, bytes_done, bytes_total)
+      VALUES (${ID}::uuid, 'full', 'files', 3, 12, 250, 1000)`);
+    const seen = await call("GET", "/api/system/backups", { as: "root" });
+    expect((seen.json.runs as unknown[])[0]).toMatchObject({
+      outcome: null,
+      progress: { step: "files", filesDone: 3, filesTotal: 12, bytesDone: 250, bytesTotal: 1000 },
+      asked: null,
+      pausedAt: null,
+    });
+    const before = await events("backups_changed");
+    const paused = await ask("pause");
+    expect(paused.status).toBe(202);
+    expect(paused.json).toMatchObject({ run: { asked: "pause" } });
+    expect((await ask("resume")).json).toMatchObject({ run: { asked: null } });
+    expect((await ask("stop")).json).toMatchObject({ run: { asked: "stop" } });
+    expect(await events("backups_changed")).toBe(before + 3);
+    expect(await ask("pause")).toMatchObject({ status: 409, json: { error: "not_running" } });
+    await w.db.execute(sql`DELETE FROM public.backup_runs`);
+  });
+
+  it("refuses anyone else, an unknown action and an unknown backup", async () => {
+    expect((await ask("stop", "manager")).status).toBe(403);
+    expect((await ask("delete")).status).toBe(400);
+    expect((await ask("stop")).status).toBe(404);
+    expect((await ask("stop", "root", "not-an-id")).status).toBe(404);
+    expect((await call("DELETE", "/api/system/backups/run", { as: "manager" })).status).toBe(403);
+  });
+
+  it("takes back a backup asked for that hasn't started", async () => {
+    await call("POST", "/api/system/backups/run", { as: "root", body: { kind: "full" } });
+    const url = "/api/system/backups/run";
+    expect((await call("DELETE", url, { as: "root" })).json).toEqual({ withdrawn: true });
+    expect((await call("DELETE", url, { as: "root" })).json).toEqual({ withdrawn: false });
+  });
+});
+
 describe("downloading a backup (T-130b)", () => {
   const NAME = "oculus-database-20261207T083000Z-0a1b2c3d.oculus-backup";
   // 2.5 MiB: three parts of 1 MiB, 1 MiB and 0.5 MiB.
