@@ -11,7 +11,6 @@ import type { ReactNode } from "react";
 import { useOutletContext, useParams, useSearchParams, useLocation } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
 
-import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
 import { isId } from "../shares/model";
 import type { SiteChoice } from "../types";
@@ -19,6 +18,9 @@ import type { FrameContext } from "./Frame";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
 import { lazyScreen } from "../lazyScreen";
+
+// Its own chunk, with its table and paging (S-3500): Home is most people's first screen.
+const ItemList = lazyScreen(() => import("../records/ItemList").then((m) => m.ItemList));
 
 // Each screen is fetched when it is first opened (S-552); only the records
 // list, a site's home page, comes with the first load.

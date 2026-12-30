@@ -19,7 +19,7 @@ import { RecordPicker, type Picked } from "./RecordPicker";
 import { Choice, TextInput } from "./controls";
 import { useTemplates } from "./queries";
 import records from "./Records.module.css";
-import styles from "./ItemPager.module.css";
+import styles from "./PickedRecords.module.css";
 
 export interface PickedRecord {
   readonly id: string;
@@ -62,25 +62,6 @@ const ORDER: readonly Action[] = ["publish", "draft", "edit", "file", "hide", "s
 const SAME = new Set(["unchanged"]);
 const failed = (r: Result) => r.outcome === "refused" || r.outcome === "not_reached";
 
-/** The box beside one record. */
-export function PickBox(props: {
-  readonly title: string;
-  readonly picked: boolean;
-  readonly onChange: (picked: boolean) => void;
-}) {
-  return (
-    <CheckboxField
-      aria-label={t("picked.select", { title: props.title })}
-      isSelected={props.picked}
-      onChange={props.onChange}
-    >
-      <CheckboxButton className={settings.check}>
-        <span className={settings.box} aria-hidden="true" />
-      </CheckboxButton>
-    </CheckboxField>
-  );
-}
-
 function Refused(props: {
   readonly results: readonly Result[];
   readonly titles: ReadonlyMap<string, string>;
@@ -99,7 +80,7 @@ function Refused(props: {
   );
 }
 
-export function PickedRecords(props: {
+export default function PickedRecords(props: {
   readonly siteId: string;
   /** Those on the screen now. */
   readonly shown: readonly PickedRecord[];
@@ -276,69 +257,72 @@ export function PickedRecords(props: {
 
   return (
     <>
-      <div
-        className={styles.together}
-        data-some={picked.size > 0}
-        role="group"
-        aria-label={t("picked.group")}
-      >
-        <CheckboxField
-          isSelected={all}
-          isIndeterminate={some && !all}
-          isDisabled={busy || shown.length === 0}
-          onChange={(on) => {
-            clear();
-            const next = new Map(picked);
-            for (const r of shown) {
-              if (on) next.set(r.id, r.title);
-              else next.delete(r.id);
-            }
-            onPick(next);
-          }}
+      {/* With none to tick, only what came of the last ones is still said. */}
+      {shown.length === 0 && picked.size === 0 ? null : (
+        <div
+          className={styles.together}
+          data-some={picked.size > 0}
+          role="group"
+          aria-label={t("picked.group")}
         >
-          <CheckboxButton className={settings.check}>
-            <span className={settings.box} aria-hidden="true" />
-            {t("picked.select_page", { count: shown.length })}
-          </CheckboxButton>
-        </CheckboxField>
-        {picked.size === 0 ? (
-          <span className={records.meta}>{t("picked.hint")}</span>
-        ) : (
-          <>
-            <span className={records.meta} aria-live="polite">
-              {elsewhere === 0
-                ? t("picked.selected", { count: picked.size })
-                : t("picked.selected_elsewhere", { count: picked.size, elsewhere })}
-            </span>
-            {ORDER.map((action) => (
+          <CheckboxField
+            isSelected={all}
+            isIndeterminate={some && !all}
+            isDisabled={busy || shown.length === 0}
+            onChange={(on) => {
+              clear();
+              const next = new Map(picked);
+              for (const r of shown) {
+                if (on) next.set(r.id, r.title);
+                else next.delete(r.id);
+              }
+              onPick(next);
+            }}
+          >
+            <CheckboxButton className={settings.check}>
+              <span className={settings.box} aria-hidden="true" />
+              {t("picked.select_page", { count: shown.length })}
+            </CheckboxButton>
+          </CheckboxField>
+          {picked.size === 0 ? (
+            <span className={records.meta}>{t("picked.hint")}</span>
+          ) : (
+            <>
+              <span className={records.meta} aria-live="polite">
+                {elsewhere === 0
+                  ? t("picked.selected", { count: picked.size })
+                  : t("picked.selected_elsewhere", { count: picked.size, elsewhere })}
+              </span>
+              {ORDER.map((action) => (
+                <Button
+                  key={action}
+                  variant="secondary"
+                  isDisabled={busy}
+                  expanded={asked?.plan.action === action || form === action}
+                  onPress={() => {
+                    if (action === "edit" || action === "file") {
+                      clear();
+                      setForm(action);
+                    } else void look(action);
+                  }}
+                >
+                  {t(`picked.${action}`)}
+                </Button>
+              ))}
               <Button
-                key={action}
-                variant="secondary"
+                variant="link"
                 isDisabled={busy}
-                expanded={asked?.plan.action === action || form === action}
                 onPress={() => {
-                  if (action === "edit" || action === "file") {
-                    clear();
-                    setForm(action);
-                  } else void look(action);
+                  clear();
+                  onPick(new Map());
                 }}
               >
-                {t(`picked.${action}`)}
+                {t("picked.clear")}
               </Button>
-            ))}
-            <Button
-              variant="link"
-              isDisabled={busy}
-              onPress={() => {
-                clear();
-                onPick(new Map());
-              }}
-            >
-              {t("picked.clear")}
-            </Button>
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
+      )}
 
       <div aria-live="polite">
         {at === undefined ? null : <p className={records.meta}>{t("picked.working", { ...at })}</p>}

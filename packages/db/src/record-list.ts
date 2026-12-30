@@ -34,12 +34,12 @@ import {
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
 import {
+  isKindList,
   isRecordListSort,
   recordOrder,
   usualDescending,
   type RecordListSort,
-} from "./record-order.js";
-import { isKindList } from "./search.js";
+} from "./search.js";
 import { sql } from "./sql.js";
 
 /** One record as the items list shows it. */

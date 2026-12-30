@@ -16,127 +16,15 @@
   width: 76px;
   text-align: center;
 }
-.size {
+.pager .size {
+  flex-direction: row;
   margin-inline-start: auto;
 }
 .size button {
   min-width: 84px;
 }
-/* A column's heading that orders the list by it. */
-.sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.sort:hover {
-  color: var(--ink);
-  text-decoration: underline;
-}
-.sort:focus-visible {
-  outline: 3px solid var(--link);
-  outline-offset: 2px;
-}
-.sort svg {
-  width: 10px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-}
-.sort path {
-  opacity: 0.35;
-}
-.sort path[data-on="true"] {
-  opacity: 1;
-}
-.picking th.pick,
-.picking td.pick {
-  width: 44px;
-  padding-inline-end: 0;
-}
-.picking tr[data-picked="true"] td {
-  background: var(--fill-soft);
-}
-/* What to do with the ticked ones, above the table. */
-.together {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  min-height: 60px;
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.together[data-some="true"] {
-  position: sticky;
-  z-index: 2;
-  top: 8px;
-}
-.asking {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.asking p {
-  margin: 0;
-}
-.fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.list {
-  max-height: 14em;
-  margin: 0;
-  padding-inline-start: 20px;
-  overflow-y: auto;
-}
 @media (max-width: 640px) {
-  /* On a phone's cards: the box beside the title, above the link that covers the card. */
-  .picking td.pick:first-child {
-    position: relative;
-    z-index: 1;
-    flex: none;
-    width: 32px;
-  }
-  .picking td.named {
-    flex: 1 0 calc(100% - 60px);
-    color: var(--text);
-    font-size: var(--size-body);
-    font-weight: 600;
-  }
-  .picking td.named a {
-    min-height: 0;
-    font: inherit;
-  }
-  .picking td.named a::after {
-    position: absolute;
-    content: "";
-    inset: 0;
-  }
-  .together[data-some="true"] {
-    position: static;
-  }
-  .size {
+  .pager .size {
     margin-inline-start: 0;
   }
 }

@@ -13,7 +13,7 @@ import { Choice } from "./controls";
 import { PAGE_SIZES } from "./itemPages";
 import styles from "./ItemPager.module.css";
 
-export function ItemPager(props: {
+export default function ItemPager(props: {
   readonly page: number;
   readonly pages: number;
   readonly size: number;

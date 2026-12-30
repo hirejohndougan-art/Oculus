@@ -8637,7 +8637,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "picked.delete_keep": "Delete them, keep their photos and files",
   "picked.none_can": "Nothing here can be done to these records.",
   "picked.same": "{count, plural, one {# is} other {# are}} that way already.",
-  "picked.cannot": "{count, plural, one {# record stays} other {# records stay}} as they are:",
+  "picked.cannot":
+    "{count, plural, one {# record stays as it is} other {# records stay as they are}}:",
   "picked.used":
     "{count, plural, one {# is used} other {# are used}} on pages or exhibits of the public site, which would lose {count, plural, one {it} other {them}}:",
   "picked.publish_done": "{count, plural, one {# record} other {# records}} published.",
@@ -8653,7 +8654,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "picked.waiting":
     "{count, plural, one {# record} other {# records}} sent for approval: the change is made once someone approves it.",
   "picked.nothing": "They were that way already.",
-  "picked.left": "{count, plural, one {# record was} other {# records were}} left as they are:",
+  "picked.left":
+    "{count, plural, one {# record was left as it is} other {# records were left as they are}}:",
   "picked.undo": "Undo for {count, plural, one {# record} other {# records}}",
   "picked.undone": "{count, plural, one {# record} other {# records}} put back.",
   "picked.undo_public": "Undoing puts old values back in a field the public can see.",

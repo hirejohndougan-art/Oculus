@@ -9,7 +9,7 @@
 import { CareDueLazy } from "../care/lazy";
 import { RightsDueLazy } from "../rights/lazy";
 import { ReturnsDueLazy } from "../movements/lazy";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MissingPill, useMissingIndex } from "../inventories/MissingPill";
@@ -27,9 +27,8 @@ import {
   whenText,
 } from "./model";
 import { useRecordTypes, useSiteAbilities } from "./queries";
-import { ItemPager } from "./ItemPager";
-import pagerStyles from "./ItemPager.module.css";
-import { PickBox, PickedRecords } from "./PickedRecords";
+import listStyles from "./ItemList.module.css";
+import { lazyPart } from "../lazyScreen";
 import {
   FIRST_PAGE,
   pageCount,
@@ -48,6 +47,10 @@ import { t } from "../i18n";
 import { useMe } from "../frame/useMe";
 import { AreaWizardsLazy } from "../wizard/lazy";
 import { mayCatalog, readWay } from "../wizard/way";
+
+// What can be done with the ticked ones, fetched once the list is there.
+const PickedRecords = lazyPart(() => import("./PickedRecords"));
+const ItemPager = lazyPart(() => import("./ItemPager"));
 
 /** What the Order box offers, each a column and a way; the headings do the same. */
 const ORDERS: readonly { readonly id: `${ItemSort}-${"asc" | "desc"}`; readonly key: string }[] = [
@@ -74,7 +77,7 @@ function SortHeading(props: {
     <th scope="col" aria-sort={!on ? "none" : params.dir === "asc" ? "ascending" : "descending"}>
       <button
         type="button"
-        className={pagerStyles.sort}
+        className={listStyles.sort}
         onClick={() => {
           props.onSort(column, !on ? usualDir(column) : params.dir === "asc" ? "desc" : "asc");
         }}
@@ -288,17 +291,19 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         />
       </form>
 
-      {mayChange && (records.length > 0 || picked.size > 0) ? (
-        <PickedRecords
-          siteId={siteId}
-          shown={records.map((r) => ({ id: r.recordId, title: r.title }))}
-          picked={picked}
-          onPick={setPicked}
-        />
+      {mayChange ? (
+        <Suspense fallback={<div className={listStyles.barRoom} />}>
+          <PickedRecords
+            siteId={siteId}
+            shown={records.map((r) => ({ id: r.recordId, title: r.title }))}
+            picked={picked}
+            onPick={setPicked}
+          />
+        </Suspense>
       ) : null}
 
       <div aria-live="polite" aria-busy={items.isFetching}>
-        {items.isPending ? (
+        {items.isPending || past ? (
           <p role="status">{t("admin.records.item_list.loading_records")}</p>
         ) : items.isError ? (
           <div className={styles.actions}>
@@ -339,7 +344,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         ) : (
           <div className={styles.tableWrap}>
             <table
-              className={`${styles.table} ${styles.cardTable} ${mayChange ? pagerStyles.picking : ""}`}
+              className={`${styles.table} ${styles.cardTable} ${mayChange ? listStyles.picking : ""}`}
             >
               <caption>
                 {t("items.list.caption", {
@@ -354,7 +359,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
               <thead>
                 <tr>
                   {mayChange ? (
-                    <th scope="col" className={pagerStyles.pick}>
+                    <th scope="col" className={listStyles.pick}>
                       {t("items.list.select")}
                     </th>
                   ) : null}
@@ -379,20 +384,21 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
                   return (
                     <tr key={r.recordId} data-picked={picked.has(r.recordId)}>
                       {mayChange ? (
-                        <td className={pagerStyles.pick}>
-                          <PickBox
-                            title={r.title}
-                            picked={picked.has(r.recordId)}
-                            onChange={(on) => {
+                        <td className={listStyles.pick}>
+                          <input
+                            type="checkbox"
+                            aria-label={t("picked.select", { title: r.title })}
+                            checked={picked.has(r.recordId)}
+                            onChange={(event) => {
                               const next = new Map(picked);
-                              if (on) next.set(r.recordId, r.title);
+                              if (event.target.checked) next.set(r.recordId, r.title);
                               else next.delete(r.recordId);
                               setPicked(next);
                             }}
                           />
                         </td>
                       ) : null}
-                      <td className={mayChange ? pagerStyles.named : undefined}>
+                      <td className={mayChange ? listStyles.named : undefined}>
                         {href === undefined ? r.title : <TextLink href={href}>{r.title}</TextLink>}
                       </td>
                       <td>
@@ -433,6 +439,24 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
         )}
       </div>
 
+      {total > 0 ? (
+        <Suspense fallback={<div className={listStyles.barRoom} />}>
+          <ItemPager
+            page={params.page}
+            pages={pages}
+            size={params.size}
+            onPage={(page) => {
+              update({ ...params, page });
+            }}
+            onSize={(size) => {
+              // The same records stay in sight: the page the first of them is on now.
+              const first = (params.page - 1) * params.size;
+              update({ ...params, size, page: Math.floor(first / size) + 1 });
+            }}
+          />
+        </Suspense>
+      ) : null}
+
       {records.length > 0 ? (
         <form
           className={styles.filters}
@@ -472,22 +496,6 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
           </Button>
           {setProblem === undefined ? null : <Note tone="amber">{setProblem}</Note>}
         </form>
-      ) : null}
-
-      {total > 0 ? (
-        <ItemPager
-          page={params.page}
-          pages={pages}
-          size={params.size}
-          onPage={(page) => {
-            update({ ...params, page });
-          }}
-          onSize={(size) => {
-            // The same records stay in sight: the page the first of them is on now.
-            const first = (params.page - 1) * params.size;
-            update({ ...params, size, page: Math.floor(first / size) + 1 });
-          }}
-        />
       ) : null}
     </>
   );

@@ -135,6 +135,20 @@ test("an item's photos beside its fields, turned, saved and looked at", async ({
   const tabs = await page.getByRole("tablist").boundingBox();
   expect(left?.width ?? 999).toBeLessThan(340);
   expect(tabs?.x ?? 0).toBeGreaterThan((left?.x ?? 0) + (left?.width ?? 0));
+  // Every fact under the photo in full, however many (S-3520): it was cut off at 260 px.
+  const facts = page.getByRole("list", { name: "Key facts" });
+  await expect(facts.getByRole("listitem").nth(4)).toBeAttached();
+  await expect
+    .poll(() => facts.evaluate((list) => list.scrollHeight - list.clientHeight))
+    .toBeLessThanOrEqual(0);
+  // Hidden from the public with one press, said on the photo, and shown again (S-3530).
+  await photos.getByRole("button", { name: "Hide from the public" }).click();
+  await expect(photos.getByText("Hidden", { exact: true }).first()).toBeVisible();
+  await expect(photos.getByRole("button", { name: "Show to the public" })).toBeEnabled();
+  await accessible(page, "Item with a hidden photo");
+  await page.screenshot({ path: join(shots, "hidden.png") });
+  await photos.getByRole("button", { name: "Show to the public" }).click();
+  await expect(photos.getByRole("button", { name: "Hide from the public" })).toBeEnabled();
   await accessible(page, "Item with photos");
   await page.screenshot({ path: join(shots, "item.png") });
 

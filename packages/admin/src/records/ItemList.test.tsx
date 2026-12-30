@@ -33,7 +33,7 @@ function server(routes: Record<string, Reply | ((s: never) => Reply)> = {}, revi
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review }],
     "GET /api/record-types": [200, TYPES_REPLY],
-    "GET /api/records?limit=25": [200, { records: [ROW], next: null }],
+    "GET /api/records?page=1&limit=25": [200, { records: [ROW], next: null }],
     ...routes,
   });
 }
@@ -107,7 +107,7 @@ describe("Item records", () => {
       staffOnlyImport: { unit: false, above: true },
     };
     server({
-      "GET /api/records?limit=25": [200, { records: [ROW, unit, under, child], next: null }],
+      "GET /api/records?page=1&limit=25": [200, { records: [ROW, unit, under, child], next: null }],
     });
     renderAt(`/sites/${SITE_1}`);
     const rowOf = async (title: string) =>
@@ -150,7 +150,7 @@ describe("Item records", () => {
   });
 
   it("says when the site has no records, and when nothing matches", async () => {
-    server({ "GET /api/records?limit=25": [200, { records: [], next: null }] });
+    server({ "GET /api/records?page=1&limit=25": [200, { records: [], next: null }] });
     renderAt(`/sites/${SITE_1}`);
     expect(await screen.findByText("This site has no records yet.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Catalog the first item" })).toBeTruthy();
@@ -159,7 +159,7 @@ describe("Item records", () => {
   it("says when the list can't be loaded, and tries again", async () => {
     let calls = 0;
     server({
-      "GET /api/records?limit=25": () => {
+      "GET /api/records?page=1&limit=25": () => {
         calls += 1;
         return calls === 1
           ? [429, { error: "rate_limited" }]
@@ -172,42 +172,113 @@ describe("Item records", () => {
     expect(await screen.findByRole("link", { name: ROW.title })).toBeTruthy();
   });
 
-  it("searches, filters and pages with the list's query, keeping the address clean", async () => {
-    const sent = server({
-      "GET /api/records?q=lantern&limit=25": [200, { records: [ROW], next: "0.5.abc" }],
-      "GET /api/records?q=lantern&after=0.5.abc&limit=25": [200, { records: [], next: null }],
-      "GET /api/records?state=published&sort=title&limit=25": [200, { records: [], next: null }],
-      "GET /api/records?sort=title&limit=25": [200, { records: [ROW], next: null }],
-    });
+  it("searches, filters and orders with the list's query, keeping the address clean", async () => {
+    const sent = server({ "GET /api/records?*": [200, { records: [ROW], next: null, total: 1 }] });
     const { router } = renderAt(`/sites/${SITE_1}`);
     await screen.findByRole("link", { name: ROW.title });
+    const asked = (path: string) =>
+      waitFor(() => {
+        expect(sent.some((s) => s.path === `/api/records?${path}`)).toBe(true);
+      });
 
-    // Order by title.
     await userEvent.click(screen.getByRole("button", { name: /Order/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Title, A to Z" }));
-    await waitFor(() => {
-      expect(sent.some((s) => s.path === "/api/records?sort=title&limit=25")).toBe(true);
-    });
+    await asked("sort=title&dir=asc&page=1&limit=25");
 
-    // Search (best match first: the order can't be chosen).
+    // A search comes best match first, and can be ordered by a column too.
     await userEvent.type(screen.getByLabelText(/Search this site's records/), "lantern{Enter}");
-    await waitFor(() => {
-      expect(sent.some((s) => s.path === "/api/records?q=lantern&limit=25")).toBe(true);
-    });
-    expect(await screen.findByText("Search results come best match first.")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
-    expect(await screen.findByText(/No records match/)).toBeTruthy();
+    await asked("q=lantern&page=1&limit=25");
+    await userEvent.click(await screen.findByRole("button", { name: "Status" }));
+    await asked("q=lantern&sort=state&dir=asc&page=1&limit=25");
     expect(router.state.location.search).toBe("");
 
-    // Clearing the search and filtering by status.
     await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    await userEvent.click(screen.getByRole("button", { name: /Status/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Any status/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Published" }));
-    await waitFor(() => {
-      expect(sent.some((s) => s.path === "/api/records?state=published&sort=title&limit=25")).toBe(
-        true,
-      );
+    await asked("state=published&sort=state&dir=asc&page=1&limit=25");
+  });
+
+  it("offers every kind of record, with no record types made (S-3500)", async () => {
+    const sent = server({
+      "GET /api/record-types": [200, { recordTypes: [] }],
+      "GET /api/records?*": [200, { records: [ROW], next: null, total: 1 }],
     });
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    await userEvent.click(screen.getByRole("button", { name: /Any type/ }));
+    expect((await screen.findAllByRole("option")).length).toBe(7);
+    await userEvent.click(screen.getByRole("option", { name: "Place" }));
+    await waitFor(() => {
+      expect(sent.some((s) => s.path === "/api/records?kind=place&page=1&limit=25")).toBe(true);
+    });
+  });
+
+  it("orders by a column's heading, and the other way when pressed again (S-3500)", async () => {
+    const sent = server({ "GET /api/records?*": [200, { records: [ROW], next: null, total: 1 }] });
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    const heading = (name: string) => screen.getByRole("columnheader", { name });
+    expect(heading("Last changed").getAttribute("aria-sort")).toBe("descending");
+    for (const [name, sort] of [
+      ["Title", "title"],
+      ["Kind and type", "kind"],
+      ["Status", "state"],
+    ] as const) {
+      await userEvent.click(within(heading(name)).getByRole("button"));
+      expect(heading(name).getAttribute("aria-sort")).toBe("ascending");
+      await userEvent.click(within(heading(name)).getByRole("button"));
+      expect(heading(name).getAttribute("aria-sort")).toBe("descending");
+      for (const dir of ["asc", "desc"]) {
+        expect(sent.map((s) => s.path)).toContain(
+          `/api/records?sort=${sort}&dir=${dir}&page=1&limit=25`,
+        );
+      }
+    }
+  });
+
+  it("says how many pages there are and goes to one by its number (S-3500)", async () => {
+    const reply: Reply = [200, { records: [ROW], next: null, total: 1234 }];
+    const sent = server({
+      "GET /api/records?page=1&limit=25": reply,
+      "GET /api/records?*": reply,
+    });
+    renderAt(`/sites/${SITE_1}`);
+    expect(await screen.findByText("Records, page 1 of 50 (1,234 records)")).toBeTruthy();
+    const pager = within(await screen.findByRole("navigation", { name: "Pages" }));
+    expect(pager.getByText("of 50")).toBeTruthy();
+    const box = pager.getByRole("textbox", { name: "Page" });
+    const goTo = async (typed: string) => {
+      await userEvent.clear(box);
+      await userEvent.type(box, `${typed}{Enter}`);
+    };
+    await goTo("37");
+    expect(await screen.findByText(/page 37 of 50/)).toBeTruthy();
+    expect(sent.at(-1)?.path).toBe("/api/records?page=37&limit=25");
+    // Past the end is the end; not a number changes nothing.
+    await goTo("900");
+    expect(await screen.findByText(/page 50 of 50/)).toBeTruthy();
+    await goTo("x");
+    expect((box as HTMLInputElement).value).toBe("50");
+    await userEvent.click(pager.getByRole("button", { name: "First page" }));
+    expect(await screen.findByText(/page 1 of 50/)).toBeTruthy();
+    await userEvent.click(pager.getByRole("button", { name: "Last page" }));
+    expect(await screen.findByText(/page 50 of 50/)).toBeTruthy();
+    // More on a page: the same records stay in sight.
+    await userEvent.click(pager.getByRole("button", { name: /Records on a page/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "100" }));
+    expect(await screen.findByText(/page 13 of 13/)).toBeTruthy();
+  });
+
+  it("goes back to the last page there is when records left meanwhile (S-3500)", async () => {
+    server({
+      "GET /api/records?page=1&limit=25": [200, { records: [ROW], next: null, total: 60 }],
+      "GET /api/records?page=3&limit=25": [200, { records: [], next: null, total: 30 }],
+      "GET /api/records?page=2&limit=25": [200, { records: [ROW], next: null, total: 30 }],
+    });
+    renderAt(`/sites/${SITE_1}`);
+    await screen.findByRole("link", { name: ROW.title });
+    await userEvent.click(await screen.findByRole("button", { name: "Last page" }));
+    expect(await screen.findByText(/page 2 of 2/)).toBeTruthy();
   });
 
   it("offers neither cataloging nor the queue to people who may not", async () => {
@@ -218,6 +289,8 @@ describe("Item records", () => {
     expect(within(nav).getByRole("link", { name: "Items" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Waiting for review" })).toBeNull();
     expect(screen.queryByRole("link", { name: "+ Catalog an item" })).toBeNull();
+    // Nor boxes to tick, with nothing they could do to what is ticked (S-3510).
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
 

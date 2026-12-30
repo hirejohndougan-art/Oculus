@@ -1,0 +1,50 @@
+/* What to do with the ticked ones, above the table. */
+.together {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.together[data-some="true"] {
+  position: sticky;
+  z-index: 2;
+  top: 8px;
+}
+.asking {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.asking p {
+  margin: 0;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.list {
+  max-height: 14em;
+  margin: 0;
+  padding-inline-start: 20px;
+  overflow-y: auto;
+}
+@media (max-width: 640px) {
+  .together[data-some="true"] {
+    position: static;
+  }
+}

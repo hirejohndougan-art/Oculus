@@ -131,6 +131,86 @@ describe("the photos beside the fields (S-2780)", () => {
     expect(within(region).queryByRole("button", { name: "Turn" })).toBeNull();
   });
 
+  it("hide from the public with one press, one or all, and say which are hidden (S-3530)", async () => {
+    const hidden = new Set<number>([2]);
+    const extra: Record<string, unknown> = {
+      [`GET ${API}/scans`]: () => [
+        200,
+        {
+          scans: [1, 2, 3].map((n) => ({
+            id: scanId(n),
+            title: `Scan ${String(n)}`,
+            state: "published",
+            picture: { fileId: `file-${String(n)}` },
+            ...(hidden.has(n) ? { hidden: true } : {}),
+          })),
+        },
+      ],
+      "POST /api/picked-records": () => {
+        for (const n of [1, 2, 3]) hidden.add(n);
+        return [200, { results: [{ id: RECORD_ID, outcome: "hidden", media: 2 }], limit: 25 }];
+      },
+    };
+    for (const n of [1, 2, 3]) {
+      const view = () => [
+        200,
+        {
+          recordId: scanId(n),
+          hidden: hidden.has(n),
+          hiddenAt: null,
+          canHide: true,
+          canShow: true,
+        },
+      ];
+      extra[`GET /api/records/${scanId(n)}/hidden`] = view;
+      extra[`PUT /api/records/${scanId(n)}/hidden`] = ({ body }: { body: { hidden: boolean } }) => {
+        if (body.hidden) hidden.add(n);
+        else hidden.delete(n);
+        return view();
+      };
+    }
+    const sent = server(3, extra as Record<string, Reply>);
+    renderAt(PATH, { lines: true });
+    const region = within(await flow());
+    // The second is marked among the small ones; the open one isn't hidden.
+    expect(
+      region.getByRole("button", { name: "Show Scan 2, hidden from the public" }),
+    ).toBeTruthy();
+    expect(region.getByRole("button", { name: "Open Scan 1 large" })).toBeTruthy();
+    await userEvent.click(await region.findByRole("button", { name: "Hide from the public" }));
+    expect(
+      await region.findByRole("button", { name: "Open Scan 1, hidden from the public large" }),
+    ).toBeTruthy();
+    expect(await region.findByText(/^Hidden\. Visitors see/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({ hidden: true });
+    await userEvent.click(await region.findByRole("button", { name: "Show to the public" }));
+    expect(await region.findByRole("button", { name: "Open Scan 1 large" })).toBeTruthy();
+    await userEvent.click(await region.findByRole("button", { name: "Hide all 3 photos" }));
+    expect(await region.findByText("All its photos are hidden from the public.")).toBeTruthy();
+    expect(sent.find((s) => s.path === "/api/picked-records")?.body).toEqual({
+      action: "hide",
+      recordIds: [RECORD_ID],
+      confirm: true,
+    });
+    await waitFor(() => {
+      expect(region.queryByRole("button", { name: /^Hide all/ })).toBeNull();
+    });
+    expect(region.getByRole("button", { name: "Show all 3 photos" })).toBeTruthy();
+  });
+
+  it("offer no hiding to a person who may neither hide nor show them (S-3530)", async () => {
+    server(1, {
+      [`GET /api/records/${scanId(1)}/hidden`]: [
+        200,
+        { recordId: scanId(1), hidden: false, hiddenAt: null, canHide: false, canShow: false },
+      ],
+    });
+    renderAt(PATH, { lines: true });
+    const region = within(await flow());
+    expect(await region.findByRole("button", { name: "Turn" })).toBeTruthy();
+    expect(region.queryByRole("button", { name: /public/ })).toBeNull();
+  });
+
   it("open in the viewer and close, with what was being typed still there", async () => {
     server(2);
     renderAt(PATH, { lines: true });

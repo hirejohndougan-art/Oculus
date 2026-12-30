@@ -8795,7 +8795,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "picked.none_can": "No se puede hacer nada con estos registros.",
   "picked.same": "{count, plural, one {# ya está} other {# ya están}} así.",
   "picked.cannot":
-    "{count, plural, one {# registro queda} other {# registros quedan}} como estaban:",
+    "{count, plural, one {# registro queda como estaba} other {# registros quedan como estaban}}:",
   "picked.used":
     "{count, plural, one {# se usa} other {# se usan}} en páginas o exhibiciones del sitio público, que {count, plural, one {lo perderían} other {los perderían}}:",
   "picked.publish_done":
@@ -8814,7 +8814,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {# registro} other {# registros}}: el cambio se hará cuando alguien lo apruebe.",
   "picked.nothing": "Ya estaban así.",
   "picked.left":
-    "{count, plural, one {# registro quedó} other {# registros quedaron}} como estaban:",
+    "{count, plural, one {# registro quedó como estaba} other {# registros quedaron como estaban}}:",
   "picked.undo": "Deshacer en {count, plural, one {# registro} other {# registros}}",
   "picked.undone": "{count, plural, one {# registro} other {# registros}}: como estaban antes.",
   "picked.undo_public":
