@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openDatabase, sql, writePublicSearchDocuments } from "@oculus/db";
 import {
-  allTools,
   accessible,
   accessibleDialog,
   ask,
@@ -17,6 +16,7 @@ import {
   eraseExhibit,
   gradientPng,
   openSeedSite,
+  savedInBuilder,
   seed,
   signInRoot,
 } from "./helpers";
@@ -51,8 +51,6 @@ test("a photo brings or asks for its source", async ({ page, browser }) => {
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  // The full editor; the plain layout has its own test.
-  await allTools(page);
   await signInRoot(page);
   await openSeedSite(page);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";
@@ -223,8 +221,7 @@ test("a photo brings or asks for its source", async ({ page, browser }) => {
   await editor.getByLabel("In the page's sources").fill("Crates, about 1910. Reworded.");
   await expect(canvas.locator(".bpb-sources")).toContainText("Reworded");
   await page.screenshot({ path: join(SHOTS, "reworded.png") });
-  await editor.getByRole("button", { name: "Save draft" }).first().click();
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  await savedInBuilder(page);
 
   const publishIt = async () => {
     await page.goto(`/sites/${siteId}/design/exhibits/${uuid(9)}/publish`);

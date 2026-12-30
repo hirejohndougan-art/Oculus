@@ -134,11 +134,9 @@ test("long lists of pages and exhibits are read a screenful at a time", async ({
     await accessible(page, `Design, many exhibits (${name})`);
     await page.screenshot({ path: join(shots, `exhibits-${name}.png`), fullPage: true });
   }
-  await page.getByRole("link", { name: "Invented exhibit 060" }).click();
-  await page
-    .getByRole("navigation", { name: "This exhibit" })
-    .getByRole("link", { name: "Pages" })
-    .click();
+  // It opens in the builder (S-3240); its other screens keep their addresses.
+  const found = page.getByRole("link", { name: "Invented exhibit 060" });
+  await page.goto(`${(await found.getAttribute("href")) ?? ""}/pages`);
   await expect(page.getByRole("combobox", { name: /Use another page as the opening/ })).toHaveValue(
     "Invented page 060 (/invented/page-60)",
   );

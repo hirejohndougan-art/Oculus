@@ -132,6 +132,28 @@ it("puts what is clicked at the end, shows its choices there, and goes back to t
   );
 });
 
+it("moves the one that was added past the part above it, from the keyboard", async () => {
+  // At the end of the page, in a section of its own.
+  fireEvent.click(within(await panel("Elements")).getByRole("button", { name: "Heading" }));
+  fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Gaslight" } });
+  const inOrder = (first: string, then: string) =>
+    waitFor(
+      () => {
+        const kept = JSON.stringify(saves.at(-1)?.data);
+        expect(kept.indexOf(first)).toBeGreaterThan(-1);
+        expect(kept.indexOf(then)).toBeGreaterThan(kept.indexOf(first));
+      },
+      { timeout: 4000 },
+    );
+  await inOrder("By lamplight", "Gaslight");
+  act(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  fireEvent.keyDown(document.body, { key: "ArrowUp", altKey: true });
+  await inOrder("Gaslight", "By lamplight");
+  press(/Back to elements/);
+}, 15_000);
+
 it("drags one from the list by its name, and an arrangement of several whole", async () => {
   const left = await panel("Elements");
   const data = { setData: vi.fn(), effectAllowed: "" };

@@ -127,7 +127,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.tab.look": "Look",
   "builder.plain.tab.details": "Details",
   "builder.plain.el_title": "Add to the page",
-  "builder.plain.el_title_part": "Add to it",
   "builder.plain.el_how": "Drag one onto the page, or click it to put it at the end.",
   "builder.plain.el_find": "Find something to add",
   "builder.plain.el_find_as": "Find, such as “map”",
@@ -189,7 +188,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.phone": "Phone",
   "builder.plain.visitor": "See it as a visitor",
   "builder.plain.back": "Back to building",
-  "builder.plain.save": "Save draft",
   "builder.plain.bar": "Builder",
   "builder.plain.add.words": "Words",
   "builder.plain.add.photo_words": "Photo with words",
@@ -218,7 +216,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.type_here": "To change the words, click them on the page and type.",
   "builder.plain.more_part": "More choices: size, spacing, colors",
   "builder.plain.less": "Fewer choices",
-  "builder.plain.click_part": "Click any part of the page to change that part instead.",
   "builder.plain.title": "Name of the page",
   "builder.plain.in_menu": "Name in the menu",
   "builder.plain.in_menu_saved": "Saved in the menu.",
@@ -264,9 +261,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.column_start": "[Heading]",
   "builder.plain.end_line":
     "The site's name and “Powered by Oculus” are on a line of their own at the very end. Turn “Powered by Oculus” off in the site's settings.",
-  "builder.plain.notes": "What is shown above and below is the header and footer.",
-  "builder.plain.open_header": "This is the header, on every page. Click to change it.",
-  "builder.plain.open_footer": "This is the footer, on every page. Click to change it.",
   "builder.keep.ask":
     "Is this one of the parts this page should always keep? Mark it, and no one can remove it by mistake.",
   "builder.keep.undo": "Take this mark back",

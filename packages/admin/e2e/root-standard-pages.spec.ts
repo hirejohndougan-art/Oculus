@@ -8,14 +8,13 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { allTools, accessible, collectErrors, publish, signInRoot } from "./helpers";
+import { accessible, collectErrors, publish, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
 test("standard pages are listed, hidden, started and kept", async ({ page }) => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
@@ -110,11 +109,7 @@ test("standard pages are listed, hidden, started and kept", async ({ page }) => 
   await details.click();
   const why = /“Contact details” always stays on this page/;
   await expect(editor.getByRole("note").filter({ hasText: why })).toBeVisible();
-  await editor.getByRole("tab", { name: "Home", exact: true }).click();
   const remove = editor.getByRole("button", { name: "Delete", exact: true });
-  if (!(await remove.first().isVisible())) {
-    await editor.getByRole("tab", { name: "Home", exact: true }).click();
-  }
   await expect(remove.first()).toBeDisabled();
   await page.screenshot({ path: join(shots, "builder.png") });
   await details.click();

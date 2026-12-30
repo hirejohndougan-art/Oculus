@@ -808,7 +808,17 @@ export default function App() {
       }
       const siblings = r.parent ? r.parent.elements : s.elements;
       const to = r.index + dir;
-      if (to < 0 || to >= siblings.length || "column" === r.el.elType) {
+      if ("column" === r.el.elType) {
+        return;
+      }
+      if (to < 0 || to >= siblings.length) {
+        // Oculus (S-3240): the first or last of its section goes on past the part beside that.
+        const part = !config.post.templateType && partOf(s.elements, id);
+        const alone = r.path.slice(0, -1).every((el) => 1 === el.elements.length);
+        if (part && (part.id === id || alone) && canMove(s.elements, part.id, dir)) {
+          const next = movePart(s.elements, part.id, dir, tree.uid);
+          setElements(next, null, "Moved " + titleOf(r.el));
+        }
         return;
       }
       // move() counts places before it takes the element out: one down is two along.
@@ -2539,6 +2549,7 @@ export default function App() {
     }
     dispatch({ type: "SELECT", id: null });
     dispatch({ type: "SET_PANEL", panel: "widgets" });
+    dispatch({ type: "SET_DEVICE", device: "desktop" });
     setTools(false);
     setTab(next);
   };
@@ -2869,9 +2880,25 @@ export default function App() {
               openTab(inPart ? "look" : "elements"),
             )}
             {plainPart()}
+            {(moreOpen || "desktop" !== state.device) && (
+              // Some of these choices can be different on a phone.
+              <Screens
+                device={state.device}
+                setDevice={(device) => dispatch({ type: "SET_DEVICE", device })}
+              />
+            )}
             <ElementPanel plain={!moreOpen} />
             <div className="pl-more">
-              <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => {
+                  if (moreOpen) {
+                    dispatch({ type: "SET_DEVICE", device: "desktop" });
+                  }
+                  setMoreOpen(!moreOpen);
+                }}
+              >
                 {t(moreOpen ? "builder.plain.less" : "builder.plain.more_part")}
               </button>
             </div>

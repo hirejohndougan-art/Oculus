@@ -143,7 +143,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.tab.look": "Aspecto",
   "builder.plain.tab.details": "Detalles",
   "builder.plain.el_title": "Añadir a la página",
-  "builder.plain.el_title_part": "Añadir aquí",
   "builder.plain.el_how": "Arrastre uno a la página, o haga clic para ponerlo al final.",
   "builder.plain.el_find": "Buscar algo que añadir",
   "builder.plain.el_find_as": "Buscar, como «mapa»",
@@ -205,7 +204,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.phone": "Teléfono",
   "builder.plain.visitor": "Ver como visitante",
   "builder.plain.back": "Volver a construir",
-  "builder.plain.save": "Guardar borrador",
   "builder.plain.bar": "Constructor",
   "builder.plain.add.words": "Texto",
   "builder.plain.add.photo_words": "Foto con texto",
@@ -234,7 +232,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.type_here": "Para cambiar el texto, haga clic en él en la página y escriba.",
   "builder.plain.more_part": "Más opciones: tamaño, espacio, colores",
   "builder.plain.less": "Menos opciones",
-  "builder.plain.click_part": "Haga clic en cualquier parte de la página para cambiar esa parte.",
   "builder.plain.title": "Nombre de la página",
   "builder.plain.in_menu": "Nombre en el menú",
   "builder.plain.in_menu_saved": "Guardado en el menú.",
@@ -281,11 +278,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.column_start": "[Título]",
   "builder.plain.end_line":
     "El nombre del sitio y «Powered by Oculus» están en una línea propia al final. «Powered by Oculus» se quita en los ajustes del sitio.",
-  "builder.plain.notes": "Lo que se ve arriba y abajo es el encabezado y el pie de página.",
-  "builder.plain.open_header":
-    "Este es el encabezado, en todas las páginas. Haga clic para cambiarlo.",
-  "builder.plain.open_footer":
-    "Este es el pie de página, en todas las páginas. Haga clic para cambiarlo.",
   "builder.keep.ask":
     "¿Es esta una de las partes que esta página siempre debe conservar? Márquela y nadie podrá quitarla por error.",
   "builder.keep.undo": "Retirar esta marca",

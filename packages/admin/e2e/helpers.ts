@@ -595,11 +595,22 @@ export async function makeExhibit(page: Page, siteId: string, name: string): Pro
   return exhibit;
 }
 
-/** The page builder with all its tools from the start (S-2970), as someone who chose them has it. */
-export async function allTools(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    window.localStorage.setItem("oculus-builder-all-tools", "1");
-  });
+/** In the page builder, every setting of the part that is chosen: its Style and Advanced tabs too (S-3240). */
+export async function moreChoices(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "More choices: size, spacing, colors" }).click();
+}
+
+/** In the page builder, what can be put on the page. */
+export async function toElements(page: Page): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "What to work on" })
+    .getByRole("button", { name: "Elements", exact: true })
+    .click();
+}
+
+/** A page of an exhibit saves by itself (S-2950): waits until what was just changed is saved. */
+export async function savedInBuilder(page: Page): Promise<void> {
+  await expect(page.locator(".pl-saved").getByText(/^Saved by itself, /)).toBeVisible();
 }
 
 /** An exhibit's Overview saves by itself (S-2950): waits until what was just changed is saved. */
