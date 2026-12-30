@@ -30,7 +30,7 @@ import {
 import { proposeChange, useRecordTypes, useTemplates } from "../records/queries";
 import { smartRecord } from "../records/smartFields";
 import styles from "../records/Records.module.css";
-import { t } from "../i18n";
+import { adminLanguage, t } from "../i18n";
 
 interface GroupRecord {
   readonly recordId: string;
@@ -287,7 +287,7 @@ function GroupCard(props: {
   readonly linkKinds: readonly string[];
   /** The template a new person is made with; undefined when the field links no agents. */
   readonly agentTemplate?: FieldTemplate | undefined;
-  readonly onDone: () => void;
+  readonly onDone: (outcome: LinkOutcome, name: string) => void;
 }) {
   const { group } = props;
   const [choice, setChoice] = useState(group.suggestions[0]?.recordId ?? "");
@@ -421,8 +421,13 @@ function GroupCard(props: {
                     props.textField,
                     made,
                   );
+                  // They are here now: what couldn't be linked is tried again
+                  // with them, never with a second one of the same name (S-1965).
+                  setChoice("other");
+                  setTyped(made.recordId);
+                  setSimilar(undefined);
                   setOutcome(o);
-                  props.onDone();
+                  props.onDone(o, made.title);
                 })
                 .catch((error: unknown) => {
                   setOutcome({
@@ -451,7 +456,9 @@ function GroupCard(props: {
                         t("admin.authorities.link_names.title_is_kind_this_field_links", {
                           title: reply.record.title,
                           kind: kindWords(reply.record.kind),
-                          linkKinds: props.linkKinds.map(kindWords).join(" or "),
+                          linkKinds: new Intl.ListFormat(adminLanguage(), {
+                            type: "disjunction",
+                          }).format(props.linkKinds.map(kindWords)),
                         }),
                       );
                     }
@@ -463,7 +470,7 @@ function GroupCard(props: {
               .then(
                 (o) => {
                   setOutcome(o);
-                  props.onDone();
+                  props.onDone(o, group.names[0]?.name ?? group.key);
                 },
                 (error: unknown) => {
                   setOutcome({
@@ -559,8 +566,12 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
       ),
     enabled: ready,
   });
+  // What the last linking did, kept here: a group with nothing left to link
+  // goes from the list, and took its answer with it (S-1965).
+  const [last, setLast] = useState<{ readonly name: string; readonly outcome: LinkOutcome }>();
   const reset = () => {
     setPages([undefined]);
+    setLast(undefined);
   };
 
   return (
@@ -628,6 +639,17 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
         <Note tone="amber">{t("admin.authorities.link_names.this_template_has_no_link")}</Note>
       ) : null}
 
+      <div aria-live="polite">
+        {last === undefined ? null : (
+          <Note tone={last.outcome.failed.length > 0 ? "amber" : "green"}>
+            {t("admin.authorities.link_names.last_linked", {
+              name: last.name,
+              outcome: outcomeText(last.outcome),
+            })}
+          </Note>
+        )}
+      </div>
+
       {!ready ? (
         <p>{t("admin.authorities.link_names.choose_a_template_the_field")}</p>
       ) : groups.isPending ? (
@@ -664,7 +686,8 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
                   ? agentTemplateOf(templates.data ?? [], recordTypes.data ?? [])
                   : undefined
               }
-              onDone={() => {
+              onDone={(outcome, name) => {
+                setLast({ name, outcome });
                 void queries.invalidateQueries({ queryKey: ["authorities", siteId] });
                 void queries.invalidateQueries({ queryKey: ["name-groups", siteId] });
               }}

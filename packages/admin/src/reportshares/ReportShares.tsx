@@ -15,6 +15,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { RecordPanel } from "../records/RecordPanel";
 import styles from "../records/Records.module.css";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
@@ -52,7 +53,8 @@ export interface ReportShareList {
 
 export type ReportShareTarget = { readonly recordId: string } | { readonly locationId: string };
 
-const day = (at: string) => at.slice(0, 10);
+/** The day it was here, not in London (S-1967). */
+const day = localDayOf;
 const enc = encodeURIComponent;
 
 /** What a link is now, in words. */

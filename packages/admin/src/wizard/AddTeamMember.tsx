@@ -26,6 +26,7 @@ import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { CatalogPicker } from "../accessions/CatalogPicker";
+import { changeProblem } from "../people/changeProblem";
 import { inviteProblem } from "../people/inviteProblem";
 import { Reauth } from "../people/Reauth";
 import { usePeople, useRoles, siteNames } from "../people/shared";
@@ -211,7 +212,9 @@ export function memberAnswerText(
   }
   if (step.key === "job") return JOBS.find((j) => j.id === a.job)?.label ?? "";
   if (step.key === "part") {
-    return a.reach === "part" && a.scopeId !== ""
+    // Nothing chosen isn't "the whole catalog" (S-1966).
+    if (a.reach === "part" && a.scopeId === "") return "";
+    return a.reach === "part"
       ? t("admin.wizard.add_team_member.only_scope_label", {
           scopeLabel: a.scopeLabel || a.scopeId,
         })
@@ -249,6 +252,10 @@ export function AddTeamMember(props: {
       </>
     );
   }
+  // Only a system manager invites by email; a site manager gives a role to
+  // someone already here, and isn't asked for an address (S-1966).
+  const mayInvite = (a: MemberAnswers): MemberAnswers =>
+    rights.manageAccounts ? a : { ...a, mode: "existing" };
   const names = siteNames(me.data);
   const siteChoices: { id: string; label: string }[] = [
     ...(rights.manageAccounts ? [...names.keys()] : rights.manageSites).map((id) => ({
@@ -270,6 +277,10 @@ export function AddTeamMember(props: {
   async function save(a: MemberAnswers, notSure: readonly string[]) {
     const job = JOBS.find((j) => j.id === a.job);
     if (job === undefined) throw new ApiError(400, "bad_body", {});
+    setConfirmed(false);
+    // One part asked for and none chosen would give them all of it (S-1966).
+    if (a.reach === "part" && a.scopeId === "" && !notSure.includes("part"))
+      throw new WizardProblem(t("admin.wizard.add_team_member.choose_the_part"));
     try {
       if (a.mode === "email") {
         const sent = await api<{ email: string }>("/api/invitations", {
@@ -316,6 +327,8 @@ export function AddTeamMember(props: {
         throw new ApiError(error.status, "reauthentication_asked", {});
       }
       if (a.mode === "email") throw new WizardProblem(inviteProblem(error), { cause: error });
+      if (error instanceof ApiError && error.status === 409)
+        throw new WizardProblem(changeProblem(error), { cause: error });
       throw error;
     }
   }
@@ -349,9 +362,12 @@ export function AddTeamMember(props: {
         title={t("wizard.team.title")}
         lead={t("wizard.team.lead")}
         steps={MEMBER_STEPS}
-        initial={EMPTY}
+        initial={mayInvite(EMPTY)}
         draftId={props.draftId ?? undefined}
-        decode={decodeMember}
+        decode={(raw) => {
+          const read = decodeMember(raw);
+          return read === undefined ? undefined : mayInvite(read);
+        }}
         encode={(a) => ({ ...a })}
         label={(a) =>
           (a.mode === "email" ? a.email.trim() : a.userLabel) ||

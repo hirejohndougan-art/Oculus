@@ -10,7 +10,7 @@
  * "you may not see researchers". Nothing is kept in the browser beyond the
  * query cache in memory, and no ID number is ever asked for.
  */
-import { localToday } from "../localDay";
+import { localDayOf, localToday } from "../localDay";
 import { useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -138,8 +138,12 @@ const draftOf = (r: Researcher | undefined, siteId: string): Draft => ({
   note: r?.note ?? "",
 });
 
-/** The researcher as the server takes it: only what is filled in. */
-export function researcherBody(d: Draft): Record<string, unknown> {
+/**
+ * The researcher as the server takes it: only what is filled in, and the
+ * note on the ID seen, which this form doesn't show, as it was stored: the
+ * whole researcher is saved again, so leaving it out would erase it (S-1963).
+ */
+export function researcherBody(d: Draft, stored?: Researcher): Record<string, unknown> {
   const out: Record<string, unknown> = { siteId: d.siteId, name: d.name.trim() };
   for (const key of ["email", "phone", "affiliation", "topic", "note"] as const) {
     if (d[key].trim() !== "") out[key] = d[key].trim();
@@ -148,7 +152,10 @@ export function researcherBody(d: Draft): Record<string, unknown> {
     out.rulesAgreedOn = d.rulesAgreedOn.trim();
     if (d.rulesAgreedBy !== "") out.rulesAgreedBy = d.rulesAgreedBy;
   }
-  if (d.idChecked) out.idChecked = true;
+  if (d.idChecked) {
+    out.idChecked = true;
+    if (stored?.idCheckNote !== undefined) out.idCheckNote = stored.idCheckNote;
+  }
   return out;
 }
 
@@ -170,7 +177,7 @@ function ResearcherForm(props: {
         ? api<ResearcherView>("/api/researchers", { body: { researcher: researcherBody(draft) } })
         : api<ResearcherView>(`/api/researchers/${enc(props.stored.researcher.id)}`, {
             method: "PUT",
-            body: { researcher: researcherBody(draft) },
+            body: { researcher: researcherBody(draft, props.stored.researcher) },
             ifMatch: props.stored.version,
           }),
     onSuccess: props.onSaved,
@@ -330,6 +337,13 @@ export function Researchers() {
 
 export function ResearcherScreen() {
   const id = useParams().researcherId ?? "";
+  // One researcher's form is never another's: kept on screen from the last
+  // one, it was saved over this one's details (S-1963).
+  return <OneResearcher key={id} id={id} />;
+}
+
+function OneResearcher(props: { readonly id: string }) {
+  const { id } = props;
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [asking, setAsking] = useState(false);
@@ -343,7 +357,8 @@ export function ResearcherScreen() {
   });
   const mine = useQuery({
     queryKey: checkoutsKey(`researcher=${id}`),
-    queryFn: () => api<{ checkouts: CheckoutRow[] }>(`/api/checkouts?researcherId=${enc(id)}`),
+    queryFn: () =>
+      api<{ checkouts: CheckoutRow[]; more?: boolean }>(`/api/checkouts?researcherId=${enc(id)}`),
   });
   const refresh = () =>
     Promise.all([
@@ -379,6 +394,8 @@ export function ResearcherScreen() {
     onSuccess: async () => {
       await queries.invalidateQueries({ queryKey: RESEARCHERS });
       await navigate("/researchers");
+      // Nothing of theirs stays behind in this tab (they asked to be deleted).
+      queries.removeQueries({ queryKey: ["researcher", id] });
     },
   });
   const view = detail.data?.researcher;
@@ -484,7 +501,11 @@ export function ResearcherScreen() {
                 </Button>
               </form>
             ) : null}
-            <CheckoutTable rows={mine.data?.checkouts ?? []} hideResearcher />
+            {mine.error === null ? null : failure(mine.error)}
+            {mine.data === undefined ? null : (
+              <CheckoutTable rows={mine.data.checkouts} hideResearcher />
+            )}
+            {mine.data?.more === true ? <MoreCheckouts /> : null}
           </section>
           <section className={styles.panel}>
             <h2 className={styles.sectionTitle}>
@@ -533,6 +554,13 @@ function DeleteResearcher(props: { readonly onConfirm: () => void; readonly busy
         {t("admin.readingroom.reading_room.their_record_and_visits_are")}
       </ConfirmPanel>
     </>
+  );
+}
+
+/** Said where the server left some out, so a full list is never taken for all of it (S-1963). */
+function MoreCheckouts() {
+  return (
+    <Note tone="amber">{t("admin.readingroom.reading_room.only_the_first_checkouts_are")}</Note>
   );
 }
 
@@ -624,7 +652,7 @@ function CheckoutTable(props: {
                     {row.outAt === null ? null : (
                       <div className={styles.meta}>
                         {t("admin.readingroom.reading_room.out_out_at", {
-                          outAt: dayText(row.outAt.slice(0, 10)),
+                          outAt: dayText(localDayOf(row.outAt)),
                         })}
                       </div>
                     )}
@@ -678,6 +706,7 @@ export function Checkouts() {
         ]}
         onChange={setStatus}
       />
+      {list.data?.more === true ? <MoreCheckouts /> : null}
       {list.data === undefined ? null : <CheckoutTable rows={list.data.checkouts} />}
     </>
   );

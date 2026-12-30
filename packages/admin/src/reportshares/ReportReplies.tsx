@@ -10,6 +10,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { localDayOf } from "../localDay";
 import { scanTemplateFor } from "../records/ItemFiles";
 import styles from "../records/Records.module.css";
 import { Choice, ConfirmPanel } from "../records/controls";
@@ -34,7 +35,8 @@ export interface ReportReply {
 }
 
 const CONDITIONS = ["good", "fair", "needs_conservation"] as const;
-const day = (at: string | null) => (at ?? "").slice(0, 10);
+/** The day it was here, not in London (S-1967). */
+const day = (at: string | null) => (at === null ? "" : localDayOf(at));
 const enc = encodeURIComponent;
 
 /** What became of a reply, in words. */

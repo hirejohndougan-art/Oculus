@@ -1,0 +1,23 @@
+run	found_on	state	problem	could_have
+F47	2026-12-29	held	In the audit trail, typing a record number that isn't one took the whole filter away, leaving only an error	Left someone stuck, with no way to try again but reloading the page
+F47	2026-12-29	held	The audit trail's From and To days were London's, while the times it shows are local	Left out changes made in the evening, so a search for one day looked complete when it wasn't
+F47	2026-12-29	held	Asking for, cancelling or ending someone's system manager rights showed in the audit trail as a computer name	Made the most serious changes to who runs Oculus hard to recognize
+F47	2026-12-29	held	A role the organization made itself was shown on the People pages and in the audit trail by its internal name	Made it unclear what someone may do
+F47	2026-12-29	held	The Roles page said your own roles would come in a later update, though they exist	Kept people from finding and using them
+F47	2026-12-29	held	Going back from one person's page to another's kept the first one's open question and typed code	Could have disabled or changed the wrong person's account
+F47	2026-12-29	held	The Spanish screens still had English words in the audit trail, dates and shared items	Confused staff who work in Spanish
+F47	2026-12-29	held	Going back from one researcher's page to another's kept the first one's details in the form	Saved one researcher's name, phone and email over another's
+F47	2026-12-29	held	Saving a researcher erased the note about the ID that was checked	Lost a record of the check without a word
+F47	2026-12-29	held	When a researcher's requests couldn't be read, their page said there was nothing	Let a box stay out unnoticed
+F47	2026-12-29	held	The closing-time list didn't say when it was too long to show whole	Let an item that hadn't come back go unnoticed
+F47	2026-12-29	held	After a list of shared items was refreshed, Show more did nothing though it said it had	Hid older offers and shared items for good, until the page was reloaded
+F47	2026-12-29	held	When all of a typed name's records were linked, the answer vanished with the name	Left no way to know how many were saved or sent for review
+F47	2026-12-29	held	Trying again after adding a new person from a typed name could add the same person twice	Made duplicate people to merge later
+F47	2026-12-29	held	Adding a team member to one part of the catalog without choosing the part gave them all of it	Let someone see and change records they were never meant to
+F47	2026-12-29	held	The team member steps asked a site manager for an email address, though only system managers can invite	Ended in a refusal after every question was answered
+F47	2026-12-29	held	After a team member was added, the page still said to choose Save again	Could have sent the invitation twice
+F47	2026-12-29	held	Shared reports, checked-out items and reading room statistics used London's day, not the local one	Showed tomorrow's date in the evening, and started a report on the wrong month
+F47	2026-12-29	held	A lost connection on a person's or place's page was shown as the record not existing	Made people think a record had been deleted
+F47	2026-12-29	held	Closing a question on the People pages without answering lost the keyboard's place	Sent keyboard and screen reader users back to the top of the page
+F47	2026-12-29	held	Pressing Enter while building a name from its parts saved the record without the name	Saved a record before it was ready
+F47	2026-12-29	held	A form about copies left open while someone else changed the same details saved over their change	Lost a colleague's work without a word

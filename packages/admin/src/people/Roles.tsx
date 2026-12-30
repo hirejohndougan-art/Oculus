@@ -1,14 +1,14 @@
 /**
- * The roles (T-048): what each built-in role lets people do (D-072).
- * Built-in roles can't be changed; custom roles come in a later update
- * (T-041a), so this page reads only.
+ * The roles (T-048): what each role lets people do (D-072), the built-in
+ * ones first, then the organization's own (T-041a). This page reads only: its
+ * own roles are made and changed under Settings, Custom roles (T-041g).
  */
 import { problemText } from "../api";
 import { Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "./People.module.css";
 import { refused, useRoles } from "./shared";
-import { PERMISSION_NAMES } from "./types";
+import { PERMISSION_NAMES, ROLE_NAMES } from "./types";
 import { t } from "../i18n";
 
 export function Roles() {
@@ -52,7 +52,7 @@ export function Roles() {
           <tbody>
             {roles.data.map((r) => (
               <tr key={r.role}>
-                <th scope="row">{r.label}</th>
+                <th scope="row">{ROLE_NAMES[r.role] ?? r.label}</th>
                 {permissions.map((p) => (
                   <td key={p}>
                     {r.permissions.includes(p) ? (

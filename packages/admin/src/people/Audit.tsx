@@ -8,13 +8,13 @@ import { useState, type SubmitEvent } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { t } from "../i18n";
-import { api, problemText } from "../api";
+import { ApiError, api, problemText } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import styles from "./People.module.css";
-import { grantText, refused, siteNames, usePeople } from "./shared";
+import { grantText, refused, siteNames, usePeople, useRoleNames, type RoleNames } from "./shared";
 import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
 
 interface Filter {
@@ -26,18 +26,25 @@ interface Filter {
 
 const EMPTY: Filter = { person: "", record: "", from: "", to: "" };
 
-/** The day after `day` (YYYY-MM-DD): "to" is inclusive on the screen, exclusive on the server. */
-function dayAfter(day: string): string {
-  const time = Date.parse(`${day}T00:00:00Z`);
-  return Number.isNaN(time) ? day : new Date(time + 86_400_000).toISOString().slice(0, 10);
+/**
+ * The moment `day` (YYYY-MM-DD) begins where the reader is, `after` days on,
+ * as the server takes a time. The lines show the reader's own days, so the
+ * filter must too: a day on the server is London's (S-1960).
+ */
+export function dayStart(day: string, after = 0): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (m === null) return day;
+  const start = new Date(2000, 0, 1);
+  start.setFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + after);
+  return start.toISOString();
 }
 
 function query(filter: Filter, after: string | null): string {
   const params = new URLSearchParams();
   if (filter.person !== "") params.set("person", filter.person);
   if (filter.record.trim() !== "") params.set("record", filter.record.trim().toLowerCase());
-  if (filter.from !== "") params.set("from", filter.from);
-  if (filter.to !== "") params.set("to", dayAfter(filter.to));
+  if (filter.from !== "") params.set("from", dayStart(filter.from));
+  if (filter.to !== "") params.set("to", dayStart(filter.to, 1));
   if (after !== null) params.set("after", after);
   params.set("limit", "50");
   return `/api/audit?${params.toString()}`;
@@ -91,6 +98,21 @@ const EVENTS: Readonly<Record<string, string>> = {
   },
   get system_manager_made() {
     return t("admin.people.audit.made_a_system_manager");
+  },
+  get system_manager_grant_asked() {
+    return t("admin.people.audit.asked_to_make_a_system_manager");
+  },
+  get system_manager_grant_cancelled() {
+    return t("admin.people.audit.cancelled_making_a_system_manager");
+  },
+  get system_manager_removal_asked() {
+    return t("admin.people.audit.asked_to_remove_a_system_manager");
+  },
+  get system_manager_removal_cancelled() {
+    return t("admin.people.audit.cancelled_removing_a_system_manager");
+  },
+  get system_manager_demoted() {
+    return t("admin.people.audit.demoted_a_system_manager");
   },
 };
 
@@ -292,13 +314,9 @@ export function fileHoldText(entry: Extract<AuditEntry, { type: "file_hold" }>):
  * held for approval (S-523).
  */
 export function trackText(entry: Extract<AuditEntry, { type: "track" }>): string {
-  const kind =
-    {
-      captions: "captions",
-      subtitles: "subtitles",
-      descriptions: "descriptions",
-      chapters: "chapters",
-    }[entry.trackKind] ?? "track";
+  const kind = ["captions", "subtitles", "descriptions", "chapters"].includes(entry.trackKind)
+    ? t(`admin.records.track_holds.kind_${entry.trackKind}`)
+    : entry.trackKind;
   const which = t("admin.people.audit.the_kind_entry_what", {
     kind,
     entry: entry.label,
@@ -412,7 +430,10 @@ function scanText(entry: Extract<AuditEntry, { type: "scan" }>): string {
 }
 
 /** A custom role made, changed or deleted (T-041g2), in words. */
-function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): string {
+function customRoleText(
+  entry: Extract<AuditEntry, { type: "custom_role" }>,
+  roles: RoleNames,
+): string {
   const role = t("admin.people.audit.the_role_entry", { entry: entry.label });
   if (entry.kind === "role_deleted") {
     if (entry.grants === 0) return t("admin.people.audit.deleted_role_which_nobody_held", { role });
@@ -424,7 +445,8 @@ function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): st
         entry.movedTo === null
           ? t("admin.people.audit.another_role")
           : t("admin.people.audit.the_role_moved_to", {
-              movedTo: ROLE_NAMES[entry.movedTo] ?? `“${entry.movedTo}”`,
+              movedTo:
+                ROLE_NAMES[entry.movedTo] ?? `“${roles.get(entry.movedTo) ?? entry.movedTo}”`,
             }),
     });
   }
@@ -436,11 +458,15 @@ function customRoleText(entry: Extract<AuditEntry, { type: "custom_role" }>): st
 }
 
 const DEED_NOW: Readonly<Record<string, string>> = {
-  missing: "missing",
+  get missing() {
+    return t("admin.people.audit.deed_missing");
+  },
   get sent() {
     return t("admin.people.audit.sent_to_the_donor");
   },
-  signed: "signed",
+  get signed() {
+    return t("admin.people.audit.deed_signed");
+  },
   get not_needed() {
     return t("admin.people.audit.not_needed");
   },
@@ -476,7 +502,7 @@ function deedText(entry: Extract<AuditEntry, { type: "deed" }>): string {
   });
 }
 
-function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
+function what(entry: AuditEntry, sites: ReadonlyMap<string, string>, roles: RoleNames): string {
   if (entry.type === "definition") return definitionText(entry, sites);
   if (entry.type === "cultural_protocol") {
     return t(`audit.cultural_protocol.${entry.action}`, {
@@ -535,7 +561,7 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   if (entry.type === "site_password") {
     return `${SITE_PASSWORD_EVENTS[entry.kind] ?? entry.kind} ${sites.get(entry.siteId) ?? t("admin.people.audit.a_site")}`;
   }
-  if (entry.type === "custom_role") return customRoleText(entry);
+  if (entry.type === "custom_role") return customRoleText(entry, roles);
   if (entry.type === "file") {
     const kb = Math.max(1, Math.round(entry.bytes / 1024));
     return t("admin.people.audit.what_title_kb_kb", {
@@ -691,11 +717,11 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
       entry.action === "restore" ? t("admin.people.audit.restored") : ACTIONS[entry.action];
     return `${action ?? entry.action} “${title}” (${version}${entry.deleted ? `, ${t("admin.people.audit.since_deleted")}` : ""})`;
   }
-  const subject = entry.subjectName ?? entry.invitedEmail ?? "someone";
+  const subject = entry.subjectName ?? entry.invitedEmail ?? t("admin.people.audit.someone");
   const role =
     entry.role === null
       ? ""
-      : `: ${grantText({ role: entry.role, siteId: entry.siteId, scope: entry.scope }, sites)}`;
+      : `: ${grantText({ role: entry.role, siteId: entry.siteId, scope: entry.scope }, sites, roles)}`;
   const what =
     entry.kind === "provider_account_untied"
       ? t("admin.people.audit.provider_untied")
@@ -722,10 +748,20 @@ function rowKey(e: AuditEntry): string {
   }
 }
 
+/** Why the lines couldn't be read: a record ID that isn't one in its own words, the rest as anywhere. */
+function filterProblem(error: Error): string {
+  const issues = error instanceof ApiError && error.status === 422 ? error.body.issues : undefined;
+  const wrong = Array.isArray(issues)
+    ? (issues as { path?: unknown }[]).some((i) => Array.isArray(i.path) && i.path[0] === "record")
+    : false;
+  return wrong ? t("admin.people.audit.not_a_record_id") : problemText(error);
+}
+
 export function Audit() {
   const { me } = useOutletContext<FrameContext>();
   const sites = siteNames(me);
   const people = usePeople();
+  const roles = useRoleNames();
   const [draft, setDraft] = useState<Filter>(EMPTY);
   const [filter, setFilter] = useState<Filter>(EMPTY);
   const trail = useInfiniteQuery({
@@ -746,15 +782,13 @@ export function Audit() {
       <p className={frame.lead}>{t("admin.people.audit.every_change_to_records_their")}</p>
     </div>
   );
-  if (trail.error !== null && trail.data === undefined) {
+  // Only a refusal leaves the filter out: after any other problem (a record ID
+  // that isn't one, a slow answer) it stays, to be put right (S-1960).
+  if (trail.data === undefined && refused(trail.error)) {
     return (
       <>
         {heading}
-        <Note tone="amber">
-          {refused(trail.error)
-            ? t("admin.people.audit.you_don_t_have_a")
-            : problemText(trail.error)}
-        </Note>
+        <Note tone="amber">{t("admin.people.audit.you_don_t_have_a")}</Note>
       </>
     );
   }
@@ -825,9 +859,15 @@ export function Audit() {
           </Button>
         </div>
       </form>
-      {trail.error === null ? null : <Note tone="amber">{problemText(trail.error)}</Note>}
+      {trail.error === null ? null : (
+        <Note tone="amber" alert>
+          {filterProblem(trail.error)}
+        </Note>
+      )}
       {trail.data === undefined ? (
-        <p role="status">{t("admin.people.audit.loading")}</p>
+        trail.error === null ? (
+          <p role="status">{t("admin.people.audit.loading")}</p>
+        ) : null
       ) : entries.length === 0 ? (
         <p>{t("admin.people.audit.no_changes_match")}</p>
       ) : (
@@ -872,7 +912,7 @@ export function Audit() {
                                             "admin.people.audit.someone_outside_this_organization",
                                           ))}
                   </td>
-                  <td>{what(e, sites)}</td>
+                  <td>{what(e, sites, roles)}</td>
                   <td className={styles.muted}>
                     {e.type === "record"
                       ? [

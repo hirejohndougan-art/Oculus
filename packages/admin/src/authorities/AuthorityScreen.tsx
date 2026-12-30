@@ -7,7 +7,7 @@
  */
 import { useRelationshipTypes } from "../settings/RelationshipTypes";
 import { useState } from "react";
-import { problemText } from "../api";
+import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { StatePill } from "../records/controls";
 import { KIND_LABELS, recordPath } from "../records/model";
@@ -37,16 +37,22 @@ export function AuthorityScreen(props: {
   );
 
   if (uses.isPending) return <p role="status">{t("admin.authorities.authority_screen.loading")}</p>;
-  if (uses.isError) {
+  if (uses.data === undefined) {
     if (part !== undefined) return <Note tone="amber">{problemText(uses.error)}</Note>;
+    // Only the server's own "no such" says so: a lost connection doesn't mean
+    // the record is gone (S-1968).
+    const missing = uses.error instanceof ApiError && uses.error.status === 404;
     return (
       <>
         <h1 className={styles.pageTitle}>
-          {t("admin.authorities.authority_screen.authority_not_found")}
+          {missing
+            ? t("admin.authorities.authority_screen.authority_not_found")
+            : t("admin.authorities.authority_screen.authority_not_loaded")}
         </h1>
         <Note tone="amber" alert>
-          {t("admin.authorities.authority_screen.there_is_no_such_authority")}{" "}
-          {problemText(uses.error)}
+          {missing
+            ? t("admin.authorities.authority_screen.there_is_no_such_authority")
+            : problemText(uses.error)}
         </Note>
         {back}
       </>

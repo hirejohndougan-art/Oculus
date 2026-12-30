@@ -710,7 +710,7 @@ describe("the audit trail", () => {
       "GET /api/audit?limit=1": [200, { entries: [], next: null }],
       "GET /api/audit?limit=50": [200, page1],
       [`GET /api/audit?after=${encodeURIComponent(page1.next)}&limit=50`]: [200, page2],
-      [`GET /api/audit?person=${PERSON}&from=2026-11-01&to=2026-11-21&limit=50`]: [200, page2],
+      [`GET /api/audit?person=${PERSON}&*`]: [200, page2],
     });
     renderAt("/audit");
     expect(
@@ -727,7 +727,7 @@ describe("the audit trail", () => {
     await userEvent.type(screen.getByLabelText("To"), "2026-11-20");
     await userEvent.click(screen.getByRole("button", { name: "Show" }));
     await waitFor(() => {
-      expect(sent.some((s) => s.path.startsWith(`/api/audit?person=${PERSON}`))).toBe(true);
+      expect(sent.some((s) => s.path.startsWith(`/api/audit?person=${PERSON}&from=`))).toBe(true);
     });
   });
 

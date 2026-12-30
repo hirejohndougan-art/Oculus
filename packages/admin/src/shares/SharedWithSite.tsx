@@ -252,7 +252,7 @@ export function SharedWithSite(props: {
               />
             </>
           )}
-          <ShowMore pages={offeredPages} what="offers" />
+          <ShowMore pages={offeredPages} what={t("admin.shares.shared_with_site.offers")} />
         </section>
         <section className={styles.panel} aria-labelledby="accepted-title">
           <h2 id="accepted-title" className={styles.sectionTitle}>

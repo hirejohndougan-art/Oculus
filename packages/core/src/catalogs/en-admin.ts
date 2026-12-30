@@ -865,7 +865,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authority_screen.loading": "Loading…",
   "admin.authorities.authority_screen.authority_not_found": "Authority not found",
   "admin.authorities.authority_screen.there_is_no_such_authority":
-    "There is no such authority on this site, or it couldn't be loaded.",
+    "There is no such authority on this site.",
   "admin.authorities.authority_screen.open_the_record": "Open the record",
   "admin.authorities.authority_screen.needs_attention": "Needs attention",
   "admin.authorities.authority_screen.related_people_families_and_organizations":
@@ -2600,8 +2600,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.roles.what_each_role_lets_a":
     "What each role lets a person do on the site where they hold it. Only system managers change System settings, sites, templates and vocabularies.",
   "admin.people.roles.these_are_oculus_s_built":
-    "These are Oculus's built-in roles and can't be changed. Roles of your own come in a later update.",
-  "admin.people.roles.built_in_roles_and_what": "Built-in roles and what they allow",
+    "Oculus's built-in roles come first and can't be changed. Your organization's own roles, if it has any, follow them: a system manager makes and changes those in Settings, under Custom roles.",
+  "admin.people.roles.built_in_roles_and_what": "Roles and what they allow",
   "admin.people.roles.role": "Role",
   "admin.people.roles.yes": "Yes",
   "admin.people.roles.no": "No",
@@ -3727,6 +3727,30 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.audit.sent_a_password_reset_link_to": "Sent a password reset link to",
   "admin.people.audit.signed_out_everywhere": "Signed out everywhere:",
   "admin.people.audit.made_a_system_manager": "Made a system manager:",
+  "admin.people.audit.asked_to_make_a_system_manager":
+    "Asked another system manager to make a system manager:",
+  "admin.people.audit.cancelled_making_a_system_manager":
+    "Cancelled the request to make a system manager:",
+  "admin.people.audit.asked_to_remove_a_system_manager":
+    "Asked another system manager to demote or disable",
+  "admin.people.audit.cancelled_removing_a_system_manager":
+    "Cancelled the request to demote or disable",
+  "admin.people.audit.demoted_a_system_manager": "Took system manager away from",
+  "admin.people.audit.someone": "someone",
+  "admin.people.audit.deed_missing": "missing",
+  "admin.people.audit.deed_signed": "signed",
+  "admin.people.audit.not_a_record_id":
+    "That isn't a record's ID. Copy the whole ID from the record's address, or leave this empty.",
+  "admin.people.types.read_only": "Read-only",
+  "admin.people.types.never": "never",
+  "admin.shares.shared_with_site.offers": "offers",
+  "admin.shares.sharing_panel.shares": "shares",
+  "admin.readingroom.reading_room.only_the_first_checkouts_are":
+    "Not every entry fits here: only the first 1,000 are listed. Choose one kind above to see fewer.",
+  "admin.authorities.authority_screen.authority_not_loaded": "This page couldn't be loaded",
+  "admin.authorities.link_names.last_linked": "“{name}”: {outcome}",
+  "admin.wizard.add_team_member.choose_the_part":
+    "You chose one part of the catalog, but not which. Go back and choose it, or choose the whole catalog.",
   "admin.people.audit.installed_oculus": "Installed Oculus",
   "admin.people.audit.went_back_to_oculus": "Went back to Oculus",
   "admin.people.audit.moved_removed_files_to_the_trash": "Moved removed files to the trash:",

@@ -22,6 +22,14 @@ export function useRoles() {
   });
 }
 
+/** What the organization's own roles are called, by key; empty for people who may not read them. */
+export type RoleNames = ReadonlyMap<string, string>;
+
+export function useRoleNames(): RoleNames {
+  const roles = useRoles();
+  return new Map((roles.data ?? []).map((r) => [r.role, r.label]));
+}
+
 /** Whether a query was refused for lack of rights (403). */
 export function refused(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
@@ -40,12 +48,13 @@ export function siteNames(me: Me): ReadonlyMap<string, string> {
 export function grantText(
   grant: { readonly role: string; readonly siteId: string | null; readonly scope?: string | null },
   sites: ReadonlyMap<string, string>,
+  roles: RoleNames,
 ): string {
   // An exhibit given to edit is in the change log as a role is, though it is none (T-207f).
   const role =
     grant.role === "exhibit_editor"
       ? t("admin.people.shared.one_exhibit_to_edit")
-      : (ROLE_NAMES[grant.role] ?? grant.role);
+      : (ROLE_NAMES[grant.role] ?? roles.get(grant.role) ?? grant.role);
   const site =
     grant.siteId === null
       ? t("admin.people.shared.every_site")
@@ -59,7 +68,8 @@ export function grantText(
 
 /**
  * An in-page confirmation for a dangerous action (no modal: T-046 found
- * React Aria's modals failing Alfa). Focus moves to it when it opens.
+ * React Aria's modals failing Alfa). Focus moves to it when it opens, and
+ * back to what opened it when it closes.
  */
 export function Confirm(props: {
   readonly id: string;
@@ -72,7 +82,13 @@ export function Confirm(props: {
 }) {
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
+    const from = document.activeElement;
     box.current?.focus();
+    return () => {
+      // Back to the button that opened it, unless the focus has gone on by itself (S-1969).
+      const now = document.activeElement;
+      if ((now === null || now === document.body) && from instanceof HTMLElement) from.focus();
+    };
   }, []);
   return (
     <section

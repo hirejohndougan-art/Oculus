@@ -396,6 +396,17 @@ describe("An authority's page", () => {
     ).toBeTruthy();
     expect(sent.some((s) => s.path.startsWith("/api/authorities/"))).toBe(false);
   });
+
+  it("never says the record is gone when it only couldn't be read (S-1968)", async () => {
+    server({
+      [`GET /api/authorities/${AGENT_ID}/uses?limit=50`]: [429, { error: "throttled" }],
+    });
+    renderAt(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "This page couldn't be loaded" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/no such authority/)).toBeNull();
+  });
 });
 
 describe("the list's memory", () => {

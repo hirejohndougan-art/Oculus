@@ -248,6 +248,7 @@ describe("the screen", () => {
 
   it("adds a new person from the name after the check for similar names, then links the group (S-476)", async () => {
     const NEW = "33333333-3333-4333-8333-333333333333";
+    let puts = 0;
     const letters = {
       key: "t-letter",
       version: 1,
@@ -286,27 +287,31 @@ describe("the screen", () => {
       "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
       "GET /api/templates": [200, { templates: [letters, people] }],
       "GET /api/record-types": [200, { recordTypes: [] }],
-      "GET /api/name-groups?template=t-letter&text=creator_text&link=creator&limit=20": [
+      "GET /api/name-groups?template=t-letter&text=creator_text&link=creator&limit=20": () => [
         200,
         {
-          groups: [
-            {
-              key: "ada teller",
-              names: [{ name: "Teller, Ada", records: 1 }],
-              records: [
-                {
-                  recordId: R1,
-                  title: "Invented letter",
-                  state: "draft",
-                  version: 1,
-                  linked: [],
-                  name: "Teller, Ada",
-                },
-              ],
-              recordCount: 1,
-              suggestions: [],
-            },
-          ],
+          // The first try fails, so the group stays; the second links its record.
+          groups:
+            puts > 1
+              ? []
+              : [
+                  {
+                    key: "ada teller",
+                    names: [{ name: "Teller, Ada", records: 1 }],
+                    records: [
+                      {
+                        recordId: R1,
+                        title: "Invented letter",
+                        state: "draft",
+                        version: 1,
+                        linked: [],
+                        name: "Teller, Ada",
+                      },
+                    ],
+                    recordCount: 1,
+                    suggestions: [],
+                  },
+                ],
           next: null,
           truncated: false,
           linkKinds: ["agent"],
@@ -317,6 +322,16 @@ describe("the screen", () => {
         { authorities: [{ recordId: AGENT, title: "Teller, Adah" }] },
       ],
       "POST /api/records": [201, { record: { id: NEW, title: "Teller, Ada" } }],
+      [`GET /api/records/${NEW}`]: [
+        200,
+        {
+          record: { ...stored(NEW, {}), kind: "agent", title: "Teller, Ada" },
+          version: 1,
+          state: "draft",
+          can: ALL,
+          inherited: [],
+        },
+      ],
       [`GET /api/records/${R1}`]: [
         200,
         {
@@ -327,7 +342,10 @@ describe("the screen", () => {
           inherited: [],
         },
       ],
-      [`PUT /api/records/${R1}`]: [200, {}],
+      [`PUT /api/records/${R1}`]: () => {
+        puts += 1;
+        return puts === 1 ? [503, { error: "busy" }] : [200, {}];
+      },
     });
     const user = userEvent.setup();
     renderAt(`/sites/${SITE_1}/link-names`);
@@ -362,5 +380,11 @@ describe("the screen", () => {
     expect(
       (put?.body as { record: { fields: Record<string, unknown> } }).record.fields.creator,
     ).toEqual({ recordId: NEW, label: "Teller, Ada" });
+    // Tried again: with the person just added, never a second one (S-1965).
+    await user.click(await within(card).findByRole("button", { name: "Link this record" }));
+    // The group is gone, and what became of it is still said.
+    expect(await screen.findByText(/No names left to link/)).toBeTruthy();
+    expect(screen.getByText("“Teller, Ada”: 1 saved.")).toBeTruthy();
+    expect(sent.filter((x) => x.method === "POST" && x.path === "/api/records")).toHaveLength(1);
   });
 });
