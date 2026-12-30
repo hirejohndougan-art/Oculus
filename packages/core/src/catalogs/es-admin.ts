@@ -16052,7 +16052,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "colleagues.photo_remove": "Quitar la foto",
   "colleagues.photo_unreadable":
     "No se puede leer ese archivo como imagen. Elija un JPEG o un PNG.",
-  "colleagues.field.displayName": "Nombre",
+  "colleagues.field.display_name": "Nombre",
   "colleagues.field.title": "Puesto o función",
   "colleagues.field.about": "Acerca de",
   "colleagues.field.subjects": "Temas que conoce",

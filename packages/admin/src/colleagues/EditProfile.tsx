@@ -65,7 +65,7 @@ function Form(props: { readonly person: OwnColleague; readonly mine: boolean }) 
     extra: { help?: string; multiline?: boolean; isRequired?: boolean } = {},
   ) => (
     <TextInput
-      label={t(`colleagues.field.${key}`)}
+      label={t(key === "displayName" ? "colleagues.field.display_name" : `colleagues.field.${key}`)}
       value={form[key]}
       maxLength={max}
       onChange={(value) => {
