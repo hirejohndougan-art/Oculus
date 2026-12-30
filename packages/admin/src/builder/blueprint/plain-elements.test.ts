@@ -41,6 +41,12 @@ describe("the list of elements", () => {
     ]);
   });
 
+  it("has a menu with what a header is for, or on a page with finding the way", () => {
+    const menu = [{ name: "nav-menu", title: "Menu", icon: "m" }];
+    expect(shownGroups(menu, named).map((g) => g.id)).toEqual(["way"]);
+    expect(shownGroups(menu, named, "", true).map((g) => g.id)).toEqual(["top"]);
+  });
+
   it("finds one by its name here, its own name or another word for it", () => {
     const [heading] = all.filter((e) => e.name === "heading");
     if (heading === undefined) throw new Error("no heading");

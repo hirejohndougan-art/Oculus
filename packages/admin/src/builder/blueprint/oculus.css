@@ -343,7 +343,7 @@
 #bpb-editor .pl-elements svg {
   color: #1d4f73;
 }
-#bpb-editor .pl-back {
+#bpb-editor .pl-text.pl-back {
   align-self: start;
   margin: -6px 0 8px;
   padding: 0;
@@ -763,4 +763,21 @@
 }
 #bpb-editor .bpb-field__reset:is(:hover, :focus-visible)::after {
   line-height: 24px;
+}
+/* How large the page is drawn is worked out by itself; it can be set while seeing it as a visitor (S-3240). */
+#bpb-editor .pl-tabs ~ .bpb-main .bpb-zoomctl {
+  display: none;
+}
+/* The exhibit's own form, as part of the panel rather than a card in it. */
+#bpb-editor .pl-details > section {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+#bpb-editor .pl-details section > h2:first-child {
+  margin-top: 0;
+}
+#bpb-editor .pl-panel > .pl-opens + .pl-part {
+  margin-top: 20px;
 }

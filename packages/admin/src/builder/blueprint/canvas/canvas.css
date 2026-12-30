@@ -889,7 +889,6 @@ html.bpb-is-canvas .bpb .leaflet-container {
 /* The page a header or footer is seen with, there to look at only. */
 .bpbc-seen {
   padding: 24px 0;
-  opacity: 0.55;
   pointer-events: none;
 }
 .bpbc-plain .bpbc-box--section,
@@ -910,7 +909,4 @@ html.bpb-is-canvas .bpb .leaflet-container {
 .bpbc-visitor .bpbc-loc-pop,
 .bpbc-visitor .bpb-editor-placeholder {
   display: none !important;
-}
-.bpbc-visitor .bpbc-seen {
-  opacity: 1;
 }

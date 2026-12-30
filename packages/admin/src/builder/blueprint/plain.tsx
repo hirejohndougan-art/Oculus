@@ -219,7 +219,12 @@ export function PlainElements(props: {
 }) {
   const [words, setWords] = useState("");
   const find = useId();
-  const groups = shownGroups(props.elements, (add) => t(`builder.plain.add.${add}`), words)
+  const groups = shownGroups(
+    props.elements,
+    (add) => t(`builder.plain.add.${add}`),
+    words,
+    props.inPart,
+  )
     .map((group) => ({
       ...group,
       tiles: group.tiles.filter(

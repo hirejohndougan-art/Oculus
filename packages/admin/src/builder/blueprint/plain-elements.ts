@@ -30,7 +30,7 @@ export const GROUPS = [
       "page-sources",
     ],
   ],
-  // Only a header or footer has these.
+  // What a header or footer is for.
   ["top", ["site-logo", "nav-menu", "site-link"]],
   [
     "archive",
@@ -171,6 +171,7 @@ export function shownGroups(
   elements: readonly Element[],
   pieceTitle: (add: Add) => string,
   words = "",
+  inPart = false,
 ): readonly { readonly id: Group; readonly tiles: readonly TileShown[] }[] {
   const wanted = words.trim().toLowerCase();
   const by = new Map(elements.map((e) => [e.name, e]));
@@ -186,9 +187,13 @@ export function shownGroups(
     const title = add === undefined ? e.title : pieceTitle(add);
     return fits(title, e) ? { tile, title, icon: e.icon } : undefined;
   };
+  // On a page there is no top or bottom to add to: a menu is one more way to find the way.
+  const top: readonly Tile[] = inPart ? [] : GROUPS[1][1];
   const groups: { id: Group; tiles: readonly TileShown[] }[] = GROUPS.map(([id, tiles]) => ({
     id,
-    tiles: tiles.flatMap((tile: Tile) => shown(tile) ?? []),
+    tiles: (id === "way" ? [...tiles, ...top] : id === "top" && !inPart ? [] : tiles).flatMap(
+      (tile: Tile) => shown(tile) ?? [],
+    ),
   }));
   const rest = elements.filter((e) => !listed.has(e.name));
   groups.push({ id: "rest", tiles: rest.flatMap((e) => shown(e.name) ?? []) });

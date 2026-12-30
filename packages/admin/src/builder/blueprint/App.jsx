@@ -2797,6 +2797,8 @@ export default function App() {
       __("Side panel", "blueprint-builder"),
       __("Dark editor", "blueprint-builder"),
       __("Page title", "blueprint-builder"),
+      __("Undo", "blueprint-builder"),
+      __("Redo", "blueprint-builder"),
     ];
     const groups = ribbonProps()
       .tabs.filter((one) => !one.contextual)
@@ -2905,6 +2907,7 @@ export default function App() {
       if ("pages" === tab) {
         return (
           <>
+            <h1>{t("builder.plain.tab.pages")}</h1>
             <PlainPages plain={plainData} go={goTo} say={sayError} />
             {exhibit && !exhibit.exhibitOnly && (
               <Opens title={t("builder.plain.pages_more")} run={() => openWindow("pages")} />
@@ -2930,6 +2933,7 @@ export default function App() {
         );
         return (
           <>
+            <h1>{t("builder.plain.tab.details")}</h1>
             <ExhibitDetails put={exhibit.details} />
             {["card", ...(exhibit.exhibitOnly ? [] : ["editors"]), "codes", "touch"].map(line)}
             {!exhibit.exhibitOnly && line("menu")}
