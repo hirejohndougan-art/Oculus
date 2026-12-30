@@ -2341,7 +2341,7 @@ F45	code	packages/admin/src/sitedesign/PublishBar.tsx	163	2026-12-29	b0349f8f33
 F45	code	packages/admin/src/sitedesign/PublishDate.tsx	214	2026-12-29	b9bf7b7250
 F45	code	packages/admin/src/sitedesign/RedirectsTab.tsx	280	2026-12-29	04dc0d1e1a
 F45	code	packages/admin/src/sitedesign/SaveProblems.tsx	46	2026-12-27	f3447e1843
-F45	code	packages/admin/src/sitedesign/SearchTab.tsx	290	2026-12-29	b11c79e543
+F45	code	packages/admin/src/sitedesign/SearchTab.tsx	290	2026-12-29	96540847f3
 F45	code	packages/admin/src/sitedesign/SiteDesign.module.css	348	2026-12-29	f0815987a6
 F45	code	packages/admin/src/sitedesign/SiteDesign.tsx	1429	2026-12-29	31fb1eecb4
 F45	code	packages/admin/src/sitedesign/SitePacks.tsx	108	2026-12-29	d555bc2f7a
