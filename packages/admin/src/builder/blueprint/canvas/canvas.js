@@ -508,9 +508,6 @@
   root.addEventListener(
     "click",
     function (e) {
-      if (e.target.closest(".bpbc-here")) {
-        return;
-      }
       var link = e.target.closest("a, button, input[type=submit]");
       if (link) {
         e.preventDefault();
@@ -701,35 +698,16 @@
   }
 
   /**
-   * "Add something here" (Oculus, S-2970): one after each part of the page,
-   * in the page's own flow, so it never covers anything.
+   * Oculus (S-3240): under a page, one place to drag things to instead of
+   * Blueprint's buttons, since what can be added is listed on the left.
    */
   function placeHere() {
-    Array.prototype.forEach.call(document.querySelectorAll(".bpbc-here"), function (n) {
-      n.parentNode.removeChild(n);
-    });
-    var after = E() && E().addPlaces ? E().addPlaces() : null;
-    addArea.hidden = !!after;
-    if (!after || after.none) {
-      schedule();
-      return;
+    var place = E() && E().addPlace ? E().addPlace() : null;
+    addArea.hidden = "none" === place;
+    addArea.classList.toggle("is-drop", "end" === place);
+    if (place) {
+      addArea.querySelector(".bpbc-add__hint").textContent = t("dropHere");
     }
-    (after.length ? after : [""]).forEach(function (id) {
-      var part = id ? byId(id) : null;
-      if (id && !part) {
-        return;
-      }
-      var here = mk("div", "bpbc-here", '<button type="button">' + icon("plus") + "<span></span></button>");
-      here.querySelector("span").textContent = t("addHere");
-      here.firstChild.addEventListener("click", function () {
-        E().addAfter(id);
-      });
-      if (part) {
-        part.parentNode.insertBefore(here, part.nextSibling);
-      } else {
-        root.appendChild(here);
-      }
-    });
     schedule();
   }
 

@@ -8425,6 +8425,51 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The exhibit and its pages can't be brought back after this. Its photos and records stay in the archive.",
   "exhibits.erase_yes": "Erase it for good",
   "exhibits.leave_it": "Leave it as it is",
+  "exhibits.several.group": "Several exhibits at once",
+  "exhibits.several.select": "Select {name}",
+  "exhibits.several.select_all": "{count, plural, one {Select it} other {Select all #}}",
+  "exhibits.several.selected": "{count} selected",
+  "exhibits.several.working": "Working: {done} of {of} done",
+  "exhibits.several.empty": "Empty the Trash",
+  "exhibits.several.past_sure":
+    "Move {count, plural, one {# exhibit} other {# exhibits}} to Past exhibits?",
+  "exhibits.several.past_what":
+    "They come off the site now. An old link to one says the exhibit has closed. All of each is kept, and you can put it back up any time.",
+  "exhibits.several.past_yes": "Move them to past exhibits",
+  "exhibits.several.trash_sure":
+    "Move {count, plural, one {# exhibit} other {# exhibits}} to the Trash?",
+  "exhibits.several.trash_what":
+    "Visitors stop seeing any that are on the site now. Each stays in the Trash with its pages for 30 days, where you can put it back, and is then erased for good.",
+  "exhibits.several.trash_yes": "Delete them",
+  "exhibits.several.back_sure":
+    "Put {count, plural, one {# exhibit} other {# exhibits}} back on the site?",
+  "exhibits.several.back_what":
+    "Visitors see them again now, as they are here. A last day that is over is taken off.",
+  "exhibits.several.back_yes": "Put them back",
+  "exhibits.several.back_anyway": "Put them back anyway",
+  "exhibits.several.erase_sure":
+    "Erase {count, plural, one {# exhibit} other {# exhibits}} for good?",
+  "exhibits.several.erase_what":
+    "The exhibits and their pages can't be brought back after this. Their photos and records stay in the archive.",
+  "exhibits.several.erase_yes": "Erase them for good",
+  "exhibits.several.empty_sure":
+    "Empty the Trash? {count, plural, one {# exhibit} other {# exhibits}} will be erased for good.",
+  "exhibits.several.empty_yes": "Erase everything in the Trash",
+  "exhibits.several.leave": "Leave them as they are",
+  "exhibits.several.said_past":
+    "{count, plural, one {# exhibit is} other {# exhibits are}} in Past exhibits. Visitors no longer see them.",
+  "exhibits.several.said_trash":
+    "{count, plural, one {# exhibit was} other {# exhibits were}} deleted.",
+  "exhibits.several.said_back":
+    "{count, plural, one {# exhibit is} other {# exhibits are}} on the site again.",
+  "exhibits.several.said_out":
+    "{count, plural, one {# exhibit is} other {# exhibits are}} out of the Trash. Any that had been on the site are in Past exhibits, the others in Drafts.",
+  "exhibits.several.said_erased":
+    "{count, plural, one {# exhibit was} other {# exhibits were}} erased for good.",
+  "exhibits.several.failed":
+    "{count, plural, one {# exhibit wasn't changed} other {# exhibits weren't changed}}:",
+  "exhibits.several.warned":
+    "The accessibility check found things to look at, so {count, plural, one {# exhibit isn't} other {# exhibits aren't}} back on the site yet:",
   "exhibits.said.past": "{name} is in Past exhibits. Visitors no longer see it.",
   "exhibits.said.trash": "{name} was deleted.",
   "exhibits.said.back": "{name} is on the site again.",

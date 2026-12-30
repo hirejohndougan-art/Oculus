@@ -1,9 +1,10 @@
 /**
  * What the plain builder (S-2970; John, 2026-12-27: "the backend is
- * confusing") shows beside a page, header or footer: the exhibit's or the
- * site's other pages and its header and footer, to open; adding a page; and,
- * for an exhibit's opening page, its name in the menu and swapping in a page
- * the site already has. Each change is a save of the draft, like any other.
+ * confusing"; its tabs since S-3240) shows for a page, header or footer: the
+ * exhibit's or the site's pages, to open, add and put in order; where its
+ * header and footer are changed; and, for an exhibit's opening page, its name
+ * in the menu and swapping in a page the site already has. Each change is a
+ * save of the draft, like any other.
  */
 import { EMPTY_BUILT } from "../../pages";
 import { t } from "../../../i18n";
@@ -25,7 +26,6 @@ export interface PlainPlace {
   readonly name: string;
   readonly href: string;
   readonly here: boolean;
-  readonly note?: string;
 }
 
 export interface PlainPage {
@@ -36,9 +36,20 @@ export interface PlainPage {
 export interface Plain {
   /** The exhibit's name, or the site's. */
   readonly name: string;
-  /** Where Leave goes. */
+  /** Where the link at the top left goes, and what it says. */
   readonly leave: string;
-  readonly every: readonly PlainPlace[];
+  readonly leaveTo: string;
+  /** Where the header is changed, with the page now open under it; undefined: it has none of its own yet. */
+  readonly header?: string;
+  /** Where the footer is; left out for someone who may not change it. */
+  readonly footer?: string;
+  /** Where the site's colors and fonts are chosen; an exhibit's are chosen in the builder. */
+  readonly theme?: string;
+  /** From a header or footer: the page to go back to, and its ID; "" when there is none. */
+  readonly page: string;
+  readonly shown: string;
+  /** Puts one of the exhibit's story pages at that place among them. */
+  readonly move?: (pageId: string, to: number) => Promise<void>;
   readonly pages: readonly PlainPlace[];
   /** Every page, when there are more than those listed. */
   readonly all?: string;
@@ -110,16 +121,50 @@ export function swapped(exhibit: Exhibit, pageId: string, was: string): Exhibit 
   return { ...next, pageIds: [coverPageId, ...pageIds] };
 }
 
+/**
+ * The exhibit with a page at that place among its story pages. Its menu
+ * follows: the links to its pages change places among themselves, wherever
+ * they stand, when they were in the pages' order before. One put in an order
+ * of its own is left as it is.
+ */
+export function reordered(exhibit: Exhibit, pageId: string, to: number): Exhibit {
+  const { pageIds, menu } = exhibit;
+  const from = pageIds.indexOf(pageId);
+  if (from < 0 || to < 0 || to >= pageIds.length || to === from) return exhibit;
+  const next = pageIds.toSpliced(from, 1).toSpliced(to, 0, pageId);
+  const pageOf = (item: NonNullable<Exhibit["menu"]>[number]) =>
+    item.link?.type === "page" && pageIds.includes(item.link.pageId) ? item.link.pageId : undefined;
+  const linked = (menu ?? []).filter((item) => pageOf(item) !== undefined);
+  const by = (order: readonly string[]) =>
+    [...linked].sort((a, b) => order.indexOf(pageOf(a) ?? "") - order.indexOf(pageOf(b) ?? ""));
+  if (menu === undefined || by(pageIds).some((item, i) => item !== linked[i]))
+    return { ...exhibit, pageIds: next };
+  const turns = by(next)[Symbol.iterator]();
+  return {
+    ...exhibit,
+    pageIds: next,
+    menu: menu.map((item) => (pageOf(item) === undefined ? item : (turns.next().value ?? item))),
+  };
+}
+
 export async function plainOf(options: {
   readonly site: EditedSite;
   readonly id: Target;
   readonly siteName: string;
   /** The exhibit a builder of the site's footer was opened from. */
   readonly from?: string;
+  /** The page a header or footer was opened from, shown with it. */
+  readonly page?: string;
 }): Promise<Plain> {
   const { site, id, siteName } = options;
   const at = `/sites/${encodeURIComponent(site.siteId)}/design`;
   const builder = (page: string) => `${at}/pages/${encodeURIComponent(page)}/builder`;
+  /** The page that is open, or was before the header or footer. */
+  const back = isPart(id) ? options.page : id;
+  const under = (href: string) =>
+    back === undefined
+      ? href
+      : `${href}${href.includes("?") ? "&" : "?"}page=${encodeURIComponent(back)}`;
   const exhibitId = site.exhibitOf(id) ?? (id === "footer" ? options.from : undefined);
   if (exhibitId === undefined) {
     const { parts, total } = await someParts(
@@ -127,6 +172,7 @@ export async function plainOf(options: {
       { kind: "page", exhibit: "none" },
       LISTED,
     );
+    const shown = back ?? parts[0]?.id ?? "";
     const place = (page: { readonly id: string; readonly name: string }): PlainPlace => ({
       id: page.id,
       name: page.name,
@@ -136,23 +182,13 @@ export async function plainOf(options: {
     const open = isPart(id) ? undefined : site.page(id);
     return {
       name: siteName,
-      leave: isPart(id) ? `${at}/headers-footers` : `${at}/pages`,
-      every: [
-        {
-          id: "header",
-          name: t("builder.plain.header"),
-          note: t("builder.plain.top"),
-          href: `${at}/headers-footers/header/builder`,
-          here: id === "header",
-        },
-        {
-          id: "footer",
-          name: t("builder.plain.footer"),
-          note: t("builder.plain.bottom"),
-          href: `${at}/headers-footers/footer/builder`,
-          here: id === "footer",
-        },
-      ],
+      leave: isPart(id) && back === undefined ? `${at}/headers-footers` : `${at}/pages`,
+      leaveTo: t("builder.plain.design"),
+      header: under(`${at}/headers-footers/header/builder`),
+      footer: under(`${at}/headers-footers/footer/builder`),
+      theme: `${at}/themes`,
+      page: back === undefined && parts[0] === undefined ? `${at}/pages` : builder(shown),
+      shown,
       pages: [
         // The one that is open is always listed.
         ...(open === undefined || parts.some((p) => p.id === id)
@@ -205,28 +241,20 @@ export async function plainOf(options: {
   const menuName = isPart(id) ? undefined : labelled(exhibit, id);
   return {
     name: exhibit.title,
-    leave: `${home}/overview`,
-    every: [
-      {
-        id: "header",
-        name: t("builder.plain.header"),
-        note: t("builder.plain.top"),
-        // One shown with the site's header is given its own on its Header tab first.
-        href: exhibit.header === undefined ? `${home}/header` : `${home}/header/builder`,
-        here: id === "header",
-      },
-      ...(site.exhibitOnly
-        ? []
-        : [
-            {
-              id: "footer",
-              name: t("builder.plain.footer"),
-              note: t("builder.plain.bottom"),
-              href: `${at}/headers-footers/footer/builder?exhibit=${encodeURIComponent(exhibitId)}`,
-              here: id === "footer",
-            },
-          ]),
-    ],
+    leave: `${at}/exhibits`,
+    leaveTo: t("builder.plain.exhibits"),
+    // One shown with the site's header is given its own first.
+    ...(exhibit.header === undefined ? {} : { header: under(`${home}/header/builder`) }),
+    ...(site.exhibitOnly
+      ? {}
+      : {
+          footer: under(
+            `${at}/headers-footers/footer/builder?exhibit=${encodeURIComponent(exhibitId)}`,
+          ),
+        }),
+    page: builder(back ?? exhibit.coverPageId),
+    shown: back ?? exhibit.coverPageId,
+    move: (pageId, to) => change((now) => reordered(now, pageId, to)),
     pages: ids.map((page) => ({
       id: page,
       name: page === exhibit.coverPageId ? t("builder.plain.opening") : (names.get(page) ?? "…"),

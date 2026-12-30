@@ -2,7 +2,7 @@
 // An exhibit's own workspace in Design (T-207d): the list it is opened from,
 // making one and taking one off, and its Overview, Pages, Header and Menus.
 // Every name is invented.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeServer, me, ORG_A, renderAt, SITE_1, type Reply } from "../testing.fixtures";
@@ -214,9 +214,15 @@ describe("the Exhibits list (T-088i2, T-207d)", () => {
   it("opens each in its own workspace, with tabs of its own", async () => {
     const { router } = serve("");
     expect(await screen.findByText("3 pages, always on view")).toBeTruthy();
+    // It opens in the builder, on its opening page (S-3240); its tabs keep their addresses.
     await userEvent.click(screen.getByRole("link", { name: "Saving the depot" }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        `/sites/${SITE_1}/design/pages/${RAILS.coverPageId}/builder`,
+      );
+    });
+    await act(() => router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/overview`));
     expect(await screen.findByRole("heading", { level: 1, name: "Saving the depot" })).toBeTruthy();
-    expect(router.state.location.pathname).toMatch(/\/overview$/);
     const tabs = screen.getByRole("navigation", { name: "This exhibit" });
     expect(
       within(tabs)
@@ -745,10 +751,9 @@ describe("copying (T-207n)", () => {
     const { sent, router } = serve("");
     await screen.findByText("3 pages, always on view");
     await press("Copy Saving the depot");
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Copy of Saving the depot" }),
-    ).toBeTruthy();
-    expect(router.state.location.pathname).toMatch(/\/exhibits\/[^/]+f\/overview$/);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toMatch(/\/design\/pages\/[^/]+\/builder$/);
+    });
     expect(sent.find((s) => s.path.endsWith("/copy"))).toMatchObject({
       method: "POST",
       path: `/api/sites/${SITE_1}/exhibits/${RAILS.id}/copy`,

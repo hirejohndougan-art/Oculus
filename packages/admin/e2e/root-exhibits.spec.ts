@@ -81,8 +81,12 @@ test("an exhibit is published, taken down and thrown away by itself", async ({ p
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${design}/exhibits?show=drafts`);
-    await page.getByRole("link", { name: "Lamps of the town" }).click();
-    await page.getByRole("link", { name: "Publish", exact: true }).click();
+    // It opens in the builder (S-3240); its other screens keep their addresses.
+    await expect(page.getByRole("link", { name: "Lamps of the town" })).toHaveAttribute(
+      "href",
+      `${design}/exhibits/${uuid(9)}`,
+    );
+    await page.goto(`${design}/exhibits/${uuid(9)}/publish`);
     await expect(page.getByText("This exhibit isn't published yet.")).toBeVisible();
     expect(await fits(page)).toBeLessThanOrEqual(0);
     await accessible(page, `Design, an exhibit not published (${name})`);
@@ -239,9 +243,9 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await expect(page.getByRole("banner").getByText("Invented tides")).toBeVisible();
   await expect(
     page
-      .getByRole("navigation", { name: "The other pages" })
-      .getByRole("link", { name: /^Header/ }),
-  ).toHaveAttribute("aria-current", "page");
+      .getByRole("navigation", { name: "What to work on" })
+      .getByRole("button", { name: "Look", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
   const canvas = page.locator("iframe").first().contentFrame();
   await expect(canvas.getByRole("link", { name: "To the invented archive" })).toBeVisible();
   await expect(canvas.getByRole("link", { name: "Invented tides" }).first()).toBeVisible();

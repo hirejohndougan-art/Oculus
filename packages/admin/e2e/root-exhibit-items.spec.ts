@@ -173,10 +173,13 @@ test("an exhibit's items and copies (T-207i, T-207k, T-207n)", async ({ page, br
   }
   await page.goto(`${design}/exhibits`);
   await page.getByRole("button", { name: "Copy Signals of the line" }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Copy of Signals of the line" }),
-  ).toBeVisible();
-  const copy = /exhibits\/([0-9a-f-]{36})\/overview$/.exec(page.url())?.[1] ?? "";
+  await expect(page.locator(".pl-name")).toHaveText("Copy of Signals of the line");
+  await page.goto(`${design}/exhibits?show=drafts`);
+  const copied = await page
+    .getByRole("link", { name: "Copy of Signals of the line", exact: true })
+    .getAttribute("href");
+  const copy = /exhibits\/([0-9a-f-]{36})$/.exec(copied ?? "")?.[1] ?? "";
+  expect(copy).not.toBe("");
   const hidden = await page.request.get(`${publicSite}/exhibits/signals-copy`, {
     headers: { accept: "text/html" },
   });

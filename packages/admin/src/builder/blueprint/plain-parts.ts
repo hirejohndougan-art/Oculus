@@ -1,7 +1,7 @@
 /**
  * A page as someone sees it (S-2970): the parts one under another that can
- * be moved, copied and deleted whole, and what "Add something here" puts
- * between them. Pure, on the editor's own elements.
+ * be moved, copied and deleted whole, and the small arrangements put beside
+ * them. Pure, on the editor's own elements.
  *
  * A section with several columns is one part, "Photo with words" say; so is
  * a Box. A section of one column holds its elements one under another, so
@@ -157,12 +157,13 @@ function placed(
   return elements.toSpliced(place.top, 1, first, one, again);
 }
 
-/** The page with new pieces after that part, or at the end; and the ID of what to open for writing. */
-export function addAfter(
+/** The page with new pieces beside that part, or at the end; and the ID of what to open for writing. */
+export function addBeside(
   elements: readonly El[],
-  after: string | undefined,
+  beside: string | undefined,
   piece: Piece,
   id: () => string,
+  where: "before" | "after" = "after",
 ): { readonly elements: readonly El[]; readonly open: string } {
   const named = ({ elements: inside, ...one }: Piece): El => ({
     ...one,
@@ -178,7 +179,7 @@ export function addAfter(
           .map(first)
           .find((e) => e !== undefined);
   return {
-    elements: placed(elements, after, top, "after", id),
+    elements: placed(elements, beside, top, where, id),
     open: (first(top) ?? top).id,
   };
 }
@@ -216,19 +217,9 @@ export function pictureOf(part: El | undefined): El | undefined {
   return undefined;
 }
 
-/* ---------------- what "Add something here" offers ---------------- */
+/* ---------------- small arrangements to start from ---------------- */
 
-export const ADDS = [
-  "words",
-  "photo",
-  "photo_words",
-  "photos",
-  "timeline",
-  "map",
-  "record",
-  "video",
-  "sources",
-] as const;
+export const ADDS = ["words", "photo_words", "timeline", "map", "sources"] as const;
 export type Add = (typeof ADDS)[number];
 
 const widget = (widgetType: string, settings: Record<string, unknown> = {}): Piece => ({
@@ -254,12 +245,8 @@ export function pieceOf(add: Add): Piece {
   switch (add) {
     case "words":
       return words(t("builder.plain.start.words"));
-    case "photo":
-      return widget("image");
     case "photo_words":
       return columns([widget("image")], [words(t("builder.plain.start.photo"))]);
-    case "photos":
-      return widget("gallery");
     case "timeline":
       return widget("timeline", {
         items: [1, 2, 3].map((n) => ({
@@ -273,10 +260,6 @@ export function pieceOf(add: Add): Piece {
       });
     case "map":
       return widget("places-map", { heading: t("builder.plain.start.map") });
-    case "record":
-      return widget("featured-record");
-    case "video":
-      return widget("video");
     case "sources":
       return columns([
         widget("heading", { title: t("builder.plain.start.sources"), tag: "h2" }),
@@ -294,10 +277,6 @@ export function partName(part: El | undefined): string | undefined {
   switch (part.widgetType) {
     case "text-editor":
       return t("builder.plain.add.words");
-    case "image":
-      return t("builder.plain.add.photo");
-    case "gallery":
-      return t("builder.plain.add.photos");
     default:
       return undefined;
   }

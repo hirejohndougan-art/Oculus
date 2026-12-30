@@ -869,34 +869,35 @@ html.bpb-is-canvas .bpb .leaflet-container {
   display: none;
 }
 
-/* The plain layout (Oculus, S-2970): "Add something here", and only what was clicked outlined. */
-.bpbc-here {
-  clear: both;
-  width: 100%;
-  padding: 14px 0;
-  text-align: center;
+/* Oculus's own screen (S-2970, S-3240): one place to drag to, and only what was clicked outlined. */
+.bpbc-add.is-drop .bpbc-add__btns {
+  display: none;
 }
-.bpb-is-canvas .bpbc-here button {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 0 20px;
-  border: 2px dashed #1d4f73;
-  border-radius: 24px;
-  background: #ffffff;
+.bpbc-add.is-drop .bpbc-add__inner {
+  min-height: 96px;
+  border-color: #1d4f73;
+}
+.bpbc-add.is-drop.is-empty .bpbc-add__inner {
+  min-height: 260px;
+}
+.bpbc-add.is-drop .bpbc-add__hint {
   color: #1d4f73;
   font:
     700 15px "Open Sans",
     sans-serif;
-  cursor: pointer;
 }
-.bpb-is-canvas .bpbc-here button:hover {
-  background: #eef4f8;
+/* The page under a header brings the site's own rules again: the header keeps both sides. */
+.bpb-is-canvas .site-header-bp {
+  display: block;
+  padding: 0;
 }
-.bpb-is-canvas .bpbc-here button:focus-visible {
-  outline: 3px solid #0b57d0;
-  outline-offset: 2px;
+.bpb-is-canvas .site-header-bp > .bpb {
+  width: 100%;
+}
+/* The page a header or footer is seen with, there to look at only. */
+.bpbc-seen {
+  padding: 24px 0;
+  pointer-events: none;
 }
 .bpbc-plain .bpbc-box--section,
 .bpbc-plain .bpbc-box--inner,
@@ -911,9 +912,7 @@ html.bpb-is-canvas .bpb .leaflet-container {
 .bpbc-plain .bpbc-box--selected {
   outline: 3px solid #f0792d;
 }
-html:not(.bpbc-plain) .bpbc-around,
 .bpbc-visitor .bpbc-layer,
-.bpbc-visitor .bpbc-here,
 .bpbc-visitor .bpbc-add,
 .bpbc-visitor .bpbc-loc-pop,
 .bpbc-visitor .bpb-editor-placeholder {

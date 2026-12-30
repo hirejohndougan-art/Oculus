@@ -6,12 +6,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  allTools,
   accessible,
   collectErrors,
   eraseExhibit,
   gradientPng,
   makeExhibit,
+  savedInBuilder,
   signInRoot,
   uploadIn,
 } from "./helpers";
@@ -33,7 +33,6 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
@@ -105,11 +104,10 @@ test("an exhibit's card is made on its own tab, and several fade on a page", asy
   const canvas = page.frameLocator("iframe.bpb-frame");
   await expect(canvas.getByText("[Begin the story here.]")).toBeVisible();
   const editor = page.locator("#bpb-editor");
-  await editor.getByRole("button", { name: "Exhibit Card", exact: true }).first().click();
+  await editor.getByRole("button", { name: "Exhibit card", exact: true }).first().click();
   await expect(canvas.locator(".xcard").first()).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "builder.png") });
-  await editor.getByRole("button", { name: "Save draft" }).first().click();
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  await savedInBuilder(page);
   await publish(wharves);
 
   for (const [size, width] of WIDTHS) {

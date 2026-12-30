@@ -274,6 +274,106 @@ describe("erasing one (S-2940)", () => {
     expect(await rowsOf(id)).toBe(0);
   });
 
+  /** Puts words on one's main page that leads to the other's. */
+  const leadTo = async (from: Exhibited, to: Exhibited) => {
+    const page = ok(await service.readSitePage(as, site, from.exhibit.coverPageId));
+    const { blueprint, ...rest } = page.document as {
+      readonly blueprint: { readonly elements: readonly object[] };
+    };
+    const link = { type: "page", pageId: to.exhibit.coverPageId };
+    const words = {
+      id: "goon001",
+      elType: "widget",
+      widgetType: "text-editor",
+      settings: { editor: [{ type: "paragraph", runs: [{ text: "Go on", link }] }] },
+    };
+    const box = { id: "goon002", elType: "container", settings: {}, elements: [words] };
+    ok(
+      await service.saveSitePageChanges(as, site, {
+        pages: [{ ...rest, blueprint: { ...blueprint, elements: [...blueprint.elements, box] } }],
+        versions: { [page.id]: page.version },
+      }),
+    );
+  };
+  type Exhibited = Awaited<ReturnType<typeof exhibit>>;
+
+  it("erases several at once, even two that lead to each other, and only those named (S-3230)", async () => {
+    const all = [
+      await exhibit("Rails", false),
+      await exhibit("Tides", false),
+      await exhibit("Kites", false),
+      await exhibit("Lamps", false),
+    ] as const;
+    const [rails, tides, kites, lamps] = all;
+    await leadTo(rails, tides);
+    await leadTo(tides, rails);
+    for (const { id } of [rails, tides, kites])
+      ok(await service.putSiteExhibitAway(as, site, id, "trash"));
+    // Neither can go by itself while the other leads to it.
+    expect(codes(await service.eraseSiteExhibit(as, site, rails.id))).toEqual(["still_used"]);
+    const done = ok(await service.eraseSiteExhibits(as, site, [rails.id, tides.id, lamps.id]));
+    expect([...done.erased].sort()).toEqual([rails.id, tides.id].sort());
+    // One that isn't in the Trash stays as it is.
+    expect(done.kept.map((k) => [k.id, k.issues.map((i) => i.code)])).toEqual([
+      [lamps.id, ["not_in_trash"]],
+    ]);
+    expect(await rowsOf(rails.id)).toBe(0);
+    expect(await rowsOf(tides.exhibit.coverPageId)).toBe(0);
+    expect(await places()).toEqual({ site: 0, drafts: 1, past: 0, trash: 1 });
+    // One already gone is in neither list.
+    expect(ok(await service.eraseSiteExhibits(as, site, [rails.id, kites.id]))).toEqual({
+      erased: [kites.id],
+      kept: [],
+    });
+    const log = await owner.rows(sql`
+      SELECT exhibit_id FROM public.site_design_publications
+      WHERE site_id = ${site}::uuid AND action = 'discarded'`);
+    expect(log).toHaveLength(3);
+  });
+
+  it("keeps one of several that is still led to, and what that one leads to in turn (S-3230)", async () => {
+    const [rails, tides, kites, lamps] = [
+      await exhibit("Rails", false),
+      await exhibit("Tides", false),
+      await exhibit("Kites", false),
+      await exhibit("Lamps", false),
+    ];
+    // Lamps, which stays, leads to Rails, which leads to Tides.
+    await leadTo(lamps, rails);
+    await leadTo(rails, tides);
+    const three = [tides.id, rails.id, kites.id];
+    for (const id of three) ok(await service.putSiteExhibitAway(as, site, id, "trash"));
+    const done = ok(await service.eraseSiteExhibits(as, site, three));
+    expect(done.erased).toEqual([kites.id]);
+    expect(done.kept.map((k) => [k.id, k.issues[0]?.code])).toEqual([
+      [rails.id, "still_used"],
+      [tides.id, "still_used"],
+    ]);
+    expect(done.kept[0]?.issues[0]?.message).toContain('"Lamps" still uses it');
+    expect((await now(rails.id)).away?.place).toBe("trash");
+  });
+
+  it("is refused to anyone but the site's managers, and for a list that isn't one (S-3230)", async () => {
+    const { id } = await exhibit("Rails", false);
+    const volunteer = await folks.member(org, `away-several-${String(count)}`);
+    await writer.transaction((tx) => addExhibitEditor(tx, org, site, id, volunteer, folks.root));
+    ok(await service.putSiteExhibitAway(as, site, id, "trash"));
+    const them = { organizationId: org, actor: actorOf(volunteer) };
+    const stranger = { organizationId: newOrganizationId(), actor: as.actor };
+    for (const who of [them, stranger])
+      expect((await service.eraseSiteExhibits(who, site, [id])).ok).toBe(false);
+    for (const bad of [undefined, [], "all", [id, "x"], Array(101).fill(id)])
+      expect(codes(await service.eraseSiteExhibits(as, site, bad))).toEqual(["invalid_option"]);
+    // Another site's own is none of this one's.
+    const other = await makeSite(service, folks.root, org, `Invented annex ${String(count)}`);
+    const root = { organizationId: org, actor: actorOf(folks.root) };
+    expect(ok(await service.eraseSiteExhibits(root, other, [id]))).toEqual({
+      erased: [],
+      kept: [],
+    });
+    expect((await now(id)).away?.place).toBe("trash");
+  });
+
   it("happens by itself after thirty days, not a day before", async () => {
     const { id } = await exhibit("Rails");
     ok(await service.putSiteExhibitAway(as, site, id, "trash"));

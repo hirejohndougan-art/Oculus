@@ -7,7 +7,6 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  allTools,
   accessible,
   accessibleDialog,
   ask,
@@ -28,8 +27,6 @@ test("the site's pictures are added, found, filed, cropped and deleted", async (
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  // The full editor; the plain layout has its own test.
-  await allTools(page);
   await signInRoot(page);
   await openSeedSite(page);
   const siteId = new URL(page.url()).pathname.split("/")[2] ?? "";

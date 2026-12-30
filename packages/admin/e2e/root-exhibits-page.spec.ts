@@ -4,14 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  accessible,
-  collectErrors,
-  eraseExhibit,
-  makeExhibit,
-  savedByItself,
-  signInRoot,
-} from "./helpers";
+import { accessible, collectErrors, makeExhibit, savedByItself, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -130,6 +123,23 @@ test("a new exhibit's main page keeps its list, and the Exhibits page lists it o
   await expect(visitor.getByText("This exhibit has closed")).toHaveCount(0);
   await visitor.close();
 
-  await eraseExhibit(page, siteId, "Invented harbour lights", "trash");
+  // Two more, ticked and deleted together, and then the whole Trash emptied (S-3230).
+  for (const name of ["Invented kites", "Invented lamps"]) await makeExhibit(page, siteId, name);
+  await page.goto(`${list}?show=drafts`);
+  for (const name of ["Invented kites", "Invented lamps"])
+    await page.getByRole("checkbox", { name: `Select ${name}` }).press("Space");
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await shoot(page, "several");
+  await page.getByRole("button", { name: "Delete them" }).click();
+  await expect(page.getByText("2 exhibits were deleted.")).toBeVisible();
+  await place(/^Trash \(3\)/);
+  await page.getByRole("button", { name: "Empty the Trash" }).click();
+  await expect(
+    page.getByText("Empty the Trash? 3 exhibits will be erased for good."),
+  ).toBeVisible();
+  await shoot(page, "emptying");
+  await page.getByRole("button", { name: "Erase everything in the Trash" }).click();
+  await expect(page.getByText("The Trash is empty.")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -2,10 +2,11 @@
  * The site's exhibits (T-088i2, D-175; T-207d; laid out anew by S-2940;
  * John, 2026-12-27): On the site, Drafts, Past exhibits and Trash, each
  * listed a screenful at a time and searched on the server (T-208c, D-1032).
- * One is opened in a workspace of its own (ExhibitEditor.tsx), and made on a
- * page of its own (NewExhibit.tsx).
+ * One is opened in the builder (S-3240), and made by the steps of
+ * ExhibitWizard.tsx.
  *
- * Moving one between them, and what is asked first, is in ExhibitMoves.tsx.
+ * Moving one between them, and what is asked first, is in ExhibitMoves.tsx;
+ * several at once, and emptying the Trash, in ExhibitsTogether.tsx.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -24,6 +25,7 @@ import { ExhibitBar } from "./ExhibitBar";
 import { dayOfMoment, momentInWords, onView } from "./exhibitDays";
 import { AskMove, useMove, type Move } from "./ExhibitMoves";
 import styles from "./ExhibitsTab.module.css";
+import { PickOne, Together } from "./ExhibitsTogether";
 import { ShowMore } from "./PageList";
 import {
   usePagesSummary,
@@ -103,6 +105,7 @@ export function ExhibitsTab(props: { readonly siteId: string }) {
         key={place}
         siteId={siteId}
         place={place}
+        count={counts?.[place] ?? 0}
         find={settled}
         onMoved={(to) => {
           setAsked(to === "site" ? {} : { show: to });
@@ -136,6 +139,8 @@ function aboutOf(part: ListedPart, place: ExhibitPlace): string {
 function Rows(props: {
   readonly siteId: string;
   readonly place: ExhibitPlace;
+  /** How many are here, found or not. */
+  readonly count: number;
   readonly find: string;
   readonly onMoved: (to: ExhibitPlace) => void;
 }) {
@@ -149,10 +154,12 @@ function Rows(props: {
   });
   const [asking, setAsking] = useState<{ readonly id: string; readonly move: Move }>();
   const [said, setSaid] = useState<string>();
+  /** Those ticked, to be moved together (S-3230). */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const go = useNavigate();
   // A copied exhibit opens, as a new one does (T-207n).
   const copies = useCopies(siteId, "exhibits", (copy) =>
-    go(`/sites/${siteId}/design/exhibits/${copy.id}/overview`),
+    go(`/sites/${siteId}/design/exhibits/${copy.id}`),
   );
   const back = useMove(siteId, () => undefined);
   const look = useLookThrough(siteId);
@@ -188,13 +195,9 @@ function Rows(props: {
       })}
       onPress={() => {
         // One still being made opens at the step it was left at (S-2950).
-        const where =
-          place !== "drafts"
-            ? "overview"
-            : part.setup === undefined
-              ? "pages"
-              : `setup/${String(part.setup)}`;
-        void go(`/sites/${siteId}/design/exhibits/${part.id}/${where}`);
+        const step =
+          place === "drafts" && part.setup !== undefined ? `/setup/${String(part.setup)}` : "";
+        void go(`/sites/${siteId}/design/exhibits/${part.id}${step}`);
       }}
     >
       {t(place === "drafts" ? "exhibits.keep_building" : "exhibits.edit")}
@@ -261,6 +264,18 @@ function Rows(props: {
   return (
     <section aria-label={t(`exhibits.place.${place}`)}>
       <div aria-live="polite">{said === undefined ? null : <Note tone="green">{said}</Note>}</div>
+      <Together
+        siteId={siteId}
+        place={place}
+        count={props.count}
+        shown={list.parts}
+        picked={picked}
+        onPick={setPicked}
+        onStart={() => {
+          setSaid(undefined);
+          setAsking(undefined);
+        }}
+      />
       {list.parts.length === 0 ? (
         <p role="status" className={records.meta}>
           {t(find === "" ? `exhibits.place_empty.${place}` : "exhibits.none_found")}
@@ -270,6 +285,16 @@ function Rows(props: {
           {list.parts.map((part) => (
             <li key={part.id}>
               <div className={styles.row}>
+                <PickOne
+                  name={part.name}
+                  picked={picked.has(part.id)}
+                  onChange={(on) => {
+                    const next = new Set(picked);
+                    if (on) next.add(part.id);
+                    else next.delete(part.id);
+                    setPicked(next);
+                  }}
+                />
                 <div className={styles.photo}>
                   {pictures(part) === "" ? null : <img src={pictures(part)} alt="" />}
                 </div>
@@ -278,7 +303,7 @@ function Rows(props: {
                     {place === "trash" ? (
                       part.name
                     ) : (
-                      <TextLink href={`/sites/${siteId}/design/exhibits/${part.id}/overview`}>
+                      <TextLink href={`/sites/${siteId}/design/exhibits/${part.id}`}>
                         {part.name}
                       </TextLink>
                     )}

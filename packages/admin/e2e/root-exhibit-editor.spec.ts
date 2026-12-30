@@ -69,7 +69,19 @@ test("a volunteer edits one exhibit, sends it, and a site manager publishes it",
   await expect(nav.getByRole("link", { name: "Your exhibits" })).toBeVisible();
   for (const gone of ["Design", "Items", "Home", "People"])
     await expect(nav.getByRole("link", { name: gone, exact: true })).toHaveCount(0);
+  // It opens in the builder (S-3240), without what is a site manager's.
   await theirs.getByRole("link", { name: "Invented ferries" }).click();
+  const tabs = theirs.getByRole("navigation", { name: "What to work on" });
+  await tabs.getByRole("button", { name: "Details" }).click();
+  await expect(theirs.getByRole("textbox", { name: "Description" })).toBeVisible();
+  await expect(theirs.getByRole("button", { name: /^Its card/ })).toBeVisible();
+  await expect(theirs.getByRole("button", { name: /^Who can edit it/ })).toHaveCount(0);
+  await expect(theirs.getByRole("button", { name: /^In the main menu/ })).toHaveCount(0);
+  await theirs.getByRole("button", { name: "Submit for review" }).click();
+  const review = theirs.getByRole("dialog", { name: "Send this exhibit for review" });
+  await expect(review.getByRole("button", { name: "Send it for review" })).toBeVisible();
+  await expect(review.getByRole("button", { name: /^Publish/ })).toHaveCount(0);
+  await theirs.goto(`${exhibit}/overview`);
   await expect(theirs.getByRole("heading", { level: 1, name: "Invented ferries" })).toBeVisible();
   await expect(theirs.getByText("Who can edit only this exhibit")).toHaveCount(0);
   await theirs.getByRole("textbox", { name: /Description/ }).fill("Invented words about ferries.");

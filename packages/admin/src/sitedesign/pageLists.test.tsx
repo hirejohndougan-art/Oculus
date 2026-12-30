@@ -226,12 +226,12 @@ describe("a site with many exhibits (T-208c)", () => {
       expect(rows()).toHaveLength(1);
     });
     expect(screen.getByText("80 pages, always on view")).toBeTruthy();
-    await userEvent.click(screen.getByRole("link", { name: "Exhibit 001" }));
-    await userEvent.click(
-      within(await screen.findByRole("navigation", { name: "This exhibit" })).getByRole("link", {
-        name: "Pages",
-      }),
+    // It opens in the builder (S-3240); its list of pages keeps its address.
+    expect(screen.getByRole("link", { name: "Exhibit 001" }).getAttribute("href")).toBe(
+      `${DESIGN}/exhibits/${id("2", 1)}`,
     );
+    cleanup();
+    renderAt(`${DESIGN}/exhibits/${id("2", 1)}/pages`);
     await screen.findByRole("button", { name: "Remove Page 051" });
     const pages = screen.getByRole("list", { name: "Other pages, in order" });
     expect(within(pages).getAllByRole("listitem")).toHaveLength(50);

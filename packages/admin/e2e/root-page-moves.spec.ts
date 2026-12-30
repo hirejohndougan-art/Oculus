@@ -3,12 +3,11 @@
 // page, moved to the other column, words
 // typed on the canvas, sizes kept apart by device, and all of it undone.
 import { expect, test } from "@playwright/test";
-import { allTools, collectErrors, openItems, seed, signInRoot } from "./helpers";
+import { collectErrors, moreChoices, openItems, seed, signInRoot } from "./helpers";
 
 test("widgets are dragged, moved and typed in on the canvas", async ({ page }) => {
   const { pageId, siteName } = seed();
   const errors = collectErrors(page);
-  await allTools(page);
   await signInRoot(page);
   await openItems(page, siteName);
   const href = await page.locator('a[href^="/sites/"]').first().getAttribute("href");
@@ -30,7 +29,7 @@ test("widgets are dragged, moved and typed in on the canvas", async ({ page }) =
   const second = await holds(1);
 
   // From the panel onto the page, before what is there.
-  await editor.getByRole("button", { name: "Divider", exact: true }).dragTo(hours, {
+  await editor.getByRole("button", { name: "Dividing line", exact: true }).dragTo(hours, {
     targetPosition: { x: 40, y: 3 },
   });
   await expect.poll(() => holds(0)).toEqual(["divider", ...first]);
@@ -56,19 +55,14 @@ test("widgets are dragged, moved and typed in on the canvas", async ({ page }) =
 
   // A phone's own alignment leaves the desktop's.
   await typed.click();
+  await moreChoices(page);
   await editor.getByRole("tab", { name: "Style", exact: true }).click();
   const align = () => typed.evaluate((h) => getComputedStyle(h).textAlign);
   const desktop = await align();
-  await editor
-    .getByRole("button", { name: /^(Mobile|Preview on Mobile)/ })
-    .first()
-    .click();
+  await editor.getByRole("button", { name: "Phone", exact: true }).click();
   await editor.getByRole("button", { name: "Center", exact: true }).first().click();
   await expect.poll(align).toBe("center");
-  await editor
-    .getByRole("button", { name: /^(Desktop|Preview on Desktop)/ })
-    .first()
-    .click();
+  await editor.getByRole("button", { name: "Computer", exact: true }).click();
   await expect.poll(align).toBe(desktop);
 
   await editor.getByRole("button", { name: "Save draft" }).first().click();

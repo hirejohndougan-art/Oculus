@@ -6,12 +6,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  allTools,
   accessible,
   collectErrors,
   eraseExhibit,
   gradientPng,
   makeExhibit,
+  savedInBuilder,
   signInRoot,
   uploadIn,
 } from "./helpers";
@@ -26,7 +26,6 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   const errors = collectErrors(page);
   mkdirSync(SHOTS, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await allTools(page);
   await signInRoot(page);
   await page.locator('a[href^="/sites/"]').first().click();
   await expect(page).toHaveURL(/\/sites\/[0-9a-f-]{36}/);
@@ -59,8 +58,7 @@ test("an exhibit's page thanks its curator and its sponsor", async ({ page, brow
   const logo = canvas.getByRole("img", { name: "A blue anchor on a white ground" });
   await expect(logo).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "filled.png") });
-  await editor.getByRole("button", { name: "Save draft" }).first().click();
-  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  await savedInBuilder(page);
 
   await page.goto(`${exhibit}/publish`);
   await page.getByRole("button", { name: "Publish the exhibit" }).click();
