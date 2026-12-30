@@ -12,6 +12,11 @@
  *   `{ available: false, problem }`.
  * - `POST /api/system/files/cleanup` `{}`: runs one step under the folder's
  *   lease, with the system manager as the change log's actor.
+ * - `POST /api/system/files/adopt` `{}`: the person says no other Oculus uses
+ *   the folder, so it is this database's own again (`adoptFileStore`, as
+ *   `npm run files:adopt`; S-3374), but only a folder whose marker names this
+ *   same database. Deletes nothing. `409` with a fixed code
+ *   when it can't, `epoch_moving` while the folder's marker is recent.
  */
 import type { UserId } from "@oculus/core";
 import type { PeopleContext, RecordService, ServiceContext } from "@oculus/service";
@@ -77,6 +82,21 @@ export function filesPurgeApiRoutes(shared: Shared): OculusRoute[] {
         // The folder can't be purged by this database: a fixed code, no detail.
         if (!result.ok) throw new Refusal(409, result.problem);
         return { available: true, ...result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/system/files/adopt",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await allowed(request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        if (request.body !== undefined) {
+          const extra = onlyKeys(objectBody(request), [], reply);
+          if (extra !== undefined) return extra;
+        }
+        const result = await service.adoptFileStore({ sameDatabase: true });
+        if (!result.ok) throw new Refusal(409, result.problem);
+        return { adopted: true };
       }),
     },
   ];

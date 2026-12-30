@@ -621,6 +621,20 @@ export async function readFileStoreLease(db: Queryable): Promise<FileStoreLease 
   });
 }
 
+/** The epoch made right before `epoch`, or undefined (a renewal cut off partway, S-3374). */
+export async function fileStoreEpochBefore(
+  db: Queryable,
+  epoch: string,
+): Promise<string | undefined> {
+  const [row] = await db.rows<{ epoch: string }>(sql`
+    SELECT b.epoch::text AS epoch
+    FROM public.file_store_epochs b, public.file_store_epochs n
+    WHERE n.epoch = ${epoch}::uuid AND (b.made_at, b.epoch) < (n.made_at, n.epoch)
+    ORDER BY b.made_at DESC, b.epoch DESC
+    LIMIT 1`);
+  return row?.epoch;
+}
+
 /** How long ago the last purge took the lease, in milliseconds; undefined when none has. */
 export async function millisecondsSincePurge(db: Queryable): Promise<number | undefined> {
   const [row] = await db.rows<{ ms: number | null }>(sql`

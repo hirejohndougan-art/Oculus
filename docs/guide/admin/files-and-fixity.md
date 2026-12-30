@@ -15,7 +15,9 @@ Deleting a file from a record doesn't remove it from disk at once. **Clean up re
 
 ## After restoring a database or copying a folder
 
-`npm run files:adopt` makes the folder the restored database's own again: a new lease, and a time before which no file event counts toward a later purge. It deletes nothing. See [Backups and restoring](backups-and-restoring.md).
+If Oculus says the files folder is shared or restored but it is this Oculus's own (an update of the folder's mark was cut off, say), the background job puts it right within a few hours. If the message stays and no other Oculus uses the folder, press **No other Oculus uses this folder** in System settings, Removed files. It deletes nothing, and waits until the folder's mark has been still for three hours.
+
+When the folder names another database, as after a restore, use the command on the server: `npm run files:adopt` makes the folder the restored database's own again: a new lease, and a time before which no file event counts toward a later purge. It deletes nothing. See [Backups and restoring](backups-and-restoring.md).
 
 ## What checks files today
 

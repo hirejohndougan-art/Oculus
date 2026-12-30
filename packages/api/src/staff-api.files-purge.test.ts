@@ -786,6 +786,61 @@ describe("the second review's fixes (S-052)", () => {
     expect(await service.renewFileLease()).toBe(true);
   }, 30_000);
 
+  it("carries on a renewal the host cut off between its two writes (S-3374)", async () => {
+    expect(await service.renewFileLease()).toBe(true);
+    const before = markerText();
+    expect(await service.renewFileLease()).toBe(true);
+    // The database has the newer epoch; the marker still the one before it.
+    writeFileSync(join(dir, STORE_MARKER), before);
+    expect(await service.renewFileLease()).toBe(true);
+    expect(markerLines()[2]).toBe((await readFileStoreLease(w.db))?.epoch);
+    // One further back is not ours to explain: marked as shared, as before.
+    expect(await service.renewFileLease()).toBe(true);
+    writeFileSync(join(dir, STORE_MARKER), before);
+    expect(await service.renewFileLease()).toBe(false);
+    const past = new Date(Date.now() - ADOPT_QUIET_MS - 60_000);
+    utimesSync(join(dir, STORE_MARKER), past, past);
+    expect(await service.adoptFileStore()).toEqual({ ok: true });
+    await ageEpochsOf(w.db, 30);
+  }, 30_000);
+
+  it("the background job's repair: only its own mark, quiet, and not twice in 30 days (S-3374)", async () => {
+    await ageEpochsOf(w.db, 40);
+    const [storeId = "", database = ""] = markerLines();
+    const past = new Date(Date.now() - ADOPT_QUIET_MS - 60_000);
+    const mark = (name: string): void => {
+      writeFileSync(join(dir, STORE_MARKER), `${storeId}\n${name}\n${randomUUID()}\n`);
+    };
+    // Nothing wrong: nothing done.
+    expect(await service.repairFileStore()).toBe(false);
+    mark(database);
+    expect(await service.renewFileLease()).toBe(false);
+    // Marked just now: another Oculus may be at work.
+    expect(await service.repairFileStore()).toBe(false);
+    utimesSync(join(dir, STORE_MARKER), past, past);
+    // Another database's mark is never taken.
+    const ours = markerText();
+    mark("poisoned:7001:16384");
+    utimesSync(join(dir, STORE_MARKER), past, past);
+    expect(await service.repairFileStore()).toBe(false);
+    // Nor by the admin's button, which is a system manager's, asked again who they are.
+    const press = (as: string) => callPath("POST", "/api/system/files/adopt", as, {});
+    expect(await press("root")).toMatchObject({ status: 409, json: { error: "identity_changed" } });
+    expect((await press("manager")).status).toBe(403);
+    writeFileSync(join(dir, STORE_MARKER), ours);
+    utimesSync(join(dir, STORE_MARKER), past, past);
+    expect(await service.repairFileStore()).toBe(true);
+    expect((await readFileStoreLease(w.db))?.kind).toBe("adopt");
+    expect(await service.renewFileLease()).toBe(true);
+    // Marked again soon after: really shared, so it waits for a person.
+    mark(database);
+    expect(await service.renewFileLease()).toBe(false);
+    utimesSync(join(dir, STORE_MARKER), past, past);
+    expect(await service.repairFileStore()).toBe(false);
+    expect(await press("root")).toMatchObject({ status: 200, json: { adopted: true } });
+    await ageEpochsOf(w.db, 30);
+  }, 30_000);
+
   it("a copy whose time can't be changed still attaches, is never purged, and is logged as a warning", async () => {
     const warned: string[] = [];
     const stuckClock: FileStore = { ...store, touch: () => Promise.resolve("unchanged" as const) };

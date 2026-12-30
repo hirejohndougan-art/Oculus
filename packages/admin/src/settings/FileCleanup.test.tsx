@@ -68,6 +68,33 @@ describe("Clean up removed files", () => {
     expect(screen.getByText("3 files (4.0 MB)")).toBeTruthy();
   });
 
+  it("makes a folder marked as shared its own again (S-3374)", async () => {
+    const user = userEvent.setup();
+    let ours = false;
+    let recent = true;
+    const sent = server(STATUS, {
+      "GET /api/system/files/cleanup": () => [
+        200,
+        ours ? STATUS : { available: false, problem: "lease_mismatch" },
+      ],
+      "POST /api/system/files/adopt": () => {
+        if (recent) return [409, { error: "epoch_moving" }];
+        ours = true;
+        return [200, { adopted: true }];
+      },
+    });
+    renderAt("/settings/removed-files");
+    const button = await screen.findByRole("button", { name: "No other Oculus uses this folder" });
+    await user.click(button);
+    expect(await screen.findByText(/used in the last three hours/)).toBeTruthy();
+    recent = false;
+    await user.click(button);
+    expect(await screen.findByText(/this Oculus's own again/)).toBeTruthy();
+    expect(await screen.findByText("2 files (3.0 MB)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "No other Oculus uses this folder" })).toBeNull();
+    expect(sent.filter((s) => s.path === "/api/system/files/adopt")).toHaveLength(2);
+  });
+
   it("runs a step, asking for the password and a code again first", async () => {
     const user = userEvent.setup();
     let runs = 0;

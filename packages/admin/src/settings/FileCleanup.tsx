@@ -57,10 +57,16 @@ const PROBLEMS: Readonly<Record<string, string>> = {
   get lease_busy() {
     return t("admin.settings.file_cleanup.something_else_is_working_on_the");
   },
+  get epoch_moving() {
+    return t("admin.settings.file_cleanup.folder_used_lately");
+  },
   get mtime_unreliable() {
     return t("admin.settings.file_cleanup.the_disk_the_files_folder_is");
   },
 };
+
+/** Those the person can put right here, by saying no other Oculus uses the folder (S-3374). */
+const CAN_ADOPT: ReadonlySet<string> = new Set(["lease_mismatch"]);
 
 function size(bytes: number): string {
   if (bytes === 0) return t("admin.settings.file_cleanup.nothing");
@@ -88,6 +94,7 @@ export function FileCleanup() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [done, setDone] = useState<CleanupStatus>();
+  const [adopted, setAdopted] = useState(false);
   const status = useQuery({
     queryKey: CLEANUP_KEY,
     queryFn: () => api<CleanupStatus>("/api/system/files/cleanup"),
@@ -124,14 +131,15 @@ export function FileCleanup() {
     );
   }
 
-  async function runStep() {
+  async function run(send: () => Promise<void>) {
     setBusy(true);
     setProblem(undefined);
     setDone(undefined);
+    setAdopted(false);
     try {
       await reauth.run(async () => {
         try {
-          setDone(await api<CleanupStatus>("/api/system/files/cleanup", { body: {} }));
+          await send();
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setProblem(
@@ -147,6 +155,16 @@ export function FileCleanup() {
       setBusy(false);
     }
   }
+
+  const runStep = () =>
+    run(async () => {
+      setDone(await api<CleanupStatus>("/api/system/files/cleanup", { body: {} }));
+    });
+  const adopt = () =>
+    run(async () => {
+      await api("/api/system/files/adopt", { body: {} });
+      setAdopted(true);
+    });
 
   const nothingToDo =
     (s.trashed?.files ?? 0) === 0 &&
@@ -174,6 +192,9 @@ export function FileCleanup() {
             })}
           </Note>
         )}
+        {adopted ? (
+          <Note tone="green">{t("admin.settings.file_cleanup.folder_is_its_own_again")}</Note>
+        ) : null}
         {problem === undefined ? null : (
           <Note tone="amber" alert>
             {problem}
@@ -184,9 +205,18 @@ export function FileCleanup() {
       {reauth.form}
 
       {!s.available ? (
-        <Note tone="amber">
-          {PROBLEMS[s.problem ?? ""] ?? t("admin.settings.file_cleanup.removed_files_can_t_be")}
-        </Note>
+        <>
+          <Note tone="amber">
+            {PROBLEMS[s.problem ?? ""] ?? t("admin.settings.file_cleanup.removed_files_can_t_be")}
+          </Note>
+          {CAN_ADOPT.has(s.problem ?? "") ? (
+            <div className={styles.actions}>
+              <Button variant="dark" isDisabled={busy} onPress={() => void adopt()}>
+                {t("admin.settings.file_cleanup.only_oculus_using_it")}
+              </Button>
+            </div>
+          ) : null}
+        </>
       ) : (
         <section className={styles.panel} aria-labelledby="cleanup-waiting">
           <h2 id="cleanup-waiting" className={styles.panelTitle}>

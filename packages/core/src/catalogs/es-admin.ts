@@ -5297,6 +5297,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Para cambiar la configuración de los instrumentos de descripción",
   "admin.settings.ead_settings.for_organization_name_only": "Solo para {organizationName}.",
   "admin.settings.ead_settings.last_changed_on_day": "Último cambio el {day}.",
+  "admin.settings.file_cleanup.only_oculus_using_it": "Ningún otro Oculus usa esta carpeta",
+  "admin.settings.file_cleanup.folder_is_its_own_again":
+    "La carpeta de archivos vuelve a ser de este Oculus. No se eliminó nada.",
+  "admin.settings.file_cleanup.folder_used_lately":
+    "La carpeta se usó en las últimas tres horas, así que otro Oculus podría seguir usándola. Inténtelo más tarde.",
   "admin.settings.file_cleanup.clean_up_removed_files": "Limpiar los archivos quitados",
   "admin.settings.file_cleanup.only_system_managers_can_clean":
     "Solo los administradores del sistema pueden limpiar los archivos quitados.",
@@ -5325,7 +5330,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.file_cleanup.the_files_folder_belongs_to_another":
     "La carpeta de archivos pertenece a otra instalación de Oculus, así que no se limpia nada.",
   "admin.settings.file_cleanup.another_database_is_using_the_files":
-    "Otra base de datos está usando la carpeta de archivos, o esta base de datos se restauró o copió. No se limpia nada hasta que alguien en el servidor ejecute npm run files:adopt.",
+    "Otra base de datos está usando la carpeta de archivos, o esta base de datos se restauró o copió. Oculus lo corrige solo en unas horas cuando puede comprobar que la carpeta es suya. Mientras tanto no se limpia nada. Si el aviso sigue y ningún otro Oculus usa esta carpeta, use el botón de abajo. No elimina nada.",
   "admin.settings.file_cleanup.the_files_folder_names_another_database":
     "La carpeta de archivos nombra otra base de datos. Si este servidor de base de datos se actualizó (pg_upgrade) o se trasladó, alguien en el servidor debe detener todos los demás Oculus que usen la carpeta y ejecutar npm run files:adopt (espera tres horas sin actividad); los archivos quitados antes se conservan. Si es una copia de la base de datos que usa la carpeta, déjela como está.",
   "admin.settings.file_cleanup.oculus_can_t_read_this_database":
