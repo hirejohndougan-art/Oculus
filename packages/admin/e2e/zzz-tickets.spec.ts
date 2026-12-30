@@ -33,7 +33,7 @@ test("a ticket is sent from Help, answered and moved on", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Invented labels are cut off" }),
   ).toBeVisible();
   const ticket = new URL(page.url()).pathname;
-  await page.getByLabel("Reply").fill("Only for managers.");
+  await page.getByRole("textbox", { name: "Reply" }).fill("Only for managers.");
   await page.getByRole("button", { name: "Save as a private note" }).click();
   await expect(page.getByText("Only system managers see this")).toBeVisible();
   await page.getByRole("button", { name: /Where it stands/ }).click();

@@ -202,7 +202,7 @@ export default function Ticket() {
             )}
           </ol>
           {mayAnswer ? (
-            <section className={records.panel} aria-label={t("tickets.reply")}>
+            <div className={records.panel}>
               <Compose
                 label={t("tickets.reply")}
                 words={words}
@@ -217,7 +217,7 @@ export default function Ticket() {
                     }
                   : {})}
               />
-            </section>
+            </div>
           ) : null}
           {passing ? (
             <PassOn

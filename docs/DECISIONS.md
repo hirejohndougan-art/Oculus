@@ -7176,3 +7176,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - An item goes as its ID, so whoever opens it needs their own right to. A file is at most 5 MB, kept in the database (in every backup), and only ever downloaded.
 - The email waits five minutes, says who wrote and never what, and is sent once; each person can turn it off.
 - *Rejected:* managers reading along (people would write elsewhere); the words in the email (they would leave Oculus and its rules).
+
+## D-1502: Tickets about something broken, and ideas, are read by everyone who signs in; the rest by their sender and system managers (S-3310; 2026-12-29, John: "start building and merge when safe")
+- What everyone reads is the title, the words and where it stands. Where it happened, the technical details and the files can name a record, so only the sender and system managers have them. A note is the managers' alone.
+- Only system managers change where a ticket stands or who handles it, and a ticket is handled by a system manager. The email gives ticket numbers, never a title or a word.
+- Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
+- *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).
