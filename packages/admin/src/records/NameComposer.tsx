@@ -37,8 +37,22 @@ export function NameComposer(props: {
   }
   const type = props.agentType === "" ? "person" : props.agentType;
   const name = composeName(type, parts);
+  const take = () => {
+    props.onUse(name);
+    setOpen(false);
+  };
   return (
-    <fieldset className={`${styles.fieldset} ${styles.wide}`}>
+    <fieldset
+      className={`${styles.fieldset} ${styles.wide}`}
+      onKeyDown={(event) => {
+        // Enter in a part takes the name; left alone, it saved the record
+        // around this without it (S-1969).
+        if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+        if (event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (name !== "") take();
+      }}
+    >
       <legend className={styles.legend}>
         {t("admin.records.name_composer.the_authorized_form_of_the")}
       </legend>
@@ -119,14 +133,7 @@ export function NameComposer(props: {
         )}
       </p>
       <div>
-        <Button
-          variant="secondary"
-          isDisabled={name === ""}
-          onPress={() => {
-            props.onUse(name);
-            setOpen(false);
-          }}
-        >
+        <Button variant="secondary" isDisabled={name === ""} onPress={take}>
           {t("admin.records.name_composer.use_as_the_title")}
         </Button>{" "}
         <Button

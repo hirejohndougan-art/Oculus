@@ -53,7 +53,8 @@ export function useMorePages<T extends { readonly id: string }>(
       const added = page.shares.filter((row) => !seen.has(row.id)).length;
       setMore((now) =>
         // The first page changed meanwhile: this page belongs to the old one.
-        now !== undefined && now.at !== at
+        // (An older page's rows are only replaced, or "Show more" did nothing ever after; S-1964.)
+        now !== undefined && now.at > at
           ? now
           : { at, rows: [...(now?.at === at ? now.rows : []), ...page.shares], next: page.next },
       );

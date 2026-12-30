@@ -6,7 +6,7 @@ import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import styles from "./People.module.css";
-import { grantText, refused, siteNames, usePeople } from "./shared";
+import { grantText, refused, siteNames, usePeople, useRoleNames } from "./shared";
 import { when } from "./types";
 import { t } from "../i18n";
 import { AreaWizards } from "../wizard/AreaWizards";
@@ -14,6 +14,7 @@ import { AreaWizards } from "../wizard/AreaWizards";
 export function PeopleList() {
   const { me } = useOutletContext<FrameContext>();
   const people = usePeople();
+  const roleNames = useRoleNames();
   const sites = siteNames(me);
   if (people.error !== null) {
     return (
@@ -93,7 +94,7 @@ export function PeopleList() {
                 ) : (
                   p.roles.map((g) => (
                     <span key={g.id} className={styles.pill}>
-                      {grantText(g, sites)}
+                      {grantText(g, sites, roleNames)}
                     </span>
                   ))
                 )}

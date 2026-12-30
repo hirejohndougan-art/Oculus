@@ -28,7 +28,9 @@ function CopyForm(props: {
   readonly queryKey: readonly string[];
   readonly onDone: () => void;
 }) {
-  const { view } = props;
+  // As it was when the form opened: saved over a newer version, it would undo
+  // someone else's change without a word (S-1969).
+  const [view] = useState(props.view);
   const now = view.reproduction;
   const queries = useQueryClient();
   const [form, setForm] = useState({

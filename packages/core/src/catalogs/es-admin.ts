@@ -198,8 +198,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.roles.what_each_role_lets_a":
     "Lo que cada rol permite hacer a una persona en el sitio donde lo tiene. Solo los administradores del sistema cambian la configuración del sistema, los sitios, las plantillas y los vocabularios.",
   "admin.people.roles.these_are_oculus_s_built":
-    "Estos son los roles integrados de Oculus y no se pueden cambiar. Los roles propios llegarán en una actualización posterior.",
-  "admin.people.roles.built_in_roles_and_what": "Roles integrados y lo que permiten",
+    "Primero están los roles integrados de Oculus, que no se pueden cambiar. Después siguen los roles propios de su organización, si los hay: un administrador del sistema los crea y los cambia en Configuración, en Roles personalizados.",
+  "admin.people.roles.built_in_roles_and_what": "Roles y lo que permiten",
   "admin.people.roles.role": "Rol",
   "admin.people.roles.yes": "Sí",
   "admin.people.roles.no": "No",
@@ -534,6 +534,31 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Envió un enlace para restablecer la contraseña a",
   "admin.people.audit.signed_out_everywhere": "Cerró todas las sesiones de:",
   "admin.people.audit.made_a_system_manager": "Nombró administrador del sistema a:",
+  "admin.people.audit.asked_to_make_a_system_manager":
+    "Pidió que otro administrador del sistema nombrara administrador del sistema a:",
+  "admin.people.audit.cancelled_making_a_system_manager":
+    "Canceló la solicitud de nombrar administrador del sistema a:",
+  "admin.people.audit.asked_to_remove_a_system_manager":
+    "Pidió que otro administrador del sistema quitara el cargo o desactivara la cuenta de",
+  "admin.people.audit.cancelled_removing_a_system_manager":
+    "Canceló la solicitud de quitar el cargo o desactivar la cuenta de",
+  "admin.people.audit.demoted_a_system_manager":
+    "Quitó los derechos de administrador del sistema de",
+  "admin.people.audit.someone": "alguien",
+  "admin.people.audit.deed_missing": "faltante",
+  "admin.people.audit.deed_signed": "firmada",
+  "admin.people.audit.not_a_record_id":
+    "Ese no es el ID de un registro. Copie el ID completo de la dirección del registro o deje esto vacío.",
+  "admin.people.types.read_only": "Solo lectura",
+  "admin.people.types.never": "nunca",
+  "admin.shares.shared_with_site.offers": "ofertas",
+  "admin.shares.sharing_panel.shares": "elementos compartidos",
+  "admin.readingroom.reading_room.only_the_first_checkouts_are":
+    "No caben todas las entradas: solo se muestran las primeras 1000. Elija un tipo arriba para ver menos.",
+  "admin.authorities.authority_screen.authority_not_loaded": "No se pudo cargar esta página",
+  "admin.authorities.link_names.last_linked": "«{name}»: {outcome}",
+  "admin.wizard.add_team_member.choose_the_part":
+    "Eligió una parte del catálogo, pero no cuál. Vuelva y elíjala, o elija todo el catálogo.",
   "admin.people.audit.installed_oculus": "Instaló Oculus",
   "admin.people.audit.went_back_to_oculus": "Regresó a Oculus",
   "admin.people.audit.moved_removed_files_to_the_trash":
@@ -1612,7 +1637,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.authorities.authority_screen.authority_not_found":
     "No se encontró el registro de autoridad",
   "admin.authorities.authority_screen.there_is_no_such_authority":
-    "No existe ese registro de autoridad en este sitio, o no se pudo cargar.",
+    "No existe ese registro de autoridad en este sitio.",
   "admin.authorities.authority_screen.open_the_record": "Abrir el registro",
   "admin.authorities.authority_screen.needs_attention": "Requiere atención",
   "admin.authorities.authority_screen.related_people_families_and_organizations":

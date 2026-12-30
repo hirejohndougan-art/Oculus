@@ -291,8 +291,8 @@ interface Statistics {
 
 /** `YYYY-MM` of `date` moved `back` months earlier. */
 function monthBefore(date: Date, back: number): string {
-  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - back, 1));
-  return d.toISOString().slice(0, 7);
+  // This month here, not in London (S-1967).
+  return localToday(new Date(date.getFullYear(), date.getMonth() - back, 1)).slice(0, 7);
 }
 
 export function ReadingRoomStatistics() {

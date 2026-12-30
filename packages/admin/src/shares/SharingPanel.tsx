@@ -270,7 +270,7 @@ export function SharingPanel(props: {
           </ul>
         </details>
       )}
-      <ShowMore pages={pages} what="shares" />
+      <ShowMore pages={pages} what={t("admin.shares.sharing_panel.shares")} />
       {props.published ? (
         <form
           className={styles.fieldset}

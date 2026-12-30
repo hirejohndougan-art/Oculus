@@ -30,7 +30,10 @@ export function RequestForm(props: {
   readonly view?: RequestView;
   readonly onDone: (saved: RequestView | undefined) => void;
 }) {
-  const { view, siteId } = props;
+  const { siteId } = props;
+  // As it was when the form opened: saved over a newer version, it would undo
+  // someone else's change without a word (S-1969).
+  const [view] = useState(props.view);
   const queries = useQueryClient();
   const [form, setForm] = useState<Form>(() =>
     view === undefined ? emptyRequest(localToday()) : formOfRequest(view, t("copies.unseen")),

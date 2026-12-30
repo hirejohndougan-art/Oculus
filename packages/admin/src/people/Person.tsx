@@ -15,11 +15,12 @@ import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import styles from "./People.module.css";
 import { t } from "../i18n";
+import { changeProblem } from "./changeProblem";
 import { ProviderAccounts } from "./ProviderAccounts";
 import { useReauthenticated } from "./Reauth";
-import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoles } from "./shared";
+import { Confirm, PEOPLE_KEY, grantText, siteNames, useRoleNames, useRoles } from "./shared";
 import { MarkPersonLazy } from "../sitepeople/lazy";
-import { when, type Grant, type PersonDetail } from "./types";
+import { ROLE_NAMES, when, type Grant, type PersonDetail } from "./types";
 
 type Open =
   | "disable"
@@ -63,8 +64,14 @@ function codeBody(typed: string): { code: string } | { recoveryCode: string } {
 }
 
 export function Person() {
-  const { me } = useOutletContext<FrameContext>();
   const { userId = "" } = useParams();
+  // One person's open question, typed code or chosen role is never another's (S-1961).
+  return <OnePerson key={userId} userId={userId} />;
+}
+
+function OnePerson(props: { readonly userId: string }) {
+  const { me } = useOutletContext<FrameContext>();
+  const { userId } = props;
   const queries = useQueryClient();
   const key = ["person", userId] as const;
   const detail = useQuery({
@@ -72,6 +79,7 @@ export function Person() {
     queryFn: () => api<PersonDetail>(`/api/people/${encodeURIComponent(userId)}`),
   });
   const roles = useRoles();
+  const roleNames = useRoleNames();
   const reauth = useReauthenticated();
   const [open, setOpen] = useState<Open>();
   const [status, setStatus] = useState<{ tone: "green" | "amber"; text: string }>();
@@ -138,7 +146,7 @@ export function Person() {
           await queries.invalidateQueries({ queryKey: PEOPLE_KEY });
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
-          setStatus({ tone: "amber", text: describe(error) });
+          setStatus({ tone: "amber", text: changeProblem(error) });
         }
       });
     } finally {
@@ -202,7 +210,7 @@ export function Person() {
           <ul className={styles.list}>
             {person.roles.map((g) => (
               <li key={g.id} className={styles.listItem}>
-                <span>{grantText(g, sites)}</span>
+                <span>{grantText(g, sites, roleNames)}</span>
                 {mayRevoke(g) ? (
                   <Button
                     variant="secondary"
@@ -217,7 +225,7 @@ export function Person() {
                   <Confirm
                     id={`revoke-${g.id}`}
                     title={t("admin.people.person.remove_grant_text", {
-                      grantText: grantText(g, sites),
+                      grantText: grantText(g, sites, roleNames),
                     })}
                     confirmLabel={t("admin.people.person.remove_the_role")}
                     isDisabled={busy}
@@ -270,7 +278,7 @@ export function Person() {
                 <option value="">{t("admin.people.person.choose_a_role")}</option>
                 {grantable.map((r) => (
                   <option key={r.role} value={r.role}>
-                    {r.label}
+                    {ROLE_NAMES[r.role] ?? r.label}
                   </option>
                 ))}
               </select>
@@ -913,51 +921,4 @@ export function Person() {
       <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
     </>
   );
-}
-
-/** The sentence for a refused change. */
-function describe(error: unknown): string {
-  if (!(error instanceof ApiError)) return problemText(error);
-  switch (error.code) {
-    case "not_permitted":
-      return t("admin.people.person.you_can_t_make_that_change");
-    case "not_found":
-      return t("admin.people.person.that_person_or_role_isn_t");
-    case "last_system_manager":
-      return t("admin.people.person.this_is_the_last_active_system");
-    case "already_asked":
-      return t("admin.people.person.that_has_been_asked_for_already");
-    case "removal_closed":
-      return t("admin.people.person.that_request_was_confirmed_cancelled_or");
-    case "second_manager_required":
-      return t("admin.people.person.another_system_manager_must_confirm_disabling");
-    case "ask_another_system_manager":
-      return t("people.grant.needs_second");
-    case "no_second_system_manager":
-      return t("people.grant.only_one");
-    case "cannot_remove":
-      return t("admin.people.person.the_first_account_is_always_a");
-    case "already_granted":
-      return t("admin.people.person.they_already_have_that_role_there");
-    case "invalid_code":
-      return t("admin.people.person.that_code_isn_t_right_use");
-    case "delivery_failed":
-    case "delivery_failed_may_be_pending":
-      return t("admin.people.person.the_email_couldn_t_be_sent");
-    case "delivery_unavailable":
-      return t("admin.people.person.oculus_can_t_send_email_yet");
-    case "account_disabled":
-      return t("admin.people.person.the_account_is_disabled_enable_it");
-    case "invalid": {
-      const issues = error.body.issues;
-      const first = Array.isArray(issues)
-        ? (issues[0] as { message?: unknown } | undefined)
-        : undefined;
-      return typeof first?.message === "string"
-        ? first.message
-        : t("admin.people.person.check_the_form_and_try_again");
-    }
-    default:
-      return problemText(error);
-  }
 }

@@ -569,7 +569,9 @@ export const ROLE_NAMES: Readonly<Record<string, string>> = {
   get reviewer() {
     return t("admin.people.types.reviewer");
   },
-  read_only: "Read-only",
+  get read_only() {
+    return t("admin.people.types.read_only");
+  },
   get scanner() {
     return t("admin.people.types.scanner");
   },
@@ -634,7 +636,7 @@ export const PERMISSION_NAMES: Readonly<Record<string, string>> = {
 
 /** A time as the reader's locale shows it. */
 export function when(iso: string | null): string {
-  if (iso === null) return "never";
+  if (iso === null) return t("admin.people.types.never");
   const time = new Date(iso);
   return Number.isNaN(time.getTime())
     ? iso
