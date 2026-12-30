@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1501_staff_messages.sql";
+export const CATALOG_DETAIL_MIGRATION = "1502_staff_tickets.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -371,6 +371,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     staff_messages: "87467124d3957ceb",
     staff_profile_events: "b44dd90621cfaaed",
     staff_profiles: "9a12207480ad6d8a",
+    staff_ticket_people: "05699ed05d319116",
+    staff_ticket_posts: "ea37fd205086cec4",
+    staff_tickets: "ceddad3e55bffd4a",
     stage_sets: "1a531a71233c620f",
     storage_container_profiles: "da3189f848f91de3",
     storage_levels: "cfbea7888a517767",
@@ -776,10 +779,13 @@ export const CATALOG_DETAIL: CatalogDetail = {
     staff_conversation_people: "ff1759cac3444a7b",
     staff_conversations: "465da5a4894f25c3",
     staff_files: "484a82b5b34be28d",
-    staff_mail_choices: "4be3a25120040cde",
+    staff_mail_choices: "536377f6d6b20d0e",
     staff_messages: "9dd5d0b3ced41f79",
     staff_profile_events: "fa2f15b337e2e135",
     staff_profiles: "85e1abe49cc871df",
+    staff_ticket_people: "ff58a6912cc98ee8",
+    staff_ticket_posts: "c2d573b68481b216",
+    staff_tickets: "954540801b7f65fe",
     stage_sets: "6f8412491140667d",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
@@ -1188,6 +1194,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     staff_messages: "5671635fe1d8cc39",
     staff_profile_events: "0008f3773ca570e7",
     staff_profiles: "24c311da2504bc1f",
+    staff_ticket_people: "e854c5b8c3c81a34",
+    staff_ticket_posts: "d69c651232d17707",
+    staff_tickets: "fecd1a0acfa6dbe7",
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
@@ -1594,6 +1603,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     staff_messages: "ff379f2a96349324",
     staff_profile_events: "616a8f53d658cbaf",
     staff_profiles: "31aad493b25248e3",
+    staff_ticket_people: "261de01db2f56717",
+    staff_ticket_posts: "53c80c6e08233aad",
+    staff_tickets: "fa599285f65d2d28",
     stage_sets: "a80da1d6e86754b5",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",
@@ -2333,6 +2345,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     spent_form_seals: "3e4e637c576a23c7",
     staff_messages: "a44e030bb19d1df5",
     staff_profile_events: "677e02224244912a",
+    staff_ticket_posts: "d97d3e8012abdd24",
     stage_sets: "cf2125cc4b29b66c",
     storage_container_profiles: "c59ec715704b3232",
     storage_levels: "6e17969e8a6789e3",

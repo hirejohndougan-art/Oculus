@@ -277,7 +277,7 @@ export function staffTicketOperations(run: Runner): StaffTicketOperations {
         const number = await insertTicket(tx, org, me.userId, {
           kind,
           title,
-          weight: weight as TicketWeight | null,
+          weight: weight,
           place,
           technical,
         });
@@ -358,7 +358,7 @@ export function staffTicketOperations(run: Runner): StaffTicketOperations {
           }
         }
         if (state !== undefined && state !== ticket.state) {
-          await changeTicket(tx, org, ticket.number, { state: state as TicketState });
+          await changeTicket(tx, org, ticket.number, { state: state });
           await insertTicketPost(tx, org, ticket.number, me.userId, {
             kind: "state",
             value: state,

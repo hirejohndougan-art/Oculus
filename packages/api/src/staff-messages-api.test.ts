@@ -163,8 +163,11 @@ describe("the email", () => {
     await c.call("POST", `${MESSAGES}/${id}`, "cataloger", { body: "Again" });
     expect(await run(0)).toHaveLength(1);
     const off = await c.call("PUT", "/api/staff-mail", "manager", { messages: false });
-    expect(off.json).toEqual({ messages: false });
-    expect((await c.call("GET", MESSAGES, "manager")).json.mail).toEqual({ messages: false });
+    expect(off.json).toEqual({ messages: false, tickets: true });
+    expect((await c.call("GET", MESSAGES, "manager")).json.mail).toEqual({
+      messages: false,
+      tickets: true,
+    });
     await c.call("POST", `${MESSAGES}/${id}`, "cataloger", { body: "And again" });
     expect(await run(0)).toEqual([]);
   });

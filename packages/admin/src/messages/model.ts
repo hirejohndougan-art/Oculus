@@ -29,7 +29,7 @@ export interface Message {
 }
 export interface Inbox {
   readonly conversations: readonly Conversation[];
-  readonly mail: { readonly messages: boolean };
+  readonly mail: { readonly messages: boolean; readonly tickets: boolean };
 }
 export interface Opened {
   readonly conversation: Conversation & { readonly open: boolean };

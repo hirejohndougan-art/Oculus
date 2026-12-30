@@ -11,7 +11,7 @@ type Answer = OpenedTicket & {
   readonly number: number;
   readonly id: string;
   readonly tickets: { number: number; title: string; state: string }[];
-  readonly notifications: { kind: string; id: string; count?: number; name?: string }[];
+  readonly notifications: { kind: string; link: string; count?: number; name?: string }[];
   readonly issues: { code: string }[];
   readonly mail: object;
 };
@@ -186,7 +186,7 @@ describe("the bell and the email", () => {
     expect(await told("reader")).toEqual([]);
     await answer("root", number, { body: "An answer" });
     expect(await told("reader")).toMatchObject([
-      { kind: "ticket_answered", id: String(number), name: "Invented question" },
+      { kind: "ticket_answered", link: `/tickets/${String(number)}`, name: "Invented question" },
     ]);
     expect(await mails()).toMatchObject([{ answered: [number], fresh: 0 }]);
     expect(await mails()).toEqual([]);

@@ -23,6 +23,7 @@ import { TextInput } from "../records/controls";
 import { shortWhenText } from "../records/model";
 import { Attached } from "./Attached";
 import { Compose, NOTHING, isNothing, sent, type Words } from "./Compose";
+import { MailChoice } from "./MailChoice";
 import {
   ASK_EVERY_MS,
   INBOX_KEY,
@@ -54,6 +55,7 @@ function Thread(props: { readonly id: string; readonly siteId: string | undefine
   const { id } = props;
   const { me } = useOutletContext<FrameContext>();
   const queries = useQueryClient();
+  const navigate = useNavigate();
   const end = useRef<HTMLDivElement>(null);
   const [older, setOlder] = useState<{ messages: readonly Message[]; more: boolean }>();
   const [words, setWords] = useState<Words>(NOTHING);
@@ -140,6 +142,16 @@ function Thread(props: { readonly id: string; readonly siteId: string | undefine
         {other !== undefined && rest.length === 0 ? (
           <TextLink href={`/directory/${other.userId}`}>{t("messages.profile")}</TextLink>
         ) : null}
+        <Button
+          variant="link"
+          onPress={() => {
+            // What was last said to them, for them to change.
+            const words = shown.findLast((m) => m.author !== me.userId)?.body ?? "";
+            void navigate("/tickets/new", { state: { body: words } });
+          }}
+        >
+          {t("messages.make_ticket")}
+        </Button>
       </div>
       <div className={styles.talk} tabIndex={0} role="group" aria-label={t("messages.talk")}>
         {(older?.more ?? more) ? (
@@ -283,10 +295,8 @@ export default function Messages() {
   const { conversationId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const queries = useQueryClient();
   const [find, setFind] = useState("");
   const [asked, setAsked] = useState("");
-  const [problem, setProblem] = useState<string>();
   useEffect(() => {
     const wait = setTimeout(() => {
       setAsked(find.trim());
@@ -386,28 +396,7 @@ export default function Messages() {
         </section>
       </div>
       <p className={styles.quiet}>{t("messages.private")}</p>
-      <Problem>{problem}</Problem>
-      {inbox.data === undefined ? null : (
-        <label className={styles.mail}>
-          <input
-            type="checkbox"
-            checked={inbox.data.mail.messages}
-            onChange={(event) => {
-              setProblem(undefined);
-              api("/api/staff-mail", {
-                method: "PUT",
-                body: { messages: event.target.checked },
-              }).then(
-                () => queries.invalidateQueries({ queryKey: INBOX_KEY }),
-                (error: unknown) => {
-                  setProblem(problemOf(error));
-                },
-              );
-            }}
-          />
-          {t("messages.email_me")}
-        </label>
-      )}
+      <MailChoice what="messages" />
     </>
   );
 }

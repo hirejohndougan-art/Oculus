@@ -39,6 +39,8 @@ export function Compose(props: {
   readonly busy: boolean;
   readonly onSend: () => void;
   readonly onCancel?: () => void;
+  /** Another way to send it, such as a private note. */
+  readonly also?: { readonly label: string; readonly onSend: () => void };
 }) {
   const { words, onChange } = props;
   const chooser = useRef<HTMLInputElement>(null);
@@ -138,6 +140,15 @@ export function Compose(props: {
         >
           {props.send}
         </Button>
+        {props.also === undefined ? null : (
+          <Button
+            variant="secondary"
+            isDisabled={props.busy || uploading > 0 || isNothing(words)}
+            onPress={props.also.onSend}
+          >
+            {props.also.label}
+          </Button>
+        )}
         {props.siteId === undefined || words.records.length >= MAX_ITEMS ? null : (
           <Button
             variant="secondary"

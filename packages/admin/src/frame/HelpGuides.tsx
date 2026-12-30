@@ -2,6 +2,7 @@
  * What the Help button lists (S-3080): the guides, which are pages on Oculus's
  * project site, each opened in a new tab. Loaded when Help is first opened.
  */
+import { useNavigate } from "react-router";
 import { Menu, MenuItem, Separator } from "react-aria-components";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
@@ -9,6 +10,7 @@ import styles from "./Frame.module.css";
 const GUIDE = "https://github.com/hirejohndougan-art/Oculus/blob/main/docs/guide";
 
 export default function HelpGuides(props: { readonly systemAdmin: boolean }) {
+  const navigate = useNavigate();
   const guides = [
     ["staff/signing-in-and-cataloging.md", t("help.cataloging")],
     ["staff/publishing-review-and-history.md", t("help.publishing")],
@@ -32,6 +34,27 @@ export default function HelpGuides(props: { readonly systemAdmin: boolean }) {
   );
   return (
     <Menu className={styles.menu} aria-label={t("frame.help")}>
+      <MenuItem
+        id="report"
+        className={`${styles.menuItem} ${styles.helpItem}`}
+        onAction={() => {
+          // Where they were, for them to keep or change on the form.
+          const place = document.querySelector("main h1")?.textContent.trim().slice(0, 200) ?? "";
+          void navigate("/tickets/new", { state: { place } });
+        }}
+      >
+        {t("tickets.report")}
+      </MenuItem>
+      <MenuItem
+        id="tickets"
+        className={`${styles.menuItem} ${styles.helpItem}`}
+        onAction={() => {
+          void navigate("/tickets");
+        }}
+      >
+        {t("tickets.title")}
+      </MenuItem>
+      <Separator className={styles.separator} />
       <MenuItem id="note" className={styles.menuInfo} isDisabled>
         {t("help.new_tab")}
       </MenuItem>

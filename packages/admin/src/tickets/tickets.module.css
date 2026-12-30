@@ -1,0 +1,98 @@
+/* Tickets (S-3310). */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 24px;
+}
+.stops {
+  color: var(--pill-red-text);
+}
+.ideas,
+.posts,
+.alike ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.idea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.idea > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 24px 36px;
+}
+.alike {
+  padding: 14px 16px;
+  background: var(--note-blue-bg);
+  border: 1px solid var(--note-blue-border);
+  border-radius: var(--radius-control);
+  color: var(--note-blue-text);
+}
+.alike p {
+  margin: 0 0 8px;
+}
+.alike li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 330px);
+  gap: 20px;
+  align-items: start;
+}
+.post,
+.note {
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.note {
+  background: var(--note-amber-bg);
+  border-color: var(--note-amber-border);
+}
+.words {
+  margin: 10px 0 0;
+  max-width: 75ch;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+@media (max-width: 900px) {
+  .form,
+  .ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
