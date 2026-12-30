@@ -638,6 +638,7 @@ export {
   readFileStoreLease,
   lockFileStoreLease,
   insertFileStoreEpoch,
+  fileStoreEpochBefore,
   millisecondsSincePurge,
   databaseIdentity,
   identityKnown,

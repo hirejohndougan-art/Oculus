@@ -5114,6 +5114,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "To change the finding aid settings",
   "admin.settings.ead_settings.for_organization_name_only": "For {organizationName} only.",
   "admin.settings.ead_settings.last_changed_on_day": "Last changed on {day}.",
+  "admin.settings.file_cleanup.only_oculus_using_it": "No other Oculus uses this folder",
+  "admin.settings.file_cleanup.folder_is_its_own_again":
+    "The files folder is this Oculus's own again. Nothing was deleted.",
+  "admin.settings.file_cleanup.folder_used_lately":
+    "The folder was used in the last three hours, so another Oculus may still be using it. Try again later.",
   "admin.settings.file_cleanup.clean_up_removed_files": "Clean up removed files",
   "admin.settings.file_cleanup.only_system_managers_can_clean":
     "Only system managers can clean up removed files.",
@@ -5139,7 +5144,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.file_cleanup.the_files_folder_belongs_to_another":
     "The files folder belongs to another Oculus install, so nothing is cleaned up.",
   "admin.settings.file_cleanup.another_database_is_using_the_files":
-    "Another database is using the files folder, or this database was restored or copied. Nothing is cleaned up until someone on the server runs npm run files:adopt.",
+    "Another database is using the files folder, or this database was restored or copied. Oculus puts this right by itself within a few hours when it can tell the folder is its own. Until then nothing is cleaned up. If it stays, and no other Oculus uses this folder, use the button below. It deletes nothing.",
   "admin.settings.file_cleanup.the_files_folder_names_another_database":
     "The files folder names another database. If this database server was upgraded (pg_upgrade) or moved, someone on the server stops every other Oculus using the folder and runs npm run files:adopt (it waits for three quiet hours); files removed before then are kept. If it is a copy of the database that uses the folder, leave it.",
   "admin.settings.file_cleanup.oculus_can_t_read_this_database":

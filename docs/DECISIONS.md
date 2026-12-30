@@ -6792,6 +6792,7 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - **Where.** `with-env.js` lowers it for `cgi-cron.js`, so an update is enough and nobody edits the host's cron line. An install that sets `OCULUS_OCR_MEMORY_MB` keeps its own.
 - **The page reader has its own process now (S-994) and gets 384 MB** (S-1002): at 1 GB the host refused it and it answered with no words, and 128 MB can't open a color page at 600 dpi.
 - **Pages get 128 MB too (S-3370, 2026-12-29).** At 1 GB a sign-in or a password asked again peaked near 1.9 GB on a 2 GB limit and died now and then; at 2048 pages it peaks at 1.0 GB. Nothing a page runs itself needs more: scans and PDFs are read in processes of their own.
+- **The files folder's mark, repaired by Oculus (S-3374, 2026-12-29; amends D-086).** The background job adopts a folder marked as shared only when the mark names this same database, has stood still three hours, and nothing was adopted in 30 days; a folder really shared is marked again and waits for a person. The admin's button has the first two rules. Another database's folder is still taken only by the command on the server.
 
 ## D-950: An item's scans have their own order, kept beside the records, and the import never undoes staff's (S-878; 2026-12-24, chat L29; builds on D-224)
 - **Migration 0960.** `scan_order` gives a scan its place among its item's scans; the public pages, the main picture and the staff list read it, and scans with no place come after by title. Not a record field, so ordering needs no new version of every scan.

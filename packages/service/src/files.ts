@@ -110,6 +110,7 @@ import {
   insertSystemEvent,
   databaseIdentity,
   identityKnown,
+  fileStoreEpochBefore,
   readFileStoreLease,
   lockFileStoreLease,
   insertFileStoreEpoch,
@@ -705,13 +706,31 @@ export interface FileOperations {
    * Refused while the marker has changed within `ADOPT_QUIET_MS` (another
    * database still uses the folder).
    */
-  adoptFileStore(): Promise<
+  adoptFileStore(options?: {
+    /**
+     * Only a folder whose marker names this same database, marked as shared
+     * or not (S-3374): `identity_changed` otherwise, since this may be a copy
+     * of the one that uses it. The admin's button and the background job ask
+     * for this; the command on the server doesn't.
+     */
+    readonly sameDatabase?: boolean;
+  }): Promise<
     | { readonly ok: true }
     | {
         readonly ok: false;
-        readonly problem: "no_store" | "marker_missing" | "other_install" | "epoch_moving";
+        readonly problem:
+          "no_store" | "marker_missing" | "other_install" | "identity_changed" | "epoch_moving";
       }
   >;
+  /**
+   * The background job's own adopt (S-3374), for a folder marked as shared:
+   * only when the mark was put on this same database's marker, the marker has
+   * stood still as `adoptFileStore` asks, and nothing was adopted in the last
+   * `REPAIR_AGAIN_MS`. A folder really shared is marked again by the other
+   * database's next renewal, and then waits for a person. Deletes nothing.
+   * `true` when it made the folder this database's own again.
+   */
+  repairFileStore(): Promise<boolean>;
   /** The asset's files (name, size, sniffed type, who and when, and each one's virus scan). */
   listFiles(
     context: ServiceContext,
@@ -1091,6 +1110,9 @@ export const FILE_LEASE_RENEW_MS = 60 * 60_000;
  * renewals, so a server still using the folder has surely shown itself.
  */
 export const ADOPT_QUIET_MS = 3 * FILE_LEASE_RENEW_MS;
+
+/** After an adopt, how long until `repairFileStore` may do another: a second one needs a person. */
+export const REPAIR_AGAIN_MS = 30 * 24 * 60 * 60_000;
 
 /** A marker, waiting briefly while another server is writing one (its temporary file exists). */
 async function markerSettled(store: FileStore): Promise<StoreMarker | undefined> {
@@ -1632,9 +1654,16 @@ export function fileOperations(
           await lockFileStoreLease(tx);
           const marker = await store.readMarker();
           const lease = await readFileStoreLease(tx);
-          if (marker?.storeId !== bound || lease === undefined || marker.epoch !== lease.epoch) {
-            return undefined;
-          }
+          if (marker?.storeId !== bound || lease === undefined) return undefined;
+          // A renewal of ours the host ended between its two writes (S-3374):
+          // the marker still names this database and the epoch right before
+          // ours, which no other database could have left there.
+          const cutOff =
+            lease.kind === "renew" &&
+            marker.database === identity &&
+            marker.epoch !== undefined &&
+            marker.epoch === (await fileStoreEpochBefore(tx, lease.epoch));
+          if (marker.epoch !== lease.epoch && !cutOff) return undefined;
           // The epoch is ours but the marker names another identity (this
           // database after a pg_upgrade or a dump-and-restore, or a copy of the
           // one that uses the folder): nothing is written, so a copy that
@@ -1670,6 +1699,45 @@ export function fileOperations(
     await restoreAllTrash(db, store).catch(() => undefined);
     return "shared";
   }
+
+  const adoptFileStore: FileOperations["adoptFileStore"] = async (options = {}) => {
+    if (store === undefined) return { ok: false, problem: "no_store" };
+    const held = await readFileStoreBinding(db);
+    const marker = await store.readMarker();
+    if (marker === undefined) return { ok: false, problem: "marker_missing" };
+    if (held === undefined || marker.storeId !== held)
+      return { ok: false, problem: "other_install" };
+    const identity = await databaseIdentity(db);
+    if (
+      options.sameDatabase === true &&
+      marker.database !== identity &&
+      marker.database !== `${POISONED}${identity}`.slice(0, 100)
+    ) {
+      return { ok: false, problem: "identity_changed" };
+    }
+    // Another database still moving the epoch: not now. This is also the
+    // only way on after a pg_upgrade or any other identity change (S-052
+    // fourth review): the marker must have stood still for three hours.
+    const age = await store.markerAge();
+    if (age === undefined || age < ADOPT_QUIET_MS) return { ok: false, problem: "epoch_moving" };
+    const epoch = randomUUID();
+    const adopted = await store.withLeaseLock(async (stillHeld) => {
+      // Looked at again inside the lock: nothing may have moved the marker
+      // since (fifth review).
+      const quiet = await store.markerAge();
+      if (quiet === undefined || quiet < ADOPT_QUIET_MS || !(await stillHeld())) return false;
+      await db.transaction(async (tx) => {
+        await lockFileStoreLease(tx);
+        await insertFileStoreEpoch(tx, epoch, "adopt", identity);
+      });
+      if (!(await stillHeld())) return false;
+      await store.replaceMarker({ storeId: held, database: identity, epoch });
+      return true;
+    });
+    if (!adopted) return { ok: false, problem: "epoch_moving" };
+    store.bind(held);
+    return { ok: true };
+  };
 
   function diskFull(): ServiceRefusal {
     return refusal(["files"], "disk_full", "The server is running out of disk space for files.");
@@ -2525,37 +2593,18 @@ export function fileOperations(
       return runFilePurge(db, store, options);
     },
 
-    async adoptFileStore() {
-      if (store === undefined) return { ok: false, problem: "no_store" };
-      const held = await readFileStoreBinding(db);
-      const marker = await store.readMarker();
-      if (marker === undefined) return { ok: false, problem: "marker_missing" };
-      if (held === undefined || marker.storeId !== held)
-        return { ok: false, problem: "other_install" };
-      // Another database still moving the epoch: not now. This is also the
-      // only way on after a pg_upgrade or any other identity change (S-052
-      // fourth review): the marker must have stood still for three hours.
-      const age = await store.markerAge();
-      if (age === undefined || age < ADOPT_QUIET_MS) return { ok: false, problem: "epoch_moving" };
-      const identity = await databaseIdentity(db);
-      const epoch = randomUUID();
-      const adopted = await store.withLeaseLock(async (stillHeld) => {
-        // Looked at again inside the lock: nothing may have moved the marker
-        // since (fifth review).
-        const quiet = await store.markerAge();
-        if (quiet === undefined || quiet < ADOPT_QUIET_MS || !(await stillHeld())) return false;
-        await db.transaction(async (tx) => {
-          await lockFileStoreLease(tx);
-          await insertFileStoreEpoch(tx, epoch, "adopt", identity);
-        });
-        if (!(await stillHeld())) return false;
-        await store.replaceMarker({ storeId: held, database: identity, epoch });
-        return true;
-      });
-      if (!adopted) return { ok: false, problem: "epoch_moving" };
-      store.bind(held);
-      return { ok: true };
+    async repairFileStore() {
+      const marker = await store?.readMarker();
+      if (marker?.database?.startsWith(POISONED) !== true) return false;
+      const lease = await readFileStoreLease(db);
+      if (lease === undefined) return false;
+      if (lease.since !== null && clock().getTime() - Date.parse(lease.since) < REPAIR_AGAIN_MS) {
+        return false;
+      }
+      return (await adoptFileStore({ sameDatabase: true })).ok;
     },
+
+    adoptFileStore,
 
     async fileContent(context, recordId, fileId, use) {
       if (store === undefined) return NO_STORE;

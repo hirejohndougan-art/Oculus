@@ -2612,9 +2612,23 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
     // folder (or, when busy, the renewal tried again within a minute).
     log({ event: "startup_warning", code: bound.warning });
   }
+  // A folder marked as shared that is this database's after all: the
+  // background job puts it right, never a page's process (S-3374).
+  const repaired = async (): Promise<boolean> => {
+    if (options.housekeeping === false) return false;
+    try {
+      if (!(await service.repairFileStore())) return false;
+      log({ event: "startup_warning", code: "files_folder_repaired" });
+      return true;
+    } catch (error) {
+      jobLog({ event: "service_error", operation: "repairFileStore", ...redactedError(error) });
+      return false;
+    }
+  };
+  if (bound.warning === "files_shared_or_restored") await repaired();
   const renew = async (): Promise<void> => {
     try {
-      if (!(await service.renewFileLease())) {
+      if (!(await service.renewFileLease()) && !(await repaired())) {
         log({ event: "startup_warning", code: "files_shared_or_restored" });
       }
     } catch (error) {
