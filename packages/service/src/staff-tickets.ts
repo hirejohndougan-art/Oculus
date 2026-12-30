@@ -24,8 +24,6 @@ import {
   TICKET_STATES,
   TICKET_WEIGHTS,
   similarTitles,
-  type TicketState,
-  type TicketWeight,
 } from "@oculus/core/staff-tickets";
 import type { Queryable } from "@oculus/db";
 import {
