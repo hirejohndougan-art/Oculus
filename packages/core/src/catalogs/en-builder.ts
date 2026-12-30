@@ -171,7 +171,6 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.plain.menus": "The exhibit's menu",
   "builder.plain.publish_ask": "Publish this exhibit",
   "builder.plain.review_ask": "Send this exhibit for review",
-  "builder.plain.publish_unfinished": "Still has words in [square brackets] to write:",
   "builder.plain.header_ask": "Its own header and menu",
   "builder.plain.header": "Header",
   "builder.plain.footer": "Footer",

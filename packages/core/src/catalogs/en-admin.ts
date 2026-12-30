@@ -8524,6 +8524,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibits.keep_building_name": "Keep building: {name}",
   "exhibits.look": "Look through it",
   "exhibits.look_name": "Look through it: {name} (opens a new tab)",
+  "exhibits.publish": "Publish",
+  "exhibits.publish_name": "Publish: {name}",
+  "exhibits.publish_sure": "Publish {name}?",
+  "exhibits.publish_what":
+    "It goes on the site now, and visitors find it on the Exhibits page. Nothing else on the site changes.",
+  "exhibits.publish_drafts":
+    "{count, plural, one {# of its pages is} other {# of its pages are}} still marked as a draft, and will stay off the site.",
+  "exhibits.publish_setup":
+    "Its setup steps aren't finished. Keep building opens where you left off.",
+  "exhibits.publish_yes": "Publish it",
+  "exhibits.publish_anyway": "Publish it anyway",
+  "exhibits.unfinished": "Still has words in [square brackets] to write:",
   "exhibits.to_past": "Move to past",
   "exhibits.to_past_name": "Move to past: {name}",
   "exhibits.past_sure": "Move {name} to Past exhibits?",
@@ -8566,6 +8578,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibits.several.selected": "{count} selected",
   "exhibits.several.working": "Working: {done} of {of} done",
   "exhibits.several.empty": "Empty the Trash",
+  "exhibits.several.publish_sure": "Publish {count, plural, one {# exhibit} other {# exhibits}}?",
+  "exhibits.several.publish_what":
+    "They go on the site now, and visitors find them on the Exhibits page. Pages still marked as drafts stay off the site. Words still in [square brackets] would show to visitors, so open any you aren't sure of first.",
+  "exhibits.several.publish_yes": "Publish them",
+  "exhibits.several.publish_anyway": "Publish them anyway",
+  "exhibits.several.setup_left": "{name} (its setup steps aren't finished)",
   "exhibits.several.past_sure":
     "Move {count, plural, one {# exhibit} other {# exhibits}} to Past exhibits?",
   "exhibits.several.past_what":
@@ -8591,6 +8609,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Empty the Trash? {count, plural, one {# exhibit} other {# exhibits}} will be erased for good.",
   "exhibits.several.empty_yes": "Erase everything in the Trash",
   "exhibits.several.leave": "Leave them as they are",
+  "exhibits.several.said_published":
+    "{count, plural, one {# exhibit is} other {# exhibits are}} on the site. Visitors see {count, plural, one {it} other {them}} now.",
   "exhibits.several.said_past":
     "{count, plural, one {# exhibit is} other {# exhibits are}} in Past exhibits. Visitors no longer see them.",
   "exhibits.several.said_trash":
@@ -8603,8 +8623,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# exhibit was} other {# exhibits were}} erased for good.",
   "exhibits.several.failed":
     "{count, plural, one {# exhibit wasn't changed} other {# exhibits weren't changed}}:",
+  "exhibits.several.publish_warned":
+    "The accessibility check found things to look at, so {count, plural, one {# exhibit isn't} other {# exhibits aren't}} on the site yet:",
   "exhibits.several.warned":
     "The accessibility check found things to look at, so {count, plural, one {# exhibit isn't} other {# exhibits aren't}} back on the site yet:",
+  "exhibits.said.published": "{name} is on the site. Visitors see it now.",
   "exhibits.said.past": "{name} is in Past exhibits. Visitors no longer see it.",
   "exhibits.said.trash": "{name} was deleted.",
   "exhibits.said.back": "{name} is on the site again.",

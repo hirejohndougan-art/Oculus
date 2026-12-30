@@ -23,7 +23,7 @@ import { Problems } from "../settings/Settings";
 import { useCopies } from "./copies";
 import { ExhibitBar } from "./ExhibitBar";
 import { dayOfMoment, momentInWords, onView } from "./exhibitDays";
-import { AskMove, useMove, type Move } from "./ExhibitMoves";
+import { AskMove, AskPublish, useMove, type Move } from "./ExhibitMoves";
 import styles from "./ExhibitsTab.module.css";
 import { PickOne, Together } from "./ExhibitsTogether";
 import { ShowMore } from "./PageList";
@@ -221,6 +221,7 @@ function Rows(props: {
         return (
           <>
             {open(part)}
+            {ask(part, "publish", t("exhibits.publish"), t("exhibits.publish_name", { name }))}
             {copies.button(part)}
             {remove(part)}
           </>
@@ -317,7 +318,16 @@ function Rows(props: {
                 </div>
                 <div className={styles.buttons}>{buttons(part)}</div>
               </div>
-              {asking?.id === part.id ? (
+              {asking?.id === part.id && asking.move === "publish" ? (
+                <AskPublish
+                  siteId={siteId}
+                  part={part}
+                  onDone={(done) => {
+                    if (done) setSaid(saidOf("publish", part.name));
+                    setAsking(undefined);
+                  }}
+                />
+              ) : asking?.id === part.id ? (
                 <AskMove
                   key={asking.move}
                   siteId={siteId}
@@ -341,6 +351,7 @@ function Rows(props: {
 }
 
 function saidOf(move: Move, name: string): string {
+  if (move === "publish") return t("exhibits.said.published", { name });
   if (move === "past") return t("exhibits.said.past", { name });
   if (move === "trash") return t("exhibits.said.trash", { name });
   return move === "erase" ? t("exhibits.said.erased", { name }) : t("exhibits.said.back", { name });

@@ -62,6 +62,8 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
   const away = new Map<string, "past" | "trash">();
   /** Exhibits something outside the Trash still leads to. */
   const linked = new Set<string>();
+  /** Why an exhibit can't be published yet, as the server says it. */
+  const waits = new Map<string, string>();
   const placeOf = (id: string) => away.get(id) ?? (shown.has(id) ? "site" : "drafts");
 
   function listed(id: string) {
@@ -261,6 +263,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
           waiting,
           changed: changed.length - waiting,
           nothing: changed.length === waiting,
+          ...(waits.has(id) ? { waits: waits.get(id) } : {}),
           tag: `d-exhibit.${String(changed.length)}`,
         },
       },
@@ -272,6 +275,7 @@ export function pagesStore(site: string, live: WholePages, draft?: WholePages) {
     refusals,
     away,
     linked,
+    waits,
     draftView,
     /** As it would be with everything published. */
     whole: () => ({

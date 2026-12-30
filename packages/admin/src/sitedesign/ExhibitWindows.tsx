@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import "../builder/words";
 import { problemText } from "../api";
 import { Note } from "../components/ui";
@@ -27,9 +27,8 @@ import { ExhibitTouch } from "./ExhibitTouch";
 import type { Exhibit } from "./exhibits";
 import type { ExhibitWork } from "./exhibitWork";
 import { readPart, type PartView } from "./pageLists";
-import { stillToWrite } from "./stillToWrite";
 import { useExhibitWork } from "./useExhibitWork";
-import type { SitePage } from "./types";
+import { Unfinished } from "./Unfinished";
 
 const TITLES = {
   card: "builder.plain.d.card",
@@ -158,37 +157,5 @@ function Held(props: Shown & { readonly first: PartView<Exhibit> }) {
         </PictureDialog>
       )}
     </>
-  );
-}
-
-/** At most this many pages are looked through for words still to be written. */
-const LOOKED_THROUGH = 40;
-
-/** Its pages that still have the words they started with, by name. */
-function Unfinished(props: { readonly siteId: string; readonly exhibit: Exhibit }) {
-  const { siteId, exhibit } = props;
-  const names = useQueries({
-    queries: [exhibit.coverPageId, ...exhibit.pageIds].slice(0, LOOKED_THROUGH).map((id) => ({
-      queryKey: ["site", siteId, "still-to-write", id],
-      queryFn: async () => {
-        const { name, document } = await readPart<SitePage>(siteId, id);
-        return stillToWrite(document) ? name : "";
-      },
-      // As they are now, each time the window is opened.
-      gcTime: 0,
-    })),
-    combine: (answers) =>
-      answers.flatMap((a) => (a.data === undefined || a.data === "" ? [] : [a.data])),
-  });
-  if (names.length === 0) return null;
-  return (
-    <Note tone="amber">
-      {t("builder.plain.publish_unfinished")}
-      <ul>
-        {names.map((name, i) => (
-          <li key={i}>{name}</li>
-        ))}
-      </ul>
-    </Note>
   );
 }

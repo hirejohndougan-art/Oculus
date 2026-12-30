@@ -8677,6 +8677,18 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibits.keep_building_name": "Seguir creando: {name}",
   "exhibits.look": "Verla",
   "exhibits.look_name": "Verla: {name} (abre una pestaña nueva)",
+  "exhibits.publish": "Publicar",
+  "exhibits.publish_name": "Publicar: {name}",
+  "exhibits.publish_sure": "¿Publicar {name}?",
+  "exhibits.publish_what":
+    "Se pone en el sitio ahora, y los visitantes la encuentran en la página Exhibiciones. Nada más cambia en el sitio.",
+  "exhibits.publish_drafts":
+    "{count, plural, one {# de sus páginas sigue marcada} other {# de sus páginas siguen marcadas}} como borrador y {count, plural, one {quedará} other {quedarán}} fuera del sitio.",
+  "exhibits.publish_setup":
+    "Sus pasos de preparación no están terminados. Seguir creando abre donde los dejó.",
+  "exhibits.publish_yes": "Publicarla",
+  "exhibits.publish_anyway": "Publicarla de todos modos",
+  "exhibits.unfinished": "Aún tiene texto entre [corchetes] por escribir:",
   "exhibits.to_past": "Pasar a pasadas",
   "exhibits.to_past_name": "Pasar a pasadas: {name}",
   "exhibits.past_sure": "¿Pasar {name} a Exhibiciones pasadas?",
@@ -8719,6 +8731,13 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "exhibits.several.selected": "{count} seleccionadas",
   "exhibits.several.working": "En curso: {done} de {of} listas",
   "exhibits.several.empty": "Vaciar la papelera",
+  "exhibits.several.publish_sure":
+    "¿Publicar {count, plural, one {# exhibición} other {# exhibiciones}}?",
+  "exhibits.several.publish_what":
+    "Se ponen en el sitio ahora, y los visitantes las encuentran en la página Exhibiciones. Las páginas marcadas como borrador quedan fuera del sitio. Los visitantes verían el texto que siga entre [corchetes], así que abra antes cualquiera de la que no esté seguro.",
+  "exhibits.several.publish_yes": "Publicarlas",
+  "exhibits.several.publish_anyway": "Publicarlas de todos modos",
+  "exhibits.several.setup_left": "{name} (sus pasos de preparación no están terminados)",
   "exhibits.several.past_sure":
     "¿Pasar {count, plural, one {# exhibición} other {# exhibiciones}} a Exhibiciones pasadas?",
   "exhibits.several.past_what":
@@ -8744,6 +8763,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "¿Vaciar la papelera? Se {count, plural, one {borrará # exhibición} other {borrarán # exhibiciones}} para siempre.",
   "exhibits.several.empty_yes": "Borrar todo lo de la papelera",
   "exhibits.several.leave": "Dejarlas como están",
+  "exhibits.several.said_published":
+    "{count, plural, one {# exhibición está} other {# exhibiciones están}} en el sitio. Los visitantes ya {count, plural, one {la} other {las}} ven.",
   "exhibits.several.said_past":
     "{count, plural, one {# exhibición está} other {# exhibiciones están}} en Exhibiciones pasadas. Los visitantes ya no las ven.",
   "exhibits.several.said_trash":
@@ -8756,8 +8777,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{count, plural, one {Se borró # exhibición} other {Se borraron # exhibiciones}} para siempre.",
   "exhibits.several.failed":
     "{count, plural, one {# exhibición quedó} other {# exhibiciones quedaron}} como estaban:",
+  "exhibits.several.publish_warned":
+    "La revisión de accesibilidad encontró cosas que mirar, así que {count, plural, one {# exhibición aún no está} other {# exhibiciones aún no están}} en el sitio:",
   "exhibits.several.warned":
     "La revisión de accesibilidad encontró cosas que mirar, así que {count, plural, one {# exhibición aún no está} other {# exhibiciones aún no están}} de vuelta en el sitio:",
+  "exhibits.said.published": "{name} está en el sitio. Los visitantes ya la ven.",
   "exhibits.said.past": "{name} está en Exhibiciones pasadas. Los visitantes ya no la ven.",
   "exhibits.said.trash": "{name} se eliminó.",
   "exhibits.said.back": "{name} está otra vez en el sitio.",
