@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Several exhibits at once in the Exhibits list, and emptying the Trash
-// (S-3230). Every name is invented.
+// (S-3230); and drafts published from the list, one or several (S-3390).
+// Every name is invented.
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -17,15 +18,21 @@ const one = (n: number, title: string) => ({
   exhibit: { id: id(90 + n), title, coverPageId: id(n), pageIds: [] },
   page: { id: id(n), title, address: `/${title.toLowerCase()}`, blocks: [] },
 });
+interface Made {
+  readonly exhibit: ReturnType<typeof one>["exhibit"] & { readonly setup?: number };
+  readonly page: ReturnType<typeof one>["page"] & { readonly draft?: true };
+}
 const ALL = [one(1, "Rails"), one(2, "Tides"), one(3, "Kites")];
 const [RAILS, TIDES, KITES] = ALL.map((a) => a.exhibit.id) as [string, string, string];
 
-function serve(place: "site" | "past" | "trash" = "site", all = ALL) {
-  const store = pagesStore(SITE_1, {
-    pages: all.map((a) => a.page),
-    exhibits: all.map((a) => a.exhibit),
-  });
-  if (place !== "site") for (const a of all) store.away.set(a.exhibit.id, place);
+function serve(place: "site" | "drafts" | "past" | "trash" = "site", all: Made[] = ALL) {
+  const made = { pages: all.map((a) => a.page), exhibits: all.map((a) => a.exhibit) };
+  const store =
+    place === "drafts"
+      ? pagesStore(SITE_1, { pages: [], exhibits: [] }, made)
+      : pagesStore(SITE_1, made);
+  if (place === "past" || place === "trash")
+    for (const a of all) store.away.set(a.exhibit.id, place);
   const sent = fakeServer({
     "GET /api/me": [
       200,
@@ -197,5 +204,114 @@ describe("emptying the Trash (S-3230)", () => {
     await userEvent.click(screen.getByRole("link", { name: "Trash (0)" }));
     await screen.findByText("The Trash is empty.");
     expect(screen.queryByRole("button", { name: "Empty the Trash" })).toBeNull();
+  });
+});
+
+describe("publishing drafts from the list (S-3390)", () => {
+  const checkFound = (message: string) =>
+    [
+      409,
+      {
+        error: "confirmation_required",
+        issues: [{ path: ["confirm", "vague_link", "a"], code: "needs_confirmation", message }],
+      },
+    ] as [number, unknown];
+
+  it("publishes one after asking, and it moves to On the site", async () => {
+    const { moved, store } = serve("drafts");
+    await userEvent.click(await screen.findByRole("button", { name: "Publish: Tides" }));
+    const asked = await screen.findByRole("group", { name: "Publish Tides?" });
+    expect(within(asked).getByText(/visitors find it on the Exhibits page/)).toBeTruthy();
+    expect(moved()).toEqual([]);
+    await press("Leave it as it is");
+    expect(moved()).toEqual([]);
+    await press("Publish: Tides");
+    await userEvent.click(await screen.findByRole("button", { name: "Publish it" }));
+    await screen.findByText("Tides is on the site. Visitors see it now.");
+    expect(moved()).toEqual([`exhibits/${TIDES}/publish`]);
+    expect(store.live().map((p) => p.id)).toContain(TIDES);
+    await screen.findByRole("link", { name: "On the site (1)" });
+    expect(names()).toEqual(["Rails", "Kites"]);
+  });
+
+  it("says first what isn't finished, and publishes past the check's warnings only when told", async () => {
+    const [rails] = ALL as [Made];
+    const unfinished: Made = {
+      exhibit: { ...rails.exhibit, pageIds: [id(8), id(9)] as never[], setup: 3 },
+      page: rails.page,
+    };
+    const { sent, store } = serve("drafts", [unfinished]);
+    store.refusals.push(checkFound("A link says only Click here."));
+    await userEvent.click(await screen.findByRole("button", { name: "Publish: Rails" }));
+    await screen.findByText(/^Its setup steps aren't finished/);
+    await press("Publish it");
+    await screen.findByText("A link says only Click here.");
+    await press("Publish it anyway");
+    await screen.findByText("Rails is on the site. Visitors see it now.");
+    expect(sent.filter((s) => s.method === "POST").map((s) => s.body)).toEqual([
+      {},
+      { confirm: [{ code: "vague_link", key: "a" }] },
+    ]);
+  });
+
+  it("names pages with words still to write, and counts those still marked as drafts", async () => {
+    const [rails, tides] = ALL as [Made, Made];
+    const page = {
+      ...rails.page,
+      blocks: [{ type: "text", text: "[Write here.]" }] as never[],
+    };
+    serve("drafts", [
+      { exhibit: rails.exhibit, page },
+      { exhibit: tides.exhibit, page: { ...tides.page, draft: true } },
+    ]);
+    await userEvent.click(await screen.findByRole("button", { name: "Publish: Rails" }));
+    const still = await screen.findByText(/^Still has words in \[square brackets\]/);
+    expect(within(still).getByText("Rails")).toBeTruthy();
+    await press("Publish: Tides");
+    await screen.findByText(
+      "1 of its pages is still marked as a draft, and will stay off the site.",
+    );
+  });
+
+  it("offers no yes while the opening page is a draft, and says why", async () => {
+    const { store } = serve("drafts");
+    store.waits.set(RAILS, "The opening page is still marked as a draft.");
+    await userEvent.click(await screen.findByRole("button", { name: "Publish: Rails" }));
+    await screen.findByText("The opening page is still marked as a draft.");
+    expect(screen.queryByRole("button", { name: "Publish it" })).toBeNull();
+  });
+
+  it("publishes several, and asks again about one the check found things in", async () => {
+    const [rails, tides, kites] = ALL as [Made, Made, Made];
+    const { store, moved } = serve("drafts", [
+      { ...rails, exhibit: { ...rails.exhibit, setup: 2 } },
+      tides,
+      kites,
+    ]);
+    store.refusals.push(checkFound("A link says only Click here."));
+    await tick("Rails");
+    await tick("Kites");
+    await press("Publish");
+    const asked = screen.getByRole("group", { name: "Publish 2 exhibits?" });
+    expect(
+      within(asked)
+        .getAllByRole("listitem")
+        .map((l) => l.textContent),
+    ).toEqual(["Rails (its setup steps aren't finished)", "Kites"]);
+    expect(moved()).toEqual([]);
+    await press("Publish them");
+    await screen.findByText("1 exhibit is on the site. Visitors see it now.");
+    expect(screen.getByRole("alert").textContent).toContain("isn't on the site yet:Rails:");
+    await press("Publish them anyway");
+    await waitFor(() => {
+      expect(names()).toEqual(["Tides"]);
+    });
+    expect(moved()).toEqual([RAILS, KITES, RAILS].map((one) => `exhibits/${one}/publish`));
+  });
+
+  it("is offered only among the drafts", async () => {
+    serve("past");
+    await tick("Rails");
+    expect(screen.queryByRole("button", { name: /^Publish/ })).toBeNull();
   });
 });

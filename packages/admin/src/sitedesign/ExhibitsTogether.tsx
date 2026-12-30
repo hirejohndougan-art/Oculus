@@ -1,6 +1,6 @@
 /**
  * Several exhibits at once in the Exhibits list (S-3230; John, 2026-12-29):
- * ticked, then moved to Past exhibits, deleted, put back or erased; and the
+ * ticked, then published (S-3390), moved to Past exhibits, deleted, put back or erased; and the
  * whole Trash emptied. Each move is asked first, as for one, but for "Put
  * back" from the Trash, which nothing public comes of. What can't be done
  * stays where it is, ticked, and says why.
@@ -22,6 +22,8 @@ import { sitePagesKey, someParts, type ExhibitPlace, type ListedPart } from "./p
 interface Named {
   readonly id: string;
   readonly name: string;
+  /** The step of its setup it was left at. */
+  readonly setup?: number;
 }
 interface Outcome {
   readonly done: readonly string[];
@@ -115,6 +117,7 @@ async function allInTrash(siteId: string): Promise<readonly Named[]> {
 }
 
 const YES = {
+  publish: "exhibits.several.publish_yes",
   past: "exhibits.several.past_yes",
   trash: "exhibits.several.trash_yes",
   "put-back": "exhibits.several.back_yes",
@@ -122,6 +125,7 @@ const YES = {
   empty: "exhibits.several.empty_yes",
 } as const;
 const ASK = {
+  publish: "exhibits.several.publish_sure",
   past: "exhibits.several.past_sure",
   trash: "exhibits.several.trash_sure",
   "put-back": "exhibits.several.back_sure",
@@ -129,6 +133,7 @@ const ASK = {
   empty: "exhibits.several.empty_sure",
 } as const;
 const WHAT = {
+  publish: "exhibits.several.publish_what",
   past: "exhibits.several.past_what",
   trash: "exhibits.several.trash_what",
   "put-back": "exhibits.several.back_what",
@@ -137,6 +142,7 @@ const WHAT = {
 } as const;
 
 function saidOf(move: Move | "empty", place: ExhibitPlace, count: number): string {
+  if (move === "publish") return t("exhibits.several.said_published", { count });
   if (move === "past") return t("exhibits.several.said_past", { count });
   if (move === "trash") return t("exhibits.several.said_trash", { count });
   if (move === "put-back")
@@ -274,6 +280,7 @@ export function Together(props: {
               <span className={records.meta}>
                 {t("exhibits.several.selected", { count: chosen.length })}
               </span>
+              {place === "drafts" ? ask("publish", t("exhibits.publish")) : null}
               {place === "site" ? ask("past", t("exhibits.to_past")) : null}
               {place === "past" ? ask("put-back", t("exhibits.back")) : null}
               {place === "trash" ? (
@@ -317,7 +324,11 @@ export function Together(props: {
           </p>
           <ul className={styles.names}>
             {asking.these.map((p) => (
-              <li key={p.id}>{p.name}</li>
+              <li key={p.id}>
+                {asking.move === "publish" && p.setup !== undefined
+                  ? t("exhibits.several.setup_left", { name: p.name })
+                  : p.name}
+              </li>
             ))}
           </ul>
           <p>{t(WHAT[asking.move])}</p>
@@ -353,7 +364,12 @@ export function Together(props: {
       {said === undefined || said.warned.length === 0 ? null : (
         <div role="alert">
           <Note tone="amber">
-            {t("exhibits.several.warned", { count: said.warned.length })}
+            {t(
+              came?.move === "publish"
+                ? "exhibits.several.publish_warned"
+                : "exhibits.several.warned",
+              { count: said.warned.length },
+            )}
             <ul className={records.issues}>
               {said.warned.map((w) => (
                 <li key={w.id}>
@@ -366,12 +382,19 @@ export function Together(props: {
               isDisabled={busy}
               onPress={() =>
                 void run(
-                  { move: "put-back", these: said.warned.map(({ id, name }) => ({ id, name })) },
+                  {
+                    move: came?.move ?? "put-back",
+                    these: said.warned.map(({ id, name }) => ({ id, name })),
+                  },
                   new Map(said.warned.map((w) => [w.id, w.asked.confirm])),
                 )
               }
             >
-              {t("exhibits.several.back_anyway")}
+              {t(
+                came?.move === "publish"
+                  ? "exhibits.several.publish_anyway"
+                  : "exhibits.several.back_anyway",
+              )}
             </Button>
           </Note>
         </div>

@@ -188,7 +188,6 @@ export const ES_LATE: MessageCatalog = Object.freeze({
   "builder.plain.menus": "El menú de la exhibición",
   "builder.plain.publish_ask": "Publicar esta exhibición",
   "builder.plain.review_ask": "Enviar esta exhibición a revisión",
-  "builder.plain.publish_unfinished": "Aún tiene texto entre [corchetes] por escribir:",
   "builder.plain.header_ask": "Su propio encabezado y menú",
   "builder.plain.header": "Encabezado",
   "builder.plain.footer": "Pie de página",
