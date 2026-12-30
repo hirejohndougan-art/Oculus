@@ -7,6 +7,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EMPTY_STAFF_PROFILE } from "@oculus/core/staff-profile-parts";
 import { ORG_A, SITE_1, SITE_2, fakeServer, me, renderAt, type Sent } from "../testing.fixtures";
 
 afterEach(() => {
@@ -24,8 +25,20 @@ const A2 = { ...A1, siteId: SITE_2, siteName: "Invented second site" };
 const PERSON = "00000000-0000-4000-8000-0000000000aa";
 const GRANT = "00000000-0000-4000-8000-0000000000bb";
 
-const SYSTEM = { systemManager: true, manageSites: [SITE_1, SITE_2], manageAccounts: true };
-const SITE_MANAGER = { systemManager: false, manageSites: [SITE_1], manageAccounts: false };
+const SYSTEM = {
+  systemManager: true,
+  manageSites: [SITE_1, SITE_2],
+  manageAccounts: true,
+  inviteSites: [SITE_1, SITE_2],
+};
+const SITE_MANAGER = {
+  systemManager: false,
+  manageSites: [SITE_1],
+  manageAccounts: false,
+  inviteSites: [SITE_1],
+};
+/** Someone whose own role manages people without being a site manager's. */
+const PEOPLE_ROLE = { ...SITE_MANAGER, inviteSites: [] };
 
 function person(extra: Record<string, unknown> = {}) {
   return {
@@ -66,6 +79,22 @@ function server(rights: typeof SYSTEM, detail: Record<string, unknown>, more = {
     "GET /api/people": [200, { people: [person()], truncated: false, rights }],
     "GET /api/audit?limit=1": [200, { entries: [], next: null }],
     "GET /api/roles": [200, ROLES],
+    "GET /api/invitations": [200, { invitations: [] }],
+    // The person's page: their profile, then what is managed (S-3330).
+    [`GET /api/staff-directory/${PERSON}`]: [
+      200,
+      {
+        person: {
+          userId: PERSON,
+          displayName: "<b>Bea</b> Invented",
+          systemManager: false,
+          roles: [],
+          profile: EMPTY_STAFF_PROFILE,
+          photo: null,
+        },
+        sites: [],
+      },
+    ],
     [`GET /api/people/${PERSON}`]: [200, { person: person(), rights, ...detail }],
     ...more,
   });
@@ -76,7 +105,7 @@ describe("the people list", () => {
     server(SYSTEM, {});
     renderAt("/people");
     const link = await screen.findByRole("link", { name: "<b>Bea</b> Invented" });
-    expect(link.getAttribute("href")).toBe(`/people/${PERSON}`);
+    expect(link.getAttribute("href")).toBe(`/directory/${PERSON}`);
     expect(document.querySelector("b")).toBeNull();
     expect(screen.getByText("Cataloger on Invented archive site")).toBeTruthy();
     // No wizard here (nothing said what they may do on a site): the invitation form.
@@ -109,8 +138,8 @@ describe("the people list", () => {
     expect(screen.queryByText("never")).toBeNull();
   });
 
-  it("offers no inviting to a site manager", async () => {
-    server(SITE_MANAGER, {});
+  it("offers no inviting to someone who manages people through another role", async () => {
+    server(PEOPLE_ROLE, {});
     renderAt("/people");
     await screen.findByRole("link", { name: "<b>Bea</b> Invented" });
     expect(screen.queryByRole("link", { name: /Add a team member/ })).toBeNull();
@@ -140,7 +169,7 @@ describe("a person's page", () => {
     server(SITE_MANAGER, {});
     renderAt(`/people/${PERSON}`);
     await screen.findByRole("heading", { level: 1, name: "<b>Bea</b> Invented" });
-    expect(screen.getByRole("button", { name: "Remove…" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Remove…" })).toBeTruthy();
     for (const name of [
       /Disable the account/,
       /Reset two-step/,
@@ -162,8 +191,9 @@ describe("a person's page", () => {
       },
     );
     renderAt(`/people/${PERSON}`);
-    await screen.findByRole("heading", { level: 1, name: "Lone Invented" });
-    expect(screen.getByText(/A system manager gives a person their first role/)).toBeTruthy();
+    expect(
+      await screen.findByText(/A system manager gives a person their first role/),
+    ).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Give a role" })).toBeNull();
     expect(screen.queryByText(/Member since/)).toBeNull();
     expect(screen.queryByText(/never/)).toBeNull();
@@ -661,6 +691,104 @@ describe("inviting", () => {
       email: "new@example.org",
       expiresInDays: 7,
     });
+  });
+});
+
+describe("inviting to one's own site (S-3330)", () => {
+  it("asks a site manager for the role, on the site they manage, and sends both", async () => {
+    const user = userEvent.setup();
+    const sent = server(
+      SITE_MANAGER,
+      {},
+      {
+        "POST /api/invitations": [
+          201,
+          { invitationId: GRANT, email: "new@example.org", expiresAt: "2026-12-01T10:00:00.000Z" },
+        ],
+      },
+    );
+    renderAt("/people/invite");
+    await user.type(await screen.findByLabelText(/Their email address/), "new@example.org");
+    const send = screen.getByRole("button", { name: "Send the invitation" });
+    expect(send.hasAttribute("disabled")).toBe(true);
+    const site = screen.getByLabelText<HTMLSelectElement>("Site", { selector: "#invite-site" });
+    expect(
+      within(site)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Choose a site", "Invented archive site"]);
+    await user.selectOptions(await screen.findByLabelText("Role"), "Cataloger");
+    await user.click(send);
+    expect(await screen.findByText(/invitation is on its way to new@example.org/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "POST")?.body).toEqual({
+      email: "new@example.org",
+      expiresInDays: 7,
+      grant: { role: "cataloger", siteId: SITE_1, scope: null },
+    });
+  });
+
+  it("lists who hasn't come yet, sends again and withdraws", async () => {
+    const user = userEvent.setup();
+    const grant = { role: "cataloger", siteId: SITE_1, scope: null };
+    const waiting = {
+      invitationId: GRANT,
+      email: "late@example.org",
+      grant,
+      invitedBy: "Rosa Invented",
+      expiresAt: "2026-12-01T10:00:00.000Z",
+    };
+    const sent = server(
+      SITE_MANAGER,
+      {},
+      {
+        "GET /api/invitations": [200, { invitations: [waiting] }],
+        "POST /api/invitations": [201, { ...waiting }],
+        [`DELETE /api/invitations/${GRANT}`]: [200, { withdrawn: true }],
+      },
+    );
+    renderAt("/people");
+    const box = await screen.findByRole("region", { name: "Invited, not here yet" });
+    expect(within(box).getByText(/Cataloger on Invented archive site/)).toBeTruthy();
+    await user.click(within(box).getByRole("button", { name: "Send again to late@example.org" }));
+    expect(await within(box).findByText(/The link before it no longer works/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "POST")?.body).toEqual({
+      email: "late@example.org",
+      expiresInDays: 7,
+      grant,
+    });
+    await user.click(
+      within(box).getByRole("button", { name: "Withdraw the invitation to late@example.org" }),
+    );
+    expect(sent.some((s) => s.method === "DELETE")).toBe(false);
+    await user.click(
+      within(
+        within(box).getByRole("region", { name: "Withdraw the invitation to late@example.org?" }),
+      ).getByRole("button", { name: "Withdraw it" }),
+    );
+    expect(await within(box).findByText(/was withdrawn/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+  });
+
+  it("finds someone by a word, and links the two views of People", async () => {
+    const user = userEvent.setup();
+    server(SITE_MANAGER, {});
+    renderAt("/people");
+    await screen.findByRole("link", { name: "<b>Bea</b> Invented" });
+    const views = screen.getByRole("navigation", { name: "Views of People" });
+    expect(within(views).getByRole("link", { name: "Manage" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+    await user.type(screen.getByLabelText("Name, email or role"), "nobody");
+    expect(screen.queryByRole("link", { name: "<b>Bea</b> Invented" })).toBeNull();
+    expect(screen.getByText("0 people")).toBeTruthy();
+  });
+
+  it("leaves passwords and accounts to system managers", async () => {
+    server(SITE_MANAGER, {});
+    renderAt(`/directory/${PERSON}`);
+    expect(await screen.findByRole("form", { name: "Give a role" })).toBeTruthy();
+    expect(screen.getByText(/are for system managers/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /password reset|two-step|Disable/ })).toBeNull();
   });
 });
 

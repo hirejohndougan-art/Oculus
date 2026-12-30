@@ -1,4 +1,5 @@
 /** `/directory/:userId` (S-3170): one person, as the people they work with see them. */
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
 import { STAFF_CONTACTS } from "@oculus/core/staff-profile-parts";
@@ -18,9 +19,15 @@ import {
   type SiteName,
 } from "./model";
 import { PeopleTabs } from "./PeopleTabs";
+import { lazyPart } from "../lazyScreen";
+import { usePeople } from "../people/shared";
 import styles from "./colleagues.module.css";
 
+/** What they may do and their account (S-3330): only for someone who manages people. */
+const Manage = lazyPart(() => import("../people/Person").then((m) => ({ default: m.Person })));
+
 export default function Person() {
+  const manages = usePeople().data !== undefined;
   const { me } = useOutletContext<FrameContext>();
   const { userId = "" } = useParams();
   const found = useQuery({
@@ -94,6 +101,11 @@ export default function Person() {
           </dl>
         )}
       </section>
+      {manages ? (
+        <Suspense fallback={null}>
+          <Manage key={person.userId} beneath />
+        </Suspense>
+      ) : null}
     </>
   );
 }

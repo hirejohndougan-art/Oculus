@@ -1,23 +1,35 @@
-/** The people list (T-048): the members the person may see, with the roles they manage. */
+/**
+ * People, Manage (T-048, S-3330): the members the person may see, with the
+ * roles they manage, and the invitations not answered yet. The directory
+ * everyone has is beside it.
+ */
+import { useState } from "react";
 import { useOutletContext } from "react-router";
 import { problemText } from "../api";
 import { Note, TextLink } from "../components/ui";
+import { PeopleTabs, PeopleViews } from "../colleagues/PeopleTabs";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
 import styles from "./People.module.css";
+import { Choice, TextInput } from "../records/controls";
+import { Invitations } from "./Invitations";
 import { grantText, refused, siteNames, usePeople } from "./shared";
-import { when } from "./types";
+import { mayInvite, when } from "./types";
 import { t } from "../i18n";
+import colleagues from "../colleagues/colleagues.module.css";
 import { AreaWizards } from "../wizard/AreaWizards";
 
 export function PeopleList() {
   const { me } = useOutletContext<FrameContext>();
   const people = usePeople();
   const sites = siteNames(me);
+  const [find, setFind] = useState("");
+  const [site, setSite] = useState("");
   if (people.error !== null) {
     return (
       <>
+        <PeopleTabs />
         <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>
         <Note tone="amber">
           {refused(people.error)
@@ -30,8 +42,17 @@ export function PeopleList() {
   if (people.data === undefined)
     return <p role="status">{t("admin.people.people_list.loading")}</p>;
   const { rights } = people.data;
+  const like = find.trim().toLocaleLowerCase();
+  const shown = people.data.people.filter(
+    (p) =>
+      (site === "" || p.roles.some((g) => g.siteId === site || g.siteId === null)) &&
+      `${p.displayName}\n${p.email ?? ""}\n${p.roles.map((g) => grantText(g, sites)).join("\n")}`
+        .toLocaleLowerCase()
+        .includes(like),
+  );
   return (
     <>
+      <PeopleTabs />
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.people.people_list.people")}</h1>
@@ -43,18 +64,29 @@ export function PeopleList() {
         </div>
       </div>
       {rights.manageAccounts || rights.manageSites.length > 0 ? (
-        <AreaWizards
-          home="team"
-          main={{ key: "add-team-member" }}
-          noForm={!rights.manageAccounts}
-        />
+        <AreaWizards home="team" main={{ key: "add-team-member" }} noForm={!mayInvite(rights)} />
       ) : null}
+      <PeopleViews view="manage" />
+      <div className={colleagues.filters} role="search" aria-label={t("people.find_who")}>
+        <TextInput label={t("people.find")} value={find} onChange={setFind} />
+        {sites.size < 2 ? null : (
+          <Choice
+            label={t("colleagues.site")}
+            value={site}
+            options={[
+              { id: "", label: t("colleagues.any_site") },
+              ...[...sites].map(([id, name]) => ({ id, label: name })),
+            ]}
+            onChange={setSite}
+          />
+        )}
+      </div>
       {people.data.truncated ? (
         <Note tone="blue">{t("admin.people.people_list.only_the_first_2_000")}</Note>
       ) : null}
       <table className={`${styles.table} ${records.cardTable}`}>
         <caption className={styles.muted}>
-          {t("admin.people.people_list.n_people", { count: people.data.people.length })}
+          {t("admin.people.people_list.n_people", { count: shown.length })}
         </caption>
         <thead>
           <tr>
@@ -65,10 +97,10 @@ export function PeopleList() {
           </tr>
         </thead>
         <tbody>
-          {people.data.people.map((p) => (
+          {shown.map((p) => (
             <tr key={p.userId}>
               <td>
-                <TextLink href={`/people/${p.userId}`}>{p.displayName}</TextLink>
+                <TextLink href={`/directory/${p.userId}`}>{p.displayName}</TextLink>
                 {p.disabled ? (
                   <span className={`${styles.pill} ${styles.pillRed}`}>
                     {t("admin.people.people_list.disabled")}
@@ -109,6 +141,7 @@ export function PeopleList() {
           ))}
         </tbody>
       </table>
+      {mayInvite(rights) ? <Invitations sites={sites} /> : null}
     </>
   );
 }

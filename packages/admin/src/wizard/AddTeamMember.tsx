@@ -29,7 +29,7 @@ import { CatalogPicker } from "../accessions/CatalogPicker";
 import { inviteProblem } from "../people/inviteProblem";
 import { Reauth } from "../people/Reauth";
 import { usePeople, useRoles, siteNames } from "../people/shared";
-import { PERMISSION_NAMES, ROLE_NAMES, type RoleEntry } from "../people/types";
+import { PERMISSION_NAMES, ROLE_NAMES, mayInvite, type RoleEntry } from "../people/types";
 import { Wizard } from "./Wizard";
 import { WizardProblem, type WizardStep } from "./model";
 
@@ -368,7 +368,7 @@ export function AddTeamMember(props: {
                     set({ ...a, mode: v === "existing" ? "existing" : "email" });
                   }}
                   options={[
-                    ...(rights.manageAccounts
+                    ...(mayInvite(rights)
                       ? [
                           {
                             id: "email",
@@ -491,8 +491,8 @@ export function AddTeamMember(props: {
         }}
         answerText={(step, a) => memberAnswerText(step, a, names)}
         fullForm={() => {
-          // Inviting is a system manager's form; a site manager gives roles from each person's page.
-          void navigate(rights.manageAccounts ? "/people/invite" : "/people");
+          // Someone who manages people but invites nobody gives roles from each person's page.
+          void navigate(mayInvite(rights) ? "/people/invite" : "/people");
         }}
         save={save}
         madeWhat=""

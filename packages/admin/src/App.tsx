@@ -19,6 +19,7 @@ import {
   useHref,
   useLocation,
   useNavigate,
+  useParams,
   type RouteObject,
 } from "react-router";
 import { RouterProvider as AriaRouterProvider } from "react-aria-components";
@@ -222,8 +223,11 @@ const SiteSubmissions = lazyScreen(() =>
 );
 const Invite = lazyScreen(() => import("./people/Invite").then((m) => m.Invite));
 const PeopleList = lazyScreen(() => import("./people/PeopleList").then((m) => m.PeopleList));
-const Person = lazyScreen(() => import("./people/Person").then((m) => m.Person));
 const Roles = lazyScreen(() => import("./people/Roles").then((m) => m.Roles));
+/** `/people/:userId`, as links have it: the person's own page (S-3330). */
+function PersonMoved() {
+  return <Navigate to={`/directory/${useParams().userId ?? ""}`} replace />;
+}
 const Updates = lazyScreen(() => import("./settings/Updates").then((m) => m.Updates));
 const FileCleanup = lazyScreen(() => import("./settings/FileCleanup").then((m) => m.FileCleanup));
 const Backups = lazyScreen(() => import("./settings/Backups").then((m) => m.Backups));
@@ -609,7 +613,8 @@ export const ROUTES: RouteObject[] = [
           // People, roles and the audit trail (T-048).
           { path: "people", element: <PeopleList /> },
           { path: "people/invite", element: <Invite /> },
-          { path: "people/:userId", element: <Person /> },
+          // A person's own page has what they may do beneath their profile (S-3330).
+          { path: "people/:userId", element: <PersonMoved /> },
           { path: "roles", element: <Roles /> },
           { path: "audit", element: <Audit /> },
           // The Deleted list: restore a deleted record (S-556b, D-586), its own chunk.

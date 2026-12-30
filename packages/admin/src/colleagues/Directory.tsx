@@ -22,7 +22,7 @@ import {
   type Directory as Everyone,
   type Filters,
 } from "./model";
-import { PeopleTabs } from "./PeopleTabs";
+import { PeopleTabs, PeopleViews } from "./PeopleTabs";
 import styles from "./colleagues.module.css";
 
 export default function Directory() {
@@ -58,6 +58,7 @@ export default function Directory() {
     <>
       <PeopleTabs />
       <h1 className={records.pageTitle}>{t("colleagues.title")}</h1>
+      <PeopleViews view="directory" />
       <div className={styles.filters} role="search" aria-label={t("colleagues.title")}>
         <TextInput label={t("colleagues.find")} value={filters.find} onChange={pick("find")} />
         <Choice

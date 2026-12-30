@@ -24,7 +24,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../api";
-import { Button, Note } from "../components/ui";
+import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import type { PeopleList, RoleEntry } from "../people/types";
@@ -312,6 +312,13 @@ export function PeopleStep(props: { readonly siteId: string }) {
           </div>
         </form>
       )}
+      {!mayInvite && list?.rights.inviteSites?.includes(siteId) === true ? (
+        <p>
+          <TextLink href={`/people/invite?site=${siteId}`}>
+            {t("admin.people.invite.invite_someone")}
+          </TextLink>
+        </p>
+      ) : null}
       {mayInvite ? (
         <form
           className={records.panel}

@@ -4,11 +4,13 @@
  * action shows only where the person's rights allow it; the server decides
  * again. Dangerous actions open an in-page confirmation; changes the
  * server wants a fresh password entry for open the re-entry form in place.
+ * Shown beneath the person's profile (`/directory/:userId`, S-3330).
  */
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
+import { DIRECTORY_KEY } from "../colleagues/model";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
@@ -62,7 +64,10 @@ function codeBody(typed: string): { code: string } | { recoveryCode: string } {
   return /^\d{6}$/.test(t) ? { code: t } : { recoveryCode: t };
 }
 
-export function Person() {
+export function Person(props: {
+  /** Under the profile, which has their name: nothing when they aren't the viewer's to manage. */
+  readonly beneath?: boolean;
+}) {
   const { me } = useOutletContext<FrameContext>();
   const { userId = "" } = useParams();
   const queries = useQueryClient();
@@ -103,6 +108,7 @@ export function Person() {
     enabled: me.systemAdmin,
   });
 
+  if (props.beneath === true && detail.data === undefined) return null;
   if (detail.error !== null) {
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
@@ -136,6 +142,7 @@ export function Person() {
           setStatus({ tone: "green", text });
           await queries.invalidateQueries({ queryKey: key });
           await queries.invalidateQueries({ queryKey: PEOPLE_KEY });
+          await queries.invalidateQueries({ queryKey: DIRECTORY_KEY });
         } catch (error) {
           if (error instanceof ApiError && error.code === "reauthentication_required") throw error;
           setStatus({ tone: "amber", text: describe(error) });
@@ -161,7 +168,11 @@ export function Person() {
   return (
     <>
       <div>
-        <h1 className={frame.pageTitle}>{person.displayName}</h1>
+        {props.beneath === true ? (
+          <h2 className={styles.panelTitle}>{t("people.manage_one")}</h2>
+        ) : (
+          <h1 className={frame.pageTitle}>{person.displayName}</h1>
+        )}
         {person.nameOnly === true ? (
           <p className={frame.lead}>{t("admin.people.person.no_role_yet_a_system")}</p>
         ) : (
@@ -910,6 +921,9 @@ export function Person() {
           ) : null}
         </section>
       ) : null}
+      {rights.manageAccounts ? null : (
+        <p className={styles.muted}>{t("people.accounts_are_system")}</p>
+      )}
       <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
     </>
   );

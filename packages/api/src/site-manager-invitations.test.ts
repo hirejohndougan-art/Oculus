@@ -193,7 +193,7 @@ describe("a site manager's invitation (S-3330)", () => {
     await w.db.execute(sql`
       INSERT INTO public.custom_roles
         (organization_id, key, label, description, permissions, updated_by)
-      VALUES (${w.a}::uuid, 'people_helper', 'People helper', '',
+      VALUES (${w.a}::uuid, 'people_helper', 'People helper', 'Invented',
         ARRAY['records.view', 'site.people'], ${w.root}::uuid)`);
     const helper = await member({ role: "people_helper", siteId: w.a1 });
     tokens.helper = (await fullSession(w.db, helper, w.a)).token;
