@@ -337,6 +337,45 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
     await context.close();
   }
 
+  // Two places far from the rest (S-3380): the map opens on the rest, close
+  // enough to tell the farm from the town, and the far ones are a press away.
+  const away = [
+    await place("Invented harbor abroad", 41.01, 28.97, exact),
+    await place("Invented farm abroad", -34.9, 138.57, exact),
+  ];
+  for (const [size, width] of [
+    ["phone", 375],
+    ["desktop", 1280],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height: 850 } });
+    const visitor = await context.newPage();
+    await tiles(visitor);
+    await visitor.goto(`${site}/map`);
+    const map = visitor.getByRole("application", { name: "Map of our places and items" });
+    await expect(visitor.getByText("On the map: 6")).toBeVisible();
+    const farm = map.getByRole("button", { name: "Invented far farm" });
+    const town = map.getByRole("button", { name: "3 here: zoom in" });
+    const abroad = map.getByRole("button", { name: "Invented harbor abroad" });
+    await expect(farm).toBeInViewport();
+    await expect(town).toBeInViewport();
+    await expect(abroad).not.toBeInViewport();
+    await visitor.screenshot({ path: join(SHOTS, `opening-${size}.png`) });
+    // The whole map has them all: the four at home are one pin then.
+    await visitor.getByRole("button", { name: "Show the whole map" }).click();
+    await expect(map.getByRole("button", { name: "4 here: zoom in" })).toBeInViewport();
+    await expect(abroad).toBeInViewport();
+    // Found by name, wherever it is; with the name gone, back to where the map opened.
+    const find = visitor.getByRole("searchbox", { name: "Find on the map" });
+    await find.fill("harbor");
+    await expect(visitor.getByText("On the map: 1")).toBeVisible();
+    await expect(abroad).toBeInViewport();
+    await find.fill("");
+    await expect(farm).toBeInViewport();
+    await expect(abroad).not.toBeInViewport();
+    await context.close();
+  }
+  for (const id of away) await withdraw(id);
+
   // Without scripts: the server's drawing, its list, and what is at a pin.
   const plain = await browser.newContext({ javaScriptEnabled: false });
   const reader = await plain.newPage();
