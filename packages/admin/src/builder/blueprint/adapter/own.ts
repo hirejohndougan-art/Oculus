@@ -80,6 +80,8 @@ export function adminPictures(root: Element, siteId: string, shownOnly = false):
 export interface Around {
   readonly header?: string;
   readonly footer?: string;
+  /** With a header or footer: the page it is seen with (S-3240). */
+  readonly page?: string;
   readonly css?: string;
 }
 
@@ -144,18 +146,9 @@ export class OwnWidgets {
       );
       if (html === null) return {};
       const page = new DOMParser().parseFromString(html, "text/html");
-      const drawn = (part: Element | null): string | undefined => {
-        if (part === null) return undefined;
-        // Only shown: its builder is where it is used and changed.
-        for (const link of Array.from(part.querySelectorAll("a"))) link.removeAttribute("href");
-        for (const field of Array.from(part.querySelectorAll("input,button,select,textarea")))
-          field.setAttribute("disabled", "");
-        adminPictures(part, this.site.siteId, this.site.exhibitOnly);
-        return part.outerHTML;
-      };
-      const band = drawn(page.querySelector(".home-banner")) ?? "";
-      const header = drawn(page.querySelector('header[role="banner"]'));
-      const footer = drawn(page.querySelector('footer[role="contentinfo"]'));
+      const band = this.shown(page.querySelector(".home-banner")) ?? "";
+      const header = this.shown(page.querySelector('header[role="banner"]'));
+      const footer = this.shown(page.querySelector('footer[role="contentinfo"]'));
       return {
         ...(header === undefined ? {} : { header: band + header }),
         ...(footer === undefined ? {} : { footer }),
@@ -165,6 +158,42 @@ export class OwnWidgets {
       // The page alone, as before.
       return {};
     }
+  }
+
+  /**
+   * A page as visitors would see it, to show with the header or footer being
+   * changed (S-3240; John, 2026-12-29): only shown, like the two round a page.
+   */
+  async page(id: string): Promise<Around> {
+    try {
+      await this.site.load(id);
+      const elements = this.site.copy(id)?.page.elements ?? [];
+      const { html, css } = await this.ask("page", elements, id, this.site.inExhibit(id));
+      const main =
+        html === null
+          ? null
+          : new DOMParser().parseFromString(html, "text/html").querySelector("main");
+      // The preview is drawn without the page's title.
+      const title = main?.querySelector(":scope > h1");
+      if (title) title.textContent = this.site.copy(id)?.title ?? "";
+      const page = this.shown(main);
+      return page === undefined ? {} : { page, css };
+    } catch {
+      // The header or footer alone, as before.
+      return {};
+    }
+  }
+
+  /** A part of a public page to look at: no scripts, and nothing in it can be used. */
+  private shown(part: Element | null): string | undefined {
+    if (part === null) return undefined;
+    for (const script of Array.from(part.querySelectorAll("script"))) script.remove();
+    // Only shown: its builder is where it is used and changed.
+    for (const link of Array.from(part.querySelectorAll("a"))) link.removeAttribute("href");
+    for (const field of Array.from(part.querySelectorAll("input,button,select,textarea")))
+      field.setAttribute("disabled", "");
+    adminPictures(part, this.site.siteId, this.site.exhibitOnly);
+    return part.outerHTML;
   }
 
   async know(elements: readonly PageElement[], id: Target): Promise<void> {

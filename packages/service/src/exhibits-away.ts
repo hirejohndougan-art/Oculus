@@ -184,10 +184,14 @@ export async function closedAlready(
   );
 }
 
-/** What of the site still leads to a page of this exhibit: its menus, header and footer, and other pages. */
+/**
+ * What of the site still leads to a page of this exhibit: its menus, header
+ * and footer, and other pages. `going`: parts erased with it, which don't count.
+ */
 async function stillLinked(
   { tx, org, site }: Where,
   ids: readonly string[],
+  going: readonly string[] = [],
 ): Promise<readonly Issue[]> {
   const theirs = new Set(ids);
   const everywhere = [
@@ -206,7 +210,7 @@ async function stillLinked(
         ),
       ]
     : [];
-  return [...linked, ...(await stillUsed(tx, org, site, ids, []))];
+  return [...linked, ...(await stillUsed(tx, org, site, ids, going))];
 }
 
 /** Erases one in the Trash for good, its pages with it. Records, photos and files stay. */
@@ -219,6 +223,50 @@ export async function erase(where: Where, exhibit: SiteExhibitView): Promise<Don
   const used = await stillLinked(where, ids);
   if (used.length > 0) return { ok: false, issues: used };
   return discardExhibit(tx, org, site, exhibit.id);
+}
+
+/** What came of erasing several: those erased, and those left in the Trash, each with why. */
+export interface ErasedExhibits {
+  readonly erased: readonly string[];
+  readonly kept: readonly { readonly id: string; readonly issues: readonly Issue[] }[];
+}
+
+/**
+ * Erases several at once (S-3230). Two that link to each other can only go
+ * together, so a link from one that goes too doesn't count; one that
+ * something else still leads to stays, and then its own links count again.
+ */
+export async function eraseTogether(
+  where: Where,
+  exhibits: readonly SiteExhibitView[],
+): Promise<({ readonly ok: true } & ErasedExhibits) | ServiceRefusal> {
+  const { tx, org, site } = where;
+  const kept: { id: string; issues: readonly Issue[] }[] = [];
+  const going = new Map<string, readonly string[]>();
+  for (const { id, away } of exhibits) {
+    if (away?.place === "trash") {
+      going.set(
+        id,
+        (await exhibitParts(tx, org, site, id)).map((p) => p.id),
+      );
+    } else kept.push({ id, issues: refusal("not_in_trash", "It isn't in the Trash.").issues });
+  }
+  for (let before = -1; before !== going.size;) {
+    before = going.size;
+    for (const [id, ids] of [...going]) {
+      const others = [...going].flatMap(([other, theirs]) => (other === id ? [] : theirs));
+      const issues = await stillLinked(where, ids, others);
+      if (issues.length === 0) continue;
+      going.delete(id);
+      kept.push({ id, issues });
+    }
+  }
+  for (const id of going.keys()) {
+    // Refused here, the whole of it is rolled back: nothing is half erased.
+    const done = await discardExhibit(tx, org, site, id);
+    if (!done.ok) return done;
+  }
+  return { ok: true, erased: [...going.keys()], kept };
 }
 
 const A_RUN = 20;

@@ -85,8 +85,7 @@ test("an exhibit is made in five steps, left for later and carried on, then buil
   const canvas = page.frameLocator("iframe.bpb-frame");
   await expect(canvas.getByText("Every spring, invented trains.")).toBeVisible();
   const editor = page.locator("#bpb-editor");
-  await canvas.getByRole("button", { name: "Add something here" }).last().click();
-  await page.getByRole("button", { name: /^Words/ }).click();
+  await editor.getByRole("button", { name: "Words", exact: true }).click();
   await editor.locator(".bpb-rte__area").fill("Carloads of invented berries.");
   await expect(page.getByText(/^Saved by itself, /)).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "builder.png") });
@@ -99,10 +98,18 @@ test("an exhibit is made in five steps, left for later and carried on, then buil
   await page.goto(list);
   await page.goto(`${list}?show=drafts`);
   await page.getByRole("button", { name: "Keep building: Invented berry trains" }).click();
-  await expect(page).toHaveURL(/\/pages$/);
-  await page.goto(page.url().replace(/pages$/, "publish"));
-  await page.getByRole("button", { name: "Publish the exhibit" }).click();
-  await expect(page.getByText("Published. Visitors see the exhibit as it is here.")).toBeVisible();
+  // All five steps are done, so it opens in the builder, and is published from there (S-3240).
+  await expect(page).toHaveURL(/\/builder$/);
+  await expect(canvas.getByText("Every spring, invented trains.")).toBeVisible();
+  await editor.getByRole("button", { name: "Publish", exact: true }).click();
+  const publish = page.getByRole("dialog", { name: "Publish this exhibit" });
+  await publish.getByRole("button", { name: "Publish the exhibit" }).click();
+  await expect(
+    publish.getByText("Published. Visitors see the exhibit as it is here."),
+  ).toBeVisible();
+  await publish.getByRole("button", { name: "Close" }).click();
+  await expect(publish).toHaveCount(0);
+  await expect(canvas.getByText("Every spring, invented trains.")).toBeVisible();
   for (const [size, width] of WIDTHS) {
     await visitor.setViewportSize({ width, height: 900 });
     await visitor.goto(`${publicSite}/exhibits/invented-berry-trains`);
