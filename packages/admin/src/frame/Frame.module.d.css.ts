@@ -19,7 +19,9 @@ declare const styles: {
   readonly cards: string;
   readonly content: string;
   readonly frame: string;
-  readonly helpItem: string;
+  readonly helpAsk: string;
+  readonly helpChoice: string;
+  readonly helpMore: string;
   readonly icon: string;
   readonly initials: string;
   readonly lead: string;

@@ -28,7 +28,9 @@ import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { AddMenu } from "./AddMenu";
-import { HelpMenu, SettingsCog } from "./BarIcons";
+import { HELP_BUTTON, HelpMenu, SettingsCog } from "./BarIcons";
+import { firstStep, helpPath } from "../help/places";
+import { inHelpWindow } from "../help/window";
 import {
   AreaTabs,
   PinnedLinks,
@@ -95,6 +97,8 @@ export function initials(name: string): string {
     .toUpperCase();
 }
 
+const HelpPanel = lazyPart(() => import("../help/HelpPanel"));
+
 export interface FrameContext {
   readonly me: Me;
   readonly chooseSite: (site: SiteChoice) => void;
@@ -103,6 +107,8 @@ export interface FrameContext {
   readonly lastSite?: SiteChoice | undefined;
   /** What the Add menu offers here (T-204f: Home's "Start something"). */
   readonly start: readonly NavEntry[];
+  /** Every page the person's menus have, for help's ways to them (S-3320). */
+  readonly helpPlaces: readonly NavEntry[];
 }
 
 export function Frame() {
@@ -112,6 +118,21 @@ export function Frame() {
   const { siteId } = useParams();
   const me = useMe();
   const signedIn = me.data;
+  // Help with this page, beside it (S-3320): from the Help button, or F1.
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "F1" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+        return;
+      // Oculus's help, not the browser's.
+      event.preventDefault();
+      setHelpOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
   // The page's language and direction from the person's own choice, else
   // their browser's (T-139a4, D-406); `t()` reads the page's `lang`.
   const ownLanguage = signedIn?.language;
@@ -700,6 +721,9 @@ export function Frame() {
       });
   }
 
+  const helpPlaces = [...pinnedLinks, ...shownGroups.flatMap((g) => g.links), ...accountLinks];
+  // Help's own window has help alone (S-3320).
+  const helpWindow = inHelpWindow(location.pathname);
   // The cog's: the first settings page the person may open (S-3080).
   const settingsLink = shownGroups.find((group) => group.id === "settings")?.links[0];
   // A setting's page has the settings' tabs above it (S-3080).
@@ -712,6 +736,7 @@ export function Frame() {
     switching,
     lastSite,
     start: addLinks,
+    helpPlaces,
   };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
@@ -755,7 +780,7 @@ export function Frame() {
     );
   }
   return (
-    <div className={styles.frame}>
+    <div className={styles.frame} {...(helpWindow ? { "data-help-window": "" } : {})}>
       <a className={styles.skip} href="#main">
         {t("auth.skip")}
       </a>
@@ -834,7 +859,16 @@ export function Frame() {
           {settingsLink === undefined ? null : (
             <SettingsCog to={settingsLink.to} current={inSettings} />
           )}
-          <HelpMenu systemAdmin={person.systemAdmin} />
+          <HelpMenu
+            systemAdmin={person.systemAdmin}
+            onPage={() => {
+              setHelpOpen(true);
+            }}
+            onFull={(topic) => {
+              setHelpOpen(false);
+              void navigate(helpPath(topic), { state: firstStep(location) });
+            }}
+          />
           <MenuTrigger>
             <AriaButton
               className={styles.account}
@@ -898,13 +932,15 @@ export function Frame() {
           </MenuTrigger>
         </header>
         {/* After the bar, so a narrow screen can give it a line of its own. */}
-        <FindAnything
-          groups={shownGroups}
-          pinned={pinnedLinks}
-          settings={person.systemAdmin ? systemPages() : undefined}
-          siteId={viewer ? working?.siteId : undefined}
-          editsPagesOf={manager ? working?.siteId : undefined}
-        />
+        {helpWindow ? null : (
+          <FindAnything
+            groups={shownGroups}
+            pinned={pinnedLinks}
+            settings={person.systemAdmin ? systemPages() : undefined}
+            siteId={viewer ? working?.siteId : undefined}
+            editsPagesOf={manager ? working?.siteId : undefined}
+          />
+        )}
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
@@ -978,6 +1014,18 @@ export function Frame() {
           ) : null}
         </main>
       </div>
+      {helpOpen && location.pathname !== "/help" ? (
+        <Suspense fallback={null}>
+          <HelpPanel
+            manager={person.systemAdmin}
+            places={helpPlaces}
+            onClose={() => {
+              setHelpOpen(false);
+              document.getElementById(HELP_BUTTON)?.focus();
+            }}
+          />
+        </Suspense>
+      ) : null}
       {idleGuard}
     </div>
   );

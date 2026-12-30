@@ -180,6 +180,7 @@ const DeaccessionScreen = lazyScreen(() =>
 const StorageScreen = lazyScreen(() =>
   import("./storage/StoragePlaces").then((m) => m.StorageScreen),
 );
+const HelpScreen = lazyScreen(() => import("./help/HelpScreen").then((m) => m.HelpScreen));
 const BoxSizesScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.BoxSizesScreen));
 const ContainerScreen = lazyScreen(() =>
   import("./storage/Container").then((m) => m.ContainerScreen),
@@ -625,6 +626,8 @@ export const ROUTES: RouteObject[] = [
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
+          // The guides, whole (S-3320).
+          { path: "help", element: <HelpScreen /> },
           { path: "my-profile", element: <MyProfileLazy /> },
           { path: "notifications", element: <NotificationsLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).

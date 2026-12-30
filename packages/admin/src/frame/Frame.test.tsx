@@ -712,12 +712,11 @@ describe("Settings in the sidebar (T-204a)", () => {
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "What needs you today" });
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-    // Help is for everyone; the managers' guide isn't offered here (S-3080).
+    // Help is for everyone, and asks which (S-3320).
     await userEvent.click(screen.getByRole("button", { name: "Help" }));
-    const all = await screen.findByRole("menuitem", { name: "All staff guides" });
-    expect(all.getAttribute("href")).toMatch(/docs\/guide\/staff\/README\.md$/);
-    expect(all.getAttribute("target")).toBe("_blank");
-    expect(screen.queryByRole("menuitem", { name: "Guide for system managers" })).toBeNull();
+    const choices = await screen.findByRole("menu", { name: "What do you need help with?" });
+    expect(within(choices).getByRole("menuitem", { name: "This page" })).toBeTruthy();
+    expect(within(choices).getByRole("menuitem", { name: "Full help" })).toBeTruthy();
   });
 });
 

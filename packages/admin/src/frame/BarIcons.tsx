@@ -1,8 +1,8 @@
 /**
  * The top bar's settings cog and Help, beside the account's button (S-3080,
  * John, 2026-12-28). The cog goes straight to settings, and is there only for
- * people with settings to open. Help, for everyone, lists the guides
- * (HelpGuides.tsx).
+ * people with settings to open. Help, for everyone, asks whether it is this
+ * page or the full help that is wanted (HelpGuides.tsx, S-3320).
  */
 import { Suspense } from "react";
 import { Link } from "react-router";
@@ -43,10 +43,19 @@ export function SettingsCog(props: { readonly to: string; readonly current: bool
   );
 }
 
-export function HelpMenu(props: { readonly systemAdmin: boolean }) {
+/** Help's own button, which gets the focus back when the help beside a page closes. */
+export const HELP_BUTTON = "oculus-help-button";
+
+export function HelpMenu(props: {
+  readonly systemAdmin: boolean;
+  /** Help with this page, beside it. */
+  readonly onPage: () => void;
+  /** The full help, at the topic of this page. */
+  readonly onFull: (topic: string) => void;
+}) {
   return (
     <MenuTrigger>
-      <Button className={styles.barIcon} aria-label={t("frame.help")}>
+      <Button id={HELP_BUTTON} className={styles.barIcon} aria-label={t("frame.help")}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2" />
           <path
@@ -61,7 +70,7 @@ export function HelpMenu(props: { readonly systemAdmin: boolean }) {
       </Button>
       <Popover className={styles.popover} placement="bottom end">
         <Suspense fallback={<p role="status">{t("frame.loading")}</p>}>
-          <Guides systemAdmin={props.systemAdmin} />
+          <Guides {...props} />
         </Suspense>
       </Popover>
     </MenuTrigger>
