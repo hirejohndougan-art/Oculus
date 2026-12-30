@@ -77,22 +77,26 @@ export function Packs() {
   });
   const installed = packs.data ?? [];
 
+  // Run again whole once the password is entered: its refusal is said and the lists are read then too.
   async function run(work: () => Promise<string>) {
-    setDone(undefined);
-    setError(undefined);
-    setBusy(true);
-    try {
-      await reauth.run(async () => {
-        setDone(await work());
-      });
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setBusy(false);
-      await queries.invalidateQueries({ queryKey: ["packs"] });
-      await queries.invalidateQueries({ queryKey: ["themes"] });
-      if (opened) await queries.invalidateQueries({ queryKey: ["directory"] });
-    }
+    await reauth
+      .run(async () => {
+        setDone(undefined);
+        setError(undefined);
+        setBusy(true);
+        try {
+          setDone(await work());
+        } catch (caught) {
+          setError(caught);
+          throw caught;
+        } finally {
+          setBusy(false);
+          await queries.invalidateQueries({ queryKey: ["packs"] });
+          await queries.invalidateQueries({ queryKey: ["themes"] });
+          if (opened) await queries.invalidateQueries({ queryKey: ["directory"] });
+        }
+      })
+      .catch(() => undefined);
   }
 
   function installFile(text: string) {
@@ -167,7 +171,12 @@ export function Packs() {
         {t("packs.title")}
       </h2>
       <p className={records.meta}>{t("packs.lead")}</p>
-      {installed.length === 0 ? (
+      <Problems error={packs.error} />
+      {packs.data === undefined ? (
+        packs.error === null ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : null
+      ) : installed.length === 0 ? (
         <p className={records.meta}>{t("packs.none")}</p>
       ) : (
         <ul className={styles.themeList}>
@@ -205,7 +214,8 @@ export function Packs() {
             void file.text().then(installFile);
           }}
         >
-          <Button variant="secondary" isDisabled={busy}>
+          {/* Whether it is new or a newer version is known from the list. */}
+          <Button variant="secondary" isDisabled={busy || packs.data === undefined}>
             {t("packs.install_file")}
           </Button>
         </FileTrigger>

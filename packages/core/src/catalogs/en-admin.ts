@@ -8067,6 +8067,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "page_list.show_more": "Show more",
   "page_list.on_more": "On {where} and {count, plural, one {# more page} other {# more pages}}",
   "page_list.taken_off": "Taken off when you save: {names}",
+  "page_list.put_back": "Put {name} back",
   "exhibit.state.live": "Published",
   "exhibit.state.changed": "Published, with changes to publish",
   "exhibit.state.new": "Not published",

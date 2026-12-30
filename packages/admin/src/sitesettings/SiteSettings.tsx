@@ -34,7 +34,7 @@
  * and its default, SiteLanguagesSection.tsx, its own chunk.
  */
 import { NoPublicAddressNote } from "../frame/ViewPublicSite";
-import { Suspense, useState, type SubmitEvent } from "react";
+import { Fragment, Suspense, useState, type SubmitEvent } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
@@ -131,44 +131,47 @@ export function SiteSettings() {
       {site === undefined ? null : (
         <NoPublicAddressNote publicOrigin={site.publicOrigin} systemManager={me.systemAdmin} />
       )}
-      {state.data === undefined ? (
-        state.error === null ? (
-          <p role="status">{t("admin.sitesettings.site_settings.loading")}</p>
+      {/* What is chosen for one site is never carried to another (the route's element stays mounted). */}
+      <Fragment key={siteId}>
+        {state.data === undefined ? (
+          state.error === null ? (
+            <p role="status">{t("admin.sitesettings.site_settings.loading")}</p>
+          ) : (
+            <Note tone="amber" alert>
+              {problemText(state.error)}
+            </Note>
+          )
         ) : (
-          <Note tone="amber" alert>
-            {problemText(state.error)}
-          </Note>
-        )
-      ) : (
-        <>
-          <p>
-            <Link to={`/sites/${siteId}/setup`}>{t("site_setup.site_link")}</Link>
-          </p>
-          <p>
-            <Link to={`/sites/${siteId}/settings/partners`}>{t("partners.link")}</Link>
-          </p>
-          <PublicAccessForm siteId={siteId} current={state.data} />
-        </>
-      )}
-      {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
-      {state.data === undefined ? null : (
-        <Suspense fallback={null}>
-          <SiteLanguagesSection siteId={siteId} />
-        </Suspense>
-      )}
-      {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
-      {state.data === undefined ? null : <AdvancedDesignSection siteId={siteId} />}
-      {state.data === undefined ? null : (
-        <Suspense fallback={null}>
-          <CulturalProtocolsSection siteId={siteId} />
-        </Suspense>
-      )}
-      {/* Picture size and watermark (T-158b2, D-436). */}
-      {state.data === undefined ? null : (
-        <Suspense fallback={null}>
-          <ImageRightsPanel siteId={siteId} target={{ siteId }} />
-        </Suspense>
-      )}
+          <>
+            <p>
+              <Link to={`/sites/${siteId}/setup`}>{t("site_setup.site_link")}</Link>
+            </p>
+            <p>
+              <Link to={`/sites/${siteId}/settings/partners`}>{t("partners.link")}</Link>
+            </p>
+            <PublicAccessForm siteId={siteId} current={state.data} />
+          </>
+        )}
+        {state.data === undefined ? null : <FooterCreditSection siteId={siteId} />}
+        {state.data === undefined ? null : (
+          <Suspense fallback={null}>
+            <SiteLanguagesSection siteId={siteId} />
+          </Suspense>
+        )}
+        {state.data === undefined ? null : <RightsChoicesSection siteId={siteId} />}
+        {state.data === undefined ? null : <AdvancedDesignSection siteId={siteId} />}
+        {state.data === undefined ? null : (
+          <Suspense fallback={null}>
+            <CulturalProtocolsSection siteId={siteId} />
+          </Suspense>
+        )}
+        {/* Picture size and watermark (T-158b2, D-436). */}
+        {state.data === undefined ? null : (
+          <Suspense fallback={null}>
+            <ImageRightsPanel siteId={siteId} target={{ siteId }} />
+          </Suspense>
+        )}
+      </Fragment>
     </>
   );
 }
@@ -207,7 +210,9 @@ function FooterCreditSection(props: { readonly siteId: string }) {
 function FooterCreditForm(props: { readonly siteId: string; readonly current: FooterCreditState }) {
   const { siteId, current } = props;
   const queries = useQueryClient();
-  const [shown, setShown] = useState(current.shown);
+  // Only what is chosen here: until then it shows what was read last.
+  const [picked, setPicked] = useState<boolean>();
+  const shown = picked ?? current.shown;
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (value: boolean) =>
@@ -216,8 +221,9 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
         body: { shown: value },
         ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
       }),
-    onSuccess: (reply) => {
+    onSuccess: (reply, sent) => {
       queries.setQueryData(footerCreditKey(siteId), reply);
+      setPicked((old) => (old === sent ? undefined : old));
       setSaved(true);
     },
   });
@@ -240,7 +246,7 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
           checked={shown}
           aria-describedby="footer-credit-help"
           onChange={(event) => {
-            setShown(event.currentTarget.checked);
+            setPicked(event.currentTarget.checked);
             setSaved(false);
           }}
         />
@@ -276,7 +282,9 @@ function FooterCreditForm(props: { readonly siteId: string; readonly current: Fo
 function PublicAccessForm(props: { readonly siteId: string; readonly current: PublicAccessState }) {
   const { siteId, current } = props;
   const queries = useQueryClient();
-  const [choice, setChoice] = useState<Access>(current.access);
+  // Only what is chosen here: until then it shows what was read last.
+  const [picked, setPicked] = useState<Access>();
+  const choice = picked ?? current.access;
   const [saved, setSaved] = useState(false);
   const save = useMutation({
     mutationFn: (access: Access) =>
@@ -285,8 +293,9 @@ function PublicAccessForm(props: { readonly siteId: string; readonly current: Pu
         body: { access },
         ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
       }),
-    onSuccess: (reply) => {
+    onSuccess: (reply, sent) => {
       setSaved(true);
+      setPicked((old) => (old === sent ? undefined : old));
       queries.setQueryData(publicAccessKey(siteId), reply);
     },
   });
@@ -314,7 +323,7 @@ function PublicAccessForm(props: { readonly siteId: string; readonly current: Pu
         error={save.error}
         pending={save.isPending}
         onChoose={(c) => {
-          setChoice(c);
+          setPicked(c);
           setSaved(false);
         }}
         onSubmit={submit}

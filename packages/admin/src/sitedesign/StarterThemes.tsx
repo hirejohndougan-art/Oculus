@@ -49,21 +49,25 @@ export function StarterThemes() {
   if (list.length === 0 && done === undefined) return null;
 
   async function install(path: string, message: (installed: number) => string) {
-    setDone(undefined);
-    setError(undefined);
-    setBusy(true);
-    try {
-      await reauth.run(async () => {
-        const reply = await api<{ installed?: string[] }>(path, { body: {} });
-        setDone(message(reply.installed?.length ?? 1));
-      });
-    } catch (caught) {
-      setError(caught);
-    } finally {
-      setBusy(false);
-      // Also after a refusal: "Install all" may have installed some first.
-      await queries.invalidateQueries({ queryKey: ["themes"] });
-    }
+    // Run again whole once the password is entered: its refusal is said and the lists are read then too.
+    await reauth
+      .run(async () => {
+        setDone(undefined);
+        setError(undefined);
+        setBusy(true);
+        try {
+          const reply = await api<{ installed?: string[] }>(path, { body: {} });
+          setDone(message(reply.installed?.length ?? 1));
+        } catch (caught) {
+          setError(caught);
+          throw caught;
+        } finally {
+          setBusy(false);
+          // Also after a refusal: "Install all" may have installed some first.
+          await queries.invalidateQueries({ queryKey: ["themes"] });
+        }
+      })
+      .catch(() => undefined);
   }
 
   const count = list.length;

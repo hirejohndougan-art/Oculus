@@ -221,6 +221,11 @@ function SiteMenusForm(props: {
   const { siteId, draft } = props;
   const queries = useQueryClient();
   const from = useDraftStart(draft, props.live);
+  /** The draft just saved, until this is drawn from it: never, when the tab was left meanwhile. */
+  const after = useRef<DraftStart>(undefined);
+  useEffect(() => {
+    after.current = undefined;
+  });
   return (
     <MenusForm
       siteId={siteId}
@@ -230,7 +235,8 @@ function SiteMenusForm(props: {
       colors={menuColorsOf(props.look?.effective.colors)}
       problems={(error) => <SaveProblems error={error} onReload={props.reload} />}
       save={async (menus) => {
-        const saved = await saveSiteMenus(siteId, menus, from.start);
+        const saved = await saveSiteMenus(siteId, menus, after.current ?? from.start);
+        after.current = { draft: saved.version };
         from.saved(saved);
         queries.setQueryData<{ draft: SiteDesignDraft }>(designDraftKey(siteId), (old) => ({
           draft: { theme: null, ...old?.draft, menus: saved },
@@ -277,7 +283,17 @@ export function MenusForm(props: {
   const [shown, setShown] = useState<string>(owner.usual[0] ?? "main");
   /** The secondary menu just taken out, and where it was. */
   const [removed, setRemoved] = useState<{ readonly menu: EditedMenu; readonly at: number }>();
-  const save = useMutation({ mutationFn: props.save });
+  /** The save on its way: which menus it sends, and when it is over. */
+  const sending = useRef<{ readonly menus: readonly EditedMenu[]; readonly over: Promise<void> }>(
+    undefined,
+  );
+  const save = useMutation({
+    mutationFn: (edited: readonly EditedMenu[]) => {
+      const one = props.save(menusOf(edited));
+      sending.current = { menus: edited, over: one.catch(() => undefined) };
+      return one;
+    },
+  });
   const waits = unfinished(menus);
   const { mutate, isPending } = save;
 
@@ -288,20 +304,24 @@ export function MenusForm(props: {
       const done = () => {
         setSettled(menus);
       };
-      mutate(menusOf(menus), { onSuccess: done, onError: done });
+      mutate(menus, { onSuccess: done, onError: done });
     }, SAVE_AFTER_MS);
     return () => {
       clearTimeout(timer);
     };
   }, [menus, settled, waits, isPending, mutate]);
-  // Left before the last change was: it is saved on the way out.
+  // Left before the last change was: it is saved on the way out, after a save still on its way.
   const last = useRef<() => void>(undefined);
   useEffect(() => {
     last.current =
-      menus === settled || waits !== undefined || isPending
+      menus === settled || waits !== undefined
         ? undefined
         : () => {
-            props.save(menusOf(menus)).catch(() => undefined);
+            const send = () => {
+              props.save(menusOf(menus)).catch(() => undefined);
+            };
+            if (!isPending || sending.current === undefined) send();
+            else if (sending.current.menus !== menus) void sending.current.over.then(send);
           };
   });
   useEffect(
@@ -351,7 +371,7 @@ export function MenusForm(props: {
           <Button
             variant="secondary"
             onPress={() => {
-              mutate(menusOf(menus));
+              mutate(menus);
             }}
           >
             {t("menus.save_again")}

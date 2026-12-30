@@ -56,11 +56,13 @@ function SiteLanguagesForm(props: {
 }) {
   const { siteId, current } = props;
   const queries = useQueryClient();
-  const [offered, setOffered] = useState<readonly string[]>(current.offered);
-  const [chosen, setChosen] = useState(current.default);
+  // Only what is changed here: the rest is as it was read last, so another's change is kept.
+  const [picked, setPicked] = useState<Readonly<Record<string, boolean>>>({});
+  const [chosenHere, setChosen] = useState<string>();
+  const chosen = chosenHere ?? current.default;
   const [saved, setSaved] = useState(false);
   // Listed in the order Oculus gives them, the ticked ones only.
-  const ticked = current.choices.filter((l) => offered.includes(l));
+  const ticked = current.choices.filter((l) => picked[l] ?? current.offered.includes(l));
   const fallback = ticked.includes(chosen) ? chosen : (ticked[0] ?? "");
   const unchanged =
     fallback === current.default &&
@@ -75,13 +77,16 @@ function SiteLanguagesForm(props: {
       }),
     onSuccess: (reply) => {
       queries.setQueryData(siteLanguagesKey(siteId), reply);
+      // Something changed meanwhile stays, and waits for the next save.
+      setPicked((old) => (old === picked ? {} : old));
+      setChosen((old) => (old === chosenHere ? undefined : old));
       setSaved(true);
     },
   });
 
   function toggle(language: string, on: boolean) {
     setSaved(false);
-    setOffered(on ? [...offered, language] : offered.filter((l) => l !== language));
+    setPicked({ ...picked, [language]: on });
   }
 
   function submit(event: SubmitEvent) {
@@ -107,7 +112,7 @@ function SiteLanguagesForm(props: {
                 type="checkbox"
                 name="offered"
                 value={language}
-                checked={offered.includes(language)}
+                checked={ticked.includes(language)}
                 {...(draft ? { "aria-describedby": help } : {})}
                 onChange={(event) => {
                   toggle(language, event.currentTarget.checked);

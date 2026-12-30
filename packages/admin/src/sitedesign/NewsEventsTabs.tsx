@@ -173,6 +173,7 @@ export function NewsTab(props: { readonly siteId: string }) {
       setEditing(done() ? undefined : { id: reply.post.id, version: reply.post.version });
       await queries.invalidateQueries({ queryKey: key });
     },
+    onError: () => queries.invalidateQueries({ queryKey: key }),
   });
   /** Published, or a draft again, from its card. */
   const show = useMutation({
@@ -182,7 +183,8 @@ export function NewsTab(props: { readonly siteId: string }) {
         body: { ...post.post, state: published ? "published" : "draft" },
         ifMatch: post.version,
       }),
-    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
+    // Refused too: someone else may have changed it, and the next try starts from theirs.
+    onSettled: () => queries.invalidateQueries({ queryKey: key }),
   });
   const remove = useMutation({
     mutationFn: (post: NewsPostView) =>
@@ -190,7 +192,8 @@ export function NewsTab(props: { readonly siteId: string }) {
         method: "DELETE",
         ifMatch: post.version,
       }),
-    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
+    // Refused too: someone else may have changed it, and the next try starts from theirs.
+    onSettled: () => queries.invalidateQueries({ queryKey: key }),
   });
 
   function submit(event: SubmitEvent) {
@@ -221,6 +224,7 @@ export function NewsTab(props: { readonly siteId: string }) {
           variant="primary"
           isDisabled={editing !== undefined}
           onPress={() => {
+            save.reset();
             changed();
             setForm(emptyPost());
             setEditing({ id: null, version: 0 });
@@ -312,6 +316,7 @@ export function NewsTab(props: { readonly siteId: string }) {
               </Button>
               <Button
                 variant="secondary"
+                isDisabled={save.isPending}
                 onPress={() => {
                   setEditing(undefined);
                 }}
@@ -346,8 +351,10 @@ export function NewsTab(props: { readonly siteId: string }) {
               when={t(`news.when.${showing}`, { date, slug: p.post.slug })}
               words={<p>{p.post.paragraphs[0]}</p>}
               showing={showing}
-              busy={show.isPending || remove.isPending}
+              busy={show.isPending || remove.isPending || editing?.id === p.id}
+              editing={editing !== undefined}
               onEdit={() => {
+                save.reset();
                 changed();
                 setEditing({ id: p.id, version: p.version });
                 setForm({
@@ -451,6 +458,7 @@ export function EventsTab(props: { readonly siteId: string }) {
       }
       await queries.invalidateQueries({ queryKey: key });
     },
+    onError: () => queries.invalidateQueries({ queryKey: key }),
   });
   /** Published, or a draft again, from its card. */
   const show = useMutation({
@@ -460,7 +468,8 @@ export function EventsTab(props: { readonly siteId: string }) {
         body: { ...event.event, state: published ? "published" : "draft" },
         ifMatch: event.version,
       }),
-    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
+    // Refused too: someone else may have changed it, and the next try starts from theirs.
+    onSettled: () => queries.invalidateQueries({ queryKey: key }),
   });
   const remove = useMutation({
     mutationFn: (event: SiteEventView) =>
@@ -468,7 +477,8 @@ export function EventsTab(props: { readonly siteId: string }) {
         method: "DELETE",
         ifMatch: event.version,
       }),
-    onSuccess: () => queries.invalidateQueries({ queryKey: key }),
+    // Refused too: someone else may have changed it, and the next try starts from theirs.
+    onSettled: () => queries.invalidateQueries({ queryKey: key }),
   });
   const bring = useMutation({
     mutationFn: (event: ImportableEvent) =>
@@ -504,6 +514,7 @@ export function EventsTab(props: { readonly siteId: string }) {
     );
   }
   const edit = (e: SiteEventView) => {
+    save.reset();
     setSaved(undefined);
     setEditing({ id: e.id, version: e.version });
     setForm({
@@ -536,7 +547,8 @@ export function EventsTab(props: { readonly siteId: string }) {
         )
       }
       showing={e.state === "published" ? "live" : "draft"}
-      busy={show.isPending || remove.isPending}
+      busy={show.isPending || remove.isPending || editing?.id === e.id}
+      editing={editing !== undefined}
       onEdit={() => {
         edit(e);
       }}
@@ -564,6 +576,7 @@ export function EventsTab(props: { readonly siteId: string }) {
           variant="primary"
           isDisabled={editing !== undefined}
           onPress={() => {
+            save.reset();
             setSaved(undefined);
             setForm(emptyEvent());
             setEditing({ id: null, version: 0 });
@@ -654,6 +667,7 @@ export function EventsTab(props: { readonly siteId: string }) {
               </Button>
               <Button
                 variant="secondary"
+                isDisabled={save.isPending}
                 onPress={() => {
                   setEditing(undefined);
                 }}
@@ -671,6 +685,7 @@ export function EventsTab(props: { readonly siteId: string }) {
       )}
       <EventCalendar
         events={events.map((e) => ({ id: e.id, ...e.event }))}
+        disabled={editing !== undefined}
         onOpen={(id) => {
           const found = events.find((e) => e.id === id);
           if (found !== undefined) edit(found);

@@ -175,7 +175,7 @@ const NO_PAGES: PagesSummary = {
 
 export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
   const { work } = props;
-  const { siteId, exhibit, save, reload } = work;
+  const { siteId, exhibit, change, reload } = work;
   const summary = usePagesSummary(siteId, { enabled: !work.exhibitOnly });
   // The site's own pages are nothing they are told of (T-207f).
   const pages = work.exhibitOnly ? { data: NO_PAGES, error: null } : summary;
@@ -217,11 +217,12 @@ export function ExhibitMenusTab(props: { readonly work: ExhibitWork }) {
       )}
       problems={(error) => <SaveProblems error={error} onReload={reload} />}
       save={({ main, more }) =>
-        save({
-          ...without(exhibit, "more"),
+        // On the exhibit as it is by then: one save may still be on its way as the next is sent.
+        change((now) => ({
+          ...without(now, "more"),
           menu: main,
           ...(more === undefined ? {} : { more }),
-        })
+        }))
       }
     />
   );

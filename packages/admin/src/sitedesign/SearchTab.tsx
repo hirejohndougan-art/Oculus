@@ -19,9 +19,9 @@ import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
-import { Problems } from "../settings/Settings";
 import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+import { SaveProblems } from "./SaveProblems";
 import { useSaved } from "./saved";
 import { CategoryIcons } from "./CategoryIcons";
 import { EmbedSettings, embedLines } from "./EmbedSettings";
@@ -117,11 +117,14 @@ export function SearchTab(props: {
   readonly siteName?: string;
   readonly publicOrigin?: string | null | undefined;
 }) {
+  /** Counts the times someone else's version was loaded: the form starts from it. */
+  const [read, setRead] = useState(0);
   const current = useQuery({
     queryKey: siteSearchKey(props.siteId),
     queryFn: () => api<SiteSearchView>(`/api/sites/${encodeURIComponent(props.siteId)}/search`),
   });
-  if (current.data === undefined) {
+  // The form keeps what it starts with, so it starts from what is there now, not from an earlier visit.
+  if (current.data === undefined || (current.isFetching && !current.isFetchedAfterMount)) {
     return current.error === null ? (
       <p role="status">{t("admin.sitedesign.search_tab.loading")}</p>
     ) : (
@@ -132,11 +135,15 @@ export function SearchTab(props: {
   }
   return (
     <SearchForm
-      key={props.siteId}
+      key={`${props.siteId}/${String(read)}`}
       siteId={props.siteId}
       siteName={props.siteName ?? ""}
       publicOrigin={props.publicOrigin}
       start={current.data}
+      reload={async () => {
+        await current.refetch({ throwOnError: true });
+        setRead((n) => n + 1);
+      }}
     />
   );
 }
@@ -146,6 +153,7 @@ function SearchForm(props: {
   readonly siteName: string;
   readonly publicOrigin: string | null | undefined;
   readonly start: SiteSearchView;
+  readonly reload: () => Promise<void>;
 }) {
   const { siteId } = props;
   const queries = useQueryClient();
@@ -379,7 +387,7 @@ function SearchForm(props: {
         </CheckboxField>
         <p className={records.meta}>{t("search.exhibition_history_help")}</p>
       </Opened>
-      <Problems error={save.error} />
+      <SaveProblems error={save.error} onReload={props.reload} />
       {saved ? (
         <div aria-live="polite">
           <Note tone="green">{t("admin.sitedesign.search_tab.saved_the_public_site_uses")}</Note>

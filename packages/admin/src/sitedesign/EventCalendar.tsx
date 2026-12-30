@@ -41,6 +41,8 @@ export function runsOn(event: Pick<CalendarEvent, "startsAt" | "endsAt">, day: D
 export function EventCalendar(props: {
   readonly events: readonly CalendarEvent[];
   readonly onOpen: (id: string) => void;
+  /** One is being written: another isn't opened over it. */
+  readonly disabled?: boolean;
   readonly today?: Date;
 }) {
   const today = props.today ?? new Date();
@@ -119,6 +121,7 @@ export function EventCalendar(props: {
                           key={e.id}
                           type="button"
                           className={styles.event}
+                          disabled={props.disabled ?? false}
                           aria-label={t("events.open", { name: e.title, time })}
                           onClick={() => {
                             props.onOpen(e.id);

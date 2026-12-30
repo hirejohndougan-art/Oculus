@@ -57,7 +57,9 @@ function AdvancedDesignForm(props: {
 }) {
   const { siteId, current } = props;
   const queries = useQueryClient();
-  const [enabled, setEnabled] = useState(current.enabled);
+  // Only what is chosen here: until then it shows what was read last.
+  const [picked, setPicked] = useState<boolean>();
+  const enabled = picked ?? current.enabled;
   const [understood, setUnderstood] = useState(false);
   const [saved, setSaved] = useState(false);
   const turningOn = enabled && !current.enabled;
@@ -68,7 +70,8 @@ function AdvancedDesignForm(props: {
         body: value ? { enabled: true, confirm: true } : { enabled: false },
         ...(current.version === 0 ? { ifNoneMatch: true } : { ifMatch: current.version }),
       }),
-    onSuccess: (reply) => {
+    onSuccess: (reply, sent) => {
+      setPicked((old) => (old === sent ? undefined : old));
       queries.setQueryData(advancedDesignKey(siteId), reply);
       setUnderstood(false);
       setSaved(true);
@@ -111,7 +114,7 @@ function AdvancedDesignForm(props: {
           checked={enabled}
           aria-describedby="advanced-design-help"
           onChange={(event) => {
-            setEnabled(event.currentTarget.checked);
+            setPicked(event.currentTarget.checked);
             setUnderstood(false);
             setSaved(false);
           }}

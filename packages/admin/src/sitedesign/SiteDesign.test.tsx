@@ -647,7 +647,7 @@ describe("theme settings", () => {
     const user = userEvent.setup();
     renderAt(`${DESIGN}/theme-settings`);
     const image = await screen.findByRole("img", { name: "Invented Archive, in gold letters" });
-    expect(image.getAttribute("src")).toBe(`/api/sites/${SITE_1}/logo/content`);
+    expect(image.getAttribute("src")).toBe(`/api/sites/${SITE_1}/logo/content?version=2`);
     await user.click(screen.getByRole("button", { name: "Change description" }));
     const box = screen.getByRole("textbox", { name: /The logo's description/ });
     await user.clear(box);

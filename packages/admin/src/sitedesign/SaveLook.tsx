@@ -42,10 +42,11 @@ export function SaveLook(props: {
         colors,
         fonts,
       };
-      await reauth.run(async () => {
-        await api("/api/themes", { body: { theme: copy } });
-        setSaved(name);
-      });
+      await api("/api/themes", { body: { theme: copy } });
+      return name;
+    },
+    onSuccess: async (name) => {
+      setSaved(name);
       await queries.invalidateQueries({ queryKey: ["themes"] });
     },
   });
@@ -56,7 +57,11 @@ export function SaveLook(props: {
         isDisabled={save.isPending}
         onPress={() => {
           setSaved(undefined);
-          save.mutate();
+          void reauth
+            .run(async () => {
+              await save.mutateAsync();
+            })
+            .catch(() => undefined);
         }}
       >
         {t("look.save_copy")}
