@@ -13,6 +13,21 @@ export interface Rights {
   readonly systemManager: boolean;
   readonly manageSites: readonly string[];
   readonly manageAccounts: boolean;
+  /** Sites the person may invite someone new to (S-3330). */
+  readonly inviteSites?: readonly string[];
+}
+
+/** Whether the person may invite anyone. */
+export const mayInvite = (rights: Rights): boolean =>
+  rights.manageAccounts || (rights.inviteSites?.length ?? 0) > 0;
+
+/** An invitation nobody has answered yet (S-3330). */
+export interface WaitingInvitation {
+  readonly invitationId: string;
+  readonly email: string;
+  readonly grant: Pick<Grant, "role" | "siteId" | "scope"> | null;
+  readonly invitedBy: string;
+  readonly expiresAt: string;
 }
 
 /** `nameOnly`: a member with no role, as a site manager sees them (T-064): no email, state or sign-in. */

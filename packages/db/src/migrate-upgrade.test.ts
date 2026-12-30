@@ -396,6 +396,10 @@ const COVERED = [
   // visitors' messages, none of them set for one sent before it: its own test
   // below keeps them, read, answered or new.
   "1503_visitor_messages.sql",
+  // 1504 (S-3330) adds invitations.by_site_manager, false for every one before
+  // it, and rewrites people_events' kind and shape checks with one more kind
+  // (the seed's events pass them): its own test below.
+  "1504_site_manager_invitations.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2765,6 +2769,86 @@ describe("upgrading a database that holds data", () => {
     await expect(
       db.execute(sql`UPDATE public.item_messages SET message = 'Other words'`),
     ).rejects.toMatchObject({ constraint: "item_messages_as_sent" });
+  });
+
+  it("keeps a choice about email, and visitors' messages with none in Junk, through 1503", async () => {
+    const { db, url } = await migratedTo("1502");
+    const [org, person] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The site, person and records aren't what this checks: their references wait.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      for (const kind of ["know_more", "privacy"]) {
+        await q.execute(sql`
+          INSERT INTO public.item_messages (organization_id, id, site_id, record_id, kind, urgent,
+            sender_name, sender_email, message)
+          VALUES (${org}::uuid, ${randomUUID()}::uuid, ${randomUUID()}::uuid,
+            ${randomUUID()}::uuid, ${kind}, ${kind === "privacy"}, 'Kept Visitor',
+            'visitor@example.test', 'See www.example.net')`);
+      }
+      await q.execute(sql`
+        UPDATE public.item_messages SET state = 'answered', state_changed_by = ${person}::uuid,
+          state_changed_at = now(), note = 'Called back.', note_by = ${person}::uuid,
+          note_at = now() WHERE kind = 'privacy'`);
+      await q.execute(sql`
+        INSERT INTO public.staff_mail_choices (organization_id, user_id, messages)
+        VALUES (${org}::uuid, ${person}::uuid, false)`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(m) AS row FROM public.item_messages m ORDER BY kind`,
+      );
+    const before = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1503_visitor_messages.sql");
+    expect(await db.rows(sql`SELECT messages, tickets FROM public.staff_mail_choices`)).toEqual([
+      { messages: false, tickets: true },
+    ]);
+    const added = {
+      language: null,
+      words_hash: null,
+      confirmed_at: null,
+      junk: null,
+      junk_by: null,
+      junk_at: null,
+    };
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, ...added } })));
+    await expect(
+      db.execute(sql`UPDATE public.item_messages SET message = 'Changed'`),
+    ).rejects.toMatchObject({ constraint: "item_messages_as_sent" });
+  });
+
+  it("keeps pending invitations through 1504, as a system manager's", async () => {
+    const { db, url } = await migratedTo("1503");
+    const [org, person, id] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.invitations (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${id}::uuid, 'new@example.test', decode(repeat('ab', 32), 'hex'),
+          ${person}::uuid, now() + interval '7 days')`);
+      await q.execute(sql`
+        INSERT INTO public.people_events (organization_id, id, actor_id, kind, invitation_id)
+        VALUES (${org}::uuid, ${randomUUID()}::uuid, ${person}::uuid, 'invited', ${id}::uuid)`);
+    });
+    const row = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(i) AS row FROM public.invitations i`,
+      );
+    const before = await row();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1504_site_manager_invitations.sql");
+    expect(await row()).toEqual(before.map((r) => ({ row: { ...r.row, by_site_manager: false } })));
+    // Without a role, as a system manager may send one; still withdrawn once.
+    await db.execute(sql`UPDATE public.invitations SET revoked_at = now(),
+      revoked_by = ${person}::uuid WHERE id = ${id}::uuid`);
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {

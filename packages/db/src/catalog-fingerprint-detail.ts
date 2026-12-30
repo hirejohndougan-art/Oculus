@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1503_visitor_messages.sql";
+export const CATALOG_DETAIL_MIGRATION = "1504_site_manager_invitations.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -572,7 +572,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     inventories: "fa698675f241b414",
     inventory_entries: "c6180b4064e0175a",
     invitation_roles: "7448387b363b3de0",
-    invitations: "8584ea16a182c86a",
+    invitations: "28382d60d979e079",
     item_message_alerts: "3fe03aaee7093e77",
     item_message_codes: "1a05a8f841813a6c",
     item_message_file_events: "7528f176db6a66fe",
@@ -986,7 +986,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     inventories: "5f7918e51a44ebd2",
     inventory_entries: "91a3d76a38186e09",
     invitation_roles: "f24cb0f7cc6256bc",
-    invitations: "f70524b07d3b46b6",
+    invitations: "2f5837186810e77b",
     item_message_alerts: "05f118ad06839212",
     item_message_codes: "741a2d0a858ffe9b",
     item_message_file_events: "b9555e807c195d5c",
@@ -1044,7 +1044,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     pastperfect_import_steps: "0ee26fc999fb5607",
     pastperfect_imports: "36a41471c53594c3",
     pending_record_changes: "0bc6874e4a59658f",
-    people_events: "a86816598a01b064",
+    people_events: "42ef8b745906c4d7",
     personnel_events: "2c28042a62eb388a",
     personnel_profiles: "41e2e31a9a0efed6",
     personnel_types: "62f54c34d6ab95df",
@@ -1785,9 +1785,12 @@ export const CATALOG_DETAIL: CatalogDetail = {
     inventories_guard: "f594587000ed08d3",
     inventory_entries_guard: "7290a318f8060b61",
     inventory_entries_taken_off: "f074902d2444512a",
-    invitation_roles_check: "36e25f346d796da5",
-    invitations_check_new: "0abf6a587e5d669c",
-    invitations_settle_once: "3c05499c55a6b4e2",
+    invitation_roles_check: "68f665c08aef081a",
+    invitations_check_new: "6f33851b82394d83",
+    invitations_role_required: "3ec947eef34d5a2b",
+    invitations_settle_once: "c86b84cac905ba36",
+    is_active_system_admin: "ed437c6693e3cf4b",
+    is_site_manager: "ebd1944f279e973a",
     item_message_alerts_check: "103c6228dc9201d6",
     item_message_files_check: "e66db6599209bd98",
     item_message_readers_check: "77d0bbb511b720ec",
@@ -2221,7 +2224,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     inventories: "30eddc9dbc6d02ce",
     inventory_entries: "73461f5868c44729",
     invitation_roles: "087f6d3c13de37bb",
-    invitations: "e4cc4ca8578c72f7",
+    invitations: "25febadc54b7f02e",
     item_message_alerts: "a2c74e5ccb3f9553",
     item_message_file_events: "c047f3cbcbfd4d56",
     item_message_files: "2ff7c67df13c8982",

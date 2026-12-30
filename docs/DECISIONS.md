@@ -7196,3 +7196,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A message goes to Junk when it has a web link and its sender hasn't typed the six digits emailed to them, when the same words came about three items in a week, or when staff's last word on its address was Junk. Junk tells nobody, says why, can be taken out, and is erased after 30 days.
 - An urgent request (privacy, takedown, harmful content) with a link isn't held where no email is set up, since its sender couldn't prove their address; the Junk list says when something in it is urgent.
 - *Rejected:* picture puzzles and an outside spam service (visitors' words would leave the server); deleting by rule at once (a real request could vanish unread).
+
+## D-1504: A site manager invites new people to their own site, with any role below site manager there (S-3330; John, 2026-12-29; amends D-019, D-068, D-072 and D-084)
+- Only the built-in site manager's role does, never a custom role that manages people. Their invitation always carries a role, on one site they manage; the database holds every writer to it (1504), and nobody joins by it once its sender no longer manages that site. A recent sign-in is asked for, as for every invitation.
+- They see and withdraw the invitations that give such a role on their sites, whoever sent them, and never replace one for another site or a higher role (`already_invited`). Told `already_member` as system managers are: since D-1500 everyone sees who works here.
+- Passwords, two-step sign-in, sessions and turning an account off stay system managers' alone. Someone with no role on their sites stays out of reach but for their name (Q-10).
+- People, Manage takes the place of the separate list, at its old address; a person's roles and account are beneath their profile. *Rejected:* an approval for each invitation (John decided against one); inviting without a role (the person would belong to the organization and to no site).

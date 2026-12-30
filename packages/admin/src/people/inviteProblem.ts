@@ -7,6 +7,8 @@ export function inviteProblem(error: unknown): string {
   switch (error.code) {
     case "already_member":
       return t("admin.people.invite_problem.that_person_is_already_in_this");
+    case "already_invited":
+      return t("people.invite.already_invited");
     case "invalid": {
       // The role it carries (S-473), in the server's words.
       const issues = Array.isArray(error.body.issues)

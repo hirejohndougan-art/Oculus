@@ -21,7 +21,11 @@
  *   password and second step entered in the last 10 minutes (D-072's left
  *   item; `reauthentication_required`), checked after the permission so a
  *   person who may not act learns nothing more.
- * - **Inviting, disabling and re-enabling accounts, resetting two-step
+ * - **Inviting** is system managers', and since S-3330 (D-1504, John
+ *   2026-12-29) a site manager's on a site they manage, always with a role
+ *   below site manager there. Each sees and withdraws the invitations they
+ *   could have sent, with a recent re-entry.
+ * - **Disabling and re-enabling accounts, resetting two-step
  *   sign-in, sending a password reset link and ending every session** are
  *   system managers' only (D-019: accounts are install-wide), on members
  *   of the session's organization, with a recent re-entry. The last active
@@ -51,8 +55,10 @@ import {
   ROLE_LABELS,
   ROLE_PERMISSIONS,
   grantPermissions,
+  isInvitationId,
   isRecordId,
   isSiteId,
+  type InvitationId,
   isUserId,
   issue,
   mayManageRole,
@@ -99,6 +105,9 @@ import {
   type OpenRemoval,
   databaseNow,
   invitationMadeSince,
+  pendingInvitations,
+  revokeInvitation,
+  type PendingInvitation,
   type AuditPage,
   type Database,
   type EnrolmentDelivery,
@@ -157,6 +166,8 @@ export interface PeopleRights {
   readonly manageSites: readonly string[];
   /** Grant site manager, roles on every site, and act on accounts. */
   readonly manageAccounts: boolean;
+  /** Sites the viewer may invite someone new to (S-3330): a site manager's own, every one for a system manager. */
+  readonly inviteSites: readonly string[];
 }
 
 export interface PeopleList {
@@ -192,7 +203,11 @@ export interface PeopleOperations {
   readPerson(context: ServiceContext, userId: unknown): Promise<ServiceResult<PersonDetail>>;
   /** The built-in roles and what each may do (D-072). Custom roles are T-041a's. */
   roleCatalog(context: ServiceContext): Promise<ServiceResult<readonly RoleCatalogEntry[]>>;
-  /** Invites an address to the organization (system managers). The token goes only to `deliver`. */
+  /**
+   * Invites an address to the organization (system managers), or to a site
+   * of theirs with a role there (site managers, S-3330). The token goes only
+   * to `deliver`.
+   */
   invitePerson(
     context: PeopleContext,
     request: unknown,
@@ -206,6 +221,13 @@ export interface PeopleOperations {
       readonly grant?: InvitedRole;
     }>
   >;
+  /** The invitations not answered yet that the viewer could have sent, newest first (S-3330). */
+  listInvitations(context: ServiceContext): Promise<ServiceResult<readonly PendingInvitation[]>>;
+  /** Withdraws one of those (recent re-entry); its link stops working. */
+  withdrawInvitation(
+    context: PeopleContext,
+    invitationId: unknown,
+  ): Promise<ServiceResult<{ readonly withdrawn: true }>>;
   /** Disables (`true`) or re-enables an account (system managers, recent re-entry). */
   setPersonDisabled(
     context: PeopleContext,
@@ -378,6 +400,14 @@ const SENT_OR_TRIED: ReadonlySet<string> = new Set([
   "delivery_failed_may_be_pending",
 ]);
 
+function unknownInvitation<T>(): ServiceResult<T> {
+  return refusal(
+    ["invitationId"],
+    "unknown_invitation",
+    "There is no such invitation waiting for an answer.",
+  );
+}
+
 function unknownPerson<T>(): ServiceResult<T> {
   return refusal(["userId"], "unknown_person", UNKNOWN_PERSON);
 }
@@ -389,6 +419,8 @@ interface Viewer {
   readonly system: boolean;
   /** Sites on which they manage people (site managers); every site for a system manager. */
   readonly sites: readonly SiteId[];
+  /** Sites they may invite someone new to: a site manager's (never through a custom role). */
+  readonly inviteSites: readonly SiteId[];
 }
 
 async function viewerOf(
@@ -402,6 +434,11 @@ async function viewerOf(
   const managed = managedSites(access.value);
   const all = (await organizationSiteIds(tx, who.organizationId)) as readonly SiteId[];
   const sites = managed === "all" ? all : all.filter((s) => managed.has(s));
+  const manager = access.value.grants.filter((g) => g.role === "site_manager" && g.scope === null);
+  const inviteSites =
+    access.value.systemManager || manager.some((g) => g.siteId === null)
+      ? all
+      : all.filter((s) => manager.some((g) => g.siteId === s));
   return {
     ok: true,
     value: {
@@ -409,6 +446,7 @@ async function viewerOf(
       userId: access.userId,
       system: access.value.systemManager,
       sites,
+      inviteSites,
     },
   };
 }
@@ -418,6 +456,7 @@ function rightsOf(viewer: Viewer): PeopleRights {
     systemManager: viewer.system,
     manageSites: Object.freeze([...viewer.sites]),
     manageAccounts: viewer.system,
+    inviteSites: Object.freeze([...viewer.inviteSites]),
   });
 }
 
@@ -796,22 +835,37 @@ export function peopleOperations(
       if (typeof days !== "number" || !Number.isInteger(days) || days < 1 || days > 14) {
         return refusal(["expiresInDays"], "invalid_life", "An invitation lasts from 1 to 14 days.");
       }
-      const allowed = await run("invitePerson", context, async (tx, who) => {
-        const viewer = await viewerOf(tx, who);
-        if (!viewer.ok) return viewer;
-        if (!viewer.value.system) return notPermitted();
-        // John, Q-11 (T-065): like role and account changes.
-        const stale = await notRecent<{ userId: UserId; role: InvitedRole | undefined }>(
+      const allowed = await run(
+        "invitePerson",
+        context,
+        async (
           tx,
-          context,
           who,
-        );
-        if (stale) return stale;
-        // The role to give when they join (S-473): checked as a grant is.
-        const role = grant === undefined ? undefined : await checkInvitedRole(tx, who, grant);
-        if (role !== undefined && !role.ok) return role;
-        return { ok: true, value: { userId: viewer.value.userId, role: role?.value } };
-      });
+        ): Promise<
+          ServiceResult<{ readonly userId: UserId; readonly role: InvitedRole | undefined }>
+        > => {
+          const viewer = await viewerOf(tx, who);
+          if (!viewer.ok) return viewer;
+          const v = viewer.value;
+          // A site manager invites to a site of theirs, never elsewhere or to
+          // the organization alone (S-3330, D-1504).
+          if (!v.system) {
+            const siteId = own(grant, "siteId");
+            if (!v.inviteSites.some((s) => s === siteId)) return notPermitted();
+          }
+          // John, Q-11 (T-065): like role and account changes.
+          const stale = await notRecent<{ userId: UserId; role: InvitedRole | undefined }>(
+            tx,
+            context,
+            who,
+          );
+          if (stale) return stale;
+          // The role to give when they join (S-473): checked as a grant is.
+          const role = grant === undefined ? undefined : await checkInvitedRole(tx, who, grant);
+          if (role !== undefined && !role.ok) return role;
+          return { ok: true, value: { userId: viewer.value.userId, role: role?.value } };
+        },
+      );
       if (!allowed.ok) return allowed;
       const since = await databaseNow(db);
       const made = await createInvitation(
@@ -867,6 +921,64 @@ export function peopleOperations(
           ...(allowed.value.role === undefined ? {} : { grant: allowed.value.role }),
         }),
       };
+    },
+
+    async listInvitations(context) {
+      return run("listInvitations", context, async (tx, who) => {
+        const viewer = await viewerOf(tx, who);
+        if (!viewer.ok) return viewer;
+        const v = viewer.value;
+        if (v.inviteSites.length === 0 && !v.system) return notPermitted();
+        return {
+          ok: true,
+          value: await pendingInvitations(
+            tx,
+            who.organizationId,
+            v.system ? {} : { siteIds: v.inviteSites },
+          ),
+        };
+      });
+    },
+
+    async withdrawInvitation(context, invitationId) {
+      const found = await run(
+        "withdrawInvitation",
+        context,
+        async (
+          tx,
+          who,
+        ): Promise<ServiceResult<{ readonly id: InvitationId; readonly by: UserId }>> => {
+          const viewer = await viewerOf(tx, who);
+          if (!viewer.ok) return viewer;
+          const v = viewer.value;
+          if (v.inviteSites.length === 0 && !v.system) return notPermitted();
+          const [one] = isInvitationId(invitationId)
+            ? await pendingInvitations(tx, who.organizationId, {
+                invitationId,
+                ...(v.system ? {} : { siteIds: v.inviteSites }),
+              })
+            : [];
+          // One out of reach answers as a missing one.
+          if (one === undefined || !isInvitationId(invitationId)) return unknownInvitation();
+          const stale = await notRecent<{ id: InvitationId; by: UserId }>(tx, context, who);
+          if (stale) return stale;
+          return { ok: true, value: { id: invitationId, by: v.userId } };
+        },
+      );
+      if (!found.ok) return found;
+      const { id, by } = found.value;
+      const done = await revokeInvitation(db, {
+        organizationId: context.organizationId,
+        invitationId: id,
+        by,
+      });
+      if (!done.ok) return unknownInvitation();
+      await logAfter(context, "withdrawInvitation", {
+        actorId: by,
+        kind: "invitation_withdrawn",
+        invitationId: id,
+      });
+      return { ok: true, value: Object.freeze({ withdrawn: true as const }) };
     },
 
     async setPersonDisabled(context, userId, disabled) {

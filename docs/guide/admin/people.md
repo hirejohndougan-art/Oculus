@@ -8,7 +8,7 @@ Everyone who signs in to the admin is a **person** in an organization, with **ro
 
 Each install has **one system manager**: the first account, the one `npm run setup` makes. The database allows no other. The system manager may do everything, on every site, and is the only one who may:
 
-- invite people, and disable or enable their accounts;
+- invite people to any site or to none yet, and disable or enable their accounts (a site manager invites people to their own site, below);
 - make site managers, and give roles on **every site**;
 - send someone a password reset link, reset their two-step sign-in, or sign them out everywhere;
 - make, change and delete custom roles (below);
@@ -24,11 +24,15 @@ A system manager can make another from the person's page (**System manager** pan
 
 ## Inviting people
 
-Under **People**, choose **+ Add a team member**. It opens a wizard; **Use the full form** opens **Invite someone** instead, and the button remembers which you picked last. Site managers have the wizard only. **Invite someone** (system manager only) sends an invitation to an email address. Oculus must be able to send email first ([email settings](settings.md#email)); until then the screen says so. The link works for 1 to 14 days (7 unless you choose), goes only to that address, and you never see it. The person chooses their own password when they accept it, and sets up two-step sign-in.
+**People** has two views. **Directory** is for everyone who signs in: who works here and how to reach them. **Manage**, beside it, is for system managers and site managers: roles, last sign-in, and who was invited and hasn't come yet. Choose someone's name in either to open their page, with what they can do and their account beneath their profile.
 
-**Add a team member** sends the role with the invitation: choose their job, the site and, if you like, one part of the catalog, and they have that role as soon as they join. If the role can't be given by then (you are no longer a system manager, or that part of the catalog is gone), they join without one and you give it from their page.
+Under **People**, **Manage**, choose **+ Add a team member**. It opens a wizard; **Use the full form** opens **Invite someone** instead, and the button remembers which you picked last. **Invite someone** sends an invitation to an email address, with a role on a site. A system manager may leave the role for later or give it on every site; a site manager always chooses a role below site manager, on a site they manage. Oculus must be able to send email first ([email settings](settings.md#email)); until then the screen says so. The link works for 1 to 14 days (7 unless you choose), goes only to that address, and you never see it. The person chooses their own password when they accept it, and sets up two-step sign-in.
 
-A new person has **no role**: they can sign in but see nothing until someone gives them one.
+**Add a team member** sends the role with the invitation: choose their job, the site and, if you like, one part of the catalog, and they have that role as soon as they join. If the role can't be given by then (you are no longer a system manager, or that part of the catalog is gone), they join without one and you give it from their page. A site manager's invitation stops working instead, once they no longer manage that site.
+
+Someone invited **without a role** can sign in but opens no site until someone gives them one.
+
+**Invited, not here yet**, at the foot of **Manage**, lists the invitations nobody has answered. **Send again** sends a new link, and the one before it stops working. **Withdraw it** stops the link. A site manager sees those for the sites they manage. If someone else has invited the same address for another site, a site manager is told to ask a system manager.
 
 Changes to people (an invitation, a role given or removed, an account disabled) ask for your password or a code again unless you gave one recently.
 
@@ -63,9 +67,10 @@ A role given or removed takes effect at once, on the person's next action: nobod
 
 The system manager makes someone a **site manager** of one site (or of every site). Under **People**, a site manager:
 
-- sees the people who hold a role on the sites they manage, and the people with no role yet (so they can give them one);
+- sees the people who hold a role on the sites they manage, and, by name only, the people with no role yet (a system manager gives those their first role);
 - gives and removes the roles below site manager on those sites (**Give a role**, **Remove the role** on a person's page), the organization's custom roles included;
-- never makes another site manager, never gives a role on every site, and can't invite people or change accounts.
+- invites new people to those sites, with any role below site manager;
+- never makes another site manager, never gives a role on every site, and never touches passwords, two-step sign-in or accounts.
 
 A site manager of every site manages people on every site, but still gives each role on one site at a time.
 

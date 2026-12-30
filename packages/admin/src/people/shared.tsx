@@ -9,6 +9,7 @@ import { ROLE_NAMES, type PeopleList, type RoleEntry } from "./types";
 import { t } from "../i18n";
 
 export const PEOPLE_KEY = ["people"] as const;
+export const INVITATIONS_KEY = [...PEOPLE_KEY, "invitations"] as const;
 export const ROLES_KEY = ["roles"] as const;
 
 export function usePeople() {

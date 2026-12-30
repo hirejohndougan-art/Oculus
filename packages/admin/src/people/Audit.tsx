@@ -75,6 +75,9 @@ const EVENTS: Readonly<Record<string, string>> = {
   get invited() {
     return t("admin.people.audit.invited");
   },
+  get invitation_withdrawn() {
+    return t("people.audit.invitation_withdrawn");
+  },
   get account_disabled() {
     return t("admin.people.audit.disabled_the_account_of");
   },

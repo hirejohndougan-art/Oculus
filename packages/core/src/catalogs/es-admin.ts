@@ -93,14 +93,38 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.audit.show_older_changes": "Mostrar cambios más antiguos",
   "admin.people.invite.invite_someone": "Invitar a alguien",
   "admin.people.invite.only_system_managers_can_invite":
-    "Solo los administradores del sistema pueden invitar a personas.",
+    "Solo los administradores del sistema y de los sitios pueden invitar a personas.",
   "admin.people.invite.they_get_an_email_with":
-    "Recibirán un correo con un enlace para unirse a esta organización. Asígneles roles cuando se hayan unido.",
+    "Recibirán un correo con un enlace, elegirán su propia contraseña y se unirán con el rol que usted les dé.",
   "admin.people.invite.invitation": "Invitación",
   "admin.people.invite.their_email_address": "Su dirección de correo electrónico",
   "admin.people.invite.the_link_works_for": "El enlace funciona durante",
   "admin.people.invite.send_the_invitation": "Enviar la invitación",
   "admin.people.invite.back_to_people": "Volver a las personas",
+  "people.views": "Vistas de Personas",
+  "people.view_directory": "Directorio",
+  "people.view_manage": "Administrar",
+  "people.find_who": "Buscar a quién administrar",
+  "people.find": "Nombre, correo o rol",
+  "people.manage_one": "Lo que puede hacer y su cuenta",
+  "people.accounts_are_system":
+    "Las contraseñas, la verificación en dos pasos y desactivar una cuenta son de los administradores del sistema.",
+  "people.invite.role_later": "Sin rol por ahora",
+  "people.invite.already_invited":
+    "Otra persona ya invitó a esta persona, para otro sitio. Pida a un administrador del sistema que la agregue al suyo.",
+  "people.audit.invitation_withdrawn": "Retiró la invitación a",
+  "people.waiting.title": "Invitadas, todavía sin llegar",
+  "people.waiting.until": "De {name}. El enlace funciona hasta {when}.",
+  "people.waiting.again": "Enviar de nuevo",
+  "people.waiting.again_to": "Enviar de nuevo a {email}",
+  "people.waiting.sent_again":
+    "Una invitación nueva va en camino a {email}. El enlace anterior ya no funciona.",
+  "people.waiting.withdraw": "Retirarla",
+  "people.waiting.withdraw_from": "Retirarla: la invitación a {email}",
+  "people.waiting.ask": "¿Retirar la invitación a {email}?",
+  "people.waiting.ask_help": "El enlace de su correo deja de funcionar. Puede volver a invitarla.",
+  "people.waiting.withdrawn": "Se retiró la invitación a {email}.",
+  "people.waiting.gone": "Esa invitación ya se respondió o se retiró.",
   "admin.people.people_list.people": "Personas",
   "admin.people.people_list.only_system_managers_and_site":
     "Solo los administradores del sistema y de los sitios pueden ver a las personas.",
@@ -316,8 +340,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.idle.idle_guard.you_ll_be_signed_out_in_2":
     "Su sesión se cerrará en {left} porque no se ha usado Oculus durante un rato.",
   "admin.people.audit.restored": "Restaurado después de eliminarse",
-  "admin.people.invite.no_role_from_here":
-    "Quien se invita desde aquí se une sin rol: asígnele uno desde su página. Agregar un miembro del equipo, en Asistentes guiados, envía el rol con la invitación.",
   "admin.people.invite.an_invitation_is_on_its_way":
     "Hay una invitación en camino a {email}. Funciona hasta {expiresAt}.",
   "admin.people.invite.n_days": "{value, plural, one {# día} other {# días}}",
@@ -724,7 +746,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.invite_problem.that_isn_t_an_email_address":
     "Esa no es una dirección de correo que Oculus acepte.",
   "admin.people.invite_problem.only_system_managers_can_invite_people":
-    "Solo los administradores del sistema pueden invitar personas.",
+    "No puede invitar a alguien ahí, o con ese rol. El administrador de un sitio invita a personas a su propio sitio, con cualquier rol por debajo del suyo.",
   "admin.people.invite_problem.the_email_couldn_t_be_sent":
     "No se pudo enviar el correo, así que se retiró la invitación. Intente de nuevo.",
   "admin.people.invite_problem.oculus_can_t_send_email_yet":
@@ -16247,7 +16269,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "colleagues.photo_remove": "Quitar la foto",
   "colleagues.photo_unreadable":
     "No se puede leer ese archivo como imagen. Elija un JPEG o un PNG.",
-  "colleagues.field.name": "Nombre",
+  "colleagues.field.display_name": "Nombre",
   "colleagues.field.title": "Puesto o función",
   "colleagues.field.about": "Acerca de",
   "colleagues.field.subjects": "Temas que conoce",

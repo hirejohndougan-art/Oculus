@@ -2357,19 +2357,42 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.audit.someone_outside_this_organization": "Someone outside this organization",
   "admin.people.audit.show_older_changes": "Show older changes",
   "admin.people.invite.invite_someone": "Invite someone",
-  "admin.people.invite.only_system_managers_can_invite": "Only system managers can invite people.",
+  "admin.people.invite.only_system_managers_can_invite":
+    "Only system managers and site managers can invite people.",
   "admin.people.invite.they_get_an_email_with":
-    "They get an email with a link to join this organization. Give them roles once they have joined.",
+    "They get an email with a link, choose their own password, and join with the role you give them.",
   "admin.people.invite.invitation": "Invitation",
   "admin.people.invite.their_email_address": "Their email address",
   "admin.people.invite.the_link_works_for": "The link works for",
   "admin.people.invite.send_the_invitation": "Send the invitation",
-  "admin.people.invite.no_role_from_here":
-    "Someone invited from here joins with no role: give them one from their page. Add a team member, under Guided wizards, sends the role with the invitation.",
   "admin.people.invite.back_to_people": "Back to people",
   "admin.people.invite.an_invitation_is_on_its_way":
     "An invitation is on its way to {email}. It works until {expiresAt}.",
   "admin.people.invite.n_days": "{value, plural, one {# day} other {# days}}",
+  "people.views": "Views of People",
+  "people.view_directory": "Directory",
+  "people.view_manage": "Manage",
+  "people.find_who": "Find someone to manage",
+  "people.find": "Name, email or role",
+  "people.manage_one": "What they can do, and their account",
+  "people.accounts_are_system":
+    "Passwords, two-step sign-in and turning off an account are for system managers.",
+  "people.invite.role_later": "No role yet",
+  "people.invite.already_invited":
+    "Someone else has invited this person already, for another site. Ask a system manager to add them to yours.",
+  "people.audit.invitation_withdrawn": "Withdrew the invitation to",
+  "people.waiting.title": "Invited, not here yet",
+  "people.waiting.until": "From {name}. The link works until {when}.",
+  "people.waiting.again": "Send again",
+  "people.waiting.again_to": "Send again to {email}",
+  "people.waiting.sent_again":
+    "A new invitation is on its way to {email}. The link before it no longer works.",
+  "people.waiting.withdraw": "Withdraw it",
+  "people.waiting.withdraw_from": "Withdraw it: the invitation to {email}",
+  "people.waiting.ask": "Withdraw the invitation to {email}?",
+  "people.waiting.ask_help": "The link in their email stops working. You can invite them again.",
+  "people.waiting.withdrawn": "The invitation to {email} was withdrawn.",
+  "people.waiting.gone": "That invitation was answered or withdrawn already.",
   "admin.people.people_list.people": "People",
   "admin.people.people_list.only_system_managers_and_site":
     "Only system managers and site managers can see people.",
@@ -3928,7 +3951,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.invite_problem.that_isn_t_an_email_address":
     "That isn't an email address Oculus accepts.",
   "admin.people.invite_problem.only_system_managers_can_invite_people":
-    "Only system managers can invite people.",
+    "You can't invite someone there, or with that role. A site manager invites people to their own site, with any role below site manager.",
   "admin.people.invite_problem.the_email_couldn_t_be_sent":
     "The email couldn't be sent, so the invitation was withdrawn. Try again.",
   "admin.people.invite_problem.oculus_can_t_send_email_yet":
@@ -14424,7 +14447,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "colleagues.photo_closer": "Bring the photo closer",
   "colleagues.photo_remove": "Remove the photo",
   "colleagues.photo_unreadable": "That file can’t be read as a picture. Choose a JPEG or PNG.",
-  "colleagues.field.name": "Name",
+  "colleagues.field.display_name": "Name",
   "colleagues.field.title": "Job or role",
   "colleagues.field.about": "About",
   "colleagues.field.subjects": "Ask about",
