@@ -74,6 +74,7 @@ const READ_WORDS: Readonly<Record<string, string>> = {
   unreachable: "omeka_report.read.unreachable",
   other_source: "omeka_report.read.other_source",
   unreadable_snapshot: "omeka_report.read.unreadable_snapshot",
+  disk_full: "omeka_report.read.disk_full",
 };
 
 function failed(job: OmekaJob): string {

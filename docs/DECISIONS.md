@@ -7182,3 +7182,8 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Only system managers change where a ticket stands or who handles it, and a ticket is handled by a system manager. The email gives ticket numbers, never a title or a word.
 - Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
 - *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).
+
+## D-1490: Public maps move in the visitor's browser, over the server's own drawing (S-3120; 2026-12-29, John: "people will want to zoom in and see items on a map and interact with them"; amends D-179 and D-484)
+- D-179's maps had no script, and a zoom was to be a link to a new page (D-484). Now Leaflet, which the old maps already use, draws the same tiles in the same place once the page has loaded. Without scripts the server's drawing and its list are the page, as before.
+- The pins are read from the page's own list, so the script knows nothing a visitor can't see. What is at a pin is a page of its own (`/map?at=`), read when one is opened: checking every record's public links for the whole map would be too much for a shared host.
+- An item placed only by its link to a place has no pin of its own and is found at the place's. *Rejected:* a pin for each (dozens on one spot), and a count on each place's pin (it could count links only staff see).

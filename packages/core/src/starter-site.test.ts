@@ -70,6 +70,7 @@ describe("starterSite (S-195)", () => {
           "Subjects",
           "People",
           "Places",
+          "Map",
           "Books",
           "Newspapers",
           "Dictionary",

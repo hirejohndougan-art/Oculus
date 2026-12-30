@@ -101,6 +101,8 @@ export function EacCpfImport(props: { readonly siteId: string }) {
         <Choice
           label={t("admin.authorities.eac_cpf_import.template")}
           value={chosen}
+          // What is shown must be of this file and template, so neither changes meanwhile.
+          isDisabled={busy}
           onChange={(v) => {
             setTemplateKey(v);
             setPlan(undefined);
@@ -113,6 +115,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           {t("admin.authorities.eac_cpf_import.file")}{" "}
           <input
             type="file"
+            disabled={busy}
             accept=".xml,application/xml,text/xml"
             onChange={(event) => {
               setFile(event.currentTarget.files?.[0]);
@@ -128,7 +131,9 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           isDisabled={busy || file === undefined || chosen === ""}
           onPress={() => {
             void send("/api/eac-cpf/plan").then((p) => {
-              if (p !== undefined) setPlan(p);
+              if (p === undefined) return;
+              setPlan(p);
+              setDone(undefined);
             });
           }}
         >
@@ -137,7 +142,12 @@ export function EacCpfImport(props: { readonly siteId: string }) {
         <Button
           variant="link"
           onPress={() => {
+            // The file box is empty when opened again: so is what it held.
             setOpen(false);
+            setFile(undefined);
+            setPlan(undefined);
+            setDone(undefined);
+            setProblem(undefined);
           }}
         >
           {t("admin.authorities.eac_cpf_import.close")}

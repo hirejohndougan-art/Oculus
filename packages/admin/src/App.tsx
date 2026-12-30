@@ -256,12 +256,7 @@ const EadSettings = lazyScreen(() => import("./settings/EadSettings").then((m) =
 const ClaudeSettings = lazyScreen(() =>
   import("./settings/ClaudeSettings").then((m) => m.ClaudeSettings),
 );
-const SystemProblems = lazyScreen(() =>
-  import("./settings/SystemProblems").then((m) => m.SystemProblems),
-);
-const SystemHealth = lazyScreen(() =>
-  import("./settings/SystemHealth").then((m) => m.SystemHealth),
-);
+const HealthPage = lazyScreen(() => import("./settings/HealthPage").then((m) => m.HealthPage));
 const ConnectClaude = lazyScreen(() =>
   import("./assistant/Connections").then((m) => m.ConnectClaude),
 );
@@ -315,7 +310,6 @@ const LanguageScreen = lazyScreen(() => import("./frame/Language").then((m) => m
 const Translations = lazyScreen(() =>
   import("./settings/Translations").then((m) => m.Translations),
 );
-const SystemSetup = lazyScreen(() => import("./settings/SystemSetup").then((m) => m.SystemSetup));
 
 /**
  * What to do when the server says the session has ended (`401
@@ -676,13 +670,13 @@ export const ROUTES: RouteObject[] = [
               { path: "publishing", element: <PublishingSettings /> },
               // The organization's EAD settings (S-071c).
               { path: "finding-aids", element: <EadSettings /> },
-              // The Claude connection and the Problems list (T-107c, T-107d).
+              // The Claude connection (T-107c).
               { path: "claude", element: <ClaudeSettings /> },
-              { path: "problems", element: <SystemProblems /> },
-              // What this host lets Oculus do (T-111c).
-              { path: "health", element: <SystemHealth /> },
-              // "Check my setup" (T-189, D-407).
-              { path: "setup", element: <SystemSetup /> },
+              // "Check my setup" (T-189), what this host lets Oculus do (T-111c) and
+              // the Problems list (T-107d), one page (S-3150).
+              { path: "health", element: <HealthPage /> },
+              { path: "setup", element: <HealthPage /> },
+              { path: "problems", element: <HealthPage /> },
               { path: "maps", element: <MapSettings /> },
               // Read-only API keys (T-162b2, D-350).
               { path: "api-keys", element: <ApiKeys /> },

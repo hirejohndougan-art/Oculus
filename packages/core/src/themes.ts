@@ -485,7 +485,8 @@ export interface EffectiveTheme {
 
 const ADJUSTMENT_LIMITS: ReadLimits = {
   maxDepth: 3,
-  maxValues: 60,
+  // Every colour, font and layout at once: each counts twice, its name and its value (S-1920).
+  maxValues: 2 * (THEME_COLOR_ROLES.length + 3 + PAGE_TEMPLATES.length) + 20,
   maxStringLength: 40,
   maxKeyLength: 40,
   maxTotalChars: 4_096,

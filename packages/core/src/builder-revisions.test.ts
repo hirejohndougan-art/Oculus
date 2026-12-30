@@ -149,4 +149,11 @@ describe("revisions of a site's pages", () => {
   it("writes stable JSON whatever the key order", () => {
     expect(stableJson({ b: 1, a: [{ d: 2, c: undefined }] })).toBe('{"a":[{"d":2}],"b":1}');
   });
+
+  it("keeps what makes a page a lesson when a version is put back (S-1897)", () => {
+    const lesson = { grades: "4", questions: ["Who built the depot?"] };
+    const page = { ...simple, lesson } as never;
+    const old = layoutFromBlocks([{ type: "heading", level: 2, text: "Old" }], ids);
+    expect(withRestoredLayout({ pages: [page] }, a, old)?.pages[0]).toMatchObject({ lesson });
+  });
 });

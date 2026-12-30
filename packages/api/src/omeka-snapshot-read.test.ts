@@ -3,13 +3,22 @@
  * server on this machine: never the Society's live Omeka site.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readOmekaSnapshot } from "./omeka-snapshot-read.js";
+import { confirmedPrivateGet, type RawGet } from "./public-download.js";
 
 const IDENTITY = "fakeIdentityForTests";
 const CREDENTIAL = "fakeCredentialForTests";
@@ -79,6 +88,8 @@ let requests: URL[] = [];
 /** Answers 500 once for a request whose path and query contain this. */
 let failOnce: string | undefined;
 let redirectApiTo: string | undefined;
+/** Breaks the line half-way through the reply to a request containing this, once. */
+let cutOnce: string | undefined;
 
 function answer(req: IncomingMessage, res: ServerResponse): void {
   const url = new URL(req.url ?? "/", base);
@@ -86,6 +97,13 @@ function answer(req: IncomingMessage, res: ServerResponse): void {
   if (failOnce !== undefined && `${url.pathname}${url.search}`.includes(failOnce)) {
     failOnce = undefined;
     res.writeHead(500).end();
+    return;
+  }
+  if (cutOnce !== undefined && `${url.pathname}${url.search}`.includes(cutOnce)) {
+    cutOnce = undefined;
+    res.writeHead(200, { "content-length": "1000" });
+    res.write('[{"o:id": 10');
+    setTimeout(() => res.destroy(), 20);
     return;
   }
   const api = /^\/omeka\/api\/([a-z_]+)$/u.exec(url.pathname);
@@ -138,6 +156,7 @@ beforeEach(() => {
   requests = [];
   failOnce = undefined;
   redirectApiTo = undefined;
+  cutOnce = undefined;
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -362,5 +381,88 @@ describe("readOmekaSnapshot", () => {
       resources: { items: { pages: number } };
     };
     expect(saved.resources.items.pages).toBe(2);
+  });
+
+  it("says the site went away when a page breaks off half-way, and carries on (S-1831)", async () => {
+    cutOnce = "/api/items?";
+    const options = { address: `${base}/omeka`, dir, allowPrivate: true, sleep: noSleep };
+    expect(await readOmekaSnapshot(options)).toMatchObject({ ok: false, code: "unreachable" });
+    expect(await readOmekaSnapshot(options)).toMatchObject({ ok: true });
+  });
+
+  it("counts an original it couldn't fetch once, and not at all once it came (S-1831)", async () => {
+    const options = { address: `${base}/omeka`, dir, allowPrivate: true, sleep: noSleep };
+    failOnce = "postcard.jpg";
+    const first = await readOmekaSnapshot(options);
+    expect(first.manifest?.problems.map((p) => [p.id, p.code])).toEqual([
+      [30, "file_unreachable"],
+      [31, "checksum_mismatch"],
+      [32, "file_missing"],
+    ]);
+    // As a read cut off before it finished leaves it.
+    const path = join(dir, "snapshot.json");
+    const saved = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    writeFileSync(path, JSON.stringify({ ...saved, filesDone: false, finishedAt: null }));
+    const again = await readOmekaSnapshot(options);
+    expect(again.ok).toBe(true);
+    expect(again.manifest?.problems.map((p) => [p.id, p.code])).toEqual([
+      [31, "checksum_mismatch"],
+      [32, "file_missing"],
+    ]);
+    expect(again.manifest?.problemCount).toBe(2);
+    expect(Object.keys(again.manifest?.files ?? {})).toEqual(["30"]);
+  });
+
+  it("stops between originals it uses again, keeping what it took (S-1831)", async () => {
+    const earlier = join(dir, "earlier");
+    mkdirSync(earlier);
+    data.resources.media = [40, 41, 42].map((id) => {
+      const bytes = Buffer.from(`an invented scan ${String(id)}`);
+      writeFileSync(join(earlier, String(id)), bytes);
+      return {
+        "o:id": id,
+        "o:item": { "o:id": 10 },
+        "o:original_url": `${base}/files/original/none.jpg`,
+        "o:sha256": sha(bytes),
+      };
+    });
+    const controller = new AbortController();
+    const options = {
+      address: `${base}/omeka`,
+      dir: join(dir, "snapshot"),
+      earlierFiles: earlier,
+      allowPrivate: true,
+      sleep: noSleep,
+    };
+    const result = await readOmekaSnapshot({
+      ...options,
+      signal: controller.signal,
+      onProgress: (p) => {
+        if (p.resource === "files") controller.abort();
+      },
+    });
+    expect(result).toMatchObject({ ok: false, code: "stopped" });
+    expect(Object.keys(result.manifest?.files ?? {})).toEqual(["40"]);
+    const done = await readOmekaSnapshot(options);
+    expect(Object.keys(done.manifest?.files ?? {})).toEqual(["40", "41", "42"]);
+    expect(done.manifest?.problemCount).toBe(0);
+  });
+
+  it("stops, never crashes, when an original can't be written here (S-1831)", async () => {
+    const get: RawGet = async (url, signal) => {
+      const reply = await confirmedPrivateGet(url, signal);
+      // The folder goes away as the first original arrives, as a disk may refuse it.
+      if (url.pathname.startsWith("/files/")) rmSync(join(dir, "files"), { recursive: true });
+      return reply;
+    };
+    const result = await readOmekaSnapshot({
+      address: `${base}/omeka`,
+      dir,
+      allowPrivate: true,
+      sleep: noSleep,
+      get,
+    });
+    expect(result).toMatchObject({ ok: false, code: "unreadable_snapshot" });
+    expect(result.manifest?.problems).toEqual([]);
   });
 });

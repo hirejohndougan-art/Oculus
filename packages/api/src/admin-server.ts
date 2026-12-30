@@ -30,7 +30,7 @@
  *   than the public read path (`checkPublicReaderConnection`, D-080);
  * - `OCULUS_FILES_DIR` (M-002, D-086) is missing, not an absolute path, or
  *   not an existing writable directory, or the caps `OCULUS_FILE_MAX_MIB`
- *   (default 500) or `OCULUS_FILES_TOTAL_MAX_MIB` (per organization,
+ *   (default 2048) or `OCULUS_FILES_TOTAL_MAX_MIB` (per organization,
  *   default 20480) or the free-space floor `OCULUS_FILES_MIN_FREE_MIB`
  *   (default: 5% of the disk or 2 GiB, whichever is smaller) aren't whole
  *   numbers in range, or `OCULUS_FILES_AUTO_PURGE` is anything but `on` or
@@ -107,7 +107,6 @@ import {
 import {
   AUTOMATIC_PURGE_EVERY_MS,
   clamdScanner,
-  DEFAULT_MAX_FILE_BYTES,
   createService,
   createChosenRenderer,
   createInProcessRenderer,
@@ -447,18 +446,12 @@ function mibFromEnv(
  */
 export async function fileStoreFromEnv(
   env: Readonly<Record<string, string | undefined>>,
-  /** A smaller cap the host sets (PHP's, in one-request mode, T-111g); never a larger one. */
-  hostMaxFileBytes?: number,
 ): Promise<FileStore> {
   const dir = env[FILES_DIR_ENV];
   if (dir === undefined || dir.trim() === "") {
     throw new Error(`refusing to start: ${FILES_DIR_ENV} must name the folder files are kept in.`);
   }
-  const ownMaxFileBytes = mibFromEnv(env, FILE_MAX_ENV);
-  const maxFileBytes =
-    hostMaxFileBytes === undefined
-      ? ownMaxFileBytes
-      : Math.max(1, Math.min(ownMaxFileBytes ?? DEFAULT_MAX_FILE_BYTES, hostMaxFileBytes));
+  const maxFileBytes = mibFromEnv(env, FILE_MAX_ENV);
   const maxOrganizationBytes = mibFromEnv(env, FILES_TOTAL_MAX_ENV);
   const minFree = env[FILES_MIN_FREE_ENV];
   let minFreeBytes: number | undefined;
@@ -569,8 +562,8 @@ export interface AdminServerOptions {
   readonly onlyFor?: string;
   /**
    * PHP's limits as index.php read them for this request (one-request mode,
-   * T-111g, D-245): the largest body PHP lets through becomes the files cap,
-   * so staff see the real limit.
+   * T-111g, D-245): the largest body PHP lets through caps one request,
+   * and a record's larger files arrive in pieces (S-3110).
    */
   readonly phpLimits?: PhpLimits;
   /** Already-loaded admin files (tests). */
@@ -1107,8 +1100,10 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   const publicDownloads = publicDownloadsFromEnv(env);
   // And for every address together (S-101b).
   const publicDownloadsTotal = publicDownloadsTotalFromEnv(env);
-  // In one-request mode, PHP's limits cap uploads first (T-111g, D-245).
-  const files = await fileStoreFromEnv(env, phpUploadBytes(options.phpLimits));
+  const files = await fileStoreFromEnv(env);
+  // In one-request mode, PHP's limits cap one request (T-111g, D-245): a
+  // record's larger files arrive in pieces (S-3110), every other screen's don't.
+  const requestMaxBytes = phpUploadBytes(options.phpLimits);
   // Virus scanning (S-040, D-113): only with clamd set up.
   const scanning = scannerFromEnv(env);
   if (scanning === undefined && production) {
@@ -2182,6 +2177,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       service,
       log,
       files,
+      requestMaxBytes,
       ...(pathSites === undefined ? {} : { pathSites }),
       visitorAddress: (organizationId, siteId) => {
         const origin = originsBySite.get(publicOriginKey(organizationId, siteId));

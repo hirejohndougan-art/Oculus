@@ -1,12 +1,10 @@
 /**
- * The Updates tab's top (S-365, designed with John on 2026-12-07, the
- * "Oculus Updates page mockup" canvas): one card saying a new version is
- * ready, with Install update and See what's new. See what's new opens the
- * whole list of what the update brings in a dialog that scrolls inside
- * itself. Install first asks whether to back up the database beforehand
- * (yes by default; for an update with database changes, no only with the
- * host's own backup confirmed); then the update goes ahead as before, and
- * its progress shows below the card only once it has started.
+ * The Updates tab's card (S-365 and S-3130, both designed with John): up to
+ * date, with Check for updates; or an update ready, with what it brings (all
+ * of it in a dialog that scrolls inside itself) and Update. Update first asks
+ * whether to back up the database (yes by default; for an update with a
+ * database part, no only with the host's own backup confirmed), then does
+ * the whole update.
  */
 import { useState } from "react";
 import {
@@ -31,79 +29,100 @@ export interface BackupChoice {
   readonly hostBackupConfirmed: boolean;
 }
 
-/** "A new version is ready", with Install update and See what's new. */
+/** Changes named on the card itself; the rest are in the dialog. */
+const NAMED = 5;
+
+function CardIcon(props: { readonly done: boolean }) {
+  return (
+    <span className={props.done ? styles.iconDone : styles.icon} aria-hidden="true">
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {props.done ? <path d="M5 12l5 5 9-10" /> : <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />}
+      </svg>
+    </span>
+  );
+}
+
+/** The version and the last look, in one line. */
+function lineOf(version: string | null, checkedAt: string | null): string {
+  return [
+    version === null ? null : t("admin.settings.updates_card.version_version", { version }),
+    checkedAt === null
+      ? null
+      : t("admin.settings.updates_card.checked_checked_at", { checkedAt: when(checkedAt) }),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+}
+
+/** Nothing to install, with Check for updates (S-3130). */
+export function UpToDateCard(props: {
+  readonly title: string;
+  readonly version: string | null;
+  readonly checkedAt: string | null;
+  readonly checking: boolean;
+  readonly onCheck: () => void;
+}) {
+  return (
+    <section className={styles.card} aria-labelledby="update-state-title">
+      <div className={styles.head}>
+        <CardIcon done />
+        <div className={styles.words}>
+          <h3 id="update-state-title" className={styles.title}>
+            {props.title}
+          </h3>
+          <p className={styles.summary}>{lineOf(props.version, props.checkedAt)}</p>
+        </div>
+        <AriaButton
+          className={styles.secondary}
+          isDisabled={props.checking}
+          onPress={props.onCheck}
+        >
+          {props.checking
+            ? t("admin.settings.updates_card.checking")
+            : t("admin.settings.updates_card.check_for_updates")}
+        </AriaButton>
+      </div>
+    </section>
+  );
+}
+
+/** An update is ready: what it brings, and Update (S-365, S-3130). */
 export function NewVersionCard(props: {
   readonly commit: string;
   readonly versions: GitVersions | null;
-  readonly migrations: number;
   readonly checkedAt: string | null;
   /** An install is under way (or asked for): the button says so and waits. */
   readonly installing: boolean;
+  /** Going without a backup by Oculus needs the host's own, confirmed. */
+  readonly needsHostBackup: boolean;
   readonly onInstall: (choice: BackupChoice) => void;
 }) {
   const [asking, setAsking] = useState(false);
   // Each Install asks afresh: an earlier "no backup" is never left chosen (S-1869).
   const [asked, setAsked] = useState(0);
   const v = props.versions;
-  const count = v === null ? null : v.changes.length + v.more;
-  const parts = [
-    count === null || count === 0
-      ? null
-      : t("admin.settings.updates_card.n_improvements_and_fixes", { count }),
-    props.migrations === 0
-      ? t("admin.settings.updates_card.no_database_changes_2")
-      : t("admin.settings.updates_card.includes_n_database_changes", {
-          migrations: props.migrations,
-        }),
-    props.checkedAt === null
-      ? null
-      : t("admin.settings.updates_card.checked_checked_at", { checkedAt: when(props.checkedAt) }),
-  ].filter((p): p is string => p !== null);
+  const count = v === null ? 0 : v.changes.length + v.more;
   return (
     <section className={styles.card} aria-labelledby="new-version-title">
       <div className={styles.head}>
-        <span className={styles.icon} aria-hidden="true">
-          <svg
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 3v12" />
-            <path d="M7 10l5 5 5-5" />
-            <path d="M4 21h16" />
-          </svg>
-        </span>
-        <div>
+        <CardIcon done={false} />
+        <div className={styles.words}>
           <h3 id="new-version-title" className={styles.title}>
-            {t("admin.settings.updates_card.a_new_version_is_ready")}
+            {t("admin.settings.updates_card.an_update_is_ready")}
           </h3>
           <p className={styles.summary}>
-            {v === null ? (
-              <>
-                {tx("admin.settings.updates_card.commit_name", {
-                  name: <code>{props.commit.slice(0, 8)}</code>,
-                })}
-                {" · "}
-              </>
-            ) : (
-              <>
-                {tx("admin.settings.updates_card.version_version_commit_name", {
-                  version: v.latest.version,
-                  name: <code>{v.latest.commit.slice(0, 8)}</code>,
-                })}
-                {" · "}
-              </>
-            )}
-            {parts.join(" · ")}
+            {lineOf(v?.latest.version ?? props.commit.slice(0, 8), props.checkedAt)}
           </p>
         </div>
-      </div>
-      <div className={styles.actions}>
         <AriaButton
           className={styles.install}
           isDisabled={props.installing}
@@ -113,20 +132,29 @@ export function NewVersionCard(props: {
           }}
         >
           {props.installing
-            ? t("admin.settings.updates_card.installing")
-            : t("admin.settings.updates_card.install_update")}
+            ? t("admin.settings.updates_card.updating")
+            : t("admin.settings.updates_card.update")}
         </AriaButton>
-        {v === null || v.changes.length === 0 ? null : <WhatsNew versions={v} />}
       </div>
-      <p className={styles.note}>
-        {props.migrations === 0
-          ? t("admin.settings.updates_card.install_asks_whether_to_back")
-          : t("admin.settings.updates_card.install_asks_whether_to_back_2")}
-      </p>
+      {v === null || v.changes.length === 0 ? (
+        <p className={styles.note}>{t("admin.settings.updates.nothing_listed")}</p>
+      ) : (
+        <div className={styles.brings}>
+          <h4 className={styles.choiceTitle}>
+            {t("admin.settings.updates_card.what_this_update_brings")}
+          </h4>
+          <ul className={styles.changes}>
+            {v.changes.slice(0, NAMED).map((c) => (
+              <li key={c.id}>{c.title}</li>
+            ))}
+          </ul>
+          {count > NAMED ? <WhatsNew versions={v} count={count} /> : null}
+        </div>
+      )}
       <BackupQuestion
         key={asked}
         isOpen={asking}
-        migrations={props.migrations}
+        needsHostBackup={props.needsHostBackup}
         onCancel={() => {
           setAsking(false);
         }}
@@ -140,13 +168,12 @@ export function NewVersionCard(props: {
 }
 
 /** See what's new: every change the update brings, in a dialog that scrolls inside. */
-function WhatsNew(props: { readonly versions: GitVersions }) {
+function WhatsNew(props: { readonly versions: GitVersions; readonly count: number }) {
   const v = props.versions;
-  const count = v.changes.length + v.more;
   return (
     <DialogTrigger>
       <AriaButton className={styles.secondary}>
-        {t("admin.settings.updates_card.see_what_s_new")}
+        {t("admin.settings.updates_card.see_all", { count: props.count })}
       </AriaButton>
       <ModalOverlay className={styles.overlay} isDismissable>
         <Modal className={styles.modal}>
@@ -176,17 +203,6 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                     </svg>
                   </AriaButton>
                 </div>
-                <p className={styles.note}>
-                  {tx("admin.settings.updates_card.version_version_commit_name_n_improvements", {
-                    version: v.latest.version,
-                    name: <code>{v.latest.commit.slice(0, 8)}</code>,
-                    count,
-                    what:
-                      v.databaseChanges === 0
-                        ? t("admin.settings.updates_card.no_database_changes")
-                        : ` · ${t("admin.settings.updates_card.n_database_changes", { databaseChanges: v.databaseChanges })}`,
-                  })}
-                </p>
                 {/* Scrolls inside the dialog, however long (John, 2026-12-07). */}
                 <div
                   className={styles.scroll}
@@ -195,9 +211,7 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
                 >
                   <ul className={styles.changes}>
                     {v.changes.map((c) => (
-                      <li key={c.id}>
-                        {c.title} <span className={styles.id}>({c.id})</span>
-                      </li>
+                      <li key={c.id}>{c.title}</li>
                     ))}
                   </ul>
                   {v.more > 0 ? (
@@ -223,13 +237,13 @@ function WhatsNew(props: { readonly versions: GitVersions }) {
 /** Asked at Install (John, 2026-12-07): back up the database first? */
 function BackupQuestion(props: {
   readonly isOpen: boolean;
-  readonly migrations: number;
+  readonly needsHostBackup: boolean;
   readonly onCancel: () => void;
   readonly onContinue: (choice: BackupChoice) => void;
 }) {
   const [answer, setAnswer] = useState<"yes" | "no">("yes");
   const [hostBackup, setHostBackup] = useState(false);
-  const needsHost = props.migrations > 0 && answer === "no";
+  const needsHost = props.needsHostBackup && answer === "no";
   return (
     <ModalOverlay
       className={styles.overlay}
@@ -275,10 +289,7 @@ function BackupQuestion(props: {
                 }}
               />
               <span>
-                <strong>{t("admin.settings.updates_card.no_install_without_a_backup")}</strong>{" "}
-                {props.migrations > 0
-                  ? t("admin.settings.updates_card.this_update_changes_the_database")
-                  : t("admin.settings.updates_card.this_update_doesn_t_change")}
+                <strong>{t("admin.settings.updates_card.no_install_without_a_backup")}</strong>
               </span>
             </label>
           </fieldset>
@@ -308,7 +319,7 @@ function BackupQuestion(props: {
                 });
               }}
             >
-              {t("admin.settings.updates_card.continue")}
+              {t("admin.settings.updates_card.update_now")}
             </AriaButton>
           </div>
         </Dialog>

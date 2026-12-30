@@ -278,7 +278,9 @@ describe("the admin server's database role at start (S-062)", () => {
           .map((m) => ({ to: m.to, ...parseMail(m.data) }))
           .filter((m) => JSON.stringify(m).includes("no longer updating itself"));
       expect(about().map((m) => m.to)).toEqual([["manager@example.org"]]);
-      expect(JSON.stringify(about())).toContain("Cron Jobs");
+      // What to check, in words that name no host (S-3130).
+      expect(JSON.stringify(about())).toContain("scheduled jobs (cron)");
+      expect(JSON.stringify(about())).toContain("update.sh --when-due every 5 minutes");
       // The next run, minutes later: not again the same day.
       expect(await run()).toBe(0);
       expect(about()).toHaveLength(1);

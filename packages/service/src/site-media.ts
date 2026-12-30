@@ -20,11 +20,13 @@
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
+  faviconProblem,
   isSiteId,
   issue,
   isUserId,
   permits,
   sniffMediaType,
+  validateSiteSearchSettings,
   type OrganizationId,
   type SiteId,
   type UserId,
@@ -42,6 +44,7 @@ import {
   organizationHasContent,
   queueScan,
   readSiteMedia,
+  readSiteSearch,
   replaceSiteMediaContent,
   scanState,
   scanStates,
@@ -308,6 +311,26 @@ export function siteMediaOperations(
     await insertSiteMediaEvent(tx, who.organizationId, "removed", old, who.actor, mtime);
   }
 
+  /** Why this can't take the place of the site's own icon, when that is what it would do (S-161). */
+  async function unfitIcon(
+    tx: Queryable,
+    org: OrganizationId,
+    siteId: SiteId,
+    id: string,
+    image: { readonly width: number; readonly height: number; readonly size: number },
+  ): Promise<ServiceRefusal | undefined> {
+    const search = validateSiteSearchSettings((await readSiteSearch(tx, org, siteId)).document);
+    if (!search.ok || search.value.favicon !== id) return undefined;
+    const problem = faviconProblem(image);
+    return problem === undefined
+      ? undefined
+      : refusal(
+          ["file"],
+          "unfit_favicon",
+          `The picture it replaces is the site's icon. ${problem} Choose another icon under Google first, or replace it with one that fits.`,
+        );
+  }
+
   /** Keeps a received image: a new one with its words, or in the place of the one with this ID. */
   async function keep(
     context: unknown,
@@ -379,6 +402,11 @@ export function siteMediaOperations(
         if ("id" in as) {
           if (old === undefined) return UNKNOWN_MEDIA();
           if (old.version !== as.expected) return CHANGED_MEANWHILE();
+          const unfit = await unfitIcon(tx, who.organizationId, site.siteId, as.id, {
+            ...size,
+            size: received.size,
+          });
+          if (unfit !== undefined) return unfit;
         } else if (
           // Counted again under the organization's file lock, so two uploads can't both pass.
           (await countSiteMedia(tx, who.organizationId, site.siteId)) >= SITE_MEDIA_MAX_PER_SITE

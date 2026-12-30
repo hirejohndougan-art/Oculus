@@ -131,4 +131,33 @@ describe("BookLookup", () => {
     expect(onFill).toHaveBeenCalledWith(old, false);
     expect(sent.filter((r) => r.path.startsWith("/api/book-lookup"))).toHaveLength(1);
   });
+
+  it("looks up on Enter, as a barcode reader ends an ISBN, and never saves the record (S-1835)", async () => {
+    const saved = vi.fn();
+    const sent = fakeServer({
+      "GET /api/authority-lookup/sources": [200, { enabled: true, sources: [] }],
+      "GET /api/book-lookup?isbn=9780140328721": [200, { book: BOOK }],
+      "GET /api/book-lookup?title=fox": [200, { results: [] }],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            saved();
+          }}
+        >
+          <BookLookup siteId={SITE} template={TEMPLATE} onFill={vi.fn()} />
+          <button type="submit">Save</button>
+        </form>
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "ISBN" }), "9780140328721{Enter}");
+    expect(await screen.findByText("Invented <i>Fox</i>")).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Title words" }), "fox{Enter}");
+    expect(await screen.findByText(/No books found/)).toBeTruthy();
+    expect(saved).not.toHaveBeenCalled();
+    expect(sent.filter((r) => r.path.startsWith("/api/book-lookup"))).toHaveLength(2);
+  });
 });

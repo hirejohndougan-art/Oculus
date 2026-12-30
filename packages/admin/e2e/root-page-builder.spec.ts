@@ -100,12 +100,12 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   // By keyboard only: the chosen picture moves among its neighbours, and Undo puts it back.
   const order = () =>
     canvas.locator(".bpb-widget").evaluateAll((all) => all.map((e) => e.getAttribute("data-id")));
-  const before = await order();
+  const placed = await order();
   await picture.click();
   await page.keyboard.press("Alt+ArrowUp");
-  await expect.poll(order).not.toEqual(before);
+  await expect.poll(order).not.toEqual(placed);
   await page.keyboard.press("Control+z");
-  await expect.poll(order).toEqual(before);
+  await expect.poll(order).toEqual(placed);
 
   // Oculus's own check of what is on the canvas.
   await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
@@ -156,6 +156,35 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await shot(page, "b-form");
   await editor.getByRole("button", { name: /^Undo/ }).first().click();
 
+  // The header opened in place, and the way back to the page as it was left (F41).
+  await editor.locator(".bpb-rb-tab", { hasText: "Page" }).click();
+  await editor.getByRole("button", { name: "Header", exact: true }).click();
+  await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
+  await editor.locator(".bpb-rb-tab", { hasText: "Header and footer" }).click();
+  await shot(page, "b2-header-in-place");
+  await editor.getByRole("button", { name: "Back to the page" }).click();
+  await expect(canvas.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
+
+  // What was published beside what is here now: drawn with the page's styles, each change outlined (F41).
+  await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
+  await editor.getByRole("button", { name: "History", exact: true }).click();
+  await editor.getByRole("tab", { name: "Revisions" }).click();
+  await editor
+    .getByRole("button", { name: /^Compare the revision/ })
+    .first()
+    .click();
+  const versions = page.getByRole("dialog", { name: "Compare versions" });
+  const then = versions.locator("iframe").first().contentFrame();
+  const drawn = then.getByRole("heading", { name: "Visit the invented archive" });
+  await expect(drawn).toBeVisible();
+  expect(await drawn.evaluate((h) => getComputedStyle(h).color)).toBe(
+    await canvas
+      .getByRole("heading", { name: "Visit the invented archive" })
+      .evaluate((h) => getComputedStyle(h).color),
+  );
+  await shot(page, "b3-compare");
+  await versions.getByRole("button", { name: "Close" }).click();
+
   // What visitors get is what the canvas showed.
   const visitor = await page.context().newPage();
   const visitorErrors = collectErrors(visitor);
@@ -176,6 +205,30 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   expect(await at(visitor)).toEqual(await at(canvas));
   expect(visitorErrors).toEqual([]);
   await visitor.close();
+
+  // Preview hover shows each colour as it is chosen, though only styles change (S-1913).
+  const list = editor.getByRole("button", { name: "Widgets", exact: true }).first();
+  if (await list.isVisible()) await list.click();
+  await editor.getByRole("button", { name: "Button Group", exact: true }).first().click();
+  const hovered = canvas.locator(".bpb-button").first();
+  await editor.getByRole("tab", { name: "Style", exact: true }).click();
+  // Every section of the tab is opened, to find the one with a hover colour.
+  const shut = editor.locator('.bpb-psection__head[aria-expanded="false"]');
+  while ((await shut.count()) > 0) await shut.first().click();
+  await editor.getByRole("tab", { name: "Hover", exact: true }).first().click();
+  await editor.locator(".bpb-state-preview").first().click();
+  const look = () => hovered.evaluate((h) => getComputedStyle(h).color);
+  for (const colour of [/Accent/, /Links/]) {
+    const before = await look();
+    await editor
+      .getByRole("button", { name: /Choose color/ })
+      .first()
+      .click();
+    await editor.getByRole("button", { name: colour }).first().click();
+    await expect.poll(look).not.toBe(before);
+    await page.mouse.move(2, 400);
+  }
+  await shot(page, "b-hover");
 
   // The header, with only what a header holds.
   await page.goto(`/sites/${site}/design/headers-footers/header/builder`);

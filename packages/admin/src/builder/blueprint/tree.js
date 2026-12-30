@@ -28,6 +28,9 @@ export const PRESETS = [
   [16.666, 16.667, 16.667, 16.667, 16.667, 16.666],
 ];
 
+/** The most columns a section may have: the server refuses a page with more (core's blueprint/check.ts). */
+export const MAX_COLUMNS = 6;
+
 export function presetKey(widths) {
   return widths.map((w) => Math.round(w)).join("-");
 }
@@ -223,6 +226,14 @@ export function setStructure(section, widths) {
     next[next.length - 1] = { ...last, elements: [...(last.elements || []), ...extra] };
   }
   return { ...section, elements: next };
+}
+
+/** The tree with a section's columns sharing its width evenly, as after one is added or taken out. */
+export function evenColumns(elements, sectionId) {
+  return update(elements, sectionId, (sec) => {
+    const n = (sec.elements || []).length;
+    return n ? setStructure(sec, Array(n).fill(Math.round((100 / n) * 1000) / 1000)) : sec;
+  });
 }
 
 export function columnWidths(section) {

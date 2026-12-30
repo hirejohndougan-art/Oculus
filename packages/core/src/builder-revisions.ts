@@ -78,7 +78,7 @@ export function withRestoredLayout(
     pages: Object.freeze(
       pages.pages.map((p) => {
         if (p.id !== pageId) return p;
-        const { id, title, address, popup, locks, draft } = p;
+        const { id, title, address, popup, locks, draft, lesson } = p;
         return Object.freeze({
           id,
           title,
@@ -89,6 +89,8 @@ export function withRestoredLayout(
           // What it always keeps, and that it isn't ready, are the page's (T-205a, T-205b).
           ...(locks === undefined ? {} : { locks }),
           ...(draft === undefined ? {} : { draft }),
+          // So is what makes it a lesson (T-209d): a version holds only how the page is laid out.
+          ...(lesson === undefined ? {} : { lesson }),
         });
       }),
     ),

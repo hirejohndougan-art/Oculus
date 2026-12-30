@@ -15,6 +15,7 @@ import {
   ORG_A,
   SITE_1,
   fakeServer,
+  holdAnswers,
   me,
   renderAt,
   type Reply,
@@ -159,6 +160,25 @@ describe("the Dublin Core screen", () => {
     const put = sent.find((s) => s.method === "PUT");
     expect(put?.headers["if-match"]).toBe('"v2"');
     expect(put?.body).toEqual({ mapping: { entries: [{ field: "rights", term: "rights" }] } });
+  });
+
+  it("keeps the rows still while it saves, so nothing changed meanwhile is lost (S-1834)", async () => {
+    server({ "PUT /api/templates/lantern/dublin-core": saved });
+    const user = userEvent.setup();
+    renderAt("/settings/templates/lantern/dublin-core");
+    await user.click(await screen.findByRole("button", { name: "Remove row 2" }));
+    const release = holdAnswers("/dublin-core");
+    await user.click(screen.getByRole("button", { name: "Save mapping" }));
+    const still = () =>
+      ["Remove row 1", /Row 1 field|Row 1: field/i, /Map a field/].map(
+        (name) => screen.getByRole<HTMLButtonElement>("button", { name }).disabled,
+      );
+    await waitFor(() => {
+      expect(still()).toEqual([true, true, true]);
+    });
+    release();
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(still()).toEqual([false, false, false]);
   });
 
   it("sends confirmPublished only after the person confirms", async () => {

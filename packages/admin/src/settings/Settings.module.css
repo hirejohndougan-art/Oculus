@@ -181,3 +181,70 @@
   padding: 0;
   list-style: none;
 }
+
+/* Checks as a compact list (S-3150): a line each, opened for what was found. */
+.checkRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+.checkRows summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--border);
+  text-decoration: none;
+  cursor: pointer;
+}
+.checkRows summary:hover .checkName {
+  text-decoration: underline;
+}
+.checkRows summary::before {
+  content: "+";
+  width: 1em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.checkRows details[open] > summary::before {
+  content: "−";
+}
+.checkRows summary:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: -3px;
+}
+.checkName {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.checkWord {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--size-caption);
+}
+.checkGreen {
+  background: var(--pill-green-bg);
+  color: var(--pill-green-text);
+}
+.checkBlue {
+  background: var(--pill-blue-bg);
+  color: var(--pill-blue-text);
+}
+.checkAmber {
+  background: var(--pill-amber-bg);
+  color: var(--pill-amber-text);
+}
+.checkBody {
+  padding: 0 6px 12px calc(6px + 1em + 12px);
+  font-size: var(--size-small);
+  overflow-wrap: anywhere;
+}
+.checkBody p {
+  margin: 0 0 6px;
+}

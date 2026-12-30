@@ -56,6 +56,19 @@ describe("Oculus's own widgets on the canvas", () => {
     expect(own.html(recent, "header")).toBeUndefined();
   });
 
+  it("leaves out the script a widget brings for visitors (F41)", async () => {
+    serve({
+      html:
+        '<main><div class="bpb-el-own0"><div class="bpb-widget__inner">' +
+        '<form></form><script src="/site/search.js"></script></div></div></main>',
+      css: "",
+    });
+    const own = new OwnWidgets(site);
+    const form = widget("f1", "site-form");
+    await own.know(box(form), "page-id");
+    expect(own.html(form, "page-id")).toBe("<form></form>");
+  });
+
   it("asks for an exhibit's page as one, and shows another site's picture through this site (T-207j)", async () => {
     const asked = serve({
       html:

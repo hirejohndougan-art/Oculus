@@ -134,6 +134,27 @@ describe("copying a page (T-207n)", () => {
     ).toMatchObject({ title: "Lamps, again", address: "/about-lamps-copy-copy" });
   });
 
+  it("copies a page of an exhibit whose menu has all the links it can, without one (S-1925)", async () => {
+    const [main, depot] = [page("/lines", "Lines"), page("/lines/depot", "Depot")];
+    const menu = Array.from({ length: 10 }, (_, i) => ({
+      ...to(`Part ${String(i)}`, main.id),
+      children: Array.from({ length: 9 }, () => to("Depot", depot.id)),
+    }));
+    const exhibit = {
+      id: randomUUID() as string,
+      title: "Lines",
+      coverPageId: main.id,
+      pageIds: [depot.id],
+      header: { blocks: [] },
+      menu,
+    };
+    await save({ pages: [main, depot], exhibits: [exhibit] });
+    const copy = ok(await service.copySitePage(as, site, depot.id));
+    const { document } = await read(exhibit.id);
+    expect(document.pageIds).toEqual([depot.id, copy.id]);
+    expect(document.menu).toEqual(menu);
+  });
+
   it("never takes an address a live page has, and copies the home page and long names", async () => {
     const home = page("/", "Home");
     const long = page(`/${"long".repeat(24)}ab`, "L".repeat(120));

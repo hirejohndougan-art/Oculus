@@ -54,6 +54,18 @@ function codes(input: unknown): string[] {
 }
 
 describe("validateSiteFieldDisplay", () => {
+  it("accepts as many templates and fields as it says it does (S-1922)", () => {
+    const each = MAX_HIDDEN_FIELDS / MAX_FIELD_DISPLAY_TEMPLATES;
+    const fields = Array.from({ length: each }, (_, i) => `field_${String(i)}`);
+    const hidden = Object.fromEntries(
+      Array.from({ length: MAX_FIELD_DISPLAY_TEMPLATES }, (_, i) => [
+        `template_${String(i)}`,
+        fields,
+      ]),
+    );
+    expect(codes({ hidden })).toEqual([]);
+  });
+
   it("accepts a document and returns it sorted, empty lists left out, frozen", () => {
     const out = valid({
       hidden: { photo: ["photographer"], item: ["maker", "description"], x: [] },

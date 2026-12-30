@@ -13,7 +13,7 @@
  * `unreadable`; at most 4 KiB. A missing file is `never_run`.
  */
 import { randomBytes } from "node:crypto";
-import { readFile, rename, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export const GIT_UPDATES_STATUS_ENV = "OCULUS_GIT_UPDATES_STATUS";
@@ -115,39 +115,65 @@ const REQUEST_SHOWN_MS = 60 * 60 * 1000;
 export async function requestGitUpdateCheck(
   statusFile: string,
   now: number = Date.now(),
-  /** Back up the database before switching (S-365): a second line, `backup`. */
-  options: { readonly backup?: boolean } = {},
+  /**
+   * A second line: `backup`, back up the database before switching (S-365);
+   * `check`, only look, installing nothing (S-3130).
+   */
+  options: { readonly backup?: boolean; readonly check?: boolean } = {},
 ): Promise<string> {
   const at = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
   const file = gitUpdateRequestFile(statusFile);
   // Its own temporary name: two people may ask at the same moment (S-1869).
   const temp = `${file}.${randomBytes(6).toString("hex")}.next`;
-  await writeFile(temp, `${at}\n${options.backup === true ? "backup\n" : ""}`, { mode: 0o600 });
+  const second = options.check === true ? "check\n" : options.backup === true ? "backup\n" : "";
+  await writeFile(temp, `${at}\n${second}`, { mode: 0o600 });
   await rename(temp, file);
   return at;
 }
 
-/** When a check was asked for that the script hasn't run yet, or `null`. */
+/** What was asked for that the script hasn't taken yet, and when, or `null`. */
 export async function readGitUpdateRequest(
   statusFile: string,
   now: number = Date.now(),
-): Promise<string | null> {
+): Promise<{ readonly at: string; readonly check: boolean } | null> {
   try {
     const file = gitUpdateRequestFile(statusFile);
     const info = await stat(file);
     if (!info.isFile() || info.size > 64) return null;
-    // The first line; a second (`backup`, S-365) is the job's.
-    const at = ((await readFile(file, "utf8")).split("\n")[0] ?? "").trim();
+    const lines = (await readFile(file, "utf8")).split("\n");
+    const at = (lines[0] ?? "").trim();
     if (!ISO.test(at) || Number.isNaN(Date.parse(at))) return null;
-    return now - Date.parse(at) > REQUEST_SHOWN_MS ? null : at;
+    if (now - Date.parse(at) > REQUEST_SHOWN_MS) return null;
+    return { at, check: lines[1] === "check" };
   } catch {
     return null;
   }
 }
 
+/** There while every update waits for a system manager (S-3130; update.sh reads it). */
+export function askFirstFile(statusFile: string): string {
+  return join(dirname(statusFile), "oculus-update-ask-first");
+}
+
+/** Whether updates without database changes install by themselves. */
+export async function updatesInstallThemselves(statusFile: string): Promise<boolean> {
+  return await stat(askFirstFile(statusFile)).then(
+    () => false,
+    () => true,
+  );
+}
+
+export async function setUpdatesInstallThemselves(
+  statusFile: string,
+  enabled: boolean,
+): Promise<void> {
+  if (enabled) await rm(askFirstFile(statusFile), { force: true });
+  else await writeFile(askFirstFile(statusFile), "", { mode: 0o600 });
+}
+
 /** Where to look when the update job has stopped (deploy/siteground/README.md). */
 export const CRON_FIX =
-  "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.";
+  "Check your host's scheduled jobs (cron) for the one that runs update.sh --when-due every 5 minutes, and read ~/oculus-update.log.";
 
 /**
  * The update job as one of Oculus's checks on itself (T-127, the Problems
@@ -188,8 +214,9 @@ export function gitUpdateSelfCheck(status: GitUpdateStatus): {
     case "held":
       return {
         check,
-        ok: false,
-        detail: `An update with database changes is waiting (${String(status.migrations)} new ${status.migrations === 1 ? "migration" : "migrations"}). Install it in System settings > Updates with the database owner's password, or over SSH with update.sh --migrate, as deploy/siteground/README.md says.`,
+        // One that only waits to be chosen (S-3130) is no fault.
+        ok: status.migrations === 0,
+        detail: "An update is ready. Install it in System settings > Updates.",
       };
     case "failed":
       return {

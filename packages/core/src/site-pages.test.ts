@@ -6,6 +6,7 @@ import {
   EMPTY_PAGES,
   LEGAL_PAGES,
   RESERVED_PAGE_SEGMENTS,
+  behindOculusPages,
   isPageAddress,
   isSitePageAddress,
   legalPageAt,
@@ -15,6 +16,7 @@ import {
   pageRecordIds,
   validateExhibitWords,
   validateSitePages,
+  type SitePages,
 } from "./site-pages.js";
 
 const codes = (input: unknown) => {
@@ -68,6 +70,29 @@ describe("a site's pages", () => {
     expect(pageAt(result.value, "/About/Our-History/")?.title).toBe("About us");
     expect(pageAt(result.value, "/about")).toBeUndefined();
     expect(validateSitePages({})).toEqual({ ok: true, value: EMPTY_PAGES });
+  });
+
+  it("names a page put where Oculus always draws one of its own (S-1928)", () => {
+    const at = (address: string, id = newRecordId()) => page({ id, address });
+    const read = (...list: unknown[]) => {
+      const result = validateSitePages({ pages: list });
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      return result.value;
+    };
+    const said = (pages: SitePages, ...before: SitePages[]) =>
+      behindOculusPages(pages, before).map((i) => [i.path.join("."), i.code]);
+    for (const address of ["/books", "/dictionary"])
+      expect([address, said(read(at("/about"), at(address)))]).toEqual([
+        address,
+        [["pages.1.address", "reserved_address"]],
+      ]);
+    // Oculus draws these only while the site has no page of its own there.
+    for (const address of ["/exhibits", "/lessons", "/newspapers", "/books/new", "/our-books"])
+      expect([address, said(read(at(address)))]).toEqual([address, []]);
+    // One from before this rule can still be changed, and moved.
+    const old = newRecordId();
+    expect(said(read(at("/books", old)), read(at("/books", old)))).toEqual([]);
+    expect(said(read(at("/dictionary", old)), read(at("/books", old)))).toHaveLength(1);
   });
 
   it("keeps addresses off the public site's own paths, and unique", () => {

@@ -313,7 +313,7 @@ export {
   countGoneRecords,
   viewableSetRecords,
 } from "./record-sets.js";
-export type { StoredRecordSet } from "./record-sets.js";
+export type { ListedRecordSet, StoredRecordSet } from "./record-sets.js";
 export { oldMapPictures, readPublicOldMaps, removeOldMap, saveOldMap } from "./old-maps.js";
 export type { OldMapAction, OldMapPicture, PublicOldMap } from "./old-maps.js";
 export {
@@ -1408,10 +1408,12 @@ export type { PersonnelAction, StoredPersonnelProfile } from "./personnel.js";
 // Staff notifications (T-202a, D-820; migration 0830).
 export {
   MAX_NOTIFICATION_EVENTS,
+  MAX_WAITING_REPLY_TARGETS,
   decidedChanges,
   deleteOldNotifications,
   dropNotificationMarks,
   finishedBags,
+  firstWrittenDown,
   insertNotificationEvent,
   newItemMessagesBySite,
   newSubmissionsBySite,
@@ -1421,6 +1423,7 @@ export {
   readNotificationMarks,
   readNotificationPerson,
   recentNotificationEvents,
+  recordsToReviewBySite,
   saveNotificationCount,
   saveNotificationMarks,
   sitesWithWaitingWork,

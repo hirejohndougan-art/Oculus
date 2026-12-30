@@ -161,6 +161,9 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   get folder_unusable() {
     return t("admin.settings.backups.the_backup_folder_can_t_be");
   },
+  get files_missing() {
+    return t("admin.settings.backups.the_files_folder_isn_t_there");
+  },
   get not_enough_space() {
     return t("admin.settings.backups.there_wasn_t_enough_free_space");
   },

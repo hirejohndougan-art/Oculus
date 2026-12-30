@@ -31,6 +31,7 @@ import {
   deleteSiteRedirect,
   listSiteRedirects,
   MAX_REDIRECT_PAGE,
+  readSiteRedirect,
   siteOfOrganization,
   writeSiteRedirect,
   type Queryable,
@@ -79,6 +80,30 @@ function refusal(path: (string | number)[], code: string, message: string): Serv
 
 const UNKNOWN_SITE = (): ServiceRefusal =>
   refusal(["siteId"], "unknown_site", "There is no such site here.");
+/** The most redirects followed one after another: browsers give up at about this many. */
+const MOST_STEPS = 20;
+
+/**
+ * The old link whose redirect would send a visitor of this one back to where
+ * they started (S-1924), or undefined when the way ends somewhere.
+ */
+async function leadsBack(
+  tx: Queryable,
+  org: OrganizationId,
+  site: SiteId,
+  redirect: { readonly from: string; readonly to: string },
+): Promise<string | undefined> {
+  let at = redirectFromPath(redirect.to);
+  for (let step = 0; at !== undefined && step < MOST_STEPS; step += 1) {
+    const next = await readSiteRedirect(tx, org, site, at);
+    if (next === undefined) return undefined;
+    const to = redirectFromPath(next.to);
+    if (to === redirect.from) return at;
+    at = to;
+  }
+  return undefined;
+}
+
 const UNKNOWN_REDIRECT = (): ServiceRefusal =>
   refusal(["from"], "unknown_redirect", "This site has no redirect from that old link.");
 
@@ -144,6 +169,14 @@ export function siteRedirectOperations(run: Runner): SiteRedirectOperations {
             ["from"],
             "too_many_redirects",
             `A site has at most ${MAX_SITE_REDIRECTS.toLocaleString("en-US")} redirects. Remove some first.`,
+          );
+        }
+        const back = await leadsBack(tx, who.organizationId, site.siteId, checked.value);
+        if (back !== undefined) {
+          return refusal(
+            ["to"],
+            "redirect_loop",
+            `The redirect from ${back} leads back to this old link, so visitors would go round and never arrive. Change or remove that one first.`,
           );
         }
         return writeSiteRedirect(

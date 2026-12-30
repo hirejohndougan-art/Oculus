@@ -3,7 +3,17 @@
 // "Back up now" needs a recent sign-in; a stale version is refused; every
 // change is in the change log. Every person is invented.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -269,6 +279,32 @@ describe("downloading a backup (T-130b)", () => {
     const again = await call("GET", parts[0]?.url ?? "", { as: "root" });
     expect([again.status, again.json.error]).toEqual([410, "too_many_tries"]);
     expect(await events("backup_downloaded")).toBe(1);
+  });
+
+  it("leaves no file open when the database can't be told a part started (S-1856)", async () => {
+    const made = await link("root");
+    const [part] = made.json.parts as { url: string }[];
+    await w.db.execute(sql`CREATE FUNCTION public.t1856() RETURNS trigger LANGUAGE plpgsql
+      AS $f$ BEGIN RAISE EXCEPTION 'not now'; END $f$`);
+    await w.db.execute(sql`CREATE TRIGGER t1856 BEFORE UPDATE ON public.backup_links
+      FOR EACH ROW EXECUTE FUNCTION public.t1856()`);
+    try {
+      expect((await call("GET", part?.url ?? "", { as: "root" })).status).toBeGreaterThanOrEqual(
+        500,
+      );
+    } finally {
+      await w.db.execute(sql`DROP TRIGGER t1856 ON public.backup_links`);
+      await w.db.execute(sql`DROP FUNCTION public.t1856()`);
+    }
+    const open = readdirSync("/proc/self/fd").filter((fd) => {
+      try {
+        return readlinkSync(`/proc/self/fd/${fd}`) === join(realpathSync(home), "backups", NAME);
+      } catch {
+        return false; // The folder's own, closed again.
+      }
+    });
+    expect(open).toEqual([]);
+    expect((await call("GET", part?.url ?? "", { as: "root" })).status).toBe(200);
   });
 
   it("works only for the session that made it, and refuses a made-up token", async () => {

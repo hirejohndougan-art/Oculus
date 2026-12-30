@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { PageElement } from "@oculus/core/blueprint";
 import { validateBlueprint } from "@oculus/core/site-checks";
+import { MAX_COLUMNS, newSection } from "../tree";
 import type { SitePage } from "../../../sitedesign/types";
 import {
   LinkProblem,
@@ -61,6 +62,15 @@ describe("a page in the editor and back", () => {
     expect(checked.ok ? [] : checked.issues).toEqual([]);
   });
 
+  it("a section as full as the editor lets it be is one the server takes (F41)", () => {
+    const take = (n: number) =>
+      validateBlueprint({
+        v: 1,
+        elements: pageElementsOf([newSection(Array<number>(n).fill(100 / n))], values),
+      }).ok;
+    expect([take(MAX_COLUMNS), take(MAX_COLUMNS + 1)]).toEqual([true, false]);
+  });
+
   it("gives the editor addresses and HTML, which the page never keeps", () => {
     const text = JSON.stringify(editorElements(stored, values));
     expect(text).toContain('"url":"/visit"');
@@ -112,6 +122,12 @@ describe("typed text", () => {
         runs: [{ text: "five", italic: true, link: { type: "page", pageId: PAGE } }],
       },
     ]);
+  });
+
+  it("leaves out marks nobody sees that came with pasted words, but for joiners (S-1896)", () => {
+    const teacher = "\u{1F469}\u200D\u{1F3EB}";
+    const rich = htmlRich(`<p>Dickin\u00ADson\u200E ${teacher} \u00AD</p>`, pages);
+    expect(rich).toEqual([{ type: "paragraph", runs: [{ text: `Dickinson ${teacher}` }] }]);
   });
 
   it("escapes what it shows", () => {

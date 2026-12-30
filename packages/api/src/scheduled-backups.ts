@@ -365,12 +365,20 @@ export type BackupTick =
 const ERROR_CODE = /^[a-z_]{1,40}$/;
 
 function codeOf(error: unknown): string {
+  // A full disk is said as one, also when the database's backup met it (S-1850).
+  if (error instanceof BackupError && error.code === "write_failed" && diskFull(error.cause)) {
+    return "not_enough_space";
+  }
   if (error instanceof BackupError && ERROR_CODE.test(error.code)) return error.code;
   if (error instanceof FullBackupError && ERROR_CODE.test(error.code)) return error.code;
   if (error instanceof Error && error.name === "AbortError") return "interrupted";
-  const system = (error as { code?: unknown } | null)?.code;
-  if (system === "ENOSPC" || system === "EDQUOT") return "not_enough_space";
-  return "failed";
+  return diskFull(error) ? "not_enough_space" : "failed";
+}
+
+/** Whether a system error says the disk, or this account's share of it, is full. */
+function diskFull(error: unknown): boolean {
+  const system = (error as { code?: unknown } | null | undefined)?.code;
+  return system === "ENOSPC" || system === "EDQUOT";
 }
 
 /** The backups being made by this process, so the cron run can wait for them. */

@@ -475,6 +475,12 @@
 .uploadName {
   overflow-wrap: anywhere;
 }
+/* A recording's warning (S-3100): a line of its own, so the name keeps its room. */
+.uploadNote {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--size-small);
+}
 /* DESIGN.md's bar: --bar-fill on --bar-track. */
 .progress {
   width: 100%;

@@ -113,7 +113,8 @@ export function shortcutGroups() {
       ],
     },
     {
-      title: __("Preview width and notes", "blueprint-builder"),
+      // Oculus has no notes on elements, so none of their keys.
+      title: __("Preview width", "blueprint-builder"),
       rows: [
         [__("Canvas edge: narrower or wider", "blueprint-builder"), "←", "→", "Shift+←", "Shift+→"],
         [
@@ -121,8 +122,6 @@ export function shortcutGroups() {
           __("Double-click", "blueprint-builder"),
           "Enter",
         ],
-        [__("Add a note", "blueprint-builder"), "Ctrl+Enter"],
-        [__("Mention someone in a note", "blueprint-builder"), "@", "↑", "↓", "Enter"],
       ],
     },
   ];

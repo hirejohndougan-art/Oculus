@@ -150,7 +150,7 @@ describe("renderUpdateJobStopped", () => {
     );
     expect(mail.kind).toBe("update_job_stopped");
     expect(mail.text).toContain("hasn't run since");
-    expect(mail.text).toContain("Site Tools > Devs > Cron Jobs");
+    expect(mail.text).toContain("scheduled jobs (cron)");
     expect(mail.secrets).toEqual([]);
     expect([...mail.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
       `${origin}/sign-in`,

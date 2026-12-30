@@ -7,7 +7,15 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_1, fakeServer, me, renderAt, type Reply, type Sent } from "../testing.fixtures";
+import {
+  SITE_1,
+  fakeServer,
+  holdAnswers,
+  me,
+  renderAt,
+  type Reply,
+  type Sent,
+} from "../testing.fixtures";
 import { A1, RECORD_ID } from "../records/records.fixtures";
 
 afterEach(() => {
@@ -278,6 +286,43 @@ describe("An authority's page", () => {
       `/sites/${SITE_1}/records/${NEW}`,
     );
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(2);
+  });
+
+  it("checks another file after one was brought in, and forgets a file when it is closed (S-1834)", async () => {
+    const MADE = "55555555-5555-4555-8555-555555555555";
+    const TEMPLATE = { key: "t-agent", label: "People", appliesTo: ["agent"], fields: [] };
+    server({
+      "GET /api/templates": [
+        200,
+        { templates: [{ key: "t-agent", version: 1, template: TEMPLATE }] },
+      ],
+      "POST /api/eac-cpf/plan?template=t-agent": [
+        200,
+        { version: "2", title: "Invented Board", agentType: "person", notices: [], duplicates: [] },
+      ],
+      "POST /api/eac-cpf?template=t-agent": [201, { recordId: MADE, functionProblems: ["Left!"] }],
+    });
+    const release = holdAnswers("/api/eac-cpf/plan");
+    renderAt(`/sites/${SITE_1}/authorities`);
+    const open = { name: "Import an EAC-CPF file" };
+    await userEvent.click(await screen.findByRole("button", open));
+    const file = () => screen.getByLabelText<HTMLInputElement>(/^File/);
+    await userEvent.upload(file(), new File(["<eac/>"], "b.xml"));
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    // The check is of this file: no other can be chosen until it answers.
+    expect(file().disabled).toBe(true);
+    release();
+    await userEvent.click(await screen.findByRole("button", { name: "Import as a draft" }));
+    expect(await screen.findByText("Left!")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Check the file" }));
+    expect(await screen.findByRole("button", { name: "Import as a draft" })).toBeTruthy();
+    expect(screen.queryByText("Left!")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByRole("button", open));
+    expect(screen.queryByText("Invented Board")).toBeNull();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Check the file" }).disabled).toBe(
+      true,
+    );
   });
 
   it("merges a duplicate found by name into this one, then undoes it (T-138d2)", async () => {

@@ -1711,6 +1711,7 @@ export {
   builderBlockPictures,
   builderBlockRecordIds,
   isBuilderBlockType,
+  linkedPieces,
   videoEmbedUrl,
 } from "./builder-blocks.js";
 export type { BuilderBlock, BuilderBlockType, Panel, Picture } from "./builder-blocks.js";

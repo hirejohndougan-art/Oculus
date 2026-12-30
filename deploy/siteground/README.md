@@ -108,7 +108,7 @@ file. Create it only when you migrate or update, and delete it afterwards.
    - every 5 minutes, the background jobs:
      `cd ~/oculus-app && UV_THREADPOOL_SIZE=1 /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler packages/api/dist/with-env.js ~/oculus.env -- /usr/local/bin/node --v8-pool-size=1 --disable-wasm-trap-handler --wasm-max-mem-pages=2048 packages/api/dist/cgi-cron.js >> ~/oculus-cron.log 2>&1`
    - every 5 minutes, updates from GitHub (below; it checks GitHub about
-     every half hour, or within 5 minutes of "Check for updates now"):
+     every half hour, or within 5 minutes of "Check for updates"):
      `bash ~/oculus-app/deploy/siteground/update.sh --when-due`
 
    Each run of the first is recorded (T-111e). System settings › Health and
@@ -118,11 +118,12 @@ file. Create it only when you migrate or update, and delete it afterwards.
    another interval), set `OCULUS_CRON_EVERY_MINUTES` to it in
    `~/oculus.env`, so the warning waits for three of those.
 
-   PHP's own limits apply to every request first (T-111g): uploads can be no
-   larger than `post_max_size`. Oculus reads it with each request and shows
-   staff the smaller of it and Oculus's own limit; System settings › Health
-   shows it. To allow larger files, raise it in Site Tools › Devs › PHP
-   Manager › PHP Variables.
+   PHP's own limits apply to every request first (T-111g): one request can
+   carry no more than `post_max_size`. A record's larger files are sent in
+   pieces (S-3110), up to Oculus's own limit (`OCULUS_FILE_MAX_MIB`, 2 GiB
+   unless set); deed scans, site images and imports are sent in one request,
+   so `post_max_size` is their limit. System settings › Health shows both. To
+   raise it: Site Tools › Devs › PHP Manager › PHP Variables.
 
    **Large files go through a folder, not memory (S-199, D-282).** A
    request's body over 256 KiB (an upload) is copied by `index.php` in small
@@ -364,7 +365,7 @@ more needs copying by hand.
 
 `deploy/siteground/update.sh --when-due`, run by cron every 5 minutes, checks
 GitHub about every half hour, or at its next run after a system manager
-presses **Check for updates now** (System settings > Updates, which leaves
+presses **Check for updates** or **Update** (System settings > Updates, which leaves
 `oculus-update-request` beside the status file; where the host lets the
 web request start a process, that press also starts the job at once, and
 cron takes the request if it can't or the host stops it: T-125b, D-435;
@@ -372,6 +373,13 @@ cron takes the request if it can't or the host stops it: T-125b, D-435;
 the latest `main` from GitHub (D-227; the desktop version does the same,
 D-221). It follows `main` as it is: what the nightly sessions merge there
 reaches the site within half an hour, without a review (D-003).
+**Check for updates** only looks (S-3130): what it finds waits on the page, with
+what it brings, until Update is pressed or cron's next half-hourly run. With
+"Install updates automatically" off (`oculus-update-ask-first` beside the status
+file), every update waits for Update, except one that changes only the
+project's notes. Every run's progress is on the page, and
+`oculus-update-history.json` keeps what the last ten brought, read from
+`~/oculus-update.log`.
 
 - **Two copies take turns.** `~/oculus-src` and `~/oculus-b`; `~/oculus-app`
   links to the one in use, and `index.php` and cron go through the link. An
@@ -528,7 +536,7 @@ unavailable", and "Something went wrong" in the admin). So:
 - **Limits on SiteGround's shared plans:** about 80 processes for the
   account (each page is one Node process while it runs), about 0.6–0.7 s and
   130 MB of memory per request, and PHP's `post_max_size` caps the size of
-  a file staff can upload, below Oculus's own (`upload_max_filesize` isn't
+  one request, not of a record's file (sent in pieces, S-3110; `upload_max_filesize` isn't
   used; since S-199 `memory_limit` isn't either). An answer Oculus sends is
   still held once in Node's memory while it is made (S-224).
 - Every request starts the server again, so pages are slower than a normal

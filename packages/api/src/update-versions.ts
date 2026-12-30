@@ -21,7 +21,7 @@
  */
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { lstat, readFile, rename, writeFile } from "node:fs/promises";
+import { lstat, open, readFile, rename, writeFile } from "node:fs/promises";
 import { runAsCommand } from "./with-env.js";
 import { dirname, join } from "node:path";
 
@@ -92,6 +92,10 @@ export function taskOf(line: string): { id: string; title: string } | null {
     title = text;
     break;
   }
+  // Lines written since late December carry no bold title: what was done, in
+  // plain words, follows how it was merged ("MERGED, NOT REVIEWED (…): …").
+  if (title === "")
+    title = /^ (?:MERGED|DONE)\b[^(:]*(?:\([^)]*\))?\s*:\s*(.+)$/.exec(m[2])?.[1] ?? "";
   title = title
     .replace(/^HIGH PRIORITY(?: \([^)]*\))?\.?\s*/i, "")
     .replace(/^\(needs John\)\s*/i, "")
@@ -102,12 +106,13 @@ export function taskOf(line: string): { id: string; title: string } | null {
     .replace(/\s+/g, " ")
     .trim();
   if (title === "") return null;
+  title = title.charAt(0).toUpperCase() + title.slice(1);
   if (title.length > MAX_TITLE) title = `${title.slice(0, MAX_TITLE - 1).trimEnd()}…`;
   return { id: m[1], title };
 }
 
 /**
- * The tasks a roadmap diff (`git diff -U0 A B -- docs/ROADMAP.md`) marks
+ * The tasks a roadmap diff (`git diff -U0 A B -- docs/ROADMAP*.md`) marks
  * done: `[x]` lines added whose ID had no `[x]` line removed.
  */
 export function changesFromRoadmapDiff(diff: string): {
@@ -163,6 +168,19 @@ async function infoOf(repo: string, commit: string): Promise<VersionInfo> {
   };
 }
 
+/** The roadmap's changes, finished tasks moved to their own file included. */
+function roadmapDiff(repo: string, from: string, to: string): Promise<string> {
+  return git(repo, [
+    "diff",
+    "-U0",
+    from,
+    to,
+    "--",
+    "docs/ROADMAP.md",
+    "docs/ROADMAP-DONE.md",
+  ]).catch(() => "");
+}
+
 /** Works out the versions and what the update brings, from the repository. */
 export async function collectVersions(
   repo: string,
@@ -177,10 +195,7 @@ export async function collectVersions(
   let more = 0;
   let databaseChanges = 0;
   if (running !== latest) {
-    const diff = await git(repo, ["diff", "-U0", running, latest, "--", "docs/ROADMAP.md"]).catch(
-      () => "",
-    );
-    ({ changes, more } = changesFromRoadmapDiff(diff));
+    ({ changes, more } = changesFromRoadmapDiff(await roadmapDiff(repo, running, latest)));
     const added = await git(repo, [
       "diff",
       "--name-only",
@@ -218,6 +233,23 @@ function infoFrom(value: unknown): VersionInfo | null {
   return { commit, version, database };
 }
 
+/** A list of changes read strictly; `null` for anything off. */
+function changesFrom(changes: unknown, most: number): { id: string; title: string }[] | null {
+  if (!Array.isArray(changes) || changes.length > most) return null;
+  const list: { id: string; title: string }[] = [];
+  for (const entry of changes as unknown[]) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+    const e = entry as Record<string, unknown>;
+    if (Object.keys(e).some((k) => k !== "id" && k !== "title")) return null;
+    if (typeof e.id !== "string" || !TASK_ID.test(e.id)) return null;
+    if (typeof e.title !== "string" || e.title === "" || e.title.length > MAX_TITLE) return null;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(e.title)) return null;
+    list.push({ id: e.id, title: e.title });
+  }
+  return list;
+}
+
 /** Checks the versions file's parsed contents; `null` for anything off. */
 export function updateVersionsFrom(value: unknown): UpdateVersions | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -233,18 +265,8 @@ export function updateVersionsFrom(value: unknown): UpdateVersions | null {
   for (const n of [databaseChanges, more]) {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 10_000) return null;
   }
-  if (!Array.isArray(changes) || changes.length > MAX_CHANGES) return null;
-  const list: { id: string; title: string }[] = [];
-  for (const entry of changes as unknown[]) {
-    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
-    const e = entry as Record<string, unknown>;
-    if (Object.keys(e).some((k) => k !== "id" && k !== "title")) return null;
-    if (typeof e.id !== "string" || !TASK_ID.test(e.id)) return null;
-    if (typeof e.title !== "string" || e.title === "" || e.title.length > MAX_TITLE) return null;
-    // eslint-disable-next-line no-control-regex
-    if (/[\u0000-\u001f\u007f]/.test(e.title)) return null;
-    list.push({ id: e.id, title: e.title });
-  }
+  const list = changesFrom(changes, MAX_CHANGES);
+  if (list === null) return null;
   return {
     at: v.at,
     running,
@@ -294,7 +316,162 @@ export async function runVersionsCli(args: readonly string[]): Promise<number> {
     mode: 0o600,
   });
   await rename(`${file}.next`, file);
+  // What the last updates brought (S-3130). The site runs either way.
+  const log =
+    value("--log") ??
+    process.env.OCULUS_UPDATE_LOG ??
+    join(process.env.HOME ?? "/", "oculus-update.log");
+  await writeUpdateHistory(status, await collectHistory(repo, running, await endOfLog(log)));
   return 0;
+}
+
+// --------------------------------------------------------------- the history
+
+/** The last updates and what each brought, beside the status file (S-3130). */
+export const HISTORY_FILE = "oculus-update-history.json";
+/** Updates kept, and the most changes listed of each. */
+export const MAX_HISTORY = 10;
+export const MAX_HISTORY_CHANGES = 60;
+/** The most log read, and the most installs looked at in it. */
+const LOG_BYTES = 512 * 1024;
+const LOG_INSTALLS = 80;
+
+export interface PastUpdate {
+  readonly at: string;
+  readonly version: string;
+  readonly commit: string;
+  readonly changes: readonly { readonly id: string; readonly title: string }[];
+  readonly more: number;
+}
+
+export interface UpdateHistory {
+  /** The commit the site ran when this was written. */
+  readonly running: string;
+  /** Whether the last install changed Oculus itself, not only the project's notes. */
+  readonly runningChanged: boolean;
+  /** Newest first; installs that changed only the project's notes are left out. */
+  readonly updates: readonly PastUpdate[];
+}
+
+/** update.sh's line for each finished install, from cron, the tab or by hand. */
+const INSTALLED =
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z) update: now running ([0-9a-f]{8}) \(was ([0-9a-f]{8})\)\.$/;
+/** The project's own notes: nothing a person using Oculus meets (update.sh has the same rule). */
+const NOTES = /^(?:docs|design)\/|\.md$/;
+
+/** The end of the update log, or "" when it can't be read. */
+async function endOfLog(file: string): Promise<string> {
+  try {
+    const handle = await open(file, "r");
+    try {
+      const { size } = await handle.stat();
+      const length = Math.min(size, LOG_BYTES);
+      const { buffer, bytesRead } = await handle.read(
+        Buffer.alloc(length),
+        0,
+        length,
+        size - length,
+      );
+      return buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return "";
+  }
+}
+
+/** The last installs the log names, and what each brought, from the repository. */
+export async function collectHistory(
+  repo: string,
+  running: string,
+  log: string,
+): Promise<UpdateHistory> {
+  const installs = log
+    .split("\n")
+    .map((line) => INSTALLED.exec(line))
+    .filter((m) => m !== null)
+    .slice(-LOG_INSTALLS)
+    .reverse();
+  const updates: PastUpdate[] = [];
+  let runningChanged = true;
+  for (const [index, m] of installs.entries()) {
+    if (updates.length >= MAX_HISTORY) break;
+    const [, at = "", to = "", from = ""] = m;
+    try {
+      const commit = (await git(repo, ["rev-parse", "--verify", `${to}^{commit}`])).trim();
+      const names = await git(repo, ["diff", "--name-only", from, to]);
+      if (!names.split("\n").some((name) => name !== "" && !NOTES.test(name))) {
+        if (index === 0 && commit === running) runningChanged = false;
+        continue;
+      }
+      const date = (await git(repo, ["show", "-s", "--format=%cI", commit])).trim();
+      const { changes, more } = changesFromRoadmapDiff(await roadmapDiff(repo, from, to));
+      updates.push({
+        at,
+        version: versionLabel(date) ?? "",
+        commit,
+        changes: changes.slice(0, MAX_HISTORY_CHANGES),
+        more: more + Math.max(0, changes.length - MAX_HISTORY_CHANGES),
+      });
+    } catch {
+      // A commit this copy doesn't have: nothing can be said of it.
+    }
+  }
+  return { running, runningChanged, updates };
+}
+
+export async function writeUpdateHistory(
+  statusFile: string,
+  history: UpdateHistory,
+): Promise<void> {
+  const file = join(dirname(statusFile), HISTORY_FILE);
+  await writeFile(`${file}.next`, `${JSON.stringify({ ...history, format: 1 })}\n`, {
+    mode: 0o600,
+  });
+  await rename(`${file}.next`, file);
+}
+
+/** Checks the history file's parsed contents; `null` for anything off. */
+export function updateHistoryFrom(value: unknown): UpdateHistory | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (Object.keys(v).some((k) => !["format", "running", "runningChanged", "updates"].includes(k))) {
+    return null;
+  }
+  const { running, runningChanged, updates } = v;
+  if (v.format !== 1 || typeof running !== "string" || !COMMIT.test(running)) return null;
+  if (typeof runningChanged !== "boolean") return null;
+  if (!Array.isArray(updates) || updates.length > MAX_HISTORY) return null;
+  const list: PastUpdate[] = [];
+  for (const entry of updates as unknown[]) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+    const e = entry as Record<string, unknown>;
+    const keys = ["at", "version", "commit", "changes", "more"];
+    if (Object.keys(e).some((k) => !keys.includes(k))) return null;
+    if (typeof e.at !== "string" || !ISO.test(e.at) || Number.isNaN(Date.parse(e.at))) return null;
+    if (typeof e.version !== "string" || !VERSION.test(e.version)) return null;
+    if (typeof e.commit !== "string" || !COMMIT.test(e.commit)) return null;
+    if (typeof e.more !== "number" || !Number.isInteger(e.more) || e.more < 0 || e.more > 10_000) {
+      return null;
+    }
+    const changes = changesFrom(e.changes, MAX_HISTORY_CHANGES);
+    if (changes === null) return null;
+    list.push({ at: e.at, version: e.version, commit: e.commit, changes, more: e.more });
+  }
+  return { running, runningChanged, updates: list };
+}
+
+/** The history file, or `null` (none yet, or unreadable). */
+export async function readUpdateHistory(statusFile: string): Promise<UpdateHistory | null> {
+  const file = join(dirname(statusFile), HISTORY_FILE);
+  try {
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > 512 * 1024) return null;
+    return updateHistoryFrom(JSON.parse(await readFile(file, "utf8")) as unknown);
+  } catch {
+    return null;
+  }
 }
 
 if (runAsCommand(process.argv, process.execArgv, import.meta.url)) {
@@ -364,6 +541,10 @@ export async function installNotice(statusFile: string, userId: string) {
   if (p === null || (p.state !== "updated" && p.state !== "failed")) return null;
   if (Date.now() - Date.parse(p.at) > INSTALL_NOTICE_MS) return null;
   if ((await readInstallSeen(statusFile))[userId] === p.at) return null;
+  // One that brought only the project's own notes is no news (S-3130).
+  const history = await readUpdateHistory(statusFile);
+  if (p.state === "updated" && history?.running === p.commit && !history.runningChanged)
+    return null;
   const versions = await readUpdateVersions(statusFile);
   const version =
     versions === null

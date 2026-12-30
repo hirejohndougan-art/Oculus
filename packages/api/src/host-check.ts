@@ -289,7 +289,7 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
       status: "fallback",
       using: "one-request mode (SH-1)",
       detail:
-        "The host's web server starts Oculus for each request (deploy/siteground). The sign-in and deed form limits are counted in the database there, so they hold (T-111b). It is as safe, and slower.",
+        "The host's web server starts Oculus for each request. The sign-in and deed form limits are counted in the database there, so they hold (T-111b). It is as safe, and slower.",
       fix: "Nothing to do. A host that allows a port of its own (a VPS, or a Node.js app on a plan that has it) runs Oculus faster.",
     };
   }
@@ -309,7 +309,7 @@ async function serving(input: HostCheckInput, deps: HostCheckDeps): Promise<Host
         status: "fallback",
         using: "one-request mode (SH-1)",
         detail: `This host refuses to let programs listen on a port (${code}), as shared hosting does.`,
-        fix: "Install with deploy/siteground (index.php and .htaccess in the site's folder, the cron line for background jobs). See its README.",
+        fix: "Follow the shared hosting guide (index.php and .htaccess in the site's folder, the cron line for background jobs).",
       };
     }
     return {
@@ -370,7 +370,7 @@ export async function jobsProbe(
     ...base,
     status: "fallback" as const,
     using: "the host's cron",
-    fix: `Nothing to do while it runs. The cron line, every ${String(every)} minutes: ${CRON_LINE} (deploy/siteground's README has it).`,
+    fix: `Nothing to do while it runs. The cron line, every ${String(every)} minutes: ${CRON_LINE}.`,
   };
   const about =
     "In one-request mode nothing runs between requests, so the cleanup, alert emails, automatic updates and the daily host check run from the host's cron.";
@@ -389,7 +389,7 @@ export async function jobsProbe(
   }
   const overdue = cronOverdueSeconds(input.env);
   const cronFix = (why: string) =>
-    `${why} In the host's cron settings (on SiteGround: Site Tools › Devs › Cron Jobs), run every ${String(every)} minutes: ${CRON_LINE}. If the host runs cron less often, set OCULUS_CRON_EVERY_MINUTES to match. The cron job's output (~/oculus-cron.log with the README's line) says why a run failed.`;
+    `${why} In your host's cron settings, run every ${String(every)} minutes: ${CRON_LINE}. If the host runs cron less often, set OCULUS_CRON_EVERY_MINUTES to match. The cron job's output (~/oculus-cron.log with the README's line) says why a run failed.`;
   if (runs === undefined) {
     return {
       ...base,
@@ -554,7 +554,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
               status: "warning",
               using: "none",
               detail: `The newest pg_dump found is version ${String(tools.major)}, older than the database (${String(major)}), so it can't back it up. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).`,
-              fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.`,
+              fix: `Install the PostgreSQL ${String(major)} client tools, or set PG_BIN to their folder. Until then, keep your host's backups (check that they include the PostgreSQL database) and make one by hand before a database update.`,
             },
     );
   } catch {
@@ -565,7 +565,7 @@ async function database(input: HostCheckInput, deps: HostCheckDeps): Promise<Hos
       using: "none",
       detail:
         "pg_dump and pg_restore weren't found, so Oculus can't make backups or the backup before an update here. A database update then goes ahead only once a system manager confirms the host's own backup (D-271).",
-      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (on SiteGround: Site Tools, Security, Backups; check that a backup's Restore Databases lists the PostgreSQL database) and make one by hand before a database update.",
+      fix: "Install the PostgreSQL client tools (or set PG_BIN to their folder). Until then, keep your host's backups (check that they include the PostgreSQL database) and make one by hand before a database update.",
     });
   }
   return out;
@@ -979,10 +979,10 @@ export async function secondLocationProbe(
   };
 }
 
-/** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (500 MiB). */
+/** The files cap as set (`OCULUS_FILE_MAX_MIB`), or the file store's default (2 GiB). */
 function configuredFileBytes(env: Env): number {
   const text = (env.OCULUS_FILE_MAX_MIB ?? "").trim();
-  return /^[1-9]\d{0,6}$/.test(text) ? Number(text) * 1024 * 1024 : 500 * 1024 * 1024;
+  return /^[1-9]\d{0,6}$/.test(text) ? Number(text) * 1024 * 1024 : 2048 * 1024 * 1024;
 }
 
 /** Below this, uploads are too small to be much use (a scan, a photograph): a warning. */
@@ -990,16 +990,17 @@ export const SMALL_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 /** The fix when index.php spools bodies (S-199, D-282): only post_max_size counts. */
 const PHP_POST_FIX =
-  "Raise post_max_size in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+  "Raise post_max_size in the host's PHP settings for this site, then reload this page.";
 
 /** The fix for an index.php from before S-199, which holds uploads in memory. */
 const PHP_FIX =
-  "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site (on SiteGround: Site Tools › Devs › PHP Manager › PHP Variables), then reload this page.";
+  "Raise post_max_size, and memory_limit to about four times that, in the host's PHP settings for this site, then reload this page.";
 
 /**
  * The upload size limit (T-111g): on a port, Oculus's own; in one-request
- * mode, PHP's limits as index.php passed them with this request, which then
- * are the files cap staff see.
+ * mode, a record's files arrive in pieces up to Oculus's own (S-3110), and
+ * PHP's limits, as index.php passed them with this request, are the cap for
+ * everything sent in one (deeds, site images, imports).
  */
 export function uploadsProbe(
   input: Pick<HostCheckInput, "env" | "phpLimits">,
@@ -1022,7 +1023,7 @@ export function uploadsProbe(
       status: "ok",
       using: "PHP's limits, read with each web request",
       detail:
-        "In one-request mode PHP's limits apply first. They are read with each web request (not by cron), and the smaller of them and Oculus's own is the limit staff see.",
+        "In one-request mode PHP's limits apply to each request. They are read with each web request (not by cron). A record's larger files are sent in pieces, up to Oculus's own limit.",
     };
   }
   const php = phpUploadBytes(limits);
@@ -1052,15 +1053,15 @@ export function uploadsProbe(
   return {
     ...base,
     status: php < SMALL_UPLOAD_BYTES ? "warning" : "fallback",
-    using: `PHP's limit, ${bytesText(php)} a file`,
-    detail: `${found} So the largest file that can be uploaded here is ${bytesText(php)} (Oculus's own limit is ${bytesText(own)}); staff are shown that limit, and a larger file is refused before it is sent.`,
+    using: `Oculus's own limit, ${bytesText(own)} a file on a record (sent in pieces); PHP's limit, ${bytesText(php)}, elsewhere`,
+    detail: `${found} A record's larger files are sent in pieces PHP lets through, up to Oculus's own limit of ${bytesText(own)} (OCULUS_FILE_MAX_MIB). Deed scans, site images and imports are sent in one, so ${bytesText(php)} is the most they can be.`,
     fix: limits.spoolsBodies === true ? PHP_POST_FIX : PHP_FIX,
   };
 }
 
 /** The steps to set up the always-running app, for the health screen (S-186c). */
 export const ALWAYS_ON_SETUP =
-  'Set it up once (deploy/siteground/README.md, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in Site Tools > Devs > Node.js add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
+  'Set it up once (the shared hosting guide, "The always-running app"): put a long random OCULUS_ALWAYS_ON_TOKEN, OCULUS_ALWAYS_ON_PORT and OCULUS_ALWAYS_ON_URL (http://127.0.0.1:<that port>) in ~/oculus.env; then in the host’s Node.js settings add an app in the folder ~/oculus-app with the start command "node packages/api/dist/always-on.js" and that port, and start it';
 
 /**
  * The always-running app (S-186c, D-254), in one-request mode only: whether
@@ -1114,7 +1115,7 @@ export async function alwaysOnProbe(
       status: "warning",
       using: "none: each request starts Oculus",
       detail: `The always-running app doesn't answer (${codeOf(error)}). Until it does, each request starts Oculus.`,
-      fix: "Start or restart it in Site Tools > Devs > Node.js. If it won't stay running, its log there says why.",
+      fix: "Start or restart it in your host's Node.js settings. If it won't stay running, its log there says why.",
     };
   }
   const body = (typeof health.body === "object" && health.body !== null ? health.body : {}) as {
@@ -1140,7 +1141,7 @@ export async function alwaysOnProbe(
       status: "warning",
       using: "none: each request starts Oculus",
       detail: `The always-running app runs version ${short(theirs)}, the site ${short(own)}. Until they match, each request starts Oculus (an update switches the site first).`,
-      fix: "Restart the app in Site Tools > Devs > Node.js (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
+      fix: "Restart the app in your host's Node.js settings (after an update, update.sh asks it to restart itself; if this stays, restart it by hand).",
     };
   }
   const ownFiles = filesIdOf(input.env.OCULUS_FILES_DIR);

@@ -7,15 +7,24 @@
  *
  * Values are read as text the way a person reads them in the catalog: a
  * list's label, a term's or place's label, an identifier's number, a link's
- * address, a rights statement's URI, a record link's label. Dates compare
- * by their EDTF text, so `from` and `to` take a year, `YYYY-MM` or
- * `YYYY-MM-DD` and match an EDTF date or range that overlaps.
+ * address, a rights statement's URI, a record link's label, a workflow
+ * state's name. `from` and `to` take a year, `YYYY-MM` or `YYYY-MM-DD` and
+ * match an EDTF date or range that overlaps. `is` matches a field that
+ * repeats when any one of its values is it, and a number however it is typed
+ * (S-1992). Numbers, money, measurements and lengths of time sort by how much
+ * they are, not by their digits (S-1990).
  */
 import { isPlainObject, issue, type Issue, type Validated } from "./issues.js";
 import type { FieldKind } from "./templates.js";
-import { checkedKindText, isNewFieldKind } from "./field-kinds.js";
+import { dayKey, parseEdtf } from "./edtf.js";
+import {
+  checkedKindText,
+  durationParts,
+  isNewFieldKind,
+  measurementInBaseUnits,
+} from "./field-kinds.js";
 import { isRecordTypeKey } from "./records.js";
-import { WORKFLOW_STATES, type WorkflowState } from "./workflow.js";
+import { WORKFLOW_STATES, workflowStateLabel, type WorkflowState } from "./workflow.js";
 
 /** Columns every report may use besides the template's fields. */
 export const REPORT_BUILT_IN_COLUMNS = ["title", "state", "updated"] as const;
@@ -468,7 +477,7 @@ function cell(
     case "title":
       return oneLine(record.title);
     case "state":
-      return record.state;
+      return workflowStateLabel(record.state);
     case "updated":
       return record.updatedAt;
     default:
@@ -476,8 +485,25 @@ function cell(
   }
 }
 
-/** The [earliest, latest] a date text can mean (EDTF years, months, days, ranges), or undefined. */
-function dateSpan(text: string): [string, string] | undefined {
+/** A day as a number that orders as days do (`YYYYMMDD`; core's `dayKey`). */
+const dayNumber = (day: string): number => Number(day.replace(/-/g, ""));
+
+/** The [earliest, latest] day a date text can mean, as `dayKey`s (infinite where it is open), or undefined. */
+function dateSpan(text: string): [number, number] | undefined {
+  const simple = simpleSpan(text);
+  if (simple !== undefined) return [dayNumber(simple[0]), dayNumber(simple[1])];
+  // Any other EDTF: an unknown month or day (`1985-04-XX`), sets, years past four digits (S-1991).
+  const read = parseEdtf(text.trim());
+  if (!read.ok) return undefined;
+  const { earliest, latest } = read.value;
+  return [
+    earliest === null ? -Infinity : dayKey(earliest),
+    latest === null ? Infinity : dayKey(latest),
+  ];
+}
+
+/** EDTF years, months, days and their ranges, without a whole parse. */
+function simpleSpan(text: string): [string, string] | undefined {
   const parts = text.split("/");
   if (parts.length > 2) return undefined;
   const bound = (part: string, end: boolean): string | undefined => {
@@ -497,10 +523,42 @@ function dateSpan(text: string): [string, string] | undefined {
   return from === undefined || to === undefined ? undefined : [from, to];
 }
 
-function filled(bound: string, end: boolean): string {
+/** The first or last day of a filter's year, month or day. */
+function filled(bound: string, end: boolean): number {
   const [y, m, d] = bound.split("-");
-  return `${y ?? "0000"}-${m ?? (end ? "12" : "01")}-${d ?? (end ? "31" : "01")}`;
+  return dayNumber(`${y ?? "0000"}-${m ?? (end ? "12" : "01")}-${d ?? (end ? "31" : "01")}`);
 }
+
+/** The number a person typed in a filter ("1,200", "$45.50"), or undefined. */
+function typedNumber(value: string): number | undefined {
+  const text = value.trim().replace(/^([-+]?)\$/, "$1");
+  return /^[-+]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text)
+    ? Number(text.replace(/,/g, ""))
+    : undefined;
+}
+
+/** How much one value of a number, money, measurement or length of time is, or undefined. */
+function amountOf(field: ReportField | undefined, value: unknown): readonly number[] | undefined {
+  switch (field?.kind) {
+    case "number":
+      return typeof value === "number" && Number.isFinite(value) ? [value] : undefined;
+    case "money": {
+      const amount = prop(value, "amount");
+      return typeof amount === "number" && Number.isFinite(amount) ? [amount] : undefined;
+    }
+    case "measurement":
+      return measurementInBaseUnits(value)?.values;
+    case "duration": {
+      const parts = durationParts(value);
+      return parts === undefined ? undefined : [parts.h * 3600 + parts.m * 60 + parts.s];
+    }
+    default:
+      return undefined;
+  }
+}
+
+const valuesOf = (raw: unknown): readonly unknown[] =>
+  Array.isArray(raw) ? (raw as unknown[]) : [raw];
 
 function matches(
   filter: ReportFilter,
@@ -517,32 +575,39 @@ function matches(
       return text !== "";
     case "is":
     case "is_not": {
-      // A list matches its label or its stored value.
       const want = value.toLowerCase();
-      const stored =
-        field?.kind === "list"
-          ? (Array.isArray(raw) ? (raw as unknown[]) : [raw]).filter(
-              (v): v is string => typeof v === "string",
-            )
-          : [];
-      const hit = lower === want || stored.some((v) => v.toLowerCase() === want);
+      const number = typedNumber(value);
+      const hit =
+        lower === want ||
+        // The state's name, or its key as stored.
+        (filter.column === "state" && String(raw) === want) ||
+        valuesOf(raw).some(
+          (v) =>
+            // Each value of a field that repeats, by what a person reads.
+            reportCellText(field, v).toLowerCase() === want ||
+            // A list matches its stored value too.
+            (field?.kind === "list" && typeof v === "string" && v.toLowerCase() === want) ||
+            ((field?.kind === "number" || field?.kind === "money") &&
+              number !== undefined &&
+              amountOf(field, v)?.[0] === number),
+        );
       return filter.op === "is" ? hit : !hit;
     }
     case "contains":
       return lower.includes(value.toLowerCase());
     case "from":
     case "to": {
-      const texts = (Array.isArray(raw) ? (raw as unknown[]) : [raw])
-        .map((v) => (typeof v === "string" ? v : undefined))
-        .filter((v): v is string => v !== undefined);
+      const texts = valuesOf(raw).filter((v): v is string => typeof v === "string");
       if (texts.length === 0 && text !== "") texts.push(text);
       return texts.some((t) => {
-        const span = dateSpan(t.slice(0, 10) === t ? t : t.slice(0, 64));
+        const span = dateSpan(t);
         if (span === undefined) {
           // An updated time (ISO 8601) compares by its date.
           const day = /^\d{4}-\d{2}-\d{2}/.exec(t)?.[0];
           if (day === undefined) return false;
-          return filter.op === "from" ? day >= filled(value, false) : day <= filled(value, true);
+          return filter.op === "from"
+            ? dayNumber(day) >= filled(value, false)
+            : dayNumber(day) <= filled(value, true);
         }
         return filter.op === "from"
           ? span[1] >= filled(value, false)
@@ -552,15 +617,42 @@ function matches(
   }
 }
 
-/** What a column sorts by: a date field by the earliest day it can mean, anything else its text. */
+/** What a row sorts by: how much or when it is, or else its words. */
+type SortKey = string | readonly number[];
+
+/** A date field by the earliest day it can mean, an amount by how much it is, anything else its text. */
 function sortKey(
   column: string,
   record: ReportRecord,
   fields: ReadonlyMap<string, ReportField>,
-): string {
+): SortKey {
   const text = cell(column, record, fields);
-  if (fields.get(column)?.kind !== "date" || text === "") return text;
-  return dateSpan(text.split("; ")[0] ?? text)?.[0] ?? text;
+  if (isBuiltIn(column) || text === "") return text;
+  const field = fields.get(column);
+  if (field?.kind === "date") {
+    const span = dateSpan(text.split("; ")[0] ?? text);
+    return span === undefined ? text : [span[0]];
+  }
+  for (const value of valuesOf(prop(record.fields, column))) {
+    const amount = amountOf(field, value);
+    if (amount !== undefined) return amount;
+  }
+  return text;
+}
+
+function compareKeys(a: SortKey, b: SortKey, collator: Intl.Collator): number {
+  if (typeof a === "string" || typeof b === "string") {
+    // What can't be read as an amount or a day comes after what can.
+    if (typeof a !== "string") return -1;
+    if (typeof b !== "string") return 1;
+    return collator.compare(a, b);
+  }
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const x = a[i] ?? -Infinity;
+    const y = b[i] ?? -Infinity;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 /**
@@ -600,7 +692,9 @@ export function runReport(
     isBuiltIn(column)
       ? column === "updated"
         ? record.updatedAt
-        : undefined
+        : column === "state"
+          ? record.state
+          : undefined
       : prop(record.fields, column);
   // Date filters only on date fields and the last-changed time.
   for (const [i, f] of definition.filters.entries()) {
@@ -636,7 +730,7 @@ export function runReport(
     rowsWithSort.sort((a, b) => {
       // Empty values last, whichever the direction.
       if (a.key === "" || b.key === "") return a.key === b.key ? 0 : a.key === "" ? 1 : -1;
-      const c = collator.compare(a.key, b.key);
+      const c = compareKeys(a.key, b.key, collator);
       return sort.direction === "asc" ? c : -c;
     });
   }

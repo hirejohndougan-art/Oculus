@@ -26,7 +26,7 @@ import {
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newOrganizationId } from "@oculus/core";
 import { RENDERING_VERSION } from "./thumbnail-worker.js";
 import {
@@ -35,6 +35,8 @@ import {
   leaseGenerations,
   openFileStore,
   type FileStore,
+  MAX_PIECES_PER_PERSON,
+  STALE_PIECES_MS,
 } from "./file-store.js";
 import { hostKey } from "./lease-lock.js";
 
@@ -114,7 +116,7 @@ describe("openFileStore", () => {
     await expect(openFileStore({ dir, maxFileBytes: 0 })).rejects.toThrow(RangeError);
     await expect(openFileStore({ dir, maxOrganizationBytes: 1.5 })).rejects.toThrow(RangeError);
     const defaults = await openFileStore({ dir });
-    expect(defaults.maxFileBytes).toBe(500 * 1024 * 1024);
+    expect(defaults.maxFileBytes).toBe(2 * 1024 ** 3);
   });
 
   it("builds paths from an organization ID and a hash only", () => {
@@ -1120,3 +1122,121 @@ async function current(root: string): Promise<string> {
 async function next(root: string): Promise<string> {
   return join(root, `${LEASE_LOCK}.${String(((await leaseGenerations(root))[0] ?? 0) + 1)}`);
 }
+
+describe("an upload in pieces (S-3110)", () => {
+  const person = "7b0c1a52-6f0e-4c55-9d0a-3a1f5e0b9c11";
+  const other = "11111111-6f0e-4c55-9d0a-3a1f5e0b9c22";
+  const whole = Uint8Array.from({ length: 9_000 }, (_, i) => (i * 7) % 251);
+  let root: string;
+  let pieces: FileStore;
+  beforeEach(async () => {
+    root = mkdtempSync(join(tmpdir(), "oculus-pieces-test-"));
+    pieces = await openFileStore({ dir: root, maxFileBytes: 10_000, maxOrganizationBytes: 30_000 });
+  });
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  const begin = async (size = whole.length, used = 0): Promise<string> => {
+    const begun = await pieces.beginPieces(org, person, size, used);
+    if (!begun.ok) throw new Error(begun.code);
+    return begun.id;
+  };
+
+  it("joins pieces into the very same file, sent twice, late and carried on by another process", async () => {
+    const id = await begin();
+    expect(await pieces.addPiece(org, person, id, 0, chunksOf(whole.slice(0, 4_000)))).toEqual({
+      ok: true,
+      received: 4_000,
+    });
+    // One request is one process on a shared host.
+    const next = await openFileStore({ dir: root, maxFileBytes: 10_000 });
+    expect(
+      await next.addPiece(org, person, id, 4_000, chunksOf(whole.slice(4_000, 8_000))),
+    ).toEqual({ ok: true, received: 8_000 });
+    // The first piece again, late: nothing after it is lost.
+    expect(await next.addPiece(org, person, id, 0, chunksOf(whole.slice(0, 4_000)))).toEqual({
+      ok: true,
+      received: 8_000,
+    });
+    expect(await next.finishPieces(org, person, id)).toBeUndefined();
+    await next.addPiece(org, person, id, 8_000, chunksOf(whole.slice(8_000)));
+    const [a, b] = await Promise.all([
+      next.finishPieces(org, person, id),
+      next.finishPieces(org, person, id),
+    ]);
+    const file = a ?? b;
+    if (file === undefined) throw new Error("not joined");
+    expect([a, b].filter((f) => f !== undefined)).toHaveLength(1);
+    expect(file.sha256).toBe(sha(whole));
+    expect(file.size).toBe(whole.length);
+    expect(await next.place(file)).toBe("stored");
+    expect(sha(readFileSync(next.pathFor(org, file.sha256)))).toBe(sha(whole));
+    expect(await next.piecesReceived(org, person, id)).toBeUndefined();
+  });
+
+  it("keeps what arrived before a broken connection, and refuses a gap or too much", async () => {
+    const id = await begin();
+    async function* broken() {
+      yield whole.slice(0, 1_000);
+      await Promise.resolve();
+      throw new Error("gone");
+    }
+    await expect(pieces.addPiece(org, person, id, 0, broken())).rejects.toThrow("gone");
+    expect(await pieces.piecesReceived(org, person, id)).toBe(1_000);
+    expect(await pieces.addPiece(org, person, id, 2_000, chunksOf(whole.slice(0, 10)))).toEqual({
+      ok: false,
+      code: "out_of_order",
+      received: 1_000,
+    });
+    expect(
+      await pieces.addPiece(org, person, id, 1_000, chunksOf(new Uint8Array(9_000))),
+    ).toMatchObject({ ok: false, code: "file_too_large" });
+  });
+
+  it("is reached only by who started it, and never by a made-up path", async () => {
+    const id = await begin();
+    expect(await pieces.piecesReceived(org, other, id)).toBeUndefined();
+    expect(await pieces.addPiece(org, other, id, 0, chunksOf(whole))).toMatchObject({
+      ok: false,
+      code: "missing",
+    });
+    for (const bad of ["../../x", `${id}/..`, "", id.replace(/-.*/, "-0"), `${id}\0`]) {
+      expect(await pieces.piecesReceived(org, person, bad)).toBeUndefined();
+      expect(await pieces.finishPieces(org, person, bad)).toBeUndefined();
+    }
+    expect(await pieces.piecesReceived(org, person, id)).toBe(0);
+  });
+
+  it("holds unfinished ones against the organization's total, a cap and a count", async () => {
+    expect(await pieces.beginPieces(org, person, 10_001, 0)).toEqual({
+      ok: false,
+      code: "file_too_large",
+    });
+    await begin(10_000, 5_000);
+    const second = await begin(10_000, 5_000);
+    expect(await pieces.beginPieces(org, person, 10_000, 5_000)).toEqual({
+      ok: false,
+      code: "quota_exceeded",
+    });
+    await pieces.dropPieces(org, person, second);
+    await begin(10_000, 5_000);
+    await pieces.dropPieces(org, person, second);
+    for (let i = 2; i < MAX_PIECES_PER_PERSON; i++) await begin(1);
+    expect(await pieces.beginPieces(org, person, 1, 0)).toEqual({
+      ok: false,
+      code: "too_many_uploads",
+    });
+    expect((await pieces.beginPieces(org, other, 1, 0)).ok).toBe(true);
+  });
+
+  it("is swept after two days without a piece, not before", async () => {
+    const id = await begin();
+    const path = join(root, org, "incoming", `${id}.${person}.upload`);
+    const ago = (ms: number) => new Date(Date.now() - ms);
+    utimesSync(path, ago(STALE_PIECES_MS - 60_000), ago(STALE_PIECES_MS - 60_000));
+    expect(await pieces.staleIncoming(1_000)).toBe(0);
+    utimesSync(path, ago(STALE_PIECES_MS + 60_000), ago(STALE_PIECES_MS + 60_000));
+    expect(await pieces.staleIncoming(1_000)).toBe(1);
+    expect(existsSync(path)).toBe(false);
+  });
+});

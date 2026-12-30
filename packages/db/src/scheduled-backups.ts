@@ -290,7 +290,7 @@ function zoneOffsetMs(at: number, timeZone: string): number {
 /**
  * The instant a local date and minute of the day name in `timeZone`. A
  * time a clock change skips is taken an hour early; a time that comes
- * twice is the first.
+ * twice is the first (S-1854).
  */
 export function zonedInstant(
   year: number,
@@ -300,10 +300,13 @@ export function zonedInstant(
   timeZone: string,
 ): Date {
   const local = Date.UTC(year, month, day, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
-  // Two passes settle every offset change; the earlier of two answers is the first.
-  const first = local - zoneOffsetMs(local, timeZone);
-  const second = local - zoneOffsetMs(first, timeZone);
-  return new Date(Math.min(first, second));
+  // The offsets a day either side hold the one before and after any change
+  // near this time; the earliest instant the clock shows this time at is it.
+  // When it never does (a skipped time), the earlier of the two.
+  const aDay = 86_400_000;
+  const near = [local - aDay, local + aDay].map((at) => local - zoneOffsetMs(at, timeZone));
+  const shown = near.filter((at) => at + zoneOffsetMs(at, timeZone) === local);
+  return new Date(Math.min(...(shown.length === 0 ? near : shown)));
 }
 
 /** The local calendar date of `at` in `timeZone`, as year, month (0-11), day and weekday. */

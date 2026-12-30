@@ -43,8 +43,11 @@ import {
   exhibitsInReview,
   failingContents,
   finishedBags,
+  firstWrittenDown,
   goneExhibitItems,
   MAX_GONE_ITEMS,
+  MAX_NOTIFICATION_EVENTS,
+  MAX_WAITING_REPLY_TARGETS,
   newItemMessagesBySite,
   newSubmissionsBySite,
   openProblems,
@@ -54,6 +57,7 @@ import {
   readOffsiteState,
   readRecordSites,
   recentNotificationEvents,
+  recordsToReviewBySite,
   sitesWithWaitingWork,
   storageAlerts,
   ticketNews,
@@ -64,7 +68,7 @@ import {
   type WaitingExhibit,
   type WaitingReportReplies,
 } from "@oculus/db/on-demand";
-import { RecordAccess, notPermitted, readAccess, readExhibitAccess } from "./access.js";
+import { RecordAccess, notPermitted, readAccess, readExhibitAccess, wholeSites } from "./access.js";
 import type { SiteRunner } from "./authorities.js";
 import type { RecordService, ServiceContext, ServiceResult } from "./service.js";
 
@@ -120,7 +124,7 @@ export interface NotificationSource {
   readonly find: (input: SourceInput) => Promise<SourceFound | undefined>;
 }
 
-/** The most notifications one source lists. */
+/** The most notifications of one kind a source lists. */
 export const MAX_PER_SOURCE = 50;
 
 const NOTHING: SourceFound = Object.freeze({ facts: Object.freeze([]) });
@@ -136,9 +140,14 @@ export function from<T>(
   }
   const found = facts(result.value);
   const all = "facts" in found ? found : { facts: found };
-  return all.facts.length <= MAX_PER_SOURCE
-    ? all
-    : { facts: all.facts.slice(0, MAX_PER_SOURCE), capped: true };
+  // Of each kind, so many of one never hide another (S-1995).
+  const kinds = new Map<NotificationKind, number>();
+  const kept = all.facts.filter((fact) => {
+    const n = (kinds.get(fact.kind) ?? 0) + 1;
+    kinds.set(fact.kind, n);
+    return n <= MAX_PER_SOURCE;
+  });
+  return kept.length === all.facts.length ? all : { facts: kept, capped: true };
 }
 
 /** An instant as a level: a later one is higher. */
@@ -202,20 +211,47 @@ function waiting(
 const reviewQueue: NotificationSource = {
   kinds: ["records_to_review"],
   may: (access) => holdsAnywhere(access, "records.publish"),
-  async find({ context, read }) {
+  async find({ context, read, run }) {
     const queue = await read.reviewQueue(context, { limit: 100 });
+    // More than a page: the sites the person reviews whole are counted by the
+    // database, so a site is never left out, nor its newest record missed,
+    // because another has a hundred waiting (S-1994).
+    const counted =
+      queue.ok && queue.value.next !== undefined
+        ? await run("notifications", context, async (tx, who) => {
+            const access = await readAccess(tx, who.organizationId, who.actor);
+            if (!access.ok) return access;
+            const whole = await wholeSites(tx, who.organizationId, access.value, "records.publish");
+            return {
+              ok: true,
+              value: {
+                sites: await recordsToReviewBySite(tx, who.organizationId, whole),
+                // Records on no site are only counted in a system manager's page.
+                every:
+                  access.value.systemManager || access.value.grants.every((g) => g.scope === null),
+              },
+            };
+          })
+        : undefined;
+    if (counted?.ok === false) return from(counted, () => []);
+    const all = counted?.value;
     return from(queue, ({ records, next }) => {
       // A record on no site is only a system manager's, and has no review page.
+      const whole = new Set(all?.sites.map((s) => s.siteId));
       const sites = grouped(
-        records.filter((r) => r.siteId !== null),
+        records.filter((r) => r.siteId !== null && !whole.has(r.siteId)),
         (r) => r.siteId ?? "",
         (r) => r.updatedAt,
       ).map((g) => ({ siteId: g.key, count: g.items.length, newest: g.newest }));
+      const facts = (list: readonly SiteWaiting[]) =>
+        waiting("records_to_review", list, (siteId) => `/sites/${siteId}/review`);
       return {
-        facts: waiting("records_to_review", sites, (siteId) => `/sites/${siteId}/review`).map(
-          (f) => (next === undefined ? f : { ...f, more: true }),
-        ),
-        ...(next === undefined ? {} : { capped: true }),
+        facts: [
+          ...facts(all?.sites ?? []),
+          // Only some of what waits here is this person's, and there is more than was read.
+          ...facts(sites).map((f) => (next === undefined ? f : { ...f, more: true })),
+        ],
+        ...(next === undefined || all?.every === true ? {} : { capped: true }),
       };
     });
   },
@@ -428,8 +464,8 @@ const storage: NotificationSource = {
 };
 
 /** The day something fell due soon, or passed its day: the newest is how bad it is. */
-function turnedOn(due: string, state: string | null): string {
-  const days = state === "overdue" ? 1 : -CARE_SOON_DAYS;
+function turnedOn(due: string, past: boolean, soonDays: number): string {
+  const days = past ? 1 : -soonDays;
   return new Date(Date.parse(due) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -446,7 +482,7 @@ const care: NotificationSource = {
       grouped(
         items,
         (i) => i.siteId,
-        (i) => turnedOn(day(i), i.state),
+        (i) => turnedOn(day(i), i.state === "overdue", CARE_SOON_DAYS),
       ).map((g) => ({
         kind,
         id: g.key,
@@ -629,6 +665,7 @@ const ownWork: NotificationSource = {
       const org = who.organizationId;
       const access = await readAccess(tx, org, who.actor);
       if (!access.ok) return access;
+      // The newest of each kind; `cutOn`: the day a kind's reading stopped at.
       const events = await recentNotificationEvents(tx, org, access.userId);
       const changes = await decidedChanges(tx, org, access.userId);
       const unread = await unreadTexts(tx, org, access.userId);
@@ -649,6 +686,15 @@ const ownWork: NotificationSource = {
         value: {
           titles,
           bags,
+          cutOn: new Map(
+            [...new Set(events.map((e) => e.kind))].flatMap((kind) => {
+              const ofKind = events.filter((e) => e.kind === kind);
+              const oldest = ofKind.at(-1);
+              return oldest === undefined || ofKind.length < MAX_NOTIFICATION_EVENTS
+                ? []
+                : [[kind, oldest.at.slice(0, 10)] as const];
+            }),
+          ),
           records: events.filter((e) => visible(e.recordId)),
           // An import names no record: its site, or the whole organization.
           imports: events.filter(
@@ -663,7 +709,7 @@ const ownWork: NotificationSource = {
         },
       };
     });
-    return from(found, ({ titles, bags, records, imports, changes, unread }) => {
+    return from(found, ({ titles, bags, cutOn, records, imports, changes, unread }) => {
       const about = (r: { recordId: string | null; siteId: string | null; at: string }) => {
         const name = titles.get(r.recordId ?? "");
         return {
@@ -690,6 +736,10 @@ const ownWork: NotificationSource = {
             kind,
             id: g.key,
             count: g.items.length,
+            // The day the reading stopped at may have had more (S-1995).
+            ...(cutOn.has(kind) && first?.at.slice(0, 10) === cutOn.get(kind)
+              ? { more: true }
+              : {}),
             ...(only && first !== undefined
               ? about(first)
               : {
@@ -1075,7 +1125,8 @@ const rights: NotificationSource = {
       grouped(
         list.rights.filter((r) => r.mayEdit && r.endsOn !== null),
         (r) => r.siteId,
-        (r) => r.endsOn ?? "",
+        // Told again once one has ended, not only when another nears its end (S-1997).
+        (r) => turnedOn(r.endsOn ?? "", r.state === "expired", r.remindDays),
       ).map((g) => ({
         kind: "rights_ending" as const,
         id: g.key,
@@ -1089,6 +1140,15 @@ const rights: NotificationSource = {
     );
   },
 };
+
+/**
+ * When the newest of `items` was written down, as a level (S-1996): a second
+ * one of the same day, or one whose own day is long past, is still new.
+ */
+const newestWritten = (
+  items: readonly { readonly id: string }[],
+  written: ReadonlyMap<string, string>,
+): number => Math.max(0, ...items.map((i) => levelOf(written.get(i.id) ?? "")));
 
 /** Requests for copies waiting for an answer (S-630), for those who may decide them at the site. */
 const copyRequests: NotificationSource = {
@@ -1110,17 +1170,25 @@ const copyRequests: NotificationSource = {
           (holdsForWholeCatalog(a, "records.edit", site as SiteId) &&
             holdsForWholeCatalog(a, "records.publish", site as SiteId)),
       );
-      return { ok: true, value: new Set(sites) };
+      const here = new Set(sites);
+      const theirs = asked.filter((r) => here.has(r.siteId));
+      const written = await firstWrittenDown(
+        tx,
+        who.organizationId,
+        "reproduction_requests",
+        theirs.map((r) => r.id),
+      );
+      return { ok: true, value: { theirs, written } };
     });
-    return from(deciding, (sites) =>
+    return from(deciding, ({ theirs, written }) =>
       grouped(
-        asked.filter((r) => sites.has(r.siteId)),
+        theirs,
         (r) => r.siteId,
         (r) => r.askedOn,
       ).map((g) => ({
         kind: "copy_requests" as const,
         id: g.key,
-        level: levelOf(dayStart(g.newest)),
+        level: newestWritten(g.items, written),
         at: dayStart(g.newest),
         siteId: g.key,
         count: g.items.length,
@@ -1143,24 +1211,27 @@ const incidents: NotificationSource = {
       const access = await readAccess(tx, who.organizationId, who.actor);
       if (!access.ok) return access;
       const a = access.value;
-      return {
-        ok: true,
-        value: new Set(
-          [...new Set(open.map((i) => i.siteId))].filter(
-            (site) => a.systemManager || holdsForWholeCatalog(a, "records.edit", site as SiteId),
-          ),
-        ),
-      };
+      const theirs = open.filter(
+        ({ siteId }) =>
+          a.systemManager || holdsForWholeCatalog(a, "records.edit", siteId as SiteId),
+      );
+      const written = await firstWrittenDown(
+        tx,
+        who.organizationId,
+        "incidents",
+        theirs.map((i) => i.id),
+      );
+      return { ok: true, value: { theirs, written } };
     });
-    return from(editing, (sites) =>
+    return from(editing, ({ theirs, written }) =>
       grouped(
-        open.filter((i) => sites.has(i.siteId)),
+        theirs,
         (i) => i.siteId,
         (i) => i.happenedOn,
       ).map((g) => ({
         kind: "incidents_open" as const,
         id: g.key,
-        level: levelOf(dayStart(g.newest)),
+        level: newestWritten(g.items, written),
         at: dayStart(g.newest),
         siteId: g.key,
         count: g.items.length,
@@ -1177,6 +1248,8 @@ const incidents: NotificationSource = {
  * site's whole catalog; a container's, records.edit anywhere).
  */
 interface ReplyTargets {
+  /** There are more than were read. */
+  readonly full: boolean;
   readonly waiting: readonly WaitingReportReplies[];
   /** The home site of each record whose replies the person may take in. */
   readonly places: ReadonlyMap<string, string>;
@@ -1194,7 +1267,12 @@ const reportReplies: NotificationSource = {
       const a = access.value;
       const waiting = await waitingReportReplies(tx, org);
       if (waiting.length === 0) {
-        const none: ReplyTargets = { waiting, places: new Map(), titles: new Map() };
+        const none: ReplyTargets = {
+          full: false,
+          waiting,
+          places: new Map(),
+          titles: new Map(),
+        };
         return { ok: true, value: none };
       }
       const recordIds = waiting.flatMap((t) => (t.recordId === null ? [] : [t.recordId]));
@@ -1208,6 +1286,7 @@ const reportReplies: NotificationSource = {
       }
       const mayContainers = a.systemManager || holdsAnywhere(a, "records.edit");
       const found: ReplyTargets = {
+        full: waiting.length >= MAX_WAITING_REPLY_TARGETS,
         waiting: waiting.filter((t) =>
           t.recordId === null ? mayContainers : places.has(t.recordId),
         ),
@@ -1216,8 +1295,9 @@ const reportReplies: NotificationSource = {
       };
       return { ok: true, value: found };
     });
-    return from(found, ({ waiting, places, titles }) =>
-      waiting.map((t) => {
+    return from(found, ({ full, waiting, places, titles }) => ({
+      ...(full ? { capped: true } : {}),
+      facts: waiting.map((t) => {
         const siteId = t.recordId === null ? undefined : places.get(t.recordId);
         const name = t.recordId === null ? undefined : titles.get(t.recordId);
         return {
@@ -1234,7 +1314,7 @@ const reportReplies: NotificationSource = {
               : `/sites/${siteId ?? ""}/records/${t.recordId}`,
         };
       }),
-    );
+    }));
   },
 };
 

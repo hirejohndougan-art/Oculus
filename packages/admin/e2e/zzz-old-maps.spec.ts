@@ -8,7 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
+import { accessible, ask, collectErrors, openSeedSite, picture, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 300_000 });
 test.use({ actionTimeout: 20_000 });
@@ -299,7 +299,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
     panel.getByText("It covers about 2.4 by 2.4 miles, from 6 matched points.", { exact: false }),
   ).toBeVisible();
   await expect(panel.getByText("Lined up, but not shown to visitors yet.")).toBeVisible();
-  await page.screenshot({ path: join(SHOTS, "staff.png") });
+  await picture(page, { path: join(SHOTS, "staff.png") });
   await panel.getByRole("button", { name: "Show to visitors" }).click();
   await expect(panel.getByRole("link", { name: "Open the page visitors see" })).toHaveAttribute(
     "href",
@@ -343,7 +343,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
     ).toEqual([]);
     expect(await fits(visitor), size).toBe(true);
     await visitor.waitForTimeout(800);
-    await visitor.screenshot({ path: join(SHOTS, `map-${size}.png`), fullPage: true });
+    await picture(visitor, { path: join(SHOTS, `map-${size}.png`), fullPage: true });
 
     // Bent to the right spot: only the old map showing, its corner streets are where
     // today's are, and nothing of it lies outside the area it covers.
@@ -417,7 +417,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
     await visitor.keyboard.press("Home");
     await expect(fade).toHaveAttribute("aria-valuetext", "0% old map");
     await visitor.waitForTimeout(500);
-    await visitor.screenshot({ path: join(SHOTS, `today-${size}.png`) });
+    await picture(visitor, { path: join(SHOTS, `today-${size}.png`) });
     await visitor.keyboard.press("End");
     await expect(fade).toHaveAttribute("aria-valuetext", "100% old map");
     await map.focus();
@@ -428,7 +428,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
     }
     // Closer than the whole picture can show, its parts are asked for.
     await expect.poll(() => pictures().length).toBeGreaterThan(1);
-    await visitor.screenshot({ path: join(SHOTS, `close-${size}.png`) });
+    await picture(visitor, { path: join(SHOTS, `close-${size}.png`) });
     await visitor.getByRole("button", { name: "Show the whole old map" }).click();
     expect(said).toEqual([]);
     await context.close();
@@ -441,7 +441,7 @@ test("an old map is lined up, shown, and laid over today's", async ({ page, brow
   await still.goto(address);
   await expect(still.locator("polygon.old-map-outline")).toBeVisible();
   await expect(still.getByRole("link", { name: "Invented depot" })).toBeVisible();
-  await still.screenshot({ path: join(SHOTS, "without-scripts.png"), fullPage: true });
+  await picture(still, { path: join(SHOTS, "without-scripts.png"), fullPage: true });
   await plain.close();
   const noGl = await browser.newContext();
   await noGl.addInitScript(() => {

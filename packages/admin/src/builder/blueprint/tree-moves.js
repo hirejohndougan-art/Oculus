@@ -1,7 +1,7 @@
 /**
  * Where an element may be moved in the Structure panel (pure, no WordPress).
  * The rules are the canvas's: a top-level section stays at the top level,
- * sections hold only columns, a column moves between columns (up to 10 per
+ * sections hold only columns, a column moves between columns (up to 6 per
  * section), widgets hold no children, inner sections never go inside a Box
  * or another inner section, component slots and the item Boxes of Tabs,
  * Accordion, Toggle and Off-Canvas widgets stay where they are, and
@@ -10,9 +10,8 @@
  * "where" is 'before' or 'after' the target (same parent), or 'inside' it
  * (as its last child).
  */
-import { find, isAncestor } from "./tree";
+import { MAX_COLUMNS, find, isAncestor } from "./tree";
 
-const MAX_COLUMNS = 10;
 
 const isTopSection = (el) => "section" === el.elType && !el.isInner;
 // Component slots, and the item Boxes of Tabs, Accordion, Toggle and Off-Canvas widgets.

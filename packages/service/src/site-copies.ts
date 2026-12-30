@@ -28,9 +28,11 @@ import {
   HOME_PAGE_ADDRESS,
   MAX_MENU_ITEMS,
   MAX_MENU_LABEL,
+  MAX_MENU_LINKS,
   MAX_PAGE_ADDRESS,
   MAX_PAGE_TITLE,
   issue,
+  menuItemLinks,
   type Exhibit,
   type OrganizationId,
   type SiteId,
@@ -139,7 +141,7 @@ function withLink(
   title: string,
 ): { readonly menu?: readonly SiteMenuItem[] } {
   if (menu === undefined) return {};
-  return menu.length >= MAX_MENU_ITEMS
+  return menu.length >= MAX_MENU_ITEMS || menuItemLinks(menu).length >= MAX_MENU_LINKS
     ? { menu }
     : { menu: [...menu, { label: cut(title, MAX_MENU_LABEL), link: { type: "page", pageId } }] };
 }

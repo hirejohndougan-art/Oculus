@@ -8,6 +8,7 @@
  * demand (S-188's start-up budget). Pure: the caller looks up what is missing.
  */
 import {
+  MAX_MENU_ITEMS,
   headerSettings,
   menuItemLinks,
   validateSiteMenus,
@@ -138,26 +139,39 @@ class Without {
     );
   }
 
-  /** A menu without its dead links; what was under one takes its place, and an empty heading goes. */
+  /**
+   * A menu without its dead links; what was under one takes its place, and an
+   * empty heading goes. Where that would be more than a menu holds, a dead
+   * link's words stay as the heading of what is under it (S-1923).
+   */
   menu(items: readonly SiteMenuItem[]): readonly SiteMenuItem[] {
-    return items.flatMap((item): readonly SiteMenuItem[] => {
+    interface Kept {
+      readonly item: SiteMenuItem;
+      /** What takes its place, when there is room. */
+      readonly instead?: readonly SiteMenuItem[];
+    }
+    const all = items.flatMap((item): readonly Kept[] => {
       const { children, link, ...rest } = item;
       const kept = children?.filter((child) => !this.#gone(child.link));
       this.left += (children?.length ?? 0) - (kept?.length ?? 0);
       const under = kept === undefined || kept.length === 0 ? undefined : kept;
       if (this.#gone(link)) {
         this.left += 1;
-        return under ?? [];
+        return under === undefined ? [] : [{ item: { ...rest, children: under }, instead: under }];
       }
       if (link === undefined && under === undefined) return [];
       return [
         {
-          ...rest,
-          ...(link === undefined ? {} : { link }),
-          ...(under === undefined ? {} : { children: under }),
+          item: {
+            ...rest,
+            ...(link === undefined ? {} : { link }),
+            ...(under === undefined ? {} : { children: under }),
+          },
         },
       ];
     });
+    const loose = all.flatMap(({ item, instead }) => instead ?? [item]);
+    return loose.length > MAX_MENU_ITEMS ? all.map(({ item }) => item) : loose;
   }
 
   /** Whether something of an element names what is gone. */

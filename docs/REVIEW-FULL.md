@@ -46,23 +46,23 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F31 | Accessions, deeds, loans and removals (guided steps) | 28 | 10,344 | 10 | S-1800 to S-1809 | 1290 to 1292 | Jan 3, 1:40 AM | Done, 2026-12-29: 18 problems fixed |
 | F32 | Imports and exports: finding aids, library, Omeka rules | 24 | 13,736 | 35 | S-1810 to S-1819 | 1293 to 1295 | Jan 3, 6:40 AM | Done, 2026-12-29: 14 problems fixed |
 | F33 | Imports and exports: spreadsheets, PastPerfect, sync rules | 33 | 13,451 | 20 | S-1820 to S-1829 | 1296 to 1298 | Jan 3, 11:40 AM | Done, 2026-12-29: 12 problems fixed |
-| F34 | Imports and exports: the jobs that run them | 33 | 13,576 | 20 | S-1830 to S-1839 | 1299 to 1301 | Jan 3, 4:40 PM | Not started |
+| F34 | Imports and exports: the jobs that run them | 33 | 13,576 | 20 | S-1830 to S-1839 | 1299 to 1301 | Jan 3, 4:40 PM | Done, 2026-12-29: 17 problems fixed |
 | F35 | Import and sync screens | 24 | 8,596 | 12 | S-1840 to S-1849 | 1302 to 1304 | Jan 3, 9:40 PM | Done, 2026-12-29: 10 problems fixed |
-| F36 | Backups, restores and database upkeep | 27 | 14,929 | 21 | S-1850 to S-1859 | 1305 to 1307 | Jan 4, 1:40 AM | Not started |
+| F36 | Backups, restores and database upkeep | 27 | 14,929 | 21 | S-1850 to S-1859 | 1305 to 1307 | Jan 4, 1:40 AM | Done, 2026-12-29: 16 problems fixed |
 | F37 | Desktop version and updates | 30 | 15,180 | 28 | S-1860 to S-1869 | 1308 to 1310 | Jan 4, 6:40 AM | Done, 2026-12-29: 17 problems fixed |
 | F38 | Preservation: bags, exits and copies elsewhere (data) | 24 | 11,914 | 19 | S-1870 to S-1879 | 1311 to 1313 | Jan 4, 11:40 AM | Done, 2026-12-29: 9 problems fixed |
 | F39 | Preservation: file checks, copies and screens | 41 | 10,286 | 18 | S-1880 to S-1889 | 1314 to 1316 | Jan 4, 4:40 PM | Done, 2026-12-29: 10 problems fixed |
-| F40 | Page builder: rules and drawing | 41 | 13,513 | 30 | S-1890 to S-1899 | 1317 to 1319 | Jan 4, 9:40 PM | Not started |
-| F41 | Page builder: editing canvas and controls | 29 | 15,440 | 9 | S-1900 to S-1909 | 1320 to 1322 | Jan 5, 1:40 AM | Not started |
-| F42 | Page builder: panels, saving and styles | 45 | 14,435 | 12 | S-1910 to S-1919 | 1323 to 1325 | Jan 5, 6:40 AM | Not started |
-| F43 | Site pages, menus, themes (rules) | 52 | 15,702 | 38 | S-1920 to S-1929 | 1326 to 1328 | Jan 5, 11:40 AM | Not started |
-| F44 | Site pages, menus, themes and exhibits (saving, screens) | 48 | 15,904 | 17 | S-1930 to S-1939 | 1329 to 1331 | Jan 5, 4:40 PM | Not started |
+| F40 | Page builder: rules and drawing | 41 | 13,513 | 30 | S-1890 to S-1899 | 1317 to 1319 | Jan 4, 9:40 PM | Done, 2026-12-29: 13 problems fixed |
+| F41 | Page builder: editing canvas and controls | 29 | 15,440 | 9 | S-1900 to S-1909 | 1320 to 1322 | Jan 5, 1:40 AM | Done, 2026-12-29: 24 problems fixed |
+| F42 | Page builder: panels, saving and styles | 45 | 14,435 | 12 | S-1910 to S-1919 | 1323 to 1325 | Jan 5, 6:40 AM | Done, 2026-12-29: 16 problems fixed |
+| F43 | Site pages, menus, themes (rules) | 52 | 15,702 | 38 | S-1920 to S-1929 | 1326 to 1328 | Jan 5, 11:40 AM | Done, 2026-12-29: 10 problems fixed |
+| F44 | Site pages, menus, themes and exhibits (saving, screens) | 48 | 15,904 | 17 | S-1930 to S-1939 | 1329 to 1331 | Jan 5, 4:40 PM | Done, 2026-12-29: 8 problems fixed |
 | F45 | Site design screens | 43 | 11,719 | 12 | S-1940 to S-1949 | 1332 to 1334 | Jan 5, 9:40 PM | Not started |
 | F46 | People, researchers and members (data) | 27 | 14,456 | 20 | S-1950 to S-1959 | 1335 to 1337 | Jan 6, 1:40 AM | Done, 2026-12-29: 5 problems fixed |
 | F47 | People, researchers and members (screens) | 57 | 13,424 | 22 | S-1960 to S-1969 | 1338 to 1340 | Jan 6, 6:40 AM | Not started |
 | F48 | Care, conservation and inventories (data) | 43 | 16,592 | 27 | S-1970 to S-1979 | 1341 to 1343 | Jan 6, 11:40 AM | Done, 2026-12-29: 12 problems fixed |
 | F49 | Care, storage moves and exhibitions (screens) | 59 | 15,267 | 11 | S-1980 to S-1989 | 1344 to 1346 | Jan 6, 4:40 PM | Done, 2026-12-29: 18 problems fixed |
-| F50 | Reports, sharing and notices (data) | 27 | 9,561 | 18 | S-1990 to S-1999 | 1347 to 1349 | Jan 6, 9:40 PM | Not started |
+| F50 | Reports, sharing and notices (data) | 27 | 9,561 | 18 | S-1990 to S-1999 | 1347 to 1349 | Jan 6, 9:40 PM | Done, 2026-12-29: 10 problems fixed |
 | F51 | Email, reports and notice screens | 31 | 8,461 | 20 | S-2000 to S-2009 | 1350 to 1352 | Jan 7, 1:40 AM | Done, 2026-12-29: 10 problems fixed |
 | F52 | Admin frame, home and set-up screens | 52 | 10,829 | 23 | S-2010 to S-2019 | 1353 to 1355 | Jan 7, 6:40 AM | Done, 2026-12-29: 10 problems fixed |
 | F53 | Settings, templates and guided steps | 32 | 8,346 | 9 | S-2020 to S-2029 | 1356 to 1358 | Jan 7, 11:40 AM | Done, 2026-12-29: 11 problems fixed |

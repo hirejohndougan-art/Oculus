@@ -134,6 +134,7 @@ export const PAGE_PARTS = Object.freeze({
   subjects: list(),
   people: list(),
   places: list(),
+  map: Object.freeze([lock("title", HEADING), free("lead", SENTENCES), lock("list")]),
   // Those that have closed had a place on it (T-207g) until they left the site (S-2940).
   exhibits: list({
     after: "page_numbers",

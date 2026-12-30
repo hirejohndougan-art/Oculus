@@ -1,11 +1,15 @@
 // The class names of UpdatesCard.module.css (checked by styles.test.ts).
 declare const styles: {
-  readonly actions: string;
+  readonly asking: string;
   readonly bar: string;
+  readonly brings: string;
   readonly card: string;
   readonly changes: string;
   readonly check: string;
   readonly choice: string;
+  readonly choiceTitle: string;
+  readonly choices: string;
+  readonly choicesBody: string;
   readonly close: string;
   readonly current: string;
   readonly dialog: string;
@@ -16,13 +20,18 @@ declare const styles: {
   readonly footer: string;
   readonly head: string;
   readonly icon: string;
-  readonly id: string;
+  readonly iconDone: string;
   readonly install: string;
   readonly modal: string;
   readonly next: string;
   readonly note: string;
   readonly now: string;
   readonly overlay: string;
+  readonly page: string;
+  readonly past: string;
+  readonly pastChanges: string;
+  readonly pastOne: string;
+  readonly pastTitle: string;
   readonly progress: string;
   readonly progressHead: string;
   readonly radio: string;
@@ -35,5 +44,6 @@ declare const styles: {
   readonly title: string;
   readonly waiting: string;
   readonly when: string;
+  readonly words: string;
 };
 export default styles;

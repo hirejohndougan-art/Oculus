@@ -177,7 +177,7 @@ export async function runRestoreCli(
       `Everyone is signed out: sign-ins from before the restore no longer work (${String(out.accounts)} accounts, ${String(out.sessions)} sessions from the backup ended, ${String(out.resetLinks)} pending password reset links cancelled).`,
     );
     safe.out(
-      `Everything changed since the backup (made ${result.manifest.createdAt}) is undone, including passwords, two-step set-ups, recovery codes used since, roles, and accounts disabled since: check them in People before people sign in again.`,
+      `Everything changed since the backup (made ${result.manifest.createdAt}) is undone, including passwords, two-step set-ups, recovery codes used since, roles, and accounts disabled since: check them in People before people sign in again. Share links and API keys turned off since then work again: turn them off again.`,
     );
     if (out.openTwoStepResets > 0) {
       safe.out(
@@ -203,6 +203,100 @@ export async function runRestoreCli(
 /** Signals this close to the first are the same stop (one Ctrl-C can arrive twice). */
 export const SAME_STOP_MS = 1000;
 
+/** What a command that can be stopped says, and how it stops (`stopOnSignals`). */
+export interface StopWords {
+  /** Said on a second signal, or when the grace period passes, before a commit; may be empty. */
+  readonly markNote: string;
+  /** Said when a stop comes after pg_restore has committed. */
+  readonly finishing: string;
+  /** Said on a second signal after the commit, which exits 3. */
+  readonly atOnce: string;
+  /** Stop what comes after the restored database's check too (`npm run restore`'s files). */
+  readonly stopAfterCommit?: boolean;
+}
+
+/** What the command does with its signals. */
+export interface StopControl {
+  readonly signal: AbortSignal;
+  /** pg_restore has committed: a stop can't undo the restore any more. */
+  readonly onCommitted: () => void;
+  /** The command has finished: later signals are ignored, so none can replace its exit code. */
+  readonly finish: () => void;
+}
+
+/**
+ * Takes SIGINT, SIGTERM and SIGHUP for a command (`db:backup`,
+ * `db:restore` and `npm run restore`, S-1852).
+ *
+ * Before pg_restore commits (and for a backup), a signal stops the tool and
+ * cleans up; a second one, or the grace period passing, exits at once.
+ * Exiting runs backup-cleanup.ts's synchronous handler: the tool's group is
+ * killed and every temporary file removed. Once pg_restore has committed, a
+ * stop can't undo the restore, so the check of the restored database is let
+ * finish (no grace period); a second signal then exits 3 saying what was
+ * left undone. One Ctrl-C can arrive as two signals a few milliseconds
+ * apart (the terminal's to the whole process group, and npm or a service
+ * manager passing its own on), so signals within SAME_STOP_MS of the first
+ * are the same stop; only a later one counts as a second.
+ */
+export function stopOnSignals(words: StopWords, graceMs = 30_000): StopControl {
+  const controller = new AbortController();
+  let committed = false;
+  let stopAsked = false;
+  let firstStopAt = 0;
+  let finished = false;
+  let graceTimer: NodeJS.Timeout | undefined;
+  for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    process.on(name, () => {
+      if (finished) return;
+      if (stopAsked && Date.now() - firstStopAt < SAME_STOP_MS) return;
+      if (!stopAsked) firstStopAt = Date.now();
+      if (committed) {
+        if (stopAsked) {
+          console.error(`Stopping at once (${name}): ${words.atOnce}`);
+          process.exit(3);
+        }
+        stopAsked = true;
+        console.error(words.finishing);
+        if (words.stopAfterCommit === true) controller.abort();
+        return;
+      }
+      if (stopAsked) {
+        console.error(`Stopping at once (${name}).${words.markNote}`);
+        process.exit(1);
+      }
+      stopAsked = true;
+      console.error(`Stopping (${name})...`);
+      controller.abort();
+      graceTimer = setTimeout(() => {
+        console.error(`Stopping took too long; exiting.${words.markNote}`);
+        process.exit(1);
+      }, graceMs);
+      graceTimer.unref();
+    });
+  }
+  return {
+    signal: controller.signal,
+    onCommitted: () => {
+      committed = true;
+      if (graceTimer !== undefined) clearTimeout(graceTimer);
+      if (stopAsked) console.error(words.finishing);
+    },
+    finish: () => {
+      finished = true;
+    },
+  };
+}
+
+/** The grace period in ms (OCULUS_STOP_GRACE_MS shortens it, for tests). */
+export function stopGraceMs(env: Record<string, string | undefined>): number {
+  return Number(env.OCULUS_STOP_GRACE_MS ?? "") || 30_000;
+}
+
+/** A restore cut off can't take its mark off the target (S-094a). */
+export const MARK_NOTE =
+  " The target database may be left marked as an unfinished restore: drop it and create a new empty one before restoring again.";
+
 const command = process.argv[1];
 // Through a link too: Node gives this module its real path (S-1537).
 if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(command)).href) {
@@ -212,71 +306,16 @@ if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(comm
     console.error("Usage: node backup-cli.js backup|restore <file>");
     process.exitCode = 2;
   } else {
-    // Before pg_restore commits (and for a backup), a signal stops the tool
-    // and cleans up; a second one, or the grace period passing, exits at
-    // once. Exiting runs backup-cleanup.ts's synchronous handler: the tool's
-    // group is killed and every temporary file removed. Once pg_restore has
-    // committed, a stop can't undo the restore, so the check of the restored
-    // database is let finish (no grace period); a second signal then exits 3
-    // saying the database was restored but NOT checked.
-    // One Ctrl-C can arrive as two signals a few milliseconds apart (the
-    // terminal's to the whole process group, and npm or a service manager
-    // passing its own on), so signals within SAME_STOP_MS of the first are the
-    // same stop; only a later one counts as a second. Once the command has
-    // finished, signals are ignored, so none can replace its exit code.
-    // (OCULUS_STOP_GRACE_MS shortens the grace, for tests.)
-    const grace = Number(process.env.OCULUS_STOP_GRACE_MS ?? "") || 30_000;
-    const controller = new AbortController();
-    let committed = false;
-    let stopAsked = false;
-    let firstStopAt = 0;
-    let finished = false;
-    let graceTimer: NodeJS.Timeout | undefined;
-    const finishing = (): void => {
-      console.error(
-        "pg_restore has already committed, so the restore can't be undone; finishing the check of the restored database before exiting. Signal again to exit without the check.",
-      );
-    };
-    // A restore cut off here can't take its mark off the target (S-094a).
-    const markNote =
-      verb === "restore"
-        ? " The target database may be left marked as an unfinished restore: drop it and create a new empty one before restoring again."
-        : "";
-    for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-      process.on(name, () => {
-        if (finished) return;
-        if (stopAsked && Date.now() - firstStopAt < SAME_STOP_MS) return;
-        if (!stopAsked) firstStopAt = Date.now();
-        if (committed) {
-          if (stopAsked) {
-            console.error(
-              `Stopping at once (${name}): the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. The database stays marked as an unfinished restore, and Oculus will not start on it: drop it and restore again.`,
-            );
-            process.exit(3);
-          }
-          stopAsked = true;
-          finishing();
-          return;
-        }
-        if (stopAsked) {
-          console.error(`Stopping at once (${name}).${markNote}`);
-          process.exit(1);
-        }
-        stopAsked = true;
-        console.error(`Stopping (${name})...`);
-        controller.abort();
-        graceTimer = setTimeout(() => {
-          console.error(`Stopping took too long; exiting.${markNote}`);
-          process.exit(1);
-        }, grace);
-        graceTimer.unref();
-      });
-    }
-    const onCommitted = (): void => {
-      committed = true;
-      if (graceTimer !== undefined) clearTimeout(graceTimer);
-      if (stopAsked) finishing();
-    };
+    const stop = stopOnSignals(
+      {
+        markNote: verb === "restore" ? MARK_NOTE : "",
+        finishing:
+          "pg_restore has already committed, so the restore can't be undone; finishing the check of the restored database before exiting. Signal again to exit without the check.",
+        atOnce:
+          "the backup was restored but NOT checked, and the sign-ins and password reset links it holds were NOT ended. The database stays marked as an unfinished restore, and Oculus will not start on it: drop it and restore again.",
+      },
+      stopGraceMs(process.env),
+    );
     const code = await run(
       rest,
       process.env,
@@ -286,9 +325,9 @@ if (command !== undefined && import.meta.url === pathToFileURL(realpathSync(comm
       (line) => {
         console.error(line);
       },
-      { signal: controller.signal, onCommitted },
+      { signal: stop.signal, onCommitted: stop.onCommitted },
     );
-    finished = true;
+    stop.finish();
     process.exitCode = code;
   }
 }

@@ -125,7 +125,7 @@ The file is read only in your browser. Nothing is sent, kept or changed by check
 
 | Setting | Default | What it is |
 |---|---|---|
-| `OCULUS_FILE_MAX_MIB` | 500 | The largest single file, in MiB. |
+| `OCULUS_FILE_MAX_MIB` | 2048 (2 GiB) | The largest single file, in MiB. A record's larger files are sent in pieces of at most 16 MiB, so PHP's `post_max_size` on shared hosting doesn't limit them. It still limits what is sent in one request: deed scans, site images and imports. With virus scanning on, `OCULUS_CLAMD_STREAM_MAX_MIB` counts when it is smaller. **System settings › Health** shows both limits under **Upload size**. |
 | `OCULUS_FILES_TOTAL_MAX_MIB` | 20480 (20 GiB) | The most one organization may store, in MiB. |
 | `OCULUS_FILES_MIN_FREE_MIB` | 5% of the disk or 2 GiB, whichever is smaller | Uploads stop when the disk has less free space than this. |
 | `OCULUS_DISK_LIMIT_GIB` | none | Your hosting plan's disk space, in GiB. Shared hosts show the whole server's free space, not your plan's, so set this and **System settings › Health** warns before your own space is full. |

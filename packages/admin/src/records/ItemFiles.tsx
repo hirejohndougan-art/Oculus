@@ -19,7 +19,8 @@ import { useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import type { ImageAdjustment } from "@oculus/core/image-adjustments";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api, problemText, uploadFile } from "../api";
+import { ApiError, api, problemText } from "../api";
+import { uploadToRecord } from "../uploadInPieces";
 import { Button, Note, TextLink } from "../components/ui";
 import { fileUrl } from "./FileViewer";
 import {
@@ -33,6 +34,7 @@ import {
 } from "./FilesPanel";
 import { ExistingScans } from "./ExistingScans";
 import { OmekaFiles } from "./OmekaFiles";
+import { RecordingNote, UploadGuide, useUploadLimit } from "./UploadGuide";
 import { t } from "../i18n";
 import { useTemplates } from "./queries";
 import styles from "./Records.module.css";
@@ -103,6 +105,8 @@ interface Adding {
   readonly sent: number;
   readonly status: "waiting" | "sending" | "done" | "failed";
   readonly message?: string;
+  /** The chosen file, read to say whether a recording will play (S-3100). */
+  readonly file: File;
 }
 
 export function ItemFiles(props: Props) {
@@ -120,6 +124,7 @@ export function ItemFiles(props: Props) {
       ),
     refetchOnWindowFocus: false,
   });
+  const maxFileBytes = useUploadLimit(props.canAdd);
   const [adding, setAdding] = useState<readonly Adding[]>([]);
   const [busy, setBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -153,6 +158,7 @@ export function ItemFiles(props: Props) {
       size: f.size,
       sent: 0,
       status: "waiting",
+      file: f,
     }));
     setAdding((all) => [...all.filter((a) => a.status !== "done"), ...batch]);
     setBusy(true);
@@ -160,7 +166,7 @@ export function ItemFiles(props: Props) {
       const entry = batch[i];
       if (entry === undefined) continue;
       // Before its scan record is made: one without a file would be left (S-1733).
-      const why = cannotAdd(file, scans.data?.maxFileBytes);
+      const why = cannotAdd(file, scans.data?.maxFileBytes ?? maxFileBytes);
       if (why !== undefined) {
         update(entry.key, { status: "failed", message: why });
         continue;
@@ -196,7 +202,7 @@ export function ItemFiles(props: Props) {
         continue;
       }
       try {
-        await uploadFile(`/api/records/${encodeURIComponent(created.record.id)}/files`, file, {
+        await uploadToRecord(created.record.id, file, {
           ifMatch: created.version,
           site: siteId,
           onProgress: (sent) => {
@@ -312,6 +318,7 @@ export function ItemFiles(props: Props) {
           </div>
         )
       ) : null}
+      {props.canAdd && template !== undefined ? <UploadGuide /> : null}
       {props.canAdd && choosing ? (
         <ExistingScans
           siteId={siteId}
@@ -349,6 +356,7 @@ export function ItemFiles(props: Props) {
                       })
                     : a.message}
               </span>
+              <RecordingNote file={a.file} />
             </li>
           ))}
         </ul>

@@ -1706,39 +1706,39 @@ F33	test	packages/service/src/ead-offthread.test.ts	153
 F33	test	packages/service/src/omeka-import-port.test.ts	360		
 F33	test	packages/service/src/omeka-import.test.ts	390		
 F33	test	packages/service/src/sync-keys.test.ts	248		
-F34	code	packages/service/src/sync-links.ts	307		
-F34	code	packages/service/src/sync.ts	1122		
-F34	code	packages/api/src/authority-lookup-api.ts	310		
-F34	code	packages/api/src/book-import-api.ts	193	2026-12-27	f493572063
-F34	code	packages/api/src/dbf-read.ts	212		
-F34	code	packages/api/src/eac-cpf-import-api.ts	294		
-F34	code	packages/api/src/import-lock.ts	81	2026-12-27	0337f12c98
-F34	code	packages/api/src/local-contexts-api.ts	282		
-F34	code	packages/api/src/mods-api.ts	223		
-F34	code	packages/api/src/omeka-import-api.ts	243		
-F34	code	packages/api/src/omeka-import-jobs.ts	1256		
-F34	code	packages/api/src/omeka-snapshot-read.ts	589		
-F34	code	packages/api/src/omeka-snapshot-zip.ts	525		
-F34	code	packages/api/src/pastperfect-import-api.ts	182		
-F34	code	packages/api/src/pastperfect-import.ts	1754		
-F34	code	packages/api/src/record-sheets-api.ts	65		
-F34	code	packages/api/src/spreadsheet-import-api.ts	861		
-F34	code	packages/api/src/spreadsheet-update.ts	675		
-F34	code	packages/api/src/sync-api.ts	274		
-F34	code	packages/api/src/sync-apply.ts	221		
-F34	code	packages/api/src/sync-links-api.ts	380		
-F34	code	packages/api/src/sync-runner.ts	619		
-F34	code	packages/api/src/sync-transport.ts	267		
-F34	code	packages/api/src/xlsx-read.ts	351	2026-12-27	04f7981b81
-F34	code	packages/admin/src/authorities/EacCpfImport.tsx	250		
-F34	code	packages/admin/src/records/BookImport.tsx	246	2026-12-27	9d61d08508
-F34	code	packages/admin/src/records/BookLookup.tsx	259		
-F34	code	packages/admin/src/records/EacCpfPanel.tsx	32		
-F34	code	packages/admin/src/records/EadImport.tsx	498		
-F34	code	packages/admin/src/records/EadImportJob.tsx	176	2026-12-27	aed678a13a
-F34	code	packages/admin/src/records/EadPanel.tsx	59		
-F34	code	packages/admin/src/records/NomenclaturePicker.tsx	171		
-F34	code	packages/admin/src/settings/DublinCoreEditor.tsx	599		
+F34	code	packages/service/src/sync-links.ts	307	2026-12-29	fd709960ff
+F34	code	packages/service/src/sync.ts	1122	2026-12-29	53b136d183
+F34	code	packages/api/src/authority-lookup-api.ts	310	2026-12-29	c1fe861c62
+F34	code	packages/api/src/book-import-api.ts	193	2026-12-29	85cd860351
+F34	code	packages/api/src/dbf-read.ts	212	2026-12-29	acb5f417b1
+F34	code	packages/api/src/eac-cpf-import-api.ts	294	2026-12-29	111b9603b8
+F34	code	packages/api/src/import-lock.ts	81	2026-12-29	0337f12c98
+F34	code	packages/api/src/local-contexts-api.ts	282	2026-12-29	e3911058c8
+F34	code	packages/api/src/mods-api.ts	223	2026-12-29	ca5c0bf7a5
+F34	code	packages/api/src/omeka-import-api.ts	243	2026-12-29	e9fa706c20
+F34	code	packages/api/src/omeka-import-jobs.ts	1256	2026-12-29	1de4ec353b
+F34	code	packages/api/src/omeka-snapshot-read.ts	589	2026-12-29	4e29abee17
+F34	code	packages/api/src/omeka-snapshot-zip.ts	525	2026-12-29	a318785d90
+F34	code	packages/api/src/pastperfect-import-api.ts	182	2026-12-29	d766e8d15c
+F34	code	packages/api/src/pastperfect-import.ts	1754	2026-12-29	c15f4fbafb
+F34	code	packages/api/src/record-sheets-api.ts	65	2026-12-29	aed326ddb0
+F34	code	packages/api/src/spreadsheet-import-api.ts	861	2026-12-29	78e0c25311
+F34	code	packages/api/src/spreadsheet-update.ts	675	2026-12-29	c98b9e6975
+F34	code	packages/api/src/sync-api.ts	274	2026-12-29	7b1c5a9eb5
+F34	code	packages/api/src/sync-apply.ts	221	2026-12-29	bf30e77c45
+F34	code	packages/api/src/sync-links-api.ts	380	2026-12-29	a3091d4992
+F34	code	packages/api/src/sync-runner.ts	619	2026-12-29	d2a40a5674
+F34	code	packages/api/src/sync-transport.ts	267	2026-12-29	d29936bed3
+F34	code	packages/api/src/xlsx-read.ts	351	2026-12-29	04f7981b81
+F34	code	packages/admin/src/authorities/EacCpfImport.tsx	250	2026-12-29	399622ed36
+F34	code	packages/admin/src/records/BookImport.tsx	246	2026-12-29	787a2c986a
+F34	code	packages/admin/src/records/BookLookup.tsx	259	2026-12-29	d4eddc4612
+F34	code	packages/admin/src/records/EacCpfPanel.tsx	32	2026-12-29	f67787701e
+F34	code	packages/admin/src/records/EadImport.tsx	498	2026-12-29	d4b7467838
+F34	code	packages/admin/src/records/EadImportJob.tsx	176	2026-12-29	8b5416ca3c
+F34	code	packages/admin/src/records/EadPanel.tsx	59	2026-12-29	14141533bf
+F34	code	packages/admin/src/records/NomenclaturePicker.tsx	171	2026-12-29	659bd4509e
+F34	code	packages/admin/src/settings/DublinCoreEditor.tsx	599	2026-12-29	226d9da3af
 F34	test	packages/admin/src/records/BookImport.test.tsx	94		
 F34	test	packages/admin/src/records/BookLookup.test.tsx	134		
 F34	test	packages/admin/src/records/EadImport.test.tsx	388		
@@ -1795,33 +1795,33 @@ F35	test	packages/admin/src/sheets/SheetUpdate.test.tsx	367
 F35	test	packages/admin/src/sheets/SpreadsheetImport.test.tsx	133		
 F35	test	packages/admin/src/wizard/ImportSheet.test.tsx	624		
 F35	test	packages/admin/src/wizard/Reconcile.test.tsx	235		
-F36	code	packages/core/src/system-settings.ts	391		
+F36	code	packages/core/src/system-settings.ts	391	2026-12-29	bad80aebf8
 F36	code	packages/db/src/backup-archive.ts	217	2026-12-27	788f1b8104
-F36	code	packages/db/src/backup-catalog.ts	336		
-F36	code	packages/db/src/backup-cleanup.ts	79		
-F36	code	packages/db/src/backup-cli.ts	292		
-F36	code	packages/db/src/backup-connection.ts	415		
-F36	code	packages/db/src/backup-links.ts	255		
-F36	code	packages/db/src/backup.ts	1926		
-F36	code	packages/db/src/catalog-fingerprint-detail.ts	2272		
-F36	code	packages/db/src/catalog-fingerprint.ts	663		
-F36	code	packages/db/src/catalog.ts	1413		
-F36	code	packages/db/src/desktop-install.ts	44		
-F36	code	packages/db/src/full-backup.ts	422	2026-12-27	3955e6d478
-F36	code	packages/db/src/full-restore-cli.ts	183	2026-12-27	c0136a315b
-F36	code	packages/db/src/full-restore.ts	380	2026-12-27	970de67f92
-F36	code	packages/db/src/migrate-cli.ts	61		
-F36	code	packages/db/src/migrate.ts	804		
-F36	code	packages/db/src/migration-objects.ts	658		
-F36	code	packages/db/src/record-restore.ts	376		
+F36	code	packages/db/src/backup-catalog.ts	336	2026-12-29	725c9335f9
+F36	code	packages/db/src/backup-cleanup.ts	79	2026-12-29	d5987d8b60
+F36	code	packages/db/src/backup-cli.ts	292	2026-12-29	c34037ef6a
+F36	code	packages/db/src/backup-connection.ts	415	2026-12-29	ef34cf0d50
+F36	code	packages/db/src/backup-links.ts	255	2026-12-29	6a1ee7f555
+F36	code	packages/db/src/backup.ts	1926	2026-12-29	c42c2870aa
+F36	code	packages/db/src/catalog-fingerprint-detail.ts	2272	2026-12-29	8fc0cd1d6a
+F36	code	packages/db/src/catalog-fingerprint.ts	663	2026-12-29	68ef334507
+F36	code	packages/db/src/catalog.ts	1413	2026-12-29	d78af449c2
+F36	code	packages/db/src/desktop-install.ts	44	2026-12-29	bf74c763f1
+F36	code	packages/db/src/full-backup.ts	422	2026-12-29	a743d9f9ea
+F36	code	packages/db/src/full-restore-cli.ts	183	2026-12-29	69aace3abc
+F36	code	packages/db/src/full-restore.ts	380	2026-12-29	ca37727819
+F36	code	packages/db/src/migrate-cli.ts	61	2026-12-29	407e54d3e0
+F36	code	packages/db/src/migrate.ts	804	2026-12-29	b43a7ff423
+F36	code	packages/db/src/migration-objects.ts	658	2026-12-29	4af2999404
+F36	code	packages/db/src/record-restore.ts	376	2026-12-29	5140b76dbd
 F36	code	packages/db/src/restore-mark.ts	35	2026-12-27	437e682215
-F36	code	packages/db/src/scheduled-backups.ts	703	2026-12-27	53bad64c72
-F36	code	packages/api/src/backups-api.ts	444		
-F36	code	packages/api/src/desktop-cli.ts	908		
-F36	code	packages/api/src/desktop-database-cli.ts	1033		
-F36	code	packages/api/src/desktop-database.ts	169		
-F36	code	packages/api/src/desktop-probe-cli.ts	123		
-F36	code	packages/api/src/desktop-public.ts	327		
+F36	code	packages/db/src/scheduled-backups.ts	703	2026-12-29	60c356c41b
+F36	code	packages/api/src/backups-api.ts	444	2026-12-29	e8f5ec324e
+F36	code	packages/api/src/desktop-cli.ts	908	2026-12-29	e7c4f1ea8f
+F36	code	packages/api/src/desktop-database-cli.ts	1033	2026-12-29	e20fdb41a4
+F36	code	packages/api/src/desktop-database.ts	169	2026-12-29	82b0731a61
+F36	code	packages/api/src/desktop-probe-cli.ts	123	2026-12-29	924d56929a
+F36	code	packages/api/src/desktop-public.ts	327	2026-12-29	5af53727ed
 F36	test	packages/api/src/backups-api.test.ts	364		
 F36	test	packages/api/src/desktop-cli.test.ts	671		
 F36	test	packages/api/src/desktop-database.test.ts	1181		
@@ -2003,47 +2003,47 @@ F39	test	packages/api/src/offsite-pass.test.ts	540
 F39	test	packages/api/src/second-copy-pass.test.ts	697		
 F39	test	packages/api/src/second-location.test.ts	143		
 F39	test	packages/api/src/technical-pass.test.ts	418		
-F40	code	packages/core/src/blueprint/accessibility.ts	1646		
-F40	code	packages/core/src/blueprint/blocks.ts	374	2026-12-27	44f24a3c7a
-F40	code	packages/core/src/blueprint/check.ts	535		
-F40	code	packages/core/src/blueprint/convert.ts	661		
-F40	code	packages/core/src/blueprint/css.ts	645		
-F40	code	packages/core/src/blueprint/draw-chart.ts	453		
-F40	code	packages/core/src/blueprint/draw-chosen.ts	289		
-F40	code	packages/core/src/blueprint/draw-content.ts	353		
-F40	code	packages/core/src/blueprint/draw-credits.ts	69		
-F40	code	packages/core/src/blueprint/draw-parts.ts	218		
-F40	code	packages/core/src/blueprint/draw-paths.ts	100		
-F40	code	packages/core/src/blueprint/draw-pressed.ts	311		
-F40	code	packages/core/src/blueprint/draw-promotion.ts	325		
-F40	code	packages/core/src/blueprint/draw-scroll.ts	324		
-F40	code	packages/core/src/blueprint/draw-shown.ts	187		
-F40	code	packages/core/src/blueprint/draw-site.ts	133		
-F40	code	packages/core/src/blueprint/draw-still.ts	249		
-F40	code	packages/core/src/blueprint/draw-tables.ts	342		
-F40	code	packages/core/src/blueprint/draw.ts	360		
-F40	code	packages/core/src/blueprint/index.ts	70		
-F40	code	packages/core/src/blueprint/lock.ts	57		
+F40	code	packages/core/src/blueprint/accessibility.ts	1646	2026-12-29	3e92289c83
+F40	code	packages/core/src/blueprint/blocks.ts	374	2026-12-29	eb4d40c95d
+F40	code	packages/core/src/blueprint/check.ts	535	2026-12-29	c42939e3c3
+F40	code	packages/core/src/blueprint/convert.ts	661	2026-12-29	a7b94180c8
+F40	code	packages/core/src/blueprint/css.ts	645	2026-12-29	bcc6043f61
+F40	code	packages/core/src/blueprint/draw-chart.ts	453	2026-12-29	12d5e0e008
+F40	code	packages/core/src/blueprint/draw-chosen.ts	289	2026-12-29	148ccd4c7e
+F40	code	packages/core/src/blueprint/draw-content.ts	353	2026-12-29	7644e0def8
+F40	code	packages/core/src/blueprint/draw-credits.ts	69	2026-12-29	4d59f07416
+F40	code	packages/core/src/blueprint/draw-parts.ts	218	2026-12-29	9d0573c68f
+F40	code	packages/core/src/blueprint/draw-paths.ts	100	2026-12-29	8e5233c225
+F40	code	packages/core/src/blueprint/draw-pressed.ts	311	2026-12-29	bc299deade
+F40	code	packages/core/src/blueprint/draw-promotion.ts	325	2026-12-29	c739d84f34
+F40	code	packages/core/src/blueprint/draw-scroll.ts	324	2026-12-29	382354bbbc
+F40	code	packages/core/src/blueprint/draw-shown.ts	187	2026-12-29	5d8b802313
+F40	code	packages/core/src/blueprint/draw-site.ts	133	2026-12-29	64ba186e89
+F40	code	packages/core/src/blueprint/draw-still.ts	249	2026-12-29	2a8827c8ca
+F40	code	packages/core/src/blueprint/draw-tables.ts	342	2026-12-29	448012f292
+F40	code	packages/core/src/blueprint/draw.ts	360	2026-12-29	80cf8e9b8b
+F40	code	packages/core/src/blueprint/index.ts	70	2026-12-29	7e2fbafb83
+F40	code	packages/core/src/blueprint/lock.ts	57	2026-12-29	f169152d72
 F40	code	packages/core/src/blueprint/main-menu.ts	246	2026-12-27	7f6ed1fa9d
-F40	code	packages/core/src/blueprint/move.ts	77		
-F40	code	packages/core/src/blueprint/oculus-widgets.ts	582		
-F40	code	packages/core/src/blueprint/presets.ts	215		
-F40	code	packages/core/src/blueprint/settings.ts	116		
-F40	code	packages/core/src/blueprint/site-css.ts	299		
-F40	code	packages/core/src/blueprint/starting-exhibit.ts	300		
-F40	code	packages/core/src/blueprint/types.ts	141		
-F40	code	packages/core/src/blueprint/walk.ts	11		
-F40	code	packages/core/src/builder-accessibility.ts	267		
-F40	code	packages/core/src/builder-block-check.ts	339		
-F40	code	packages/core/src/builder-blocks.ts	146		
-F40	code	packages/core/src/builder-layout.ts	1349		
-F40	code	packages/core/src/builder-revisions.ts	212		
-F40	code	packages/core/src/builder-styles.ts	284		
-F40	code	packages/core/src/rich-text.ts	258		
-F40	code	packages/db/src/site-builder-templates.ts	114		
-F40	code	packages/service/src/site-blueprint-move.ts	393		
-F40	code	packages/service/src/site-builder-templates.ts	216		
-F40	code	packages/api/src/public-blueprint.ts	247	2026-12-27	c4b3061b1e
+F40	code	packages/core/src/blueprint/move.ts	77	2026-12-29	78fa9bec13
+F40	code	packages/core/src/blueprint/oculus-widgets.ts	582	2026-12-29	ccff992126
+F40	code	packages/core/src/blueprint/presets.ts	215	2026-12-29	183ceb4c90
+F40	code	packages/core/src/blueprint/settings.ts	116	2026-12-29	ea3589375f
+F40	code	packages/core/src/blueprint/site-css.ts	299	2026-12-29	da25029e49
+F40	code	packages/core/src/blueprint/starting-exhibit.ts	300	2026-12-29	e9aca9ccf5
+F40	code	packages/core/src/blueprint/types.ts	141	2026-12-29	2b3b9f232a
+F40	code	packages/core/src/blueprint/walk.ts	11	2026-12-29	04e3d6bc10
+F40	code	packages/core/src/builder-accessibility.ts	267	2026-12-29	7ddd3ea16e
+F40	code	packages/core/src/builder-block-check.ts	339	2026-12-29	66a28aa3e2
+F40	code	packages/core/src/builder-blocks.ts	146	2026-12-29	90c349b6d8
+F40	code	packages/core/src/builder-layout.ts	1349	2026-12-29	e262ff6421
+F40	code	packages/core/src/builder-revisions.ts	212	2026-12-29	2235ea09eb
+F40	code	packages/core/src/builder-styles.ts	284	2026-12-29	c1df8c28a4
+F40	code	packages/core/src/rich-text.ts	258	2026-12-29	29d4c93c0e
+F40	code	packages/db/src/site-builder-templates.ts	114	2026-12-29	9181ff7ce8
+F40	code	packages/service/src/site-blueprint-move.ts	393	2026-12-29	0f0b0cc3b1
+F40	code	packages/service/src/site-builder-templates.ts	216	2026-12-29	2adfe78bd7
+F40	code	packages/api/src/public-blueprint.ts	247	2026-12-29	b14f0eceec
 F40	test	packages/admin/e2e/settings.spec.ts	188		
 F40	test	packages/admin/src/builder/blueprint/adapter/check.test.ts	47		
 F40	test	packages/admin/src/builder/blueprint/tests/lock.test.ts	36		
@@ -2075,34 +2075,34 @@ F40	test	packages/core/src/builder-revisions.test.ts	152
 F40	test	packages/core/src/builder-styles.test.ts	148		
 F40	test	packages/core/src/rich-text.test.ts	110		
 F41	code	packages/api/src/public-page-parts.ts	309	2026-12-27	d3dca4ae25
-F41	code	packages/admin/src/builder/blueprint/App.d.ts	4		
-F41	code	packages/admin/src/builder/blueprint/App.jsx	2794		
-F41	code	packages/admin/src/builder/blueprint/a11y.jsx	152		
-F41	code	packages/admin/src/builder/blueprint/adapter/EditorScreen.tsx	235		
+F41	code	packages/admin/src/builder/blueprint/App.d.ts	4	2026-12-29	6bef602480
+F41	code	packages/admin/src/builder/blueprint/App.jsx	2794	2026-12-29	b51bd6eb6d
+F41	code	packages/admin/src/builder/blueprint/a11y.jsx	152	2026-12-29	ba997c0e05
+F41	code	packages/admin/src/builder/blueprint/adapter/EditorScreen.tsx	235	2026-12-29	630f160b21
 F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.module.css	69		
-F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.tsx	206		
-F41	code	packages/admin/src/builder/blueprint/adapter/check.ts	79		
-F41	code	packages/admin/src/builder/blueprint/adapter/config.ts	391		
-F41	code	packages/admin/src/builder/blueprint/adapter/files.d.ts	5		
-F41	code	packages/admin/src/builder/blueprint/adapter/host.ts	607		
-F41	code	packages/admin/src/builder/blueprint/adapter/own.ts	144		
-F41	code	packages/admin/src/builder/blueprint/adapter/pictures.ts	86		
-F41	code	packages/admin/src/builder/blueprint/adapter/site.ts	580		
-F41	code	packages/admin/src/builder/blueprint/adapter/values.ts	372		
-F41	code	packages/admin/src/builder/blueprint/canvas/a11y-audit.js	274		
-F41	code	packages/admin/src/builder/blueprint/canvas/canvas.css	870		
-F41	code	packages/admin/src/builder/blueprint/canvas/canvas.js	2174		
-F41	code	packages/admin/src/builder/blueprint/clipboard-data.js	44		
-F41	code	packages/admin/src/builder/blueprint/clipboard.js	265		
-F41	code	packages/admin/src/builder/blueprint/color-math.js	155		
-F41	code	packages/admin/src/builder/blueprint/compare.jsx	497		
-F41	code	packages/admin/src/builder/blueprint/components.jsx	548		
-F41	code	packages/admin/src/builder/blueprint/context-menu.d.ts	7		
-F41	code	packages/admin/src/builder/blueprint/context-menu.jsx	498		
-F41	code	packages/admin/src/builder/blueprint/controls.jsx	3193		
-F41	code	packages/admin/src/builder/blueprint/device-changes.js	167		
-F41	code	packages/admin/src/builder/blueprint/device-preview.jsx	638		
-F41	code	packages/admin/src/builder/blueprint/editor-hidden.js	77		
+F41	code	packages/admin/src/builder/blueprint/adapter/PicturePicker.tsx	206	2026-12-29	8699924c9e
+F41	code	packages/admin/src/builder/blueprint/adapter/check.ts	79	2026-12-29	f381475b41
+F41	code	packages/admin/src/builder/blueprint/adapter/config.ts	391	2026-12-29	8c7333c0d4
+F41	code	packages/admin/src/builder/blueprint/adapter/files.d.ts	5	2026-12-29	58c9b120ef
+F41	code	packages/admin/src/builder/blueprint/adapter/host.ts	607	2026-12-29	2976016a3d
+F41	code	packages/admin/src/builder/blueprint/adapter/own.ts	144	2026-12-29	538f034520
+F41	code	packages/admin/src/builder/blueprint/adapter/pictures.ts	86	2026-12-29	4347dbcf74
+F41	code	packages/admin/src/builder/blueprint/adapter/site.ts	580	2026-12-29	c1537317f0
+F41	code	packages/admin/src/builder/blueprint/adapter/values.ts	372	2026-12-29	120e9d1381
+F41	code	packages/admin/src/builder/blueprint/canvas/a11y-audit.js	274	2026-12-29	9cd5304926
+F41	code	packages/admin/src/builder/blueprint/canvas/canvas.css	870	2026-12-29	cc132fec8c
+F41	code	packages/admin/src/builder/blueprint/canvas/canvas.js	2174	2026-12-29	01301b8998
+F41	code	packages/admin/src/builder/blueprint/clipboard-data.js	44	2026-12-29	a1676d979c
+F41	code	packages/admin/src/builder/blueprint/clipboard.js	265	2026-12-29	93bb9859b2
+F41	code	packages/admin/src/builder/blueprint/color-math.js	155	2026-12-29	34cbba2fd3
+F41	code	packages/admin/src/builder/blueprint/compare.jsx	497	2026-12-29	8417e1d30b
+F41	code	packages/admin/src/builder/blueprint/components.jsx	548	2026-12-29	844eb1a703
+F41	code	packages/admin/src/builder/blueprint/context-menu.d.ts	7	2026-12-29	efb390e561
+F41	code	packages/admin/src/builder/blueprint/context-menu.jsx	498	2026-12-29	4dfe5e239e
+F41	code	packages/admin/src/builder/blueprint/controls.jsx	3193	2026-12-29	b701697261
+F41	code	packages/admin/src/builder/blueprint/device-changes.js	167	2026-12-29	b123f57ba6
+F41	code	packages/admin/src/builder/blueprint/device-preview.jsx	638	2026-12-29	df1c389f78
+F41	code	packages/admin/src/builder/blueprint/editor-hidden.js	77	2026-12-29	6a0023a135
 F41	test	packages/admin/e2e/site-lock.spec.ts	54		
 F41	test	packages/admin/src/builder/blueprint/adapter/host.test.ts	605		
 F41	test	packages/admin/src/builder/blueprint/adapter/own.test.ts	109		
@@ -2112,51 +2112,51 @@ F41	test	packages/api/src/site-password-api.test.ts	297
 F41	test	packages/db/src/host-managed-restore.test.ts	259		
 F41	test	packages/db/src/host-managed-schema.test.ts	482		
 F41	test	packages/service/src/site-locks.test.ts	304		
-F42	code	packages/admin/src/builder/blueprint/editor.css	5049		
-F42	code	packages/admin/src/builder/blueprint/force-state.js	149		
-F42	code	packages/admin/src/builder/blueprint/history.js	162		
-F42	code	packages/admin/src/builder/blueprint/keep-as.jsx	54		
-F42	code	packages/admin/src/builder/blueprint/kept.d.ts	22		
-F42	code	packages/admin/src/builder/blueprint/kept.js	135		
-F42	code	packages/admin/src/builder/blueprint/kit-css.js	175		
-F42	code	packages/admin/src/builder/blueprint/kit-live.js	49		
-F42	code	packages/admin/src/builder/blueprint/library.jsx	813		
-F42	code	packages/admin/src/builder/blueprint/live-preview.js	339		
-F42	code	packages/admin/src/builder/blueprint/lock.d.ts	6		
-F42	code	packages/admin/src/builder/blueprint/lock.jsx	78		
-F42	code	packages/admin/src/builder/blueprint/mentions.js	96		
-F42	code	packages/admin/src/builder/blueprint/menu-keys.js	75		
-F42	code	packages/admin/src/builder/blueprint/navigator.jsx	843		
-F42	code	packages/admin/src/builder/blueprint/nested.js	227		
-F42	code	packages/admin/src/builder/blueprint/note-pins.js	203		
-F42	code	packages/admin/src/builder/blueprint/notes.jsx	533		
-F42	code	packages/admin/src/builder/blueprint/oculus.css	112		
-F42	code	packages/admin/src/builder/blueprint/open.ts	42		
-F42	code	packages/admin/src/builder/blueprint/palette.jsx	263		
-F42	code	packages/admin/src/builder/blueprint/panels.jsx	977		
-F42	code	packages/admin/src/builder/blueprint/preview-width.js	76		
-F42	code	packages/admin/src/builder/blueprint/publish-check.jsx	186		
-F42	code	packages/admin/src/builder/blueprint/publish-gate.js	49		
-F42	code	packages/admin/src/builder/blueprint/replace.js	66		
-F42	code	packages/admin/src/builder/blueprint/ribbon.jsx	538		
-F42	code	packages/admin/src/builder/blueprint/save-safety.jsx	653		
-F42	code	packages/admin/src/builder/blueprint/sheets.js	44		
-F42	code	packages/admin/src/builder/blueprint/shortcut-keys.js	32		
-F42	code	packages/admin/src/builder/blueprint/shortcuts.jsx	296		
-F42	code	packages/admin/src/builder/blueprint/shorthand.js	151		
-F42	code	packages/admin/src/builder/blueprint/store.js	359	2026-12-27	d6407cec0a
-F42	code	packages/admin/src/builder/blueprint/style-reset.js	68		
-F42	code	packages/admin/src/builder/blueprint/template-preview.jsx	205		
-F42	code	packages/admin/src/builder/blueprint/tree-moves.js	201		
-F42	code	packages/admin/src/builder/blueprint/tree.js	235		
-F42	code	packages/admin/src/builder/blueprint/ui.jsx	193		
-F42	code	packages/admin/src/builder/blueprint/units.js	133		
-F42	code	packages/admin/src/builder/blueprint/version-diff.js	137		
-F42	code	packages/admin/src/builder/blueprint/wp.ts	71		
-F42	code	packages/admin/src/builder/lazy.tsx	16		
-F42	code	packages/admin/src/builder/pages.ts	96		
-F42	code	packages/admin/src/builder/richtext.ts	218		
-F42	code	packages/admin/src/builder/words.ts	10		
+F42	code	packages/admin/src/builder/blueprint/editor.css	5049	2026-12-29	99f2fabf81
+F42	code	packages/admin/src/builder/blueprint/force-state.js	149	2026-12-29	aa58ce08e8
+F42	code	packages/admin/src/builder/blueprint/history.js	162	2026-12-29	fcbcfde700
+F42	code	packages/admin/src/builder/blueprint/keep-as.jsx	54	2026-12-29	6baec77d5b
+F42	code	packages/admin/src/builder/blueprint/kept.d.ts	22	2026-12-29	587070587d
+F42	code	packages/admin/src/builder/blueprint/kept.js	135	2026-12-29	ff9a26a096
+F42	code	packages/admin/src/builder/blueprint/kit-css.js	175	2026-12-29	1db30a3ba2
+F42	code	packages/admin/src/builder/blueprint/kit-live.js	49	2026-12-29	7829ec328d
+F42	code	packages/admin/src/builder/blueprint/library.jsx	813	2026-12-29	445a81f76b
+F42	code	packages/admin/src/builder/blueprint/live-preview.js	339	2026-12-29	cfce519b22
+F42	code	packages/admin/src/builder/blueprint/lock.d.ts	6	2026-12-29	ad5c52817c
+F42	code	packages/admin/src/builder/blueprint/lock.jsx	78	2026-12-29	a924bf035f
+F42	code	packages/admin/src/builder/blueprint/mentions.js	96	2026-12-29	123d1e4918
+F42	code	packages/admin/src/builder/blueprint/menu-keys.js	75	2026-12-29	2b91afbf81
+F42	code	packages/admin/src/builder/blueprint/navigator.jsx	843	2026-12-29	27373230fe
+F42	code	packages/admin/src/builder/blueprint/nested.js	227	2026-12-29	91734fdace
+F42	code	packages/admin/src/builder/blueprint/note-pins.js	203	2026-12-29	032efc175c
+F42	code	packages/admin/src/builder/blueprint/notes.jsx	533	2026-12-29	d984d13326
+F42	code	packages/admin/src/builder/blueprint/oculus.css	112	2026-12-29	794d16b868
+F42	code	packages/admin/src/builder/blueprint/open.ts	42	2026-12-29	6f0f902e2c
+F42	code	packages/admin/src/builder/blueprint/palette.jsx	263	2026-12-29	57d9d3e9bd
+F42	code	packages/admin/src/builder/blueprint/panels.jsx	977	2026-12-29	31640bf447
+F42	code	packages/admin/src/builder/blueprint/preview-width.js	76	2026-12-29	09e107bd8d
+F42	code	packages/admin/src/builder/blueprint/publish-check.jsx	186	2026-12-29	0b92416627
+F42	code	packages/admin/src/builder/blueprint/publish-gate.js	49	2026-12-29	83b5986d39
+F42	code	packages/admin/src/builder/blueprint/replace.js	66	2026-12-29	3adb704900
+F42	code	packages/admin/src/builder/blueprint/ribbon.jsx	538	2026-12-29	6711b256fe
+F42	code	packages/admin/src/builder/blueprint/save-safety.jsx	653	2026-12-29	543867dd03
+F42	code	packages/admin/src/builder/blueprint/sheets.js	44	2026-12-29	70234d1c26
+F42	code	packages/admin/src/builder/blueprint/shortcut-keys.js	32	2026-12-29	e049a0cd3f
+F42	code	packages/admin/src/builder/blueprint/shortcuts.jsx	296	2026-12-29	d93d4cc6a3
+F42	code	packages/admin/src/builder/blueprint/shorthand.js	151	2026-12-29	2a7828bfc9
+F42	code	packages/admin/src/builder/blueprint/store.js	359	2026-12-29	c7b2150196
+F42	code	packages/admin/src/builder/blueprint/style-reset.js	68	2026-12-29	12e41fc160
+F42	code	packages/admin/src/builder/blueprint/template-preview.jsx	205	2026-12-29	43ffc0d453
+F42	code	packages/admin/src/builder/blueprint/tree-moves.js	201	2026-12-29	34315100c5
+F42	code	packages/admin/src/builder/blueprint/tree.js	235	2026-12-29	14cae953c6
+F42	code	packages/admin/src/builder/blueprint/ui.jsx	193	2026-12-29	60c0a64460
+F42	code	packages/admin/src/builder/blueprint/units.js	133	2026-12-29	cb96769439
+F42	code	packages/admin/src/builder/blueprint/version-diff.js	137	2026-12-29	3d839b06da
+F42	code	packages/admin/src/builder/blueprint/wp.ts	71	2026-12-29	c8916b8b40
+F42	code	packages/admin/src/builder/lazy.tsx	16	2026-12-29	9649300362
+F42	code	packages/admin/src/builder/pages.ts	96	2026-12-29	498cc4f2b7
+F42	code	packages/admin/src/builder/richtext.ts	218	2026-12-29	17941d2fee
+F42	code	packages/admin/src/builder/words.ts	10	2026-12-29	be69083d82
 F42	test	packages/admin/src/builder/blueprint/tests/editor-helpers.cases.d.ts	2		
 F42	test	packages/admin/src/builder/blueprint/tests/editor-helpers.cases.js	270		
 F42	test	packages/admin/src/builder/blueprint/tests/history-kit.cases.d.ts	2		
@@ -2169,58 +2169,58 @@ F42	test	packages/admin/src/builder/blueprint/tests/nested.cases.js	284
 F42	test	packages/admin/src/builder/richtext.test.ts	94		
 F42	test	packages/admin/src/notifications/words.test.ts	87		
 F42	test	packages/admin/src/words.test.ts	210		
-F43	code	packages/core/src/effective-brand.ts	56		
-F43	code	packages/core/src/legal-starter-words.ts	284		
-F43	code	packages/core/src/legal-starters.ts	124		
-F43	code	packages/core/src/messages.ts	396		
-F43	code	packages/core/src/packs.ts	514		
-F43	code	packages/core/src/page-part-list.ts	209		
-F43	code	packages/core/src/page-parts.ts	301		
-F43	code	packages/core/src/site-check-marks.ts	40		
-F43	code	packages/core/src/site-checks.ts	70		
-F43	code	packages/core/src/site-exhibit-parts.ts	290	2026-12-27	15b413de45
-F43	code	packages/core/src/site-exhibits.ts	153		
-F43	code	packages/core/src/site-field-display.ts	261		
-F43	code	packages/core/src/site-header-footer.ts	776		
-F43	code	packages/core/src/site-languages.ts	130		
-F43	code	packages/core/src/site-menus.ts	529	2026-12-27	8a1058d317
-F43	code	packages/core/src/site-news.ts	208		
-F43	code	packages/core/src/site-page-parts.ts	337		
-F43	code	packages/core/src/site-pages.ts	1979		
-F43	code	packages/core/src/site-redirects.ts	146		
-F43	code	packages/core/src/site-search.ts	276		
-F43	code	packages/core/src/standard-page-list.ts	19		
-F43	code	packages/core/src/standard-pages.ts	164		
-F43	code	packages/core/src/starter-site.ts	436		
-F43	code	packages/core/src/starter-themes.ts	939		
-F43	code	packages/core/src/theme-color-roles.ts	186		
-F43	code	packages/core/src/themes.ts	676		
-F43	code	packages/db/src/packs.ts	178		
-F43	code	packages/db/src/site-advanced-design.ts	90		
-F43	code	packages/db/src/site-designs.ts	203		
-F43	code	packages/db/src/site-field-displays.ts	97		
-F43	code	packages/db/src/site-footer-credit.ts	100		
-F43	code	packages/db/src/site-header-footers.ts	94		
-F43	code	packages/db/src/site-header-versions.ts	121	2026-12-27	7f3157fa66
-F43	code	packages/db/src/site-languages.ts	117		
-F43	code	packages/db/src/site-logos.ts	300		
-F43	code	packages/db/src/site-media.ts	267		
-F43	code	packages/db/src/site-menus.ts	110		
-F43	code	packages/db/src/site-news.ts	388		
-F43	code	packages/db/src/site-page-parts.ts	1172		
-F43	code	packages/db/src/site-page-revisions.ts	162		
-F43	code	packages/db/src/site-pages.ts	85		
-F43	code	packages/db/src/site-redirects.ts	200		
-F43	code	packages/db/src/site-search-settings.ts	132		
-F43	code	packages/db/src/themes.ts	234		
-F43	code	packages/service/src/packs.ts	299		
-F43	code	packages/service/src/site-advanced-design.ts	155		
-F43	code	packages/service/src/site-copies.ts	300	2026-12-27	0b658ca9bb
-F43	code	packages/service/src/site-exhibits.ts	320		
-F43	code	packages/service/src/site-footer-credit.ts	122		
-F43	code	packages/service/src/site-header-versions.ts	245	2026-12-27	b322a38266
-F43	code	packages/service/src/site-languages.ts	155		
-F43	code	packages/service/src/site-logos.ts	557		
+F43	code	packages/core/src/effective-brand.ts	56	2026-12-29	2c2d49509f
+F43	code	packages/core/src/legal-starter-words.ts	284	2026-12-29	9b4d98e401
+F43	code	packages/core/src/legal-starters.ts	124	2026-12-29	8890242728
+F43	code	packages/core/src/messages.ts	396	2026-12-29	e58f241834
+F43	code	packages/core/src/packs.ts	514	2026-12-29	00b29a95c3
+F43	code	packages/core/src/page-part-list.ts	209	2026-12-29	dee4c11f85
+F43	code	packages/core/src/page-parts.ts	301	2026-12-29	9ac67afa5d
+F43	code	packages/core/src/site-check-marks.ts	40	2026-12-29	9879ba1ba5
+F43	code	packages/core/src/site-checks.ts	70	2026-12-29	c63ce3f0b0
+F43	code	packages/core/src/site-exhibit-parts.ts	290	2026-12-29	15b413de45
+F43	code	packages/core/src/site-exhibits.ts	153	2026-12-29	1cde454087
+F43	code	packages/core/src/site-field-display.ts	261	2026-12-29	c3ffbbc347
+F43	code	packages/core/src/site-header-footer.ts	776	2026-12-29	c32020402d
+F43	code	packages/core/src/site-languages.ts	130	2026-12-29	1f02d5cf79
+F43	code	packages/core/src/site-menus.ts	529	2026-12-29	7b65c2f7bf
+F43	code	packages/core/src/site-news.ts	208	2026-12-29	c4fb77b35b
+F43	code	packages/core/src/site-page-parts.ts	337	2026-12-29	7df47aec47
+F43	code	packages/core/src/site-pages.ts	1979	2026-12-29	a0379f5478
+F43	code	packages/core/src/site-redirects.ts	146	2026-12-29	7740d0a15c
+F43	code	packages/core/src/site-search.ts	276	2026-12-29	e6a1b44490
+F43	code	packages/core/src/standard-page-list.ts	19	2026-12-29	7031311a18
+F43	code	packages/core/src/standard-pages.ts	164	2026-12-29	b784852ce9
+F43	code	packages/core/src/starter-site.ts	436	2026-12-29	2cb5b8e8c6
+F43	code	packages/core/src/starter-themes.ts	939	2026-12-29	e90dbf0595
+F43	code	packages/core/src/theme-color-roles.ts	186	2026-12-29	5d7afa494a
+F43	code	packages/core/src/themes.ts	676	2026-12-29	2418204974
+F43	code	packages/db/src/packs.ts	178	2026-12-29	0ee7589ce5
+F43	code	packages/db/src/site-advanced-design.ts	90	2026-12-29	448a5fcbdc
+F43	code	packages/db/src/site-designs.ts	203	2026-12-29	d337772ce6
+F43	code	packages/db/src/site-field-displays.ts	97	2026-12-29	67bf1f9e04
+F43	code	packages/db/src/site-footer-credit.ts	100	2026-12-29	1c4e9c593b
+F43	code	packages/db/src/site-header-footers.ts	94	2026-12-29	86f793f770
+F43	code	packages/db/src/site-header-versions.ts	121	2026-12-29	7f3157fa66
+F43	code	packages/db/src/site-languages.ts	117	2026-12-29	918b2da498
+F43	code	packages/db/src/site-logos.ts	300	2026-12-29	e2ff70550a
+F43	code	packages/db/src/site-media.ts	267	2026-12-29	5a3cda0c07
+F43	code	packages/db/src/site-menus.ts	110	2026-12-29	c12c018f44
+F43	code	packages/db/src/site-news.ts	388	2026-12-29	e952648025
+F43	code	packages/db/src/site-page-parts.ts	1172	2026-12-29	921d41f6c7
+F43	code	packages/db/src/site-page-revisions.ts	162	2026-12-29	5e50bbd9a2
+F43	code	packages/db/src/site-pages.ts	85	2026-12-29	0a6857cd80
+F43	code	packages/db/src/site-redirects.ts	200	2026-12-29	8a0a8cd5c3
+F43	code	packages/db/src/site-search-settings.ts	132	2026-12-29	b348ff39a9
+F43	code	packages/db/src/themes.ts	234	2026-12-29	44fcf3a378
+F43	code	packages/service/src/packs.ts	299	2026-12-29	756a5b77e1
+F43	code	packages/service/src/site-advanced-design.ts	155	2026-12-29	c4a4dc55b8
+F43	code	packages/service/src/site-copies.ts	300	2026-12-29	74af93a8e6
+F43	code	packages/service/src/site-exhibits.ts	320	2026-12-29	360bd44baf
+F43	code	packages/service/src/site-footer-credit.ts	122	2026-12-29	12faac18bb
+F43	code	packages/service/src/site-header-versions.ts	245	2026-12-29	39d72f317d
+F43	code	packages/service/src/site-languages.ts	155	2026-12-29	397108ead0
+F43	code	packages/service/src/site-logos.ts	557	2026-12-29	84d1502814
 F43	test	packages/admin/src/sitedesign/legal-starters.test.ts	80		
 F43	test	packages/api/src/site-advanced-design-api.test.ts	173		
 F43	test	packages/api/src/site-copies-api.test.ts	73		
@@ -2259,54 +2259,54 @@ F43	test	packages/service/src/site-header-versions.test.ts	333
 F43	test	packages/service/src/site-redirects.test.ts	349		
 F43	test	packages/service/src/starter-site.test.ts	380		
 F43	test	packages/service/src/themes.test.ts	2767		
-F44	code	packages/service/src/site-media.ts	475		
-F44	code	packages/service/src/site-news.ts	476		
-F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-27	4bb12569d2
-F44	code	packages/service/src/site-page-lists.ts	214	2026-12-27	b6116a6c99
+F44	code	packages/service/src/site-media.ts	475	2026-12-29	31f690950d
+F44	code	packages/service/src/site-news.ts	476	2026-12-29	39ad23080c
+F44	code	packages/service/src/site-page-changes.ts	1485	2026-12-29	62dae0d6b8
+F44	code	packages/service/src/site-page-lists.ts	214	2026-12-29	b0f7496984
 F44	code	packages/service/src/site-page-revisions.ts	232	2026-12-27	ff354a5c30
-F44	code	packages/service/src/site-redirects.ts	173		
-F44	code	packages/service/src/site-search.ts	182		
-F44	code	packages/service/src/themes.ts	3048		
-F44	code	packages/api/src/themes-api.ts	1668		
-F44	code	packages/admin/src/settings/MapSettings.tsx	237		
-F44	code	packages/admin/src/settings/PageText.tsx	316		
-F44	code	packages/admin/src/settings/PageTextLazy.tsx	13		
-F44	code	packages/admin/src/settings/PortalSettings.tsx	145		
-F44	code	packages/admin/src/settings/Publishing.tsx	152		
-F44	code	packages/admin/src/settings/RecordLinks.tsx	106		
-F44	code	packages/admin/src/settings/SavedPages.tsx	89		
-F44	code	packages/admin/src/settings/SitePublicPath.tsx	176		
-F44	code	packages/admin/src/settings/StarterLinks.tsx	385		
-F44	code	packages/admin/src/settings/Translations.tsx	362		
-F44	code	packages/admin/src/sitedesign/ArrangeList.module.css	58		
-F44	code	packages/admin/src/sitedesign/ArrangeList.tsx	178		
-F44	code	packages/admin/src/sitedesign/ArrangePage.module.css	139		
-F44	code	packages/admin/src/sitedesign/ArrangePage.tsx	548		
-F44	code	packages/admin/src/sitedesign/BrokenLinksTab.tsx	138		
-F44	code	packages/admin/src/sitedesign/CategoryIcons.tsx	70		
-F44	code	packages/admin/src/sitedesign/EmbedSettings.tsx	149		
-F44	code	packages/admin/src/sitedesign/ExhibitBar.tsx	169	2026-12-27	3193d6b280
-F44	code	packages/admin/src/sitedesign/ExhibitCodes.module.css	52		
-F44	code	packages/admin/src/sitedesign/ExhibitCodes.tsx	157		
-F44	code	packages/admin/src/sitedesign/ExhibitEditor.tsx	454		
+F44	code	packages/service/src/site-redirects.ts	173	2026-12-29	ef61343099
+F44	code	packages/service/src/site-search.ts	182	2026-12-29	72a448237c
+F44	code	packages/service/src/themes.ts	3048	2026-12-29	eb95c2fadd
+F44	code	packages/api/src/themes-api.ts	1668	2026-12-29	4355885f13
+F44	code	packages/admin/src/settings/MapSettings.tsx	237	2026-12-29	16d894ff13
+F44	code	packages/admin/src/settings/PageText.tsx	316	2026-12-29	7d2cf0b932
+F44	code	packages/admin/src/settings/PageTextLazy.tsx	13	2026-12-29	1835213db7
+F44	code	packages/admin/src/settings/PortalSettings.tsx	145	2026-12-29	9e36724c80
+F44	code	packages/admin/src/settings/Publishing.tsx	152	2026-12-29	ed7c93d7a3
+F44	code	packages/admin/src/settings/RecordLinks.tsx	106	2026-12-29	efbf892a88
+F44	code	packages/admin/src/settings/SavedPages.tsx	89	2026-12-29	e87ff62045
+F44	code	packages/admin/src/settings/SitePublicPath.tsx	176	2026-12-29	48deb2ff77
+F44	code	packages/admin/src/settings/StarterLinks.tsx	385	2026-12-29	da7e7828bc
+F44	code	packages/admin/src/settings/Translations.tsx	362	2026-12-29	b327980374
+F44	code	packages/admin/src/sitedesign/ArrangeList.module.css	58	2026-12-29	d90afcc7d5
+F44	code	packages/admin/src/sitedesign/ArrangeList.tsx	178	2026-12-29	6959b89996
+F44	code	packages/admin/src/sitedesign/ArrangePage.module.css	139	2026-12-29	23dd34a147
+F44	code	packages/admin/src/sitedesign/ArrangePage.tsx	548	2026-12-29	d02a8f62c1
+F44	code	packages/admin/src/sitedesign/BrokenLinksTab.tsx	138	2026-12-29	07ba15879a
+F44	code	packages/admin/src/sitedesign/CategoryIcons.tsx	70	2026-12-29	c71f7ad89b
+F44	code	packages/admin/src/sitedesign/EmbedSettings.tsx	149	2026-12-29	59ce19924b
+F44	code	packages/admin/src/sitedesign/ExhibitBar.tsx	169	2026-12-29	93fb2f58bc
+F44	code	packages/admin/src/sitedesign/ExhibitCodes.module.css	52	2026-12-29	e4c0511d77
+F44	code	packages/admin/src/sitedesign/ExhibitCodes.tsx	157	2026-12-29	61c778f064
+F44	code	packages/admin/src/sitedesign/ExhibitEditor.tsx	454	2026-12-29	bc06ed7c09
 F44	code	packages/admin/src/sitedesign/ExhibitEditors.tsx	140	2026-12-27	aa4e6ee03f
-F44	code	packages/admin/src/sitedesign/ExhibitGone.tsx	51		
-F44	code	packages/admin/src/sitedesign/ExhibitHeader.tsx	219		
-F44	code	packages/admin/src/sitedesign/ExhibitLook.tsx	157		
+F44	code	packages/admin/src/sitedesign/ExhibitGone.tsx	51	2026-12-29	fa60f06bbd
+F44	code	packages/admin/src/sitedesign/ExhibitHeader.tsx	219	2026-12-29	49b53e9c5a
+F44	code	packages/admin/src/sitedesign/ExhibitLook.tsx	157	2026-12-29	edfd2055ce
 F44	code	packages/admin/src/sitedesign/ExhibitPages.tsx	309	2026-12-27	818c5f71b7
 F44	code	packages/admin/src/sitedesign/ExhibitPreview.tsx	163	2026-12-27	702b55c3d3
 F44	code	packages/admin/src/sitedesign/ExhibitReview.tsx	187	2026-12-27	373a8a0a92
-F44	code	packages/admin/src/sitedesign/ExhibitTouch.tsx	95		
-F44	code	packages/admin/src/sitedesign/ExhibitsTab.tsx	420		
-F44	code	packages/admin/src/sitedesign/FieldDisplay.tsx	180		
-F44	code	packages/admin/src/sitedesign/HeaderElements.tsx	136		
-F44	code	packages/admin/src/sitedesign/HeaderPictureCard.module.css	122		
-F44	code	packages/admin/src/sitedesign/HeaderPictureCard.tsx	337		
-F44	code	packages/admin/src/sitedesign/HeaderSettings.tsx	99		
-F44	code	packages/admin/src/sitedesign/HeaderVersions.tsx	198		
-F44	code	packages/admin/src/sitedesign/HeadersFootersTab.tsx	524		
-F44	code	packages/admin/src/sitedesign/LessonFields.tsx	370		
-F44	code	packages/admin/src/sitedesign/LookFields.tsx	151		
+F44	code	packages/admin/src/sitedesign/ExhibitTouch.tsx	95	2026-12-29	7e78823461
+F44	code	packages/admin/src/sitedesign/ExhibitsTab.tsx	420	2026-12-29	df08398fa5
+F44	code	packages/admin/src/sitedesign/FieldDisplay.tsx	180	2026-12-29	bf8455f7a1
+F44	code	packages/admin/src/sitedesign/HeaderElements.tsx	136	2026-12-29	27a263fff4
+F44	code	packages/admin/src/sitedesign/HeaderPictureCard.module.css	122	2026-12-29	c1a7dbf38b
+F44	code	packages/admin/src/sitedesign/HeaderPictureCard.tsx	337	2026-12-29	e7e4d13945
+F44	code	packages/admin/src/sitedesign/HeaderSettings.tsx	99	2026-12-29	2d902de31d
+F44	code	packages/admin/src/sitedesign/HeaderVersions.tsx	198	2026-12-29	78490f8e34
+F44	code	packages/admin/src/sitedesign/HeadersFootersTab.tsx	524	2026-12-29	015fe9db44
+F44	code	packages/admin/src/sitedesign/LessonFields.tsx	370	2026-12-29	26f4b70bc7
+F44	code	packages/admin/src/sitedesign/LookFields.tsx	151	2026-12-29	db7227a339
 F44	test	packages/admin/src/settings/PageText.test.tsx	160		
 F44	test	packages/admin/src/settings/PortalSettings.test.tsx	82		
 F44	test	packages/admin/src/settings/Publishing.test.tsx	135		
@@ -2645,33 +2645,33 @@ F49	test	packages/admin/src/wizard/ObjectMovement.test.tsx	261
 F49	test	packages/api/src/treatments-api.test.ts	315		
 F49	test	packages/api/src/work-stages-api.test.ts	148		
 F49	test	packages/core/src/report.test.ts	385		
-F50	code	packages/core/src/link-label-report.ts	252		
-F50	code	packages/core/src/notifications.ts	283		
-F50	code	packages/core/src/organizations.ts	305		
-F50	code	packages/core/src/record-sets.ts	105		
-F50	code	packages/core/src/report-shares.ts	518		
-F50	code	packages/core/src/report.ts	694		
-F50	code	packages/core/src/term-uri-report.ts	157		
-F50	code	packages/db/src/alert-notices.ts	269		
-F50	code	packages/db/src/notifications.ts	594		
-F50	code	packages/db/src/organization-time-zone.ts	101		
-F50	code	packages/db/src/record-sets.ts	191		
-F50	code	packages/db/src/report-share-replies.ts	217		
+F50	code	packages/core/src/link-label-report.ts	252	2026-12-29	e7fdb2ef8e
+F50	code	packages/core/src/notifications.ts	283	2026-12-29	035678bc4e
+F50	code	packages/core/src/organizations.ts	305	2026-12-29	2d4ff38a57
+F50	code	packages/core/src/record-sets.ts	105	2026-12-29	b3fb656187
+F50	code	packages/core/src/report-shares.ts	518	2026-12-29	4635304b70
+F50	code	packages/core/src/report.ts	694	2026-12-29	88c5f9804b
+F50	code	packages/core/src/term-uri-report.ts	157	2026-12-29	1a3cde9e76
+F50	code	packages/db/src/alert-notices.ts	269	2026-12-29	4360f40af3
+F50	code	packages/db/src/notifications.ts	594	2026-12-29	5f44f5c968
+F50	code	packages/db/src/organization-time-zone.ts	101	2026-12-29	997eed5099
+F50	code	packages/db/src/record-sets.ts	191	2026-12-29	58c8244a16
+F50	code	packages/db/src/report-share-replies.ts	217	2026-12-29	2026e3098d
 F50	code	packages/db/src/report-shares.ts	216	2026-12-27	6551dfa77f
-F50	code	packages/db/src/saved-reports.ts	193		
-F50	code	packages/db/src/shares.ts	467		
-F50	code	packages/service/src/code128.ts	142		
-F50	code	packages/service/src/date-reminders.ts	167		
-F50	code	packages/service/src/notification-sources.ts	1361		
-F50	code	packages/service/src/notifications.ts	453		
-F50	code	packages/service/src/place-labels.ts	58		
-F50	code	packages/service/src/record-sets.ts	301		
-F50	code	packages/service/src/report-replies.ts	670		
-F50	code	packages/service/src/report-shares.ts	462		
-F50	code	packages/service/src/report-sources.ts	277		
-F50	code	packages/service/src/saved-reports.ts	394		
-F50	code	packages/service/src/shares.ts	624		
-F50	code	packages/api/src/alert-notices.ts	90		
+F50	code	packages/db/src/saved-reports.ts	193	2026-12-29	a6fee5fc20
+F50	code	packages/db/src/shares.ts	467	2026-12-29	b970079fd0
+F50	code	packages/service/src/code128.ts	142	2026-12-29	3d0d247cf5
+F50	code	packages/service/src/date-reminders.ts	167	2026-12-29	c38a4f063f
+F50	code	packages/service/src/notification-sources.ts	1361	2026-12-29	6c81df6c25
+F50	code	packages/service/src/notifications.ts	453	2026-12-29	23728502bd
+F50	code	packages/service/src/place-labels.ts	58	2026-12-29	4fe1456695
+F50	code	packages/service/src/record-sets.ts	301	2026-12-29	ac60b33ef1
+F50	code	packages/service/src/report-replies.ts	670	2026-12-29	a4e748c5e4
+F50	code	packages/service/src/report-shares.ts	462	2026-12-29	d00e358ae8
+F50	code	packages/service/src/report-sources.ts	277	2026-12-29	e4ec7c1206
+F50	code	packages/service/src/saved-reports.ts	394	2026-12-29	7813254d1c
+F50	code	packages/service/src/shares.ts	624	2026-12-29	f2dd86f12e
+F50	code	packages/api/src/alert-notices.ts	90	2026-12-29	d012f36945
 F50	test	packages/admin/src/shares/Shares.test.tsx	542		
 F50	test	packages/api/src/alert-notices.test.ts	86		
 F50	test	packages/api/src/notification-sources.followups.test.ts	218		
@@ -3528,3 +3528,9 @@ F49	test	packages/admin/src/care/openForms.test.tsx	294
 F49	test	packages/admin/src/conservation/Treatments.test.tsx	75		
 F49	test	packages/admin/src/assessments/AssessmentReport.test.tsx	53		
 F09	test	packages/api/src/public-portal.test.ts	29		
+F34	code	packages/admin/src/records/lookup-enter.ts	16	2026-12-29	bc0bc13356
+F36	test	packages/db/src/full-backup-listing.test.ts	56		
+F41	code	packages/admin/src/builder/blueprint/tree.d.ts	3	2026-12-29	e517f32c9a
+F41	code	packages/admin/src/builder/blueprint/compare.d.ts	3	2026-12-29	0a61360a15
+F41	code	packages/admin/src/builder/blueprint/controls.d.ts	15	2026-12-29	26eba74c52
+F44	test	packages/admin/src/settings/RecordLinks.test.tsx	37		
