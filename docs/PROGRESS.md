@@ -4,6 +4,12 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-30 3:34 AM CT · Merge run · Merged: B26 to B42 (S-1938, S-1947, S-3121, S-3160 to S-3240, S-3300 to S-3374) and full review runs F45 and F47 (John's list)
+
+- Profiles, messages, tickets, visitors' messages, managing people and sites, Help inside Oculus, one simpler builder, the Storage page, missing items, backup progress, and 35 problems fixed by the review. The full test passed on PostgreSQL 15 and 19 (run 52706549013): 16,224 tests and 85 in the browser. Baseline 15,831 to 16,224. All 42 build groups and 54 of the 56 review runs are merged; F55 and F56 are left. **Needs the database update:** 1485, 1486 (B31's 1510, renumbered), 1500 to 1507.
+- Mended while joining: a full backup that can be carried on keeps its unfinished file when the process is told to exit (B32 beside F36); "More tools" opens in an exhibit (B35 beside F41); Slides in a header, whose import B35 had dropped, with a test that finds such names in the builder's unchecked files (scripts/builder-names.test.mjs); the top bar's search no longer covers Add beside the Messages icon; Add a team member follows both F47 and B39; sites can't take the names help, messages, tickets, directory and profile; stored rows shown to survive 1502 and 1503.
+- The start-up budget is still full: 332 of 332.
+
 ## 2026-12-29 8:58 PM CT · Merge run · Merged: B22 to B25 (S-3100, S-3110, S-3120, S-3130, S-3140, S-3150) and full review runs F34, F36, F40 to F44 and F50 (John's list)
 
 - Large files in pieces up to 2 GB, a full map under Explore, the Updates page as one card, one Health tab, drawings for places with no photo, and 114 problems fixed by the review, under S-1830 to S-1999. The full test passed on PostgreSQL 15 and 19 (run 52651257239): 15,831 tests and 76 in the browser. Baseline 15,654 to 15,831. 52 of the 56 review runs are merged. No database update.

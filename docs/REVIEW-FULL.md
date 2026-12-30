@@ -57,9 +57,9 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F42 | Page builder: panels, saving and styles | 45 | 14,435 | 12 | S-1910 to S-1919 | 1323 to 1325 | Jan 5, 6:40 AM | Done, 2026-12-29: 16 problems fixed |
 | F43 | Site pages, menus, themes (rules) | 52 | 15,702 | 38 | S-1920 to S-1929 | 1326 to 1328 | Jan 5, 11:40 AM | Done, 2026-12-29: 10 problems fixed |
 | F44 | Site pages, menus, themes and exhibits (saving, screens) | 48 | 15,904 | 17 | S-1930 to S-1939 | 1329 to 1331 | Jan 5, 4:40 PM | Done, 2026-12-29: 8 problems fixed |
-| F45 | Site design screens | 43 | 11,719 | 12 | S-1940 to S-1949 | 1332 to 1334 | Jan 5, 9:40 PM | Not started |
+| F45 | Site design screens | 43 | 11,719 | 12 | S-1940 to S-1949 | 1332 to 1334 | Jan 5, 9:40 PM | Done, 2026-12-30: 13 problems fixed |
 | F46 | People, researchers and members (data) | 27 | 14,456 | 20 | S-1950 to S-1959 | 1335 to 1337 | Jan 6, 1:40 AM | Done, 2026-12-29: 5 problems fixed |
-| F47 | People, researchers and members (screens) | 57 | 13,424 | 22 | S-1960 to S-1969 | 1338 to 1340 | Jan 6, 6:40 AM | Not started |
+| F47 | People, researchers and members (screens) | 57 | 13,424 | 22 | S-1960 to S-1969 | 1338 to 1340 | Jan 6, 6:40 AM | Done, 2026-12-30: 22 problems fixed |
 | F48 | Care, conservation and inventories (data) | 43 | 16,592 | 27 | S-1970 to S-1979 | 1341 to 1343 | Jan 6, 11:40 AM | Done, 2026-12-29: 12 problems fixed |
 | F49 | Care, storage moves and exhibitions (screens) | 59 | 15,267 | 11 | S-1980 to S-1989 | 1344 to 1346 | Jan 6, 4:40 PM | Done, 2026-12-29: 18 problems fixed |
 | F50 | Reports, sharing and notices (data) | 27 | 9,561 | 18 | S-1990 to S-1999 | 1347 to 1349 | Jan 6, 9:40 PM | Done, 2026-12-29: 10 problems fixed |

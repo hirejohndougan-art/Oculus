@@ -600,3 +600,38 @@ F50	2026-12-29	merged	After a notice was cleared, a second request for copies of
 F50	2026-12-29	merged	After the notice about rights ending was cleared, nothing was said when one had ended, if another ended later	Kept using a picture after permission for it had run out
 F50	2026-12-29	merged	Opening the list of saved sets read every record number of every set, only to count them	Slowed the server or used up its memory with many large sets
 F50	2026-12-29	merged	Undoing a change to an urgent notice could put it away for years, and a far-off date gave a server error	Hid a failed backup from the person who did it
+F45	2026-12-29	merged	In Site settings, who may see the public site, the languages, the footer line and Advanced design were shown as they were on an earlier visit, though someone else had changed them since	Showed a closed site as open, and one Save could undo a colleague's change unseen
+F45	2026-12-29	merged	A menu changed while the change before it was still being saved lost the later one if the person went to another screen	Left a menu on the site without its last link, with nothing said
+F45	2026-12-29	merged	Edit on another news post or event opened it over the one being written, and pressing it during a save could put one post's words into another	Lost a post not saved yet, or wrote over a different one
+F45	2026-12-29	merged	A page layout chosen by someone else since the screen was last open was put back to the old one by the next save, and a refused save gave no way on	Undid a colleague's design work unseen
+F45	2026-12-29	merged	After the password was asked for, installing a theme or pack or saving a copy of the look left the lists as they were, and a refusal was never said	Made people install the same thing twice, or think it was installed when it wasn't
+F45	2026-12-29	merged	A page or shared block that couldn't be deleted because something still used it could not be put back, so nothing else on the Pages screen could be saved	Made someone leave the screen and lose everything else typed there
+F45	2026-12-29	merged	The Google screen opened with the words of an earlier visit, and when someone else had saved since, Save was refused with no way to load their version	Left people typing into old words that could never be saved
+F45	2026-12-29	merged	A news post or event changed by someone else could not be published, hidden or deleted from the list until the screen was opened again	Kept a wrong post on the public site longer than it had to be
+F45	2026-12-29	merged	A new logo put in place of the old one still showed the old picture in Design	Made people think the new logo hadn't been saved, and send it again
+F45	2026-12-29	merged	A new post or event opened with the last one's error beside its boxes	Pointed people to a mistake they hadn't made
+F45	2026-12-29	merged	When the list of installed packs couldn't be read, Design said none were installed	Led someone to install a pack again, which was then refused
+F45	2026-12-29	merged	A pack deleted after it was ticked stopped the choice of the others from being saved	Left a site without the page sections its staff had chosen
+F45	2026-12-29	merged	On the Google screen, the reason a setting was refused was never shown at its own box, and the closed part holding it stayed closed	Left people hunting for which setting to put right
+F47	2026-12-29	merged	In the audit trail, typing a record number that isn't one took the whole filter away, leaving only an error	Left someone stuck, with no way to try again but reloading the page
+F47	2026-12-29	merged	The audit trail's From and To days were London's, while the times it shows are local	Left out changes made in the evening, so a search for one day looked complete when it wasn't
+F47	2026-12-29	merged	Asking for, cancelling or ending someone's system manager rights showed in the audit trail as a computer name	Made the most serious changes to who runs Oculus hard to recognize
+F47	2026-12-29	merged	A role the organization made itself was shown on the People pages and in the audit trail by its internal name	Made it unclear what someone may do
+F47	2026-12-29	merged	The Roles page said your own roles would come in a later update, though they exist	Kept people from finding and using them
+F47	2026-12-29	merged	Going back from one person's page to another's kept the first one's open question and typed code	Could have disabled or changed the wrong person's account
+F47	2026-12-29	merged	The Spanish screens still had English words in the audit trail, dates and shared items	Confused staff who work in Spanish
+F47	2026-12-29	merged	Going back from one researcher's page to another's kept the first one's details in the form	Saved one researcher's name, phone and email over another's
+F47	2026-12-29	merged	Saving a researcher erased the note about the ID that was checked	Lost a record of the check without a word
+F47	2026-12-29	merged	When a researcher's requests couldn't be read, their page said there was nothing	Let a box stay out unnoticed
+F47	2026-12-29	merged	The closing-time list didn't say when it was too long to show whole	Let an item that hadn't come back go unnoticed
+F47	2026-12-29	merged	After a list of shared items was refreshed, Show more did nothing though it said it had	Hid older offers and shared items for good, until the page was reloaded
+F47	2026-12-29	merged	When all of a typed name's records were linked, the answer vanished with the name	Left no way to know how many were saved or sent for review
+F47	2026-12-29	merged	Trying again after adding a new person from a typed name could add the same person twice	Made duplicate people to merge later
+F47	2026-12-29	merged	Adding a team member to one part of the catalog without choosing the part gave them all of it	Let someone see and change records they were never meant to
+F47	2026-12-29	merged	The team member steps asked a site manager for an email address, though only system managers can invite	Ended in a refusal after every question was answered
+F47	2026-12-29	merged	After a team member was added, the page still said to choose Save again	Could have sent the invitation twice
+F47	2026-12-29	merged	Shared reports, checked-out items and reading room statistics used London's day, not the local one	Showed tomorrow's date in the evening, and started a report on the wrong month
+F47	2026-12-29	merged	A lost connection on a person's or place's page was shown as the record not existing	Made people think a record had been deleted
+F47	2026-12-29	merged	Closing a question on the People pages without answering lost the keyboard's place	Sent keyboard and screen reader users back to the top of the page
+F47	2026-12-29	merged	Pressing Enter while building a name from its parts saved the record without the name	Saved a record before it was ready
+F47	2026-12-29	merged	A form about copies left open while someone else changed the same details saved over their change	Lost a colleague's work without a word
