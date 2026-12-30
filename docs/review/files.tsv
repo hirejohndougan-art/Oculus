@@ -3546,9 +3546,9 @@ F01	test	packages/admin/src/assistant/ClaudePanel.test.tsx	257
 F01	test	packages/db/src/connector.test.ts	305		
 F03	test	packages/db/src/sign-in-work.test.ts	56		
 F05	test	packages/api/src/command-links.test.ts	28		
-F05	code	packages/db/src/link-fix.ts	59		
+F05	code	packages/db/src/link-fix.ts	59	2026-12-30	449140c39b
 F05	test	packages/db/src/link-fix.test.ts	86		
-F05	code	packages/api/src/broken-link-fix.ts	112		
+F05	code	packages/api/src/broken-link-fix.ts	112	2026-12-30	14562dcdbc
 F05	test	packages/api/src/broken-link-fix.test.ts	142		
 F06	test	packages/service/src/service-on-demand.test.ts	22		
 F06	test	packages/api/src/cgi-log.test.ts	26		
@@ -3559,55 +3559,55 @@ F06	test	packages/api/src/cgi-background.test.ts	170
 F07	test	packages/api/src/public-search-kinds.test.ts	21		
 F07	test	packages/api/src/public-place-icon.test.ts	41		
 F07	test	packages/core/src/tour-route.test.ts	53		
-F07	code	packages/api/src/public-place-icon.ts	62		
-F07	code	packages/api/browser/old-map-picture.js	79		
-F07	code	packages/api/src/old-maps-api.ts	81		
-F07	code	packages/api/browser/old-map.js	148		
+F07	code	packages/api/src/public-place-icon.ts	62	2026-12-30	ff07db39bc
+F07	code	packages/api/browser/old-map-picture.js	79	2026-12-30	69e781a935
+F07	code	packages/api/src/old-maps-api.ts	81	2026-12-30	dc6f90c1a1
+F07	code	packages/api/browser/old-map.js	148	2026-12-30	593cf1ad38
 F07	test	packages/db/src/picture-word-hits.test.ts	174		
-F07	code	packages/api/src/public-tour.ts	199		
-F07	code	packages/db/src/old-maps.ts	205		
+F07	code	packages/api/src/public-tour.ts	199	2026-12-30	af166a18fb
+F07	code	packages/db/src/old-maps.ts	205	2026-12-30	662b8401bd
 F07	test	packages/api/src/public-map.test.ts	243		
-F07	code	packages/api/src/public-map.ts	252		
+F07	code	packages/api/src/public-map.ts	252	2026-12-30	d8d147dd19
 F07	test	packages/core/src/old-maps.test.ts	255		
-F07	code	packages/api/src/live-map.ts	256		
+F07	code	packages/api/src/live-map.ts	256	2026-12-30	27fdd5a6b8
 F07	test	packages/db/src/walks-by-index.test.ts	258		
-F07	code	packages/service/src/old-maps.ts	333		
-F07	code	packages/api/src/public-search-kinds.ts	338		
+F07	code	packages/service/src/old-maps.ts	333	2026-12-30	20e7f890ca
+F07	code	packages/api/src/public-search-kinds.ts	338	2026-12-30	0430fe9d71
 F07	test	packages/api/src/old-maps.test.ts	351		
 F07	test	packages/api/src/places-t210.test.ts	379		
 F07	test	packages/api/src/public-places.test.ts	413		
-F07	code	packages/api/browser/live-map.js	449		
-F07	code	packages/api/src/public-old-maps.ts	477		
-F07	code	packages/core/src/old-maps.ts	552		
+F07	code	packages/api/browser/live-map.js	449	2026-12-30	8b7f5d4996
+F07	code	packages/api/src/public-old-maps.ts	477	2026-12-30	95ea108c15
+F07	code	packages/core/src/old-maps.ts	552	2026-12-30	a2ad7af7c8
 F07	test	packages/api/src/public-lists.test.ts	722		
-F07	code	packages/db/src/public-lists.ts	810		
-F07	code	packages/api/src/public-places.ts	906		
-F08	code	packages/api/src/exhibit-dates.ts	34		
-F08	code	packages/api/src/slides-script.ts	59		
+F07	code	packages/db/src/public-lists.ts	810	2026-12-30	19547aceb3
+F07	code	packages/api/src/public-places.ts	906	2026-12-30	385f3abc4b
+F08	code	packages/api/src/exhibit-dates.ts	34	2026-12-30	3dba1a51e7
+F08	code	packages/api/src/slides-script.ts	59	2026-12-30	6eb3016674
 F08	test	packages/api/src/public-exhibit-boxes.test.ts	64		
 F08	test	packages/api/src/slides-script.test.ts	71		
-F08	code	packages/api/src/kept-hits.ts	86		
+F08	code	packages/api/src/kept-hits.ts	86	2026-12-30	0fbb88a619
 F08	test	packages/api/src/exhibit-cards-script.test.ts	94		
-F08	code	packages/api/src/exhibit-cards-script.ts	109		
+F08	code	packages/api/src/exhibit-cards-script.ts	109	2026-12-30	d21dce435e
 F08	test	packages/api/src/public-exhibit-chapters.test.ts	166		
 F08	test	packages/api/src/public-exhibit-names.test.ts	193		
 F08	test	packages/api/src/public-exhibit-cards.test.ts	238		
-F08	code	packages/api/src/public-exhibit-cards.ts	403		
-F09	code	packages/api/browser/zod-stand-in.js	18		
-F09	code	packages/api/browser/worker-stand-in.js	29		
+F08	code	packages/api/src/public-exhibit-cards.ts	403	2026-12-30	3acc9b979c
+F09	code	packages/api/browser/zod-stand-in.js	18	2026-12-30	06056f9ec6
+F09	code	packages/api/browser/worker-stand-in.js	29	2026-12-30	a1fc3f27af
 F10	test	packages/api/src/public-insights.test.ts	30		
-F10	code	packages/api/src/public-name-words.ts	48		
+F10	code	packages/api/src/public-name-words.ts	48	2026-12-30	15d651e553
 F10	test	packages/api/src/record-source.test.ts	48		
 F10	test	packages/api/src/public-name-words.test.ts	52		
-F10	code	packages/api/src/record-source.ts	53		
-F10	code	packages/api/src/public-subject-words.ts	83		
+F10	code	packages/api/src/record-source.ts	53	2026-12-30	440a6a781e
+F10	code	packages/api/src/public-subject-words.ts	83	2026-12-30	4ab6fd8f90
 F10	test	packages/api/src/public-name-links.test.ts	112		
-F10	code	packages/api/src/public-name-links.ts	188		
-F10	code	packages/api/src/public-collections-page.ts	217		
+F10	code	packages/api/src/public-name-links.ts	188	2026-12-30	29a9cbd0fe
+F10	code	packages/api/src/public-collections-page.ts	217	2026-12-30	15fa53c5cb
 F10	test	packages/api/src/public-subjects-now.test.ts	285		
-F10	code	packages/api/src/public-name-lists.ts	401		
-F10	code	packages/api/src/public-name-card.ts	552		
-F10	code	packages/api/src/public-subject-pages.ts	565		
+F10	code	packages/api/src/public-name-lists.ts	401	2026-12-30	a81aa68a67
+F10	code	packages/api/src/public-name-card.ts	552	2026-12-30	597537b710
+F10	code	packages/api/src/public-subject-pages.ts	565	2026-12-30	253e73dece
 F14	code	packages/db/migrations/1130_last_organization.sql	9	2026-12-30	b6c4e26402
 F14	code	packages/db/migrations/1131_connector_lost_answer.sql	9	2026-12-30	2600014b6f
 F14	code	packages/db/migrations/1445_public_search_names.sql	12	2026-12-30	e6633fdb12
@@ -3651,15 +3651,15 @@ F14	code	packages/db/migrations/1504_site_manager_invitations.sql	185	2026-12-30
 F14	code	packages/db/migrations/1480_walks_by_index.sql	304	2026-12-30	293e5aedc2
 F15	test	packages/core/src/issues.test.ts	22		
 F15	test	packages/core/src/date-text.test.ts	32		
-F15	code	packages/api/src/slow-reads-kept.ts	38		
+F15	code	packages/api/src/slow-reads-kept.ts	38	2026-12-30	901e99c1ec
 F15	test	packages/core/src/name-display.test.ts	46		
 F15	test	packages/service/src/place-links.test.ts	59		
 F15	test	packages/core/src/batch-edit.tidy.test.ts	63		
 F15	test	packages/service/src/number-series.test.ts	64		
-F15	code	packages/core/src/name-display.ts	78		
-F15	code	packages/db/src/slow-records.ts	88		
-F15	code	packages/service/src/number-series.ts	126		
-F15	code	packages/service/src/place-links.ts	228		
+F15	code	packages/core/src/name-display.ts	78	2026-12-30	731f55c636
+F15	code	packages/db/src/slow-records.ts	88	2026-12-30	5c18fe29a3
+F15	code	packages/service/src/number-series.ts	126	2026-12-30	a856926452
+F15	code	packages/service/src/place-links.ts	228	2026-12-30	8c38dfe278
 F15	test	packages/api/src/staff-lists-cost.test.ts	433		
 F20	code	packages/admin/src/records/PlacePoint.tsx	59		
 F20	test	packages/admin/src/records/OldMapPanel.test.tsx	121		
@@ -3672,15 +3672,15 @@ F22	test	packages/api/src/removed-file-lookup.test.ts	81
 F22	test	packages/api/src/restored-files.test.ts	99		
 F22	test	packages/api/src/one-request-files.test.ts	130		
 F22	test	packages/api/src/saved-files.test.ts	149		
-F22	code	packages/api/src/file-pieces-api.ts	212		
+F22	code	packages/api/src/file-pieces-api.ts	212	2026-12-30	fa1caf6d0a
 F22	test	packages/api/src/staff-api.uploads-ended.test.ts	266		
-F23	code	packages/core/src/main-pictures.ts	40		
-F23	code	packages/api/src/main-pictures-api.ts	51		
-F23	code	packages/core/src/main-picture-parts.ts	61		
+F23	code	packages/core/src/main-pictures.ts	40	2026-12-30	c671a56036
+F23	code	packages/api/src/main-pictures-api.ts	51	2026-12-30	c6da444c0f
+F23	code	packages/core/src/main-picture-parts.ts	61	2026-12-30	decada0375
 F23	test	packages/core/src/main-pictures.test.ts	69		
 F23	test	packages/api/src/main-pictures-api.test.ts	130		
-F23	code	packages/db/src/main-pictures.ts	184		
-F23	code	packages/service/src/main-pictures.ts	259		
+F23	code	packages/db/src/main-pictures.ts	184	2026-12-30	3cd7eb0c85
+F23	code	packages/service/src/main-pictures.ts	259	2026-12-30	3cfa886e98
 F23	test	packages/service/src/main-pictures.test.ts	463		
 F24	code	packages/admin/src/records/sizeText.ts	14		
 F24	code	packages/admin/src/records/ItemPhotos.module.d.css.ts	16		
@@ -3700,14 +3700,14 @@ F24	code	packages/admin/src/records/ItemPhotos.tsx	252
 F24	code	packages/admin/src/photoviewer/PhotoViewer.module.css	269		
 F24	code	packages/admin/src/photoviewer/PhotoViewer.tsx	357		
 F25	test	packages/api/src/review-queue-scope.test.ts	130		
-F25	code	packages/db/src/report-reply-acceptances.ts	134		
+F25	code	packages/db/src/report-reply-acceptances.ts	134	2026-12-30	c8c0b9c52d
 F25	test	packages/core/src/handwriting.test.ts	165		
 F25	code	tools/handwriting/read_handwriting.py	165		
-F25	code	packages/api/src/handwriting-api.ts	196		
-F25	code	packages/core/src/handwriting.ts	259		
+F25	code	packages/api/src/handwriting-api.ts	196	2026-12-30	1acee9de90
+F25	code	packages/core/src/handwriting.ts	259	2026-12-30	f13145e97c
 F25	test	packages/api/src/handwriting.test.ts	306		
-F25	code	packages/db/src/handwriting.ts	337		
-F25	code	packages/service/src/handwriting.ts	471		
+F25	code	packages/db/src/handwriting.ts	337	2026-12-30	5b2d7fb623
+F25	code	packages/service/src/handwriting.ts	471	2026-12-30	09f7e5b67d
 F26	code	packages/admin/src/transcriptions/Handwriting.module.d.css.ts	10		
 F26	code	packages/admin/src/transcriptions/Handwriting.module.css	65		
 F26	code	packages/admin/src/transcriptions/handwritingModel.ts	74		
@@ -3717,19 +3717,19 @@ F26	code	packages/admin/src/transcriptions/Handwriting.tsx	374
 F26	code	packages/admin/src/transcriptions/HandwritingPage.tsx	381		
 F30	test	packages/api/src/deed-sign-script.test.ts	125		
 F31	code	packages/admin/src/deaccessions/labels.ts	106		
-F34	code	packages/api/src/import-once.ts	64		
-F34	code	packages/api/src/partners-api.ts	104		
-F34	code	packages/service/src/ead-import-kept.ts	110		
-F34	code	packages/api/src/import-queue.ts	131		
+F34	code	packages/api/src/import-once.ts	64	2026-12-30	3a219180d2
+F34	code	packages/api/src/partners-api.ts	104	2026-12-30	7a4cf9423b
+F34	code	packages/service/src/ead-import-kept.ts	110	2026-12-30	3f751f823b
+F34	code	packages/api/src/import-queue.ts	131	2026-12-30	5c96ca1f23
 F34	test	packages/core/src/partner-collections.test.ts	160		
-F34	code	packages/api/src/public-partners.ts	179		
-F34	code	packages/api/src/partner-collector.ts	205		
-F34	code	packages/db/src/import-jobs.ts	218		
-F34	code	packages/service/src/partner-collections.ts	225		
-F34	code	packages/api/src/import-job-runner.ts	344		
-F34	code	packages/core/src/partner-collections.ts	400		
+F34	code	packages/api/src/public-partners.ts	179	2026-12-30	dfa4b052d2
+F34	code	packages/api/src/partner-collector.ts	205	2026-12-30	ed189cdb9e
+F34	code	packages/db/src/import-jobs.ts	218	2026-12-30	230ed983d1
+F34	code	packages/service/src/partner-collections.ts	225	2026-12-30	8a64641731
+F34	code	packages/api/src/import-job-runner.ts	344	2026-12-30	0e977eaf02
+F34	code	packages/core/src/partner-collections.ts	400	2026-12-30	0a3317b779
 F34	test	packages/api/src/partners.test.ts	558		
-F34	code	packages/db/src/partner-collections.ts	583		
+F34	code	packages/db/src/partner-collections.ts	583	2026-12-30	bc36aba738
 F39	code	packages/admin/src/settings/BackupInProgress.module.d.css.ts	5		
 F39	code	packages/admin/src/settings/backupSize.ts	13		
 F39	code	packages/admin/src/settings/BackupInProgress.module.css	24		
@@ -3765,27 +3765,27 @@ F42	code	packages/admin/src/builder/blueprint/plain-parts.ts	283
 F42	code	packages/admin/src/builder/blueprint/route.jsx	283		
 F42	test	packages/admin/src/builder/blueprint/in-place.test.tsx	349		
 F42	code	packages/admin/src/builder/blueprint/plain.tsx	936		
-F43	code	packages/api/src/sites-managed-api.ts	130		
-F43	code	packages/service/src/sites-managed.ts	343		
+F43	code	packages/api/src/sites-managed-api.ts	130	2026-12-30	5c9a84b968
+F43	code	packages/service/src/sites-managed.ts	343	2026-12-30	6ebdc746ff
 F43	test	packages/api/src/site-manager-invitations.test.ts	352		
-F43	code	packages/db/src/site-deletions.ts	364		
+F43	code	packages/db/src/site-deletions.ts	364	2026-12-30	1ecf13cf0c
 F43	test	packages/api/src/sites-managed-api.test.ts	517		
 F44	test	packages/core/src/exhibit-card.test.ts	60		
 F44	test	packages/core/src/picture-citation.test.ts	73		
-F44	code	packages/service/src/site-design-undo.ts	103		
-F44	code	packages/api/src/site-pictures-api.ts	110		
-F44	code	packages/core/src/blueprint/draw-sources.ts	117		
-F44	code	packages/core/src/picture-citation.ts	141		
-F44	code	packages/core/src/exhibit-card.ts	182		
+F44	code	packages/service/src/site-design-undo.ts	103	2026-12-30	faacd18973
+F44	code	packages/api/src/site-pictures-api.ts	110	2026-12-30	aba1c2a223
+F44	code	packages/core/src/blueprint/draw-sources.ts	117	2026-12-30	86b72d6c5e
+F44	code	packages/core/src/picture-citation.ts	141	2026-12-30	c03ddc6061
+F44	code	packages/core/src/exhibit-card.ts	182	2026-12-30	718b9f4ec4
 F44	test	packages/core/src/blueprint/draw-sources.test.ts	184		
-F44	code	packages/db/src/exhibits-away.ts	213		
-F44	code	packages/db/src/site-pictures.ts	219		
+F44	code	packages/db/src/exhibits-away.ts	213	2026-12-30	e2966605e8
+F44	code	packages/db/src/site-pictures.ts	219	2026-12-30	b928fccefb
 F44	test	packages/api/src/page-sources.test.ts	232		
 F44	test	packages/api/src/template-changes-published.test.ts	241		
-F44	code	packages/api/src/picture-from-web.ts	256		
+F44	code	packages/api/src/picture-from-web.ts	256	2026-12-30	c77da8234f
 F44	test	packages/api/src/site-pictures-api.test.ts	293		
-F44	code	packages/service/src/site-pictures.ts	304		
-F44	code	packages/service/src/exhibits-away.ts	334		
+F44	code	packages/service/src/site-pictures.ts	304	2026-12-30	8c523ac33f
+F44	code	packages/service/src/exhibits-away.ts	334	2026-12-30	50bb7e7851
 F44	test	packages/service/src/exhibits-away.test.ts	391		
 F45	code	packages/admin/src/pictures/PictureDialog.module.d.css.ts	9		
 F45	code	packages/admin/src/sitedesign/headerColors.ts	9		
@@ -3885,13 +3885,13 @@ F45	code	packages/admin/src/pictures/Browser.module.css	588
 F45	code	packages/admin/src/pictures/AddPicture.tsx	740		
 F45	code	packages/admin/src/sitedesign/ExhibitWizard.tsx	762		
 F45	code	packages/admin/src/sitedesign/MenuBoard.tsx	912		
-F46	code	packages/core/src/staff-profile-parts.ts	55		
+F46	code	packages/core/src/staff-profile-parts.ts	55	2026-12-30	9918ec3ac7
 F46	test	packages/core/src/staff-profile.test.ts	90		
-F46	code	packages/api/src/staff-directory-api.ts	117		
-F46	code	packages/core/src/staff-profile.ts	159		
+F46	code	packages/api/src/staff-directory-api.ts	117	2026-12-30	7480263d15
+F46	code	packages/core/src/staff-profile.ts	159	2026-12-30	c2b207ec0b
 F46	test	packages/api/src/staff-directory-api.test.ts	210		
-F46	code	packages/db/src/staff-profiles.ts	220		
-F46	code	packages/service/src/staff-directory.ts	366		
+F46	code	packages/db/src/staff-profiles.ts	220	2026-12-30	9ee9c6f65e
+F46	code	packages/service/src/staff-directory.ts	366	2026-12-30	230462e93f
 F47	code	packages/admin/src/colleagues/colleagues.module.d.css.ts	31		
 F47	code	packages/admin/src/colleagues/Avatar.tsx	33		
 F47	code	packages/admin/src/authorities/Card.module.d.css.ts	46		
@@ -3919,21 +3919,21 @@ F49	code	packages/admin/src/inventories/MissingPill.tsx	32
 F49	code	packages/admin/src/inventories/MissingPrintout.tsx	149		
 F50	test	packages/core/src/staff-tickets.test.ts	29		
 F50	test	packages/core/src/staff-messages.test.ts	44		
-F50	code	packages/core/src/staff-tickets.ts	56		
+F50	code	packages/core/src/staff-tickets.ts	56	2026-12-30	0f7d955289
 F50	test	packages/db/src/unsent-mail.test.ts	57		
-F50	code	packages/api/src/mail-later.ts	59		
-F50	code	packages/db/src/unsent-mail.ts	85		
-F50	code	packages/api/src/staff-message-mail.ts	96		
-F50	code	packages/core/src/staff-messages.ts	114		
-F50	code	packages/api/src/staff-tickets-api.ts	134		
-F50	code	packages/api/src/staff-messages-api.ts	169		
+F50	code	packages/api/src/mail-later.ts	59	2026-12-30	dc798c57c9
+F50	code	packages/db/src/unsent-mail.ts	85	2026-12-30	9a9cd7be79
+F50	code	packages/api/src/staff-message-mail.ts	96	2026-12-30	98217a1838
+F50	code	packages/core/src/staff-messages.ts	114	2026-12-30	2e0dcb25b0
+F50	code	packages/api/src/staff-tickets-api.ts	134	2026-12-30	a5e85b0520
+F50	code	packages/api/src/staff-messages-api.ts	169	2026-12-30	e2935f6444
 F50	test	packages/api/src/staff-messages-api.test.ts	184		
 F50	test	packages/api/src/staff-tickets-api.test.ts	213		
 F50	test	packages/api/src/cgi-mail.test.ts	296		
-F50	code	packages/service/src/staff-messages.ts	320		
-F50	code	packages/db/src/staff-tickets.ts	382		
-F50	code	packages/db/src/staff-messages.ts	386		
-F50	code	packages/service/src/staff-tickets.ts	401		
+F50	code	packages/service/src/staff-messages.ts	320	2026-12-30	1c97fd7644
+F50	code	packages/db/src/staff-tickets.ts	382	2026-12-30	0cce9b7a43
+F50	code	packages/db/src/staff-messages.ts	386	2026-12-30	722f2dd438
+F50	code	packages/service/src/staff-tickets.ts	401	2026-12-30	10fc7550f5
 F51	code	packages/admin/src/tickets/tickets.module.d.css.ts	16		
 F51	code	packages/admin/src/messages/lazy.tsx	24		
 F51	code	packages/admin/src/messages/MessagesIcon.tsx	29		
