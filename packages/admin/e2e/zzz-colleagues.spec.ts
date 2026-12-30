@@ -4,7 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { accessible, collectErrors, gradientPng, makeMember, signInRoot } from "./helpers";
+import {
+  accessible,
+  collectErrors,
+  gradientPng,
+  makeMember,
+  openSeedSite,
+  signInRoot,
+} from "./helpers";
 import { measure } from "./measure";
 
 const SHOTS = join("test-results", "colleagues");
@@ -21,6 +28,9 @@ test("a person fills in their profile, and others find them", async ({ page }) =
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInRoot(page);
+  await openSeedSite(page);
+  const home = `/sites/${new URL(page.url()).pathname.split("/")[2] ?? ""}/home`;
+  await page.goto(home);
 
   const card = page.getByRole("region", { name: "Set up your profile" });
   await expect(card).toBeVisible();
@@ -73,7 +83,7 @@ test("a person fills in their profile, and others find them", async ({ page }) =
     await picture(page, `phone${path.replace("/", "-")}`);
   }
   // Someone with a profile isn't asked again.
-  await page.goto("/");
+  await page.goto(home);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(card).toHaveCount(0);
   expect(errors).toEqual([]);

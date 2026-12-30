@@ -19,9 +19,10 @@ export default function SetUpCard(props: { readonly userId: string }) {
   return (
     <section className={styles.setUp} aria-labelledby="set-up-profile">
       <div>
-        <h2 id="set-up-profile" className={styles.name}>
+        {/* Not a heading: the page's own comes first. */}
+        <p id="set-up-profile" className={styles.name}>
           {t("colleagues.set_up")}
-        </h2>
+        </p>
         <p className={styles.quiet}>{t("colleagues.set_up_help")}</p>
       </div>
       <p>
