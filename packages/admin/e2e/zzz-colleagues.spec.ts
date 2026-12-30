@@ -64,11 +64,11 @@ test("a person fills in their profile, and others find them", async ({ page }) =
     .toBe(512);
 
   await page.goto("/directory");
-  await expect(page.getByRole("link", { name: "Vera Colleague" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vera Colleague", exact: true })).toBeVisible();
   await picture(page, "people");
   await accessible(page, "the People page");
   await page.getByLabel("Name, job or subject").fill("deeds");
-  await expect(page.getByRole("link", { name: "Vera Colleague" })).toBeHidden();
+  await expect(page.getByRole("link", { name: "Vera Colleague", exact: true })).toBeHidden();
   await page.getByRole("main").getByRole("heading", { level: 2 }).getByRole("link").click();
   await expect(page.getByText("Keeper of invented maps")).toBeVisible();
   await picture(page, "person");
