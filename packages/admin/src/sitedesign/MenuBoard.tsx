@@ -115,6 +115,8 @@ export function MenuBoard(props: MenuBoardProps) {
     if (open) setEditing(row.key);
   };
   const change = (key: number, update: Partial<MenuRow>) => {
+    // Putting back the menu as it was would undo this too (S-2049).
+    setBefore(undefined);
     onChange((old) =>
       old.map((r) =>
         r.key === key

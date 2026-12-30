@@ -211,6 +211,28 @@ describe("where a picture is used (S-2810)", () => {
       { kind: "news", name: "c-draft", live: false },
     ]);
     await h.w.db.execute(sql`DELETE FROM public.site_news_posts WHERE site_id = ${h.w.a1}::uuid`);
+    // Its day begins where the organization is, as the site has it, not where the server is (S-2048).
+    const zone = (name: string) =>
+      h.w.db.execute(
+        sql`UPDATE public.organizations SET time_zone = ${name} WHERE id = ${h.w.a}::uuid`,
+      );
+    const [org] = await h.w.db.rows<{ was: string }>(
+      sql`SELECT time_zone AS was FROM public.organizations WHERE id = ${h.w.a}::uuid`,
+    );
+    for (const there of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
+      await zone(there);
+      const [day] = await h.w.db.rows<{ today: string; next: string }>(sql`
+        SELECT (now() AT TIME ZONE ${there})::date::text AS today,
+          ((now() AT TIME ZONE ${there})::date + 1)::text AS next`);
+      await post("d-today", day?.today ?? "", "published");
+      await post("e-tomorrow", day?.next ?? "", "published");
+      expect((await all()).uses[face.id]).toEqual([
+        { kind: "news", name: "d-today", live: true },
+        { kind: "news", name: "e-tomorrow", live: false },
+      ]);
+      await h.w.db.execute(sql`DELETE FROM public.site_news_posts WHERE site_id = ${h.w.a1}::uuid`);
+    }
+    await zone(org?.was ?? "UTC");
   });
 });
 

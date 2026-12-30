@@ -2431,7 +2431,7 @@ F47	code	packages/api/src/people-api.ts	659	2026-12-29	378b29cb13
 F47	code	packages/api/src/personnel-api.ts	168	2026-12-29	bfa0a79578
 F47	code	packages/api/src/reproductions-api.ts	135	2026-12-29	04ed496083
 F47	code	packages/admin/src/authorities/Authorities.tsx	295	2026-12-29	7d02d4377f
-F47	code	packages/admin/src/authorities/AuthorityScreen.tsx	237	2026-12-29	b52bd464a8
+F47	code	packages/admin/src/authorities/AuthorityScreen.tsx	237	2026-12-30	b52bd464a8
 F47	code	packages/admin/src/authorities/DataCleaning.tsx	233	2026-12-29	e65435b8a0
 F47	code	packages/admin/src/authorities/LinkNames.tsx	706	2026-12-29	01e02b29b2
 F47	code	packages/admin/src/authorities/MergePanel.tsx	202	2026-12-29	ac6d8e7456
@@ -3580,7 +3580,7 @@ F07	code	packages/api/browser/live-map.js	449	2026-12-30	8b7f5d4996
 F07	code	packages/api/src/public-old-maps.ts	477	2026-12-30	95ea108c15
 F07	code	packages/core/src/old-maps.ts	552	2026-12-30	a2ad7af7c8
 F07	test	packages/api/src/public-lists.test.ts	722		
-F07	code	packages/db/src/public-lists.ts	810	2026-12-30	19547aceb3
+F07	code	packages/db/src/public-lists.ts	810	2026-12-30	210b4047f8
 F07	code	packages/api/src/public-places.ts	906	2026-12-30	385f3abc4b
 F08	code	packages/api/src/exhibit-dates.ts	34	2026-12-30	3dba1a51e7
 F08	code	packages/api/src/slides-script.ts	59	2026-12-30	6eb3016674
@@ -3658,15 +3658,15 @@ F15	test	packages/core/src/batch-edit.tidy.test.ts	63
 F15	test	packages/service/src/number-series.test.ts	64		
 F15	code	packages/core/src/name-display.ts	78	2026-12-30	731f55c636
 F15	code	packages/db/src/slow-records.ts	88	2026-12-30	5c18fe29a3
-F15	code	packages/service/src/number-series.ts	126	2026-12-30	a856926452
+F15	code	packages/service/src/number-series.ts	126	2026-12-30	a13a324e50
 F15	code	packages/service/src/place-links.ts	228	2026-12-30	8c38dfe278
 F15	test	packages/api/src/staff-lists-cost.test.ts	433		
-F20	code	packages/admin/src/records/PlacePoint.tsx	59		
+F20	code	packages/admin/src/records/PlacePoint.tsx	59	2026-12-30	1b8c247b88
 F20	test	packages/admin/src/records/OldMapPanel.test.tsx	121		
-F20	code	packages/admin/src/records/NextNumber.tsx	136		
+F20	code	packages/admin/src/records/NextNumber.tsx	136	2026-12-30	3700870043
 F20	test	packages/admin/src/records/NextNumber.test.tsx	137		
 F20	test	packages/admin/src/records/PlacePoint.test.tsx	170		
-F20	code	packages/admin/src/records/OldMapPanel.tsx	332		
+F20	code	packages/admin/src/records/OldMapPanel.tsx	332	2026-12-30	26d97a6d88
 F22	test	packages/api/src/file-replies.gone.test.ts	43		
 F22	test	packages/api/src/removed-file-lookup.test.ts	81		
 F22	test	packages/api/src/restored-files.test.ts	99		
@@ -3682,23 +3682,23 @@ F23	test	packages/api/src/main-pictures-api.test.ts	130
 F23	code	packages/db/src/main-pictures.ts	184	2026-12-30	3cd7eb0c85
 F23	code	packages/service/src/main-pictures.ts	259	2026-12-30	3cfa886e98
 F23	test	packages/service/src/main-pictures.test.ts	463		
-F24	code	packages/admin/src/records/sizeText.ts	14		
+F24	code	packages/admin/src/records/sizeText.ts	14	2026-12-30	e59203e5cf
 F24	code	packages/admin/src/records/ItemPhotos.module.d.css.ts	16	2026-12-30	8385e59946
-F24	code	packages/admin/src/photoviewer/oneAtATime.ts	17		
-F24	code	packages/admin/src/photoviewer/thumbs.ts	19		
+F24	code	packages/admin/src/photoviewer/oneAtATime.ts	17	2026-12-30	028f9192f9
+F24	code	packages/admin/src/photoviewer/thumbs.ts	19	2026-12-30	2ccf96b95c
 F24	code	packages/admin/src/photoviewer/PhotoViewer.module.d.css.ts	25	2026-12-30	9b68488617
-F24	code	packages/admin/src/photoviewer/recipes.ts	39		
+F24	code	packages/admin/src/photoviewer/recipes.ts	39	2026-12-30	d6a030b05a
 F24	test	packages/admin/src/records/UploadGuide.test.tsx	59		
-F24	code	packages/admin/src/records/UploadGuide.tsx	85		
-F24	code	packages/admin/src/photoviewer/DrawnPhoto.tsx	129		
-F24	code	packages/admin/src/photoviewer/TurnTools.tsx	161		
-F24	code	packages/admin/src/records/ItemPhotos.module.css	165		
+F24	code	packages/admin/src/records/UploadGuide.tsx	85	2026-12-30	661f4826e6
+F24	code	packages/admin/src/photoviewer/DrawnPhoto.tsx	129	2026-12-30	a56e36cb40
+F24	code	packages/admin/src/photoviewer/TurnTools.tsx	161	2026-12-30	2ae8ee60de
+F24	code	packages/admin/src/records/ItemPhotos.module.css	165	2026-12-30	22b09f5a90
 F24	test	packages/admin/src/sheets/SheetFiles.test.tsx	170		
 F24	test	packages/admin/src/uploadInPieces.test.ts	182		
 F24	code	packages/admin/src/uploadInPieces.ts	208	2026-12-30	884247176a
-F24	code	packages/admin/src/records/ItemPhotos.tsx	252		
-F24	code	packages/admin/src/photoviewer/PhotoViewer.module.css	269		
-F24	code	packages/admin/src/photoviewer/PhotoViewer.tsx	357		
+F24	code	packages/admin/src/records/ItemPhotos.tsx	252	2026-12-30	2f37f7c6c6
+F24	code	packages/admin/src/photoviewer/PhotoViewer.module.css	269	2026-12-30	31c41e02a5
+F24	code	packages/admin/src/photoviewer/PhotoViewer.tsx	357	2026-12-30	0f7678c022
 F25	test	packages/api/src/review-queue-scope.test.ts	130		
 F25	code	packages/db/src/report-reply-acceptances.ts	134	2026-12-30	c8c0b9c52d
 F25	test	packages/core/src/handwriting.test.ts	165		
@@ -3706,7 +3706,7 @@ F25	code	tools/handwriting/read_handwriting.py	165	2026-12-30	ccac3c65f3
 F25	code	packages/api/src/handwriting-api.ts	196	2026-12-30	1acee9de90
 F25	code	packages/core/src/handwriting.ts	259	2026-12-30	f13145e97c
 F25	test	packages/api/src/handwriting.test.ts	306		
-F25	code	packages/db/src/handwriting.ts	337	2026-12-30	5b2d7fb623
+F25	code	packages/db/src/handwriting.ts	337	2026-12-30	9b51f2ead2
 F25	code	packages/service/src/handwriting.ts	471	2026-12-30	09f7e5b67d
 F26	code	packages/admin/src/transcriptions/Handwriting.module.d.css.ts	10	2026-12-30	6d98475733
 F26	code	packages/admin/src/transcriptions/Handwriting.module.css	65	2026-12-30	c1a45cc173
@@ -3726,7 +3726,7 @@ F34	code	packages/api/src/public-partners.ts	179	2026-12-30	dfa4b052d2
 F34	code	packages/api/src/partner-collector.ts	205	2026-12-30	ed189cdb9e
 F34	code	packages/db/src/import-jobs.ts	218	2026-12-30	230ed983d1
 F34	code	packages/service/src/partner-collections.ts	225	2026-12-30	8a64641731
-F34	code	packages/api/src/import-job-runner.ts	344	2026-12-30	0e977eaf02
+F34	code	packages/api/src/import-job-runner.ts	344	2026-12-30	c841ec1346
 F34	code	packages/core/src/partner-collections.ts	400	2026-12-30	0a3317b779
 F34	test	packages/api/src/partners.test.ts	558		
 F34	code	packages/db/src/partner-collections.ts	583	2026-12-30	bc36aba738
@@ -3746,25 +3746,25 @@ F39	code	packages/admin/src/storage/StoragePlaces.tsx	894	2026-12-30	11ce3d8856
 F41	test	packages/admin/src/builder/blueprint/adapter/pictures.test.ts	26		
 F41	test	packages/admin/src/builder/blueprint/adapter/plain.test.ts	63		
 F41	test	packages/admin/src/builder/blueprint/canvas/canvas.test.ts	92		
-F41	code	packages/admin/src/builder/blueprint/adapter/plain.ts	300		
-F42	code	packages/admin/src/builder/blueprint/sources.d.ts	13		
+F41	code	packages/admin/src/builder/blueprint/adapter/plain.ts	300	2026-12-30	e24a8dada0
+F42	code	packages/admin/src/builder/blueprint/sources.d.ts	13	2026-12-30	3a1d875b82
 F42	test	packages/admin/src/builder/blueprint/plain-elements.test.ts	71		
 F42	test	packages/admin/src/builder/blueprint/exhibit-parts.test.tsx	73		
 F42	test	packages/admin/src/builder/blueprint/saves-itself.test.tsx	76		
 F42	test	packages/admin/src/builder/blueprint/sources.test.ts	85		
 F42	test	packages/admin/src/builder/blueprint/plain-header.test.ts	87		
 F42	test	packages/admin/src/builder/blueprint/plain-parts.test.ts	125		
-F42	code	packages/admin/src/builder/blueprint/sources.js	137		
+F42	code	packages/admin/src/builder/blueprint/sources.js	137	2026-12-30	d8fc546e77
 F42	test	packages/admin/src/builder/blueprint/controls.test.tsx	167		
 F42	test	packages/admin/src/builder/blueprint/tests/drawing-again.test.ts	182		
-F42	code	packages/admin/src/builder/blueprint/plain-elements.ts	198		
+F42	code	packages/admin/src/builder/blueprint/plain-elements.ts	198	2026-12-30	14ac01a86f
 F42	test	packages/admin/src/builder/blueprint/unsaved-work.test.tsx	206		
-F42	code	packages/admin/src/builder/blueprint/plain-header.ts	222		
+F42	code	packages/admin/src/builder/blueprint/plain-header.ts	222	2026-12-30	746e98b2cf
 F42	test	packages/admin/src/builder/blueprint/plain.test.tsx	238		
-F42	code	packages/admin/src/builder/blueprint/plain-parts.ts	283		
-F42	code	packages/admin/src/builder/blueprint/route.jsx	283		
+F42	code	packages/admin/src/builder/blueprint/plain-parts.ts	283	2026-12-30	9ad62e59df
+F42	code	packages/admin/src/builder/blueprint/route.jsx	283	2026-12-30	44a5cb30b1
 F42	test	packages/admin/src/builder/blueprint/in-place.test.tsx	349		
-F42	code	packages/admin/src/builder/blueprint/plain.tsx	936		
+F42	code	packages/admin/src/builder/blueprint/plain.tsx	936	2026-12-30	9da86a1c2a
 F43	code	packages/api/src/sites-managed-api.ts	130	2026-12-30	5c9a84b968
 F43	code	packages/service/src/sites-managed.ts	343	2026-12-30	6ebdc746ff
 F43	test	packages/api/src/site-manager-invitations.test.ts	352		
@@ -3788,8 +3788,8 @@ F44	code	packages/service/src/site-pictures.ts	304	2026-12-30	8c523ac33f
 F44	code	packages/service/src/exhibits-away.ts	334	2026-12-30	50bb7e7851
 F44	test	packages/service/src/exhibits-away.test.ts	391		
 F45	code	packages/admin/src/pictures/PictureDialog.module.d.css.ts	9	2026-12-30	b43ef66ef2
-F45	code	packages/admin/src/sitedesign/headerColors.ts	9		
-F45	code	packages/admin/src/sitedesign/pictureWords.ts	13		
+F45	code	packages/admin/src/sitedesign/headerColors.ts	9	2026-12-30	4e15b8feff
+F45	code	packages/admin/src/sitedesign/pictureWords.ts	13	2026-12-30	f193e50d0f
 F45	code	packages/admin/src/sitedesign/ExhibitCard.module.d.css.ts	14	2026-12-30	c28ed29656
 F45	code	packages/admin/src/sitedesign/OnView.module.d.css.ts	15	2026-12-30	01d1deb0f6
 F45	code	packages/admin/src/sitedesign/PageList.module.d.css.ts	16	2026-12-30	5d5990eb51
@@ -3799,92 +3799,92 @@ F45	code	packages/admin/src/sitedesign/DesignFrame.module.d.css.ts	19	2026-12-30
 F45	code	packages/admin/src/sitedesign/News.module.d.css.ts	19	2026-12-30	7b0c7f0696
 F45	code	packages/admin/src/sitedesign/Links.module.d.css.ts	22	2026-12-30	a7d35b782e
 F45	code	packages/admin/src/sitedesign/StartHere.module.d.css.ts	22	2026-12-30	b76373021d
-F45	code	packages/admin/src/sitedesign/WayLink.tsx	22		
-F45	code	packages/admin/src/sitedesign/SavedLine.tsx	25		
-F45	code	packages/admin/src/sitedesign/stillToWrite.ts	27		
+F45	code	packages/admin/src/sitedesign/WayLink.tsx	22	2026-12-30	db4f6e4b5e
+F45	code	packages/admin/src/sitedesign/SavedLine.tsx	25	2026-12-30	e03c872489
+F45	code	packages/admin/src/sitedesign/stillToWrite.ts	27	2026-12-30	c39f4423e2
 F45	code	packages/admin/src/sitedesign/ExhibitWizard.module.d.css.ts	28	2026-12-30	b7236f2e3a
-F45	code	packages/admin/src/sitedesign/exhibitDays.ts	28		
+F45	code	packages/admin/src/sitedesign/exhibitDays.ts	28	2026-12-30	800c812877
 F45	code	packages/admin/src/pictures/Pictures.module.d.css.ts	30	2026-12-30	3e2432a6b2
 F45	code	packages/admin/src/sitedesign/Results.module.d.css.ts	32	2026-12-30	225f9b3d45
-F45	code	packages/admin/src/sitedesign/brokenLinks.ts	33		
-F45	code	packages/admin/src/sitedesign/saved.ts	35		
-F45	code	packages/admin/src/pictures/PictureDialog.tsx	37		
+F45	code	packages/admin/src/sitedesign/brokenLinks.ts	33	2026-12-30	625fc8276d
+F45	code	packages/admin/src/sitedesign/saved.ts	35	2026-12-30	668073c953
+F45	code	packages/admin/src/pictures/PictureDialog.tsx	37	2026-12-30	cd5747e9e9
 F45	test	packages/admin/src/sitedesign/EventCalendar.test.ts	37		
 F45	code	packages/admin/src/sitedesign/MenuBoard.module.d.css.ts	43	2026-12-30	7a42373852
 F45	test	packages/admin/src/sitedesign/draftStart.test.tsx	45		
-F45	code	packages/admin/src/pictures/PictureDialog.module.css	46		
+F45	code	packages/admin/src/pictures/PictureDialog.module.css	46	2026-12-30	5826fc3692
 F45	test	packages/admin/src/pictures/crop.test.ts	51		
-F45	code	packages/admin/src/sitedesign/CopyField.tsx	51		
-F45	code	packages/admin/src/sitedesign/AskBeforeLeaving.tsx	53		
+F45	code	packages/admin/src/sitedesign/CopyField.tsx	51	2026-12-30	bb7c836341
+F45	code	packages/admin/src/sitedesign/AskBeforeLeaving.tsx	53	2026-12-30	3b5486d214
 F45	code	packages/admin/src/pictures/Browser.module.d.css.ts	54	2026-12-30	9a1196f3c4
-F45	code	packages/admin/src/sitedesign/startingWords.ts	60		
-F45	code	packages/admin/src/sitedesign/designDraft.ts	63		
-F45	code	packages/admin/src/sitedesign/draftStart.ts	65		
-F45	code	packages/admin/src/pictures/SourceDialog.tsx	71		
-F45	code	packages/admin/src/sitedesign/PictureChoice.tsx	71		
-F45	code	packages/admin/src/sitedesign/useExhibitWork.ts	73		
+F45	code	packages/admin/src/sitedesign/startingWords.ts	60	2026-12-30	1cd05df646
+F45	code	packages/admin/src/sitedesign/designDraft.ts	63	2026-12-30	455c923f88
+F45	code	packages/admin/src/sitedesign/draftStart.ts	65	2026-12-30	1bae54fcc8
+F45	code	packages/admin/src/pictures/SourceDialog.tsx	71	2026-12-30	5002ea44a1
+F45	code	packages/admin/src/sitedesign/PictureChoice.tsx	71	2026-12-30	80a7a79b31
+F45	code	packages/admin/src/sitedesign/useExhibitWork.ts	73	2026-12-30	c84bb0ff19
 F45	test	packages/admin/src/sitedesign/useSavesItself.test.tsx	75		
-F45	code	packages/admin/src/sitedesign/SaveLook.tsx	78		
-F45	code	packages/admin/src/pictures/PictureImage.tsx	79		
-F45	code	packages/admin/src/sitedesign/PageList.module.css	80		
-F45	code	packages/admin/src/pictures/crop.ts	83		
-F45	code	packages/admin/src/sitedesign/SitePicture.tsx	86		
-F45	code	packages/admin/src/sitedesign/waitingChanges.ts	100		
-F45	code	packages/admin/src/pictures/PictureBrowser.tsx	101		
-F45	code	packages/admin/src/pictures/CitationForm.tsx	103		
-F45	code	packages/admin/src/sitedesign/useSavesItself.ts	104		
-F45	code	packages/admin/src/sitedesign/ThemeCards.tsx	109		
-F45	code	packages/admin/src/sitedesign/ExhibitCard.module.css	111		
-F45	code	packages/admin/src/sitedesign/ExhibitsTab.module.css	113		
+F45	code	packages/admin/src/sitedesign/SaveLook.tsx	78	2026-12-30	f4a9b197d1
+F45	code	packages/admin/src/pictures/PictureImage.tsx	79	2026-12-30	a8ad856d06
+F45	code	packages/admin/src/sitedesign/PageList.module.css	80	2026-12-30	d5cf4210e8
+F45	code	packages/admin/src/pictures/crop.ts	83	2026-12-30	784f1c3237
+F45	code	packages/admin/src/sitedesign/SitePicture.tsx	86	2026-12-30	39f98f7664
+F45	code	packages/admin/src/sitedesign/waitingChanges.ts	100	2026-12-30	73c458a3ed
+F45	code	packages/admin/src/pictures/PictureBrowser.tsx	101	2026-12-30	dbc07eee40
+F45	code	packages/admin/src/pictures/CitationForm.tsx	103	2026-12-30	f1ac2aaa9f
+F45	code	packages/admin/src/sitedesign/useSavesItself.ts	104	2026-12-30	5a012c5177
+F45	code	packages/admin/src/sitedesign/ThemeCards.tsx	109	2026-12-30	724e6386a6
+F45	code	packages/admin/src/sitedesign/ExhibitCard.module.css	111	2026-12-30	3e1ce41db7
+F45	code	packages/admin/src/sitedesign/ExhibitsTab.module.css	113	2026-12-30	15ef9c8d1a
 F45	test	packages/admin/src/sitedesign/ExhibitWindows.test.tsx	115		
 F45	test	packages/admin/src/sitedesign/menuOrder.test.ts	115		
 F45	test	packages/admin/src/sitesettings/PartnerCollections.test.tsx	116		
-F45	code	packages/admin/src/sitedesign/WhereTo.tsx	117		
-F45	code	packages/admin/src/sitedesign/NewsCard.tsx	120		
+F45	code	packages/admin/src/sitedesign/WhereTo.tsx	117	2026-12-30	2306147f8a
+F45	code	packages/admin/src/sitedesign/NewsCard.tsx	120	2026-12-30	48dc93e95e
 F45	test	packages/admin/src/sitedesign/exhibitSetup.test.ts	127		
-F45	code	packages/admin/src/sitedesign/ChoosePicture.tsx	133		
-F45	code	packages/admin/src/sitedesign/DesignFrame.module.css	135		
-F45	code	packages/admin/src/sitedesign/Links.module.css	144		
-F45	code	packages/admin/src/sitedesign/menuOrder.ts	146		
-F45	code	packages/admin/src/sitedesign/EventCalendar.tsx	147		
-F45	code	packages/admin/src/sitedesign/News.module.css	151		
-F45	code	packages/admin/src/sitedesign/HeaderSeen.tsx	153		
-F45	code	packages/admin/src/sitedesign/DesignFrame.tsx	155		
-F45	code	packages/admin/src/sitedesign/OnView.module.css	169		
+F45	code	packages/admin/src/sitedesign/ChoosePicture.tsx	133	2026-12-30	6d01c30301
+F45	code	packages/admin/src/sitedesign/DesignFrame.module.css	135	2026-12-30	a5d4a89130
+F45	code	packages/admin/src/sitedesign/Links.module.css	144	2026-12-30	03466b81ef
+F45	code	packages/admin/src/sitedesign/menuOrder.ts	146	2026-12-30	3d5792c65f
+F45	code	packages/admin/src/sitedesign/EventCalendar.tsx	147	2026-12-30	1d8b077bf4
+F45	code	packages/admin/src/sitedesign/News.module.css	151	2026-12-30	dbed334708
+F45	code	packages/admin/src/sitedesign/HeaderSeen.tsx	153	2026-12-30	721ce5f54c
+F45	code	packages/admin/src/sitedesign/DesignFrame.tsx	155	2026-12-30	e143cca4bd
+F45	code	packages/admin/src/sitedesign/OnView.module.css	169	2026-12-30	65916526f3
 F45	test	packages/admin/src/sitedesign/ExhibitCard.test.tsx	173		
-F45	code	packages/admin/src/sitedesign/StartHere.module.css	189		
-F45	code	packages/admin/src/sitedesign/ExhibitMoves.tsx	194		
-F45	code	packages/admin/src/sitedesign/ExhibitWindows.tsx	194		
-F45	code	packages/admin/src/sitedesign/MainColors.tsx	196		
+F45	code	packages/admin/src/sitedesign/StartHere.module.css	189	2026-12-30	ff584d645f
+F45	code	packages/admin/src/sitedesign/ExhibitMoves.tsx	194	2026-12-30	5a79310375
+F45	code	packages/admin/src/sitedesign/ExhibitWindows.tsx	194	2026-12-30	f96ab66245
+F45	code	packages/admin/src/sitedesign/MainColors.tsx	196	2026-12-30	5a54ad3365
 F45	test	packages/admin/src/sitedesign/ExhibitsTogether.test.tsx	201		
-F45	code	packages/admin/src/sitedesign/PageLayouts.tsx	202		
-F45	code	packages/admin/src/pictures/TurnCrop.tsx	205		
+F45	code	packages/admin/src/sitedesign/PageLayouts.tsx	202	2026-12-30	3cc3f3010a
+F45	code	packages/admin/src/pictures/TurnCrop.tsx	205	2026-12-30	aef7ed5d05
 F45	test	packages/admin/src/sitedesign/ExhibitWizard.test.tsx	206		
-F45	code	packages/admin/src/sitedesign/StartHere.tsx	207		
-F45	code	packages/admin/src/sitedesign/OnView.tsx	208		
-F45	code	packages/admin/src/pictures/sources.ts	223		
-F45	code	packages/admin/src/pictures/Pictures.module.css	248		
-F45	code	packages/admin/src/sitedesign/exhibitSetup.ts	252		
-F45	code	packages/admin/src/pictures/AddPictures.tsx	277		
+F45	code	packages/admin/src/sitedesign/StartHere.tsx	207	2026-12-30	c64536c204
+F45	code	packages/admin/src/sitedesign/OnView.tsx	208	2026-12-30	0dfc182bb6
+F45	code	packages/admin/src/pictures/sources.ts	223	2026-12-30	e53b60b447
+F45	code	packages/admin/src/pictures/Pictures.module.css	248	2026-12-30	f9de6b4377
+F45	code	packages/admin/src/sitedesign/exhibitSetup.ts	252	2026-12-30	7a0994f335
+F45	code	packages/admin/src/pictures/AddPictures.tsx	277	2026-12-30	8cbf75cada
 F45	test	packages/admin/src/sitedesign/Results.test.tsx	278		
 F45	test	packages/admin/src/pictures/AddPicture.test.tsx	291		
 F45	test	packages/admin/src/sitedesign/saved.test.tsx	298		
-F45	code	packages/admin/src/sitedesign/DesignChanges.tsx	303		
+F45	code	packages/admin/src/sitedesign/DesignChanges.tsx	303	2026-12-30	8a74fb9aac
 F45	test	packages/admin/src/sitedesign/DesignChanges.test.tsx	313		
-F45	code	packages/admin/src/pictures/PicturePanel.tsx	330		
-F45	code	packages/admin/src/sitedesign/ExhibitExamples.tsx	349		
-F45	code	packages/admin/src/sitedesign/ExhibitWizard.module.css	357		
-F45	code	packages/admin/src/sitedesign/ExhibitsTogether.tsx	382		
-F45	code	packages/admin/src/sitedesign/MenuBoard.module.css	399		
-F45	code	packages/admin/src/sitedesign/Results.module.css	399		
-F45	code	packages/admin/src/sitedesign/ExhibitCard.tsx	414		
-F45	code	packages/admin/src/pictures/PictureShelf.tsx	448		
+F45	code	packages/admin/src/pictures/PicturePanel.tsx	330	2026-12-30	78c4f35a28
+F45	code	packages/admin/src/sitedesign/ExhibitExamples.tsx	349	2026-12-30	8ac18eece6
+F45	code	packages/admin/src/sitedesign/ExhibitWizard.module.css	357	2026-12-30	5cb3182c2d
+F45	code	packages/admin/src/sitedesign/ExhibitsTogether.tsx	382	2026-12-30	54291ad176
+F45	code	packages/admin/src/sitedesign/MenuBoard.module.css	399	2026-12-30	0fa2358bea
+F45	code	packages/admin/src/sitedesign/Results.module.css	399	2026-12-30	93d1e3b17a
+F45	code	packages/admin/src/sitedesign/ExhibitCard.tsx	414	2026-12-30	c3d6f7a574
+F45	code	packages/admin/src/pictures/PictureShelf.tsx	448	2026-12-30	4e0b8d0bd7
 F45	test	packages/admin/src/pictures/PictureBrowser.test.tsx	449		
-F45	code	packages/admin/src/sitesettings/PartnerCollections.tsx	477		
-F45	code	packages/admin/src/pictures/Browser.module.css	588		
-F45	code	packages/admin/src/pictures/AddPicture.tsx	740		
-F45	code	packages/admin/src/sitedesign/ExhibitWizard.tsx	762		
-F45	code	packages/admin/src/sitedesign/MenuBoard.tsx	912		
+F45	code	packages/admin/src/sitesettings/PartnerCollections.tsx	477	2026-12-30	82d7f24d74
+F45	code	packages/admin/src/pictures/Browser.module.css	588	2026-12-30	598818b01c
+F45	code	packages/admin/src/pictures/AddPicture.tsx	740	2026-12-30	a9da4ab5b6
+F45	code	packages/admin/src/sitedesign/ExhibitWizard.tsx	762	2026-12-30	4965f6c27b
+F45	code	packages/admin/src/sitedesign/MenuBoard.tsx	912	2026-12-30	a0b126de66
 F46	code	packages/core/src/staff-profile-parts.ts	55	2026-12-30	9918ec3ac7
 F46	test	packages/core/src/staff-profile.test.ts	90		
 F46	code	packages/api/src/staff-directory-api.ts	117	2026-12-30	7480263d15
@@ -3896,23 +3896,23 @@ F47	code	packages/admin/src/colleagues/colleagues.module.d.css.ts	31	2026-12-30	
 F47	code	packages/admin/src/colleagues/Avatar.tsx	33	2026-12-30	45cf7b8449
 F47	code	packages/admin/src/authorities/Card.module.d.css.ts	46	2026-12-30	ce060bad73
 F47	code	packages/admin/src/colleagues/lazy.tsx	46	2026-12-30	1d16e46a18
-F47	code	packages/admin/src/authorities/PictureFrame.tsx	50		
+F47	code	packages/admin/src/authorities/PictureFrame.tsx	50	2026-12-30	664eb0adf0
 F47	code	packages/admin/src/colleagues/SetUpCard.tsx	50	2026-12-30	43b5460632
 F47	code	packages/admin/src/colleagues/PeopleTabs.tsx	53	2026-12-30	350fa23902
 F47	code	packages/admin/src/colleagues/photo.ts	60	2026-12-30	70b1e08d73
-F47	code	packages/admin/src/authorities/pictures.ts	83		
+F47	code	packages/admin/src/authorities/pictures.ts	83	2026-12-30	bd1ba7de9f
 F47	code	packages/admin/src/colleagues/Person.tsx	111	2026-12-30	99ddb2d6b1
 F47	code	packages/admin/src/people/Invitations.tsx	128	2026-12-30	417875d31e
 F47	code	packages/admin/src/colleagues/model.ts	149	2026-12-30	615c7e9c16
 F47	code	packages/admin/src/colleagues/Directory.tsx	157	2026-12-30	d217d0f45d
-F47	code	packages/admin/src/authorities/PartChooser.tsx	188		
+F47	code	packages/admin/src/authorities/PartChooser.tsx	188	2026-12-30	51ceb028bb
 F47	test	packages/admin/src/colleagues/colleagues.test.tsx	237		
 F47	code	packages/admin/src/colleagues/colleagues.module.css	256	2026-12-30	041ecf430b
-F47	code	packages/admin/src/authorities/CardPhotos.tsx	309		
+F47	code	packages/admin/src/authorities/CardPhotos.tsx	309	2026-12-30	eeae2c12fd
 F47	code	packages/admin/src/colleagues/EditProfile.tsx	331	2026-12-30	498d4f63b5
 F47	test	packages/admin/src/authorities/AuthorityCard.test.tsx	409		
-F47	code	packages/admin/src/authorities/AuthorityCard.tsx	410		
-F47	code	packages/admin/src/authorities/Card.module.css	477		
+F47	code	packages/admin/src/authorities/AuthorityCard.tsx	410	2026-12-30	e93b8b23b9
+F47	code	packages/admin/src/authorities/Card.module.css	477	2026-12-30	ff1579f98f
 F49	code	packages/admin/src/inventories/MissingPrintout.module.d.css.ts	7	2026-12-30	8d79efeb0f
 F49	code	packages/admin/src/inventories/MissingPrintout.module.css	22	2026-12-30	5b305757bf
 F49	code	packages/admin/src/inventories/MissingPill.tsx	32	2026-12-30	a25cf484c8

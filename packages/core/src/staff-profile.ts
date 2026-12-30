@@ -140,8 +140,17 @@ export function checkStaffProfile(input: unknown): Validated<StaffProfile> {
 export function staffProfileFor(profile: StaffProfile, viewer: "manager" | "anyone"): StaffProfile {
   if (viewer === "manager") return profile;
   const without = Object.fromEntries(profile.private.map((key) => [key, ""]));
-  // That something is kept back isn't said either.
-  return Object.freeze({ ...profile, ...without, private: Object.freeze([]) });
+  const open: StaffProfile = { ...profile, ...without };
+  // That something is kept back isn't said either, by "Best reached by phone" too (S-2046).
+  const kept =
+    profile.private.length > 0 &&
+    ((profile.reach === "email" && open.email === "") ||
+      (profile.reach === "phone" && open.phone === "" && open.mobile === ""));
+  return Object.freeze({
+    ...open,
+    reach: kept ? null : profile.reach,
+    private: Object.freeze([]),
+  });
 }
 
 /** Whether bytes are a JPEG that can be kept as a photo. */

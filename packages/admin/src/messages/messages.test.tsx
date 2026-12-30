@@ -163,6 +163,33 @@ describe("the messages page", () => {
     });
   });
 
+  it("keeps every message in sight when new ones come after older ones were shown", async () => {
+    const page = (from: number, to: number, more: boolean) => ({
+      conversation: { ...talk, open: true },
+      messages: Array.from({ length: to - from + 1 }, (_, i) =>
+        message(from + i, ME, `Words ${String(from + i)}`),
+      ),
+      more,
+    });
+    const replies: Record<string, [number, object]> = {
+      [`GET ${PATH}`]: [200, inbox],
+      [`GET ${PATH}/${TALK}`]: [200, page(3, 4, true)],
+      [`GET ${PATH}/${TALK}?before=3`]: [200, page(1, 2, false)],
+      [`PUT ${PATH}/${TALK}/read`]: [200, {}],
+      [`POST ${PATH}/${TALK}`]: [201, { seq: 5 }],
+    };
+    fakeServer(replies);
+    show(`/messages/${TALK}`);
+    await userEvent.click(await screen.findByRole("button", { name: "Show earlier messages" }));
+    await screen.findByText("Words 1");
+    // The server gives only the newest, so the third is no longer among them (S-2045).
+    replies[`GET ${PATH}/${TALK}`] = [200, page(4, 5, true)];
+    await userEvent.type(screen.getByLabelText("Write a message"), "One more");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("Words 5");
+    for (const n of [1, 2, 3, 4]) expect(screen.getByText(`Words ${String(n)}`)).toBeTruthy();
+  });
+
   it("starts one from a person's page, with others added and a name", async () => {
     const profile = (userId: string, displayName: string) => ({
       userId,

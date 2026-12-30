@@ -17,6 +17,7 @@ import { ConfirmPanel, TextInput } from "../records/controls";
 import { whenText } from "../records/model";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
+import { AskBeforeLeaving } from "../sitedesign/AskBeforeLeaving";
 import { reasonsAt } from "../sitedesign/links";
 import styles from "../sitedesign/SiteDesign.module.css";
 
@@ -357,6 +358,7 @@ function PartnerForm(props: {
 }) {
   const { path, partner } = props;
   const [draft, setDraft] = useState(() => draftOf(partner));
+  const [first] = useState(draft);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();
@@ -398,6 +400,7 @@ function PartnerForm(props: {
         save.mutate();
       }}
     >
+      <AskBeforeLeaving unsaved={JSON.stringify(draft) !== JSON.stringify(first)} />
       <h2 id="partner-form-title" ref={title} tabIndex={-1} className={records.sectionTitle}>
         {partner === undefined
           ? t("partners.add")

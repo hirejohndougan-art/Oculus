@@ -71,6 +71,16 @@ describe("a staff profile", () => {
       private: [],
     });
     expect(staffProfileFor(r.value, "manager")).toBe(r.value);
+    // "Best reached by phone" would say that a number is kept back (S-2046).
+    const best = (reach: string, kept: readonly string[]) => {
+      const p = checkStaffProfile({ ...full, reach, private: kept });
+      if (!p.ok) throw new Error("not a profile");
+      return staffProfileFor(p.value, "anyone").reach;
+    };
+    expect(best("phone", ["phone", "mobile"])).toBeNull();
+    expect(best("phone", ["phone"])).toBe("phone");
+    expect(best("email", ["email"])).toBeNull();
+    expect(best("message", ["email", "phone", "mobile"])).toBe("message");
   });
 });
 
