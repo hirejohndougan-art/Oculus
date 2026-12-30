@@ -882,9 +882,9 @@ function PageTemplatesTab(props: {
   readonly draft: SiteThemeView | null;
 }) {
   const { current } = props;
-  const [layouts, setLayouts] = useState<Partial<Record<PageTemplateKey, string>>>({
-    ...(current?.adjustments.layouts ?? {}),
-  });
+  // Only what is chosen here: the rest is always as it was read last, so another's choice is kept.
+  const [picked, setPicked] = useState<Partial<Record<PageTemplateKey, string>>>({});
+  const queries = useQueryClient();
   const [page, setPage] = useState<PageTemplateKey>("item");
   const [fields, setFields] = useState<readonly string[]>([]);
   const { saved, changed, sent, done } = useSaved();
@@ -900,6 +900,7 @@ function PageTemplatesTab(props: {
     );
   }
   const theirs = current;
+  const layouts = { ...theirs.adjustments.layouts, ...picked };
   /** What a page is laid out as: the site's own choice, else the theme's. */
   const layoutOf = (one: PageTemplateKey) => {
     const own = layouts[one] ?? "";
@@ -909,7 +910,7 @@ function PageTemplatesTab(props: {
     event.preventDefault();
     sent();
     // Only the choices that differ from the theme's are kept as the site's own.
-    const picked = Object.fromEntries(
+    const own = Object.fromEntries(
       PAGE_TEMPLATE_KEYS.flatMap((page) => {
         const v = layouts[page];
         return v === undefined || v === "" ? [] : [[page, v]];
@@ -922,11 +923,11 @@ function PageTemplatesTab(props: {
     save.mutate(
       {
         themeKey: theirs.themeKey,
-        adjustments: { ...rest, ...(Object.keys(picked).length > 0 ? { layouts: picked } : {}) },
+        adjustments: { ...rest, ...(Object.keys(own).length > 0 ? { layouts: own } : {}) },
       },
       {
         onSuccess: () => {
-          done();
+          if (done()) setPicked({});
         },
       },
     );
@@ -947,14 +948,23 @@ function PageTemplatesTab(props: {
             layouts={layouts}
             layout={layoutOf(page)}
             onLayout={(value) => {
-              setLayouts((old) => ({ ...old, [page]: value }));
+              setPicked((old) => ({ ...old, [page]: value }));
               changed();
             }}
           />
           <p className={records.meta}>
             {t("admin.sitedesign.site_design.the_page_not_found_restricted")}
           </p>
-          <Problems error={save.error} />
+          <SaveProblems
+            error={save.error}
+            onReload={async () => {
+              for (const queryKey of [designDraftKey(props.siteId), siteThemeKey(props.siteId)]) {
+                await queries.refetchQueries({ queryKey }, { throwOnError: true });
+              }
+              setPicked({});
+              save.reset();
+            }}
+          />
           {saved ? (
             <div aria-live="polite">
               <Note tone="green">
@@ -1140,7 +1150,8 @@ function Logo(props: { readonly siteId: string }) {
           {SHOWN_SCANS.includes(current.scan) ? (
             <img
               className={styles.logoImage}
-              src={`${path}/content`}
+              // A new logo is at the same address: the version has the browser read it again.
+              src={`${path}/content?version=${String(current.version)}`}
               alt={current.description}
               width={current.width}
               height={current.height}

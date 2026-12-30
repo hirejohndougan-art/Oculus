@@ -32,6 +32,8 @@ export function NewsCard(props: {
   readonly onShow: (published: boolean) => void;
   readonly onDelete: () => void;
   readonly busy: boolean;
+  /** One is being written: another isn't opened over it. */
+  readonly editing: boolean;
 }) {
   const { title, showing, busy } = props;
   const [open, setOpen] = useState(false);
@@ -56,6 +58,7 @@ export function NewsCard(props: {
           <Button
             variant="secondary"
             aria-label={t("news.edit_name", { name: title })}
+            isDisabled={props.editing}
             onPress={props.onEdit}
           >
             {t("admin.sitedesign.news_events_tabs.edit")}

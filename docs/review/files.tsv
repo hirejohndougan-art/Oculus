@@ -2324,49 +2324,49 @@ F44	test	packages/admin/src/sitedesign/ExhibitReview.test.tsx	241
 F44	test	packages/admin/src/sitedesign/HeaderVersions.test.tsx	143		
 F44	test	packages/admin/src/sitedesign/LessonFields.test.tsx	107		
 F44	test	packages/service/src/site-page-changes.test.ts	606		
-F45	code	packages/admin/src/sitedesign/MediaTab.tsx	297		
-F45	code	packages/admin/src/sitedesign/MenusTab.tsx	708	2026-12-27	27f2eb08cf
-F45	code	packages/admin/src/sitedesign/MyExhibits.tsx	49		
-F45	code	packages/admin/src/sitedesign/NewsEventsTabs.tsx	699		
-F45	code	packages/admin/src/sitedesign/OfExhibit.tsx	31		
-F45	code	packages/admin/src/sitedesign/OpenSite.tsx	78		
-F45	code	packages/admin/src/sitedesign/Packs.tsx	275		
-F45	code	packages/admin/src/sitedesign/PageEditor.tsx	24		
-F45	code	packages/admin/src/sitedesign/PageList.tsx	390		
-F45	code	packages/admin/src/sitedesign/PagesTab.tsx	2366		
-F45	code	packages/admin/src/sitedesign/PartPicker.tsx	169		
-F45	code	packages/admin/src/sitedesign/PartPicture.module.css	27		
-F45	code	packages/admin/src/sitedesign/PartPicture.tsx	145		
-F45	code	packages/admin/src/sitedesign/PublishBar.tsx	163		
-F45	code	packages/admin/src/sitedesign/PublishDate.tsx	214	2026-12-27	744e9a2599
-F45	code	packages/admin/src/sitedesign/RedirectsTab.tsx	280		
+F45	code	packages/admin/src/sitedesign/MediaTab.tsx	297	2026-12-29	4dded24f37
+F45	code	packages/admin/src/sitedesign/MenusTab.tsx	708	2026-12-29	ca481c4499
+F45	code	packages/admin/src/sitedesign/MyExhibits.tsx	49	2026-12-29	52e5f89fcd
+F45	code	packages/admin/src/sitedesign/NewsEventsTabs.tsx	699	2026-12-29	1811199448
+F45	code	packages/admin/src/sitedesign/OfExhibit.tsx	31	2026-12-29	a25678a02c
+F45	code	packages/admin/src/sitedesign/OpenSite.tsx	78	2026-12-29	5fff29c6e9
+F45	code	packages/admin/src/sitedesign/Packs.tsx	275	2026-12-29	c3d1731205
+F45	code	packages/admin/src/sitedesign/PageEditor.tsx	24	2026-12-29	2a55911cf4
+F45	code	packages/admin/src/sitedesign/PageList.tsx	390	2026-12-29	04956b0b23
+F45	code	packages/admin/src/sitedesign/PagesTab.tsx	2366	2026-12-29	9538d00cbc
+F45	code	packages/admin/src/sitedesign/PartPicker.tsx	169	2026-12-29	5c06e69550
+F45	code	packages/admin/src/sitedesign/PartPicture.module.css	27	2026-12-29	01af4fec45
+F45	code	packages/admin/src/sitedesign/PartPicture.tsx	145	2026-12-29	e97c0c939f
+F45	code	packages/admin/src/sitedesign/PublishBar.tsx	163	2026-12-29	b0349f8f33
+F45	code	packages/admin/src/sitedesign/PublishDate.tsx	214	2026-12-29	b9bf7b7250
+F45	code	packages/admin/src/sitedesign/RedirectsTab.tsx	280	2026-12-29	04dc0d1e1a
 F45	code	packages/admin/src/sitedesign/SaveProblems.tsx	46	2026-12-27	f3447e1843
-F45	code	packages/admin/src/sitedesign/SearchTab.tsx	290		
-F45	code	packages/admin/src/sitedesign/SiteDesign.module.css	348		
-F45	code	packages/admin/src/sitedesign/SiteDesign.tsx	1429		
-F45	code	packages/admin/src/sitedesign/SitePacks.tsx	108		
-F45	code	packages/admin/src/sitedesign/StarterThemes.tsx	137		
-F45	code	packages/admin/src/sitedesign/Swatch.tsx	16		
-F45	code	packages/admin/src/sitedesign/ThemePreview.tsx	22		
+F45	code	packages/admin/src/sitedesign/SearchTab.tsx	290	2026-12-29	96540847f3
+F45	code	packages/admin/src/sitedesign/SiteDesign.module.css	348	2026-12-29	f0815987a6
+F45	code	packages/admin/src/sitedesign/SiteDesign.tsx	1429	2026-12-29	31fb1eecb4
+F45	code	packages/admin/src/sitedesign/SitePacks.tsx	108	2026-12-29	d555bc2f7a
+F45	code	packages/admin/src/sitedesign/StarterThemes.tsx	137	2026-12-29	9d5af161ea
+F45	code	packages/admin/src/sitedesign/Swatch.tsx	16	2026-12-29	adf3da5b6a
+F45	code	packages/admin/src/sitedesign/ThemePreview.tsx	22	2026-12-29	5c6aac6a9f
 F45	code	packages/admin/src/sitedesign/copies.tsx	81	2026-12-27	da144c5671
-F45	code	packages/admin/src/sitedesign/exhibitWork.tsx	50	2026-12-27	622485c246
-F45	code	packages/admin/src/sitedesign/exhibits.ts	163		
-F45	code	packages/admin/src/sitedesign/headerWidgets.ts	239		
-F45	code	packages/admin/src/sitedesign/lazy.tsx	16		
-F45	code	packages/admin/src/sitedesign/legal-starters.ts	68		
-F45	code	packages/admin/src/sitedesign/links.tsx	232		
-F45	code	packages/admin/src/sitedesign/menu-tree.ts	158	2026-12-27	181d22b58c
-F45	code	packages/admin/src/sitedesign/pageLists.ts	310		
+F45	code	packages/admin/src/sitedesign/exhibitWork.tsx	50	2026-12-29	d142b04849
+F45	code	packages/admin/src/sitedesign/exhibits.ts	163	2026-12-29	a50cc0cd45
+F45	code	packages/admin/src/sitedesign/headerWidgets.ts	239	2026-12-29	1c54f73867
+F45	code	packages/admin/src/sitedesign/lazy.tsx	16	2026-12-29	e004ff62b4
+F45	code	packages/admin/src/sitedesign/legal-starters.ts	68	2026-12-29	dcc977f96e
+F45	code	packages/admin/src/sitedesign/links.tsx	232	2026-12-29	7000b684fb
+F45	code	packages/admin/src/sitedesign/menu-tree.ts	158	2026-12-29	6ec9f7c688
+F45	code	packages/admin/src/sitedesign/pageLists.ts	310	2026-12-29	47c73f671d
 F45	code	packages/admin/src/sitedesign/reviewCalls.ts	42	2026-12-27	cd6cbf35e5
 F45	code	packages/admin/src/sitedesign/secondaryMenus.ts	23	2026-12-27	663bb7e8b9
-F45	code	packages/admin/src/sitedesign/types.ts	718		
-F45	code	packages/admin/src/sitesettings/AdvancedDesignSection.tsx	157		
-F45	code	packages/admin/src/sitesettings/SiteLanguagesSection.tsx	169		
-F45	code	packages/admin/src/sitesettings/SiteSettings.tsx	387		
-F45	code	packages/admin/src/sitesettings/VisitorMembers.tsx	229		
-F45	code	packages/admin/src/sitesettings/VisitorProviders.tsx	261		
-F45	code	packages/admin/src/sitesettings/publicAccess.ts	29		
-F45	code	scripts/site-check-version.mjs	76		
+F45	code	packages/admin/src/sitedesign/types.ts	718	2026-12-29	bf021d662b
+F45	code	packages/admin/src/sitesettings/AdvancedDesignSection.tsx	157	2026-12-29	5da6e649b7
+F45	code	packages/admin/src/sitesettings/SiteLanguagesSection.tsx	169	2026-12-29	c0983b8699
+F45	code	packages/admin/src/sitesettings/SiteSettings.tsx	387	2026-12-29	b6ef67313e
+F45	code	packages/admin/src/sitesettings/VisitorMembers.tsx	229	2026-12-29	1e24c29667
+F45	code	packages/admin/src/sitesettings/VisitorProviders.tsx	261	2026-12-29	ede8d2aa45
+F45	code	packages/admin/src/sitesettings/publicAccess.ts	29	2026-12-29	094029df9d
+F45	code	scripts/site-check-version.mjs	76	2026-12-29	c8cb3153fd
 F45	test	packages/admin/src/sitedesign/OpenSite.test.ts	38		
 F45	test	packages/admin/src/sitedesign/PublishDate.test.tsx	130		
 F45	test	packages/admin/src/sitedesign/RedirectsTab.test.tsx	175		
@@ -3534,3 +3534,4 @@ F41	code	packages/admin/src/builder/blueprint/tree.d.ts	3	2026-12-29	e517f32c9a
 F41	code	packages/admin/src/builder/blueprint/compare.d.ts	3	2026-12-29	0a61360a15
 F41	code	packages/admin/src/builder/blueprint/controls.d.ts	15	2026-12-29	26eba74c52
 F44	test	packages/admin/src/settings/RecordLinks.test.tsx	37		
+F45	test	packages/admin/src/sitedesign/formsKept.test.tsx	603		

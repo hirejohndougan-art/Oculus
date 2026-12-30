@@ -1283,11 +1283,27 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
         }}
       />
       {gone.size === 0 ? null : (
-        <p role="status" className={records.meta}>
-          {t("page_list.taken_off", {
-            names: [...gone.values()].map((g) => g.name).join(", "),
-          })}
-        </p>
+        <div className={settings.row}>
+          <p role="status" className={records.meta}>
+            {t("page_list.taken_off", {
+              names: [...gone.values()].map((g) => g.name).join(", "),
+            })}
+          </p>
+          {/* One the server won't let go of would hold up every other change here. */}
+          {[...gone].map(([id, { name }]) => (
+            <Button
+              key={id}
+              variant="link"
+              isDisabled={save.isPending}
+              onPress={() => {
+                save.reset();
+                setGone((old) => new Map([...old].filter(([other]) => other !== id)));
+              }}
+            >
+              {t("page_list.put_back", { name })}
+            </Button>
+          ))}
+        </div>
       )}
       {page === undefined ? null : (
         <fieldset className={styles.menu}>

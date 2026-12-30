@@ -49,7 +49,8 @@ export function SitePacks(props: { readonly siteId: string }) {
     try {
       const saved = await api<{ packs: SitePack[] }>(path, {
         method: "PUT",
-        body: { offered: [...chosen] },
+        // One removed since it was ticked is no longer there to offer.
+        body: { offered: [...chosen].filter((k) => packs.data?.some((p) => p.key === k)) },
       });
       queries.setQueryData(key, saved.packs);
       setPicked(undefined);

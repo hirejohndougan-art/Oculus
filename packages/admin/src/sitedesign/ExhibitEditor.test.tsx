@@ -649,6 +649,39 @@ describe("an exhibit's Header and Menus (T-207d)", () => {
     expect(words).toContain(`"menu":"${RAILS.more[0]?.id ?? ""}"`);
   });
 
+  it("keeps a menu change made while the one before it is being saved, though Menus is left (S-1940)", async () => {
+    const { kept, put, router } = serve(`/${RAILS.id}/menus`);
+    const waiting: (() => void)[] = [];
+    const plain = globalThis.fetch;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (args[1]?.method === "PUT") {
+        await new Promise<void>((done) => {
+          waiting.push(done);
+        });
+      }
+      return plain(...args);
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Arrival" }));
+    await type(/Name in the menu/, "s");
+    await waitFor(() => {
+      expect(waiting).toHaveLength(1);
+    }, LATER);
+    await type(/Name in the menu/, "!");
+    await router.navigate(`/sites/${SITE_1}/design/exhibits/${RAILS.id}/pages`);
+    await waitFor(() => {
+      expect(screen.queryByRole("textbox", { name: /Name in the menu/ })).toBeNull();
+    });
+    waiting[0]?.();
+    await waitFor(() => {
+      expect(waiting).toHaveLength(2);
+    }, LATER);
+    waiting[1]?.();
+    await waitFor(() => {
+      expect(kept().menu?.map((item) => item.label)).toContain("Arrivals!");
+    }, LATER);
+    expect(put()).toHaveLength(2);
+  });
+
   it("edits its own menus by the site's rules, with no footer menu", async () => {
     const { kept, store } = serve(`/${RAILS.id}/menus`);
     await userEvent.click(await screen.findByRole("button", { name: "Edit Start" }));

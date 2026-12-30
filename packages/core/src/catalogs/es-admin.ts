@@ -8241,6 +8241,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "page_list.show_more": "Mostrar más",
   "page_list.on_more": "En {where} y {count, plural, one {# página más} other {# páginas más}}",
   "page_list.taken_off": "Se quita al guardar: {names}",
+  "page_list.put_back": "Volver a poner {name}",
   "exhibit.state.live": "Publicada",
   "exhibit.state.changed": "Publicada, con cambios por publicar",
   "exhibit.state.new": "Sin publicar",
