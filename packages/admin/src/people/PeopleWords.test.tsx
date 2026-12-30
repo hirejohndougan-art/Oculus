@@ -8,6 +8,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { EMPTY_STAFF_PROFILE } from "@oculus/core/staff-profile-parts";
 import { applyAdminLanguage, loadAdminCatalog } from "../i18n";
 import { ORG_A, SITE_1, fakeServer, me, renderAt } from "../testing.fixtures";
 import { trackText } from "./Audit";
@@ -39,6 +40,18 @@ const person = (userId: string, displayName: string) => ({
   addedAt: "2026-11-01T10:00:00.000Z",
   roles: [{ ...grant, role: "front_desk" }],
 });
+/** Their own page has their profile above what they may do (S-3330). */
+const profile = (userId: string, displayName: string) => ({
+  person: {
+    userId,
+    displayName,
+    systemManager: false,
+    roles: [],
+    profile: EMPTY_STAFF_PROFILE,
+    photo: null,
+  },
+  sites: [],
+});
 const ROLES = {
   roles: [
     { role: "cataloger", label: "Cataloger", permissions: ["records.view"], grantable: true },
@@ -68,6 +81,9 @@ function server(more = {}) {
       { people: [person(BEA, "Bea Invented")], truncated: false, rights: RIGHTS },
     ],
     "GET /api/roles": [200, ROLES],
+    "GET /api/invitations": [200, { invitations: [] }],
+    [`GET /api/staff-directory/${BEA}`]: [200, profile(BEA, "Bea Invented")],
+    [`GET /api/staff-directory/${CAL}`]: [200, profile(CAL, "Cal Invented")],
     "GET /api/audit?limit=1": [200, { entries: [], next: null }],
     "GET /api/audit?limit=50": [200, { entries: [], next: null }],
     [`GET /api/people/${BEA}`]: [200, { person: person(BEA, "Bea Invented"), rights: RIGHTS }],
@@ -163,12 +179,14 @@ describe("a person and their roles (S-1961)", () => {
     server();
     const { router } = renderAt(`/people/${CAL}`);
     await screen.findByRole("heading", { level: 1, name: "Cal Invented" });
+    await screen.findByRole("button", { name: "Disable the account…" });
     await router.navigate(`/people/${BEA}`);
     await screen.findByRole("heading", { level: 1, name: "Bea Invented" });
-    await userEvent.click(screen.getByRole("button", { name: "Disable the account…" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Disable the account…" }));
     expect(screen.getByRole("region", { name: /Disable this account/ })).toBeTruthy();
     await router.navigate(-1);
     await screen.findByRole("heading", { level: 1, name: "Cal Invented" });
+    await screen.findByRole("button", { name: "Disable the account…" });
     expect(screen.queryByRole("region", { name: /Disable this account/ })).toBeNull();
   });
 
