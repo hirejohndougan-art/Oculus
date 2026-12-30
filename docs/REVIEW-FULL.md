@@ -68,7 +68,7 @@ Counted on main 63fa332. The list of files is [review/files.tsv](review/files.ts
 | F53 | Settings, templates and guided steps | 32 | 8,346 | 9 | S-2020 to S-2029 | 1356 to 1358 | Jan 7, 11:40 AM | Done, 2026-12-29: 11 problems fixed |
 | F54 | WordPress plugin, scripts and build set-up | 37 | 5,863 | 209 | S-2030 to S-2039 | 1359 to 1361 | Jan 7, 4:40 PM | Done, 2026-12-29: 11 problems fixed |
 | F55 | Light check: mockups, translations, icons and lists | 392 | 72,140 | 12 | S-2040 to S-2049 | 1362 to 1364 | Jan 7, 9:40 PM | Done, 2026-12-30: 10 problems fixed |
-| F56 | Final check: anything changed or missed, all fixes joined, full test |  |  |  | S-2050 to S-2059 | 1365 to 1367 | Jan 8, 1:40 AM | Not started |
+| F56 | Final check: anything changed or missed, all fixes joined, full test |  |  |  | S-2050 to S-2059 | 1365 to 1367 | Jan 8, 1:40 AM | Done, 2026-12-30: 3 problems fixed |
 
 **Changed December 28, 2026 (John: "complete it all and merge as soon as possible"):** four chats now take these runs side by side, and one merge run tests and merges their fixes. The section JOHN'S LIST at the top of BUILD-LEAN.md says how, and wins over what is below. The planned times in the table no longer hold.
 

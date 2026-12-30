@@ -1,4 +1,0 @@
-run	found_on	state	problem	could_have
-F56	2026-12-30	held	The moving map's files, and those of exhibits, tours, slides, name lists, the year map and old maps, were built afresh for every new visitor on shared hosting, though a ready copy is kept for the other pages	Made those pages slower to open, and used up the host's limit when many people came at once
-F56	2026-12-30	held	Someone sending a large file in pieces could still change it after it was put together, checked for viruses and kept	Let a file that had passed the virus scan be swapped for other contents, so what is stored no longer matched its own check
-F56	2026-12-30	held	A small tool used only to check Oculus's code had a known weakness	Slowed the code checks down; it is not on the site and visitors were never affected
