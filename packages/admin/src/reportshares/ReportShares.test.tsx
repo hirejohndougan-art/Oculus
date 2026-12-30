@@ -194,6 +194,22 @@ describe("reports shared outside Oculus", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Decided.");
   });
 
+  it("say the day here on which one was opened, not London's (S-1967)", async () => {
+    const before = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      fakeServer({
+        [LIST]: [200, list({ shares: [share({ lastOpenedAt: "2026-12-23T01:30:00.000Z" })] })],
+      });
+      show();
+      const links = await screen.findByRole("list", { name: "Links" });
+      expect(links.textContent).toContain("last 2026-12-22");
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
+
   it("offer nothing to change to someone who may only look", async () => {
     fakeServer({
       [LIST]: [
