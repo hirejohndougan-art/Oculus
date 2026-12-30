@@ -387,6 +387,10 @@ const COVERED = [
   // Junk, empty for every message before it: its own test below keeps them,
   // none in Junk.
   "1503_visitor_messages.sql",
+  // 1504 (S-3330) adds invitations.by_site_manager, false for every one before
+  // it, and rewrites people_events' kind and shape checks with one more kind
+  // (the seed's events pass them): its own test below.
+  "1504_site_manager_invitations.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2693,6 +2697,37 @@ describe("upgrading a database that holds data", () => {
     await expect(
       db.execute(sql`UPDATE public.item_messages SET message = 'Changed'`),
     ).rejects.toMatchObject({ constraint: "item_messages_as_sent" });
+  });
+
+  it("keeps pending invitations through 1504, as a system manager's", async () => {
+    const { db, url } = await migratedTo("1503");
+    const [org, person, id] = [randomUUID(), randomUUID(), randomUUID()];
+    await db.transaction(async (q) => {
+      await q.execute(
+        sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+      );
+      await q.execute(sql`
+        INSERT INTO public.users (id, email, display_name, password_hash, system_admin, bootstrap)
+        VALUES (${person}::uuid, 'keeper@example.test', 'Keeper', ${PLACEHOLDER_HASH}, true, true)`);
+      await q.execute(sql`
+        INSERT INTO public.invitations (organization_id, id, email, token_hash, invited_by, expires_at)
+        VALUES (${org}::uuid, ${id}::uuid, 'new@example.test', decode(repeat('ab', 32), 'hex'),
+          ${person}::uuid, now() + interval '7 days')`);
+      await q.execute(sql`
+        INSERT INTO public.people_events (organization_id, id, actor_id, kind, invitation_id)
+        VALUES (${org}::uuid, ${randomUUID()}::uuid, ${person}::uuid, 'invited', ${id}::uuid)`);
+    });
+    const row = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(i) AS row FROM public.invitations i`,
+      );
+    const before = await row();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1504_site_manager_invitations.sql");
+    expect(await row()).toEqual(before.map((r) => ({ row: { ...r.row, by_site_manager: false } })));
+    // Without a role, as a system manager may send one; still withdrawn once.
+    await db.execute(sql`UPDATE public.invitations SET revoked_at = now(),
+      revoked_by = ${person}::uuid WHERE id = ${id}::uuid`);
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {
