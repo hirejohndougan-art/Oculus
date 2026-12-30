@@ -20,6 +20,10 @@ export interface Me {
   /** A system manager whose organization hasn't finished "Check my setup" (T-189b, D-534). */
   readonly setupUnfinished?: boolean;
   readonly displayName: string;
+  /** Their photo's mark, or null (S-3170). */
+  readonly photo?: string | null;
+  /** They have no profile yet and haven't said "later". */
+  readonly profileToDo?: boolean;
   readonly email: string;
   /** Their own language in the admin, or null to follow the browser (T-139a4, D-406). */
   readonly language?: string | null;

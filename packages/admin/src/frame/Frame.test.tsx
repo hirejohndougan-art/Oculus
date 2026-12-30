@@ -24,7 +24,7 @@ import {
   VERSIONS_REPLY,
   recordReply,
 } from "../records/records.fixtures";
-import { initials } from "./Frame";
+import { initials } from "./initials";
 
 afterEach(() => {
   cleanup();

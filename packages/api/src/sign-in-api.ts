@@ -1580,9 +1580,20 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           (await redacted("organizationSetupUnfinished", () =>
             organizationSetupUnfinished(db, session.organizationId),
           ));
+        // Their own profile (S-3170): the photo beside their name, and whether
+        // they still have to be asked for one.
+        const profile = await redacted("readStaffProfile", async () =>
+          (await import("@oculus/db/on-demand")).readStaffProfile(
+            db,
+            session.organizationId,
+            session.userId,
+          ),
+        );
         return {
           ...sessionView(session, token),
           setupUnfinished,
+          photo: profile?.photoMark ?? null,
+          profileToDo: profile === undefined,
           displayName: person.displayName,
           email: person.email,
           // Their own language in the admin, or null to follow the browser (T-139a4, D-406).

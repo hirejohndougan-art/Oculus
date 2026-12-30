@@ -1,0 +1,32 @@
+// The class names of messages.module.css (checked by styles.test.ts).
+declare const styles: {
+  readonly answer: string;
+  readonly attached: string;
+  readonly back: string;
+  readonly beside: string;
+  readonly box: string;
+  readonly buttons: string;
+  readonly compose: string;
+  readonly fresh: string;
+  readonly list: string;
+  readonly listTop: string;
+  readonly mail: string;
+  readonly many: string;
+  readonly mine: string;
+  readonly none: string;
+  readonly pane: string;
+  readonly picker: string;
+  readonly quiet: string;
+  readonly row: string;
+  readonly rowLast: string;
+  readonly rowName: string;
+  readonly rowSide: string;
+  readonly rowWords: string;
+  readonly said: string;
+  readonly talk: string;
+  readonly theirs: string;
+  readonly top: string;
+  readonly unread: string;
+  readonly who: string;
+};
+export default styles;

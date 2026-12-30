@@ -58,6 +58,8 @@ export type MailKind =
   | "system_manager_notice"
   | "setup_test"
   | "item_messages"
+  | "staff_messages"
+  | "staff_tickets"
   | "visitor_code";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
@@ -1606,6 +1608,94 @@ export function renderSetupTest(
     ],
     [],
     at + NOTICE_LIFE_MS,
+    say.language,
+  );
+}
+
+/** What `renderStaffMessages` needs (S-3300): who wrote, never what. */
+export interface StaffMessagesMailInput {
+  readonly email: string;
+  /** The names of those who wrote. */
+  readonly from: readonly string[];
+  readonly count: number;
+}
+
+/** The most people named in one email about messages. */
+const MAX_FROM_IN_MAIL = 5;
+
+/** "Someone wrote to you in Oculus" (S-3300, D-1501), with a link to the messages. */
+export function renderStaffMessages(
+  input: StaffMessagesMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const to = checkAddress(input.email);
+  const count = countOf(input.count);
+  if (count === 0 || !Array.isArray(input.from) || input.from.length === 0) {
+    throw new MailContentError("bad_value");
+  }
+  const from = input.from.slice(0, MAX_FROM_IN_MAIL).map((name) => titleInMail(name, say));
+  const more = input.from.length - from.length;
+  return build(
+    "staff_messages",
+    to,
+    say("mail.staff_messages.subject", { count }),
+    [
+      { text: say("mail.staff_messages.lead", { count, from: from.join(", "), more }) },
+      { link: `${origin}/messages` },
+      { text: say("mail.staff_messages.off") },
+    ],
+    [],
+    Date.now() + NOTICE_LIFE_MS,
+    say.language,
+  );
+}
+
+/** What `renderStaffTickets` needs (S-3310): numbers, never a title or a word of a ticket. */
+export interface StaffTicketsMailInput {
+  readonly email: string;
+  /** The person's own tickets with something new in them. */
+  readonly answered: readonly number[];
+  /** How many tickets came in, for a system manager. */
+  readonly fresh: number;
+}
+
+/** "Your ticket has an answer", or "a ticket came in" (S-3310, D-1502), with links. */
+export function renderStaffTickets(
+  input: StaffTicketsMailInput,
+  origin: string,
+  language?: string,
+): RenderedMail {
+  const say = mailSay(language);
+  const to = checkAddress(input.email);
+  const fresh = countOf(input.fresh);
+  const numbers = input.answered.map(countOf);
+  if (fresh + numbers.length === 0) throw new MailContentError("bad_value");
+  const parts: Part[] = [];
+  for (const number of numbers.slice(0, 10)) {
+    parts.push({ text: say("mail.staff_tickets.answered", { number: String(number) }) });
+    parts.push({ link: `${origin}/tickets/${String(number)}` });
+  }
+  if (fresh > 0 || numbers.length > 10) {
+    parts.push({
+      text: say(fresh > 0 ? "mail.staff_tickets.fresh" : "mail.staff_tickets.more", {
+        count: fresh > 0 ? fresh : numbers.length - 10,
+      }),
+    });
+    parts.push({ link: `${origin}/tickets` });
+  }
+  parts.push({ text: say("mail.staff_tickets.off") });
+  return build(
+    "staff_tickets",
+    to,
+    say(
+      numbers.length === 0 ? "mail.staff_tickets.subject_fresh" : "mail.staff_tickets.subject",
+      numbers.length === 0 ? { count: fresh } : { count: numbers.length },
+    ),
+    parts,
+    [],
+    Date.now() + NOTICE_LIFE_MS,
     say.language,
   );
 }

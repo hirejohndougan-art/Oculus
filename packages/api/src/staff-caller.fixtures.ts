@@ -139,7 +139,15 @@ export async function makeStaffCaller<J = unknown>(
           ...(body === undefined ? {} : { "content-type": "application/json" }),
           ...headers,
         },
-        ...(body === undefined ? {} : { payload: JSON.stringify(body) }),
+        ...(body === undefined
+          ? {}
+          : {
+              // A file's bytes go as they are.
+              payload:
+                headers["content-type"] === "application/octet-stream"
+                  ? (body as string)
+                  : JSON.stringify(body),
+            }),
       });
       let json: unknown;
       try {

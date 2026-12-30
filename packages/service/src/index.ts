@@ -540,6 +540,18 @@ export type {
   SitePersonnelView,
 } from "./personnel.js";
 export type {
+  DirectoryPerson,
+  EditableStaffProfile,
+  StaffDirectory,
+  StaffDirectoryOperations,
+} from "./staff-directory.js";
+export type {
+  StaffConversation,
+  StaffConversationRead,
+  StaffMessageOperations,
+} from "./staff-messages.js";
+export type { OpenedTicket, StaffTicket, StaffTicketOperations } from "./staff-tickets.js";
+export type {
   ArchivePictureView,
   PictureUse,
   SitePictureOperations,

@@ -46,12 +46,14 @@ import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
+import { Avatar } from "../colleagues/Avatar";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
+import { MessagesIcon } from "../messages/MessagesIcon";
 import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
@@ -86,16 +88,6 @@ const systemPages = (): NavGroup => ({
     })),
   ),
 });
-
-/** Up to two initials for the round account button. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return letters
-    .map((w) => Array.from(w ?? "")[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
 
 const HelpPanel = lazyPart(() => import("../help/HelpPanel"));
 
@@ -338,6 +330,7 @@ export function Frame() {
   const onlyExhibits = may?.exhibits === true && (may.roles?.length ?? 0) === 0;
   // The person's own (T-204h): everyone has these, also in their menu.
   const accountLinks: NavEntry[] = [
+    { to: "/profile", label: t("colleagues.mine"), icon: "address-book" },
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
     { to: "/language", label: t("language.menu"), icon: "ledger" },
     { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
@@ -844,7 +837,7 @@ export function Frame() {
             }}
           >
             <span className={styles.menuBars} aria-hidden="true" />
-            {t("frame.menu")}
+            <span className={styles.menuWord}>{t("frame.menu")}</span>
           </button>
           <span className={styles.topbarBrand} aria-hidden="true">
             <span className={styles.icon} />
@@ -854,6 +847,7 @@ export function Frame() {
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
+          <MessagesIcon />
           <NotificationBell />
           {/* Settings and Help by the account's button (S-3080). */}
           {settingsLink === undefined ? null : (
@@ -876,9 +870,7 @@ export function Frame() {
                 displayName: person.displayName,
               })}
             >
-              <span className={styles.initials} aria-hidden="true">
-                {initials(person.displayName)}
-              </span>
+              <Avatar person={{ ...person, photo: person.photo ?? null }} size="small" />
               <span className={styles.accountName}>{person.displayName}</span>
             </AriaButton>
             <Popover className={styles.popover} placement="bottom end">
@@ -893,6 +885,10 @@ export function Frame() {
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
+                  if (key === "profile") void navigate("/profile");
+                  if (key === "settings" && settingsLink !== undefined)
+                    void navigate(settingsLink.to);
+                  if (key === "directory") void navigate("/directory");
                   if (key === "my-profile") void navigate("/my-profile");
                 }}
               >
@@ -900,6 +896,18 @@ export function Frame() {
                   {person.email}
                 </MenuItem>
                 <Separator className={styles.separator} />
+                <MenuItem id="profile" className={styles.menuItem}>
+                  {t("colleagues.mine")}
+                </MenuItem>
+                <MenuItem id="directory" className={styles.menuItem}>
+                  {t("colleagues.menu")}
+                </MenuItem>
+                {/* On a phone the cog has no room of its own (S-3300). */}
+                {settingsLink === undefined ? null : (
+                  <MenuItem id="settings" className={`${styles.menuItem} ${styles.phoneOnly}`}>
+                    {t("frame.settings")}
+                  </MenuItem>
+                )}
                 {person.twoStepMove === "offered" ? (
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>

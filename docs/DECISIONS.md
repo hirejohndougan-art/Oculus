@@ -7164,3 +7164,21 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The name is `oai:site-<site ID>.oculus.invalid:<record ID>`. A site's ID never changes, so renaming the site or its path, or moving Oculus to another address, leaves every name as it was. It has the form the harvesting standard asks for, and `.invalid` can never be anyone's real address.
 - A site on a web address of its own keeps `oai:<address>:<record ID>`, as before. One that moves there from a path keeps its old names when its ID is in `OCULUS_OAI_KEEP_NAMES`; Oculus can't tell by itself which names a catalog already holds.
 - *Rejected:* the path name (it can change, and another site may take it later); the admin's address (it can change, and one record on two sites would have one name, so removing it from one would remove both).
+
+## D-1500: Everyone who signs in sees the people of their organization (S-3170; 2026-12-29, John: "start building and merge when safe"; amends D-084)
+- The People page shows each person's name, roles, job, subjects, days and the contacts they opened to everyone. A contact kept to system managers leaves the server for no one else. `staff_profiles` is apart from what a site tells the public (`personnel`, T-201), and nothing in it is ever public.
+- A person changes their own profile; a system manager anyone's. The name changed there is the account's, and the change log keeps the former one.
+- The photo is a square JPEG of at most 300 KB made in the browser, kept in the database: it is in every backup, needs no file storage, and carries none of the camera's notes.
+- *Rejected:* a photo from the media library (it is a site's, and could be shown to the public); a set-up screen before anything else (it would stand between a person and their work; Home asks instead).
+
+## D-1501: Messages between staff are read by the people in them, and by nobody else (S-3300; 2026-12-29, John: "start building and merge when safe")
+- A system manager who isn't in a conversation gets the answer anyone gets: there is no such one. What was sent is never changed or taken back. Two people have one conversation; several are a new group each time.
+- An item goes as its ID, so whoever opens it needs their own right to. A file is at most 5 MB, kept in the database (in every backup), and only ever downloaded.
+- The email waits five minutes, says who wrote and never what, and is sent once; each person can turn it off.
+- *Rejected:* managers reading along (people would write elsewhere); the words in the email (they would leave Oculus and its rules).
+
+## D-1502: Tickets about something broken, and ideas, are read by everyone who signs in; the rest by their sender and system managers (S-3310; 2026-12-29, John: "start building and merge when safe")
+- What everyone reads is the title, the words and where it stands. Where it happened, the technical details and the files can name a record, so only the sender and system managers have them. A note is the managers' alone.
+- Only system managers change where a ticket stands or who handles it, and a ticket is handled by a system manager. The email gives ticket numbers, never a title or a word.
+- Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
+- *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).

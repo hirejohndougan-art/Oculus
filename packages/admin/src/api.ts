@@ -162,8 +162,16 @@ function reportUse(sentAt: number): void {
   for (const listener of [...useListeners]) listener(sentAt);
 }
 
+let lastTrouble = "";
+
+/** The last refusal or failure, as its status and code only, for a ticket's technical details (S-3310). */
+export function lastError(): string {
+  return lastTrouble;
+}
+
 /** Tells the listeners of a refusal. */
 function reportRefusal(refusal: ApiError, path: string): void {
+  lastTrouble = `${String(refusal.status)} ${refusal.code}`;
   for (const listener of [...refusalListeners]) {
     try {
       listener(refusal, path);

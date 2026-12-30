@@ -208,6 +208,7 @@ function Help(props: {
       </div>
       {own ? null : (
         <div className={css.foot}>
+          <TextLink href="/tickets/new">{t("tickets.report")}</TextLink>
           {props.manager ? (
             <TextLink href="/settings/updates">{t("help.whats_new")}</TextLink>
           ) : null}

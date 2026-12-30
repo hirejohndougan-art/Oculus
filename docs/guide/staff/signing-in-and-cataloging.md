@@ -76,6 +76,7 @@ Choose an area and its pages are **tabs across the top**. **Items**, for example
 
 - **This page** shows help for the page you are on, beside it, so you can read while you work. It changes as you go to another page. It can also open in a window of its own. The **F1** key goes straight to it.
 - **Full help** has every guide, with contents, an index and a search. Closing it takes you back to where you were.
+- **Report or suggest something** sends the people who look after Oculus a ticket. **Tickets** shows what became of yours.
 
 The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. People who may change the public site also get its pages, marked **Public page**, or **Public page, still a draft** when visitors can't see it yet; choosing one opens it to edit. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 

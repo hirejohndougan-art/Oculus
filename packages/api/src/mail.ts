@@ -92,9 +92,13 @@ import {
   renderUpdateRolledBack,
   renderSystemManagerNotice,
   renderItemMessages,
+  renderStaffMessages,
+  renderStaffTickets,
   renderVisitorCode,
   renderSetupTest,
   type ItemMessagesMailInput,
+  type StaffMessagesMailInput,
+  type StaffTicketsMailInput,
   type VisitorCodeMailInput,
   type SetupTestMailInput,
   type SystemManagerNoticeMailInput,
@@ -412,6 +416,10 @@ export interface Mailer {
   readonly deliverSetupTest: (message: SetupTestMailInput) => Promise<void>;
   /** To a site's managers when messages from the public arrive (T-196c3): no message text. */
   readonly deliverItemMessages: (message: ItemMessagesMailInput) => Promise<void>;
+  /** News of tickets (S-3310). */
+  readonly deliverStaffTickets: (message: StaffTicketsMailInput) => Promise<void>;
+  /** Someone wrote to a person who signs in (S-3300). */
+  readonly deliverStaffMessages: (message: StaffMessagesMailInput) => Promise<void>;
   /** A visitor's code for signing in to a public site (T-172c, D-658): queued, never awaited. */
   readonly deliverVisitorCode: (message: VisitorCodeMailInput) => Promise<void>;
   /** A donor's one-time deed form link (T-067d2). */
@@ -685,6 +693,20 @@ export function createMailer(options: MailerOptions): Mailer {
         "item_messages",
         undefined,
         (language) => renderItemMessages(message, origin, language),
+        message.email,
+      ),
+    deliverStaffTickets: (message) =>
+      hand(
+        "staff_tickets",
+        undefined,
+        (language) => renderStaffTickets(message, origin, language),
+        message.email,
+      ),
+    deliverStaffMessages: (message) =>
+      hand(
+        "staff_messages",
+        undefined,
+        (language) => renderStaffMessages(message, origin, language),
         message.email,
       ),
     deliverVisitorCode: (message) =>

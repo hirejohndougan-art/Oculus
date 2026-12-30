@@ -1088,6 +1088,21 @@ export type AuditEntry =
     }
   | {
       /**
+       * Someone's profile for the people they work with changed (S-3170;
+       * 1500's log): its words, its photo, or the name of the account.
+       */
+      readonly type: "staff_profile";
+      readonly at: string;
+      readonly actor: string;
+      readonly actorName: string | null;
+      readonly eventId: string;
+      readonly action: "changed" | "renamed" | "photo" | "photo_removed";
+      /** Their name now, and before a change of it ("" otherwise). */
+      readonly name: string;
+      readonly formerName: string;
+    }
+  | {
+      /**
        * A site's public people changed (T-201, D-730; 0824's log): someone
        * marked, changed, shown, hidden or unmarked, by the name their
        * profile had then, or the site's groups or order changed.
@@ -1283,7 +1298,7 @@ export interface AuditPage {
  * asked for, accepted since S-1950).
  */
 const AUDIT_CURSOR =
-  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|vg|vp)[0-9a-f-]{36})|(?:(?:t|xa?)\d{20}))$/;
+  /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6})_((?:[ra][0-9a-f-]{36}:\d{10})|(?:[esdfmvpckguilq][0-9a-f-]{36})|(?:h[0-9a-f-]{36}:[ode])|(?:o[0-9a-f-]{36}:[ad])|(?:[yz][0-9a-f-]{36}:[mr])|(?:(?:w|sl|rc|ad|cp|cr|lb|pn|sp|vg|vp)[0-9a-f-]{36})|(?:(?:t|xa?)\d{20}))$/;
 
 function deedStatus(value: unknown): DeedStatus | null {
   return (DEED_STATUSES as readonly unknown[]).includes(value) ? (value as DeedStatus) : null;
@@ -1329,6 +1344,7 @@ const CULTURAL_PROTOCOL_ACTIONS = [
   "provider_off",
 ] as const;
 
+const STAFF_PROFILE_EVENTS = ["changed", "renamed", "photo", "photo_removed"] as const;
 const PERSONNEL_EVENTS = [
   "marked",
   "changed",
@@ -1388,6 +1404,7 @@ interface AuditRow {
     | "record_labels"
     | "community_record"
     | "personnel"
+    | "staff_profile"
     | "custom_role";
   at: string;
   position: string;
@@ -1533,6 +1550,15 @@ function auditEntryOf(
         credit: r.title ?? "",
         recordId: r.record_id ?? "",
         title: r.role,
+      });
+    case "staff_profile":
+      return Object.freeze({
+        type: "staff_profile" as const,
+        ...base,
+        eventId: r.event_id ?? "",
+        action: STAFF_PROFILE_EVENTS.find((e) => e === r.kind) ?? "changed",
+        name: r.title ?? "",
+        formerName: r.role ?? "",
       });
     case "personnel":
       return Object.freeze({
@@ -2536,6 +2562,22 @@ export async function readAuditTrail(
         AND (${actor}::uuid IS NULL OR v.actor_id = ${actor}::uuid)
         AND (${from}::timestamptz IS NULL OR v.occurred_at >= ${from}::timestamptz)
         AND (${to}::timestamptz IS NULL OR v.occurred_at < ${to}::timestamptz)
+      `)}
+      UNION ALL
+      ${paged(sql`
+      -- Profiles for the people one works with (S-3170, D-1500; 1500), for
+      -- whole-organization viewers: the name now in title, the one before in role.
+      SELECT 'staff_profile', n.recorded_at, 'sp' || n.id::text, 'user:' || n.actor_id::text,
+             NULL, NULL, NULL, w.display_name, NULL, NULL, NULL, NULL,
+             n.id::text, n.action, NULL, n.former_name,
+             NULL, NULL, NULL, NULL, NULL, NULL,
+             NULL, NULL
+      FROM public.staff_profile_events n JOIN public.users w ON w.id = n.user_id
+      WHERE ${wantRecords && recordSites === null && filter.recordId === undefined}::boolean
+        AND n.organization_id = ${organizationId}::uuid
+        AND (${actor}::uuid IS NULL OR n.actor_id = ${actor}::uuid)
+        AND (${from}::timestamptz IS NULL OR n.recorded_at >= ${from}::timestamptz)
+        AND (${to}::timestamptz IS NULL OR n.recorded_at < ${to}::timestamptz)
       `)}
       UNION ALL
       ${paged(sql`

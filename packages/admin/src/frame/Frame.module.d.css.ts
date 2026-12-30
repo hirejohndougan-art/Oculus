@@ -1,5 +1,8 @@
 // The class names of Frame.module.css (checked by css-modules.test.ts).
 declare const styles: {
+  readonly cog: string;
+  readonly menuWord: string;
+  readonly phoneOnly: string;
   readonly account: string;
   readonly accountName: string;
   readonly addButton: string;
@@ -23,7 +26,6 @@ declare const styles: {
   readonly helpChoice: string;
   readonly helpMore: string;
   readonly icon: string;
-  readonly initials: string;
   readonly lead: string;
   readonly listbox: string;
   readonly loading: string;

@@ -18,6 +18,8 @@ const AT_ONCE = 500;
 export interface Count {
   readonly unread: number;
   readonly urgent: readonly StaffNotification[];
+  /** Messages from others not read yet (S-3300); left out by the list. */
+  readonly messages?: number;
 }
 export interface List extends Count {
   readonly notifications: readonly StaffNotification[];
@@ -45,7 +47,11 @@ export function useNotifications() {
     queryKey: LIST_KEY,
     queryFn: async () => {
       const list = await api<List>("/api/notifications");
-      queries.setQueryData<Count>(COUNT_KEY, { unread: list.unread, urgent: list.urgent });
+      queries.setQueryData<Count>(COUNT_KEY, (was) => ({
+        ...was,
+        unread: list.unread,
+        urgent: list.urgent,
+      }));
       return list;
     },
     staleTime: 0,

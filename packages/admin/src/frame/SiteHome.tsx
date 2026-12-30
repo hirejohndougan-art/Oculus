@@ -6,6 +6,7 @@
  * that doesn't exist, without asking the server. Items shared with the
  * site (T-041e) have a list and a read-only view of their own.
  */
+import { SetUpCardLazy } from "../colleagues/lazy";
 import type { ReactNode } from "react";
 import { useOutletContext, useParams, useSearchParams, useLocation } from "react-router";
 import { Button, Note, TextLink } from "../components/ui";
@@ -145,8 +146,11 @@ const HomeScreen = lazyScreen(() => import("./HomeScreen").then((m) => m.HomeScr
 export function SiteHomeScreen() {
   return (
     <SiteGuard
-      render={(site, { start }) => (
-        <HomeScreen key={site.siteId} siteId={site.siteId} start={start} />
+      render={(site, { me, start }) => (
+        <>
+          {me.profileToDo === true ? <SetUpCardLazy userId={me.userId} /> : null}
+          <HomeScreen key={site.siteId} siteId={site.siteId} start={start} />
+        </>
       )}
     />
   );

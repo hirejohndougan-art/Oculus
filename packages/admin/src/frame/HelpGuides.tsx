@@ -1,10 +1,11 @@
 /**
  * What the Help button asks (S-3320, John, 2026-12-29): help with this page,
- * named before it is chosen, or the full help. Loaded, with the guides, when
+ * named before it is chosen, or the full help; and under those, a ticket
+ * (S-3310). Loaded, with the guides, when
  * Help is first pressed.
  */
-import { Header, Menu, MenuItem, MenuSection, Text } from "react-aria-components";
-import { useLocation } from "react-router";
+import { Header, Menu, MenuItem, MenuSection, Separator, Text } from "react-aria-components";
+import { useLocation, useNavigate } from "react-router";
 import { findTopic, shortTitle } from "../help/guides";
 import { topicFor } from "../help/places";
 import { useGuides } from "../help/useGuides";
@@ -16,6 +17,7 @@ export default function HelpGuides(props: {
   readonly onPage: () => void;
   readonly onFull: (topic: string) => void;
 }) {
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   const { guides } = useGuides(props.systemAdmin);
   const topic = topicFor(pathname, props.systemAdmin);
@@ -57,6 +59,27 @@ export default function HelpGuides(props: {
           </Text>
         </MenuItem>
       </MenuSection>
+      <Separator className={styles.separator} />
+      <MenuItem
+        id="report"
+        className={styles.menuItem}
+        onAction={() => {
+          // Where they were, for them to keep or change on the form.
+          const place = document.querySelector("main h1")?.textContent.trim().slice(0, 200) ?? "";
+          void navigate("/tickets/new", { state: { place } });
+        }}
+      >
+        {t("tickets.report")}
+      </MenuItem>
+      <MenuItem
+        id="tickets"
+        className={styles.menuItem}
+        onAction={() => {
+          void navigate("/tickets");
+        }}
+      >
+        {t("tickets.title")}
+      </MenuItem>
     </Menu>
   );
 }
