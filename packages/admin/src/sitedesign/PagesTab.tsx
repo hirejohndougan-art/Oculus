@@ -1205,10 +1205,10 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
 
   return (
     <form className={records.panel} aria-labelledby="pages-title" onSubmit={submit}>
+      <AskBeforeLeaving unsaved={unsaved} />
       <h2 id="pages-title" className={records.sectionTitle}>
         {t("admin.sitedesign.pages_tab.pages")}
       </h2>
-      <AskBeforeLeaving unsaved={unsaved} />
       {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
       {summary.older > 0 || move.data !== undefined ? (
         <Note tone={move.data === undefined ? "blue" : "green"}>

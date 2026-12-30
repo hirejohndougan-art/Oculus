@@ -158,17 +158,22 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await shot(page, "b-form");
   await editor.getByRole("button", { name: /^Undo/ }).first().click();
 
-  // The header opened in place, and the way back to the page as it was left (F41).
-  await editor.locator(".bpb-rb-tab", { hasText: "Page" }).click();
-  await editor.getByRole("button", { name: "Header", exact: true }).click();
+  // The header opened from the page, and the way back to the page as it was left (F41, S-3240).
+  const tab = (name: string) =>
+    page
+      .getByRole("navigation", { name: "What to work on" })
+      .getByRole("button", { name, exact: true });
+  await tab("Look").click();
+  // Taken back, but not saved: the way out asks.
+  await editor.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(page).toHaveURL(/\/header\/builder\?page=/);
   await expect(canvas.getByText("Since 1909, invented")).toBeVisible();
-  await editor.locator(".bpb-rb-tab", { hasText: "Header and footer" }).click();
-  await shot(page, "b2-header-in-place");
-  await editor.getByRole("button", { name: "Back to the page" }).click();
+  await shot(page, "b2-header");
+  await tab("Elements").click();
   await expect(canvas.getByRole("heading", { name: "Visit the invented archive" })).toBeVisible();
 
   // What was published beside what is here now: drawn with the page's styles, each change outlined (F41).
-  await editor.locator(".bpb-rb-tab", { hasText: "Review" }).click();
+  await editor.getByRole("button", { name: /^More tools/ }).click();
   await editor.getByRole("button", { name: "History", exact: true }).click();
   await editor.getByRole("tab", { name: "Revisions" }).click();
   await editor
@@ -209,9 +214,8 @@ test("a page is opened, changed and saved in the page builder", async ({ page })
   await visitor.close();
 
   // Preview hover shows each colour as it is chosen, though only styles change (S-1913).
-  const list = editor.getByRole("button", { name: "Widgets", exact: true }).first();
-  if (await list.isVisible()) await list.click();
-  await editor.getByRole("button", { name: "Button Group", exact: true }).first().click();
+  await toElements(page);
+  await editor.getByRole("button", { name: "Buttons", exact: true }).first().click();
   const hovered = canvas.locator(".bpb-button").first();
   await editor.getByRole("tab", { name: "Style", exact: true }).click();
   // Every section of the tab is opened, to find the one with a hover colour.

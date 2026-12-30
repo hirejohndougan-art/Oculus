@@ -230,10 +230,10 @@ export function NewsTab(props: { readonly siteId: string }) {
   const today = localToday();
   return (
     <section className={records.panel} aria-labelledby="news-title">
+      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <h2 id="news-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.news")}
       </h2>
-      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <div className={news.top}>
         <p>{t("news.lead")}</p>
         <Button
@@ -586,10 +586,10 @@ export function EventsTab(props: { readonly siteId: string }) {
   const [coming, past] = [events.filter((e) => !over(e)), events.filter(over).reverse()];
   return (
     <section className={records.panel} aria-labelledby="events-title">
+      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <h2 id="events-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.events")}
       </h2>
-      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <div className={news.top}>
         <p className={records.meta}>
           {t("admin.sitedesign.news_events_tabs.events_shown_at_this_site_s", {

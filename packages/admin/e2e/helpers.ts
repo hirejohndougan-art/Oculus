@@ -112,9 +112,56 @@ export async function accessibleDialog(page: Page, screen: string): Promise<void
   expect(failed, `Alfa on ${screen}`).toEqual([]);
 }
 
+/**
+ * Alfa leaves out a whole style sheet when one rule in it is of a kind it
+ * doesn't know (`@container`), and the page builder keeps the site's styles
+ * in sheets its script adopts: the white words of the site's dark header,
+ * drawn round a page, were white on white to it. While it looks, the rules it
+ * knows of those sheets are at the end of the last linked one, where they
+ * count the same.
+ */
+async function withAdoptedStyles<T>(page: Page, look: () => Promise<T>): Promise<T> {
+  const undo = await page.evaluateHandle(() => {
+    const unread = (rule: CSSRule): boolean =>
+      !/^CSS(?:Style|Media|Supports|FontFace|Keyframes|LayerBlock|LayerStatement)Rule$/.test(
+        rule.constructor.name,
+      ) ||
+      (/^CSS(?:Media|Supports|LayerBlock)Rule$/.test(rule.constructor.name) &&
+        Array.from((rule as CSSGroupingRule).cssRules).some(unread));
+    const added: [CSSStyleSheet, number][] = [];
+    const show = (doc: Document) => {
+      const last = Array.from(doc.styleSheets)
+        .filter((sheet) => !sheet.disabled && sheet.media.length === 0)
+        .at(-1);
+      const rules = doc.adoptedStyleSheets
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .filter((rule) => !unread(rule));
+      if (last !== undefined) {
+        for (const rule of rules) last.insertRule(rule.cssText, last.cssRules.length);
+        added.push([last, rules.length]);
+      }
+      for (const frame of Array.from(doc.querySelectorAll("iframe")))
+        if (frame.contentDocument !== null) show(frame.contentDocument);
+    };
+    show(document);
+    return () => {
+      for (const [sheet, count] of added)
+        for (let n = 0; n < count; n += 1) sheet.deleteRule(sheet.cssRules.length - 1);
+    };
+  });
+  try {
+    return await look();
+  } finally {
+    await undo.evaluate((run) => {
+      run();
+    });
+  }
+}
+
 async function failures(page: Page): Promise<readonly string[]> {
-  const handle = await page.evaluateHandle(() => window.document);
-  const alfaPage = await Playwright.toPage(handle);
+  const alfaPage = await withAdoptedStyles(page, async () =>
+    Playwright.toPage(await page.evaluateHandle(() => window.document)),
+  );
   const outcomes = await Audit.of(alfaPage, IN_SCOPE).evaluate();
   return (
     [...outcomes]
