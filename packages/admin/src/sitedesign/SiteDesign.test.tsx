@@ -1392,6 +1392,15 @@ describe("menus (T-084c)", () => {
     expect(screen.queryByRole("button", { name: "Edit Lanterns" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
     expect(screen.getByRole("button", { name: "Edit Lanterns" })).toBeTruthy();
+    // Once another item is changed, putting it back would undo that too: it isn't offered (S-2049).
+    await userEvent.click(screen.getByRole("button", { name: "Parts of the archive" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add Home" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Lanterns" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove from the menu" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Home" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /Name in the menu/ }), "!");
+    expect(screen.queryByRole("button", { name: "Put it back" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close Home!" })).toBeTruthy();
   });
 });
 

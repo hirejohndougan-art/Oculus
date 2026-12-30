@@ -5,6 +5,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hasUnsavedChanges } from "../idle/unsaved";
 import { fakeServer, me, ORG_A, renderAt, SITE_1 } from "../testing.fixtures";
 
 afterEach(() => {
@@ -77,6 +78,23 @@ describe("partner collections", () => {
       name: "Invented Bay Library",
       permission: { by: "A. Reader", on: "2026-12-03", document: "Letter", recordId: ID },
     });
+  });
+
+  it("asks before a partner that was being filled in is left behind", async () => {
+    const user = userEvent.setup();
+    open(list());
+    await user.click(await screen.findByRole("button", { name: "Add a partner" }));
+    expect(hasUnsavedChanges()).toBe(false);
+    await user.type(screen.getByLabelText(/^Partner's name/), "Invented Bay Library");
+    expect(hasUnsavedChanges()).toBe(true);
+    await user.click(screen.getByRole("link", { name: "Site settings" }));
+    expect(await screen.findByText("Leave without saving?")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stay here" }));
+    expect(screen.getByLabelText<HTMLInputElement>(/^Partner's name/).value).toBe(
+      "Invented Bay Library",
+    );
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(hasUnsavedChanges()).toBe(false);
   });
 
   it("can't turn one on without a permission, and says so", async () => {

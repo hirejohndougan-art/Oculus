@@ -83,9 +83,15 @@ function PassOn(props: { readonly opened: Opened; readonly onPassed: () => void 
   );
 }
 
+/** Each ticket starts afresh: what was typed for one never stays for the next (S-2044). */
 export default function Ticket() {
-  const { me, lastSite } = useOutletContext<FrameContext>();
   const { number = "" } = useParams();
+  return <One key={number} number={number} />;
+}
+
+function One(props: { readonly number: string }) {
+  const { me, lastSite } = useOutletContext<FrameContext>();
+  const { number } = props;
   const queries = useQueryClient();
   const [words, setWords] = useState<Words>(NOTHING);
   const [busy, setBusy] = useState(false);

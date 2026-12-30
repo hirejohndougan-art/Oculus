@@ -88,8 +88,16 @@ export function useSavesItself<T>(
   // refused isn't sent again: reading someone else's version ends up here too.
   useEffect(
     () => () => {
-      const { text: last, kept: before, ready: can, refused: no } = latest.current;
-      if (last !== before && last !== no && can && running.current === undefined) void send();
+      const rest = () => {
+        const { text: last, kept: before, ready: can, refused: no } = latest.current;
+        if (last !== before && last !== no && can) void send();
+      };
+      // What was typed while a save was on its way goes after it, if it was taken (S-2049).
+      if (running.current === undefined) rest();
+      else
+        void running.current.then((taken) => {
+          if (taken) rest();
+        });
     },
     [send],
   );

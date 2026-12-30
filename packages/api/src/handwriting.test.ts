@@ -108,6 +108,29 @@ describe("choosing pages", () => {
   it("adds an item's scans once, and none a person has already checked", async () => {
     expect(await add()).toEqual({ added: 1, pictures: 1 });
     expect(await add()).toEqual({ added: 0, pictures: 1 });
+  });
+
+  it("goes on to the pictures past the first 200 the next time (S-2041)", async () => {
+    // A long diary: 205 more pictures of the same scan, made in the database alone.
+    await w.db.execute(sql`
+      INSERT INTO public.stored_files (organization_id, id, record_id, sha256, byte_size,
+        media_type, original_name, created_by, created_at)
+      SELECT f.organization_id, gen_random_uuid(), f.record_id,
+             encode(sha256(('page ' || n)::bytea), 'hex'), 100, 'image/jpeg', 'page.jpg',
+             f.created_by, f.created_at
+      FROM public.stored_files f, generate_series(1, 205) AS n WHERE f.id = ${fileId}::uuid`);
+    try {
+      expect(await add()).toEqual({ added: 200, pictures: 200 });
+      expect((await add()).added).toBe(6);
+      expect((await add()).added).toBe(0);
+    } finally {
+      await w.db.execute(sql`DELETE FROM public.handwriting_pages`);
+      await w.db.execute(sql`DELETE FROM public.stored_files WHERE byte_size = 100`);
+    }
+  });
+
+  it("adds none a person has already checked", async () => {
+    await add();
     const page = await pageIn("waiting");
     expect([page.recordId, page.shownRecordId, page.shownTitle, page.fileName]).toEqual([
       scan,

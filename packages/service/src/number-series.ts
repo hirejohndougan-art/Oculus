@@ -34,13 +34,30 @@ const MAX_DIGITS = 9;
 const MAX_LENGTH = 60;
 
 /**
+ * The two ends of a range typed without spaces, or the one number it is. A
+ * hyphen is a range's only between a whole number and one that starts with the
+ * same letters; any other is part of the number (`DHS-PHO-0012`, S-2040).
+ */
+function endsOf(part: string): readonly string[] {
+  const letters = /^\p{L}+/u.exec(part)?.[0].toUpperCase();
+  if (letters === undefined) return [part];
+  for (const hyphen of part.matchAll(/(?<=[0-9]\p{L}?)[-–]/gu)) {
+    const second = part.slice(hyphen.index + 1);
+    if (/^\p{L}+/u.exec(second)?.[0].toUpperCase() === letters && /[0-9]/.test(second)) {
+      return [part.slice(0, hyphen.index), second];
+    }
+  }
+  return [part];
+}
+
+/**
  * The numbers in one stored value: one, a list, or a range, whose two ends
  * are read (`DS1C74N2051 - DS1C74N2079`, `DS20C75N2347-DS20C75N2350`). A
  * letter after the digits (`N2574B`) is left out.
  */
 export function numbersIn(value: string): readonly Used[] {
   const out: Used[] = [];
-  for (const part of value.split(/[\s,;/&()]+|[-–](?=\p{L})/u)) {
+  for (const part of value.split(/[\s,;/&()]+/u).flatMap(endsOf)) {
     if (part === "" || part.length > MAX_LENGTH) continue;
     const m = /^(.*?)([0-9]+)\p{L}?$/su.exec(part);
     const start = m?.[1];

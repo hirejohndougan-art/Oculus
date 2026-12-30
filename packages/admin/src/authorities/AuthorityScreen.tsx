@@ -84,7 +84,16 @@ export function AuthorityScreen(props: {
       </nav>
     ) : null;
   if (part === undefined) {
-    return <AuthorityCard siteId={siteId} uses={uses.data} page={pages.length} pager={pager} />;
+    return (
+      <AuthorityCard
+        // Another one's card starts afresh (S-2044).
+        key={authority.recordId}
+        siteId={siteId}
+        uses={uses.data}
+        page={pages.length}
+        pager={pager}
+      />
+    );
   }
 
   return (

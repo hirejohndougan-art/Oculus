@@ -209,7 +209,8 @@ export async function otherUsesOfMedia(
       FROM public.personnel_profiles p
       WHERE p.organization_id = ${org}::uuid AND p.site_id = ${site}::uuid
       UNION ALL
-      SELECT 'news', n.state = 'published' AND n.dated <= current_date,
+      SELECT 'news', n.state = 'published' AND n.dated <=
+          (SELECT (now() AT TIME ZONE o.time_zone)::date FROM public.organizations o WHERE o.id = ${org}::uuid),
         n.document ->> 'title', n.document ->> 'mediaId'
       FROM public.site_news_posts n
       WHERE n.organization_id = ${org}::uuid AND n.site_id = ${site}::uuid) d

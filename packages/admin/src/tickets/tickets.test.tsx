@@ -3,7 +3,7 @@
 // with those like it, and one opened by its sender and by a system manager,
 // who sees the notes, changes it and passes it on. Everyone here is invented.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
@@ -219,6 +219,23 @@ describe("one ticket", () => {
     const words = within(pass).getByLabelText<HTMLTextAreaElement>("What to tell them").value;
     expect(words).toBe("The last column is cut.\n\nFirefox");
     expect(server.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("takes no words from one ticket to the next", async () => {
+    fakeServer({
+      [`GET ${PATH}/24`]: [200, opened()],
+      [`GET ${PATH}/25`]: [200, opened({ ticket: ticket({ number: 25, title: "Slow search" }) })],
+    });
+    const router = show(<Ticket />, "/tickets/:number", "/tickets/24", true);
+    await userEvent.type(await screen.findByLabelText("Reply"), "Only for 24");
+    await userEvent.click(screen.getByRole("button", { name: "Pass it on" }));
+    // From the bell, say, straight to another one (S-2044).
+    await act(() => router.navigate("/tickets/25"));
+    expect(await screen.findByRole("heading", { name: /Slow search/ })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Reply").value).toBe("");
+    expect(
+      screen.queryByRole("region", { name: "Pass it to the people who make Oculus" }),
+    ).toBeNull();
   });
 
   it("shows its reader no controls but wanting it too", async () => {

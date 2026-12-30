@@ -5,6 +5,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hasUnsavedChanges } from "../idle/unsaved";
 import { fakeServer, me, ORG_A, renderAt, SITE_1 } from "../testing.fixtures";
 
 afterEach(() => {
@@ -171,6 +172,31 @@ describe("comparing a page", () => {
       expectedVersion: 2,
     });
     expect(screen.queryByRole("button", { name: "I compared it: approve" })).toBeNull();
+  });
+
+  it("asks before typed corrections are left behind", async () => {
+    const user = userEvent.setup();
+    const kept = { ...DRAFT, version: 3, corrected: [{ from: 0, text: "Dear Ada" }] };
+    open(`/${ONE}`, {
+      [`GET ${BASE}/${ONE}`]: [200, { page: DRAFT, current: null, canPublish: false }],
+      [`PUT ${BASE}/${ONE}/lines`]: [200, { page: kept, current: null, canPublish: false }],
+    });
+    const first = await screen.findByRole("textbox", { name: /^Line 1/ });
+    await waitFor(() => {
+      expect(hasUnsavedChanges()).toBe(false);
+    });
+    await user.type(first, "!");
+    expect(hasUnsavedChanges()).toBe(true);
+    await user.click(screen.getByRole("link", { name: "Handwriting" }));
+    expect(await screen.findByText("Leave without saving?")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Stay here" }));
+    await user.click(screen.getByRole("button", { name: "Keep for later" }));
+    expect(await screen.findByText(/Your corrections are kept/)).toBeTruthy();
+    expect(hasUnsavedChanges()).toBe(false);
+    // Said of what was kept, not of what is typed after.
+    await user.type(first, "?");
+    expect(screen.queryByText(/Your corrections are kept/)).toBeNull();
+    expect(hasUnsavedChanges()).toBe(true);
   });
 
   it("keeps corrections for later, and goes on from the version kept", async () => {

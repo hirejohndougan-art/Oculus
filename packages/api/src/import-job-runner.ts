@@ -123,27 +123,29 @@ async function part(
   else closing.addEventListener("abort", over, { once: true });
   if (job.stopping) stop.abort();
 
-  // Said one after another, never two at once.
+  // Said one after another, never two at once; one that failed stops none after it (S-2043).
   let saying: Promise<unknown> = Promise.resolve();
   const say = (rest = false): Promise<unknown> =>
-    (saying = saying.then(async () => {
-      const { done, total, progress, advanced } = now;
-      const held = await noteImportJob(
-        db,
-        job,
-        claim,
-        { done, total, progress },
-        { rest, advanced },
-      );
-      if (held === undefined) {
-        // Another part has it, or it ended: nothing more is this one's to do.
-        now.lost = true;
-        stop.abort();
-      } else if (held.stopping) {
-        now.stopping = true;
-        stop.abort();
-      }
-    }));
+    (saying = saying
+      .catch(() => undefined)
+      .then(async () => {
+        const { done, total, progress, advanced } = now;
+        const held = await noteImportJob(
+          db,
+          job,
+          claim,
+          { done, total, progress },
+          { rest, advanced },
+        );
+        if (held === undefined) {
+          // Another part has it, or it ended: nothing more is this one's to do.
+          now.lost = true;
+          stop.abort();
+        } else if (held.stopping) {
+          now.stopping = true;
+          stop.abort();
+        }
+      }));
   const from = Date.now();
   const longest = Math.max(60_000, LONGEST_PARTS * partMs);
   const timer = setInterval(() => {

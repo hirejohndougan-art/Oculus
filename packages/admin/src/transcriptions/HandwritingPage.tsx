@@ -17,6 +17,7 @@ import { ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
 import { Problems } from "../settings/Settings";
+import { AskBeforeLeaving } from "../sitedesign/AskBeforeLeaving";
 import styles from "./Handwriting.module.css";
 import {
   ofHundred,
@@ -179,13 +180,17 @@ function Compare(props: {
     void navigate(to);
   };
   const list = `/sites/${siteId}/transcriptions/handwriting`;
+  // What is typed is asked about before it is left behind (S-2047).
+  const now = JSON.stringify(sent());
+  const [saved, setSaved] = useState(now);
   const keep = useMutation({
-    mutationFn: () =>
+    mutationFn: (lines: readonly Corrected[]) =>
       api<PageView>(`${path}/lines`, {
         method: "PUT",
-        body: { lines: sent(), expectedVersion: version },
+        body: { lines, expectedVersion: version },
       }),
-    onSuccess: (data) => {
+    onSuccess: (data, lines) => {
+      setSaved(JSON.stringify(lines));
       setVersion(data.page.version);
       queries.setQueryData(props.queryKey, data);
     },
@@ -208,6 +213,8 @@ function Compare(props: {
       }),
     onSuccess: () => done(list),
   });
+  const unsaved =
+    checking && now !== saved && !approve.isPending && !reject.isPending && !reject.isSuccess;
   const busy = keep.isPending || approve.isPending || reject.isPending;
   const change = (at: number, text: string) => {
     setRows((now) => now.map((row, n) => (n === at ? { ...row, text } : row)));
@@ -221,6 +228,7 @@ function Compare(props: {
   };
   return (
     <>
+      <AskBeforeLeaving unsaved={unsaved} />
       <h1 className={records.pageTitle}>{titleOf(page)}</h1>
       <p className={records.lead}>
         {checking
@@ -321,7 +329,7 @@ function Compare(props: {
           )}
           <Problems error={approve.error ?? keep.error} />
           <div role="status">
-            {keep.isSuccess ? <Note tone="green">{t("handwriting.kept")}</Note> : null}
+            {keep.isSuccess && !unsaved ? <Note tone="green">{t("handwriting.kept")}</Note> : null}
           </div>
           <div className={records.actions}>
             <Button
@@ -336,7 +344,7 @@ function Compare(props: {
               variant="secondary"
               isDisabled={busy}
               onPress={() => {
-                keep.mutate();
+                keep.mutate(sent());
               }}
             >
               {t("handwriting.keep")}

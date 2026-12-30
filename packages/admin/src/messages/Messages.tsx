@@ -105,6 +105,16 @@ function Thread(props: { readonly id: string; readonly siteId: string | undefine
   }
   const { conversation, messages, more } = found.data;
   const first = messages[0]?.seq ?? 0;
+  // The newest are asked for alone, so one that new messages push out is kept with
+  // the older ones (S-2045). After a gap, such as a long sleep, those are asked for again.
+  const through = older?.messages.at(-1)?.seq;
+  if (older !== undefined && through !== undefined && last !== undefined && last > through) {
+    setOlder(
+      first > through + 1
+        ? undefined
+        : { ...older, messages: [...older.messages, ...messages.filter((m) => m.seq > through)] },
+    );
+  }
   const before = (older?.messages ?? []).filter((m) => m.seq < first);
   const shown = [...before, ...messages];
   const names = new Map(conversation.people.map((p) => [p.userId, p] as const));
@@ -130,7 +140,7 @@ function Thread(props: { readonly id: string; readonly siteId: string | undefine
       const page = await api<Opened>(
         `${MESSAGES}/${encodeURIComponent(id)}?before=${String(from)}`,
       );
-      setOlder({ messages: [...page.messages, ...before], more: page.more });
+      setOlder({ messages: [...page.messages, ...shown], more: page.more });
     } catch (error) {
       setProblem(problemOf(error));
     }

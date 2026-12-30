@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   newOrganizationId,
@@ -410,6 +411,75 @@ describe("omekaImports (T-099a)", () => {
     const [made] = await s.owner.rows<{ n: number }>(sql`
       SELECT count(*)::integer AS n FROM public.records WHERE organization_id = ${w.org}::uuid`);
     expect(made?.n).toBe(6);
+  });
+
+  it("goes on saying it is at work after the database failed it once (S-2043)", async () => {
+    await ready();
+    const w = await world();
+    const context = { organizationId: w.org, actor: actorOf(w.root), siteId: w.site };
+    const root = mkdtempSync(join(tmpdir(), "oculus-s2043-imports-"));
+    s.dirs.push(root);
+    const keyring = loadSecretKeyring({ OCULUS_SECRET_KEY: FAKE_TEST_SECRET_KEY });
+    let failing = false;
+    let failed = 0;
+    // The database as it is, but for one moment.
+    const flaky: Database = {
+      ...s.writer,
+      rows: (query) => {
+        if (failing) {
+          failing = false;
+          failed += 1;
+          return Promise.reject(new Error("the connection was lost"));
+        }
+        return s.writer.rows(query);
+      },
+      execute: (query) => s.writer.execute(query),
+      transaction: (work) => s.writer.transaction(work),
+      close: () => s.writer.close(),
+    };
+    const heldUntil = async () =>
+      (
+        await s.owner.rows<{ until: string }>(sql`
+          SELECT claimed_until::text AS until FROM public.import_jobs
+          WHERE organization_id = ${w.org}::uuid`)
+      )[0]?.until;
+    const fixture = fixtureReader([]);
+    let heldOn = false;
+    const read: OmekaImportsOptions["read"] = async (options) => {
+      failing = true;
+      for (let i = 0; i < 100 && failed === 0; i += 1) await wait(5);
+      const before = await heldUntil();
+      for (let i = 0; i < 100 && !heldOn; i += 1) {
+        await wait(5);
+        heldOn = (await heldUntil()) !== before;
+      }
+      return fixture(options);
+    };
+    const queue = importQueue(s.writer, { later: true, keyring });
+    const jobs = omekaImports({ root, service, files: s.store, read, queue });
+    ok(
+      await jobs.startRead(context, {
+        address: "https://omeka.invalid/omeka",
+        keyIdentity: "inventedIdentity",
+        keyCredential: "inventedCredential",
+      }),
+    );
+    const problems: unknown[] = [];
+    await runImportPart({
+      db: flaky,
+      service,
+      files: s.store,
+      keyring,
+      omekaDir: root,
+      newspaperDir: undefined,
+      log: (record) => problems.push(record),
+      noteMs: 5,
+      read,
+    });
+    expect(failed).toBe(1);
+    expect(heldOn).toBe(true);
+    expect(problems).toHaveLength(1);
+    expect(ok(await jobs.status(context)).job).toMatchObject({ kind: "read", state: "done" });
   });
 
   it("keeps a read begun again when the next try's address or key is mistyped (S-1832)", async () => {
