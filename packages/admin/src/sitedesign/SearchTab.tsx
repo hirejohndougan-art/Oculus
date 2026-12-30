@@ -21,6 +21,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import settingsStyles from "../settings/Settings.module.css";
 import { t } from "../i18n";
+import { AskBeforeLeaving } from "./AskBeforeLeaving";
 import { SaveProblems } from "./SaveProblems";
 import { useSaved } from "./saved";
 import { CategoryIcons } from "./CategoryIcons";
@@ -148,6 +149,18 @@ export function SearchTab(props: {
   );
 }
 
+/** The settings as one text, the same whatever order they were chosen in. */
+const inOrder = (s: SiteSearchSettings): string =>
+  JSON.stringify([
+    s.indexing,
+    s.description,
+    Object.entries(s.categoryIcons ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)),
+    s.favicon ?? "",
+    s.exhibitionHistory === true,
+    s.embedOrigins ?? [],
+    s.shareImage ?? "",
+  ]);
+
 function SearchForm(props: {
   readonly siteId: string;
   readonly siteName: string;
@@ -170,6 +183,8 @@ function SearchForm(props: {
   const [embedText, setEmbedText] = useState((props.start.settings.embedOrigins ?? []).join("\n"));
   const [shareImage, setShareImage] = useState(props.start.settings.shareImage);
   const [choosing, setChoosing] = useState(false);
+  /** What the server has: the rest of the form is asked about before it is left (S-1947). */
+  const [stored, setStored] = useState(props.start.settings);
   const { saved, changed, sent, done } = useSaved();
   const listing = useId();
   const save = useMutation({
@@ -181,37 +196,37 @@ function SearchForm(props: {
       }),
   });
 
+  const embedOrigins = embedLines(embedText);
+  const typed: SiteSearchSettings = {
+    indexing,
+    description,
+    ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
+    ...(favicon === "" ? {} : { favicon }),
+    ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
+    ...(embedOrigins.length === 0 ? {} : { embedOrigins }),
+    ...(shareImage === undefined ? {} : { shareImage }),
+  };
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     sent();
-    const embedOrigins = embedLines(embedText);
-    save.mutate(
-      {
-        indexing,
-        description,
-        ...(Object.keys(categoryIcons).length === 0 ? {} : { categoryIcons }),
-        ...(favicon === "" ? {} : { favicon }),
-        ...(exhibitionHistory ? { exhibitionHistory: true as const } : {}),
-        ...(embedOrigins.length === 0 ? {} : { embedOrigins }),
-        ...(shareImage === undefined ? {} : { shareImage }),
+    save.mutate(typed, {
+      onSuccess: (reply) => {
+        queries.setQueryData(siteSearchKey(siteId), reply);
+        setVersion(reply.version);
+        setStored(reply.settings);
+        // As the server keeps it, unless something was typed meanwhile.
+        if (!done()) return;
+        setIndexing(reply.settings.indexing);
+        setDescription(reply.settings.description);
+        setCategoryIcons(reply.settings.categoryIcons ?? {});
+        setFavicon(reply.settings.favicon ?? "");
+        setExhibitionHistory(reply.settings.exhibitionHistory === true);
+        setEmbedText((reply.settings.embedOrigins ?? []).join("\n"));
+        setShareImage(reply.settings.shareImage);
+        setChoosing(false);
       },
-      {
-        onSuccess: (reply) => {
-          queries.setQueryData(siteSearchKey(siteId), reply);
-          setVersion(reply.version);
-          // As the server keeps it, unless something was typed meanwhile.
-          if (!done()) return;
-          setIndexing(reply.settings.indexing);
-          setDescription(reply.settings.description);
-          setCategoryIcons(reply.settings.categoryIcons ?? {});
-          setFavicon(reply.settings.favicon ?? "");
-          setExhibitionHistory(reply.settings.exhibitionHistory === true);
-          setEmbedText((reply.settings.embedOrigins ?? []).join("\n"));
-          setShareImage(reply.settings.shareImage);
-          setChoosing(false);
-        },
-      },
-    );
+    });
   }
 
   const home = publicHomeAddress(props.publicOrigin);
@@ -223,6 +238,7 @@ function SearchForm(props: {
   const embedErrors = at("embedOrigins");
   return (
     <form className={styles.stack} aria-label={t("design.tab.google")} onSubmit={submit}>
+      <AskBeforeLeaving unsaved={inOrder(typed) !== inOrder(stored)} />
       <p className={records.meta}>{t("admin.sitedesign.search_tab.these_take_effect_as_soon")}</p>
       <div className={styles.pairs}>
         <section className={records.panel} aria-label={t("google.words")}>

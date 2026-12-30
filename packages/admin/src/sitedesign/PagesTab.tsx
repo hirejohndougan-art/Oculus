@@ -59,6 +59,7 @@ import { usePublicAccess } from "../sitesettings/publicAccess";
 import styles from "./SiteDesign.module.css";
 import { LEGAL_FEATURES, bracketsIn, newLegalPage, type LegalFeature } from "./legal-starters";
 import { PageList, ShowMore, type ListedPage } from "./PageList";
+import { AskBeforeLeaving } from "./AskBeforeLeaving";
 import { SaveProblems } from "./SaveProblems";
 import { LessonFields, lessonOf, lessonRowOf, type LessonRow } from "./LessonFields";
 import { PartPicker, type FreshPart } from "./PartPicker";
@@ -1207,6 +1208,7 @@ function PagesForm(props: { readonly siteId: string; readonly summary: PagesSumm
       <h2 id="pages-title" className={records.sectionTitle}>
         {t("admin.sitedesign.pages_tab.pages")}
       </h2>
+      <AskBeforeLeaving unsaved={unsaved} />
       {/* The switch-over (T-199g, D-634): the whole site at once, on the server, looking the same. */}
       {summary.older > 0 || move.data !== undefined ? (
         <Note tone={move.data === undefined ? "blue" : "green"}>

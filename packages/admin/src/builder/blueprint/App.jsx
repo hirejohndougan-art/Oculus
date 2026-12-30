@@ -1930,9 +1930,6 @@ export default function App() {
   function ribbonProps() {
     const sel = state.selectedId;
     const isTpl = !!p.templateType;
-    // The footer of the site isn't there for someone who may edit only an exhibit.
-    const noPart = (id) =>
-      !!plainData && plainData.inExhibit && !plainData.every.some((x) => x.id === id);
     const canKit = config.canEditKit !== false && !CONTENT_ONLY;
     const site = (title) => () => {
       if (stylebook) {
@@ -2262,7 +2259,6 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "header" === p.templateType,
-                hidden: noPart("header"),
                 run: () => window.BPBEditor.openTemplate("header"),
               },
               {
@@ -2270,7 +2266,6 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "footer" === p.templateType,
-                hidden: noPart("footer"),
                 run: () => window.BPBEditor.openTemplate("footer"),
               },
             ],
@@ -2403,7 +2398,6 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "header" === p.templateType,
-                hidden: noPart("header"),
                 run: () => window.BPBEditor.openTemplate("header"),
               },
               {
@@ -2411,7 +2405,6 @@ export default function App() {
                 icon: "layout",
                 big: true,
                 active: "footer" === p.templateType,
-                hidden: noPart("footer"),
                 run: () => window.BPBEditor.openTemplate("footer"),
               },
             ],

@@ -22,6 +22,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems } from "../settings/Settings";
 import settings from "../settings/Settings.module.css";
+import { AskBeforeLeaving } from "./AskBeforeLeaving";
 import { useSaved } from "./saved";
 import styles from "./SiteDesign.module.css";
 import { instantOf, localInputOf } from "./HeadersFootersTab";
@@ -96,6 +97,10 @@ function paragraphsOf(text: string): string[] {
     .filter((p) => p !== "");
 }
 
+/** Whether nothing was typed over what the form was opened with. */
+const same = (form: PostForm | EventForm, start: PostForm | EventForm): boolean =>
+  JSON.stringify(form) === JSON.stringify(start);
+
 const siteUrl = (siteId: string, rest: string) =>
   `/api/sites/${encodeURIComponent(siteId)}/${rest}`;
 
@@ -144,13 +149,22 @@ export function NewsTab(props: { readonly siteId: string }) {
   });
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<PostForm>(emptyPost);
+  /** The form as it was opened, or as it was last saved. */
+  const [start, setStart] = useState(form);
+  const open = (post: { id: string | null; version: number }, as: PostForm) => {
+    save.reset();
+    changed();
+    setEditing(post);
+    setForm(as);
+    setStart(as);
+  };
   const { saved, changed, sent, done } = useSaved();
   const typed = (update: (old: PostForm) => PostForm) => {
     changed();
     setForm(update);
   };
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (form: PostForm) => {
       const body = {
         title: form.title,
         slug: form.slug,
@@ -168,7 +182,8 @@ export function NewsTab(props: { readonly siteId: string }) {
             ifMatch: editing?.version ?? 0,
           });
     },
-    onSuccess: async (reply) => {
+    onSuccess: async (reply, kept) => {
+      setStart(kept);
       // Something typed meanwhile keeps the form open: it waits for the next save.
       setEditing(done() ? undefined : { id: reply.post.id, version: reply.post.version });
       await queries.invalidateQueries({ queryKey: key });
@@ -199,7 +214,7 @@ export function NewsTab(props: { readonly siteId: string }) {
   function submit(event: SubmitEvent) {
     event.preventDefault();
     sent();
-    save.mutate();
+    save.mutate(form);
   }
 
   const at = (field: string) => reasonsAt(save.error, [field]);
@@ -218,16 +233,14 @@ export function NewsTab(props: { readonly siteId: string }) {
       <h2 id="news-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.news")}
       </h2>
+      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <div className={news.top}>
         <p>{t("news.lead")}</p>
         <Button
           variant="primary"
           isDisabled={editing !== undefined}
           onPress={() => {
-            save.reset();
-            changed();
-            setForm(emptyPost());
-            setEditing({ id: null, version: 0 });
+            open({ id: null, version: 0 }, emptyPost());
           }}
         >
           {t("admin.sitedesign.news_events_tabs.write_a_post")}
@@ -354,17 +367,17 @@ export function NewsTab(props: { readonly siteId: string }) {
               busy={show.isPending || remove.isPending || editing?.id === p.id}
               editing={editing !== undefined}
               onEdit={() => {
-                save.reset();
-                changed();
-                setEditing({ id: p.id, version: p.version });
-                setForm({
-                  title: p.post.title,
-                  slug: p.post.slug,
-                  date: p.post.date,
-                  text: p.post.paragraphs.join("\n\n"),
-                  mediaId: p.post.mediaId,
-                  state: p.state,
-                });
+                open(
+                  { id: p.id, version: p.version },
+                  {
+                    title: p.post.title,
+                    slug: p.post.slug,
+                    date: p.post.date,
+                    text: p.post.paragraphs.join("\n\n"),
+                    mediaId: p.post.mediaId,
+                    state: p.state,
+                  },
+                );
               }}
               onShow={(published) => {
                 show.mutate({ post: p, published });
@@ -421,6 +434,8 @@ export function EventsTab(props: { readonly siteId: string }) {
   });
   const [editing, setEditing] = useState<{ id: string | null; version: number } | undefined>();
   const [form, setForm] = useState<EventForm>(emptyEvent);
+  /** The form as it was opened, or as it was last saved. */
+  const [start, setStart] = useState(form);
   const [saved, setSaved] = useState<string>();
   const { changed, sent, done } = useSaved();
   const typed = (update: (old: EventForm) => EventForm) => {
@@ -430,7 +445,7 @@ export function EventsTab(props: { readonly siteId: string }) {
   };
   const [showPast, setShowPast] = useState(false);
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (form: EventForm) => {
       const body = {
         title: form.title,
         startsAt: instantOf(form.start),
@@ -448,7 +463,8 @@ export function EventsTab(props: { readonly siteId: string }) {
             ifMatch: editing?.version ?? 0,
           });
     },
-    onSuccess: async (reply) => {
+    onSuccess: async (reply, kept) => {
+      setStart(kept);
       if (done()) {
         setSaved(t("admin.sitedesign.news_events_tabs.event_saved"));
         setEditing(undefined);
@@ -500,7 +516,7 @@ export function EventsTab(props: { readonly siteId: string }) {
     event.preventDefault();
     sent();
     setSaved(undefined);
-    save.mutate();
+    save.mutate(form);
   }
 
   const at = (field: string) => reasonsAt(save.error, [field]);
@@ -513,18 +529,25 @@ export function EventsTab(props: { readonly siteId: string }) {
       </Note>
     );
   }
-  const edit = (e: SiteEventView) => {
+  const open = (event: { id: string | null; version: number }, as: EventForm) => {
     save.reset();
     setSaved(undefined);
-    setEditing({ id: e.id, version: e.version });
-    setForm({
-      title: e.event.title,
-      start: localInputOf(e.event.startsAt),
-      end: localInputOf(e.event.endsAt),
-      place: e.event.place ?? "",
-      text: e.event.paragraphs.join("\n\n"),
-      state: e.state,
-    });
+    setEditing(event);
+    setForm(as);
+    setStart(as);
+  };
+  const edit = (e: SiteEventView) => {
+    open(
+      { id: e.id, version: e.version },
+      {
+        title: e.event.title,
+        start: localInputOf(e.event.startsAt),
+        end: localInputOf(e.event.endsAt),
+        place: e.event.place ?? "",
+        text: e.event.paragraphs.join("\n\n"),
+        state: e.state,
+      },
+    );
   };
   const { events } = list.data;
   const over = (e: SiteEventView) => new Date(e.event.endsAt).getTime() <= opened;
@@ -566,6 +589,7 @@ export function EventsTab(props: { readonly siteId: string }) {
       <h2 id="events-title" className={records.sectionTitle}>
         {t("admin.sitedesign.news_events_tabs.events")}
       </h2>
+      <AskBeforeLeaving unsaved={editing !== undefined && !same(form, start)} />
       <div className={news.top}>
         <p className={records.meta}>
           {t("admin.sitedesign.news_events_tabs.events_shown_at_this_site_s", {
@@ -576,10 +600,7 @@ export function EventsTab(props: { readonly siteId: string }) {
           variant="primary"
           isDisabled={editing !== undefined}
           onPress={() => {
-            save.reset();
-            setSaved(undefined);
-            setForm(emptyEvent());
-            setEditing({ id: null, version: 0 });
+            open({ id: null, version: 0 }, emptyEvent());
           }}
         >
           {t("admin.sitedesign.news_events_tabs.add_an_event")}

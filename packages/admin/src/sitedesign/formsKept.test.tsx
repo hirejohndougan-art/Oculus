@@ -14,6 +14,7 @@ import {
   type Reply,
   type Sent,
 } from "../testing.fixtures";
+import { hasUnsavedChanges } from "../idle/unsaved";
 import { pagesStore } from "./pages.fixtures";
 
 afterEach(() => {
@@ -625,5 +626,112 @@ describe("Site settings", () => {
         { offered: ["en", "es", "fr"], default: "en" },
       ]);
     });
+  });
+});
+
+describe("what is typed and not saved (S-1947)", () => {
+  const POST = {
+    id: "00000000-0000-4000-8000-0000000000b1",
+    post: {
+      title: "Invented fair",
+      slug: "invented-fair",
+      date: "2026-11-01",
+      paragraphs: ["At the invented hall."],
+    },
+    state: "draft",
+    version: 1,
+  };
+  const EVENT = {
+    id: "00000000-0000-4000-8000-0000000000e1",
+    event: {
+      title: "Invented walk",
+      startsAt: "2027-03-01T16:00:00Z",
+      endsAt: "2027-03-01T18:00:00Z",
+      paragraphs: [],
+    },
+    state: "draft",
+    importedFrom: null,
+    version: 1,
+  };
+  const SEARCH = { settings: { indexing: "allow", description: "" }, version: 0 };
+  const routes: Routes = {
+    [`GET ${SITE}/news`]: [200, { posts: [POST] }],
+    [`GET ${SITE}/events`]: [200, { events: [EVENT] }],
+    [`GET ${SITE}/search`]: [200, SEARCH],
+    [`GET ${SITE}/media`]: [200, { media: [] }],
+    [`GET ${SITE}/public-access`]: [200, { access: "public", version: 0 }],
+  };
+  const press = (name: string | RegExp) =>
+    screen.findByRole("button", { name }).then((button) => userEvent.click(button));
+  const type = (label: string | RegExp, words: string) =>
+    screen.findByRole("textbox", { name: label }).then((box) => userEvent.type(box, words));
+  const leaving = () => screen.queryByRole("region", { name: "Leave without saving?" });
+
+  const forms: readonly {
+    readonly tab: string;
+    readonly open?: () => Promise<void>;
+    readonly typed: () => Promise<void>;
+    readonly kept: () => HTMLElement;
+  }[] = [
+    {
+      tab: "pages",
+      open: () => screen.findByRole("button", { name: "Save pages" }).then(() => undefined),
+      typed: async () => {
+        await press("Add a global block");
+        await type("Name", "Invented page");
+      },
+      kept: () => screen.getByDisplayValue("Invented page"),
+    },
+    {
+      tab: "news",
+      open: () => press(/^Edit/),
+      typed: () => type("Title", " in May"),
+      kept: () => screen.getByDisplayValue("Invented fair in May"),
+    },
+    {
+      tab: "events",
+      open: () => press("Add an event"),
+      typed: () => type("Title", "Invented talk"),
+      kept: () => screen.getByDisplayValue("Invented talk"),
+    },
+    {
+      tab: "theme-settings",
+      open: () => screen.findByRole("button", { name: "Save logo" }).then(() => undefined),
+      typed: () => type("What the logo shows, in words", "An invented sign"),
+      kept: () => screen.getByDisplayValue("An invented sign"),
+    },
+    {
+      tab: "search",
+      typed: () => type("Your site in one or two sentences", "An invented archive."),
+      kept: () => screen.getByDisplayValue("An invented archive."),
+    },
+  ];
+  it.each(forms)("in $tab is asked about before it is left", async ({ tab, open, typed, kept }) => {
+    server(routes);
+    const { router } = renderAt(`${DESIGN}/${tab}`);
+    const at = () => router.state.location.pathname;
+    await screen.findByRole("navigation", { name: "Design" });
+    await open?.();
+    // Nothing typed yet: the browser isn't told to ask.
+    const quiet = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(quiet);
+    expect(quiet.defaultPrevented).toBe(false);
+    await typed();
+    const asks = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(asks);
+    expect(asks.defaultPrevented).toBe(true);
+    expect(hasUnsavedChanges()).toBe(true);
+    await userEvent.click(screen.getByRole("link", { name: "Menus" }));
+    expect(leaving()).not.toBeNull();
+    expect(at()).toBe(`${DESIGN}/${tab}`);
+    await press("Stay here");
+    expect(leaving()).toBeNull();
+    expect(kept()).toBeTruthy();
+    await userEvent.click(screen.getByRole("link", { name: "Menus" }));
+    await press("Leave and lose my changes");
+    await waitFor(() => {
+      expect(at()).toBe(`${DESIGN}/menus`);
+    });
+    expect(hasUnsavedChanges()).toBe(false);
   });
 });
