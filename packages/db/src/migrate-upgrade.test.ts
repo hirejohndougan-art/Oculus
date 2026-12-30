@@ -383,6 +383,10 @@ const COVERED = [
   // 1484 (S-1970) adds inventory_entries.added, false for every entry made
   // before it: its own test below keeps them, as entries that were listed.
   "1484_inventory_found_unlisted.sql",
+  // 1503 (S-3360) adds what item_messages keeps of the page, the words and
+  // Junk, empty for every message before it: its own test below keeps them,
+  // none in Junk.
+  "1503_visitor_messages.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);
@@ -2646,6 +2650,49 @@ describe("upgrading a database that holds data", () => {
         ),
       ).rejects.toMatchObject({ constraint: "inventory_entries_kept" });
     }
+  });
+
+  it("keeps visitors' messages through 1503, none of them in Junk", async () => {
+    const { db, url } = await migratedTo("1484");
+    const [org, person] = [randomUUID(), randomUUID()];
+    await db.execute(
+      sql`INSERT INTO public.organizations (id, name) VALUES (${org}::uuid, 'Kept Archive')`,
+    );
+    // The site, person and records aren't what this checks: their references wait.
+    await db.transaction(async (q) => {
+      await q.execute(sql`SET LOCAL session_replication_role = replica`);
+      for (const kind of ["know_more", "privacy"]) {
+        await q.execute(sql`
+          INSERT INTO public.item_messages (organization_id, id, site_id, record_id, kind, urgent,
+            sender_name, sender_email, message)
+          VALUES (${org}::uuid, ${randomUUID()}::uuid, ${randomUUID()}::uuid,
+            ${randomUUID()}::uuid, ${kind}, ${kind === "privacy"}, 'Kept Visitor',
+            'visitor@example.test', 'See www.example.net')`);
+      }
+      await q.execute(sql`
+        UPDATE public.item_messages SET state = 'answered', state_changed_by = ${person}::uuid,
+          state_changed_at = now(), note = 'Called back.', note_by = ${person}::uuid,
+          note_at = now() WHERE kind = 'privacy'`);
+    });
+    const rows = () =>
+      db.rows<{ row: Record<string, unknown> }>(
+        sql`SELECT to_jsonb(m) AS row FROM public.item_messages m ORDER BY kind`,
+      );
+    const before = await rows();
+    const result = await migrate({ connectionString: url });
+    expect(result.applied).toContain("1503_visitor_messages.sql");
+    const added = {
+      language: null,
+      words_hash: null,
+      confirmed_at: null,
+      junk: null,
+      junk_by: null,
+      junk_at: null,
+    };
+    expect(await rows()).toEqual(before.map((r) => ({ row: { ...r.row, ...added } })));
+    await expect(
+      db.execute(sql`UPDATE public.item_messages SET message = 'Changed'`),
+    ).rejects.toMatchObject({ constraint: "item_messages_as_sent" });
   });
 
   it("keeps sign-ins under way through 0834, as sign-ins with the password", async () => {
