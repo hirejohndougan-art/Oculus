@@ -6,7 +6,7 @@
 // The map provider is answered here. Every value is invented.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
@@ -353,25 +353,35 @@ test("the full map: zoom, pins, pictures and finding a place", async ({ page, br
     await visitor.goto(`${site}/map`);
     const map = visitor.getByRole("application", { name: "Map of our places and items" });
     await expect(visitor.getByText("On the map: 6")).toBeVisible();
+    /** Whether the map shows a pin; the map may be taller than the window. */
+    const onMap = (pin: Locator, yes: boolean) =>
+      expect
+        .poll(async () => {
+          const [frame, box] = [await map.boundingBox(), await pin.boundingBox()];
+          if (frame === null || box === null) return false;
+          const [x, y] = [box.x + box.width / 2 - frame.x, box.y + box.height / 2 - frame.y];
+          return x > 0 && y > 0 && x < frame.width && y < frame.height;
+        })
+        .toBe(yes);
     const farm = map.getByRole("button", { name: "Invented far farm" });
     const town = map.getByRole("button", { name: "3 here: zoom in" });
     const abroad = map.getByRole("button", { name: "Invented harbor abroad" });
-    await expect(farm).toBeInViewport();
-    await expect(town).toBeInViewport();
-    await expect(abroad).not.toBeInViewport();
+    await onMap(farm, true);
+    await onMap(town, true);
+    await onMap(abroad, false);
     await visitor.screenshot({ path: join(SHOTS, `opening-${size}.png`) });
     // The whole map has them all: the four at home are one pin then.
     await visitor.getByRole("button", { name: "Show the whole map" }).click();
-    await expect(map.getByRole("button", { name: "4 here: zoom in" })).toBeInViewport();
-    await expect(abroad).toBeInViewport();
+    await onMap(map.getByRole("button", { name: "4 here: zoom in" }), true);
+    await onMap(abroad, true);
     // Found by name, wherever it is; with the name gone, back to where the map opened.
     const find = visitor.getByRole("searchbox", { name: "Find on the map" });
     await find.fill("harbor");
     await expect(visitor.getByText("On the map: 1")).toBeVisible();
-    await expect(abroad).toBeInViewport();
+    await onMap(abroad, true);
     await find.fill("");
-    await expect(farm).toBeInViewport();
-    await expect(abroad).not.toBeInViewport();
+    await onMap(farm, true);
+    await onMap(abroad, false);
     await context.close();
   }
   for (const id of away) await withdraw(id);
