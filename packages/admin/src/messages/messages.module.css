@@ -192,6 +192,28 @@
 .letter > p:empty {
   display: none;
 }
+.top > .whole {
+  flex: 1 1 100%;
+}
+.top:has(.whole) {
+  align-items: flex-end;
+  gap: 6px 10px;
+}
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--text-label);
+  font-weight: 600;
+}
+.facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
 .replies {
   display: flex;
   flex-direction: column;

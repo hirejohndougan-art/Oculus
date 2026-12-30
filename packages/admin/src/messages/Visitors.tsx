@@ -24,7 +24,6 @@ import { COUNT_KEY } from "../notifications/data";
 import records from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
 import { recordPath, shortWhenText } from "../records/model";
-import submissions from "../submissions/Submissions.module.css";
 import { Boxes } from "./Boxes";
 import type { Words } from "./Compose";
 import {
@@ -126,8 +125,10 @@ function Opened(props: {
   return (
     <>
       <div className={styles.top}>
-        <h2 className={people.name}>{message.senderName}</h2>
-        <p className={styles.quiet}>{t("visitorbox.visitor_to", { site: site?.siteName ?? "" })}</p>
+        <h2 className={`${people.name} ${styles.whole}`}>{message.senderName}</h2>
+        <p className={`${styles.quiet} ${styles.whole}`}>
+          {t("visitorbox.visitor_to", { site: site?.siteName ?? "" })}
+        </p>
         {junk === null ? (
           <>
             <Choice
@@ -291,7 +292,7 @@ function Opened(props: {
           {shortWhenText(message.receivedAt)}
         </p>
         <p className={styles.said}>{message.message}</p>
-        <dl className={submissions.answers}>
+        <dl className={styles.facts}>
           {(
             [
               ["itemmessages.how_known", message.howKnown],
@@ -300,9 +301,9 @@ function Opened(props: {
             ] as const
           ).map(([label, value]) =>
             value === null ? null : (
-              <div key={label} className={submissions.answer}>
+              <div key={label}>
                 <dt>{t(label)}</dt>
-                <dd className={submissions.text}>{value}</dd>
+                <dd>{value}</dd>
               </div>
             ),
           )}
@@ -397,6 +398,12 @@ export default function Visitors(props: { readonly box: "visitors" | "junk" }) {
   const rows = list.data?.pages.flatMap((p) => p.messages) ?? [];
   const base = `/messages/${box}`;
   const open = siteId !== undefined && messageId !== undefined;
+  // What was said of one message isn't said of the next.
+  const [saidOf, setSaidOf] = useState(messageId);
+  if (messageId !== undefined && saidOf !== messageId) {
+    setSaidOf(messageId);
+    setSaid(undefined);
+  }
   const several = (first?.sites.length ?? 0) > 1;
   return (
     <>

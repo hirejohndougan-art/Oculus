@@ -7183,6 +7183,12 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
 - *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).
 
+## D-1503: What visitors send is read in Messages; Junk is by rule, never by an outside service (S-3360; 2026-12-29, John approved the plan: "start building and merge when safe"; amends D-474)
+- Who reads a visitor's message is unchanged: the site's managers and the people they chose. Messages only gathers their sites. A reply is emailed with the staff member's own address to answer to, and kept with the message.
+- A message goes to Junk when it has a web link and its sender hasn't typed the six digits emailed to them, when the same words came about three items in a week, or when staff's last word on its address was Junk. Junk tells nobody, says why, can be taken out, and is erased after 30 days.
+- An urgent request (privacy, takedown, harmful content) with a link isn't held where no email is set up, since its sender couldn't prove their address; the Junk list says when something in it is urgent.
+- *Rejected:* picture puzzles and an outside spam service (visitors' words would leave the server); deleting by rule at once (a real request could vanish unread).
+
 ## D-1490: Public maps move in the visitor's browser, over the server's own drawing (S-3120; 2026-12-29, John: "people will want to zoom in and see items on a map and interact with them"; amends D-179 and D-484)
 - D-179's maps had no script, and a zoom was to be a link to a new page (D-484). Now Leaflet, which the old maps already use, draws the same tiles in the same place once the page has loaded. Without scripts the server's drawing and its list are the page, as before.
 - The pins are read from the page's own list, so the script knows nothing a visitor can't see. What is at a pin is a page of its own (`/map?at=`), read when one is opened: checking every record's public links for the whole map would be too much for a shared host.

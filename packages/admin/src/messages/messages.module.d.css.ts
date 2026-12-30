@@ -7,6 +7,7 @@ declare const styles: {
   readonly box: string;
   readonly buttons: string;
   readonly compose: string;
+  readonly facts: string;
   readonly fresh: string;
   readonly letter: string;
   readonly list: string;
@@ -30,5 +31,6 @@ declare const styles: {
   readonly top: string;
   readonly unread: string;
   readonly who: string;
+  readonly whole: string;
 };
 export default styles;
