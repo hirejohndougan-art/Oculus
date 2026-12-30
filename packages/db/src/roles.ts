@@ -441,6 +441,19 @@ export const WRITER_PRIVILEGES: Readonly<Record<string, readonly string[]>> = Ob
   personnel_types: ["INSERT", "UPDATE"],
   personnel_profiles: ["INSERT", "UPDATE", "DELETE"],
   personnel_events: ["INSERT"],
+  // Each person's profile for the people they work with (S-3170, D-1500, 1500), and its change log.
+  staff_profiles: ["INSERT", "UPDATE"],
+  staff_profile_events: ["INSERT"],
+  // Messages between the people who sign in, and the files sent (S-3300, D-1501, 1501).
+  staff_conversations: ["INSERT", "UPDATE"],
+  staff_conversation_people: ["INSERT", "UPDATE"],
+  staff_messages: ["INSERT"],
+  staff_files: ["INSERT", "UPDATE", "DELETE"],
+  staff_mail_choices: ["INSERT", "UPDATE"],
+  // Tickets (S-3310, D-1502, 1502).
+  staff_tickets: ["INSERT", "UPDATE"],
+  staff_ticket_posts: ["INSERT"],
+  staff_ticket_people: ["INSERT", "UPDATE", "DELETE"],
   // Damage and loss (S-628, D-673, 0683): each save a new version, only ever added.
   incidents: ["INSERT"],
   incident_objects: ["INSERT"],

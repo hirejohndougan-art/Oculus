@@ -7170,3 +7170,21 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The pins are read from the page's own list, so the script knows nothing a visitor can't see. What is at a pin is a page of its own (`/map?at=`), read when one is opened: checking every record's public links for the whole map would be too much for a shared host.
 - An item placed only by its link to a place has no pin of its own and is found at the place's. *Rejected:* a pin for each (dozens on one spot), and a count on each place's pin (it could count links only staff see).
 - A records map's list is a page at a time, so its pins come with the page as IDs and positions (S-3121), and what is at a spot is asked in dozens (`/map?here=`), checked again by the same public rules.
+
+## D-1500: Everyone who signs in sees the people of their organization (S-3170; 2026-12-29, John: "start building and merge when safe"; amends D-084)
+- The People page shows each person's name, roles, job, subjects, days and the contacts they opened to everyone. A contact kept to system managers leaves the server for no one else. `staff_profiles` is apart from what a site tells the public (`personnel`, T-201), and nothing in it is ever public.
+- A person changes their own profile; a system manager anyone's. The name changed there is the account's, and the change log keeps the former one.
+- The photo is a square JPEG of at most 300 KB made in the browser, kept in the database: it is in every backup, needs no file storage, and carries none of the camera's notes.
+- *Rejected:* a photo from the media library (it is a site's, and could be shown to the public); a set-up screen before anything else (it would stand between a person and their work; Home asks instead).
+
+## D-1501: Messages between staff are read by the people in them, and by nobody else (S-3300; 2026-12-29, John: "start building and merge when safe")
+- A system manager who isn't in a conversation gets the answer anyone gets: there is no such one. What was sent is never changed or taken back. Two people have one conversation; several are a new group each time.
+- An item goes as its ID, so whoever opens it needs their own right to. A file is at most 5 MB, kept in the database (in every backup), and only ever downloaded.
+- The email waits five minutes, says who wrote and never what, and is sent once; each person can turn it off.
+- *Rejected:* managers reading along (people would write elsewhere); the words in the email (they would leave Oculus and its rules).
+
+## D-1502: Tickets about something broken, and ideas, are read by everyone who signs in; the rest by their sender and system managers (S-3310; 2026-12-29, John: "start building and merge when safe")
+- What everyone reads is the title, the words and where it stands. Where it happened, the technical details and the files can name a record, so only the sender and system managers have them. A note is the managers' alone.
+- Only system managers change where a ticket stands or who handles it, and a ticket is handled by a system manager. The email gives ticket numbers, never a title or a word.
+- Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
+- *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).

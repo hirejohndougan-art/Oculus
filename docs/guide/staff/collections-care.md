@@ -2,6 +2,15 @@
 
 For staff who care for objects, boxes and rooms. Everything here is staff only: nothing on this page is ever public.
 
+## Rooms, shelves and boxes
+
+**Rooms, shelves and boxes** (under **Storage and care**) shows your places in a list, with what is in the chosen one beside it.
+
+- **Find a place:** scan a barcode, or type a name such as D1-C05. Every box with a folder of that name is listed.
+- More than twenty boxes in one place come in batches, such as **Boxes 21–40**. Choose a batch to open or shut it. Folders in no box are under **Not in a box yet**.
+- Choose a folder to see the records in it. **Add inside**, **Move**, **Print label** and **Change** are for the place shown. To move several, or print their labels, tick them first.
+- **Care, emergency and record labels** opens the place's own page. **Box sizes** has a page of its own, beside the shelf report.
+
 ## Condition: what it is like, and what it needs
 
 An object's or unit's own page has a **Condition** panel:

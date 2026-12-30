@@ -28,7 +28,9 @@ import { useExhibitionLinks } from "../exhibitions/ExhibitionNav";
 import { useDeaccessionLinks } from "../deaccessions/DeaccessionNav";
 import { useStorageLinks } from "../storage/StorageNav";
 import { AddMenu } from "./AddMenu";
-import { HelpMenu, SettingsCog } from "./BarIcons";
+import { HELP_BUTTON, HelpMenu, SettingsCog } from "./BarIcons";
+import { firstStep, helpPath } from "../help/places";
+import { inHelpWindow } from "../help/window";
 import {
   AreaTabs,
   PinnedLinks,
@@ -44,12 +46,14 @@ import { SETTINGS_CATEGORIES } from "../settings/settingsPages";
 import { SiteSelector } from "./SiteSelector";
 import { ViewPublicSite } from "./ViewPublicSite";
 import { useLastSiteId } from "./workingSite";
+import { Avatar } from "../colleagues/Avatar";
 import { ClaudeLauncher } from "../assistant/ClaudePanel";
 import { SITE_LOCKS_KEY, UnlockSite, useSiteLocks } from "./SiteLock";
 import { KeptPromptPlace } from "./kept";
 import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
+import { MessagesIcon } from "../messages/MessagesIcon";
 import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
@@ -85,15 +89,7 @@ const systemPages = (): NavGroup => ({
   ),
 });
 
-/** Up to two initials for the round account button. */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words;
-  return letters
-    .map((w) => Array.from(w ?? "")[0] ?? "")
-    .join("")
-    .toUpperCase();
-}
+const HelpPanel = lazyPart(() => import("../help/HelpPanel"));
 
 export interface FrameContext {
   readonly me: Me;
@@ -103,6 +99,8 @@ export interface FrameContext {
   readonly lastSite?: SiteChoice | undefined;
   /** What the Add menu offers here (T-204f: Home's "Start something"). */
   readonly start: readonly NavEntry[];
+  /** Every page the person's menus have, for help's ways to them (S-3320). */
+  readonly helpPlaces: readonly NavEntry[];
 }
 
 export function Frame() {
@@ -112,6 +110,21 @@ export function Frame() {
   const { siteId } = useParams();
   const me = useMe();
   const signedIn = me.data;
+  // Help with this page, beside it (S-3320): from the Help button, or F1.
+  const [helpOpen, setHelpOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "F1" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+        return;
+      // Oculus's help, not the browser's.
+      event.preventDefault();
+      setHelpOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
   // The page's language and direction from the person's own choice, else
   // their browser's (T-139a4, D-406); `t()` reads the page's `lang`.
   const ownLanguage = signedIn?.language;
@@ -317,6 +330,7 @@ export function Frame() {
   const onlyExhibits = may?.exhibits === true && (may.roles?.length ?? 0) === 0;
   // The person's own (T-204h): everyone has these, also in their menu.
   const accountLinks: NavEntry[] = [
+    { to: "/profile", label: t("colleagues.mine"), icon: "address-book" },
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
     { to: "/language", label: t("language.menu"), icon: "ledger" },
     { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
@@ -700,6 +714,9 @@ export function Frame() {
       });
   }
 
+  const helpPlaces = [...pinnedLinks, ...shownGroups.flatMap((g) => g.links), ...accountLinks];
+  // Help's own window has help alone (S-3320).
+  const helpWindow = inHelpWindow(location.pathname);
   // The cog's: the first settings page the person may open (S-3080).
   const settingsLink = shownGroups.find((group) => group.id === "settings")?.links[0];
   // A setting's page has the settings' tabs above it (S-3080).
@@ -712,6 +729,7 @@ export function Frame() {
     switching,
     lastSite,
     start: addLinks,
+    helpPlaces,
   };
   // Signing out after a period of no use (T-062, D-098). Without the
   // session's own limit and marker there is no timer: the server's limit
@@ -755,7 +773,7 @@ export function Frame() {
     );
   }
   return (
-    <div className={styles.frame}>
+    <div className={styles.frame} {...(helpWindow ? { "data-help-window": "" } : {})}>
       <a className={styles.skip} href="#main">
         {t("auth.skip")}
       </a>
@@ -819,7 +837,7 @@ export function Frame() {
             }}
           >
             <span className={styles.menuBars} aria-hidden="true" />
-            {t("frame.menu")}
+            <span className={styles.menuWord}>{t("frame.menu")}</span>
           </button>
           <span className={styles.topbarBrand} aria-hidden="true">
             <span className={styles.icon} />
@@ -829,12 +847,22 @@ export function Frame() {
           {/* Claude, for people who have it (T-107c, D-210). */}
           <ClaudeLauncher />
           {/* Every notification in one place (T-202, D-820), for everyone. */}
+          <MessagesIcon />
           <NotificationBell />
           {/* Settings and Help by the account's button (S-3080). */}
           {settingsLink === undefined ? null : (
             <SettingsCog to={settingsLink.to} current={inSettings} />
           )}
-          <HelpMenu systemAdmin={person.systemAdmin} />
+          <HelpMenu
+            systemAdmin={person.systemAdmin}
+            onPage={() => {
+              setHelpOpen(true);
+            }}
+            onFull={(topic) => {
+              setHelpOpen(false);
+              void navigate(helpPath(topic), { state: firstStep(location) });
+            }}
+          />
           <MenuTrigger>
             <AriaButton
               className={styles.account}
@@ -842,9 +870,7 @@ export function Frame() {
                 displayName: person.displayName,
               })}
             >
-              <span className={styles.initials} aria-hidden="true">
-                {initials(person.displayName)}
-              </span>
+              <Avatar person={{ ...person, photo: person.photo ?? null }} size="small" />
               <span className={styles.accountName}>{person.displayName}</span>
             </AriaButton>
             <Popover className={styles.popover} placement="bottom end">
@@ -859,6 +885,10 @@ export function Frame() {
                   if (key === "two-step") void navigate("/two-step");
                   if (key === "claude-connections") void navigate("/claude-connections");
                   if (key === "language") void navigate("/language");
+                  if (key === "profile") void navigate("/profile");
+                  if (key === "settings" && settingsLink !== undefined)
+                    void navigate(settingsLink.to);
+                  if (key === "directory") void navigate("/directory");
                   if (key === "my-profile") void navigate("/my-profile");
                 }}
               >
@@ -866,6 +896,18 @@ export function Frame() {
                   {person.email}
                 </MenuItem>
                 <Separator className={styles.separator} />
+                <MenuItem id="profile" className={styles.menuItem}>
+                  {t("colleagues.mine")}
+                </MenuItem>
+                <MenuItem id="directory" className={styles.menuItem}>
+                  {t("colleagues.menu")}
+                </MenuItem>
+                {/* On a phone the cog has no room of its own (S-3300). */}
+                {settingsLink === undefined ? null : (
+                  <MenuItem id="settings" className={`${styles.menuItem} ${styles.phoneOnly}`}>
+                    {t("frame.settings")}
+                  </MenuItem>
+                )}
                 {person.twoStepMove === "offered" ? (
                   // T-104d (D-220): moving from emailed codes to an app.
                   <MenuItem id="two-step" className={styles.menuItem}>
@@ -898,13 +940,15 @@ export function Frame() {
           </MenuTrigger>
         </header>
         {/* After the bar, so a narrow screen can give it a line of its own. */}
-        <FindAnything
-          groups={shownGroups}
-          pinned={pinnedLinks}
-          settings={person.systemAdmin ? systemPages() : undefined}
-          siteId={viewer ? working?.siteId : undefined}
-          editsPagesOf={manager ? working?.siteId : undefined}
-        />
+        {helpWindow ? null : (
+          <FindAnything
+            groups={shownGroups}
+            pinned={pinnedLinks}
+            settings={person.systemAdmin ? systemPages() : undefined}
+            siteId={viewer ? working?.siteId : undefined}
+            editsPagesOf={manager ? working?.siteId : undefined}
+          />
+        )}
         <main id="main" className={styles.content} tabIndex={-1}>
           {/* Only what is urgent (T-202d); the bell has everything else. */}
           <UrgentNotifications />
@@ -978,6 +1022,18 @@ export function Frame() {
           ) : null}
         </main>
       </div>
+      {helpOpen && location.pathname !== "/help" ? (
+        <Suspense fallback={null}>
+          <HelpPanel
+            manager={person.systemAdmin}
+            places={helpPlaces}
+            onClose={() => {
+              setHelpOpen(false);
+              document.getElementById(HELP_BUTTON)?.focus();
+            }}
+          />
+        </Suspense>
+      ) : null}
       {idleGuard}
     </div>
   );

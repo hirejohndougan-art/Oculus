@@ -1614,3 +1614,53 @@ export {
 } from "./publish-dates.js";
 export { readPublicDay, type PublicDay } from "./public-day.js";
 export { MAX_UNSENT_MAIL, keepUnsentMail, takeUnsentMail, type UnsentMail } from "./unsent-mail.js";
+export {
+  changeTicket,
+  claimTicketMail,
+  dropTicketPerson,
+  insertTicket,
+  insertTicketPost,
+  listTickets,
+  markTicketRead,
+  putTicketPerson,
+  readTicketPosts,
+  ticketNews,
+  type DueTicketMail,
+  type NewTicket,
+  type TicketPerson,
+  type TicketPostKind,
+  type TicketPostRow,
+  type TicketRow,
+} from "./staff-tickets.js";
+export {
+  claimStaffMessageMail,
+  insertStaffFile,
+  insertStaffMessage,
+  listConversations,
+  markConversationRead,
+  openConversation,
+  readMessages,
+  readStaffFile,
+  readStaffMailChoices,
+  saveStaffMailChoices,
+  unreadStaffMessages,
+  useStaffFiles,
+  type ConversationPerson,
+  type ConversationRow,
+  type DueStaffMessageMail,
+  type MessageRow,
+  type StaffMailChoices,
+} from "./staff-messages.js";
+export {
+  insertStaffProfileEvent,
+  listStaffDirectory,
+  lockStaffProfile,
+  readStaffPhoto,
+  readStaffProfile,
+  renamePerson,
+  saveStaffPhoto,
+  saveStaffProfile,
+  type DirectoryRow,
+  type StaffProfileAction,
+  type StoredStaffProfile,
+} from "./staff-profiles.js";

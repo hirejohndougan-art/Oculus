@@ -191,7 +191,9 @@ export function laneOf(kind: MailKind): MailLane {
     kind === "update_job_stopped" ||
     kind === "fixity_failed" ||
     kind === "system_manager_notice" ||
-    kind === "item_messages"
+    kind === "item_messages" ||
+    kind === "staff_messages" ||
+    kind === "staff_tickets"
     ? "notice"
     : kind === "membership_reminder" ||
         kind === "policy_reminder" ||

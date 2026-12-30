@@ -72,7 +72,11 @@ Choose an area and its pages are **tabs across the top**. **Items**, for example
 
 **Settings** is the cog at the top right, for people who have settings to open. It has two rows of tabs: the groups (your account, people and access, this site, all your sites, records, files and safekeeping, and the system), and under them the pages of the group you chose. You see only the settings you may open. The search box finds a setting by its name too.
 
-**Help** is the question mark beside your name. It opens these guides in a new tab.
+**Help** is the question mark beside your name. It asks what you need:
+
+- **This page** shows help for the page you are on, beside it, so you can read while you work. It changes as you go to another page. It can also open in a window of its own. The **F1** key goes straight to it.
+- **Full help** has every guide, with contents, an index and a search. Closing it takes you back to where you were.
+- **Report or suggest something** sends the people who look after Oculus a ticket. **Tickets** shows what became of yours.
 
 The **search box** at the top of every page ("Find an item, person, box or page") looks for everything at once: pages and settings by name, this site's items, its people, places and events, and boxes and shelves by name, number or barcode. People who may change the public site also get its pages, marked **Public page**, or **Public page, still a draft** when visitors can't see it yet; choosing one opens it to edit. Press Enter to open the first one, or the arrow keys to move through them. **See every record with…** at the end opens the item list on the same words, where you can filter further.
 

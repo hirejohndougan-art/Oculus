@@ -99,6 +99,9 @@ import { StatisticsLazy } from "./statistics/lazy";
 import { CollectionUsesLazy } from "./uses/lazy";
 import { CareScheduleLazy } from "./care/lazy";
 import { EmergencyPlanLazy } from "./emergency/lazy";
+import { ColleagueLazy, DirectoryLazy, EditProfileLazy } from "./colleagues/lazy";
+import { NewTicketLazy, TicketLazy, TicketsLazy } from "./tickets/lazy";
+import { MessagesLazy } from "./messages/lazy";
 import { MyProfileLazy, SitePeopleLazy } from "./sitepeople/lazy";
 import { IncidentsLazy } from "./incidents/lazy";
 import { PlanningLazy } from "./planning/lazy";
@@ -177,7 +180,11 @@ const DeaccessionList = lazyScreen(() =>
 const DeaccessionScreen = lazyScreen(() =>
   import("./deaccessions/DeaccessionScreen").then((m) => m.DeaccessionScreen),
 );
-const StorageScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.StorageScreen));
+const StorageScreen = lazyScreen(() =>
+  import("./storage/StoragePlaces").then((m) => m.StorageScreen),
+);
+const HelpScreen = lazyScreen(() => import("./help/HelpScreen").then((m) => m.HelpScreen));
+const BoxSizesScreen = lazyScreen(() => import("./storage/Storage").then((m) => m.BoxSizesScreen));
 const ContainerScreen = lazyScreen(() =>
   import("./storage/Container").then((m) => m.ContainerScreen),
 );
@@ -595,6 +602,7 @@ export const ROUTES: RouteObject[] = [
           { path: "deaccessions/:deaccessionId", element: <DeaccessionScreen /> },
           { path: "storage", element: <StorageScreen /> },
           { path: "storage/shelf-report", element: <ShelfReportScreen /> },
+          { path: "storage/box-sizes", element: <BoxSizesScreen /> },
           { path: "storage/containers", element: <BoxesScreen /> },
           { path: "storage/locations/:locationId", element: <ContainerScreen /> },
           // Donor links (T-067d2) and signed forms (T-067f3), moved here from Intake (S-076).
@@ -615,6 +623,18 @@ export const ROUTES: RouteObject[] = [
           { path: "two-step", element: <TwoStep /> },
           // A person's own language in the admin (T-139a4, D-406).
           { path: "language", element: <LanguageScreen /> },
+          // The guides, whole (S-3320).
+          { path: "help", element: <HelpScreen /> },
+          // The people who sign in, for each other, and one's own profile (S-3170).
+          { path: "tickets", element: <TicketsLazy /> },
+          { path: "tickets/new", element: <NewTicketLazy /> },
+          { path: "tickets/:number", element: <TicketLazy /> },
+          { path: "messages", element: <MessagesLazy /> },
+          { path: "messages/:conversationId", element: <MessagesLazy /> },
+          { path: "directory", element: <DirectoryLazy /> },
+          { path: "directory/:userId", element: <ColleagueLazy /> },
+          { path: "profile", element: <EditProfileLazy /> },
+          { path: "profile/:userId", element: <EditProfileLazy /> },
           { path: "my-profile", element: <MyProfileLazy /> },
           { path: "notifications", element: <NotificationsLazy /> },
           // The Claude connector's "Sign in with Oculus" and the person's connections (T-128).

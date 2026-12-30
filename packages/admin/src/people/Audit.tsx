@@ -487,6 +487,12 @@ function what(entry: AuditEntry, sites: ReadonlyMap<string, string>): string {
   }
   if (entry.type === "record_labels") return recordLabelsText(entry);
   if (entry.type === "community_record") return communityRecordText(entry);
+  if (entry.type === "staff_profile") {
+    return t(`audit.staff_profile.${entry.action}`, {
+      name: entry.name,
+      former: entry.formerName,
+    });
+  }
   if (entry.type === "personnel") {
     return t(`audit.personnel.${entry.action}`, {
       name: entry.name,

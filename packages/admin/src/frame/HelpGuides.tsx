@@ -1,44 +1,86 @@
 /**
- * What the Help button lists (S-3080): the guides, which are pages on Oculus's
- * project site, each opened in a new tab. Loaded when Help is first opened.
+ * What the Help button asks (S-3320, John, 2026-12-29): help with this page,
+ * named before it is chosen, or the full help; and under those, a ticket
+ * (S-3310). Loaded, with the guides, when
+ * Help is first pressed.
  */
-import { Menu, MenuItem, Separator } from "react-aria-components";
+import { Header, Menu, MenuItem, MenuSection, Separator, Text } from "react-aria-components";
+import { useLocation, useNavigate } from "react-router";
+import css from "../help/help.module.css";
+import { findTopic, shortTitle } from "../help/guides";
+import { topicFor } from "../help/places";
+import { useGuides } from "../help/useGuides";
 import { t } from "../i18n";
 import styles from "./Frame.module.css";
 
-const GUIDE = "https://github.com/hirejohndougan-art/Oculus/blob/main/docs/guide";
-
-export default function HelpGuides(props: { readonly systemAdmin: boolean }) {
-  const guides = [
-    ["staff/signing-in-and-cataloging.md", t("help.cataloging")],
-    ["staff/publishing-review-and-history.md", t("help.publishing")],
-    ["staff/collections.md", t("frame.nav.area.collections")],
-    ["staff/accessions-donors-and-deeds.md", t("frame.nav.area.donors")],
-    ["staff/the-public-site-design.md", t("frame.nav.area.public")],
-    ["staff/the-page-builder.md", t("help.builder")],
-    ["staff/working-with-claude.md", t("help.claude")],
-  ] as const;
-  const item = (path: string, label: string) => (
-    <MenuItem
-      key={path}
-      id={path}
-      className={`${styles.menuItem} ${styles.helpItem}`}
-      href={`${GUIDE}/${path}`}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {label}
-    </MenuItem>
-  );
+export default function HelpGuides(props: {
+  readonly systemAdmin: boolean;
+  readonly onPage: () => void;
+  readonly onFull: (topic: string) => void;
+}) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { guides } = useGuides(props.systemAdmin);
+  const topic = topicFor(pathname, props.systemAdmin);
+  const found = guides === undefined ? undefined : findTopic(guides, topic);
   return (
-    <Menu className={styles.menu} aria-label={t("frame.help")}>
-      <MenuItem id="note" className={styles.menuInfo} isDisabled>
-        {t("help.new_tab")}
-      </MenuItem>
+    <Menu
+      className={styles.menu}
+      onAction={(key) => {
+        if (key === "page") props.onPage();
+        if (key === "full") props.onFull(topic);
+      }}
+    >
+      <MenuSection>
+        <Header className={css.ask}>{t("help.ask")}</Header>
+        {pathname === "/help" ? null : (
+          <MenuItem
+            id="page"
+            className={`${styles.menuItem} ${css.choice}`}
+            textValue={t("help.this_page")}
+          >
+            <Text slot="label">{t("help.this_page")}</Text>
+            <Text slot="description" className={css.choiceMore} lang="en">
+              {found === undefined
+                ? ""
+                : found.topic === found.guide.topics[0]
+                  ? found.topic.title
+                  : `${shortTitle(found.guide)}: ${found.topic.title}`}
+            </Text>
+          </MenuItem>
+        )}
+        <MenuItem
+          id="full"
+          className={`${styles.menuItem} ${css.choice}`}
+          textValue={t("help.full")}
+        >
+          <Text slot="label">{t("help.full")}</Text>
+          <Text slot="description" className={css.choiceMore}>
+            {t("help.full_more")}
+          </Text>
+        </MenuItem>
+      </MenuSection>
       <Separator className={styles.separator} />
-      {guides.map(([path, label]) => item(path, label))}
-      {item("staff/README.md", t("help.all"))}
-      {props.systemAdmin ? item("admin/README.md", t("help.managers")) : null}
+      <MenuItem
+        id="report"
+        className={styles.menuItem}
+        onAction={() => {
+          // Where they were, for them to keep or change on the form.
+          const place = document.querySelector("main h1")?.textContent.trim().slice(0, 200) ?? "";
+          void navigate("/tickets/new", { state: { place } });
+        }}
+      >
+        {t("tickets.report")}
+      </MenuItem>
+      <MenuItem
+        id="tickets"
+        className={styles.menuItem}
+        onAction={() => {
+          void navigate("/tickets");
+        }}
+      >
+        {t("tickets.title")}
+      </MenuItem>
     </Menu>
   );
 }

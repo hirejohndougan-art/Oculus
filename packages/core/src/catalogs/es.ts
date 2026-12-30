@@ -1721,5 +1721,22 @@ export const ES: MessageCatalog = Object.freeze({
     "Este correo no contiene ningún mensaje ni datos de quien lo envió. Un administrador del sitio puede desactivar estos correos en esa pantalla.",
   "mail.messages.subject":
     "{urgent, plural, =0 {Mensajes nuevos del público en {site}} other {Urgente: un aviso del público en {site}}}",
+  "mail.staff_messages.subject":
+    "{count, plural, one {Tiene un mensaje nuevo en Oculus} other {Tiene # mensajes nuevos en Oculus}}",
+  "mail.staff_messages.lead":
+    "{count, plural, one {{from} le escribió en Oculus.} other {Le escribieron en Oculus {from}{more, plural, =0 {} other { y # más}}: # mensajes.}}",
+  "mail.staff_messages.off":
+    "Este correo no contiene nada de lo que escribieron. Puede desactivar estos correos al final de su página Mensajes.",
+  "mail.staff_tickets.subject":
+    "{count, plural, one {Su ticket en Oculus tiene novedades} other {# de sus tickets en Oculus tienen novedades}}",
+  "mail.staff_tickets.subject_fresh":
+    "{count, plural, one {Un ticket nuevo en Oculus} other {# tickets nuevos en Oculus}}",
+  "mail.staff_tickets.answered": "El ticket {number} tiene una respuesta o cambió de estado.",
+  "mail.staff_tickets.fresh":
+    "{count, plural, one {Llegó un ticket nuevo.} other {Llegaron # tickets nuevos.}}",
+  "mail.staff_tickets.more":
+    "{count, plural, one {Otro de sus tickets tiene novedades.} other {Otros # de sus tickets tienen novedades.}}",
+  "mail.staff_tickets.off":
+    "Este correo no contiene nada de lo que dicen los tickets. Puede desactivar estos correos al final de la página Tickets.",
   "mail.when": "{time} UTC del {day} de {month} de {year}",
 });

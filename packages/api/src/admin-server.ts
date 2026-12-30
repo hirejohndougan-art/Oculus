@@ -2654,6 +2654,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   let notices: AlertNoticeRunner | undefined;
   let jobNotice: Promise<UpdateJobNoticeRunner> | undefined;
   let itemMessageAlerts: Promise<ItemMessageAlertRunner> | undefined;
+  let staffMessageMail: Promise<{ stop(): Promise<void> }> | undefined;
   let fixityAlerts: Promise<FixityAlertRunner> | undefined;
   let app: FastifyInstance;
   try {
@@ -2730,6 +2731,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           notices?.stop(),
           jobNotice?.then((job) => job.stop()),
           itemMessageAlerts?.then((job) => job.stop()),
+          staffMessageMail?.then((job) => job.stop()),
           fixityAlerts?.then((job) => job.stop()),
         ]);
         await ownMailer?.close();
@@ -2916,6 +2918,18 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         startItemMessageAlerts({
           db: options.db,
           deliver: deliverItemMessages,
+          log: jobLog,
+          room: () => outbox.room("notice"),
+          ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),
+        }),
+      );
+      // Someone wrote to a person who hasn't opened it (S-3300).
+      const { deliverStaffMessages, deliverStaffTickets } = mailer;
+      staffMessageMail = import("./staff-message-mail.js").then(({ startStaffMessageMail }) =>
+        startStaffMessageMail({
+          db: options.db,
+          deliver: deliverStaffMessages,
+          deliverTickets: deliverStaffTickets,
           log: jobLog,
           room: () => outbox.room("notice"),
           ...(times.noticesEveryMs === undefined ? {} : { intervalMs: times.noticesEveryMs }),

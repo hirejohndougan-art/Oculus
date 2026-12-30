@@ -1,0 +1,33 @@
+// The class names of help.module.css (checked by css-modules.test.ts).
+declare const styles: {
+  readonly ask: string;
+  readonly choice: string;
+  readonly choiceMore: string;
+  readonly bar: string;
+  readonly barButton: string;
+  readonly barName: string;
+  readonly book: string;
+  readonly code: string;
+  readonly columns: string;
+  readonly foot: string;
+  readonly go: string;
+  readonly help: string;
+  readonly line: string;
+  readonly lists: string;
+  readonly more: string;
+  readonly near: string;
+  readonly noPrint: string;
+  readonly panel: string;
+  readonly part: string;
+  readonly reading: string;
+  readonly scroll: string;
+  readonly sheet: string;
+  readonly side: string;
+  readonly tab: string;
+  readonly tabs: string;
+  readonly text: string;
+  readonly title: string;
+  readonly topic: string;
+  readonly wide: string;
+};
+export default styles;

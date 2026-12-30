@@ -52,7 +52,10 @@ export function notificationApiRoutes(shared: Shared): OculusRoute[] {
       path: "/api/notifications/count",
       handler: signedIn("read", false, async (_request, reply, { context, session }) => {
         const result = await service.notificationCount(context, options(session.userId));
-        return result.ok ? result.value : refused(result, reply, log);
+        if (!result.ok) return refused(result, reply, log);
+        // The messages icon beside the bell (S-3300), in the same request.
+        const messages = await service.unreadStaffMessages(context);
+        return { ...result.value, messages: messages.ok ? messages.value : 0 };
       }),
     },
     {

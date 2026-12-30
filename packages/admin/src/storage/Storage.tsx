@@ -1,7 +1,7 @@
 /**
- * The Storage screen (T-133c1, D-290; on T-133b's routes): the
- * organization's rooms, shelves and containers as a tree, each added and
- * changed in place, and its container profiles. A container (a box, a
+ * What the Storage screens share (T-133c1, D-290; on T-133b's routes): the
+ * form a place is added and changed with, and the container profiles, on a
+ * page of their own. The places themselves are StoragePlaces.tsx (S-3200). A container (a box, a
  * folder, a drawer) has a type, an indicator, a barcode and a profile.
  * Staff-only: the server answers 403 to anyone who can't view records on
  * any site, and decides who may change what. Saving a location sends the
@@ -9,15 +9,12 @@
  * doesn't show (an outside location's agent) is lost.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
-import { CareDueLazy } from "../care/lazy";
+import { Button, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
-import { EmptyPicture } from "../icons/EmptyPicture";
-import { BarcodeFinder, containerPath } from "./Container";
 import {
   CONTAINER_TYPES,
   STORAGE_KEY,
@@ -32,7 +29,6 @@ import {
   type StorageView,
 } from "./queries";
 import { t } from "../i18n";
-import { SetLabels } from "./Labels";
 
 /** The server's problems as words: each issue's message, or the general text. */
 export function errorText(error: unknown): string {
@@ -52,7 +48,7 @@ export function errorText(error: unknown): string {
   return problemText(error);
 }
 
-const KIND_LABELS: Readonly<Record<StorageLocation["kind"], string>> = {
+export const KIND_LABELS: Readonly<Record<StorageLocation["kind"], string>> = {
   get storage() {
     return t("admin.storage.storage.storage");
   },
@@ -63,81 +59,6 @@ const KIND_LABELS: Readonly<Record<StorageLocation["kind"], string>> = {
     return t("admin.storage.storage.outside_the_organization");
   },
 };
-
-type Editing =
-  | { readonly mode: "edit"; readonly id: string }
-  | { readonly mode: "add"; readonly parentId: string | null }
-  | null;
-
-export function StorageScreen() {
-  const storage = useStorage();
-  const [editing, setEditing] = useState<Editing>(null);
-  const view = storage.data;
-  const childrenOf = useMemo(() => byParent(view?.locations ?? []), [view]);
-  return (
-    <>
-      <div className={styles.header}>
-        <div>
-          <h1 className={frame.pageTitle}>{t("admin.storage.storage.storage")}</h1>
-          <p className={frame.lead}>{t("admin.storage.storage.rooms_shelves_and_the_boxes")}</p>
-        </div>
-      </div>
-      {storage.error === null ? null : (
-        <Note tone="amber" alert>
-          {storage.error instanceof ApiError && storage.error.status === 403
-            ? STORAGE_NOT_PERMITTED()
-            : problemText(storage.error)}
-        </Note>
-      )}
-      {view === undefined ? (
-        storage.error === null ? (
-          <p role="status">{t("admin.storage.storage.loading")}</p>
-        ) : null
-      ) : (
-        <>
-          <CareDueLazy />
-          <BarcodeFinder />
-          <SetLabels />
-          <h2 className={styles.sectionTitle}>{t("admin.storage.storage.locations")}</h2>
-          {view.locations.length === 0 && editing === null ? (
-            <>
-              <EmptyPicture icons={["archive-box", "barcode-label", "hourglass"]} />
-              <p className={styles.empty}>{t("admin.storage.storage.no_rooms_or_shelves_yet")}</p>
-            </>
-          ) : null}
-          <LocationList
-            view={view}
-            childrenOf={childrenOf}
-            parentId={null}
-            editing={editing}
-            setEditing={setEditing}
-          />
-          {editing?.mode === "add" && editing.parentId === null ? (
-            <LocationForm
-              view={view}
-              parentId={null}
-              onDone={() => {
-                setEditing(null);
-              }}
-            />
-          ) : (
-            <div className={styles.actions}>
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setEditing({ mode: "add", parentId: null });
-                }}
-              >
-                {t("admin.storage.storage.add_a_room_or_outside")}
-              </Button>
-            </div>
-          )}
-          <Profiles view={view} />
-        </>
-      )}
-    </>
-  );
-}
 
 function byName(a: StorageLocation, b: StorageLocation): number {
   return a.name.localeCompare(b.name, "en", { numeric: true });
@@ -161,101 +82,21 @@ export function byParent(
   return out;
 }
 
-/** "Box · 12 · barcode INV-12 · Hollinger 15 x 10 x 5" for a container. */
+/**
+ * "Box · 12 · barcode INV-12 · Hollinger 15 x 10 x 5" for a container; its
+ * type and indicator are left out when its name already says them (S-3200).
+ */
 export function containerText(location: StorageLocation, view: StorageView): string {
   const parts: string[] = [];
-  if (location.containerType !== undefined) parts.push(location.containerType);
-  if (location.indicator !== undefined) parts.push(location.indicator);
+  const said = location.name.toLowerCase();
+  for (const part of [location.containerType, location.indicator]) {
+    if (part !== undefined && !said.includes(part.toLowerCase())) parts.push(part);
+  }
   if (location.barcode !== undefined)
     parts.push(t("admin.storage.storage.barcode_barcode", { barcode: location.barcode }));
   const profile = view.profiles.find((p) => p.profile.id === location.profileId)?.profile;
   if (profile !== undefined) parts.push(`${profile.name} (${sizeText(profile)})`);
   return parts.join(" · ");
-}
-
-function LocationList(props: {
-  readonly view: StorageView;
-  readonly childrenOf: ReadonlyMap<string | null, readonly StorageLocation[]>;
-  readonly parentId: string | null;
-  readonly editing: Editing;
-  readonly setEditing: (e: Editing) => void;
-}) {
-  const { view, editing, setEditing } = props;
-  const here = props.childrenOf.get(props.parentId) ?? [];
-  if (here.length === 0) return null;
-  const levels = view.levels.levels;
-  return (
-    <ul
-      className={styles.parts}
-      aria-label={props.parentId === null ? t("admin.storage.storage.locations") : undefined}
-    >
-      {here.map((l) => {
-        const level = l.level === undefined ? undefined : levels[l.level];
-        const details = l.container === true ? containerText(l, view) : "";
-        return (
-          <li key={l.id}>
-            {editing?.mode === "edit" && editing.id === l.id ? (
-              <LocationForm
-                view={view}
-                existing={l}
-                onDone={() => {
-                  setEditing(null);
-                }}
-              />
-            ) : (
-              <div className={styles.entry}>
-                <strong>
-                  <TextLink href={containerPath(l.id)}>{l.name}</TextLink>
-                </strong>{" "}
-                <span className={styles.meta}>
-                  {[
-                    level ?? KIND_LABELS[l.kind],
-                    l.container === true ? "container" : null,
-                    details,
-                  ]
-                    .filter((t) => t !== null && t !== "")
-                    .join(" · ")}
-                </span>{" "}
-                <Button
-                  variant="link"
-                  onPress={() => {
-                    setEditing({ mode: "edit", id: l.id });
-                  }}
-                >
-                  {t("admin.storage.storage.change")}{" "}
-                  <span className="visually-hidden">{l.name}</span>
-                </Button>
-                {l.kind === "external" ? null : (
-                  <>
-                    {" "}
-                    <Button
-                      variant="link"
-                      onPress={() => {
-                        setEditing({ mode: "add", parentId: l.id });
-                      }}
-                    >
-                      {t("admin.storage.storage.add_inside")}{" "}
-                      <span className="visually-hidden">{l.name}</span>
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-            <LocationList {...props} parentId={l.id} />
-            {editing?.mode === "add" && editing.parentId === l.id ? (
-              <LocationForm
-                view={view}
-                parentId={l.id}
-                onDone={() => {
-                  setEditing(null);
-                }}
-              />
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 function Form(props: { readonly title: string; readonly children: ReactNode }) {
@@ -343,7 +184,7 @@ export function locationToSave(
   return out as unknown as LocationFields;
 }
 
-function LocationForm(props: {
+export function LocationForm(props: {
   readonly view: StorageView;
   readonly existing?: StorageLocation;
   readonly parentId?: string | null;
@@ -544,6 +385,39 @@ function LocationForm(props: {
   );
 }
 
+/** The sizes of box the organization uses, a page of its own (S-3200). */
+export function BoxSizesScreen() {
+  const storage = useStorage();
+  return (
+    <>
+      <div className={styles.header}>
+        <div>
+          <h1 className={frame.pageTitle}>{t("admin.storage.places.box_sizes")}</h1>
+          <p className={frame.lead}>{t("admin.storage.storage.sizes_of_box_you_use_measured")}</p>
+        </div>
+      </div>
+      <StorageProblem error={storage.error} />
+      {storage.data !== undefined ? (
+        <Profiles view={storage.data} />
+      ) : storage.error === null ? (
+        <p role="status">{t("admin.storage.storage.loading")}</p>
+      ) : null}
+    </>
+  );
+}
+
+/** Why storage couldn't be read, or nothing. */
+export function StorageProblem(props: { readonly error: Error | null }) {
+  if (props.error === null) return null;
+  return (
+    <Note tone="amber" alert>
+      {props.error instanceof ApiError && props.error.status === 403
+        ? STORAGE_NOT_PERMITTED()
+        : problemText(props.error)}
+    </Note>
+  );
+}
+
 function Profiles(props: { readonly view: StorageView }) {
   const { view } = props;
   const [editing, setEditing] = useState<string | null>(null);
@@ -553,7 +427,6 @@ function Profiles(props: { readonly view: StorageView }) {
   return (
     <>
       <h2 className={styles.sectionTitle}>{t("admin.storage.storage.container_profiles")}</h2>
-      <p className={frame.lead}>{t("admin.storage.storage.sizes_of_box_you_use_measured")}</p>
       {sorted.length === 0 ? (
         <p className={styles.empty}>{t("admin.storage.storage.no_container_profiles_yet")}</p>
       ) : (

@@ -79,6 +79,12 @@ function server(routes: Record<string, Reply | ((s: unknown) => Reply)> = {}) {
     "GET /api/me": [200, me([A1])],
     "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
     "GET /api/storage": [200, STORAGE],
+    ...Object.fromEntries(
+      STORAGE.locations.map(({ location }) => [
+        `GET /api/storage/locations/${location.id}/contents`,
+        [200, { location, label: "", profile: null, inside: [], records: [] }] as Reply,
+      ]),
+    ),
     ...(routes as Record<string, Reply>),
   });
 }
@@ -96,6 +102,7 @@ describe("the Storage screen", () => {
     });
     const user = userEvent.setup();
     renderAt("/storage");
+    await user.click(await screen.findByRole("button", { name: "Print labels" }));
     await user.click(await screen.findByRole("button", { name: /Saved set/ }));
     await user.click(await screen.findByRole("option", { name: "Invented exhibit case" }));
     await user.click(screen.getByRole("button", { name: "Download the set's labels (PDF)" }));
@@ -108,16 +115,20 @@ describe("the Storage screen", () => {
     });
   });
 
-  it("shows rooms and boxes as a tree with each container's details", async () => {
+  it("lists rooms and boxes, and shows what is in one with its details", async () => {
     server();
     renderAt("/storage");
     expect(await screen.findByRole("heading", { name: "Storage", level: 1 })).toBeTruthy();
     const tree = await screen.findByRole("list", { name: "Locations" });
-    expect(within(tree).getByText("Invented Room", { selector: "a" })).toBeTruthy();
-    expect(within(tree).getByText("Box 12", { selector: "a" })).toBeTruthy();
-    expect(
-      within(tree).getByText(/Box · 12 · barcode INV-12 · Invented carton \(15 x 10 x 5 in\)/),
-    ).toBeTruthy();
+    // The first place is shown, and what holds something opens in the list.
+    expect(within(tree).getByRole("link", { name: /Invented Room/, current: true })).toBeTruthy();
+    expect(within(tree).queryByRole("link", { name: /Box 12/ })).toBeNull();
+    await userEvent.click(within(tree).getByRole("button", { name: "Open Invented Room" }));
+    await userEvent.click(within(tree).getByRole("link", { name: /Box 12/ }));
+    expect(await screen.findByRole("heading", { name: "Box 12", level: 2 })).toBeTruthy();
+    // Its name already says "Box" and "12", so they aren't said again.
+    expect(screen.getByText("barcode INV-12 · Invented carton (15 x 10 x 5 in)")).toBeTruthy();
+    expect(screen.getByText("Invented note")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Rooms, shelves and boxes/ })).toBeTruthy();
   });
 
@@ -128,7 +139,7 @@ describe("the Storage screen", () => {
         { location: STORAGE.locations[1]?.location, version: 4 },
       ],
     });
-    renderAt("/storage");
+    renderAt(`/storage?place=${BOX}`);
     await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
     const name = screen.getByRole("textbox", { name: /^Name/ });
     await userEvent.clear(name);
@@ -171,21 +182,21 @@ describe("the Storage screen", () => {
     };
     const sent = server({
       "GET /api/storage": () => [200, now],
-      "POST /api/storage/profiles": [201, { profile: STORAGE.profiles[0]?.profile, version: 1 }],
+      "POST /api/storage/locations": [
+        201,
+        { location: STORAGE.locations[0]?.location, version: 1 },
+      ],
       [`PUT /api/storage/locations/${BOX}`]: [412, { error: "conflict" }],
     });
-    renderAt("/storage");
+    renderAt(`/storage?place=${BOX}`);
     await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
-    // A profile added on the same screen reads the list again, a colleague's change with it.
-    await userEvent.click(screen.getByRole("button", { name: "Add a container profile" }));
-    const form = screen.getByRole("group", { name: "A new container profile" });
-    await userEvent.type(within(form).getByRole("textbox", { name: /^Name/ }), "Invented flat box");
-    for (const side of ["Inside width", "Inside height", "Inside depth"]) {
-      await userEvent.type(within(form).getByRole("textbox", { name: side }), "3");
-    }
+    // A place added on the same screen reads the list again, a colleague's change with it.
+    await userEvent.click(screen.getByRole("button", { name: "Add a place" }));
+    const form = screen.getByRole("group", { name: "A new room or outside place" });
+    await userEvent.type(within(form).getByRole("textbox", { name: /^Name/ }), "Invented annex");
     now = theirs;
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    await screen.findAllByText("Their carton");
+    await screen.findAllByText(/Their carton/);
     const box = screen.getByRole("group", { name: "Change Box 12" });
     await userEvent.click(within(box).getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/Someone else saved this/)).toBeTruthy();
@@ -213,7 +224,7 @@ describe("the Storage screen", () => {
         },
       ],
     });
-    renderAt("/storage");
+    renderAt(`/storage?place=${BOX}`);
     await userEvent.click(await screen.findByRole("button", { name: "Change Box 12" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
@@ -225,8 +236,10 @@ describe("the Storage screen", () => {
     const sent = server({
       "POST /api/storage/profiles": [201, { profile: STORAGE.profiles[0]?.profile, version: 1 }],
     });
-    renderAt("/storage");
-    await userEvent.click(await screen.findByRole("button", { name: "Add a container profile" }));
+    renderAt("/storage/box-sizes");
+    expect(await screen.findByRole("heading", { name: "Box sizes", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("cell", { name: "Invented carton" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Add a container profile" }));
     const form = screen.getByRole("group", { name: "A new container profile" });
     await userEvent.type(within(form).getByRole("textbox", { name: /^Name/ }), "Invented flat box");
     await userEvent.type(within(form).getByRole("textbox", { name: "Inside width" }), "20");
@@ -463,23 +476,37 @@ describe("a container's page (T-133c2)", () => {
   });
 
   it("finds a box by its barcode, and says when none has it", async () => {
-    server({
-      "GET /api/storage/barcodes/inv-12": [
-        200,
-        { location: box, version: 3, label: "Invented Room › Box 12" },
-      ],
+    const sent = server({
       [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
     });
     const { router } = renderAt("/storage");
-    const field = await screen
-      .findByRole("searchbox", { name: /Find a container by barcode/ })
-      .catch(() => screen.getByRole("textbox", { name: /Find a container by barcode/ }));
+    const field = await screen.findByRole("textbox", { name: /Find a place/ });
     await userEvent.type(field, "NOPE-1{Enter}");
     expect((await screen.findByRole("alert")).textContent).toContain(
       "No container has the barcode NOPE-1.",
     );
+    // The server was asked too: a colleague may have added it since the page was read.
+    expect(sent.some((x) => x.path === "/api/storage/barcodes/NOPE-1")).toBe(true);
     await userEvent.clear(field);
     await userEvent.type(field, "inv-12{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.search).toBe(`?place=${BOX}`);
+    });
+    expect(await screen.findByRole("heading", { name: "Box 12", level: 2 })).toBeTruthy();
+    // Ready for the next scan.
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: /Find a place/ }).value).toBe("");
+  });
+
+  it("opens the page of a box a colleague added since the list was read", async () => {
+    server({
+      "GET /api/storage/barcodes/NEW-9": [200, { location: box, version: 1, label: "Box 12" }],
+      [`GET /api/storage/locations/${BOX}/contents`]: [200, contents([])],
+    });
+    const { router } = renderAt("/storage");
+    await userEvent.type(
+      await screen.findByRole("textbox", { name: /Find a place/ }),
+      "NEW-9{Enter}",
+    );
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(`/storage/locations/${BOX}`);
     });

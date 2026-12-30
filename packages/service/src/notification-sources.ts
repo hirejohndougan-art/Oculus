@@ -60,6 +60,7 @@ import {
   recordsToReviewBySite,
   sitesWithWaitingWork,
   storageAlerts,
+  ticketNews,
   unreadTexts,
   waitingReportReplies,
   unseenFixityFailures,
@@ -822,6 +823,44 @@ const ownWork: NotificationSource = {
   },
 };
 
+/** Tickets (S-3310): what is new in the person's own, and the ones nobody has looked at. */
+const tickets: NotificationSource = {
+  kinds: ["tickets_new", "ticket_answered"],
+  async find({ context, run }) {
+    const found = await run("notifications", context, async (tx, who) => {
+      const access = await readAccess(tx, who.organizationId, who.actor);
+      if (!access.ok) return access;
+      const news = await ticketNews(tx, who.organizationId, access.userId);
+      return {
+        ok: true,
+        value: { ...news, fresh: access.value.systemManager ? news.fresh : undefined },
+      };
+    });
+    return from(found, ({ answered, fresh }) => [
+      ...(fresh === undefined
+        ? []
+        : [
+            {
+              kind: "tickets_new" as const,
+              id: "all",
+              level: levelOf(fresh.newest),
+              at: fresh.newest,
+              count: fresh.count,
+              link: "/tickets",
+            },
+          ]),
+      ...answered.map((t) => ({
+        kind: "ticket_answered" as const,
+        id: String(t.number),
+        level: t.seq,
+        at: t.at,
+        name: t.title,
+        link: `/tickets/${String(t.number)}`,
+      })),
+    ]);
+  },
+};
+
 /** What a system manager looks after, for the whole install. */
 const system: NotificationSource = {
   kinds: [
@@ -1426,6 +1465,7 @@ export const NOTIFICATION_SOURCES: readonly NotificationSource[] = Object.freeze
   inventories,
   memberships,
   nagpra,
+  tickets,
   ownWork,
   system,
   storedFiles,

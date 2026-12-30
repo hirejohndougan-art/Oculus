@@ -197,10 +197,10 @@
   outline: 3px solid var(--link);
   outline-offset: 2px;
 }
-/* A guide in the Help menu is a link, shown as the other menus' lines are. */
-.helpItem {
-  color: var(--text);
-  text-decoration: none;
+/* Help's own window shows help alone. */
+.frame[data-help-window] .sidebar,
+.frame[data-help-window] .topbar {
+  display: none;
 }
 /* The top bar's Add button (T-204a): orange with dark words, as the primary button. */
 .addButton {
@@ -263,17 +263,6 @@
 .account[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;
-}
-.initials {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--frame-dark);
-  color: #ffffff;
-  font: 600 var(--size-caption) var(--font-heading);
 }
 .content {
   padding: 28px;
@@ -605,9 +594,29 @@
     white-space: nowrap;
   }
 }
+.phoneOnly {
+  display: none;
+}
 @media (max-width: 480px) {
-  .topbarBrand {
+  .topbarBrand,
+  .cog {
     display: none;
+  }
+  .phoneOnly {
+    display: flex;
+  }
+  /* The three lines alone; the word stays for screen readers. */
+  .menuButton {
+    justify-content: center;
+    width: var(--control-height);
+    padding: 0;
+  }
+  .menuWord {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
