@@ -24,7 +24,10 @@ import { TextInput } from "../records/controls";
 import { SitePublicPath, type PublicPaths } from "../settings/SitePublicPath";
 import { MANAGED_SITES_KEY, whyNot, type ManagedSite, type ManagedSites } from "./model";
 
-interface Said { readonly tone: "green" | "amber"; readonly lines: readonly string[] }
+interface Said {
+  readonly tone: "green" | "amber";
+  readonly lines: readonly string[];
+}
 
 /** Runs a change, asking for the password first when it must, and says how it went. */
 function useChange() {
@@ -421,10 +424,6 @@ function SiteCard(props: { readonly site: ManagedSite; readonly data: ManagedSit
                   }),
               )
             : null}
-          <TextLink href={`/sites/${site.siteId}/settings`}>
-            {t("sites.settings")}
-            <span className="visually-hidden">{` ${site.name}`}</span>
-          </TextLink>
           {button(t("sites.rename.rename"), () => {
             setOpen("rename");
           })}
@@ -433,6 +432,12 @@ function SiteCard(props: { readonly site: ManagedSite; readonly data: ManagedSit
                 setOpen("delete");
               })
             : null}
+          <span>
+            <TextLink href={`/sites/${site.siteId}/settings`}>
+              {t("sites.settings")}
+              <span className="visually-hidden">{` ${site.name}`}</span>
+            </TextLink>
+          </span>
         </div>
       )}
     </li>

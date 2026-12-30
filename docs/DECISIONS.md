@@ -7195,6 +7195,16 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Passwords, two-step sign-in, sessions and turning an account off stay system managers' alone. Someone with no role on their sites stays out of reach but for their name (Q-10).
 - People, Manage takes the place of the separate list, at its old address; a person's roles and account are beneath their profile. *Rejected:* an approval for each invitation (John decided against one); inviting without a role (the person would belong to the organization and to no site).
 
+## D-1505: A site manager makes sites without approval and becomes their manager (S-3340; John, 2026-12-29; amends D-019, D-072 and D-087)
+- Only the built-in site manager's role does, in the organization they work in. Whoever makes a site is kept (1505), and the database lets that person, and nobody else, give themselves site manager on it, only as it is made. They rename their sites and change their addresses too; every change needs a recent sign-in.
+- A site a site manager makes starts closed to visitors, so nothing half-made is public. A system manager's still starts open, as before.
+- Site passwords, the portal, templates and the sign-in rules stay system managers'. *Rejected:* an approval for each site (John decided against one).
+
+## D-1506: A site is deleted by asking, a system manager's yes, and a trash that erases nothing by itself (S-3350; John, 2026-12-29)
+- A site manager asks for their own; a system manager answers, or puts one in the trash without a second yes. In the trash it is closed to visitors (held by the database, 1506) and to all staff but system managers, whole, and put back as it was by either.
+- Checked when it is asked for and again when it goes: refused while a loan isn't closed, a record is shown on or offered to another site, another site's records use one of its own, a donor of its also gave to another site, it is on the portal, or no other site is open. Storage places and gifts are the organization's and are left alone.
+- **Nothing erases a site, after 30 days either.** Over a hundred tables name one, many with histories the database never lets go of, and backups hold it too. Erasing for good needs its own task and John's yes. *Rejected:* erasing by a timer now (one missed link would lose another site's things).
+
 ## D-1490: Public maps move in the visitor's browser, over the server's own drawing (S-3120; 2026-12-29, John: "people will want to zoom in and see items on a map and interact with them"; amends D-179 and D-484)
 - D-179's maps had no script, and a zoom was to be a link to a new page (D-484). Now Leaflet, which the old maps already use, draws the same tiles in the same place once the page has loaded. Without scripts the server's drawing and its list are the page, as before.
 - The pins are read from the page's own list, so the script knows nothing a visitor can't see. What is at a pin is a page of its own (`/map?at=`), read when one is opened: checking every record's public links for the whole map would be too much for a shared host.

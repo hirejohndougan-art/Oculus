@@ -106,3 +106,22 @@ $$;
 CREATE TRIGGER site_deletions_check BEFORE INSERT OR UPDATE OR DELETE ON public.site_deletions
   FOR EACH ROW EXECUTE FUNCTION public.site_deletions_check();
 ALTER TABLE public.site_deletions ENABLE ALWAYS TRIGGER site_deletions_check;
+
+-- A site in the trash stays closed to visitors until it is put back.
+CREATE FUNCTION public.site_public_access_trash() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  IF NEW.access <> 'restricted' AND EXISTS (
+    SELECT 1 FROM public.site_deletions d
+    WHERE d.organization_id = NEW.organization_id AND d.site_id = NEW.site_id
+      AND d.state = 'trash') THEN
+    RAISE EXCEPTION 'A site in the trash stays closed until it is put back.'
+      USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'site_public_access_trash';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE TRIGGER site_public_access_trash BEFORE INSERT OR UPDATE ON public.site_public_access
+  FOR EACH ROW EXECUTE FUNCTION public.site_public_access_trash();

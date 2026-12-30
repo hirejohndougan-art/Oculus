@@ -284,6 +284,24 @@ describe("deleting a site (S-3350)", () => {
     expect((await restore(site, "manager")).status).toBe(200);
   });
 
+  it("stays closed while it is in the trash, whoever opens it", async () => {
+    const site = await made();
+    await ask(site, "root");
+    const at = { organizationId: w.a, actor: actorOf(w.root) };
+    const now = ok(await w.service.readSitePublicAccess(at, site.id));
+    const opened = await w.service.setSitePublicAccess(at, site.id, "open", {
+      expectedVersion: now.version,
+    });
+    expect(opened).toMatchObject({ ok: false, issues: [{ code: "in_trash" }] });
+    // And past the service, the database holds it.
+    await expect(
+      w.db.execute(sql`UPDATE public.site_public_access
+        SET access = 'open', version = version + 1, changed_at = clock_timestamp()
+        WHERE site_id = ${site.id}::uuid`),
+    ).rejects.toMatchObject({ constraint: "site_public_access_trash" });
+    expect(await access(site)).toBe("restricted");
+  });
+
   it("is refused, saying why, while something outside the site depends on it", async () => {
     const site = await made();
     const series = await makeAs(w, w.a, site.id, {
