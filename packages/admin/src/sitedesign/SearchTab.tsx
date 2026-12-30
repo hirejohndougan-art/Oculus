@@ -217,8 +217,10 @@ function SearchForm(props: {
   const home = publicHomeAddress(props.publicOrigin);
   const picture = shareImage === undefined ? undefined : mediaAddress(siteId, shareImage);
   const on = indexing === "allow";
-  const smallErrors = reasonsAt(save.error, ["favicon"]);
-  const embedErrors = reasonsAt(save.error, ["embedOrigins"]);
+  // The server names what is wrong as part of the settings.
+  const at = (field: string) => reasonsAt(save.error, ["settings", field]);
+  const smallErrors = at("favicon");
+  const embedErrors = at("embedOrigins");
   return (
     <form className={styles.stack} aria-label={t("design.tab.google")} onSubmit={submit}>
       <p className={records.meta}>{t("admin.sitedesign.search_tab.these_take_effect_as_soon")}</p>
@@ -230,7 +232,7 @@ function SearchForm(props: {
             value={description}
             multiline
             maxLength={MAX_SITE_DESCRIPTION}
-            errors={reasonsAt(save.error, ["description"])}
+            errors={at("description")}
             onChange={(value) => {
               changed();
               // Shown as one line wherever it is used.
@@ -280,7 +282,7 @@ function SearchForm(props: {
               siteId={siteId}
               label={t("google.picture")}
               value={shareImage}
-              errors={reasonsAt(save.error, ["settings", "shareImage"])}
+              errors={at("shareImage")}
               onChange={(id) => {
                 changed();
                 setShareImage(id);
@@ -327,7 +329,7 @@ function SearchForm(props: {
         {on ? null : (
           <Note tone="blue">{t("admin.sitedesign.search_tab.this_asks_search_engines_not")}</Note>
         )}
-        {reasonsAt(save.error, ["indexing"]).map((line) => (
+        {at("indexing").map((line) => (
           <Note key={line} tone="amber">
             {line}
           </Note>

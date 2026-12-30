@@ -3606,7 +3606,7 @@ describe("Google (T-088c3, S-2860)", () => {
           error: "invalid",
           issues: [
             {
-              path: ["description"],
+              path: ["settings", "description"],
               code: "invalid_text",
               message: "A description is one line of plain text.",
             },

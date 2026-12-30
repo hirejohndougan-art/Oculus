@@ -508,6 +508,32 @@ describe("Google", () => {
     expect(await screen.findByDisplayValue("Someone else's words")).toBeTruthy();
   });
 
+  it("opens the settings the server refused, with the reason at the box (as the server words it)", async () => {
+    server({
+      [`GET ${SITE}/search`]: [200, search("Words", 1)],
+      [`PUT ${SITE}/search`]: [
+        422,
+        {
+          error: "invalid",
+          issues: [
+            {
+              path: ["settings", "favicon"],
+              code: "unfit_favicon",
+              message: "The icon must be square.",
+            },
+          ],
+        },
+      ],
+    });
+    renderAt(`${DESIGN}/search`);
+    await screen.findByDisplayValue("Words");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    // At its own box, in a part that was closed, and under the form.
+    await waitFor(() => {
+      expect(screen.getAllByText("The icon must be square.").length).toBeGreaterThan(1);
+    });
+  });
+
   it("offers their version when someone else saved first", async () => {
     let now = search("The old words", 1);
     server({
