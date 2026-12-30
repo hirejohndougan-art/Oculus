@@ -701,3 +701,26 @@
 #bpb-editor .bpb-field__reset:is(:hover, :focus-visible)::after {
   line-height: 24px;
 }
+/* Hints in empty boxes dark enough to read (WCAG 1.4.3). */
+#bpb-editor .bpb-input::placeholder {
+  color: var(--bpe-ink-3);
+}
+/* Whether the work is saved is said at every width in the plain layout, and always when no copy of it could be kept. */
+#bpb-editor .pl-saved .bpb-savestate__auto,
+#bpb-editor .bpb-savestate__auto.is-failed {
+  display: inline;
+}
+/* Structure on a touch screen: a finger scrolls the list, and drags a row by its picture (navigator.jsx). */
+#bpb-editor .bpb-navigator__row {
+  touch-action: pan-y;
+}
+#bpb-editor .bpb-navigator__label > .bpb-ui-icon {
+  touch-action: none;
+}
+/* What shows when the mouse is over it always shows where there is none. */
+@media (hover: none) {
+  #bpb-editor .bpb-navigator__eye,
+  #bpb-editor .bpb-tile__fav {
+    opacity: 1;
+  }
+}

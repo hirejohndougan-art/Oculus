@@ -8,9 +8,10 @@
  * again.
  *
  * S-330: on shared hosting, an update asked for in the Updates tab that has
- * finished (installed or failed) is announced here and in the bell, to each
- * system manager, until they close it.
+ * finished (installed or failed) is announced in the bell, to each system
+ * manager, until they come to this page (S-3130).
  */
+import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { Button } from "../components/ui";
@@ -33,88 +34,9 @@ export interface UpdateNoticeData {
   } | null;
 }
 
-/** A finished update from the Updates tab (S-330). */
+/** A finished update (S-330); only when is used here. */
 export interface InstallNotice {
-  readonly state: "updated" | "failed";
-  readonly kind: "database" | "code";
-  readonly commit: string;
   readonly at: string;
-  readonly step: string | null;
-  readonly backup: string | null;
-  readonly version: string | null;
-}
-
-const FAILED_STEP: Readonly<Record<string, string>> = {
-  get building() {
-    return t("admin.frame.update_notice.getting_the_new_version_ready");
-  },
-  get backing_up() {
-    return t("admin.frame.update_notice.backing_up_the_database");
-  },
-  get migrating() {
-    return t("admin.frame.update_notice.applying_the_database_changes");
-  },
-  get granting() {
-    return t("admin.frame.update_notice.giving_the_site_s_database_user");
-  },
-  get placing() {
-    return t("admin.frame.update_notice.copying_the_admin_s_files_into");
-  },
-  get switching() {
-    return t("admin.frame.update_notice.switching_to_the_new_version");
-  },
-};
-
-function InstallResult(props: { readonly install: InstallNotice }) {
-  const queries = useQueryClient();
-  const i = props.install;
-  const what =
-    i.version === null
-      ? t("admin.frame.update_notice.commit_commit", { commit: i.commit.slice(0, 8) })
-      : t("admin.frame.update_notice.version_version", { version: i.version });
-  async function close() {
-    try {
-      await api("/api/system/update/notice/install-seen", { body: { at: i.at } });
-    } catch {
-      // Left as it is: it can be closed again.
-    } finally {
-      await queries.invalidateQueries({ queryKey: UPDATE_NOTICE_KEY });
-      document.getElementById("main")?.focus();
-    }
-  }
-  return (
-    <section
-      className={styles.updateNotice}
-      aria-labelledby="install-notice-title"
-      role={i.state === "failed" ? "alert" : undefined}
-    >
-      <h2 id="install-notice-title" className={styles.updateTitle}>
-        {i.state === "updated"
-          ? t("admin.frame.update_notice.oculus_was_updated_to_what", { what })
-          : t("admin.frame.update_notice.the_update_to_what_didn_t", { what })}
-      </h2>
-      <p>
-        {t("admin.frame.update_notice.what_only_system_managers_see_this", {
-          what:
-            i.state === "updated"
-              ? t("admin.frame.update_notice.it_finished_at", { at: when(i.at) })
-              : t("admin.frame.update_notice.it_stopped_at_while_step_so", {
-                  at: when(i.at),
-                  step: FAILED_STEP[i.step ?? ""] ?? t("admin.frame.update_notice.updating"),
-                  what:
-                    i.backup === null
-                      ? ""
-                      : ` ${t("admin.frame.update_notice.the_database_was_backed_up_first", { backup: i.backup })}`,
-                }),
-        })}
-      </p>
-      <div className={styles.updateActions}>
-        <Button variant="secondary" onPress={() => void close()}>
-          {t("admin.frame.update_notice.close_this_notice")}
-        </Button>
-      </div>
-    </section>
-  );
 }
 
 export function UpdateNotice() {
@@ -132,7 +54,14 @@ export function UpdateNotice() {
   });
   const n = notice.data?.notice ?? null;
   const install = notice.data?.install ?? null;
-  if (n === null) return install === null ? null : <InstallResult install={install} />;
+  // This page shows how the last update went (S-3130), so coming here is
+  // having seen it: the bell's word goes, and nothing is said twice.
+  const seenAt = install?.at ?? null;
+  useEffect(() => {
+    if (seenAt === null) return;
+    api("/api/system/update/notice/install-seen", { body: { at: seenAt } }).catch(() => undefined);
+  }, [seenAt]);
+  if (n === null) return null;
 
   async function hide(version: string) {
     try {
@@ -149,7 +78,6 @@ export function UpdateNotice() {
   const ready = n.downloaded || n.automatic?.outcome === "waiting_for_command";
   return (
     <>
-      {install === null ? null : <InstallResult install={install} />}
       <section className={styles.updateNotice} aria-labelledby="update-notice-title">
         <h2 id="update-notice-title" className={styles.updateTitle}>
           {t("admin.frame.update_notice.oculus_version_is_available", { version: n.version })}

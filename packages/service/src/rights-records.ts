@@ -73,6 +73,8 @@ export interface RightsSummary {
   readonly party: string;
   readonly reference: string;
   readonly endsOn: string | null;
+  /** How many days before its end it is told of. */
+  readonly remindDays: number;
   readonly objects: number;
   readonly remindedAt: string | null;
   readonly mayEdit: boolean;
@@ -341,6 +343,7 @@ export function rightsRecordOperations(run: SiteRunner): RightsRecordOperations 
               party: r.party,
               reference: r.reference,
               endsOn: r.endsOn,
+              remindDays: r.remindDays,
               objects: r.objects.length,
               remindedAt: reminded.get(stored.id) ?? null,
               mayEdit: mayEditSite(access.value, stored.siteId),

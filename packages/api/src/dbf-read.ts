@@ -76,6 +76,10 @@ function julian(day: number, ms: number): string {
   return ms >= 1000 ? `${iso.slice(0, 10)} ${iso.slice(11, 19)}` : iso.slice(0, 10);
 }
 
+/** A double as its field shows it; a damaged header can ask for more digits than there are. */
+const double = (value: number, decimals: number): string =>
+  Number.isFinite(value) ? String(Number(value.toFixed(Math.min(decimals || 6, 20)))) : "";
+
 export function readDbf(given: Uint8Array, limits: DbfLimits, memo?: Uint8Array): DbfTable {
   const bytes = Buffer.from(given.buffer, given.byteOffset, given.byteLength);
   const broken = (): never => {
@@ -153,7 +157,7 @@ export function readDbf(given: Uint8Array, limits: DbfLimits, memo?: Uint8Array)
       case "I":
         return raw.length === 4 ? String(raw.readInt32LE(0)) : "";
       case "B":
-        return raw.length === 8 ? String(Number(raw.readDoubleLE(0).toFixed(c.decimals || 6))) : "";
+        return raw.length === 8 ? double(raw.readDoubleLE(0), c.decimals) : "";
       case "Y":
         return raw.length === 8 ? String(Number(raw.readBigInt64LE(0)) / 10_000) : "";
       case "T":

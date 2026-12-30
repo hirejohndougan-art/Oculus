@@ -32,6 +32,7 @@ import {
   updateRecordSet,
   countGoneRecords,
   viewableSetRecords,
+  type ListedRecordSet,
   type StoredRecordSet,
 } from "@oculus/db/on-demand";
 import { actorUser, notPermitted } from "./access.js";
@@ -102,14 +103,14 @@ function contentsOf(set: StoredRecordSet): RecordSetContents {
   return { ...d, recordIds: Array.isArray(d.recordIds) ? d.recordIds : [] };
 }
 
-function summary(set: StoredRecordSet, user: UserId, siteId: SiteId | null): RecordSetSummary {
+function summary(set: ListedRecordSet, user: UserId, siteId: SiteId | null): RecordSetSummary {
   return Object.freeze({
     id: set.id,
     name: set.name,
     shared: set.sharedSiteId !== null,
     ...(set.sharedSiteId === null || set.sharedSiteId === siteId ? {} : { sharedElsewhere: true }),
     mine: set.ownerId === user,
-    size: contentsOf(set).recordIds.length,
+    size: set.size,
     version: set.version,
     updatedAt: set.updatedAt,
   });
@@ -138,7 +139,7 @@ export function recordSetOperations(run: SiteRunner): RecordSetOperations {
         ? await countGoneRecords(tx, organizationId, contents.recordIds)
         : 0;
     return Object.freeze({
-      ...summary(set, user, siteId),
+      ...summary({ ...set, size: contents.recordIds.length }, user, siteId),
       ...(contents.description === undefined ? {} : { description: contents.description }),
       ...(contents.query === undefined ? {} : { query: contents.query }),
       records,

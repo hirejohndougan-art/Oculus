@@ -127,6 +127,8 @@ export function SitePublicPath(props: { readonly site: SiteChoice; readonly data
           <Button
             variant="secondary"
             onPress={() => {
+              // A change waiting for the password goes too: it was called off.
+              reauth.cancel();
               setEditing(false);
               setName(now.name ?? "");
               save.reset();

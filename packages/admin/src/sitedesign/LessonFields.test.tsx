@@ -69,6 +69,9 @@ describe("a lesson's fields", () => {
     });
     await user.click(box);
     expect(now()).toBeUndefined();
+    // Switched on again, nothing typed is lost (F44).
+    await user.click(box);
+    expect(now()?.subject).toBe("Art");
   });
 
   it("put activities in order, and say the server's reasons where they are", async () => {

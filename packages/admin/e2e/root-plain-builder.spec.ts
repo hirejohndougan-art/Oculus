@@ -80,6 +80,11 @@ test("a page is built part by part, with a plain header and footer", async ({ pa
   await canvas.getByText("[Say what this photo shows").click();
   await expect(panel.getByRole("heading", { level: 1 })).toHaveText("Photo with words");
   await saved();
+  // Said on a tablet too (S-1918).
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await saved();
+  await shot(page, "tablet");
+  await page.setViewportSize({ width: 1280, height: 860 });
   await shot(page, "part");
   await accessible(page, "The plain builder, a part of the page");
   const read = () =>

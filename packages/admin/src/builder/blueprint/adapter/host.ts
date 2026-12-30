@@ -201,10 +201,14 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
     const id = str(body.post_id);
     await site.learn(items, id);
     const out = [];
-    for (const item of items) {
-      const [element] = drawable([item.element]);
+    const drawn = items.map((item) => ({ item, element: drawable([item.element])[0] }));
+    // Asked for together: several changed at once are one request.
+    await ready(
+      drawn.flatMap(({ element }) => (element === undefined ? [] : [element])),
+      id,
+    );
+    for (const { item, element } of drawn) {
       if (element === undefined) continue;
-      await ready([element], id);
       const html = drawBlueprint([element], drawSite(id));
       const before = item.previous === undefined ? undefined : drawable([item.previous]);
       const { order, els } = blueprintCssParts([element], cssSite);
@@ -227,10 +231,13 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
   async function copyFor(id: Target): Promise<object> {
     const copy = site.copy(id);
     if (copy === undefined) throw new EditorProblem("gone", t("builder.page_gone"));
+    const { kept, toKeep } = postOf(site, id, copy.page.elements) as Body;
     return {
       elements: await shown(copy.page),
       pageSettings: {},
       title: titleOf(site, id),
+      // What the page keeps, as this copy has it: a mark goes with the draft it was made in.
+      post: { kept, toKeep },
       ...savingOf(site, id),
     };
   }
@@ -375,10 +382,6 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         return renderElements(body);
       case "POST /bpb/v1/save":
         return save(body);
-      // The browser keeps its own copy of unsaved work: Oculus has no server autosave.
-      case "POST /bpb/v1/autosave":
-      case "DELETE /bpb/v1/autosave":
-        return {};
       case "DELETE /bpb/v1/draft": {
         const id = url.searchParams.get("post_id") ?? "";
         await site.discard(id);
@@ -429,7 +432,13 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       await site.load(last);
       if (!site.has(last)) throw new EditorProblem("gone", t("builder.page_gone"));
       const post = postOf(site, last) as Body;
-      const { elements, pageSettings, title, ...saving } = (await copyFor(last)) as Body;
+      const {
+        elements,
+        pageSettings,
+        title,
+        post: keeps,
+        ...saving
+      } = (await copyFor(last)) as Body;
       return {
         id: last,
         title,
@@ -438,6 +447,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
         templateType: post.templateType,
         elements,
         pageSettings,
+        // What it always keeps: a header its main menu (T-206a), wherever it was opened from.
+        kept: (keeps as Body).kept,
         saving,
       };
     }
@@ -478,6 +489,8 @@ export function blueprintHost(options: HostOptions): BlueprintHost {
       url: p.address,
       type: "post",
       subtype: "page",
+      // Where the command palette opens it.
+      editUrl: `/sites/${encodeURIComponent(site.siteId)}/design/pages/${encodeURIComponent(p.id)}/builder`,
     }));
     let records: readonly { readonly recordId: string; readonly title: string }[] = [];
     try {

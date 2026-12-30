@@ -336,4 +336,11 @@ describe("widgets where what shows is chosen, with no script (T-200c)", () => {
       "builder_text_contrast: marks",
     ]);
   });
+
+  it("reads a year written close to what is before it (S-1892)", () => {
+    expect(dateKey("c.1890")).toBe("1890-00-00");
+    expect(dateKey("ca.1890")).toBe("1890-00-00");
+    expect(dateKey("4.5.1912")).toBe("1912-00-00");
+    expect(dateKey("12345")).toBeUndefined();
+  });
 });

@@ -525,9 +525,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "This unit has very many parts, so they are in title order, not identifier order.",
   // "Check my setup" (T-189, D-407).
   "setup.title": "Check my setup",
-  "setup.menu": "Check my setup",
   "setup.step": "Step {step, number} of {steps, number}",
-  "setup.welcome_title": "Welcome to Oculus",
   "setup.welcome_lead":
     "This checks that Oculus is set up well on this server, one thing at a time, and says plainly what to change. Server settings stay in the server’s settings: nothing secret is typed here.",
   "setup.start": "Start",
@@ -555,8 +553,13 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.org_saved": "Saved.",
   "setup.reauth": "To change the address and email",
   "setup.server_title": "What is set on the server",
-  "setup.server_lead":
-    "Each thing Oculus needs from this server, checked now. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.server_needs":
+    "{count, plural, one {# thing needs} other {# things need}} attention, {works, plural, one {# works} other {# work}}.",
+  "setup.server_ok":
+    "{count, plural, one {The # thing} other {All # things}} checked on this server work.",
+  "setup.server_below":
+    "Each one is in the list below, under Health, with its fix. A fix names the setting to change in the server’s settings; restart Oculus after changing one.",
+  "setup.close": "Close",
   "setup.checking": "Checking…",
   "setup.secret_key": "The secret key",
   "setup.secret_key_ok":
@@ -577,11 +580,10 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "Mail isn’t set up, so sign-in codes, invitations and resets can’t be emailed. Set the OCULUS_SMTP_ settings (or an email service) and OCULUS_MAIL_FROM, and restart Oculus.",
   "setup.email_send": "Send me a test message",
   "setup.email_sent": "Sent. Check your inbox (and spam folder) in a minute.",
-  "setup.host_checks": "What this host lets Oculus do",
   "setup.backups_reminder":
-    "Backups: the host check above says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
+    "Backups: the list below says when the last one ran. Schedule them under System settings › Backups, and try restoring one now and then.",
   "setup.second_location_reminder":
-    "Keep a second copy of every stored file in another place: set a second storage location (OCULUS_SECOND_COPY_DIR, on another disk, a network share or a mounted storage bucket; or OCULUS_SECOND_COPY_BUCKET, an S3-compatible bucket reached over HTTPS). Until one is set, its check above stays a warning, and so does the Problems list. With one, Oculus copies every file there, checks those copies too, and can say which copy is good when one is damaged.",
+    "Keep a second copy of every stored file in another place: set a second storage location (OCULUS_SECOND_COPY_DIR, on another disk, a network share or a mounted storage bucket; or OCULUS_SECOND_COPY_BUCKET, an S3-compatible bucket reached over HTTPS). Until one is set, its line in the list below stays a warning, and so does the Problems list. With one, Oculus copies every file there, checks those copies too, and can say which copy is good when one is damaged.",
   "setup.sites_title": "Public addresses",
   "setup.sites_lead": "Every site needs a public address, or visitors can’t see its pages.",
   "setup.site_ok": "{site}: {address}",
@@ -1098,6 +1100,35 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.map.approximate": "(approximate location)",
   "public.map.approximate_named": "{title} (approximate location)",
   "public.map.credit": "Map:",
+  // The full map, and every public map that moves (S-3120).
+  "public.fullmap.title": "Map",
+  "public.fullmap.lead": "Places and items from our collection. Choose a pin to see what is there.",
+  "public.fullmap.label": "Map of our places and items",
+  "public.fullmap.help":
+    "Drag to move the map. Zoom with + and −, two fingers, or the mouse wheel once you have clicked the map. With a keyboard: Tab to reach the pins, the arrow keys to move, and + and −.",
+  "public.fullmap.find": "Find on the map",
+  "public.fullmap.kinds": "Show",
+  "public.fullmap.places": "Places",
+  "public.fullmap.items": "Items",
+  "public.fullmap.whole": "Show the whole map",
+  "public.fullmap.full": "Full screen",
+  "public.fullmap.full_off": "Leave full screen",
+  "public.fullmap.shown": "On the map: {n}",
+  "public.fullmap.cluster": "{n} here: zoom in",
+  "public.fullmap.cluster_same": "{n} at this spot: see the list",
+  "public.fullmap.cluster_still": "{count} here: see the list",
+  "public.fullmap.loading": "Looking for pictures…",
+  "public.fullmap.failed": "The pictures didn't load. Its own page has them.",
+  "public.fullmap.close": "Close",
+  "public.fullmap.zoom_in": "Zoom in",
+  "public.fullmap.zoom_out": "Zoom out",
+  "public.fullmap.none": "Nothing here has a place on the map yet.",
+  "public.fullmap.no_pictures": "No pictures from here yet.",
+  "public.fullmap.more": "See everything about {title}",
+  "public.fullmap.back": "Back to the whole map",
+  "public.fullmap.open": "Open the full map",
+  "public.fullmap.by_year": "See the places by year",
+  "public.fullmap.some": "Only the first {count} are shown.",
   // A place's page and the map by year (T-211 to T-213).
   "public.place.opened": "Opened",
   "public.place.closed": "Closed",
@@ -1699,6 +1730,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.names.lead": "The people, families, businesses, groups and places in our records.",
   "public.names.find": "Find a person, family, group or place",
   "public.names.lists": "People and places",
+  "public.place.no_photo": "No photo yet",
   "public.names.pictured": "Start with a photograph",
   "public.names.people": "People",
   "public.names.families": "Families",
@@ -1804,26 +1836,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "image_rights.problem.side": "The longer side is a whole number of pixels from 200 to 30,000.",
   "image_rights.problem.watermark": "How strong is a whole percent from 10 to 100.",
   // "Update now" started at once (T-125b, D-435).
-  "updates.started_now":
-    "The update job started now. You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
   "updates.stopped":
     "The update didn't finish: the update job stopped partway (the host may have ended it), and the site stays on its version. Try again, or wait for the job's next run; ~/oculus-update.log on the server says more.",
-  "updates.check_now.button": "Ask GitHub now",
-  "updates.check_now.asking": "Asking GitHub…",
-  "updates.check_now.when": "GitHub was asked at {time}.",
-  "updates.check_now.kept": "GitHub is asked at most once a minute, so this is the last answer.",
-  "updates.check_now.newer":
-    "GitHub has a newer version on {branch} (commit {commit}) than this site runs. The update job installs it at its next run; “Check for updates now” starts that within 5 minutes.",
-  "updates.check_now.same": "This site runs the newest version on {branch} (commit {commit}).",
-  "updates.check_now.unknown":
-    "The newest version on {branch} is commit {commit}. The update job hasn't run yet, so which version this site runs isn't known.",
-  "updates.check_now.github_unreachable": "GitHub couldn't be reached. Try again in a minute.",
-  "updates.check_now.github_rate_limited":
-    "GitHub is turning away requests from this server just now. Try again later.",
-  "updates.check_now.branch_not_found": "GitHub has no branch {branch} in the update source.",
-  "updates.check_now.bad_answer": "GitHub's answer wasn't a version. Try again later.",
-  "updates.check_now.checking":
-    "Someone else is asking GitHub right now. Ask again in a moment to see the answer.",
   // Working stages (T-193b, D-470).
   "frame.nav.work_stages": "Working stages",
   "stages.none": "no stage",
@@ -2128,6 +2142,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "books.import_row_made": "Record {n}: made",
   "books.import_row_failed": "Record {n}: not made. {why}",
   "books.import_too_big": "The file is larger than 4 MB. Split it into smaller files.",
+  "books.import_too_many":
+    "One import makes at most {most, number} books. Split the file into smaller ones and import each.",
   // Books' spine and pocket labels (T-149d).
   "labels.kind": "Kind of label",
   "labels.kind_usual": "ID number, title and place",
@@ -2778,7 +2794,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
     "The update job's status file can't be read, so this Oculus site can't tell whether it updates itself.",
   "mail.job_stopped.subject": "Oculus is no longer updating itself",
   "mail.job_stopped.fix":
-    "Check the host's scheduled jobs (on SiteGround: Site Tools > Devs > Cron Jobs) for `bash ~/oculus-app/deploy/siteground/update.sh --when-due` every 5 minutes, and read ~/oculus-update.log.",
+    "Check your host's scheduled jobs (cron) for the one that runs update.sh --when-due every 5 minutes, and read ~/oculus-update.log.",
   "mail.job_stopped.daily":
     "The Problems screen shows the same check. This email comes once a day while it fails.",
   "mail.changed.subject": "Your Oculus password was changed",

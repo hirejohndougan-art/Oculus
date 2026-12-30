@@ -141,6 +141,7 @@ import {
   type BlueprintPage,
   type PageLayout,
   type RichBlock,
+  linkedPieces,
   type RichRun,
   type HeaderFooterWidget,
   type SiteMenuEntry,
@@ -324,7 +325,7 @@ import type { ShownExhibit } from "@oculus/db/on-demand";
 import type { oldMapLinksHtml } from "./public-old-maps.js";
 import type { NamePieces } from "./public-name-card.js";
 import type { NamePicture } from "./public-name-lists.js";
-import type { PlaceParts } from "./public-places.js";
+import type { PlaceDeps, PlaceParts } from "./public-places.js";
 import {
   LISTS_SCRIPT,
   RANDOM_SCRIPT,
@@ -1671,7 +1672,7 @@ export function siteCss(look: Look): string {
     `.people-cards{list-style:none;margin:0;padding:0;display:grid;gap:${unit(1.25)};grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))}.people-cards a,.people-cards span{display:block}.people-cards img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;margin-bottom:${unit(0.5)}}.person-page>img{display:block;width:100%;max-width:20rem;height:auto}`,
     `.institution-details{margin:0;display:grid;gap:${unit(0.75)}}.institution-details dt{font-weight:600}.institution-details dd{margin:0}`,
     `.page-map svg.map{display:block;width:100%;height:auto;max-width:48rem;border:1px solid ${color(c.border)};background:${color(c.surface)}}`,
-    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button,.old-map-tools button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.old-map-outline{fill:${color(c.link)};fill-opacity:0.18;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round}.old-map-fade{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.old-map-fade label{font-weight:600;flex:1 0 100%}.old-map-fade input{flex:1 1 10rem;min-height:2.75rem}.old-map-fade output{flex:0 0 8rem}.old-map-places{margin:0}.old-map-places dt{font-weight:600}.old-map-places dd{margin:0 0 ${unit(0.75)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}`,
+    `.page-map .pin{fill:${color(c.link)};stroke:#ffffff;stroke-width:3}.page-map .pin-approximate{fill:#ffffff;stroke:${color(c.link)};stroke-width:3;stroke-dasharray:4 3}.page-map a:focus .pin{stroke:${color(c.text)};stroke-width:5}.page-map .pin-here{fill:${color(c.accent)}}.page-map .pin-count{fill:#ffffff;font-size:13px;font-weight:700;pointer-events:none}.page-map .pin-count-dark{fill:${color(c.link)}}.page-tour .route,.page-tour .route-edge{fill:none;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round;stroke-linecap:round}.page-tour .route-edge{stroke:#ffffff;stroke-width:8}.place-map svg,.page-tour svg{overflow:hidden}@media (max-width:40rem){.page-map .pin{r:14px}.page-map .pin-here{r:18px}.page-tour .pin{r:22px}.page-tour .pin-count{font-size:23px;transform:translateY(4px)}.page-tour .route{stroke-width:7}.page-tour .route-edge{stroke-width:12}.page-tour .me{r:15px}}.page-tour .me{fill:#1a73e8;stroke:#ffffff;stroke-width:3}.tour-stops li{margin:${unit(0.5)} 0;padding-left:${unit(0.25)}}.tour-directions{display:inline-block;padding:${unit(0.5)} 0;margin-left:${unit(0.5)}}.tour-me button,.old-map-tools button{font:inherit;padding:${unit(0.5)} ${unit(1)};min-height:2.75rem}.old-map-outline{fill:${color(c.link)};fill-opacity:0.18;stroke:${color(c.link)};stroke-width:4;stroke-linejoin:round}.old-map-fade{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.5)}}.old-map-fade label{font-weight:600;flex:1 0 100%}.old-map-fade input{flex:1 1 10rem;min-height:2.75rem}.old-map-fade output{flex:0 0 8rem}.old-map-places{margin:0}.old-map-places dt{font-weight:600}.old-map-places dd{margin:0 0 ${unit(0.75)}}.place-map svg.map{margin:0}.year-form{display:flex;flex-wrap:wrap;align-items:center;gap:${unit(0.75)};margin:${unit(1)} 0}.year-form input[type=number]{width:6rem}.year-slider{flex:1 1 14rem}.year-slider input{width:100%;min-height:2.75rem}main:has(.full-map){max-width:none}.live-pin{background:${color(c.link)};color:#ffffff;border:3px solid #ffffff}.live-pin-approximate{background:#ffffff;border:3px dashed ${color(c.link)}}.live-pin-here{background:${color(c.accent)}}`,
     `.decade-bar{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:${unit(0.5)}}.decade-bar li{border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};border-radius:${px(look.shape.corner, 0, 12)};padding:${unit(0.25)} ${unit(0.75)}}`,
     `.filmstrip{list-style:none;padding:0;margin:0;display:flex;gap:${unit(0.5)};overflow-x:auto}.filmstrip li{flex:0 0 10rem}.filmstrip img{display:block;width:100%;height:7rem;object-fit:cover}.filmstrip span{display:block;font-size:0.9rem}`,
     `.departures{border-collapse:collapse;width:100%}.departures th,.departures td{text-align:left;padding:${unit(0.5)};border-bottom:1px solid ${color(c.border)}}`,
@@ -2717,6 +2718,8 @@ export interface PageMap {
   readonly points: ReadonlyMap<string, MapPoint & { readonly approximate?: true }>;
   /** Draws a tour (T-214), when the page has one. */
   readonly tour?: typeof import("./public-tour.js").tourHtml;
+  /** Makes a map one that moves (S-3120). */
+  readonly live?: Pick<typeof import("./live-map.js"), "liveMapHtml" | "livePoint">;
 }
 
 /** A map block: the tiles and pins (when there is a provider and a position), then the places as a list, then the credit. */
@@ -2792,20 +2795,21 @@ function mapBlockHtml(
                 /></a>`;
           })}
         </svg>`;
-  return html`<section class="page-map">
-    <h2 id="${id}">${heading}</h2>
-    ${picture}
+  const live = picture === "" ? undefined : map.live;
+  const still = html`${picture}
     <ul class="map-places">
-      ${shown.map(
-        (e) =>
-          html`<li>
-            <a href="/records/${e.id}">${e.title}</a>${
-              map.points.get(e.id)?.approximate === true
-                ? html` <span class="muted">${pt(language, "public.map.approximate")}</span>`
-                : ""
-            }
-          </li>`,
-      )}
+      ${shown.map((e) => {
+        const point = map.points.get(e.id);
+        return html`<li
+          ${point === undefined || live === undefined ? "" : live.livePoint(point, { approximate: point.approximate === true })}
+        >
+          <a href="/records/${e.id}">${e.title}</a>${
+            point?.approximate === true
+              ? html` <span class="muted">${pt(language, "public.map.approximate")}</span>`
+              : ""
+          }
+        </li>`;
+      })}
     </ul>
     ${
       picture === "" || tiles === null
@@ -2818,8 +2822,17 @@ function mapBlockHtml(
                 : html`<a href="${tiles.attributionUrl}">${tiles.attribution}</a>`
             }
           </p>`
-    }
-  </section>`;
+    }`;
+  const intro = html`<h2 id="${id}">${heading}</h2>`;
+  return (
+    live?.liveMapHtml(intro, still, {
+      tiles,
+      kind: "places-map",
+      label: heading,
+      id,
+      ...(language === undefined ? {} : { language }),
+    }) ?? html`<section class="page-map">${intro} ${still}</section>`
+  );
 }
 
 /** A film strip's frame (T-086a): a chosen record public on the site, with its first image. */
@@ -2944,18 +2957,24 @@ export function richTextParts(
     let out: SafeHtml = html`${r.text}`;
     if (r.italic === true) out = html`<em>${out}</em>`;
     if (r.bold === true) out = html`<strong>${out}</strong>`;
-    const href = r.link === undefined ? undefined : hrefOf(r.link, publicRecords, pageAddresses);
-    return href === undefined ? out : html`<a href="${href}">${out}</a>`;
+    return out;
   };
+  // Words next to each other with one link are one link, whatever is bold in them (S-1896).
+  const line = (runs: readonly RichRun[]) =>
+    linkedPieces(runs).map(({ link, runs: own }) => {
+      const words = own.map(run);
+      const href = link === undefined ? undefined : hrefOf(link, publicRecords, pageAddresses);
+      return href === undefined ? html`${words}` : html`<a href="${href}">${words}</a>`;
+    });
   return html`${content.map((b) =>
     b.type === "paragraph"
-      ? html`<p>${b.runs.map(run)}</p>`
+      ? html`<p>${line(b.runs)}</p>`
       : b.ordered
         ? html`<ol>
-            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            ${b.items.map((item) => html`<li>${line(item)}</li>`)}
           </ol>`
         : html`<ul>
-            ${b.items.map((item) => html`<li>${item.map(run)}</li>`)}
+            ${b.items.map((item) => html`<li>${line(item)}</li>`)}
           </ul>`,
   )}`;
 }
@@ -8878,17 +8897,56 @@ export function publicPages(options: PublicPageOptions): {
     }));
 
   let placeRules: PlacePages | undefined;
+  const placeDeps: PlaceDeps = {
+    db: options.db,
+    listDb: options.listDb,
+    ...timeLimit,
+    read: (site, ids) => readShownList(site, ids),
+    entry: (site, id, output) => entryFrom(site, id, output),
+    cards: (site, entries) => cardsOf(site, entries),
+    drawCards: (cards, language) => homeCards(cards, undefined, language),
+    exhibitsOf: async (site, id) => (await elsewhere()).exhibitsOf(site, id),
+  };
   const placesOf = async (): Promise<PlacePages> =>
-    (placeRules ??= (await import("./public-places.js")).placePages({
-      db: options.db,
-      listDb: options.listDb,
-      ...timeLimit,
-      read: readShownList,
-      entry: entryFrom,
-      cards: cardsOf,
-      drawCards: (cards, language) => homeCards(cards, undefined, language),
-      exhibitsOf: async (site, id) => (await elsewhere()).exhibitsOf(site, id),
-    }));
+    (placeRules ??= (await import("./public-places.js")).placePages(placeDeps));
+
+  /** The site's full map (S-3120), and what is at one of its pins. */
+  const fullMapPage = async (
+    site: PublicSite,
+    look: Look,
+    url: string,
+  ): Promise<PageReply | undefined | "unavailable"> => {
+    const asked = new URLSearchParams(/\?([^#]*)/.exec(url)?.[1] ?? "").getAll("at");
+    const at = asked[0];
+    if (asked.length > 1 || (at !== undefined && !isRecordId(at))) return undefined;
+    if (!slots.take()) return "unavailable";
+    try {
+      const { fullMapPages } = await import("./public-map.js");
+      const pages = fullMapPages(placeDeps, await placesOf());
+      const { language } = look;
+      if (at !== undefined) {
+        const pin = await pages.at(site, at, language);
+        if (pin === undefined) return undefined;
+        return listPage(look, "map", {
+          title: pt(language, "public.fullmap.title"),
+          suffix: ` · ${pin.title}`,
+          parts: { list: pin.body },
+        });
+      }
+      const map = await pages.map(site, language);
+      return listPage(look, "map", {
+        title: pt(language, "public.fullmap.title"),
+        lead: pt(language, "public.fullmap.lead"),
+        imageOrigin: map.imageOrigin,
+        parts: { list: map.body },
+      });
+    } catch (error) {
+      failed("fullMap", error);
+      return "unavailable";
+    } finally {
+      slots.give();
+    }
+  };
 
   let oldMapModule: typeof import("./public-old-maps.js") | undefined;
   const loadOldMaps = async () => (oldMapModule ??= await import("./public-old-maps.js"));
@@ -8958,6 +9016,7 @@ export function publicPages(options: PublicPageOptions): {
     view: PublicItemView,
     language: string | undefined,
   ): Promise<PlaceParts | undefined> => {
+    const stored = await read(site);
     if (!slots.take()) return undefined;
     try {
       const { placesWithin } = await import("./public-places.js");
@@ -8969,6 +9028,7 @@ export function publicPages(options: PublicPageOptions): {
           id: view.recordId,
           title: view.dublinCore.title?.[0] ?? pt(language, "public.embed.untitled"),
           ...(view.placeHistory === undefined ? {} : { history: view.placeHistory }),
+          fullMap: stored !== undefined && !hides(stored, "map"),
           within: placesWithin(site.origin, view.dublinCore, view.placeJsonLd),
           first: (view.contentsPage ?? 1) === 1 && view.contentsView !== "list",
         },
@@ -9423,7 +9483,14 @@ export function publicPages(options: PublicPageOptions): {
           placeIds.length > 0 && blocks.some((b) => b.type === "map" && b.tour !== undefined)
             ? (await import("./public-tour.js")).tourHtml
             : undefined;
-        map = { tiles, places, points, ...(tour === undefined ? {} : { tour }) };
+        const live = points.size === 0 ? undefined : await import("./live-map.js");
+        map = {
+          tiles,
+          places,
+          points,
+          ...(tour === undefined ? {} : { tour }),
+          ...(live === undefined ? {} : { live }),
+        };
       }
     } catch (error) {
       log({
@@ -9772,7 +9839,7 @@ export function publicPages(options: PublicPageOptions): {
       const { language } = look;
       const map = await (
         await placesOf()
-      ).yearMap(site, year, thisYear, language, YEAR_MAP_VERSION);
+      ).yearMap(site, year, thisYear, language, YEAR_MAP_VERSION, !hides(stored, "map"));
       const say = (key: string) => pt(language, key);
       return listPage(look, "places", {
         title: say("public.names.title"),
@@ -14333,6 +14400,28 @@ export function publicPages(options: PublicPageOptions): {
           return built.css;
         },
       },
+      // A public map that moves (S-3120), loaded only by a page with one.
+      {
+        method: "GET",
+        path: "/site/live-map.js",
+        handler: async (request) => {
+          siteOf(request);
+          const built = (await import("./live-map.js")).liveMapAssets();
+          if (built === null) throw new Refusal(404, "not_found");
+          return built.script;
+        },
+      },
+      {
+        method: "GET",
+        path: "/site/live-map.css",
+        handler: async (request, reply) => {
+          siteOf(request);
+          const built = (await import("./live-map.js")).liveMapAssets();
+          if (built === null) throw new Refusal(404, "not_found");
+          reply.type("text/css; charset=utf-8");
+          return built.css;
+        },
+      },
       // An exhibit's photos full screen and its links' cards (S-2430, S-2440), loaded only by its pages.
       {
         method: "GET",
@@ -15082,8 +15171,8 @@ export function publicPages(options: PublicPageOptions): {
       if (drawn === "unavailable") return undefined;
       if (drawn !== undefined) return drawn;
     }
-    // Five standard lists (T-205c, T-207e, T-209d, T-216), after the site's own pages and redirects for the same reason.
-    const list = /^\/(newspapers|deed-of-gift|exhibits|lessons|partners)\/?(?:[?#]|$)/.exec(
+    // Six standard pages (T-205c, T-207e, T-209d, T-216, S-3120), after the site's own pages and redirects for the same reason.
+    const list = /^\/(map|newspapers|deed-of-gift|exhibits|lessons|partners)\/?(?:[?#]|$)/.exec(
       request.url ?? "",
     )?.[1];
     const key = list === "deed-of-gift" ? "deed" : (list as Exclude<HideablePageKey, "deed">);
@@ -15368,6 +15457,7 @@ export function publicPages(options: PublicPageOptions): {
     list: string,
     url: string,
   ): Promise<PageReply | undefined | "unavailable"> {
+    if (list === "map") return fullMapPage(site, look, url);
     if (list === "exhibits") return exhibitList(site, look, url);
     if (list === "partners") return partnerList(site, look, url);
     const { deedFormsPage, newspapersPage } = await import("./public-standard-lists.js");
@@ -15554,6 +15644,7 @@ const COUNTED_LISTS: ReadonlySet<string> = new Set([
   "/books",
   "/dictionary",
   "/portal",
+  "/map",
 ]);
 
 /** A page that was found and drawn: not a redirect, a page-not-found or a sign-in. */

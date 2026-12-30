@@ -250,6 +250,23 @@ describe("a site's redirects (T-088a, D-167)", () => {
     expect(ok(await service.listSiteRedirects(me, w.site)).total).toBe(0);
   });
 
+  it("refuse one that others would lead back to where it starts (S-1924)", async () => {
+    await ready();
+    const w = await world();
+    const me = as_(w, w.manager);
+    const add = (from: string, to: string, mode: "create" | "replace" = "create") =>
+      service.saveSiteRedirect(me, w.site, { from, to }, { mode });
+    ok(await add("/a", "/b"));
+    ok(await add("/b/", "/c%20d?from=b"));
+    // Round two, and round three: a visitor's browser would give up on any of them.
+    expect(codes(await add("/c d", "/a"))).toEqual(["redirect_loop"]);
+    expect(codes(await add("/b", "/a#top", "replace"))).toEqual(["redirect_loop"]);
+    // One after another that ends somewhere is still fine.
+    ok(await add("/c d", "/items/abc"));
+    ok(await add("/z", "/a"));
+    expect(ok(await service.listSiteRedirects(me, w.site)).total).toBe(4);
+  });
+
   it("answer anyone who can't manage the site as if it weren't there", async () => {
     await ready();
     const w = await world();

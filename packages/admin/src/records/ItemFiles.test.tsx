@@ -240,6 +240,26 @@ describe("an item's files (D-224)", () => {
     expect(await screen.findByRole("link", { name: "Ledger page.png" })).toBeTruthy();
   });
 
+  it("says the largest file and which recordings play, and refuses a larger file before making its record (S-3100)", async () => {
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1])],
+      "GET /api/templates": [200, ASSETS],
+      "GET /api/upload-limit": [200, { maxFileBytes: 2048 }],
+      [SCANS]: [200, { scans: [] }],
+    });
+    const uploads = fakeXhr();
+    show();
+    expect(await screen.findByText(/Files up to 2\.0 KB each/)).toBeTruthy();
+    expect(screen.getByText("Which video and sound files play?")).toBeTruthy();
+    expect(screen.getByText(/MP4 with H\.264 video and AAC sound, or MP3/)).toBeTruthy();
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error("no file input");
+    await userEvent.upload(input, new File([new Uint8Array(4096)], "Long film.mp4"));
+    expect(await screen.findByText(/larger than this server/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "POST")).toBe(false);
+    expect(uploads).toHaveLength(0);
+  });
+
   it("offers nothing to add without a template that allows scans, or to someone who may not edit", async () => {
     fakeServer({
       "GET /api/me": [200, me([A1])],

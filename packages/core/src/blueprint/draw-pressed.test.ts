@@ -283,4 +283,17 @@ describe("widgets that are pressed, pointed at and scrolled, with no script (T-2
       "builder_text_contrast: message",
     ]);
   });
+
+  it("keeps an address whole when it ends with a bracket of its own (S-1893)", () => {
+    const cell = (words: string) => draw("data-table", { rows: [{ _id: "a", cells: words }] });
+    const bay = "https://example.org/wiki/Bay_(Texas)";
+    expect(cell(bay)).toContain(`<a href="${bay}">${bay}</a>`);
+    expect(cell(`(see ${bay}).`)).toContain(`<a href="${bay}">${bay}</a>).`);
+    expect(cell("(https://example.org/a)")).toContain('<a href="https://example.org/a">');
+  });
+
+  it("leaves no empty bar for a notice that is only a button leading nowhere (S-1898)", () => {
+    expect(draw("notification-bar", { text: "", button_text: "Go", link: hidden })).toBe("");
+    expect(draw("notification-bar", { text: "", button_text: "Go", link: home })).toContain("<a ");
+  });
 });

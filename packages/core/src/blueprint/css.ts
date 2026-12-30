@@ -598,11 +598,15 @@ function filtersCss(v: Obj): string {
   }).join(" ");
 }
 
-/** The CSS of these elements and everything in them. */
+/**
+ * The CSS of these elements and everything in them, for visitors: nothing of
+ * one hidden on the live site, whose pictures' addresses it would give away.
+ */
 export function blueprintCss(elements: readonly PageElement[], site: CssSite): string {
   const sheet = new Sheet(site);
   const walk = (list: readonly PageElement[]): void => {
     for (const element of list) {
+      if (element.settings._draft === "yes") continue;
       sheet.element(element);
       if (element.elType !== "widget") walk(element.elements);
     }

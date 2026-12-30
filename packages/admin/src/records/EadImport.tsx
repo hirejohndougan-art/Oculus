@@ -93,10 +93,15 @@ function levelCount(level: string, count: number): string {
 function Check(props: {
   readonly label: string;
   readonly isSelected: boolean;
+  readonly isDisabled?: boolean;
   readonly onChange: (value: boolean) => void;
 }) {
   return (
-    <CheckboxField isSelected={props.isSelected} onChange={props.onChange}>
+    <CheckboxField
+      isSelected={props.isSelected}
+      isDisabled={props.isDisabled ?? false}
+      onChange={props.onChange}
+    >
       <CheckboxButton className={settings.check}>
         <span className={settings.box} aria-hidden="true" />
         {props.label}
@@ -308,10 +313,12 @@ export function EadImport(props: { readonly siteId: string }) {
               : t("admin.records.ead_import.chosen_file", { file: file.name })}
           </span>
         </div>
+        {/* Kept still while the file is checked: the report must be of what is chosen here. */}
         <Choice
           label={t("admin.records.ead_import.template_for_the_units")}
           value={template}
           isRequired
+          isDisabled={busy}
           options={unitTemplates.map((t) => ({ id: t.key, label: t.template.label }))}
           onChange={(value) => {
             setTemplate(value);
@@ -322,6 +329,7 @@ export function EadImport(props: { readonly siteId: string }) {
         <Choice
           label={t("admin.records.ead_import.identifier_type_for_the_file")}
           value={identifierType}
+          isDisabled={busy}
           options={[
             { id: "", label: t("admin.records.ead_import.don_t_import_unit_ids") },
             ...(types.data ?? []).map((t) => ({ id: t.key, label: t.label })),
@@ -335,6 +343,7 @@ export function EadImport(props: { readonly siteId: string }) {
         <Check
           label={t("admin.records.ead_import.the_file_is_a_marc")}
           isSelected={fromMarc}
+          isDisabled={busy}
           onChange={(value) => {
             setFromMarc(value);
             changed();
@@ -343,6 +352,7 @@ export function EadImport(props: { readonly siteId: string }) {
         <Check
           label={t("admin.records.ead_import.fill_missing_required_text_and")}
           isSelected={fillMissing}
+          isDisabled={busy}
           onChange={(value) => {
             setFillMissing(value);
             changed();
@@ -438,6 +448,7 @@ export function EadImport(props: { readonly siteId: string }) {
               <Check
                 label={t("admin.records.ead_import.import_it_again_as_a")}
                 isSelected={asCopy}
+                isDisabled={busy}
                 onChange={setAsCopy}
               />
             </>

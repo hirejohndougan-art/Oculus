@@ -486,3 +486,117 @@ F54	2026-12-29	merged	On Windows, an update that changed the file that starts Oc
 F54	2026-12-29	merged	On Windows, a crash while starting was taken for a normal end	Closed the window at once with no word of what went wrong
 F54	2026-12-29	merged	The checks made before a version goes out missed some of what the server loads at every start, and passed a part that could not load at all for most reasons	Let a slow or broken version reach the live site, which installs new versions by itself
 F54	2026-12-29	merged	The check for words not yet translated skipped any visitor page whose file had an unexpected name	Let English words onto Spanish pages with nobody told
+F34	2026-12-29	merged	When the line to another Oculus dropped part-way through a sync, what had been copied so far wasn't written down	Shown records nobody had changed as changed on both sides, for a person to settle one by one
+F34	2026-12-29	merged	One photo or record that couldn't be sent to another Oculus stopped the whole sync, every time	Kept every record after it from ever being copied, without saying which one was at fault
+F34	2026-12-29	merged	A sync counted copies as failed when the other Oculus only asked it to slow down	Left good records out of the sync until someone asked for them to be tried again
+F34	2026-12-29	merged	Every sync cleared the saved copies of the public pages, even when it had changed nothing	Made visitors' pages slower for a while after each sync, as often as every 15 minutes
+F34	2026-12-29	merged	The server could stop working altogether if its disk filled up while it was reading an Omeka site's files	Taken the whole site down in the middle of an import
+F34	2026-12-29	merged	Reading an Omeka site from the start again couldn't pause while it reused files it already had, and didn't note how far it was	Made a large archive's read begin again and again on a shared server, and never finish
+F34	2026-12-29	merged	A line that dropped while an Omeka page was arriving was reported as damaged files	Made staff start a long read over for nothing
+F34	2026-12-29	merged	An Omeka file that couldn't be fetched was counted again at each try, and stayed on the list after it had arrived	Given a wrong list of missing files to check before the import
+F34	2026-12-29	merged	A mistyped address or key when going on with an Omeka read threw away what had been read so far	Lost hours of reading
+F34	2026-12-29	merged	Each step of bringing in a large PastPerfect collection's registers looked through every object for every accession	Taken a minute or more for each step, so a shared server would have stopped it before it finished
+F34	2026-12-29	merged	A damaged number column in a PastPerfect file gave a server error instead of being read	Stopped the import without saying why
+F34	2026-12-29	merged	While a finding aid, a file of books or an authority file was being checked, another file or template could be chosen, and the first one's report was then shown for it	Brought in records nobody had checked
+F34	2026-12-29	merged	After an authority file was brought in with something left to do, checking another file showed nothing	Made the screen look broken until it was opened again
+F34	2026-12-29	merged	A file of more than 500 books was refused as larger than 4 MB	Sent staff looking for the wrong fault
+F34	2026-12-29	merged	Changes made to a Dublin Core list while it was being saved were lost	Left fields out of what the public sites share, without a word
+F34	2026-12-29	merged	Pressing Enter while looking up a book or a name saved the record instead, and barcode readers press Enter by themselves	Saved half-filled records
+F34	2026-12-29	merged	A name's source could be changed while its look-up was on its way	Kept a name as the wrong source's, such as a Library of Congress heading marked as Wikidata's
+F36	2026-12-29	merged	A backup was called finished when the disk ran out in its very last part, with the end of it missing	Left a backup that can't be put back, while older good ones were deleted to make room
+F36	2026-12-29	merged	When the disk filled while the database was being copied, the Backups tab only said the backup couldn't be written	Left people not knowing the disk was full
+F36	2026-12-29	merged	A full backup was called finished, with no pictures or documents in it, when the folder that holds them wasn't there, was empty or belonged to another install	Pushed out the good backups and left no copy of any file
+F36	2026-12-29	merged	A folder of files that couldn't be read was left out of a full backup without a word	Lost those files if the backup was ever needed
+F36	2026-12-29	merged	A picture removed or drawn again while a full backup listed the files stopped the whole backup	Left that night without a backup
+F36	2026-12-29	merged	One Ctrl-C while putting a backup back could count as two and end it on the spot	Stopped a restore half-way when it could have finished cleanly
+F36	2026-12-29	merged	Stopping a restore that way left whole copies of the database hidden beside the backup	Left private records and donors' details lying in a folder, and filled the disk
+F36	2026-12-29	merged	Putting a full backup back didn't look first whether the files would fit	Put the records back and then ran out of room for the pictures
+F36	2026-12-29	merged	When the records were back but not all the files were, the message only named a system error	Left people using a site with missing pictures, or not knowing how to start over
+F36	2026-12-29	merged	A good backup could be refused after it was put back, only because the new server writes some numbers and binary data another way	Made a sound backup look damaged in the middle of a recovery
+F36	2026-12-29	merged	A time limit the web host sets on newer databases could end a restore's last check	Refused a good restore on a large collection
+F36	2026-12-29	merged	A link for a lost two-step code that was still waiting when the backup was made worked again after a restore, and so did a sign-in with Google or Microsoft under way and a visitor's opened password	Let in someone who had been shut out since
+F36	2026-12-29	merged	After a restore nothing said that share links and keys turned off since the backup work again	Left a link or key open that someone thought was closed
+F36	2026-12-29	merged	On the day the clocks go back, a scheduled backup ran an hour early	Made the backup while people may still be working
+F36	2026-12-29	merged	Setting up the desktop version on a nearly full disk could cut short the computer's own list of database passwords	Lost passwords for other programs
+F36	2026-12-29	merged	When the database didn't answer as a backup's download began, the backup file stayed open	Used up the few files a shared host lets a site hold open
+F40	2026-12-29	merged	A chart left out figures typed with a comma, such as 12,500, when they came from a spreadsheet	Showed the public a chart and table with numbers missing
+F40	2026-12-29	merged	A price of $1,200 showed as a large 1 with a small 200 beside it, as if the 200 were cents	Made people think something cost about a dollar
+F40	2026-12-29	merged	A timeline didn't understand dates such as c.1890, so those events came last or weren't shown	Put history in the wrong order, or left an event off the page
+F40	2026-12-29	merged	A web address ending with a bracket, as many Wikipedia ones do, lost its bracket when a table made it a link	Sent visitors to a page that doesn't exist
+F40	2026-12-29	merged	The check for words too faint to read didn't look at a color laid over a section, or at a background that fades away	Let words nobody can read be published
+F40	2026-12-29	merged	Something hidden on the live site still had to pass every check before the page could be published	Stopped a finished page from being published because of an unfinished part nobody could see
+F40	2026-12-29	merged	The live page's style sheet still named the background pictures of parts hidden on the live site	Gave away a picture before it was meant to be shown
+F40	2026-12-29	merged	A link with a bold word followed by a space or a full stop couldn't be saved, and one link was read out as several	Kept people from saving their page, and confused people who use screen readers
+F40	2026-12-29	merged	Some emoji, and words pasted with invisible marks in them, couldn't be saved in a page's text	Kept people from saving their page without showing them why
+F40	2026-12-29	merged	Putting back an earlier version of a lesson page took away everything that made it a lesson	Lost its grade, questions and records
+F40	2026-12-29	merged	A box that was one big link could also hold questions that open, or a video	Made it hard to open or play them by keyboard or with a screen reader
+F40	2026-12-29	merged	A notice that was only a button to a hidden page left an empty colored bar, and an icon's description with a dollar sign could come out broken	Looked like a mistake on the public page
+F40	2026-12-29	merged	One of the site's own pictures with no description, or only a file name as one, was never pointed out before publishing	Left people who can't see the picture with nothing to tell them what it is
+F41	2026-12-29	merged	Comparing two versions of a page showed them without any styles, marked none of the changes, and failed when another version was chosen	Left staff unable to see what changed before putting an old version back
+F41	2026-12-29	merged	Comparing versions, and the page being built, carried scripts meant for visitors, which tried to run inside the staff pages	Ran a visitor page's code where someone is signed in as staff
+F41	2026-12-29	merged	After opening the header or footer from a page, there was no way back to the page	Made people leave and lose the changes they had not saved
+F41	2026-12-29	merged	Opening the header while a save was still going left the page saying Saving for good	Made it impossible to save the page again without loading it anew
+F41	2026-12-29	merged	A header opened from a page followed the page's rules, not its own, so its main menu could be deleted	Let someone take the menu off every page, or have the whole header refused when saving
+F41	2026-12-29	merged	From an exhibit's page, Header opened the whole site's header instead of the exhibit's	Changed every page of the site by mistake while working on one exhibit
+F41	2026-12-29	merged	Copying several chosen elements at once copied only the last one	Lost work without a word
+F41	2026-12-29	merged	Typing a heading on a page with a table of contents stopped after a quarter of a second, and the last letters were lost	Made it nearly impossible to write on that page
+F41	2026-12-29	merged	Changing a heading whose link opens a new tab added the words (opens in a new tab) to the heading, again at each change	Put odd words in headings the public reads
+F41	2026-12-29	merged	Seen as a visitor, the page could still be typed in, dragged and pasted into	Changed a page someone only meant to look at
+F41	2026-12-29	merged	When an old version or a replacement was refused, the builder still said it was loaded	Made people save the page believing it was the older one
+F41	2026-12-29	merged	Discarding a draft with a newly marked part left the draft on the screen and said the live version was open	Put the thrown-away draft back at the next save
+F41	2026-12-29	merged	The fields for text style, background, borders and shadows, and those inside lists, had no names for screen readers, or another field's	Left blind staff unable to tell the fields apart
+F41	2026-12-29	merged	A page found by typing its name in a link could be chosen only with a mouse	Kept people who use a keyboard from linking to a page
+F41	2026-12-29	merged	The builder let a section have ten columns, while the server takes six at most	Made a page that could not be saved until columns were taken out
+F41	2026-12-29	merged	A column moved or pasted into another section kept its width	Left gaps, or pushed the last column to a line of its own
+F41	2026-12-29	merged	A color half typed, or written another way, was kept as it was	Had the whole page refused at the next save
+F41	2026-12-29	merged	One message took away the next: an error could vanish as soon as it appeared	Left people not knowing why something was refused
+F41	2026-12-29	merged	The Delete key reached the page behind an open window	Deleted part of the page unseen
+F41	2026-12-29	merged	Clicking into a text box and out again counted as a change	Saved a page nobody had changed, and filled the list of steps to undo
+F41	2026-12-29	merged	Every record or search link looked itself up as if it were a page's name each time it was shown	Asked the server several needless questions for each click
+F41	2026-12-29	merged	A record's picture that could not be looked up once, as when the server was busy, stayed missing until the page was loaded again	Made people think the picture was gone
+F41	2026-12-29	merged	Finding a picture's source put back the picture as it was before	Lost a description typed while waiting
+F41	2026-12-29	merged	When publishing the header would also publish the footer, the footer was named in English only	Mixed two languages for someone reading in Spanish
+F42	2026-12-29	merged	Choosing one of the site's other pages in the page builder's search (Ctrl+K) went to a broken address	Sent someone in the middle of their work to a page that doesn't exist
+F42	2026-12-29	merged	On an exhibit's page, unsaved work offered back after a crash or a closed window vanished as soon as the page saved itself	Lost the work it was offering, two seconds after the first new word was typed
+F42	2026-12-29	merged	The page builder said a page was "Autosaved", though nothing had been saved on the server	Let someone close the page on one computer, expecting to find the work on another
+F42	2026-12-29	merged	If the browser's storage was full or blocked, the page builder still said unsaved changes were backed up	Lost unsaved work the person believed was safe
+F42	2026-12-29	merged	Comparing an earlier version with the page called settings changed that were the same, and never said when parts had swapped places	Hid the real changes among false ones, or said nothing had changed when it had
+F42	2026-12-29	merged	With Preview hover on, a new hover color wasn't shown on the page as it was chosen	Made a color look as if it hadn't been set
+F42	2026-12-29	merged	The example the page builder's search gives for building a layout from typed words didn't work, and a repeated group came out in the wrong order	Taught people something that failed, or built a jumbled section
+F42	2026-12-29	merged	The same typed words could put a part into a header or footer that can't hold it	Made the header or footer impossible to save until the part was found and removed
+F42	2026-12-29	merged	The Changed filter, which lists only what was changed on a part, also listed settings that weren't	Sent people looking for changes nobody had made
+F42	2026-12-29	merged	When someone else had changed the page, the question about it couldn't be reached or closed properly by keyboard	Left someone who can't use a mouse stuck, or typing into the page behind the question
+F42	2026-12-29	merged	When saved templates or earlier versions couldn't be loaded, the page builder said there were none	Made people think their saved work was gone
+F42	2026-12-29	merged	The list of earlier versions said one is added at each save, when it is at each publish, and didn't show a new one until reopened	Made people count on earlier versions that were never kept
+F42	2026-12-29	merged	Clicking a toolbar tab that the mouse had just opened closed it again	Made the toolbar seem broken
+F42	2026-12-29	merged	On a touch screen, swiping the Structure list moved parts of the page, and some buttons there couldn't be seen	Rearranged a page by accident
+F42	2026-12-29	merged	On a tablet or small window, the simple page builder didn't show whether the work was saved	Let someone leave with unsaved changes without a warning in sight
+F42	2026-12-29	merged	Hints inside empty boxes were too faint, and the list of keyboard shortcuts included some for a feature Oculus doesn't have	Kept people with low vision from reading the hints, and sent others looking for something that isn't there
+F43	2026-12-29	merged	Someone who changed all of a site's colours, fonts and page layouts at once was refused, with a message about too many values	Made it impossible to give a site a look entirely its own
+F43	2026-12-29	merged	The arranged Exhibits page could never be saved: the server asked for a part that the screen no longer offers	Kept staff from changing that page's words, order or additions at all
+F43	2026-12-29	merged	A site with as many full menus, or as many hidden fields, as the rules allow was refused	Stopped staff from saving a very large menu or field list for no reason they could see
+F43	2026-12-29	merged	An earlier header and menu couldn't be brought back when the page above a drop-down had been removed and the menu was full	Left staff unable to undo a menu change
+F43	2026-12-29	merged	Two or more redirects could send visitors round in a circle	Shown people who followed an old link a browser error instead of the page
+F43	2026-12-29	merged	A page in an exhibit couldn't be copied when the exhibit's menu already had all the links it can hold	Refused the copy with a message about the menu, which nobody had touched
+F43	2026-12-29	merged	A picture in a shared block was never checked to be one of the site's own, and a link in formatted words to a missing record was let through and hid other mistakes	Left an empty space or a dead link on every page that shows the block, with nobody told
+F43	2026-12-29	merged	Events of a site that hides its Events page were still offered to other organizations to copy	Shown other organizations events that the public can't see
+F43	2026-12-29	merged	A page could be made at the address of the Books or Dictionary list, where Oculus always shows its own list	Published a page that no visitor could ever see, with no warning
+F43	2026-12-29	merged	An add-on pack couldn't hold a film strip or a map with more than one place to fill in	Refused useful add-ons as if they repeated a record
+F44	2026-12-29	merged	Taking a page off the site for more work and deleting the shared block it had used stopped the whole site's changes from being published, with a message about an exhibit that had nothing to do with it	Kept finished changes from reaching visitors, with no clue what to put right
+F44	2026-12-29	merged	The site's own small icon could be replaced by any picture, however large or wide, from the Pictures screen	Made every visit load a file of up to 5 MB for a tiny icon, on a small shared server
+F44	2026-12-29	merged	A theme that no longer passed the checks after an update couldn't be installed again, though the message said to do that	Left the site's look stuck until another theme was chosen
+F44	2026-12-29	merged	An earlier version of the header couldn't be brought back when the site's pages had been arranged before an update gave a page a new part	Took away the way back from a header someone regretted
+F44	2026-12-29	merged	Pressing Cancel on a change of a site's public address left the password box open, and filling it in still made the change	Moved the public site to an address someone had decided against
+F44	2026-12-29	merged	Switching off "This page is a lesson" and on again emptied the whole lesson	Lost a teacher's goals and activities at one wrong press, before they were saved
+F44	2026-12-29	merged	A request to delete a page by something that isn't a page's ID ended in a server error instead of a plain refusal	Filled the error log and told the person nothing useful
+F44	2026-12-29	merged	In Spanish, the button that hides a list of records read "Hide Show these records"	Confused staff who use Oculus in Spanish
+F50	2026-12-29	merged	In a report sorted by a number, price, size or length of time, 1,200 came before 300, and 1.5 before 1.25	Put the largest at the wrong end of a printed list
+F50	2026-12-29	merged	A report's date filters left out dates with an unknown month or day, dates that are one of several years, and years before the common era	Left dated items out of a report with no word of it
+F50	2026-12-29	merged	A report's "is" filter missed items with more than one subject or place, and a number typed without its comma	Gave a list and a count that were too short
+F50	2026-12-29	merged	A report's Status column showed the computer's own name (ready_for_review), and filtering by the words staff see found nothing	Printed odd words in a report, or gave an empty one
+F50	2026-12-29	merged	With over 100 records waiting for review, the bell looked at only 100 of them: other sites could be left out, and once cleared it might not come back for new ones	Left records waiting that nobody was told of
+F50	2026-12-29	merged	A batch of hundreds of published or returned records pushed everything else out of a person's notices	Hid that an import had failed or a file was ready
+F50	2026-12-29	merged	After a notice was cleared, a second request for copies of the same day, or damage found out about later, wasn't told of	Left a request unanswered or a loss unnoticed
+F50	2026-12-29	merged	After the notice about rights ending was cleared, nothing was said when one had ended, if another ended later	Kept using a picture after permission for it had run out
+F50	2026-12-29	merged	Opening the list of saved sets read every record number of every set, only to count them	Slowed the server or used up its memory with many large sets
+F50	2026-12-29	merged	Undoing a change to an urgent notice could put it away for years, and a far-off date gave a server error	Hid a failed backup from the person who did it

@@ -186,14 +186,8 @@ const STEP_LABEL: Readonly<Record<string, string>> = {
   get backing_up() {
     return t("admin.settings.updates_database.backing_up_the_database_3");
   },
-  get migrating() {
-    return t("admin.settings.updates_database.applying_the_database_changes_3");
-  },
-  get granting() {
-    return t("admin.settings.updates_database.giving_the_site_s_database_user_2");
-  },
-  get placing() {
-    return t("admin.settings.updates_database.copying_the_admin_s_files_into_2");
+  get database() {
+    return t("admin.settings.updates_database.updating_the_database");
   },
   get switching() {
     return t("admin.settings.updates_database.switching_to_the_new_version_3");
@@ -211,41 +205,29 @@ export function LiveProgress(props: {
 }) {
   const p = props.progress;
   const now = useNow();
-  const steps = p.steps ?? [];
-  const started = p.startedAt ?? steps[0]?.at ?? null;
+  const started = p.startedAt ?? p.steps?.[0]?.at ?? null;
   const lastSign = Math.max(
     Date.parse(p.at),
     p.heartbeatAt === null || p.heartbeatAt === undefined ? 0 : Date.parse(p.heartbeatAt),
   );
-  const target =
-    props.version === null || props.version === undefined ? (
-      <>
-        {tx("admin.settings.updates_database.commit_name", {
-          name: <code>{p.commit.slice(0, 8)}</code>,
-        })}
-      </>
-    ) : (
-      <>
-        {tx("admin.settings.updates_database.version_version_commit_name", {
-          version: props.version,
-          name: <code>{p.commit.slice(0, 8)}</code>,
-        })}
-      </>
-    );
   if (p.state === "waiting_for_password") {
     return (
       <Note tone="blue">{t("admin.settings.updates_database.the_update_job_has_started")}</Note>
     );
   }
-  // Every step this kind of update takes, in order (S-365): done, working or
-  // next. A backup the person declined (or, for an update without database
-  // changes, didn't ask for) is left out once a later step has begun.
+  // The parts a person knows (S-3130), each with when its first step began:
+  // done, working or next. A backup that was declined (or, for an update
+  // without a database part, not asked for) is left out once it was passed.
+  const steps = (p.steps ?? [])
+    .map((s) => ({ step: PART[s.step] ?? s.step, at: s.at }))
+    .filter((s, i, all) => all.findIndex((other) => other.step === s.step) === i);
   const seen = new Set(steps.map((s) => s.step));
-  const plan = (p.kind === "code" ? CODE_PLAN : DATABASE_PLAN).filter(
-    (step) =>
-      step !== "backing_up" ||
-      seen.has("backing_up") ||
-      (p.kind !== "code" && !seen.has("migrating") && !seen.has("placing")),
+  const plan = PARTS.filter(
+    (part) =>
+      seen.has(part) ||
+      (part === "backing_up"
+        ? p.kind !== "code" && !seen.has("database") && !seen.has("switching")
+        : part !== "database" || p.kind !== "code"),
   );
   const current = steps.at(-1)?.step ?? null;
   const currentIndex = current === null ? -1 : plan.indexOf(current);
@@ -260,7 +242,9 @@ export function LiveProgress(props: {
     >
       <div className={card.progressHead}>
         <h3 className={card.dialogTitle}>
-          {tx("admin.settings.updates_database.installing_target", { target })}
+          {props.version === null || props.version === undefined
+            ? t("admin.settings.updates_database.updating_oculus")
+            : t("admin.settings.updates_database.updating_to_version", { version: props.version })}
         </h3>
         <span className={card.when}>
           {started === null
@@ -345,15 +329,14 @@ export function LiveProgress(props: {
   );
 }
 
-const CODE_PLAN: readonly string[] = ["building", "backing_up", "placing", "switching"];
-const DATABASE_PLAN: readonly string[] = [
-  "building",
-  "backing_up",
-  "migrating",
-  "granting",
-  "placing",
-  "switching",
-];
+/** The parts an update goes through, as people see them (S-3130). */
+const PARTS: readonly string[] = ["building", "backing_up", "database", "switching"];
+/** The update job's steps that are one part to a person. */
+const PART: Readonly<Record<string, string>> = {
+  migrating: "database",
+  granting: "database",
+  placing: "switching",
+};
 
 /** What the last install from this tab did, in words. */
 export function ProgressNote(props: {
@@ -366,10 +349,7 @@ export function ProgressNote(props: {
     p.startedAt === null || p.startedAt === undefined
       ? ""
       : ` ${t("admin.settings.updates_database.it_took_at", { at: duration(Date.parse(p.at) - Date.parse(p.startedAt)) })}`;
-  const what =
-    p.kind === "code"
-      ? t("admin.settings.updates_database.the_update")
-      : t("admin.settings.updates_database.the_database_update");
+  const what = t("admin.settings.updates_database.the_update");
   if (p.state === "updated") {
     return (
       <Note tone="green">
@@ -541,17 +521,14 @@ function handoffProblem(error: unknown, saving = false): string {
 export function DatabaseUpdateInstall(props: {
   /** The held commit, as the status file says. */
   readonly commit: string;
-  readonly migrations: number;
   readonly dbUpdate: DbUpdate | null;
-  /** The SSH command, still shown for those who prefer it. */
-  readonly command: string;
   /** The available version in words (S-330), when the server worked it out. */
   readonly version?: string | null;
   /**
-   * Install on the card (S-365): the backup choice made there opens the
-   * form at once, without its own "Update…" button or backup checkbox.
+   * Update on the card (S-365), with the backup choice made there: the
+   * update starts at once with the saved sign-in (S-3130), or asks for it.
    */
-  readonly begin?: {
+  readonly begin: {
     readonly backup: boolean;
     readonly hostBackupConfirmed: boolean;
     readonly at: number;
@@ -562,7 +539,6 @@ export function DatabaseUpdateInstall(props: {
   const reauth = useReauthenticated(
     t("admin.settings.updates_database.for_installing_a_database_update"),
   );
-  const fromCard = props.begin !== undefined;
   const skipBackup = props.begin?.backup === false;
   const [phase, setPhase] = useState<Phase>("idle");
   // The saved owner user name fills the field (S-263) until the person types.
@@ -712,8 +688,8 @@ export function DatabaseUpdateInstall(props: {
     [],
   );
 
-  async function ask(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function ask(event?: SubmitEvent<HTMLFormElement>) {
+    event?.preventDefault();
     setBusy(true);
     setProblem(undefined);
     try {
@@ -762,6 +738,17 @@ export function DatabaseUpdateInstall(props: {
       setBusy(false);
     }
   }
+
+  // With the sign-in saved, Update is the whole of it: nothing more to fill in.
+  const start = useRef(ask);
+  useEffect(() => {
+    start.current = ask;
+  });
+  useEffect(() => {
+    if (beganAt !== null && useSaved) void start.current();
+    // Once for each press of Update, not when the saved sign-in changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beganAt]);
 
   function retype(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -820,7 +807,6 @@ export function DatabaseUpdateInstall(props: {
     shownProgress !== null &&
     DB_UPDATE_BUSY.has(shownProgress.state) &&
     shownProgress.stale !== true;
-  const changes = t("admin.settings.updates_database.n_changes", { migrations: props.migrations });
   // S-622: this person's request waits for the update job (the page may have
   // been reloaded since): a note with when it was asked and when it lapses,
   // Withdraw, and no Update button; the status is polled meanwhile.
@@ -861,29 +847,9 @@ export function DatabaseUpdateInstall(props: {
   }, [ended]);
 
   return (
-    <div>
-      {fromCard ? (
-        <p className={styles.muted}>
-          {tx("admin.settings.updates_database.this_update_changes_the_database_changes", {
-            changes,
-            name: <code>{props.command}</code>,
-          })}
-        </p>
-      ) : (
-        <Note tone="amber">
-          {tx("admin.settings.updates_database.a_newer_version_what_commit_name", {
-            what:
-              (props.version === null || props.version === undefined
-                ? null
-                : `${t("admin.settings.updates_database.version_version", { version: props.version })}, `) ??
-              "",
-            name: <code>{props.commit.slice(0, 8)}</code>,
-            changes,
-            name2: <code>{props.command}</code>,
-          })}
-        </Note>
-      )}
-      {shownProgress === null ? null : (
+    <div className={card.asking}>
+      {/* The card shows one at work; here only how the last ended. */}
+      {shownProgress === null || working ? null : (
         <ProgressNote progress={shownProgress} version={props.version ?? null} />
       )}
       {phase === "idle" && !working && courier !== null ? <CourierNote courier={courier} /> : null}
@@ -909,50 +875,23 @@ export function DatabaseUpdateInstall(props: {
           })}
         </Note>
       ) : null}
-      {phase === "idle" &&
-      !working &&
-      !waitingMine &&
-      !(fromCard && (request === null || request.mine)) ? (
-        request !== null && !request.mine ? (
-          <Note tone="blue">
-            {t("admin.settings.updates_database.another_system_manager_asked_for_this", {
-              at: when(request.at),
-              expiresAt: when(request.expiresAt),
-            })}{" "}
-            <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
-              {t("admin.settings.updates_database.withdraw_their_request")}
-            </Button>
-          </Note>
-        ) : (
-          <Button
-            variant="primary"
-            onPress={() => {
-              setPhase("form");
-              setProblem(undefined);
-            }}
-          >
-            {t("admin.settings.updates_database.update")}
+      {phase === "idle" && !working && !waitingMine && request !== null && !request.mine ? (
+        <Note tone="blue">
+          {t("admin.settings.updates_database.another_system_manager_asked_for_this", {
+            at: when(request.at),
+            expiresAt: when(request.expiresAt),
+          })}{" "}
+          <Button variant="secondary" isDisabled={busy} onPress={() => void withdraw()}>
+            {t("admin.settings.updates_database.withdraw_their_request")}
           </Button>
-        )
+        </Note>
       ) : null}
-      {phase === "form" ? (
+      {phase === "form" && !(useSaved && (busy || reauth.form !== null)) ? (
         <form
           onSubmit={(e) => void ask(e)}
           aria-label={t("admin.settings.updates_database.update_with_the_database_changes")}
         >
-          <p>
-            {t("admin.settings.updates_database.what_if_anything_fails_the_site", {
-              what: skipBackup
-                ? t("admin.settings.updates_database.oculus_doesn_t_back_up")
-                : t("admin.settings.updates_database.oculus_backs_up_the_database"),
-              what2: useSaved
-                ? t("admin.settings.updates_database.uses_saved_sign_in", {
-                    owner: saved.owner,
-                  })
-                : t("admin.settings.updates_database.password_goes_to_job"),
-              what3: t("admin.settings.updates_database.asked_again"),
-            })}
-          </p>
+          {useSaved ? null : <p>{t("admin.settings.updates_database.password_goes_to_job")}</p>}
           {useSaved ? null : (
             <>
               <Field
@@ -993,20 +932,6 @@ export function DatabaseUpdateInstall(props: {
                 </div>
               ) : null}
             </>
-          )}
-          {fromCard ? null : (
-            <div className={styles.label}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={hostBackup}
-                  onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                    setHostBackup(event.target.checked);
-                  }}
-                />{" "}
-                {t("admin.settings.updates_database.i_made_a_backup_with_my")}
-              </label>
-            </div>
           )}
           <div className={styles.actions}>
             <Button
@@ -1203,7 +1128,9 @@ export function SavedOwnerSignIn(props: { readonly dbUpdate: DbUpdate | null }) 
 
   return (
     <section aria-label={t("admin.settings.updates_database.saved_sign_in_title")}>
-      <h3>{t("admin.settings.updates_database.saved_sign_in_title")}</h3>
+      <h4 className={card.choiceTitle}>
+        {t("admin.settings.updates_database.saved_sign_in_title")}
+      </h4>
       {reauth.form}
       {saved === null ? (
         open ? (
@@ -1270,12 +1197,12 @@ export function SavedOwnerSignIn(props: { readonly dbUpdate: DbUpdate | null }) 
       ) : (
         <div>
           {saved.opens ? (
-            <Note tone="green">
+            <p className={card.note}>
               {t("admin.settings.updates_database.saved_since", {
                 owner: saved.owner,
                 when: when(saved.savedAt),
               })}
-            </Note>
+            </p>
           ) : (
             <Note tone="amber">
               {t("admin.settings.updates_database.saved_does_not_open", { owner: saved.owner })}

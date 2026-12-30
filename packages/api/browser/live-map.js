@@ -1,0 +1,357 @@
+/**
+ * A public map that moves (S-3120, D-1490), `/site/live-map.js`: put in place
+ * of the server's own drawing on the full map, the map by year, a place's page
+ * and a page's map of places. The pins are the page's own: every element of
+ * the section with `data-at` (its list, or the drawing's links), read again
+ * when the section says `oculus-map` (the map by year, at another year).
+ *
+ * Pins that would touch are one numbered pin that zooms in to them. A pin
+ * opens a bubble with its name, its note and, where the page leads to the full
+ * map, the pictures at it, asked of this site alone. Leaflet draws the tiles
+ * of the install's map provider (D-179); nothing else is asked for anything.
+ *
+ * Bundled by scripts/bundle-old-map.mjs with Leaflet.
+ */
+import * as L from "leaflet";
+
+/** How close two pins may be, in pixels, before they are drawn as one. */
+const TOUCHING = 40;
+
+function start(section) {
+  const facts = JSON.parse(section.getAttribute("data-live-map"));
+  const { words } = facts;
+  const frame = section.querySelector("[data-live-frame]");
+  const place = section.querySelector("[data-live-place]");
+  const find = section.querySelector("[data-live-find]");
+  const kinds = [...section.querySelectorAll("[data-live-kind]")];
+  const shown = section.querySelector("[data-live-shown]");
+  const from = section.querySelector("[data-live-from]");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const say = (key, n) => words[key].replace("{n}", String(n));
+
+  const read = () =>
+    [...section.querySelectorAll("[data-at]")].flatMap((element) => {
+      const [lat, lng] = element.getAttribute("data-at").split(",").map(Number);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return [];
+      const link = element.matches("a") ? element : element.querySelector("a[href]");
+      const named = element.querySelector("title") ?? link;
+      return [
+        {
+          element,
+          at: L.latLng(lat, lng),
+          title: (named?.textContent ?? "").trim(),
+          href: link?.getAttribute("href") ?? undefined,
+          note: element.querySelector(":scope > .muted")?.textContent.trim() ?? "",
+          id: element.getAttribute("data-id") ?? undefined,
+          kind: element.getAttribute("data-kind") ?? undefined,
+          approximate: element.hasAttribute("data-approximate"),
+          here: element.hasAttribute("data-here-pin"),
+        },
+      ];
+    });
+  let points = read();
+  if (points.length === 0 && !section.querySelector("[data-year-shown]")) return;
+
+  section.setAttribute("data-live-on", "");
+  frame.hidden = false;
+  const map = L.map(place, {
+    attributionControl: false,
+    zoomControl: false,
+    zoomAnimation: !calm,
+    fadeAnimation: !calm,
+    markerZoomAnimation: !calm,
+    inertia: !calm,
+    // The wheel scrolls the page until the map is being used.
+    scrollWheelZoom: false,
+    maxZoom: 19,
+  });
+  // At the bottom, where a pin's bubble rarely reaches.
+  L.control
+    .zoom({
+      position: "bottomright",
+      zoomInTitle: words.zoom_in,
+      zoomOutTitle: words.zoom_out,
+    })
+    .addTo(map);
+  L.tileLayer(facts.template, {
+    maxNativeZoom: facts.maxZoom,
+    maxZoom: 19,
+    referrerPolicy: "strict-origin",
+  }).addTo(map);
+  place.addEventListener("focusin", () => map.scrollWheelZoom.enable());
+  place.addEventListener("focusout", (event) => {
+    if (!place.contains(event.relatedTarget)) map.scrollWheelZoom.disable();
+  });
+
+  const boundsOf = (of) => L.latLngBounds(of.map((p) => p.at));
+  const fit = (of, animate) => {
+    // One pin alone at the closest zoom would show a few yards of street.
+    if (of.length > 0) {
+      map.fitBounds(boundsOf(of), {
+        padding: [40, 40],
+        maxZoom: facts.zoom ?? 16,
+        animate: animate && !calm,
+      });
+    }
+  };
+  /** Those the find box and the kinds leave. */
+  const wanted = () => {
+    const text = (find?.value ?? "").trim().toLocaleLowerCase();
+    const on = new Set(kinds.filter((k) => k.checked).map((k) => k.value));
+    return points.filter(
+      (p) =>
+        (kinds.length === 0 || on.has(p.kind)) &&
+        (text === "" || p.title.toLocaleLowerCase().includes(text)),
+    );
+  };
+
+  const layer = L.layerGroup().addTo(map);
+  /** The pin of each point now, drawn anew at each zoom. */
+  const pinOf = new Map();
+  /** The point the open bubble was opened from, whose pin is gone back to when it closes. */
+  let opener;
+
+  const node = (tag, name, text) => {
+    const made = document.createElement(tag);
+    if (name !== "") made.className = name;
+    if (text !== undefined) made.textContent = text;
+    return made;
+  };
+  const linkTo = (p) => {
+    const made = node(p.href === undefined ? "span" : "a", "", p.title);
+    if (p.href !== undefined) made.href = p.href;
+    return made;
+  };
+
+  const kept = new Map();
+  /** What the full map says is at a pin. */
+  const picturesAt = (id) => {
+    const address = `${from.getAttribute("action") ?? from.getAttribute("href")}?at=${encodeURIComponent(id)}`;
+    const asked =
+      kept.get(id) ??
+      fetch(address, { headers: { accept: "text/html" }, credentials: "same-origin" })
+        .then((answer) => {
+          if (!answer.ok) throw new Error(`Answered ${String(answer.status)}.`);
+          return answer.text();
+        })
+        .then((text) => {
+          const part = new DOMParser()
+            .parseFromString(text, "text/html")
+            .querySelector("[data-at-pin]");
+          if (part === null) throw new Error("Nothing at this pin.");
+          return part;
+        });
+    kept.set(id, asked);
+    asked.catch(() => kept.delete(id));
+    return asked;
+  };
+
+  const open = (at, content, point, keyboard) => {
+    opener = point;
+    const popup = L.popup({
+      minWidth: Math.min(300, place.clientWidth - 80),
+      maxWidth: Math.min(340, place.clientWidth - 60),
+      autoPanPadding: [12, 12],
+    })
+      .setLatLng(at)
+      .setContent(content)
+      .openOn(map);
+    popup
+      .getElement()
+      ?.querySelector(".leaflet-popup-close-button")
+      ?.setAttribute("aria-label", words.close);
+    if (keyboard) content.querySelector("a")?.focus();
+    return popup;
+  };
+  map.on("popupclose", () => {
+    const inside = place.querySelector(".leaflet-popup")?.contains(document.activeElement);
+    if (inside) (pinOf.get(opener) ?? place).focus({ preventScroll: true });
+  });
+
+  // Leaflet closes one by Escape only while the map itself has the focus.
+  place.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") map.closePopup();
+  });
+
+  const openOne = (p, keyboard) => {
+    const content = node("div", "live-popup");
+    const title = node("p", "live-popup-title");
+    title.append(linkTo(p));
+    content.append(title);
+    if (p.note !== "") content.append(node("p", "muted", p.note));
+    const popup = open(p.at, content, p, keyboard);
+    if (p.id === undefined || from === null) return;
+    const waiting = node("p", "muted", words.loading);
+    waiting.setAttribute("role", "status");
+    content.append(waiting);
+    picturesAt(p.id)
+      .then((part) => {
+        waiting.remove();
+        content.append(...[...part.childNodes].map((n) => document.importNode(n, true)));
+        if (!popup.isOpen()) return;
+        // Its size is known at once: a card's picture keeps its shape while it loads.
+        // Leaflet takes the content out and puts it back, which loses the focus.
+        const focused = document.activeElement;
+        popup.update();
+        if (content.contains(focused)) focused.focus({ preventScroll: true });
+      })
+      .catch(() => {
+        waiting.textContent = words.failed;
+      });
+  };
+  const openMany = (all, at, keyboard) => {
+    const content = node("div", "live-popup");
+    const list = node("ul", "live-popup-list");
+    for (const p of all) {
+      const row = node("li", "");
+      if (p.id === undefined || from === null) row.append(linkTo(p));
+      else {
+        const pick = node("a", "", p.title);
+        pick.href = p.href;
+        pick.addEventListener("click", (event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          openOne(p, true);
+        });
+        row.append(pick);
+      }
+      list.append(row);
+    }
+    content.append(list);
+    open(at, content, all[0], keyboard);
+  };
+
+  const draw = () => {
+    // A pin the keyboard is on is drawn anew: the focus goes to the one that has its point now.
+    const focused = [...pinOf].find(([, pin]) => pin === document.activeElement)?.[0];
+    layer.clearLayers();
+    pinOf.clear();
+    const zoom = map.getZoom();
+    const groups = [];
+    for (const p of wanted()) {
+      const spot = map.project(p.at, zoom);
+      const near = groups.find((g) => g.spot.distanceTo(spot) < TOUCHING);
+      if (near === undefined) groups.push({ spot, all: [p] });
+      else near.all.push(p);
+    }
+    for (const { all } of groups) {
+      const [first] = all;
+      const one = all.length === 1;
+      const bounds = boundsOf(all);
+      const at = one ? first.at : bounds.getCenter();
+      // Nothing to zoom in to: they stand on one spot, or the map is as close as it gets.
+      const same =
+        !one &&
+        (zoom >= map.getMaxZoom() || bounds.getNorthEast().distanceTo(bounds.getSouthWest()) < 4);
+      const size = one ? (first.here ? 30 : 24) : 36;
+      const look = one
+        ? `live-pin${first.approximate ? " live-pin-approximate" : ""}${first.here ? " live-pin-here" : ""}`
+        : "live-pin live-pin-many";
+      const marker = L.marker(at, {
+        icon: L.divIcon({
+          className: look,
+          iconSize: [size, size],
+          html: one ? "" : String(all.length),
+        }),
+        riseOnHover: true,
+      }).addTo(layer);
+      const element = marker.getElement();
+      for (const p of all) pinOf.set(p, element);
+      const label = one
+        ? [first.title, first.note].filter((t) => t !== "").join(", ")
+        : say(same ? "cluster_same" : "cluster", all.length);
+      element.setAttribute("aria-label", label);
+      element.title = one ? first.title : label;
+      const choose = (keyboard) => {
+        if (one) openOne(first, keyboard);
+        else if (same) openMany(all, at, keyboard);
+        else {
+          if (keyboard) place.focus({ preventScroll: true });
+          map.fitBounds(bounds, {
+            padding: [50, 50],
+            maxZoom: Math.max(zoom + 1, 19),
+            animate: !calm,
+          });
+          // Apart by less than one step of zoom shows: always at least one step closer.
+          if (map.getBoundsZoom(bounds, false, L.point(50, 50)) <= zoom) map.setView(at, zoom + 1);
+        }
+      };
+      marker.on("click", () => choose(false));
+      element.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        choose(true);
+      });
+    }
+    if (focused !== undefined) (pinOf.get(focused) ?? place).focus({ preventScroll: true });
+  };
+
+  /** The list keeps to what the map shows. */
+  const narrow = () => {
+    const left = wanted();
+    if (find !== null) {
+      const on = new Set(left.map((p) => p.element));
+      for (const p of points) p.element.hidden = !on.has(p.element);
+      shown.textContent = say("shown", left.length);
+    }
+    map.closePopup();
+    draw();
+    return left;
+  };
+
+  fit(points, false);
+  if (points.length === 0) map.setView([0, 0], 1);
+  map.on("zoomend", draw);
+  narrow();
+
+  let wait;
+  find?.addEventListener("input", () => {
+    clearTimeout(wait);
+    wait = setTimeout(() => fit(narrow(), true), 300);
+  });
+  find?.form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    clearTimeout(wait);
+    fit(narrow(), true);
+  });
+  for (const kind of kinds) kind.addEventListener("change", narrow);
+  section.querySelector("[data-live-whole]").addEventListener("click", () => fit(wanted(), true));
+
+  const full = section.querySelector("[data-live-full]");
+  if (document.fullscreenEnabled === true) {
+    full.hidden = false;
+    full.addEventListener("click", () => {
+      const done =
+        document.fullscreenElement === frame
+          ? document.exitFullscreen()
+          : frame.requestFullscreen();
+      done.catch(() => {
+        full.hidden = true;
+      });
+    });
+    frame.addEventListener("fullscreenchange", () => {
+      full.textContent = document.fullscreenElement === frame ? words.full_off : words.full;
+    });
+  }
+  new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(place);
+
+  // Another year: the same view, with that year's pins.
+  section.addEventListener("oculus-map", () => {
+    const none = points.length === 0;
+    points = read();
+    narrow();
+    if (none) fit(points, false);
+  });
+}
+
+for (const section of document.querySelectorAll("[data-live-map]:not([data-live-on])")) {
+  try {
+    start(section);
+  } catch (error) {
+    // The server's own drawing stays.
+    console.error("The moving map couldn't start.", error);
+    section.removeAttribute("data-live-on");
+    section.querySelector("[data-live-frame]").hidden = true;
+  }
+}

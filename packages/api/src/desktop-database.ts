@@ -29,7 +29,7 @@ import {
   renameSync,
   rmSync,
   statSync,
-  writeSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Env } from "./desktop.js";
@@ -105,13 +105,16 @@ function rewritePgpass(path: string, bytes: Buffer): void {
     chmodSync(file, 0o600);
   }
   const temporary = `${file}.${randomBytes(6).toString("hex")}.tmp`;
-  const fd = openSync(temporary, "wx", 0o600);
   try {
-    writeSync(fd, bytes);
-  } finally {
-    closeSync(fd);
-  }
-  try {
+    const fd = openSync(temporary, "wx", 0o600);
+    try {
+      // All of it, or an error: a nearly full disk takes part of a write
+      // without one, and the person's other passwords would go with the
+      // rename (S-1855).
+      writeFileSync(fd, bytes);
+    } finally {
+      closeSync(fd);
+    }
     renameSync(temporary, file);
   } finally {
     rmSync(temporary, { force: true });

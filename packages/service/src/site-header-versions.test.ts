@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newOrganizationId, type Issue, type OrganizationId, type SiteId } from "@oculus/core";
+import { PAGE_PARTS } from "@oculus/core/page-part-list";
 import {
   grantWriterRole,
   insertOrganization,
@@ -185,6 +186,34 @@ describe("the site's own (T-209b)", () => {
     expect((await design()).menus?.menus).toMatchObject({ main: [link("Start")] });
   });
 
+  it("come back on a site whose pages were arranged before a page had all its parts (F44)", async () => {
+    await drafts({ blocks: [words("First")] }, undefined);
+    ok(await publish());
+    const parts = PAGE_PARTS.news.map((p) => ({ part: p.key })).reverse();
+    ok(
+      await service.saveSiteHeaderFooterDraft(
+        as,
+        site,
+        {
+          header: { blocks: [words("Second")] },
+          footer: { blocks: [] },
+          pageParts: { news: parts },
+        },
+        { expectedVersion: 0 },
+      ),
+    );
+    ok(await publish());
+    // As an earlier Oculus stored it: without a part added to the page since.
+    await owner.execute(sql`
+      UPDATE public.site_header_footers SET document = document #- '{pageParts,news,0}',
+        version = version + 1, changed_at = clock_timestamp()
+      WHERE site_id = ${site}::uuid`);
+    ok(await restore(1));
+    const now = (await design()).headerFooter?.headerFooter;
+    expect(now).toMatchObject({ header: { blocks: [words("First")] } });
+    expect(now?.pageParts?.news).toHaveLength(parts.length);
+  });
+
   it("don't write over a draft someone else changed", async () => {
     await drafts({ blocks: [words("First")] }, undefined);
     ok(await publish());
@@ -243,6 +272,32 @@ describe("the site's own (T-209b)", () => {
     });
     expect(now.menus?.menus).toMatchObject({ main: [link("Kept", kept.id), link("Home")] });
     ok(await publish());
+  });
+
+  it("come back when a full menu's heading page is gone: its links stay under its words (S-1923)", async () => {
+    const gone = page("/gone");
+    ok(await service.saveSitePageChanges(as, site, { pages: [gone], versions: { [gone.id]: 0 } }));
+    const under = [link("One"), link("Two"), link("Three")];
+    const others = Array.from({ length: 29 }, (_, i) => link(`Link ${String(i)}`));
+    await drafts(undefined, {
+      main: [{ ...link("History", gone.id), children: under }, ...others],
+      footer: [],
+    });
+    ok(await publish());
+    await drafts(undefined, { main: [link("Home")], footer: [] });
+    ok(await publish());
+    ok(
+      await service.saveSitePageChanges(as, site, {
+        remove: [gone.id],
+        versions: { [gone.id]: 1 },
+      }),
+    );
+    ok(await publish());
+    // 32 links side by side would be more than a menu holds.
+    expect(ok(await restore(1))).toEqual({ leftOut: 1 });
+    expect((await design()).menus?.menus).toMatchObject({
+      main: [{ label: "History", children: under }, ...others],
+    });
   });
 
   it("come back when a box, or the builder before this one, leads to what is gone (S-1452)", async () => {

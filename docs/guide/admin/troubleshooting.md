@@ -2,7 +2,7 @@
 
 Start with the two places Oculus reports on itself, then find your symptom below.
 
-- **System settings › Health and Problems** (system managers). The Problems list shows what Oculus finds wrong in itself, with what to do. **Run the checks** tries each thing the host must allow, for real, and says what is in use and what to fix.
+- **System settings › Health** (system managers), with "Check my setup", what the server lets Oculus do, and the Problems list on one page. The Problems list shows what Oculus finds wrong in itself, with what to do. **Run the checks** tries each thing the host must allow, for real, and says what is in use and what to fix.
 - **`npm run host:check`** on the server does the same from the command line. It never prints a setting's value and changes nothing. On shared hosting add `--one-request` as `deploy/siteground/README.md` shows.
 - **On shared hosting,** `node ~/oculus-app/packages/api/dist/server-check-cli.js` says what is left to set up there and how, changing nothing ([Checking the server's set-up](../../SERVER-CHECK.md)).
 
@@ -33,7 +33,7 @@ Never paste a database URL, a secret key or a password into a message asking for
 
 ## Uploads fail
 
-- The file is larger than Oculus's limit or the host's (PHP's `post_max_size` on shared hosting); System settings › Health shows the smaller one.
+- The file is larger than Oculus's limit or the host's (PHP's `post_max_size` on shared hosting, which doesn't limit files added to records: those are sent in pieces); System settings › Health shows the smaller one.
 - The disk is short of space: uploads are refused when they would leave less free than the floor (5% or 2 GiB, whichever is smaller).
 - The virus scanner can't be reached, or the file is infected: [Virus scanning](scanning.md).
 

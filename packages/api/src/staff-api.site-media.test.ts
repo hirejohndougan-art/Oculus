@@ -266,6 +266,19 @@ describe("a site's media", () => {
     expect(shown?.settings?.favicon).toBe(square.id);
     // Someone who can't manage the site's settings can't choose it.
     expect((await put(w.a1, square.id, '"v1"', "cataloger")).statusCode).toBe(404);
+    // Nor can a picture that doesn't fit be put in its place, which every page would load (F44).
+    const swap = async (body: Buffer) => {
+      const now = (await listOf(w.a1)).find((m) => m.id === square.id);
+      return call("POST", `${mediaUrl(w.a1)}/${square.id}/replace`, "root", {
+        body,
+        ifMatch: `"v${String(now?.version)}"`,
+      });
+    };
+    const unfit = await swap(pngOf(1600, 401, new Uint8Array([3])));
+    expect(unfit.statusCode, unfit.body).toBe(422);
+    expect(unfit.body).toContain("unfit_favicon");
+    expect(unfit.body).toContain("1600 by 401");
+    expect((await swap(pngOf(128, 128, new Uint8Array([4])))).statusCode).toBe(200);
     // Back to none: the Oculus icon.
     const cleared = await call("PUT", `/api/sites/${w.a1}/search`, "root", {
       body: { indexing: "allow", description: "" },

@@ -185,3 +185,25 @@ export async function answerWhatYouHave(name = "A photo"): Promise<void> {
   fireEvent.click(screen.getByRole("radio", { name }));
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 }
+
+/**
+ * Holds the answers to requests whose address contains `part`, after
+ * `fakeServer`, until the function it gives is called: what a screen does
+ * while it waits.
+ */
+export function holdAnswers(part: string): () => void {
+  const answer = globalThis.fetch;
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const reply = await answer(input, init);
+      if (input.includes(part)) await held;
+      return reply;
+    }),
+  );
+  return release;
+}

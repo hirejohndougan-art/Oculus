@@ -53,7 +53,8 @@ export const EMPTY_FIELD_DISPLAY: SiteFieldDisplay = Object.freeze({
 
 const LIMITS = {
   maxDepth: 3,
-  maxValues: MAX_HIDDEN_FIELDS + MAX_FIELD_DISPLAY_TEMPLATES + 10,
+  // A template counts twice: its key and its list (S-1922).
+  maxValues: MAX_HIDDEN_FIELDS + 2 * MAX_FIELD_DISPLAY_TEMPLATES + 10,
   maxStringLength: 64,
   maxKeyLength: 64,
   maxTotalChars: (MAX_HIDDEN_FIELDS + MAX_FIELD_DISPLAY_TEMPLATES) * 70,

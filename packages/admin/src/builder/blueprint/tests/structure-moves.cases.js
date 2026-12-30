@@ -12,7 +12,7 @@ import {
   positionOf,
   lockedAt,
 } from "../tree-moves";
-import { move as treeMove } from "../tree";
+import { MAX_COLUMNS, move as treeMove } from "../tree";
 
 export const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -89,6 +89,14 @@ test("sections hold only columns; columns move between columns", () => {
     "inside",
     "the row of a column takes the widget inside",
   );
+});
+
+test("a section takes no more columns than a page may have", () => {
+  assert.equal(MAX_COLUMNS, 6);
+  const many = (n) => Array.from({ length: n }, (_, i) => col("y" + i));
+  const tree = (n) => [sec("s1", [col("a")]), sec("s2", many(n))];
+  assert.equal(canDrop(tree(5), "a", "y0", "after"), true);
+  assert.equal(canDrop(tree(6), "a", "y0", "after"), false);
 });
 
 test("a section with 10 columns takes no more", () => {

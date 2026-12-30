@@ -22,7 +22,13 @@ interface Series {
 }
 
 const numberOf = (typed: string): number | undefined => {
-  const plain = typed.replace(/[\s\u00a0$€£%]/g, "");
+  const plain = typed
+    .replace(/[\s\u00a0$€£%]/g, "")
+    .replace("\u2212", "-")
+    // Thousands with commas between, as a spreadsheet writes them in quotes: "12,500".
+    .replace(/^([+-]?\d{1,3})((?:,\d{3})+)(?=$|\.)/, (_all, first: string, rest: string) =>
+      first.concat(rest.replaceAll(",", "")),
+    );
   return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : undefined;
 };
 const parts = (list: unknown): readonly string[] =>

@@ -268,6 +268,8 @@ export const STANDARD_PAGES = Object.freeze([
   page("subjects", "built_in", "Subjects", "/subjects"),
   page("people", "built_in", "People", "/people"),
   page("places", "built_in", "Places", "/places"),
+  // Every place and item with a position, on a map that moves (S-3120).
+  page("map", "built_in", "Map", "/map"),
   page("about", "own", "About", "/about"),
   page("contact", "own", "Contact", "/contact"),
   page("reading", "own", "How to read our records", "/how-to-read-our-records"),
@@ -297,6 +299,7 @@ export type StandardPageKey = StandardPage["key"];
 
 /** The standard pages a site may hide; the others are always on. */
 export const HIDEABLE_PAGE_KEYS = Object.freeze([
+  "map",
   "exhibits",
   "news",
   "events",

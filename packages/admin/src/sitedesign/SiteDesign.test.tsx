@@ -3312,6 +3312,7 @@ describe("every page in the Pages tab (T-205d)", () => {
       "Hide Events",
       "Hide Exhibits",
       "Hide Lessons",
+      "Hide Map",
       "Hide News",
       "Hide Newspapers",
       "Hide Partner collections",

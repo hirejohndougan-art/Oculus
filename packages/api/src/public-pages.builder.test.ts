@@ -131,4 +131,23 @@ describe("a builder page on the public site", async () => {
     expect(reply.editInBuilder).toBeUndefined();
     expect(sitePage(look, built, found).editInBuilder).toBe(true);
   });
+
+  it("draws a link with a word in bold as one link (S-1896)", () => {
+    const link = { type: "home" };
+    const runs = [
+      { text: "Read ", link },
+      { text: "The Lamp", bold: true, link },
+      { text: ".", link },
+      { text: " Then rest." },
+    ];
+    const simple = page({
+      id: newRecordId(),
+      title: "About",
+      address: "/about",
+      blocks: [{ type: "richtext", content: [{ type: "paragraph", runs }] }],
+    });
+    expect(sitePage(look, simple, { ...found, page: simple }).body).toContain(
+      '<p><a href="/">Read <strong>The Lamp</strong>.</a> Then rest.</p>',
+    );
+  });
 });

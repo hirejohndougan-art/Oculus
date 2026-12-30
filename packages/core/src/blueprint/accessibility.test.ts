@@ -113,4 +113,33 @@ describe("colours and sizes of a page of Blueprint's editor", () => {
     expect(found(heading())).toEqual([]);
     expect(found(heading({ title_color: "#333333" }))).toHaveLength(1);
   });
+
+  it("checks words at the end of a gradient that fades to nothing (S-1894)", () => {
+    const on = (settings: object) =>
+      check(
+        box({ background: { type: "gradient", ...settings } }, heading({ title_color: "#fff" })),
+      );
+    expect(on({ grad_color: "#000000", grad_color_b: "#111111" })).toEqual([]);
+    const faded = [["serious", "builder_text_contrast", "w", "words"]];
+    expect(on({ grad_color: "#000000" })).toEqual(faded);
+    expect(on({ grad_color: "#000000", grad_color_b: "transparent" })).toEqual(faded);
+  });
+
+  it("checks words on a colour laid over their background, as see-through as it is (S-1894)", () => {
+    const over = (settings: object, color = "") =>
+      check(box(settings, heading(color ? { title_color: color } : {}))).length;
+    const dark = { type: "classic", color: "#000000" };
+    expect(over({ overlay: dark, overlay_opacity: { size: 0.9, unit: "" } })).toBe(1);
+    expect(over({ overlay: dark, overlay_opacity: { size: 0.9, unit: "" } }, "#ffffff")).toBe(0);
+    expect(over({ overlay: dark, overlay_opacity: { size: 0.1, unit: "" } })).toBe(0);
+    // A picture, or a colour mixed with what is under it, can't be measured.
+    expect(over({ overlay: { ...dark, image: { recordId: "r" } } })).toBe(0);
+    expect(over({ overlay: dark, overlay_blend: "multiply" })).toBe(0);
+  });
+
+  it("leaves what is hidden on the live site for when it is shown there (S-1895)", () => {
+    const faint = heading({ title_color: "#eeeeee" });
+    expect(check(box({}, faint))).toHaveLength(1);
+    expect(check(box({ _draft: "yes" }, faint))).toEqual([]);
+  });
 });

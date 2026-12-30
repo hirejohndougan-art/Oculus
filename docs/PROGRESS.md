@@ -4,6 +4,16 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-29 8:58 PM CT · Merge run · Merged: B22 to B25 (S-3100, S-3110, S-3120, S-3130, S-3140, S-3150) and full review runs F34, F36, F40 to F44 and F50 (John's list)
+
+- Large files in pieces up to 2 GB, a full map under Explore, the Updates page as one card, one Health tab, drawings for places with no photo, and 114 problems fixed by the review, under S-1830 to S-1999. The full test passed on PostgreSQL 15 and 19 (run 52651257239): 15,831 tests and 76 in the browser. Baseline 15,654 to 15,831. 52 of the 56 review runs are merged. No database update.
+- The old maps browser test failed at a picture ("Unable to capture screenshot"), on main without these branches too (run 52604832277, PostgreSQL 15): that one answer from the browser is now asked again, up to five times (`picture` in e2e/helpers.ts). No check changed. The full map's browser test now takes its own places off the site afterwards, since two map tests after it counted them.
+- The start-up budget is full: 332 of 332 modules. The next branch that adds one to a one-request start must load it on demand. S-1938 is filed, not built.
+
+## 2026-12-29 8:20 PM CT · Chat with John · Built, for the next merge run: S-3240 (B35)
+
+- The page builder has one bar, and Elements, Pages, Look and Details in one panel on the left, opening on the elements. Exhibits open in it. The admin's 2,822 tests and 23 browser tests pass; the full test is the merge run's.
+
 ## 2026-12-29 5:35 PM CT · Chat with John · Built and held: S-3230
 
 - Exhibits are ticked and moved, deleted, put back or erased together, and the Trash can be emptied at once. Exhibits that only link to each other can now be erased together; one at a time was refused, and the 30-day erasing still refuses them (not fixed here).

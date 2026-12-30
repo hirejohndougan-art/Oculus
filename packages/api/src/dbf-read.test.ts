@@ -73,4 +73,12 @@ describe("readDbf", () => {
       codeOf(() => readDbf(broken, LIMITS, fpt));
     }
   });
+
+  it("reads a number whose damaged header asks for more digits than there are (S-1833)", () => {
+    const { dbf } = writeDbf([{ name: "WEIGHT", type: "B", length: 8 }], [["1"], ["2"]]);
+    dbf.writeDoubleLE(12.5, 32 + 32 + 1 + 1);
+    dbf.writeDoubleLE(Number.NaN, 32 + 32 + 1 + 9 + 1);
+    dbf[32 + 17] = 200;
+    expect(readDbf(dbf, LIMITS).rows).toEqual([["12.5"], [""]]);
+  });
 });

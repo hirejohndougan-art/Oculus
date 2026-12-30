@@ -43,7 +43,7 @@ export function iconMark(s: Settings, label = ""): string {
     label
       ? drawing.replace(
           'aria-hidden="true" focusable="false"',
-          `role="img" aria-label="${escapeText(label)}"`,
+          () => `role="img" aria-label="${escapeText(label)}"`,
         )
       : drawing
   }</span>`;

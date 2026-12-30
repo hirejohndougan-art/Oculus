@@ -26,7 +26,7 @@ Signed update packages (for servers with `OCULUS_UPDATE_DIR` and `OCULUS_UPDATE_
 - The site stays on the version it had. Read the update log (`~/oculus-update.log` on shared hosting) and the progress and status files the tab shows.
 - A failure after a database backup names the backup. To go back, restore it ([Backups and restoring](backups-and-restoring.md)): everything since the backup is undone.
 - If GitHub can't be reached, or `main`'s history was rewritten, nothing is installed and the log says a person must look.
-- After any update, open System settings › Health and Problems. Copy new `index.php` and `.htaccess` files from `deploy/siteground/` by hand on shared hosting when they changed (the update script keeps Oculus and the admin's built files up to date, not every file in `public_html`).
+- After any update, open System settings › Health, which has the Problems list too. Copy new `index.php` and `.htaccess` files from `deploy/siteground/` by hand on shared hosting when they changed (the update script keeps Oculus and the admin's built files up to date, not every file in `public_html`).
 
 ## Stopping or slowing updates
 

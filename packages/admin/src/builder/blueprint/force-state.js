@@ -40,7 +40,7 @@ function collect(rules, out) {
       const inner = [];
       collect(r.cssRules, inner);
       if (inner.length) {
-        out.push("@supports " + r.conditionText + "{" + inner.join("") + "}");
+        out.push((r.containerQuery ? "@container " : "@supports ") + r.conditionText + "{" + inner.join("") + "}");
       }
     }
   }
@@ -114,6 +114,16 @@ function unwatch() {
   }
   observer = null;
   observedDoc = null;
+}
+
+/** The canvas was drawn again: its stylesheets change without the page changing (Oculus, sheets.js). */
+export function redrawHoverPreview() {
+  if (on && !queued) {
+    queued = window.setTimeout(() => {
+      queued = 0;
+      apply();
+    }, 60);
+  }
 }
 
 /** Turn the preview on or off, for the given element. */

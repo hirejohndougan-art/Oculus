@@ -348,7 +348,7 @@ export function elementMenuItems(d) {
       /* translators: %d: number of elements */
       {
         label: sprintf(__("Duplicate %d elements", "blueprint-builder"), n),
-        run: () => state.multi.forEach((x) => actions.duplicate(x)),
+        run: () => actions.duplicateMany(state.multi),
         keys: "Ctrl+D",
       },
       {

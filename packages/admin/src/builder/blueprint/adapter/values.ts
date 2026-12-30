@@ -106,7 +106,11 @@ export function htmlRich(
 
   const push = (text: string, marks: Marks) => {
     const last = runs.at(-1);
-    let shown = text.replace(/[\s\u200b\ufeff]+/g, " ");
+    // Marks nobody sees, pasted with words (a soft hyphen, a direction), can't be saved: only the
+    // joiners emoji and several scripts are written with stay (S-1896).
+    let shown = text
+      .replace(/[\s\u200b\ufeff]+/g, " ")
+      .replace(/(?![\u200c\u200d])[\p{Cc}\p{Cf}]/gu, "");
     if (shown.startsWith(" ") && (last === undefined || last.text.endsWith(" ")))
       shown = shown.slice(1);
     if (shown === "") return;

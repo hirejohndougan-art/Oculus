@@ -76,6 +76,13 @@ describe("what notifications say", () => {
     expect(say({ kind: "records_published", count: 3 })).toBe(
       "3 records you sent for review were published",
     );
+    // As many as are read at once: there may be more (S-1995).
+    expect(say({ kind: "records_published", count: 200, more: true })).toBe(
+      "200+ records you sent for review were published",
+    );
+    expect(say({ kind: "text_read", count: 200, more: true })).toBe(
+      "The text you asked to be read is ready, for 200+ files",
+    );
     expect(say({ kind: "nagpra_due", detail: "notice_late", on: "2026-12-01" })).toBe(
       "A NAGPRA notice is overdue: it was due Dec 1, 2026",
     );

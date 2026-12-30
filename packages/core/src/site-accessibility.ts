@@ -29,6 +29,7 @@
  */
 import { PART_GROUNDS, checkElementsAccessibility } from "./blueprint/accessibility.js";
 import { elementBlocks } from "./blueprint/blocks.js";
+import { hiddenElements } from "./blueprint/walk.js";
 import type { BlueprintPage } from "./blueprint/types.js";
 import type { SiteHeaderFooter } from "./site-header-footer.js";
 import {
@@ -371,11 +372,14 @@ function checkBlocks(
         });
         return;
       }
+      // One of the site's own pictures only warns: pages were published with
+      // some before they were checked (S-1899).
+      case "media":
       case "image": {
         const why = unhelpfulDescription(block.description);
         if (why !== undefined) {
           out.add(
-            "serious",
+            block.type === "media" ? "minor" : "serious",
             "image_description_unhelpful",
             [...at, "description"],
             atKey,
@@ -523,7 +527,11 @@ function checkElements(
       );
     }
   }
-  const shown = elementBlocks(blueprint.elements).filter((b) => b.decoration !== true);
+  // What is hidden on the live site is checked when it is shown there.
+  const hidden = hiddenElements(blueprint.elements);
+  const shown = elementBlocks(blueprint.elements).filter(
+    (b) => b.decoration !== true && !hidden.has(b.elementId),
+  );
   checkBlocks(
     out,
     shown.map((b) => b.block),

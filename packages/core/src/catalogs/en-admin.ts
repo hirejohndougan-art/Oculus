@@ -1738,7 +1738,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.site_lock.site_name_has_a_password": "{siteName} has a password",
   "admin.frame.site_selector.choose_a_site": "Choose a site",
   "admin.frame.site_selector.site": "Site",
-  "admin.frame.update_notice.close_this_notice": "Close this notice",
   "admin.frame.update_notice.it_changes_the_database_it":
     "It changes the database. It has been downloaded and checked, and is ready to install with npm run release -- install on the server.",
   "admin.frame.update_notice.it_changes_the_database_so":
@@ -1748,26 +1747,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.update_notice.it_doesn_t_change_the_2":
     "It doesn't change the database, so it can be installed from the Updates tab.",
   "admin.frame.update_notice.hide_this_notice": "Hide this notice",
-  "admin.frame.update_notice.getting_the_new_version_ready": "getting the new version ready",
-  "admin.frame.update_notice.backing_up_the_database": "backing up the database",
-  "admin.frame.update_notice.applying_the_database_changes": "applying the database changes",
-  "admin.frame.update_notice.giving_the_site_s_database_user":
-    "giving the site's database user its rights",
-  "admin.frame.update_notice.copying_the_admin_s_files_into":
-    "copying the admin's files into place",
-  "admin.frame.update_notice.switching_to_the_new_version": "switching to the new version",
-  "admin.frame.update_notice.commit_commit": "commit {commit}",
-  "admin.frame.update_notice.version_version": "version {version}",
-  "admin.frame.update_notice.oculus_was_updated_to_what": "Oculus was updated to {what}.",
-  "admin.frame.update_notice.the_update_to_what_didn_t": "The update to {what} didn't finish.",
-  "admin.frame.update_notice.it_finished_at": "It finished {at}.",
-  "admin.frame.update_notice.updating": "updating",
-  "admin.frame.update_notice.the_database_was_backed_up_first":
-    "The database was backed up first, in {backup}.",
-  "admin.frame.update_notice.it_stopped_at_while_step_so":
-    "It stopped {at} while {step}, so the site stays on its version.{what}",
-  "admin.frame.update_notice.what_only_system_managers_see_this":
-    "{what} Only system managers see this.",
   "admin.frame.update_notice.oculus_version_is_available": "Oculus {version} is available.",
   "admin.frame.update_notice.published_published_at": "published {publishedAt}",
   "admin.frame.update_notice.built_built_at_what_only_system":
@@ -4181,6 +4160,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.photo_metadata.bit_rate_kbit_s": "{bitRate} kbit/s",
   "admin.records.photo_metadata.a_browser_can_t_play_this":
     "A browser can't play this file as it is: convert it first (to MP4 with H.264 video and AAC sound, or to MP3 for sound only). It is still stored as it is.",
+  "admin.records.upload_guide.too_many_uploads":
+    "You have 20 large uploads that were never finished. They clear by themselves after two days; then add this file again.",
+  "admin.records.upload_guide.in_pieces":
+    "Large files are sent in pieces. If the connection drops, keep this page open and it carries on by itself.",
+  "admin.records.upload_guide.which_play": "Which video and sound files play?",
+  "admin.records.upload_guide.best":
+    "Best for everyone: MP4 with H.264 video and AAC sound, or MP3 for sound only.",
+  "admin.records.upload_guide.also":
+    "These play in current browsers too: WebM with VP9 or VP8 video, and M4A, WAV or FLAC sound.",
+  "admin.records.upload_guide.av1":
+    "AV1, in MP4 or WebM, is the most modern and makes the smallest files, but older iPhones, iPads and Macs can't play it.",
+  "admin.records.upload_guide.some":
+    "H.265 (HEVC) and MKV play only in some browsers. Convert them to MP4 with H.264 first.",
+  "admin.records.upload_guide.download_only":
+    "MOV (what iPhones usually record), AVI and OGG are kept and can be downloaded, but don't play here.",
+  "admin.records.upload_guide.never_converts":
+    "Oculus never converts a recording. Keep your original, and add an MP4 copy for people to watch.",
+  "admin.records.upload_guide.av1_file":
+    "This video is AV1. Older iPhones, iPads and Macs can't play it; MP4 with H.264 video plays for everyone.",
   "admin.records.ead_import.level.fonds": "{count, plural, one {# fonds} other {# fonds}}",
   "admin.records.ead_import.level.series": "{count, plural, one {# series} other {# series}}",
   "admin.records.ead_import.level.collection":
@@ -4755,9 +4753,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.no_connection_for_backups_is_set":
     "No connection for backups is set. Ask whoever runs the server to set OCULUS_BACKUP_DATABASE_URL to the database owner's connection (the one updates use).",
   "admin.settings.backups.this_server_has_no_postgre_sql":
-    "This server has no PostgreSQL backup tools (pg_dump) as new as the database. Until it does, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+    "This server has no PostgreSQL backup tools (pg_dump) as new as the database. Until it does, keep your host's own backups.",
   "admin.settings.backups.this_server_s_postgre_sql_backup":
-    "This server's PostgreSQL backup tools are older than the database. Until newer ones are found, keep your host's own backups (on SiteGround: Site Tools › Security › Backups).",
+    "This server's PostgreSQL backup tools are older than the database. Until newer ones are found, keep your host's own backups.",
   "admin.settings.backups.the_database_server_is_too_old":
     "The database server is too old to back up.",
   "admin.settings.backups.the_database_backup_tool_stopped_with":
@@ -4789,6 +4787,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.another_oculus_install_on_this_account":
     "Another Oculus install on this account already uses this backup folder, and two installs sharing one would delete each other's backups. Give each install its own folder with OCULUS_BACKUP_DIR (a staging copy needs its own).",
   "admin.settings.backups.the_backup_folder_can_t_be": "The backup folder can't be made or read.",
+  "admin.settings.backups.the_files_folder_isn_t_there":
+    "The folder with the stored files isn't there, or belongs to another install, so no full backup was made. Check OCULUS_FILES_DIR and that its disk is connected.",
   "admin.settings.backups.there_wasn_t_enough_free_space":
     "There wasn't enough free space on the disk for the backup.",
   "admin.settings.backups.the_backup_failed": "The backup failed.",
@@ -5605,7 +5605,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.removed_files": "Removed files",
   "admin.settings.settings.backups": "Backups",
   "admin.settings.settings.claude": "Claude",
-  "admin.settings.settings.problems": "Problems",
   "admin.settings.settings.health": "Health",
   "admin.settings.settings.save_name": "Save name",
   "admin.settings.settings.cancel": "Cancel",
@@ -6004,26 +6003,32 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "From then on, {organizationName}’s day begins and ends in {target}. A record held back until a date becomes public when that day begins there, which can be some hours earlier or later than it is now. Records already public or held back are brought into line at the next daily check of access restrictions.",
   "admin.settings.updates.updates": "Updates",
   "admin.settings.updates.the_update_job_hasn_t":
-    "The update job hasn't run yet. Add it to the host's scheduled jobs (cron), as deploy/siteground/README.md says, and this shows its first check within half an hour.",
+    "The update job hasn't run yet. Add it to your host's scheduled jobs (cron), as the install guide says, and this shows its first check within half an hour.",
   "admin.settings.updates.the_update_job_s_status":
     "The update job's status can't be read. Look at ~/oculus-update.log on the server.",
+  "admin.settings.updates.exact_version":
+    "Commit {commit} on {branch}, database version {database}",
+  "admin.settings.updates.install_by_itself_off":
+    "Off: every update waits here, and the bell tells you, until you press Update.",
+  "admin.settings.updates.install_by_itself_on":
+    "On: most updates install within half an hour, without asking. Some still wait here for you to press Update.",
+  "admin.settings.updates.install_by_itself": "Install updates automatically",
+  "admin.settings.updates.for_this_choice": "For changing how updates install",
+  "admin.settings.updates.update_settings": "Update settings",
+  "admin.settings.updates.show_older": "Show older updates",
+  "admin.settings.updates.nothing_listed": "Small internal changes, nothing listed.",
+  "admin.settings.updates.n_changes":
+    "{count, plural, =0 {Small internal changes} one {# change} other {# changes}}",
+  "admin.settings.updates.recent_updates": "Recent updates",
+  "admin.settings.updates.starts_soon":
+    "Starting the update. It begins within 5 minutes, usually at once, and shows here step by step.",
+  "admin.settings.updates.up_to_date": "Oculus is up to date",
   "admin.settings.updates.the_update_job_hasn_t_2":
-    "The update job hasn't run since then, so this site has stopped updating itself. Check the host's scheduled jobs (on SiteGround: Site Tools, Devs, Cron Jobs) for update.sh --when-due every 5 minutes, and read ~/oculus-update.log on the server.",
-  "admin.settings.updates.up_to_date_with_github": "Up to date with GitHub.",
-  "admin.settings.updates.updated_to_the_latest_version":
-    "Updated to the latest version from GitHub at the last check.",
-  "admin.settings.updates.github_is_still_building_this":
-    "GitHub is still building this version. The update job installs it by itself when the build is published (usually within a few minutes), or builds it on this server after half an hour. Install update builds it on this server at once.",
+    "The update job has stopped, so Oculus isn't updating. Check your host's scheduled jobs (cron) for update.sh --when-due every 5 minutes, and read ~/oculus-update.log on the server.",
   "admin.settings.updates.github_couldn_t_be_reached":
     "GitHub couldn't be reached at the last check. The job tries again in half an hour.",
   "admin.settings.updates.the_version_on_github_doesn":
     "The version on GitHub doesn't follow this one (its history was rewritten), so nothing is updated until a person looks. See ~/oculus-update.log on the server.",
-  "admin.settings.updates.running": "Running",
-  "admin.settings.updates.available": "Available",
-  "admin.settings.updates.nothing_newer_this_is_the": "nothing newer: this is the latest version",
-  "admin.settings.updates.update": "Update",
-  "admin.settings.updates.check_for_updates_now": "Check for updates now",
-  "admin.settings.updates.checking_for_updates": "Checking for updates",
   "admin.settings.updates.only_system_managers_can_update":
     "Only system managers can update Oculus.",
   "admin.settings.updates.loading": "Loading…",
@@ -6071,24 +6076,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.save": "Save",
   "admin.settings.updates.saving_asks_for_your_password":
     "Saving asks for your password and a code again.",
-  "admin.settings.updates.this_server_is_running_running": "This server is running {running}",
-  "admin.settings.updates.commit_name": "(commit {name})",
-  "admin.settings.updates.it_updates_itself_from_git_hub":
-    "It updates itself from GitHub about every 30 minutes",
-  "admin.settings.updates.following_name": "following {name}",
-  "admin.settings.updates.last_checked_checked_at": "Last checked: {checkedAt}.",
   "admin.settings.updates.the_last_update_commit_name_failed":
     "The last update (commit {name}) failed, so the site stays on its version. The details are in ~/oculus-update.log on the server.",
-  "admin.settings.updates.database_version_database": "database version {database}",
-  "admin.settings.updates.website_version_version_what": "website version {version}{what}",
-  "admin.settings.updates.no_database_changes": "no database changes",
-  "admin.settings.updates.n_database_changes":
-    "{databaseChanges, plural, one {# database change} other {# database changes}}",
-  "admin.settings.updates.running_commit_name": "{running} (commit {name})",
-  "admin.settings.updates.latest_commit_name_with_changes":
-    "{latest} (commit {name}), with {changes}",
-  "admin.settings.updates.what_you_asked_at_requested_at":
-    "{what}: you asked at {requestedAt}. The server's update job starts within 5 minutes and installs a newer version unless it changes the database (building it on this server if GitHub hasn't published its build yet). You can leave this page: the progress shows here, and you'll see a notice when it finishes the next time you sign in.",
   "admin.settings.updates.starting": "Starting…",
   "admin.settings.updates.downloading_the_new_version_from_git":
     "Downloading the new version from GitHub…",
@@ -6182,41 +6171,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates.last_automatic_step_at_what": "Last automatic step, {at}: {what}",
   "admin.settings.updates.install_updates_automatically": "Install updates automatically",
   "admin.settings.updates.from_time_zone": "From ({timeZone})",
-  "admin.settings.updates_card.a_new_version_is_ready": "A new version is ready",
-  "admin.settings.updates_card.installing": "Installing…",
-  "admin.settings.updates_card.install_update": "Install update",
-  "admin.settings.updates_card.install_asks_whether_to_back":
-    "Install asks whether to back up the database first, then installs. The site stays up while it works.",
-  "admin.settings.updates_card.install_asks_whether_to_back_2":
-    "Install asks whether to back up the database first, then for the database owner's password. The site stays up while it works.",
-  "admin.settings.updates_card.see_what_s_new": "See what's new",
+  "admin.settings.updates_card.version_version": "Version {version}",
+  "admin.settings.updates_card.see_all": "See all {count} changes",
+  "admin.settings.updates_card.checking": "Checking…",
+  "admin.settings.updates_card.check_for_updates": "Check for updates",
+  "admin.settings.updates_card.updating": "Updating…",
+  "admin.settings.updates_card.update_now": "Update now",
+  "admin.settings.updates_card.update": "Update",
+  "admin.settings.updates_card.an_update_is_ready": "An update is ready",
   "admin.settings.updates_card.what_this_update_brings": "What this update brings",
   "admin.settings.updates_card.close": "Close",
-  "admin.settings.updates_card.no_database_changes": " · no database changes",
   "admin.settings.updates_card.the_changes": "The changes",
   "admin.settings.updates_card.back_up_the_database_first": "Back up the database first?",
   "admin.settings.updates_card.yes_back_up_first": "Yes, back up first",
-  "admin.settings.updates_card.no_install_without_a_backup": "No, install without a backup.",
-  "admin.settings.updates_card.this_update_changes_the_database":
-    "This update changes the database, so only if you made a backup with your host just now.",
-  "admin.settings.updates_card.this_update_doesn_t_change":
-    "This update doesn't change the database.",
-  "admin.settings.updates_card.i_made_a_backup_with":
-    "I made a backup with my host just now (SiteGround: Site Tools › Security › Backups › Create).",
+  "admin.settings.updates_card.no_install_without_a_backup": "No, update without a backup.",
+  "admin.settings.updates_card.i_made_a_backup_with": "I made a backup with my host just now.",
   "admin.settings.updates_card.cancel": "Cancel",
-  "admin.settings.updates_card.continue": "Continue",
-  "admin.settings.updates_card.n_improvements_and_fixes":
-    "{count, plural, one {# improvement or fix} other {# improvements and fixes}}",
-  "admin.settings.updates_card.no_database_changes_2": "no database changes",
-  "admin.settings.updates_card.includes_n_database_changes":
-    "includes {migrations, plural, one {# database change} other {# database changes}}",
   "admin.settings.updates_card.checked_checked_at": "checked {checkedAt}",
-  "admin.settings.updates_card.commit_name": "Commit {name}",
-  "admin.settings.updates_card.version_version_commit_name": "Version {version} (commit {name})",
-  "admin.settings.updates_card.n_database_changes":
-    "{databaseChanges, plural, one {# database change} other {# database changes}}",
-  "admin.settings.updates_card.version_version_commit_name_n_improvements":
-    "Version {version} (commit {name}) · {count, plural, one {# improvement or fix} other {# improvements and fixes}}{what}",
   "admin.settings.updates_card.and_more_more_too_many_to":
     "And {more} more, too many to list here.",
   "admin.settings.updates_card.name_recommended_oculus_saves_a_copy":
@@ -6224,10 +6195,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_database.the_update_job_has_started":
     "The update job has started and is ready for the owner's password. This page updates by itself.",
   "admin.settings.updates_database.update_progress": "Update progress",
+  "admin.settings.updates_database.updating_the_database": "Updating the database",
+  "admin.settings.updates_database.updating_to_version": "Updating to version {version}",
+  "admin.settings.updates_database.updating_oculus": "Updating Oculus",
   "admin.settings.updates_database.updating": "Updating…",
   "admin.settings.updates_database.next": "Next",
   "admin.settings.updates_database.you_can_leave_this_page":
-    "You can leave this page: the update keeps going, and you'll see how it went here and as a notice the next time you sign in. If a step fails, the site stays on its current version.",
+    "You can leave this page; the update keeps going. If a step fails, Oculus stays on its current version.",
   "admin.settings.updates_database.installing": "installing",
   "admin.settings.updates_database.no_backup_had_been_made": "No backup had been made by Oculus.",
   "admin.settings.updates_database.some_of_the_changes_may":
@@ -6245,14 +6219,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_database.withdraw_their_request": "Withdraw their request",
   "admin.settings.updates_database.update": "Update…",
   "admin.settings.updates_database.update_with_the_database_changes":
-    "Update with the database changes",
-  "admin.settings.updates_database.oculus_doesn_t_back_up":
-    "Oculus doesn't back up first, as you chose (you confirmed your host's own backup). It applies the changes as the database's owner and switches to the new version.",
-  "admin.settings.updates_database.oculus_backs_up_the_database":
-    "Oculus backs up the database first, then applies the changes as the database's owner and switches to the new version.",
+    "Database password for this update",
   "admin.settings.updates_database.the_database_owner_s_user": "The database owner's user name",
   "admin.settings.updates_database.the_postgresql_user_that_ran":
-    "The PostgreSQL user that ran Oculus's setup (on SiteGround, the one you made in Site Tools > Site > PostgreSQL), not the site's own database user.",
+    "The PostgreSQL user that ran Oculus's setup, not the site's own database user.",
   "admin.settings.updates_database.the_database_owner_s_password": "The database owner's password",
   "admin.settings.updates_database.update_2": "Update",
   "admin.settings.updates_database.cancel": "Cancel",
@@ -6268,15 +6238,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_database.waiting_for_the_server_s":
     "Waiting for the server's update job to start. The password is handed to the server, which holds it in memory until the job takes it.",
   "admin.settings.updates_database.password_goes_to_job":
-    "The owner's password goes to the server's update job (it starts within 5 minutes), is held only in memory until then, and is never stored unless you choose to remember it below. You don't need to keep this page open.",
-  "admin.settings.updates_database.uses_saved_sign_in":
-    "It uses the database owner's sign-in saved on this server (user {owner}), so you don't type it. You don't need to keep this page open.",
+    "This update needs the database owner's password. It is kept only in memory until the update starts, and never stored unless you choose that below.",
   "admin.settings.updates_database.remember_sign_in":
-    "Remember the owner's sign-in on this server, so later database updates install without typing it",
+    "Remember it on this server, so later updates don't ask",
   "admin.settings.updates_database.remember_risk":
     "Saved sealed with the server's secret key, never in the database. Anyone who gets into your hosting account's files could still open it and take full control of the database. You can forget it at any time on this tab.",
   "admin.settings.updates_database.asked_with_saved":
-    "The update job will install it with the saved sign-in (it starts within 5 minutes, or at once where the host allows). This page updates by itself.",
+    "Starting the update. It begins within 5 minutes, usually at once, and shows here step by step.",
   "admin.settings.updates_database.asked_waiting":
     "Asked at {at}; the update job takes it within about 5 minutes. The request lapses at {expires} if the job hasn't taken it by then. This page updates by itself.",
   "admin.settings.updates_database.asked_lapsed":
@@ -6287,25 +6255,23 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The saved owner's sign-in isn't there any more, or can't be opened. Type the owner's password instead, or save it again.",
   "admin.settings.updates_database.database_unreachable":
     "The database couldn't be reached to check the owner's password. Try again in a minute.",
-  "admin.settings.updates_database.saved_sign_in_title": "Saved database owner sign-in",
+  "admin.settings.updates_database.saved_sign_in_title": "Database password",
   "admin.settings.updates_database.not_saved":
-    "Not saved: database updates ask for the owner's password each time. You can save it so they don't.",
-  "admin.settings.updates_database.save_sign_in_open": "Save the owner's sign-in…",
+    "Not saved, so some updates ask for it. Save it and Update does everything by itself.",
+  "admin.settings.updates_database.save_sign_in_open": "Save it…",
   "admin.settings.updates_database.save_explained":
-    "Oculus checks the user name and password against the database first, and saves them only if they belong to the owner of Oculus's tables. Later database updates then install without asking for them.",
+    "Oculus checks the user name and password against the database first, and saves them only if they belong to the owner of Oculus's tables. Updates then never ask for them.",
   "admin.settings.updates_database.save_sign_in": "Save",
   "admin.settings.updates_database.saved_since":
-    "The database owner's sign-in (user {owner}) is saved on this server since {when}, so database updates install without typing it.",
+    "Saved since {when} for user {owner}, so updates never ask for it.",
   "admin.settings.updates_database.saved_does_not_open":
     "A sign-in for user {owner} is saved, but this server can't open it (its secret key changed). Forget it and save it again.",
-  "admin.settings.updates_database.forget_sign_in": "Forget the saved sign-in",
+  "admin.settings.updates_database.forget_sign_in": "Forget it",
   "admin.settings.updates_database.forget_confirm":
-    "Forget it? Later database updates will ask for the owner's password again.",
-  "admin.settings.updates_database.forget_yes": "Forget it",
+    "Forget it? Updates will then ask for it when they need it.",
+  "admin.settings.updates_database.forget_yes": "Yes, forget it",
   "admin.settings.updates_database.save_locked":
     "Too many wrong owner passwords: saving waits an hour. Check the owner's password in your host's database settings.",
-  "admin.settings.updates_database.asked_again":
-    "You will be asked for your own password and code again.",
   "admin.settings.updates_database.building_the_new_version": "building the new version",
   "admin.settings.updates_database.backing_up_the_database": "backing up the database",
   "admin.settings.updates_database.applying_the_database_changes": "applying the database changes",
@@ -6325,17 +6291,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_database.value_min_sec_s": "{value} min {sec} s",
   "admin.settings.updates_database.getting_the_new_version_ready": "Getting the new version ready",
   "admin.settings.updates_database.backing_up_the_database_3": "Backing up the database",
-  "admin.settings.updates_database.applying_the_database_changes_3":
-    "Applying the database changes",
-  "admin.settings.updates_database.giving_the_site_s_database_user_2":
-    "Giving the site's database user its rights",
-  "admin.settings.updates_database.copying_the_admin_s_files_into_2":
-    "Copying the admin's files into place",
   "admin.settings.updates_database.switching_to_the_new_version_3": "Switching to the new version",
-  "admin.settings.updates_database.commit_name": "commit {name}",
-  "admin.settings.updates_database.version_version_commit_name":
-    "version {version} (commit {name})",
-  "admin.settings.updates_database.installing_target": "Installing {target}",
   "admin.settings.updates_database.started_started_now_ago": "Started {started}, {now} ago",
   "admin.settings.updates_database.done_what": "Done{what}",
   "admin.settings.updates_database.working_what": "Working… {what}",
@@ -6343,7 +6299,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "No sign of life from the update job for {now}: it may have stopped. If nothing changes within a few minutes, look at ~/oculus-update.log on the server.",
   "admin.settings.updates_database.it_took_at": "(it took {at})",
   "admin.settings.updates_database.the_update": "The update",
-  "admin.settings.updates_database.the_database_update": "The database update",
   "admin.settings.updates_database.to_version_version": "to version {version}",
   "admin.settings.updates_database.what_what2_commit_commit_was_installed":
     "{what}{what2} (commit {commit}) was installed at {at}{took}.",
@@ -6375,21 +6330,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The install request is no longer waiting (it lapsed after 30 minutes, or someone withdrew or replaced it). Ask again.",
   "admin.settings.updates_database.that_update_isn_t_the_one":
     "That update isn't the one waiting any more. Reload the page and look again.",
-  "admin.settings.updates_database.for_installing_a_database_update":
-    "For installing a database update",
-  "admin.settings.updates_database.n_changes":
-    "{migrations, plural, one {# change} other {# changes}}",
-  "admin.settings.updates_database.this_update_changes_the_database_changes":
-    "This update changes the database ({changes}), so it needs the database owner's password. You can also install it over SSH with {name}.",
-  "admin.settings.updates_database.version_version": "version {version}",
-  "admin.settings.updates_database.a_newer_version_what_commit_name":
-    "A newer version ({what}commit {name}) changes the database ({changes}), so it waits for you. Update it here with the database owner's password, or over SSH with {name2}.",
+  "admin.settings.updates_database.for_installing_a_database_update": "For installing an update",
   "admin.settings.updates_database.another_system_manager_asked_for_this":
     "Another system manager asked for this install at {at}; it waits for their password until {expiresAt}.",
-  "admin.settings.updates_database.what_if_anything_fails_the_site":
-    "{what} If anything fails, the site stays on its version. {what2} {what3}",
-  "admin.settings.updates_database.i_made_a_backup_with_my":
-    "I made a backup with my host just now (SiteGround: Site Tools > Security > Backups > Create). Only needed when Oculus can't back up the database itself; without it, the update then stops before changing anything.",
   "admin.settings.updates_database.for_saving_the_database_owner_s":
     "For saving the database owner's sign-in",
   "admin.settings.updates_database.seconds": "{sec} s",
@@ -8909,6 +8852,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.name.subjects": "Subjects",
   "standard_pages.name.people": "People",
   "standard_pages.name.places": "Places",
+  "standard_pages.name.map": "Map",
   "standard_pages.name.about": "About us",
   "standard_pages.name.contact": "Contact",
   "standard_pages.name.reading": "How to read our records",
@@ -10202,7 +10146,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation_settings.jobs_running":
     "This server stays running and does this work by itself. Your host needs no cron lines.",
   "preservation_settings.jobs_lead":
-    "Nothing on this page happens unless your host runs these lines. On SiteGround, add each in Site Tools › Devs › Cron Jobs, exactly as written.",
+    "Nothing on this page happens unless your host runs these lines. Add each to your host's scheduled jobs (cron), exactly as written.",
   "preservation_settings.job.jobs": "Oculus's background job",
   "preservation_settings.job.updates": "Updates from GitHub",
   "preservation_settings.job_state":
@@ -13825,7 +13769,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.record_sent_back":
     '{named, select, yes {"{name}" was} other {A record of yours was}} sent back to you to finish',
   "notifications.kind.records_published":
-    '{named, select, yes {"{name}", which you sent for review, was published} other {{count, plural, one {A record you sent for review was} other {# records you sent for review were}} published}}',
+    '{named, select, yes {"{name}", which you sent for review, was published} other {{count, plural, one {A record you sent for review was} other {#{more, select, yes {+} other {}} records you sent for review were}} published}}',
   "notifications.kind.changes_approved":
     '{named, select, yes {Your change of "{name}" was approved} other {{count, plural, one {A change of yours was} other {# changes of yours were}} approved}}',
   "notifications.kind.change_turned_down":
@@ -13837,7 +13781,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.kind.export_ready": "The bag of files you asked for is ready to download",
   "notifications.kind.export_failed": "The bag of files you asked for couldn't be made",
   "notifications.kind.text_read":
-    'The text you asked to be read is ready{named, select, yes {: "{name}"} other {{count, plural, one {} other {, for # files}}}}',
+    'The text you asked to be read is ready{named, select, yes {: "{name}"} other {{count, plural, one {} other {, for #{more, select, yes {+} other {}} files}}}}',
   "notifications.kind.text_not_read":
     "The text of {count, plural, one {a file} other {# files}} you asked for couldn't be read",
   "notifications.kind.backup_failed":
@@ -13855,7 +13799,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {# stored file is} other {# stored files are}} in a format at risk of becoming unreadable",
   "notifications.kind.update_available": "Oculus {name} is available",
   "notifications.kind.update_waiting":
-    "An update with database changes is waiting for you to install it",
+    "An update is ready to install{count, plural, =0 {} one { (# change)} other { (# changes)}}",
   "notifications.kind.update_failed":
     "The update to {name} didn't finish; the site stays on its version",
   "notifications.kind.update_installed": "Oculus was updated to {name}",
@@ -14221,4 +14165,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.read.other_source":
     "What was read before is from another Omeka site. Tick “Start over instead of carrying on” to read this one in its place.",
   "omeka_report.read.unreadable_snapshot": "What was read before is damaged. Start over.",
+  "omeka_report.read.disk_full":
+    "The server ran out of disk space. Make room, and it carries on where it was.",
 });

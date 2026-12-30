@@ -83,7 +83,10 @@ const SUMMARY_SETTING = "oculus.backup_tables";
  * D-050), and leaves the list as JSON in a setting of this session, which the
  * next statement reads and clears. `DO` and `set_config` are allowed in the
  * backup's read-only snapshot, and PL/pgSQL is in every database PostgreSQL
- * creates. Every function and operator in it is schema-qualified, so nothing
+ * creates. A row's text depends on two settings a server, database or role
+ * may give other values (how binary data and fractions are written), so both
+ * are fixed here: else a good backup is refused by a server set up
+ * differently (S-1853). Every function and operator in it is schema-qualified, so nothing
  * another role put on the search path runs as the owner. Both statements must reach the same session, so a pool is used
  * through one transaction.
  */
@@ -97,6 +100,8 @@ export async function tableSummaries(db: Queryable): Promise<TableSummary[]> {
       hashed pg_catalog.numeric;
       summaries pg_catalog.jsonb := '[]'::pg_catalog.jsonb;
     BEGIN
+      PERFORM pg_catalog.set_config('bytea_output', 'hex', true),
+              pg_catalog.set_config('extra_float_digits', '1', true);
       FOR t IN
         SELECT n.nspname AS schema_name, c.relname AS table_name
         FROM pg_catalog.pg_class c

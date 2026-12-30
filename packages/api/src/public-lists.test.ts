@@ -579,6 +579,12 @@ describe("a name's page as a card (S-2910)", () => {
     expect(card(page)).not.toMatch(/<svg|<img|artifact-icons/);
   });
 
+  it("shows a place with no photo the drawing that fits it, and says so (S-3140)", async () => {
+    const page = await body(`/records/${ids.cafe ?? ""}`);
+    expect(page).toContain("/site/artifact-icons/general-store.svg");
+    expect(page).toContain("<span>No photo yet</span>");
+  });
+
   it("never shows, counts or names what only staff see", async () => {
     // Jack: a staff-only link, a draft and a withdrawn record link to him, and a draft's subject is his name.
     const page = await body(`/records/${ids.jack ?? ""}`);

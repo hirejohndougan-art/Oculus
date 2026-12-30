@@ -1,14 +1,8 @@
 // "Check my setup" (T-189, D-407): the server's facts, the host check and
 // every site's public address as passed, warning or failed, with a fix.
 import { describe, expect, it } from "vitest";
-import {
-  allowedMethods,
-  contactChecks,
-  factChecks,
-  hostChecks,
-  signInChecks,
-  siteChecks,
-} from "./SystemSetup";
+import { allowedMethods, contactChecks, hostChecks, signInChecks, siteChecks } from "./SystemSetup";
+import { factChecks } from "./setupFacts";
 
 const ALL_SET = {
   secretKeySet: true,

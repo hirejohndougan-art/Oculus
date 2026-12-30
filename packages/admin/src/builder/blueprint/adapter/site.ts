@@ -11,6 +11,7 @@
  */
 import type { BlueprintPage } from "@oculus/core/blueprint";
 import { ApiError, api } from "../../../api";
+import { t } from "../../../i18n";
 import {
   namedParts,
   readPart,
@@ -396,7 +397,8 @@ export class EditedSite {
     }
     if (isPart(id)) {
       const other = id === "header" ? "footer" : "header";
-      return { names: this.hasDraft(other) ? [other] : [], more: 0 };
+      const name = other === "header" ? "builder.hf.title_header" : "builder.hf.title_footer";
+      return { names: this.hasDraft(other) ? [t(name)] : [], more: 0 };
     }
     const { parts, total } = await someParts(
       this.siteId,

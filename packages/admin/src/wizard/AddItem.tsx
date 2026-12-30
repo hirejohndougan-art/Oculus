@@ -51,6 +51,7 @@ import {
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import { RecordingNote, UploadGuide } from "../records/UploadGuide";
 import { mayCatalog } from "./way";
 import { QUESTION_ID, Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
 import { DateInWordsHelper } from "./DateInWords";
@@ -558,6 +559,7 @@ function FilesStep(props: {
           <Button variant="secondary">{t("wizard.add_item.choose_folder")}</Button>
         </FileTrigger>
       </div>
+      <UploadGuide />
       {leftOut === 0 ? null : (
         <Note tone="amber" alert>
           {t("wizard.add_item.files_limit", { max: MAX_FILES, count: leftOut })}
@@ -580,7 +582,8 @@ function FilesStep(props: {
                   }}
                 >
                   {t("wizard.term.remove_button")}
-                </Button>
+                </Button>{" "}
+                <RecordingNote file={p.file} />
               </li>
             ))}
           </ul>

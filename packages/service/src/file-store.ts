@@ -25,6 +25,13 @@
  * reads the file back to check the SHA-256 again. The result is an opaque
  * handle; its temporary path stays in this module.
  *
+ * **In pieces** (S-3110): a file larger than the host lets through in one
+ * request arrives as many (`beginPieces`, `addPiece`), each written at its
+ * own place in `incoming/<random>-<size>.<person>.upload`, and is hashed
+ * whole and handed over as any received file by `finishPieces`. The random
+ * digits and size are the one part of a path a client sends back, checked to
+ * be only that.
+ *
  * `place` (called by the service inside the attach transaction, under the
  * organization's file lock) hard-links the temporary file to its content
  * path (or renames it there, on a file system without hard links), removes
@@ -165,8 +172,8 @@ export { LEASE_LOCK, LeaseLockBusy, leaseGenerations };
 
 /** Bytes in a mebibyte. */
 const MIB = 1024 * 1024;
-/** The default largest file: 500 MiB. */
-export const DEFAULT_MAX_FILE_BYTES = 500 * MIB;
+/** The default largest file: 2 GiB (S-3110; larger ones arrive in pieces). */
+export const DEFAULT_MAX_FILE_BYTES = 2048 * MIB;
 /** The default total per organization: 20 GiB. */
 export const DEFAULT_MAX_ORGANIZATION_BYTES = 20 * 1024 * MIB;
 /** No cap may be set above this: 1 TiB (0038's column check). */
@@ -178,6 +185,14 @@ export const DEFAULT_MIN_FREE_FRACTION = 0.05;
 const FREE_SPACE_EVERY = 64 * MIB;
 /** A copy in parts' file nothing was added to for this long is swept (S-541). */
 const STALE_PART_FILE_MS = 7 * 24 * 60 * 60_000;
+/** An upload in pieces with no new piece for this long is swept (S-3110): two days to carry on. */
+export const STALE_PIECES_MS = 2 * 24 * 60 * 60_000;
+/** Uploads in pieces one person may have unfinished at once (S-3110). */
+export const MAX_PIECES_PER_PERSON = 20;
+/** `<random>-<size>`: what the browser is given. The owner's ID is added to it on disk. */
+const PIECES_ID = /^[0-9a-f]{32}-([1-9][0-9]{0,15})$/;
+const PIECES_FILE = /^[0-9a-f]{32}-([1-9][0-9]{0,15})\.([0-9a-f-]{36})\.upload$/;
+const PERSON_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Bytes `start` to `end` of a stored copy, both counted from 0 and included (T-141a). */
 export interface ContentSlice {
@@ -191,7 +206,7 @@ export type ContentOpener = (slice?: ContentSlice) => Readable;
 export interface FileStoreOptions {
   /** An absolute path to an existing directory, ours and writable by us alone. */
   readonly dir: string;
-  /** The largest file, in bytes (default 500 MiB). */
+  /** The largest file, in bytes (default 2 GiB). */
   readonly maxFileBytes?: number;
   /** The most an organization may store, each content once (default 20 GiB). */
   readonly maxOrganizationBytes?: number;
@@ -412,6 +427,67 @@ export interface FileStore {
   ): Promise<ReceivedFile | undefined>;
   /** Removes a partial file; gone already is fine. */
   dropPart(organizationId: OrganizationId, sha256: string): Promise<void>;
+  /**
+   * An upload in pieces (S-3110): one file larger than the host lets through
+   * in one request, sent as many. Its file is `incoming/<id>.<person>.upload`,
+   * where `<id>` is random digits and the whole file's size, so only the
+   * person who started it can reach it, and any process can carry it on.
+   *
+   * `beginPieces` starts one of `size` bytes, held against the
+   * organization's total (`usedBytes`) with every other unfinished one.
+   */
+  beginPieces(
+    organizationId: OrganizationId,
+    person: string,
+    size: number,
+    usedBytes: number,
+  ): Promise<
+    | { readonly ok: true; readonly id: string }
+    | {
+        readonly ok: false;
+        readonly code: "file_too_large" | "quota_exceeded" | "disk_full" | "too_many_uploads";
+      }
+  >;
+  /** How many bytes have arrived, from the start without a gap; `undefined` for no such upload. */
+  piecesReceived(
+    organizationId: OrganizationId,
+    person: string,
+    id: string,
+  ): Promise<number | undefined>;
+  /**
+   * Writes one piece at `at`, which may be no later than what has arrived
+   * (`out_of_order`). Bytes are only ever written at their own place and
+   * nothing is cut off, so a piece sent twice, or one arriving late beside
+   * its own second try, leaves the same file. A broken stream keeps what
+   * arrived and throws.
+   */
+  addPiece(
+    organizationId: OrganizationId,
+    person: string,
+    id: string,
+    at: number,
+    chunks: AsyncIterable<Uint8Array>,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<
+    | { readonly ok: true; readonly received: number }
+    | {
+        readonly ok: false;
+        readonly code: "missing" | "out_of_order" | "file_too_large" | "disk_full";
+        readonly received: number;
+      }
+  >;
+  /**
+   * Hands a whole one over as a received file (`place` and `discard` take
+   * it), its SHA-256 read from the disk. It leaves its own name first, so of
+   * two calls one gets it. `undefined` when it isn't there or isn't whole.
+   */
+  finishPieces(
+    organizationId: OrganizationId,
+    person: string,
+    id: string,
+  ): Promise<ReceivedFile | undefined>;
+  /** Gives one up; gone already is fine. */
+  dropPieces(organizationId: OrganizationId, person: string, id: string): Promise<void>;
   /** Where the content is stored (for reading in M-003 and in tests). */
   pathFor(organizationId: OrganizationId, sha256: string): string;
   /**
@@ -994,6 +1070,19 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
     if (!isSha256Hex(sha256)) throw new TypeError("Not a SHA-256.");
     organizationDir(organizationId);
     return join(await safeFolder(organizationId, "incoming"), `${sha256}.resume`);
+  }
+
+  /** An upload in pieces' file and whole size (S-3110); `undefined` for an ID that isn't one. */
+  async function piecesFile(
+    organizationId: OrganizationId,
+    person: string,
+    id: string,
+  ): Promise<{ readonly path: string; readonly size: number } | undefined> {
+    const size = PIECES_ID.exec(id)?.[1];
+    if (size === undefined || !PERSON_ID.test(person)) return undefined;
+    organizationDir(organizationId);
+    const incoming = await safeFolder(organizationId, "incoming");
+    return { path: join(incoming, `${id}.${person}.upload`), size: Number(size) };
   }
 
   /** Writes a wanted note (S-194): a temporary file, then renamed into place. */
@@ -2210,6 +2299,141 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
       await rm(path, { force: true });
     },
 
+    async beginPieces(organizationId, person, size, usedBytes) {
+      if (!Number.isSafeInteger(size) || size < 1) throw new TypeError("Not a length.");
+      if (!PERSON_ID.test(person)) throw new TypeError("Not a person's ID.");
+      if (size > maxFileBytes) return { ok: false, code: "file_too_large" };
+      organizationDir(organizationId);
+      const incoming = await safeFolder(organizationId, "incoming");
+      // Every unfinished one counts whole: its bytes are still to come.
+      let held = 0;
+      let missing = size;
+      let theirs = 0;
+      for (const name of await readdir(incoming)) {
+        const match = PIECES_FILE.exec(name);
+        if (match === null) continue;
+        const whole = Number(match[1]);
+        held += whole;
+        missing += Math.max(0, whole - ((await stampOf(join(incoming, name)))?.size ?? whole));
+        if (match[2] === person) theirs++;
+      }
+      if (theirs >= MAX_PIECES_PER_PERSON) return { ok: false, code: "too_many_uploads" };
+      if (usedBytes + addInFlight(organizationId, 0) + held + size > maxOrganizationBytes) {
+        return { ok: false, code: "quota_exceeded" };
+      }
+      if (await lowOnSpace(missing)) return { ok: false, code: "disk_full" };
+      const id = `${randomBytes(16).toString("hex")}-${String(size)}`;
+      await writeFile(join(incoming, `${id}.${person}.upload`), "", { mode: 0o600, flag: "wx" });
+      return { ok: true, id };
+    },
+
+    async piecesReceived(organizationId, person, id) {
+      const file = await piecesFile(organizationId, person, id);
+      return file === undefined ? undefined : (await stampOf(file.path))?.size;
+    },
+
+    async addPiece(organizationId, person, id, at, chunks, options = {}) {
+      if (!Number.isSafeInteger(at) || at < 0) throw new TypeError("Not a place in a file.");
+      const { signal } = options;
+      const file = await piecesFile(organizationId, person, id);
+      const before = file === undefined ? undefined : await stampOf(file.path);
+      if (file === undefined || before === undefined) {
+        return { ok: false, code: "missing", received: 0 };
+      }
+      if (at > before.size) return { ok: false, code: "out_of_order", received: before.size };
+      if (await lowOnSpace(0)) return { ok: false, code: "disk_full", received: before.size };
+      const handle = await open(file.path, constants.O_WRONLY | constants.O_NOFOLLOW).catch(
+        (error: unknown) => {
+          // Finished or given up since it was looked at.
+          if ((error as { code?: unknown }).code === "ENOENT") return undefined;
+          throw error;
+        },
+      );
+      if (handle === undefined) return { ok: false, code: "missing", received: 0 };
+      try {
+        const info = await handle.stat();
+        if (
+          !info.isFile() ||
+          info.nlink !== 1 ||
+          !safeOwnership({ uid: info.uid, mode: info.mode })
+        ) {
+          return { ok: false, code: "missing", received: 0 };
+        }
+        let to = at;
+        for await (const chunk of chunks) {
+          signal?.throwIfAborted();
+          if (!(chunk instanceof Uint8Array)) throw new TypeError("A body chunk is bytes.");
+          if (to + chunk.byteLength > file.size) {
+            return { ok: false, code: "file_too_large", received: (await handle.stat()).size };
+          }
+          let offset = 0;
+          while (offset < chunk.byteLength) {
+            const { bytesWritten } = await handle.write(
+              chunk,
+              offset,
+              chunk.byteLength - offset,
+              to + offset,
+            );
+            if (bytesWritten <= 0) throw new Error("A write to the file store made no progress.");
+            offset += bytesWritten;
+          }
+          to += chunk.byteLength;
+        }
+        await handle.sync();
+        return { ok: true, received: (await handle.stat()).size };
+      } finally {
+        await handle.close().catch(() => undefined);
+      }
+    },
+
+    async finishPieces(organizationId, person, id) {
+      const file = await piecesFile(organizationId, person, id);
+      if (file === undefined || (await stampOf(file.path))?.size !== file.size) return undefined;
+      const incoming = await safeFolder(organizationId, "incoming");
+      const temporaryPath = join(incoming, `${randomBytes(16).toString("hex")}.part`);
+      active.add(temporaryPath);
+      let kept = false;
+      try {
+        try {
+          await rename(file.path, temporaryPath);
+        } catch (error) {
+          if ((error as { code?: unknown }).code === "ENOENT") return undefined;
+          throw error;
+        }
+        const head = Buffer.alloc(Math.min(SNIFF_BYTES, file.size));
+        const handle = await open(temporaryPath, constants.O_RDONLY | constants.O_NOFOLLOW);
+        let read: number;
+        try {
+          read = (await handle.read(head, 0, head.length, 0)).bytesRead;
+        } finally {
+          await handle.close();
+        }
+        const sha256 = await hashFile(temporaryPath);
+        if ((await stampOf(temporaryPath))?.size !== file.size) return undefined;
+        const received: ReceivedFile = Object.freeze({
+          organizationId,
+          sha256,
+          size: file.size,
+          head: new Uint8Array(head.subarray(0, read)),
+        });
+        temporary.set(received, temporaryPath);
+        reserved.set(received, file.size);
+        addInFlight(organizationId, file.size);
+        kept = true;
+        return received;
+      } finally {
+        if (!kept) {
+          active.delete(temporaryPath);
+          await rm(temporaryPath, { force: true });
+        }
+      }
+    },
+
+    async dropPieces(organizationId, person, id) {
+      const file = await piecesFile(organizationId, person, id);
+      if (file !== undefined) await rm(file.path, { force: true });
+    },
+
     async organizations() {
       const entries = await readdir(root, { withFileTypes: true });
       return entries
@@ -2423,12 +2647,18 @@ export async function openFileStore(options: FileStoreOptions): Promise<FileStor
           // A copy in parts (S-541) is kept between runs: taken only when
           // nothing was added to it for a week (its copy stopped for good).
           const resume = entry.name.endsWith(".resume");
-          if (!entry.isFile() || (!part && !resume)) continue;
+          // An upload in pieces (S-3110) waits two days for its next piece.
+          const pieces = PIECES_FILE.test(entry.name);
+          if (!entry.isFile() || (!part && !resume && !pieces)) continue;
           const path = join(incoming, entry.name);
           // Never one this process is still writing or holding for an attach.
           if (active.has(path)) continue;
           const info = await lstat(path).catch(() => undefined);
-          const age = resume ? Math.max(maxAgeMs, STALE_PART_FILE_MS) : maxAgeMs;
+          const age = resume
+            ? Math.max(maxAgeMs, STALE_PART_FILE_MS)
+            : pieces
+              ? Math.max(maxAgeMs, STALE_PIECES_MS)
+              : maxAgeMs;
           if (info === undefined || now - info.mtimeMs < age) continue;
           await rm(path, { force: true });
           removed++;

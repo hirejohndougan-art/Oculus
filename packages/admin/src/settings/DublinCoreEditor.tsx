@@ -440,6 +440,7 @@ function MappingForm(props: {
                       index: index + 1,
                     })}
                     value={row.field}
+                    isDisabled={save.isPending}
                     options={fieldOptions}
                     onChange={(v) => {
                       change(rows.map((r) => (r.uid === row.uid ? { ...r, field: v } : r)));
@@ -451,12 +452,14 @@ function MappingForm(props: {
                       index: index + 1,
                     })}
                     value={row.term}
+                    isDisabled={save.isPending}
                     options={termOptions}
                     onChange={(v) => {
                       change(rows.map((r) => (r.uid === row.uid ? { ...r, term: v } : r)));
                     }}
                   />
                   <RowButton
+                    isDisabled={save.isPending}
                     label={t("admin.settings.dublin_core_editor.remove_row_index", {
                       index: index + 1,
                     })}
@@ -473,7 +476,8 @@ function MappingForm(props: {
           <div className={records.actions}>
             <Button
               variant="secondary"
-              isDisabled={noPublicFields}
+              // Nothing changes while it saves: the saved mapping takes the form's place.
+              isDisabled={noPublicFields || save.isPending}
               onPress={() => {
                 change([...rows, { uid: nextUid++, field: "", term: "" }]);
               }}

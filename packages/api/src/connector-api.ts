@@ -130,6 +130,8 @@ export interface ConnectorOptions {
   readonly mailAvailable?: boolean;
   /** The files folder: without it the upload tools refuse (T-128d). */
   readonly files?: FileStore;
+  /** The largest body one request can carry here (S-3110). */
+  readonly requestMaxBytes?: number | undefined;
   /** The server's keys, which seal upload addresses: without them none are made (T-128d). */
   readonly keyring?: SecretKeyring;
   /** The background downloads' queue (T-128d, D-246); without it the download tools refuse. */
@@ -204,6 +206,7 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
   const uploadDeps = {
     db,
     ...(options.files === undefined ? {} : { files: options.files }),
+    requestMaxBytes: options.requestMaxBytes,
     ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
     ...(admin === undefined ? {} : { adminOrigin: admin }),
     ...(options.downloadQueue === undefined ? {} : { queue: options.downloadQueue }),
@@ -876,7 +879,12 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
       method: "POST",
       path: `${UPLOAD_ADDRESS_PATH}/:grant/:token`,
       machine: true,
-      upload: { maxBytes: options.files?.maxFileBytes ?? 1 },
+      upload: {
+        maxBytes: Math.min(
+          options.files?.maxFileBytes ?? 1,
+          options.requestMaxBytes ?? Number.POSITIVE_INFINITY,
+        ),
+      },
       handler: async (request, reply) => {
         adminOnly(request);
         // A site image's text description (D-027) rides in the query, as in the admin.

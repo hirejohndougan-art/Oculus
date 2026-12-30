@@ -323,6 +323,7 @@ export const YEAR_MAP_SCRIPT = `"use strict";
           to.textContent = "";
           parts.forEach(function (n) { to.appendChild(n); });
         });
+        map.dispatchEvent(new CustomEvent("oculus-map"));
         if (window.history && history.replaceState) history.replaceState(null, "", address);
       })
       .catch(function () { if (mine === asked) form.submit(); });

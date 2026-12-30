@@ -86,7 +86,10 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
   const loadMine = () =>
     apiFetch({ path: "/bpb/v1/library/templates" })
       .then(setMine)
-      .catch(() => setMine([]));
+      .catch((e) => {
+        setMine([]);
+        setErr((e && e.message) || __("Could not load your templates.", "blueprint-builder"));
+      });
   useEffect(() => {
     loadMine();
     if (dialog.current) {
@@ -151,7 +154,12 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
     if (!window.confirm(sprintf(__('Move "%s" to the trash?', "blueprint-builder"), t.title))) {
       return;
     }
-    apiFetch({ path: "/bpb/v1/library/templates/" + t.id, method: "DELETE" }).then(loadMine);
+    setErr("");
+    apiFetch({ path: "/bpb/v1/library/templates/" + t.id, method: "DELETE" })
+      .then(loadMine)
+      .catch((e) =>
+        setErr((e && e.message) || __("Could not delete that template.", "blueprint-builder")),
+      );
   };
   const query = q.trim().toLowerCase();
   const words = query.split(/\s+/).filter(Boolean);
@@ -221,7 +229,10 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
               role="tab"
               aria-selected={"mine" === tab}
               className={"mine" === tab ? "is-active" : ""}
-              onClick={() => setTab("mine")}
+              onClick={() => {
+                setErr("");
+                setTab("mine");
+              }}
             >
               {__("My templates", "blueprint-builder")}
             </button>
@@ -419,7 +430,7 @@ export function LibraryModal({ onClose, onInsert, mode, onReplace, replaceLabel 
                 </span>
               </div>
               {!mine && <p className="bpb-empty-note">{__("Loading…", "blueprint-builder")}</p>}
-              {mine && !mine.length && (
+              {mine && !mine.length && !err && (
                 <p className="bpb-empty-note">
                   {__("No saved templates yet.", "blueprint-builder")}
                 </p>
@@ -596,14 +607,26 @@ export function HistoryPanel({ onRestore }) {
   const [revs, setRevs] = useState(null);
   const [busy, setBusy] = useState(0);
   const [comparing, setComparing] = useState(null);
+  const [err, setErr] = useState("");
 
   useEffect(() => {
-    if ("revisions" === tab) {
-      apiFetch({ path: "/bpb/v1/revisions?post_id=" + config.post.id })
-        .then(setRevs)
-        .catch(() => setRevs([]));
+    // Again once a save is done: publishing makes one (Oculus).
+    if ("revisions" !== tab || state.saving) {
+      return undefined;
     }
-  }, [tab]);
+    let live = true;
+    setErr("");
+    apiFetch({ path: "/bpb/v1/revisions?post_id=" + config.post.id })
+      .then((list) => live && setRevs(list))
+      .catch((e) => {
+        if (live) {
+          setErr((e && e.message) || __("Could not load the versions.", "blueprint-builder"));
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [tab, state.saving]);
 
   const p = state.past.length;
   // Rows newest first: future (undone, greyed), current, past.
@@ -639,12 +662,16 @@ export function HistoryPanel({ onRestore }) {
 
   const restore = (r) => {
     setBusy(r.id);
+    setErr("");
     apiFetch({ path: "/bpb/v1/revisions/" + r.id })
       .then((res) => {
         setBusy(0);
         onRestore(res);
       })
-      .catch(() => setBusy(0));
+      .catch((e) => {
+        setBusy(0);
+        setErr((e && e.message) || __("Could not load that version.", "blueprint-builder"));
+      });
   };
 
   // Compare a revision with the draft in the editor (both can be changed in the compare view).
@@ -725,10 +752,20 @@ export function HistoryPanel({ onRestore }) {
       )}
       {"revisions" === tab && (
         <div className="bpb-history__revs">
-          {!revs && <p className="bpb-empty-note">{__("Loading…", "blueprint-builder")}</p>}
+          {err && (
+            <p className="bpb-field__help bpb-field__help--error" role="alert">
+              {err}
+            </p>
+          )}
+          {!revs && !err && (
+            <p className="bpb-empty-note">{__("Loading…", "blueprint-builder")}</p>
+          )}
           {revs && !revs.length && (
             <p className="bpb-empty-note">
-              {__("Revisions appear here each time you save.", "blueprint-builder")}
+              {/* Oculus keeps one at each publish, and none of a header or footer. */}
+              {(config.post || {}).templateType
+                ? __("No earlier versions are kept of a header or footer.", "blueprint-builder")
+                : __("Revisions appear here each time you publish.", "blueprint-builder")}
             </p>
           )}
           {revs && revs.length > 0 && (

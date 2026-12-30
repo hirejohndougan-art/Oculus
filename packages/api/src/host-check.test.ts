@@ -142,7 +142,7 @@ describe("the always-running app (S-186c)", () => {
   it("is a fallback with the setup steps when none is set up", async () => {
     const r = of(await check({}, {}, { mode: "one-request" }), "always-on");
     expect(r).toMatchObject({ status: "fallback", using: "none: each request starts Oculus" });
-    expect(r?.fix).toContain("Site Tools > Devs > Node.js");
+    expect(r?.fix).toContain("Node.js settings");
     expect(r?.fix).toContain("node packages/api/dist/always-on.js");
     expect(r?.fix).toContain("OCULUS_ALWAYS_ON_TOKEN");
   });
@@ -250,7 +250,7 @@ describe("when cron hasn't run (T-111e)", () => {
     const p = await jobsProbe({ env: {}, db }, oneRequest, runs(undefined));
     expect(p).toMatchObject({ status: "warning", using: "none yet" });
     expect(p.fix).toContain("cgi-cron.js");
-    expect(p.fix).toContain("Cron Jobs");
+    expect(p.fix).toContain("cron settings");
   });
 
   it("warns when the last run is older than three missed runs (at least 15 minutes)", async () => {
@@ -414,12 +414,16 @@ describe("the upload size in one-request mode (T-111g)", () => {
       },
       oneRequest,
     );
-    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 62 MiB a file" });
+    expect(p).toMatchObject({
+      status: "fallback",
+      using:
+        "Oculus's own limit, 2048 MiB a file on a record (sent in pieces); PHP's limit, 62 MiB, elsewhere",
+    });
     expect(p.detail).toContain("post_max_size 64 MiB");
     expect(p.detail).toContain("upload_max_filesize 2 MiB (not used");
     expect(p.detail).toContain("max_execution_time 120 s");
-    expect(p.detail).toContain("Oculus's own limit is 500 MiB");
-    expect(p.fix).toContain("PHP Manager");
+    expect(p.detail).toContain("up to Oculus's own limit of 2048 MiB");
+    expect(p.fix).toContain("host's PHP settings");
     // Small enough to matter: a warning, on the Problems list.
     const tiny = uploadsProbe({ env: {}, phpLimits: { postMaxBytes: 2 * MIB } }, oneRequest);
     expect(tiny.status).toBe("warning");
@@ -441,7 +445,11 @@ describe("the upload size in one-request mode (T-111g)", () => {
       },
       oneRequest,
     );
-    expect(p).toMatchObject({ status: "fallback", using: "PHP's limit, 64 MiB a file" });
+    expect(p).toMatchObject({
+      status: "fallback",
+      using:
+        "Oculus's own limit, 2048 MiB a file on a record (sent in pieces); PHP's limit, 64 MiB, elsewhere",
+    });
     expect(p.detail).toContain("memory_limit 128 MiB (not used for uploads");
     expect(p.fix).toContain("post_max_size");
     expect(p.fix).not.toContain("memory_limit");
@@ -519,7 +527,9 @@ describe("the database", () => {
     expect(asked).toEqual([17]);
     const missing = await check({}, { pgTools: fail("ENOENT") }, { db: fakeDb("170002") });
     expect(of(missing, "backups")?.detail).toContain("confirms the host's own backup");
-    expect(of(missing, "backups")?.fix).toContain("Site Tools, Security, Backups");
+    expect(of(missing, "backups")?.fix).toContain(
+      "check that they include the PostgreSQL database",
+    );
   });
 });
 

@@ -150,6 +150,7 @@ export function starterSite(newId: () => string): StarterSite {
           standard("Subjects", "subjects"),
           standard("People", "people"),
           standard("Places", "places"),
+          standard("Map", "map"),
           standard("Books", "books"),
           standard("Newspapers", "newspapers"),
           standard("Dictionary", "dictionary"),
