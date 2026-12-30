@@ -4,7 +4,7 @@
  * number"): First, Previous, the page's number to type, how many there are,
  * Next, Last, and how many records a page holds.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Input, Label, TextField } from "react-aria-components";
 import { Button } from "../components/ui";
 import ui from "../components/ui.module.css";
@@ -21,10 +21,12 @@ export default function ItemPager(props: {
   readonly onSize: (size: number) => void;
 }) {
   const { page, pages, onPage } = props;
-  const [typed, setTyped] = useState(String(page));
-  useEffect(() => {
-    setTyped(String(page));
-  }, [page]);
+  // What is typed counts only on the page it was typed on; another page says its own number.
+  const [entry, setEntry] = useState({ on: page, text: String(page) });
+  const typed = entry.on === page ? entry.text : String(page);
+  const setTyped = (text: string) => {
+    setEntry({ on: page, text });
+  };
   const go = () => {
     const wanted = Number(typed.trim());
     // Not a number: back to where the list is. Past either end: that end.

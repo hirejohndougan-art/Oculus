@@ -9,7 +9,7 @@
 import { CareDueLazy } from "../care/lazy";
 import { RightsDueLazy } from "../rights/lazy";
 import { ReturnsDueLazy } from "../movements/lazy";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { MissingPill, useMissingIndex } from "../inventories/MissingPill";
@@ -159,12 +159,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
   const mayChange = canCreate || abilities.data?.review === true;
   // Records left meanwhile (deleted, or no longer matching): back to the last page there is.
   const past = items.isSuccess && !items.isPlaceholderData && params.page > pages;
-  useEffect(() => {
-    if (!past) return;
-    const next = { ...params, page: pages };
-    setParamsState(next);
-    rememberList(siteId, { params: next });
-  }, [past, pages, params, siteId]);
+  if (past) setParamsState({ ...params, page: pages });
 
   return (
     <>

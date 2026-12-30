@@ -109,7 +109,7 @@ export function HidePhoto(props: {
         </Button>
       ) : null}
       <div aria-live="polite">
-        {said === undefined || said.of !== recordId ? null : (
+        {said?.of !== recordId ? null : (
           <Note tone={said.tone}>{said.text}</Note>
         )}
       </div>

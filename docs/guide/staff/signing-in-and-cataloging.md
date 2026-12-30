@@ -92,9 +92,23 @@ Choose **Item records**. You get a table of the site's records: title, kind and 
 
 - **Search** ("Search this site's records"): type words from titles or fields, or an ID number, and press Enter. Old ID numbers a record used to have are found too. Search results come best match first.
 - **Status**: show only drafts, records ready for review, or published ones.
-- **Record type**: show only one of your organization's types, such as Photograph.
-- **Order**: last changed first, or title A to Z.
+- **Record type**: any kind of record (object, place, person and so on), or one of your organization's own types.
+- **Order**: any column, either way. Pressing a column's heading does the same; press it again for the other way round.
 - Use the page buttons under the table for more. **Clear search** shows everything again.
+
+Under the table, type a page's number and press **Go**, or use **First page** and **Last page**. **Records on a page** shows 25, 50 or 100.
+
+**Several records at once.** Tick records in the table, or **Select all** on the page. Ticks are kept as you go from page to page, and dropped when you search or filter. Then choose:
+
+- **Publish** or **Return to draft** (which also takes a published record off the public site).
+- **Change a field**: set, add to or clear one field on all of them. **Undo** puts it back.
+- **Move to a collection**, which can be undone too.
+- **Hide photos** or **Show photos**, for every photo of the records ticked.
+- **Delete**. A published record has to be returned to draft first. Deleted records wait in **Deleted records** for some days.
+
+Oculus says what will happen, and to which records, before it does anything. Any it can't change are named with the reason.
+
+**Hide one photo from the public.** On an item's page, or the photo's own, press **Hide from the public** under the photo. Visitors see "Available to view in person" in its place. Hidden photos are marked **Hidden**; **Show to the public** puts one back.
 
 Your search and filters are remembered while the tab stays open, so going into a record and back returns you to the same list.
 
