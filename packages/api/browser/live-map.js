@@ -10,12 +10,14 @@
  * map, the pictures at it, asked of this site alone. A records map's pins are
  * its section's own (`records`), since its list is a page at a time; a tour's
  * are numbered, with its line and, when it says `oculus-here`, where the
- * visitor is (S-3121). Leaflet draws the tiles
+ * visitor is (S-3121). It opens on most of its pins, a few far ones left for
+ * "Show the whole map" (S-3380). Leaflet draws the tiles
  * of the install's map provider (D-179); nothing else is asked for anything.
  *
  * Bundled by scripts/bundle-old-map.mjs with Leaflet.
  */
 import * as L from "leaflet";
+import { mostOf } from "../src/map-opening.ts";
 
 /** How close two pins may be, in pixels, before they are drawn as one. */
 const TOUCHING = 40;
@@ -128,6 +130,11 @@ function start(section) {
         animate: animate && !calm,
       });
     }
+  };
+  /** Where it opens: on most of its pins (S-3380), but a tour whole, and a place's own map with its place. */
+  const opening = (of, animate) => {
+    const whole = route.length > 1 || of.some((p) => p.here || p.number !== undefined);
+    fit(whole ? of : mostOf(of), animate);
   };
   /** Those the find box and the kinds leave. */
   const wanted = () => {
@@ -377,20 +384,26 @@ function start(section) {
     return left;
   };
 
-  fit(points, false);
+  opening(points, false);
   if (points.length === 0) map.setView([0, 0], 1);
   map.on("zoomend", draw);
   narrow();
 
   let wait;
+  /** To what was found; with nothing asked for, back to where it opened. */
+  const go = () => {
+    const left = narrow();
+    if (find.value.trim() === "") opening(left, true);
+    else fit(left, true);
+  };
   find?.addEventListener("input", () => {
     clearTimeout(wait);
-    wait = setTimeout(() => fit(narrow(), true), 300);
+    wait = setTimeout(go, 300);
   });
   find?.form.addEventListener("submit", (event) => {
     event.preventDefault();
     clearTimeout(wait);
-    fit(narrow(), true);
+    go();
   });
   for (const kind of kinds) kind.addEventListener("change", narrow);
   section.querySelector("[data-live-whole]").addEventListener("click", () => fit(wanted(), true));
@@ -433,7 +446,7 @@ function start(section) {
     const none = points.length === 0;
     points = read();
     narrow();
-    if (none) fit(points, false);
+    if (none) opening(points, false);
   });
 }
 
