@@ -21,6 +21,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { VERSIONED_STATIC_PATHS } from "./static-cache.js";
 
 const DEPLOY = fileURLToPath(new URL("../../../deploy/siteground/", import.meta.url));
 const APACHE = "/usr/sbin/apache2";
@@ -81,7 +82,7 @@ if (req.url === "/${SITE}/site.css?v=${VERSION}" || req.url === "/other/site.css
   ans = { status: 200, headers: { "content-type": "text/html", "x-oculus-static": "fixed" }, body: b64("<p>page</p>") };
 }
 // S-1290: the files only some pages load, and the page builder's stylesheet.
-if (new RegExp("^/${SITE}/site/(?:tags[.]js|insights[.]js|in-person[.]css|exhibit-cards[.](?:css|js))[?]v=${VERSION}$").test(req.url)) {
+if (new RegExp("^/${SITE}/site/[a-z-]+[.](?:css|js)[?]v=${VERSION}$").test(req.url)) {
   ans = { status: 200, headers: { "content-type": req.url.includes(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "x-oculus-static": "versioned" }, body: b64(${JSON.stringify(CSS)}) };
 }
 if (req.url.startsWith("/${SITE}/site/blueprint.css?v=")) {
@@ -117,6 +118,21 @@ if (req.method === "POST") ans = { status: 200, headers: { "content-type": "appl
 if (req.url.startsWith("/${SITE}/")) ans.headers["x-oculus-path-site"] = "${SITE} ${OWNER}";
 process.stdout.write(JSON.stringify(ans));
 `;
+
+// Read as text, so a machine without Apache and PHP checks it too.
+describe("the lists of files a copy is kept of", () => {
+  it("are the same in index.php, .htaccess and Oculus", () => {
+    const text = (name: string) => readFileSync(join(DEPLOY, name), "utf8");
+    const named = [...VERSIONED_STATIC_PATHS].map((path) => path.slice(1)).sort();
+    // The page builder's stylesheet has rules of its own, beside the cards.
+    const wanted = named.filter((name) => name !== "site/blueprint.css");
+    const kept = /in_array\(\$rest, \[([^\]]*)\]/.exec(text("index.php"))?.[1] ?? "";
+    expect([...kept.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()).toEqual(wanted);
+    const served =
+      /\/\((site\\\.css\|[^)]*)\)\$ oculus-cache/.exec(text("htaccess.txt"))?.[1] ?? "";
+    expect(served.replaceAll("\\", "").split("|").sort()).toEqual(wanted);
+  });
+});
 
 describe.skipIf(PHP_MODULE === undefined)(
   "Apache serves public sites' fixed files (S-186a)",
@@ -230,14 +246,12 @@ describe.skipIf(PHP_MODULE === undefined)(
     });
 
     it("keeps the files only some pages load, at their version (S-1290)", async () => {
-      for (const [name, type] of [
-        ["site/tags.js", "text/javascript; charset=utf-8"],
-        ["site/insights.js", "text/javascript; charset=utf-8"],
-        ["site/in-person.css", "text/css; charset=utf-8"],
-        ["site/exhibit-cards.css", "text/css; charset=utf-8"],
-        ["site/exhibit-cards.js", "text/javascript; charset=utf-8"],
-        ["site/slides.js", "text/javascript; charset=utf-8"],
-      ] as const) {
+      // Every one Oculus marks (the moving map's was once left out here), but the two below.
+      const others = new Set(["/site.css", "/site/blueprint.css"]);
+      for (const path of VERSIONED_STATIC_PATHS) {
+        if (others.has(path)) continue;
+        const name = path.slice(1);
+        const type = `${name.endsWith(".js") ? "text/javascript" : "text/css"}; charset=utf-8`;
         const at = `/${SITE}/${name}`;
         expect((await get(`${at}?v=${VERSION}`)).body).toBe(CSS);
         const before = reached().length;

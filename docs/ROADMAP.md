@@ -776,6 +776,9 @@ Public sites and editor (John, 2026-11-21: each site gets a **Design** item in i
   - [x] S-2047 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F55): handwriting corrections, and a partner's details, are asked about before they are left behind unsaved.
   - [x] S-2048 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F55): where a picture is used, a news post is called live from its day where the organization is.
   - [x] S-2049 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F55): words typed while an exhibit saves itself are kept on leaving, and "Put it back" in Menus never undoes later changes.
+  - [x] S-2050 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F56): the web server keeps and serves a ready copy of every page file with a version, the moving map's and exhibits' too, not only some.
+  - [x] S-2051 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F56): a file sent in pieces can't be changed once it is joined, checked and kept.
+  - [x] S-2052 MERGED, NOT REVIEWED (John's list, 2026-12-30; full review run F56): minimatch updated, which npm audit named; it is used only to check the code.
   - [x] S-1947 MERGED, NOT REVIEWED (John's list, B41, 2026-12-30): Pages, News, Events, Theme settings and Google ask before what is typed is lost, as the record editor does.
   - [x] S-1270 MERGED, REVIEWED (review run 4, 2026-12-27: the search index's reads and browse-filters.ts; John's redesign chat, 2026-12-26): search's and the home page's lists and counts leave out a withdrawn or held back record at once.
   - [x] S-1320 MERGED, NOT REVIEWED (John's exhibit chat, 2026-12-26: "Merge when safe"): each exhibit has a card, made on its Card tab; the Exhibit Card element shows one or fades between several. No database update.

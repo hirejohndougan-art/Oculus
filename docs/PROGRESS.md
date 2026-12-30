@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-30 11:44 AM CT · Merge run · Merged: full review run F56, the last of the full review
+
+- 3 problems fixed by the final check, S-2050 to S-2052. The full test passed on PostgreSQL 15 and 19 (run 52789787820): 16,241 tests and 85 in the browser. Baseline 16,239 to 16,241. Build groups B1 to B43 and all 56 review runs are merged; the checker says nothing is left to read. No database update of its own, but 1485, 1486 and 1500 to 1507 come first where they aren't on yet.
+- "Oculus review: chat A" to "chat D" have nothing left to do but are still on: this run was not allowed to turn them off, so John must. The build tasks are off. "Oculus: merge run" stays on for B44 (S-3390, `autopilot/list-b44`), claimed at 10:14 AM and not READY, so not in this merge. S-139 and S-140 stay held.
+
 ## 2026-12-30 8:17 AM CT · Merge run · Merged: B43 (S-3380) and full review run F55 (John's list)
 
 - Moving maps open where most of their pins are, and 10 problems fixed by the review, S-2040 to S-2049. The full test passed on PostgreSQL 15 and 19 (run 52750135891): 16,239 tests and 85 in the browser. Baseline 16,224 to 16,239. All 43 build groups and 55 of the 56 review runs are merged; F56 is left and may start. No database update of its own, but 1485, 1486 and 1500 to 1507 (the merge before) come first where they aren't on yet.
