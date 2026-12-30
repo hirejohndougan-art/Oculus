@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  holdsWebLink,
   ITEM_MESSAGE_KINDS,
   MAX_ITEM_MESSAGE,
   isItemMessageKind,
@@ -7,6 +8,8 @@ import {
   itemMessageUrgent,
   validateItemMessage,
   validateItemMessageNote,
+  validateItemMessageReply,
+  wordsCompared,
 } from "./item-messages.js";
 
 const good = {
@@ -89,5 +92,40 @@ describe("validateItemMessageNote", () => {
     expect(validateItemMessageNote(null)).toEqual({ ok: true, value: null });
     expect(validateItemMessageNote("x".repeat(2001)).ok).toBe(false);
     expect(validateItemMessageNote(3).ok).toBe(false);
+  });
+});
+
+describe("Junk and replies (S-3360)", () => {
+  it("finds a web address, and doesn't take an email address or a sentence for one", () => {
+    for (const text of [
+      "See https://example.org/page",
+      "HTTP://EXAMPLE.ORG",
+      "www.example.net has it",
+      "Visit best-prices.shop today",
+      "ｗｗｗ.example.net",
+      "example.com/photos",
+    ]) {
+      expect(holdsWebLink(text), text).toBe(true);
+    }
+    for (const text of [
+      "Write to me at edna@example.org.",
+      "That is Edna.In 1931 she moved to St. Louis.",
+      "It was taken at 3.30 p.m., I think",
+      "The depot, not the store.Ask Rosa",
+      null,
+    ]) {
+      expect(holdsWebLink(text), String(text)).toBe(false);
+    }
+  });
+
+  it("compares words whatever their case and spacing, and checks a reply", () => {
+    expect(wordsCompared("  Hello\n THERE ")).toBe("hello there");
+    expect(validateItemMessageReply(" Thank you.\r\nRosa ")).toEqual({
+      ok: true,
+      value: "Thank you.\nRosa",
+    });
+    for (const bad of ["", "  ", "x".repeat(5001), "a\u0007b", 7, undefined]) {
+      expect(validateItemMessageReply(bad).ok).toBe(false);
+    }
   });
 });

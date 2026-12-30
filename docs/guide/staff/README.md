@@ -20,6 +20,7 @@ For staff and volunteers who catalog in Oculus. No technical knowledge needed.
 15. **[Moving from PastPerfect](moving-from-pastperfect.md)** (system managers): what to export, checking it first, bringing it in, and how the fields map.
 15. **[People on the site](people-on-the-site.md)**: naming archivists, volunteers, staff and board members on the public site, choosing what shows of each, and keeping your own profile.
 13. **[Notifications: the bell](notifications.md)**: what the bell gathers, snoozing and clearing, urgent ones, the page of every notification, and turning a group off.
+14. **[Messages from visitors](messages-from-visitors.md)**: reading and answering what visitors send about items, and what goes to Junk.
 
 If something in Oculus doesn't match this guide, Oculus is right and the guide is out of date: tell whoever looks after your install.
 

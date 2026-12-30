@@ -13,7 +13,7 @@ import { api } from "../api";
 import { Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
-import type { ItemMessage } from "./ItemMessages";
+import type { ItemMessage } from "./model";
 
 export function Beside(props: {
   readonly siteId: string;

@@ -26,6 +26,7 @@ import {
   type Database,
   type Queryable,
 } from "@oculus/db";
+import { eraseOldItemMessageJunk } from "@oculus/db/on-demand";
 import {
   freshDatabase,
   testServerUrl,
@@ -473,5 +474,280 @@ describe("messages from the public about an item (T-196a)", () => {
     await expect(
       s.reader.rows(sql`SELECT * FROM public.item_message_readers LIMIT 1`),
     ).rejects.toThrow(/permission denied/);
+  });
+
+  it("holds a message with a web link until its sender proves their address (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const manager = as_(w, w.manager);
+    const linked = message({ message: "Better prices at www.example.net" });
+    const how = { language: "es", codes: true };
+    const taken = ok(
+      await service.receiveItemMessage(host(w), w.site, w.letter, linked, nonce(), how),
+    );
+    expect(taken.code?.email).toBe("visitor@example.org");
+    expect(taken.code?.code).toMatch(/^[0-9]{6}$/);
+    // In Junk, and counted, listed and told to nobody.
+    expect(ok(await service.listItemMessages(manager, w.site)).messages).toEqual([]);
+    expect(ok(await service.itemMessageCount(manager, w.letter))).toEqual({ all: 0, unread: 0 });
+    const junk = ok(await service.visitorMessages(manager, { junk: true }));
+    expect(junk.messages.map((m) => [m.id, m.junk])).toEqual([[taken.id, "link"]]);
+    expect([junk.unread, junk.junk]).toEqual([0, 1]);
+    expect(
+      codes(
+        await service.replyToItemMessage(manager, w.site, taken.id, { body: "Hello" }, () =>
+          Promise.reject(new Error("never sent")),
+        ),
+      ),
+    ).toEqual(["in_junk"]);
+    // Only the public host tries a code, and another site's address is no way in.
+    const right = taken.code?.code ?? "";
+    const wrong = right === "000000" ? "000001" : "000000";
+    expect(codes(await service.confirmItemMessage(manager, w.site, taken.id, right))).toEqual([
+      "not_permitted",
+    ]);
+    expect(
+      ok(await service.confirmItemMessage(host(w), w.otherSite, taken.id, right)).confirmed,
+    ).toBe(false);
+    // Five wrong tries end the code, the right one after them too.
+    for (let i = 0; i < 5; i += 1) {
+      expect(ok(await service.confirmItemMessage(host(w), w.site, taken.id, wrong)).confirmed).toBe(
+        false,
+      );
+    }
+    expect(ok(await service.confirmItemMessage(host(w), w.site, taken.id, right)).confirmed).toBe(
+      false,
+    );
+    const second = ok(await service.anotherItemMessageCode(host(w), w.site, taken.id));
+    const third = ok(await service.anotherItemMessageCode(host(w), w.site, taken.id));
+    expect(codes(await service.anotherItemMessageCode(host(w), w.site, taken.id))).toEqual([
+      "no_more_codes",
+    ]);
+    if (second.code !== third.code) {
+      expect(
+        ok(await service.confirmItemMessage(host(w), w.site, taken.id, second.code)).confirmed,
+      ).toBe(false);
+    }
+    const spaced = `${third.code.slice(0, 3)} ${third.code.slice(3)}`;
+    expect(ok(await service.confirmItemMessage(host(w), w.site, taken.id, spaced)).confirmed).toBe(
+      true,
+    );
+    const [shown] = ok(await service.listItemMessages(manager, w.site)).messages;
+    expect(shown).toMatchObject({ id: taken.id, junk: null, junkAt: null, language: "es" });
+    expect(shown?.confirmedAt).not.toBeNull();
+    // Used once, and no more are sent.
+    expect(
+      ok(await service.confirmItemMessage(host(w), w.site, taken.id, third.code)).confirmed,
+    ).toBe(false);
+    expect(codes(await service.anotherItemMessageCode(host(w), w.site, taken.id))).toEqual([
+      "unknown_message",
+    ]);
+  });
+
+  it("doesn't hide an urgent message with a link where no code can be emailed (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const words = { message: "Take down https://example.net/me please" };
+    const urgent = ok(
+      await service.receiveItemMessage(
+        host(w),
+        w.site,
+        w.letter,
+        message({ ...words, kind: "privacy" }),
+        nonce(),
+      ),
+    );
+    const plain = ok(
+      await service.receiveItemMessage(host(w), w.site, w.letter, message(words), nonce()),
+    );
+    expect([urgent.code, plain.code]).toEqual([undefined, undefined]);
+    const manager = as_(w, w.manager);
+    expect(ok(await service.visitorMessages(manager)).messages.map((m) => m.id)).toEqual([
+      urgent.id,
+    ]);
+    expect(
+      ok(await service.visitorMessages(manager, { junk: true })).messages.map((m) => m.id),
+    ).toEqual([plain.id]);
+  });
+
+  it("puts the same words about several items in Junk, unless staff said they aren't (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const at = { ...as_(w, w.root), siteId: w.site };
+    const items = [w.letter];
+    for (const title of ["Second", "Third", "Fourth"]) {
+      const made = ok(
+        await service.createRecord(at, {
+          kind: "archival_unit",
+          level: "item",
+          title: `Invented ${title}`,
+          templateKey: "t-unit",
+          fields: { rights: { uri: "http://rightsstatements.org/vocab/InC/1.0/" } },
+        }),
+      ).record;
+      ok(await service.publish(at, made.id, { expectedVersion: 1 }));
+      items.push(made.id);
+    }
+    const manager = as_(w, w.manager);
+    const send = async (item: number, text: string, email: string) =>
+      ok(
+        await service.receiveItemMessage(
+          host(w),
+          w.site,
+          items[item] ?? "",
+          message({ message: text, email }),
+          nonce(),
+        ),
+      ).id;
+    const spam = "Hello dear friend, please answer me about a business proposal";
+    const first = await send(0, spam, "a@example.net");
+    const again = await send(0, spam, "a@example.net");
+    await send(1, `  ${spam.toUpperCase()}`, "b@example.net");
+    expect(ok(await service.visitorMessages(manager)).messages).toHaveLength(3);
+    await send(2, spam, "c@example.net");
+    expect(ok(await service.visitorMessages(manager)).messages).toEqual([]);
+    const junk = ok(await service.visitorMessages(manager, { junk: true }));
+    expect(new Set(junk.messages.map((m) => m.junk))).toEqual(new Set(["repeated"]));
+    expect(junk.messages.map((m) => m.id)).toEqual(expect.arrayContaining([first, again]));
+    // Staff say one isn't: the next goes through.
+    ok(await service.updateItemMessage(manager, w.site, first, { junk: false }));
+    await send(3, spam, "d@example.net");
+    expect(ok(await service.visitorMessages(manager)).messages).toHaveLength(2);
+    // A few words alike from different people are different messages.
+    for (const [i, who] of ["e", "f", "g"].entries())
+      await send(i, "Who is this?", `${who}@example.net`);
+    expect(ok(await service.visitorMessages(manager)).messages).toHaveLength(5);
+  });
+
+  it("puts what comes from an address staff put in Junk there, until they take it out (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const manager = as_(w, w.manager);
+    const send = async () =>
+      ok(await service.receiveItemMessage(host(w), w.site, w.letter, message(), nonce())).id;
+    const first = await send();
+    expect(
+      ok(await service.updateItemMessage(manager, w.site, first, { junk: true })),
+    ).toMatchObject({ junk: "staff", state: "new" });
+    const next = await send();
+    expect(ok(await service.readItemMessage(manager, w.site, next)).junk).toBe("sender");
+    ok(await service.updateItemMessage(manager, w.site, next, { junk: false }));
+    expect(ok(await service.readItemMessage(manager, w.site, await send())).junk).toBeNull();
+    expect(codes(await service.updateItemMessage(manager, w.site, first, { junk: "yes" }))).toEqual(
+      ["invalid_change"],
+    );
+    expect(
+      codes(await service.updateItemMessage(as_(w, w.cataloger), w.site, first, { junk: true })),
+    ).toEqual(["unknown_site"]);
+  });
+
+  it("lists every site a person reads together, and nobody else's (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const sent = ok(
+      await service.receiveItemMessage(host(w), w.site, w.letter, message(), nonce()),
+    );
+    ok(await service.receiveItemMessage(host(other), other.site, other.letter, message(), nonce()));
+    const mine = ok(await service.visitorMessages(as_(w, w.manager)));
+    expect(mine.messages.map((m) => m.id)).toEqual([sent.id]);
+    expect(mine.sites).toEqual([{ siteId: w.site, manage: true }]);
+    expect(ok(await service.visitorMessages(as_(w, w.cataloger)))).toMatchObject({
+      sites: [],
+      messages: [],
+      unread: 0,
+      junk: 0,
+    });
+    // A chosen reader reads and answers it; deleting stays the managers'.
+    ok(await service.addItemMessageReader(as_(w, w.manager), w.site, w.cataloger));
+    const chosen = ok(await service.visitorMessages(as_(w, w.cataloger), { find: "picnic" }));
+    expect(chosen.sites).toEqual([{ siteId: w.site, manage: false }]);
+    expect(chosen.messages).toHaveLength(1);
+    expect(
+      ok(await service.visitorMessages(as_(w, w.cataloger), { find: "100%_no" })).messages,
+    ).toEqual([]);
+    expect(ok(await service.visitorMessages(as_(w, w.root))).messages.map((m) => m.id)).toEqual([
+      sent.id,
+    ]);
+  });
+
+  it("answers a visitor by email, and keeps what was sent (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const manager = as_(w, w.manager);
+    const { id } = ok(
+      await service.receiveItemMessage(host(w), w.site, w.letter, message(), nonce()),
+    );
+    const mails: unknown[] = [];
+    const send = (mail: unknown) => {
+      mails.push(mail);
+      return Promise.resolve();
+    };
+    expect(
+      codes(await service.replyToItemMessage(manager, w.site, id, { body: " " }, send)),
+    ).toEqual(["invalid_reply"]);
+    expect(
+      codes(
+        await service.replyToItemMessage(as_(w, w.cataloger), w.site, id, { body: "Hi" }, send),
+      ),
+    ).toEqual(["unknown_site"]);
+    expect(
+      codes(await service.replyToItemMessage(manager, w.otherSite, id, { body: "Hi" }, send)),
+    ).toEqual(["unknown_site"]);
+    expect(mails).toEqual([]);
+    // One that wasn't sent isn't kept.
+    await expect(
+      service.replyToItemMessage(manager, w.site, id, { body: "Lost" }, () =>
+        Promise.reject(new Error("refused")),
+      ),
+    ).rejects.toThrow("refused");
+    expect(ok(await service.readItemMessage(manager, w.site, id)).replies).toEqual([]);
+    const done = ok(
+      await service.replyToItemMessage(
+        manager,
+        w.site,
+        id,
+        { body: "Thank you.\nTell us more." },
+        send,
+      ),
+    );
+    expect(done.state).toBe("answered");
+    expect(done.replies.map((r) => r.body)).toEqual(["Thank you.\nTell us more."]);
+    expect(mails).toMatchObject([
+      {
+        email: "visitor@example.org",
+        itemTitle: "Invented photograph of a picnic",
+        wrote: "My great-aunt is the woman on the left.",
+      },
+    ]);
+    // Kept as sent.
+    await expect(
+      s.owner.execute(sql`UPDATE public.item_message_replies SET body = 'x'`),
+    ).rejects.toThrow();
+  });
+
+  it("erases Junk after 30 days, and nothing else (S-3360)", async () => {
+    await ready();
+    const w = await world();
+    const manager = as_(w, w.manager);
+    const send = async (over: Record<string, unknown>) =>
+      ok(await service.receiveItemMessage(host(w), w.site, w.letter, message(over), nonce())).id;
+    const kept = await send({});
+    const recent = await send({ message: "See www.example.net now" });
+    const old = await send({ message: "See www.example.net again" });
+    await s.owner.execute(sql`UPDATE public.item_messages
+      SET junk_at = now() - interval '31 days' WHERE id = ${old}::uuid`);
+    await s.owner.execute(sql`INSERT INTO public.item_message_files
+      (organization_id, message_id, sha256, byte_size, media_type, original_name)
+      VALUES (${w.org}::uuid, ${old}::uuid, ${"ab".repeat(32)}, 5, 'text/plain', 'note.txt')`);
+    expect(await eraseOldItemMessageJunk(s.writer, 30)).toBe(1);
+    expect(await eraseOldItemMessageJunk(s.writer, 30)).toBe(0);
+    expect(codes(await service.readItemMessage(manager, w.site, old))).toEqual(["unknown_message"]);
+    ok(await service.readItemMessage(manager, w.site, kept));
+    ok(await service.readItemMessage(manager, w.site, recent));
+    // The file's removal is logged, for the purge.
+    const events = await s.owner.rows<{ kind: string; actor: string }>(sql`
+      SELECT kind, actor FROM public.item_message_file_events WHERE message_id = ${old}::uuid`);
+    expect(events).toEqual([{ kind: "removed", actor: "system:item-message-junk" }]);
   });
 });

@@ -1,4 +1,5 @@
 /** Messages between the people who sign in (S-3300): what the server sends. */
+import type { ItemMessage } from "../itemmessages/model";
 import { t } from "../i18n";
 
 export interface Someone {
@@ -76,3 +77,31 @@ export function sizeText(bytes: number): string {
     ? t("messages.kb", { size: Math.max(1, Math.round(bytes / 1024)) })
     : t("messages.mb", { size: (bytes / 1024 / 1024).toFixed(1) });
 }
+
+/** What visitors sent about items, on every site the person reads (S-3360). */
+export interface VisitorInbox {
+  readonly sites: readonly { readonly siteId: string; readonly manage: boolean }[];
+  readonly messages: readonly ItemMessage[];
+  readonly next: {
+    readonly urgent: boolean;
+    readonly receivedAt: string;
+    readonly id: string;
+  } | null;
+  readonly unread: number;
+  readonly junk: number;
+  readonly urgentJunk: number;
+  /** Whether a reply can be emailed. */
+  readonly mail: boolean;
+}
+export interface VisitorMessage extends ItemMessage {
+  readonly replies: readonly {
+    readonly id: string;
+    readonly author: string;
+    readonly body: string;
+    readonly sentAt: string;
+  }[];
+}
+export const VISITOR_MESSAGES = "/api/item-messages";
+export const VISITORS_KEY = ["visitor-messages"] as const;
+export const visitorMessagePath = (siteId: string, id: string): string =>
+  `/api/sites/${encodeURIComponent(siteId)}/item-messages/${encodeURIComponent(id)}`;

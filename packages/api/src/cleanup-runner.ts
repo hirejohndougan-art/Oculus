@@ -48,9 +48,15 @@ export interface CleanupRunnerOptions {
   readonly forget?: (db: Queryable) => Promise<unknown>;
 }
 
+/** Core's `ITEM_MESSAGE_JUNK_DAYS`, kept here so start-up loads no module more. */
+const JUNK_DAYS = 30;
+
 async function forgetReadingRoomNames(db: Queryable): Promise<unknown> {
   const { forgetOldReadingRoomNames } = await import("@oculus/db/researchers");
   await forgetOldReadingRoomNames(db);
+  // What has been in Junk for 30 days (S-3360).
+  const { eraseOldItemMessageJunk } = await import("@oculus/db/on-demand");
+  await eraseOldItemMessageJunk(db, JUNK_DAYS);
   // What sites counted of their visitors, past the time each keeps it (T-203).
   const { forgetOldInsights } = await import("@oculus/db/insights");
   return forgetOldInsights(db);

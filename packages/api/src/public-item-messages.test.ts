@@ -23,7 +23,9 @@ import { testServerUrl } from "../../db/src/test-database.fixtures.js";
 import { FAKE_TEST_SECRET_KEY } from "../../db/src/second-factor.fixtures.js";
 import { loadAdminFiles } from "./admin-files.js";
 import { buildAdminServer } from "./admin-server.js";
-import { MULTIPART_PER_ADDRESS_PER_HOUR } from "./item-message-page.js";
+import { createMailer, type Mailer } from "./mail.js";
+import type { RenderedMail } from "./mail-messages.js";
+import { CODES_PER_ADDRESS_PER_HOUR, MULTIPART_PER_ADDRESS_PER_HOUR } from "./item-message-page.js";
 import { FORM_LIMITS } from "./site-form-page.js";
 import { actorOf, makeAs, makeWorld, ok, publishAs, type World } from "./staff-api.fixtures.js";
 
@@ -37,6 +39,9 @@ let readerRole: string;
 let app: FastifyInstance;
 let dir: string;
 let filesDir: string;
+let mailer: Mailer;
+const mails: RenderedMail[] = [];
+let mailFails = false;
 let now = 1_800_000_000_000;
 
 async function withRole(q: Queryable, statement: string, role: string): Promise<void> {
@@ -151,9 +156,28 @@ beforeAll(async () => {
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>Oculus admin</title>");
   mkdirSync(join(dir, "assets"));
   filesDir = mkdtempSync(join(tmpdir(), "oculus-t196a-files-"));
+  mailer = createMailer({
+    transport: {
+      sender: "smtp",
+      send: (mail) => {
+        mails.push(mail);
+        return Promise.resolve();
+      },
+    },
+    adminOrigin: ADMIN,
+    production: false,
+    log: () => undefined,
+  });
   app = await buildAdminServer({
     db: w.db,
     publicDb: reader,
+    mailer: {
+      ...mailer,
+      deliverVisitorMessageCode: (message) =>
+        mailFails
+          ? Promise.reject(new Error("refused"))
+          : mailer.deliverVisitorMessageCode(message),
+    },
     env: {
       NODE_ENV: "development",
       OCULUS_ORIGINS: `${ADMIN},${PUBLIC}`,
@@ -201,6 +225,76 @@ afterAll(async () => {
   } finally {
     await server.close();
   }
+});
+
+describe("a message with a web link (S-3360)", () => {
+  const send = async (ip: string, over: Record<string, string> = {}) => {
+    const t = await sealOf(`/site/messages/${unit}`);
+    now += FORM_LIMITS.minFillSeconds * 1000;
+    return post(unit, { ...GOOD, message: "See www.example.net", t, website: "", ...over }, ip);
+  };
+  const waitingOf = (body: string) => /name="waiting" value="([^"]+)"/.exec(body)?.[1] ?? "";
+  const junkOf = async (id: string) =>
+    (
+      await w.db.rows<{ junk: string | null }>(
+        sql`SELECT junk FROM public.item_messages WHERE id = ${id}::uuid`,
+      )
+    )[0]?.junk;
+  const codeSent = async () => {
+    await mailer.outbox.idle();
+    const mail = mails.at(-1);
+    return { mail, code: (mail?.secrets[0] ?? "") };
+  };
+
+  it("asks for the six digits emailed to the sender, and then goes to the staff", async () => {
+    const asked = await send("198.51.100.60");
+    expect(asked.statusCode).toBe(200);
+    expect(asked.body).toContain("Check your email");
+    expect(asked.body).toContain('autocomplete="one-time-code"');
+    const id = waitingOf(asked.body);
+    expect(await junkOf(id)).toBe("link");
+    const { mail, code } = await codeSent();
+    expect(mail).toMatchObject({ to: "visitor@example.org", kind: "visitor_message_code" });
+    // Nothing they wrote, and no link, is in it.
+    expect(mail?.text).not.toContain("example.net");
+    expect(mail?.html).not.toContain("<a ");
+    const wrong = await post(
+      unit,
+      { waiting: id, code: code === "123456" ? "654321" : "123456" },
+      "198.51.100.60",
+    );
+    expect(wrong.statusCode).toBe(422);
+    expect(wrong.body).toContain('id="m-code-problem" role="alert"');
+    expect(await junkOf(id)).toBe("link");
+    const right = await post(unit, { waiting: id, code }, "198.51.100.60");
+    expect(right.statusCode).toBe(200);
+    expect(right.body).toContain("Thank you");
+    expect(await junkOf(id)).toBeNull();
+  });
+
+  it("sends another code, says when one can't be sent, and stops trying after a while", async () => {
+    mailFails = true;
+    const asked = await send("198.51.100.61");
+    mailFails = false;
+    expect(asked.statusCode).toBe(422);
+    expect(asked.body).toContain("couldn&#39;t be sent just now");
+    const id = waitingOf(asked.body);
+    const again = await post(unit, { waiting: id, again: "1" }, "198.51.100.61");
+    expect(again.statusCode).toBe(200);
+    expect(again.body).toContain("A new code is on its way");
+    const { code } = await codeSent();
+    // Someone else's message, or none, is told nothing.
+    const missing = await post(unit, { waiting: newRecordId(), again: "1" }, "198.51.100.61");
+    expect(missing.statusCode).toBe(422);
+    expect((await post(unit, { waiting: "x", code }, "198.51.100.61")).statusCode).toBe(404);
+    let last = 0;
+    for (let i = 0; i < CODES_PER_ADDRESS_PER_HOUR; i += 1) {
+      last = (await post(unit, { waiting: newRecordId(), code: "1" }, "198.51.100.61")).statusCode;
+    }
+    expect(last).toBe(429);
+    expect((await post(unit, { waiting: id, code }, "198.51.100.61")).statusCode).toBe(429);
+    expect((await post(unit, { waiting: id, code }, "198.51.100.62")).statusCode).toBe(200);
+  });
 });
 
 describe("a photo or document with the message (T-196c2b)", () => {

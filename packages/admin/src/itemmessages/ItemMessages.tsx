@@ -31,75 +31,14 @@ import { useMorePages } from "../shares/paging";
 import { AlertSetting, Readers } from "./Readers";
 import { ShowMore } from "../shares/ShowMore";
 import styles from "../submissions/Submissions.module.css";
-
-export type ItemMessageState = "new" | "read" | "answered" | "closed";
-export type ItemMessageKind = "know_more" | "wrong" | "broken" | "harmful" | "privacy";
-
-export interface ItemMessage {
-  readonly id: string;
-  readonly siteId: string;
-  readonly recordId: string;
-  readonly recordTitle: string;
-  readonly kind: ItemMessageKind;
-  readonly urgent: boolean;
-  readonly senderName: string;
-  readonly senderEmail: string;
-  readonly senderPhone: string | null;
-  readonly message: string;
-  readonly howKnown: string | null;
-  readonly receivedAt: string;
-  readonly state: ItemMessageState;
-  readonly stateChangedAt: string | null;
-  readonly note: string | null;
-  readonly noteAt: string | null;
-  /** A photo or document the visitor sent with it (T-196c2), staff only. */
-  readonly file?: ItemMessageFile | null;
-}
-
-export interface ItemMessageFile {
-  readonly name: string;
-  readonly size: number;
-  readonly mediaType: string;
-  readonly scan: string;
-}
-
-/** A file's size in words: KB under a megabyte, else MB with one decimal. */
-function fileSize(bytes: number): string {
-  return bytes < 1024 * 1024
-    ? t("itemmessages.file_size_kb", { n: Math.max(1, Math.round(bytes / 1024)) })
-    : t("itemmessages.file_size_mb", { n: (bytes / (1024 * 1024)).toFixed(1) });
-}
-
-/** The visitor's file: a download, or why it can't be downloaded yet (its virus scan). */
-function FileLine({ siteId, message }: { siteId: string; message: ItemMessage }) {
-  const file = message.file;
-  if (file === undefined || file === null) return null;
-  const words =
-    file.scan === "pending"
-      ? "itemmessages.file_scan_pending"
-      : file.scan === "infected"
-        ? "itemmessages.file_quarantined"
-        : file.scan === "failed"
-          ? "itemmessages.file_scan_failed"
-          : undefined;
-  return (
-    <div className={styles.answer}>
-      <dt>{t("itemmessages.file")}</dt>
-      <dd>
-        {words === undefined ? (
-          <a
-            href={`/api/sites/${encodeURIComponent(siteId)}/item-messages/${encodeURIComponent(message.id)}/file`}
-            download
-          >
-            {t("itemmessages.file_download", { name: file.name, size: fileSize(file.size) })}
-          </a>
-        ) : (
-          t(words, { name: file.name })
-        )}
-      </dd>
-    </div>
-  );
-}
+import {
+  FileLine,
+  takeOffPublicSites,
+  whenText,
+  type ItemMessage,
+  type ItemMessageKind,
+  type ItemMessageState,
+} from "./model";
 
 interface ItemMessagePage {
   readonly messages: readonly ItemMessage[];
@@ -128,13 +67,6 @@ function messagesPath(
   if (record !== undefined) query.set("record", record);
   if (before !== undefined) query.set("before", before);
   return `/api/sites/${encodeURIComponent(siteId)}/item-messages?${query.toString()}`;
-}
-
-/** "30 Nov 2026, 10:05": in the browser's own time. */
-function whenText(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** Sites › Item messages. */
@@ -178,6 +110,9 @@ export function ItemMessages() {
           : t("itemmessages.title_site", { site: site.siteName })}
       </h1>
       <p className={records.lead}>{t("itemmessages.lead")}</p>
+      <p className={records.meta}>
+        <TextLink href="/messages/visitors">{t("itemmessages.in_messages")}</TextLink>
+      </p>
       {record === undefined ? null : (
         <p className={records.meta}>
           {t("itemmessages.one_item")}{" "}
@@ -314,24 +249,8 @@ function MessageCard(props: {
       await refresh();
     },
   });
-  // A report about privacy, a takedown or harmful content: the item off the
-  // public sites in one step while staff look into it (Unpublish, in the
-  // record's change log with the reason).
   const hide = useMutation({
-    mutationFn: async () => {
-      const record = `/api/records/${encodeURIComponent(message.recordId)}`;
-      const now = await api<{ version: number; state: string }>(record);
-      if (now.state !== "published") return false;
-      await api(`${record}/withdraw`, {
-        method: "POST",
-        ifMatch: now.version,
-        body: {
-          reason: t("itemmessages.hide_reason", { kind: t(`itemmessages.kind.${message.kind}`) }),
-        },
-        site: siteId,
-      });
-      return true;
-    },
+    mutationFn: () => takeOffPublicSites(siteId, message),
     onSuccess: (hidden) => {
       setHiding(false);
       setDone(hidden ? t("itemmessages.hidden") : t("itemmessages.not_published"));

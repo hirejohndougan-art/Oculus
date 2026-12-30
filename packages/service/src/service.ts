@@ -7980,6 +7980,10 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
       [
         "itemMessageTarget",
         "receiveItemMessage",
+        "confirmItemMessage",
+        "anotherItemMessageCode",
+        "visitorMessages",
+        "replyToItemMessage",
         "mayAttachItemMessageFile",
         "receiveItemMessageWithFile",
         "itemMessageFileContent",

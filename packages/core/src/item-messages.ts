@@ -32,6 +32,30 @@ export const URGENT_ITEM_MESSAGE_KINDS: ReadonlySet<ItemMessageKind> = new Set([
 export const ITEM_MESSAGE_STATES = ["new", "read", "answered", "closed"] as const;
 export type ItemMessageState = (typeof ITEM_MESSAGE_STATES)[number];
 
+/**
+ * Why a message is in Junk (S-3360): a web link from an address not proved
+ * yet, the same words sent about several items, an address staff put in
+ * Junk before, or staff's own choice. Junk is erased after
+ * `ITEM_MESSAGE_JUNK_DAYS`.
+ */
+export const ITEM_MESSAGE_JUNK = ["link", "repeated", "sender", "staff"] as const;
+export type ItemMessageJunk = (typeof ITEM_MESSAGE_JUNK)[number];
+export const ITEM_MESSAGE_JUNK_DAYS = 30;
+/** The same words about this many items within `REPEATED_DAYS` are Junk. */
+export const REPEATED_ITEMS = 3;
+export const REPEATED_DAYS = 7;
+/** Shorter words than this are only the same message when one address sent them. */
+export const REPEATED_WORDS_FROM_ANYONE = 40;
+
+/** Staff's answer by email: 1 to 5,000 characters. */
+export const MAX_ITEM_MESSAGE_REPLY = 5_000;
+/** The digits a sender proves their address with, how long and how often they work. */
+export const ITEM_MESSAGE_CODE_DIGITS = 6;
+export const ITEM_MESSAGE_CODE_MINUTES = 30;
+export const ITEM_MESSAGE_CODE_TRIES = 5;
+/** How many times a message's code is sent, the first included. */
+export const ITEM_MESSAGE_CODES_SENT = 3;
+
 /** A sender's name: 1 to 100 characters on one line. */
 export const MAX_SENDER_NAME = 100;
 /** A phone number as typed: at most 40 characters. */
@@ -73,6 +97,43 @@ const CONTROL_IN_TEXT = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_ON_LINE = /[\u0000-\u001f\u007f]/;
 const PHONE = /^[0-9+().\- ]{3,40}$/;
+
+const EMAIL_IN_TEXT = /[^\s@<>"]+@[^\s@<>"]+/gu;
+const LINK_IN_TEXT =
+  /\b(?:https?|ftp):|\bwww\.|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|biz|shop|store|site|online|website|top|xyz|club|link|live|app|dev|io|ru|cn|ly|gl)\b/iu;
+
+/** Whether text holds a web address; an email address isn't one. */
+export function holdsWebLink(...texts: readonly (string | null)[]): boolean {
+  return texts.some((text) =>
+    LINK_IN_TEXT.test((text ?? "").normalize("NFKC").replace(EMAIL_IN_TEXT, " ")),
+  );
+}
+
+/** A message's words as compared with another's: one case, single spaces. */
+export const wordsCompared = (text: string): string =>
+  text.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim();
+
+/** Staff's answer (untrusted): 1 to 5,000 characters, lines kept. */
+export function validateItemMessageReply(value: unknown): Validated<string> {
+  const text = typeof value === "string" ? cleanText(value) : "";
+  if (
+    text === "" ||
+    Array.from(text).length > MAX_ITEM_MESSAGE_REPLY ||
+    CONTROL_IN_TEXT.test(text)
+  ) {
+    return {
+      ok: false,
+      issues: [
+        issue(
+          ["body"],
+          "invalid_reply",
+          `Write your reply: at most ${MAX_ITEM_MESSAGE_REPLY.toLocaleString("en-US")} characters.`,
+        ),
+      ],
+    };
+  }
+  return { ok: true, value: text };
+}
 
 /** Text as kept: NFC, line breaks as `\n`, trimmed. */
 function cleanText(value: string): string {

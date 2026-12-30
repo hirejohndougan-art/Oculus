@@ -203,6 +203,11 @@ export const ITEM_MESSAGE_TABLE_PRIVILEGES: Readonly<Record<string, readonly str
     // never changed, deleted with its message; its copy's log append-only.
     item_message_files: Object.freeze(["INSERT", "DELETE"]),
     item_message_file_events: Object.freeze(["INSERT"]),
+    // The code a sender proves their address with (1503, S-3360): counted and
+    // made again by UPDATE, gone once used.
+    item_message_codes: Object.freeze(["INSERT", "UPDATE", "DELETE"]),
+    // What staff answered by email: kept as sent, gone with its message.
+    item_message_replies: Object.freeze(["INSERT"]),
   });
 
 /**

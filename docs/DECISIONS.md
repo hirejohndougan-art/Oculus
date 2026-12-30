@@ -7190,3 +7190,9 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - Only system managers change where a ticket stands or who handles it, and a ticket is handled by a system manager. The email gives ticket numbers, never a title or a word.
 - Passing one to Oculus's makers opens GitHub's own form with words the manager has read; Oculus sends nothing itself.
 - *Rejected:* every ticket private (the same fault would be reported again and again); sending to GitHub from the server (it would need a key, and could send what nobody read).
+
+## D-1503: What visitors send is read in Messages; Junk is by rule, never by an outside service (S-3360; 2026-12-29, John approved the plan: "start building and merge when safe"; amends D-474)
+- Who reads a visitor's message is unchanged: the site's managers and the people they chose. Messages only gathers their sites. A reply is emailed with the staff member's own address to answer to, and kept with the message.
+- A message goes to Junk when it has a web link and its sender hasn't typed the six digits emailed to them, when the same words came about three items in a week, or when staff's last word on its address was Junk. Junk tells nobody, says why, can be taken out, and is erased after 30 days.
+- An urgent request (privacy, takedown, harmful content) with a link isn't held where no email is set up, since its sender couldn't prove their address; the Junk list says when something in it is urgent.
+- *Rejected:* picture puzzles and an outside spam service (visitors' words would leave the server); deleting by rule at once (a real request could vanish unread).

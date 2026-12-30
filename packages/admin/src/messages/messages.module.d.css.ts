@@ -7,7 +7,9 @@ declare const styles: {
   readonly box: string;
   readonly buttons: string;
   readonly compose: string;
+  readonly facts: string;
   readonly fresh: string;
+  readonly letter: string;
   readonly list: string;
   readonly listTop: string;
   readonly mail: string;
@@ -17,6 +19,7 @@ declare const styles: {
   readonly pane: string;
   readonly picker: string;
   readonly quiet: string;
+  readonly replies: string;
   readonly row: string;
   readonly rowLast: string;
   readonly rowName: string;
@@ -28,5 +31,6 @@ declare const styles: {
   readonly top: string;
   readonly unread: string;
   readonly who: string;
+  readonly whole: string;
 };
 export default styles;

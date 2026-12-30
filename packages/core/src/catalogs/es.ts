@@ -1423,6 +1423,21 @@ export const ES: MessageCatalog = Object.freeze({
   "public.message.sent":
     "Su mensaje ha llegado a {site}. Puede que le escriban a la dirección que nos dio.",
   "public.message.already": "Este mensaje ya se envió. No hace falta enviarlo otra vez.",
+  "public.message.code_title": "Revise su correo",
+  "public.message.code_why":
+    "Su mensaje tiene un enlace, así que comprobamos que lo envía una persona. Enviamos seis cifras a la dirección que nos dio. Escríbalas aquí y su mensaje llegará al personal.",
+  "public.message.code": "Las seis cifras",
+  "public.message.code_send": "Enviar mi mensaje",
+  "public.message.code_again": "Envíenme un código nuevo",
+  "public.message.code_sent_again": "Un código nuevo va en camino. El anterior ya no funciona.",
+  "public.message.problem.code":
+    "Ese no es el código, o ya no funciona. Revise el correo o pida un código nuevo.",
+  "public.message.problem.code_not_sent":
+    "El correo no se pudo enviar en este momento. Espere un minuto y pida un código nuevo.",
+  "public.message.problem.no_more_codes":
+    "No se pueden enviar más códigos para este mensaje. El personal todavía puede encontrarlo entre los mensajes retenidos.",
+  "public.message.problem.code_too_many":
+    "Son demasiados intentos por ahora. Vuelva a intentarlo en una hora.",
   "public.message.back": "Volver a {title}",
   // Volunteer transcription on the public item page (T-140c).
   "public.transcribe.link": "Ayude a transcribir este objeto",
@@ -1564,6 +1579,17 @@ export const ES: MessageCatalog = Object.freeze({
     "Escríbalo en la página que se lo pidió. Funciona una vez, solo en el navegador donde lo pidió, y deja de funcionar a las {when} (10 minutos).",
   "mail.visitor.never":
     "No dé nunca este código a nadie. Si no lo pidió, no haga caso de este correo: nadie puede iniciar sesión sin el código.",
+  "mail.visitor_message.lead":
+    "Usted escribió a {site}. Este código muestra que esta dirección es suya:",
+  "mail.visitor_message.once":
+    "Escríbalo en la página que se lo pidió y su mensaje llegará al personal. Deja de funcionar a las {when} (30 minutos).",
+  "mail.visitor_message.never":
+    "Si no les escribió, no haga caso de este correo. Otra persona escribió su dirección, y su mensaje no se leerá como suyo.",
+  "mail.visitor_reply.subject": "Su mensaje sobre {item}",
+  "mail.visitor_reply.lead": "{name}, de {site}, responde a su mensaje sobre {item}:",
+  "mail.visitor_reply.answer":
+    "Para contestar, responda a este correo. Le llegará a {name}, en {email}.",
+  "mail.visitor_reply.wrote": "Usted escribió:",
   "mail.invitation.subject": "Tiene una invitación a Oculus",
   "mail.invitation.lead":
     "Le han invitado a unirse a {organization} en Oculus, su sistema de colecciones. Abra este enlace para aceptar y elegir su contraseña:",

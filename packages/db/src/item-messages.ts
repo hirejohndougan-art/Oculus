@@ -17,7 +17,12 @@ import {
   type SiteId,
   type UserId,
 } from "@oculus/core";
-import type { ItemMessage, ItemMessageKind, ItemMessageState } from "@oculus/core/item-messages";
+import type {
+  ItemMessage,
+  ItemMessageJunk,
+  ItemMessageKind,
+  ItemMessageState,
+} from "@oculus/core/item-messages";
 import type { Queryable } from "./client.js";
 import { joinSql, sql } from "./sql.js";
 
@@ -49,6 +54,14 @@ export interface StoredItemMessage {
   readonly note: string | null;
   readonly noteBy: UserId | null;
   readonly noteAt: string | null;
+  /** The language of the page it was written on (S-3360); null before that was kept. */
+  readonly language: string | null;
+  /** When its sender proved their address (S-3360). */
+  readonly confirmedAt: string | null;
+  /** Why it is in Junk (S-3360); null when it isn't. */
+  readonly junk: ItemMessageJunk | null;
+  /** When it was put in Junk, or taken out. */
+  readonly junkAt: string | null;
 }
 
 /** Where a list goes on from: the last message listed. */
@@ -81,6 +94,10 @@ interface Row {
   note: string | null;
   note_by: UserId | null;
   note_at: string | null;
+  language: string | null;
+  confirmed_at: string | null;
+  junk: ItemMessageJunk | null;
+  junk_at: string | null;
 }
 
 const COLUMNS = sql`m.id::text AS id, m.site_id::text AS site_id, m.record_id::text AS record_id,
@@ -90,7 +107,9 @@ const COLUMNS = sql`m.id::text AS id, m.site_id::text AS site_id, m.record_id::t
   m.state, m.state_changed_by::text AS state_changed_by,
   to_char(m.state_changed_at AT TIME ZONE 'UTC', ${US}) AS state_changed_at,
   m.note, m.note_by::text AS note_by,
-  to_char(m.note_at AT TIME ZONE 'UTC', ${US}) AS note_at`;
+  to_char(m.note_at AT TIME ZONE 'UTC', ${US}) AS note_at,
+  m.language, to_char(m.confirmed_at AT TIME ZONE 'UTC', ${US}) AS confirmed_at,
+  m.junk, to_char(m.junk_at AT TIME ZONE 'UTC', ${US}) AS junk_at`;
 
 const FROM = sql`FROM public.item_messages m
   LEFT JOIN public.records r ON r.organization_id = m.organization_id AND r.id = m.record_id`;
@@ -115,6 +134,10 @@ function stored(row: Row): StoredItemMessage {
     note: row.note,
     noteBy: row.note_by,
     noteAt: row.note_at,
+    language: row.language,
+    confirmedAt: row.confirmed_at,
+    junk: row.junk,
+    junkAt: row.junk_at,
   });
 }
 
@@ -171,6 +194,10 @@ export async function insertItemMessage(
     readonly urgent: boolean;
     /** Chosen beforehand when a file comes with it (T-196c2): its copy's log names the message. */
     readonly id?: string;
+    /** The page's language, the words' hash and why it goes to Junk (S-3360). */
+    readonly language?: string;
+    readonly wordsHash?: string;
+    readonly junk?: ItemMessageJunk;
   },
 ): Promise<{ readonly id: string; readonly receivedAt: string }> {
   org(organizationId);
@@ -180,19 +207,28 @@ export async function insertItemMessage(
   const m = input.message;
   const [row] = await tx.rows<{ received_at: string }>(sql`
     INSERT INTO public.item_messages (organization_id, id, site_id, record_id, kind, urgent,
-      sender_name, sender_email, sender_phone, message, how_known)
+      sender_name, sender_email, sender_phone, message, how_known, language, words_hash,
+      junk, junk_at)
     VALUES (${organizationId}::uuid, ${id}::uuid, ${input.siteId}::uuid, ${input.recordId}::uuid,
-      ${m.kind}, ${input.urgent}, ${m.name}, ${m.email}, ${m.phone}, ${m.message}, ${m.howKnown})
+      ${m.kind}, ${input.urgent}, ${m.name}, ${m.email}, ${m.phone}, ${m.message}, ${m.howKnown},
+      ${input.language ?? null}, ${input.wordsHash ?? null}, ${input.junk ?? null}::text,
+      CASE WHEN ${input.junk ?? null}::text IS NOT NULL THEN clock_timestamp() END)
     RETURNING to_char(received_at AT TIME ZONE 'UTC', ${US}) AS received_at`);
   return Object.freeze({ id, receivedAt: row?.received_at ?? "" });
 }
 
-/** A site's messages: urgent first, then newest; by state, kind or record if asked. */
+/**
+ * The sites' messages (one, or every one a person reads): urgent first, then
+ * newest; by state, kind or record if asked, or by a word in the sender's
+ * name, the item's title or the message. Junk is a list of its own.
+ */
 export async function listItemMessages(
   db: Queryable,
   organizationId: OrganizationId,
-  siteId: SiteId,
+  siteIds: SiteId | readonly SiteId[],
   options: {
+    readonly junk?: boolean;
+    readonly find?: string;
     readonly state?: ItemMessageState;
     readonly kind?: ItemMessageKind;
     readonly recordId?: RecordId;
@@ -201,13 +237,25 @@ export async function listItemMessages(
   },
 ): Promise<readonly StoredItemMessage[]> {
   org(organizationId);
-  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const sites = typeof siteIds === "string" ? [siteIds] : siteIds;
+  if (!sites.every(isSiteId)) throw new TypeError("not an ID");
+  if (sites.length === 0) return [];
+  const like =
+    options.find === undefined || options.find === ""
+      ? undefined
+      : `%${options.find.replace(/[\\%_]/g, "\\$&")}%`;
   if (options.recordId !== undefined && !isRecordId(options.recordId)) return [];
   const b = options.before;
   if (b !== undefined && !isRecordId(b.id)) throw new TypeError("not an ID");
   const rows = await db.rows<Row>(sql`
     SELECT ${COLUMNS} ${FROM}
-    WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ${siteId}::uuid
+    WHERE m.organization_id = ${organizationId}::uuid AND m.site_id = ANY(${[...sites]}::uuid[])
+      AND (m.junk IS NOT NULL) = ${options.junk === true}
+      ${
+        like === undefined
+          ? sql``
+          : sql`AND (m.sender_name ILIKE ${like} OR r.title ILIKE ${like} OR m.message ILIKE ${like})`
+      }
       ${options.state === undefined ? sql`` : sql`AND m.state = ${options.state}`}
       ${options.kind === undefined ? sql`` : sql`AND m.kind = ${options.kind}`}
       ${options.recordId === undefined ? sql`` : sql`AND m.record_id = ${options.recordId}::uuid`}
@@ -307,8 +355,259 @@ export async function countItemMessagesOfRecord(
     SELECT count(*) AS total, count(*) FILTER (WHERE state = 'new') AS unread
     FROM public.item_messages
     WHERE organization_id = ${organizationId}::uuid AND record_id = ${recordId}::uuid
+      AND junk IS NULL
       AND (${siteIds === "all"}::boolean OR site_id = ANY(${siteIds === "all" ? [] : [...siteIds]}::uuid[]))`);
   return { all: Number(row?.total ?? 0), unread: Number(row?.unread ?? 0) };
+}
+
+// ---------------------------------------------------------------------------
+// Junk, the code a sender proves their address with, and replies (S-3360)
+
+/** Whether staff's last word on this address, on the site, was Junk. */
+export async function senderInJunk(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  email: string,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  const [row] = await db.rows<{ junk: string | null }>(sql`
+    SELECT junk FROM public.item_messages
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND sender_email = ${email} AND junk_by IS NOT NULL
+    ORDER BY junk_at DESC LIMIT 1`);
+  return row !== undefined && row.junk !== null;
+}
+
+/**
+ * The same words already sent lately about other items on the site: how
+ * many items, and whether staff said one of them isn't junk.
+ */
+export async function sameWordsElsewhere(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  words: {
+    readonly hash: string;
+    readonly recordId: RecordId;
+    /** Only from this address, when the words are too few to be told apart. */
+    readonly email?: string;
+    readonly days: number;
+  },
+): Promise<{ readonly items: number; readonly cleared: boolean }> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(words.recordId)) throw new TypeError("not an ID");
+  const [row] = await db.rows<{ items: string; cleared: boolean | null }>(sql`
+    SELECT count(DISTINCT record_id) FILTER (WHERE record_id <> ${words.recordId}::uuid) AS items,
+      bool_or(junk IS NULL AND junk_by IS NOT NULL) AS cleared
+    FROM public.item_messages
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND words_hash = ${words.hash}
+      AND received_at > clock_timestamp() - make_interval(days => ${words.days})
+      ${words.email === undefined ? sql`` : sql`AND sender_email = ${words.email}`}`);
+  return { items: Number(row?.items ?? 0), cleared: row?.cleared === true };
+}
+
+/** Puts the ones nobody has opened, with the same words, in Junk too. */
+export async function junkSameWords(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  words: { readonly hash: string; readonly email?: string; readonly days: number },
+): Promise<void> {
+  org(organizationId);
+  if (!isSiteId(siteId)) throw new TypeError("not an ID");
+  await tx.execute(sql`
+    UPDATE public.item_messages SET junk = 'repeated', junk_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND words_hash = ${words.hash} AND state = 'new' AND junk IS NULL AND junk_by IS NULL
+      AND received_at > clock_timestamp() - make_interval(days => ${words.days})
+      ${words.email === undefined ? sql`` : sql`AND sender_email = ${words.email}`}`);
+}
+
+/** Staff put a message in Junk, or take it out. */
+export async function setItemMessageJunk(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  id: string,
+  junk: boolean,
+  by: UserId,
+): Promise<void> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(id) || !isUserId(by)) throw new TypeError("not an ID");
+  await tx.execute(sql`
+    UPDATE public.item_messages
+    SET junk = ${junk ? "staff" : null}::text, junk_by = ${by}::uuid, junk_at = clock_timestamp()
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ${siteId}::uuid
+      AND id = ${id}::uuid`);
+}
+
+/** Keeps a message's code, or a new one in its place; false once it was sent `most` times. */
+export async function keepItemMessageCode(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  messageId: string,
+  code: { readonly hash: string; readonly minutes: number; readonly most: number },
+): Promise<string | undefined> {
+  org(organizationId);
+  if (!isRecordId(messageId)) return undefined;
+  const [row] = await tx.rows<{ expires_at: string }>(sql`
+    INSERT INTO public.item_message_codes (organization_id, message_id, code_hash, expires_at)
+    VALUES (${organizationId}::uuid, ${messageId}::uuid, ${code.hash},
+      clock_timestamp() + make_interval(mins => ${code.minutes}))
+    ON CONFLICT (organization_id, message_id) DO UPDATE SET code_hash = EXCLUDED.code_hash,
+      expires_at = EXCLUDED.expires_at, tries = 0, sent = item_message_codes.sent + 1
+      WHERE item_message_codes.sent < ${code.most}
+    RETURNING to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at`);
+  return row?.expires_at;
+}
+
+/**
+ * Tries a code: the try is counted whatever it is. The right one proves the
+ * sender's address, and takes the message out of Junk if a link was all that
+ * kept it there.
+ */
+export async function tryItemMessageCode(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  siteId: SiteId,
+  messageId: string,
+  hash: string,
+  most: number,
+): Promise<boolean> {
+  org(organizationId);
+  if (!isSiteId(siteId) || !isRecordId(messageId)) return false;
+  const [tried] = await tx.rows<{ good: boolean }>(sql`
+    UPDATE public.item_message_codes c SET tries = c.tries + 1
+    FROM public.item_messages m
+    WHERE c.organization_id = ${organizationId}::uuid AND c.message_id = ${messageId}::uuid
+      AND m.organization_id = c.organization_id AND m.id = c.message_id
+      AND m.site_id = ${siteId}::uuid
+      AND c.tries < ${most} AND c.expires_at > clock_timestamp()
+    RETURNING c.code_hash = ${hash} AS good`);
+  if (tried?.good !== true) return false;
+  await tx.execute(sql`
+    DELETE FROM public.item_message_codes
+    WHERE organization_id = ${organizationId}::uuid AND message_id = ${messageId}::uuid`);
+  await tx.execute(sql`
+    UPDATE public.item_messages SET confirmed_at = clock_timestamp(),
+      junk = CASE WHEN junk = 'link' THEN NULL ELSE junk END,
+      junk_at = CASE WHEN junk = 'link' THEN NULL ELSE junk_at END
+    WHERE organization_id = ${organizationId}::uuid AND id = ${messageId}::uuid`);
+  return true;
+}
+
+/** Who answers: the name a visitor sees, and the address their answer goes to. */
+export async function itemMessageReplier(
+  db: Queryable,
+  userId: UserId,
+): Promise<{ readonly name: string; readonly email: string } | undefined> {
+  if (!isUserId(userId)) return undefined;
+  const [row] = await db.rows<{ name: string; email: string }>(sql`
+    SELECT display_name AS name, email FROM public.users
+    WHERE id = ${userId}::uuid AND disabled_at IS NULL`);
+  return row === undefined ? undefined : Object.freeze({ name: row.name, email: row.email });
+}
+
+/** What staff answered by email. */
+export interface StoredItemMessageReply {
+  readonly id: string;
+  /** Who, by the name they have now. */
+  readonly author: string;
+  readonly body: string;
+  readonly sentAt: string;
+}
+
+export async function insertItemMessageReply(
+  tx: Queryable,
+  organizationId: OrganizationId,
+  messageId: string,
+  by: UserId,
+  body: string,
+): Promise<void> {
+  org(organizationId);
+  if (!isRecordId(messageId) || !isUserId(by)) throw new TypeError("not an ID");
+  await tx.execute(sql`
+    INSERT INTO public.item_message_replies (organization_id, message_id, author_id, body)
+    VALUES (${organizationId}::uuid, ${messageId}::uuid, ${by}::uuid, ${body})`);
+}
+
+/** A message's replies, first to last. */
+export async function listItemMessageReplies(
+  db: Queryable,
+  organizationId: OrganizationId,
+  messageId: string,
+): Promise<readonly StoredItemMessageReply[]> {
+  org(organizationId);
+  if (!isRecordId(messageId)) return [];
+  const rows = await db.rows<{ id: string; author: string; body: string; sent_at: string }>(sql`
+    SELECT p.id::text AS id, u.display_name AS author, p.body,
+      to_char(p.sent_at AT TIME ZONE 'UTC', ${US}) AS sent_at
+    FROM public.item_message_replies p JOIN public.users u ON u.id = p.author_id
+    WHERE p.organization_id = ${organizationId}::uuid AND p.message_id = ${messageId}::uuid
+    ORDER BY p.sent_at, p.id LIMIT 500`);
+  return Object.freeze(
+    rows.map((r) => Object.freeze({ id: r.id, author: r.author, body: r.body, sentAt: r.sent_at })),
+  );
+}
+
+/** How many wait unread on the sites: messages, and those in Junk, with the urgent ones there. */
+export async function countItemMessageBoxes(
+  db: Queryable,
+  organizationId: OrganizationId,
+  siteIds: readonly SiteId[],
+): Promise<{ readonly unread: number; readonly junk: number; readonly urgentJunk: number }> {
+  org(organizationId);
+  if (!siteIds.every(isSiteId)) throw new TypeError("not an ID");
+  if (siteIds.length === 0) return { unread: 0, junk: 0, urgentJunk: 0 };
+  const [row] = await db.rows<{ unread: string; junk: string; urgent: string }>(sql`
+    SELECT count(*) FILTER (WHERE junk IS NULL AND state = 'new') AS unread,
+      count(*) FILTER (WHERE junk IS NOT NULL) AS junk,
+      count(*) FILTER (WHERE junk IS NOT NULL AND urgent) AS urgent
+    FROM public.item_messages
+    WHERE organization_id = ${organizationId}::uuid AND site_id = ANY(${[...siteIds]}::uuid[])`);
+  return {
+    unread: Number(row?.unread ?? 0),
+    junk: Number(row?.junk ?? 0),
+    urgentJunk: Number(row?.urgent ?? 0),
+  };
+}
+
+/** Who the background job that erases old junk acts as. */
+export const ITEM_MESSAGE_JUNK_ACTOR = "system:item-message-junk";
+
+/**
+ * Erases what has been in Junk for `days`, everywhere, at most `limit` at a
+ * time, each one's file logged as removed in the same statement (as staff's
+ * Delete does), so the purge can free the copy. Answers how many.
+ */
+export async function eraseOldItemMessageJunk(
+  db: Queryable,
+  days: number,
+  limit = 500,
+): Promise<number> {
+  const [row] = await db.rows<{ n: string }>(sql`
+    WITH old AS (
+      SELECT organization_id, id FROM public.item_messages
+      WHERE junk IS NOT NULL AND junk_at < clock_timestamp() - make_interval(days => ${days})
+      ORDER BY junk_at LIMIT ${limit} FOR UPDATE SKIP LOCKED),
+    files AS (
+      SELECT f.organization_id, f.message_id, f.sha256, f.byte_size
+      FROM public.item_message_files f JOIN old
+        ON old.organization_id = f.organization_id AND old.id = f.message_id),
+    gone AS (
+      DELETE FROM public.item_messages m USING old
+      WHERE m.organization_id = old.organization_id AND m.id = old.id RETURNING m.id),
+    logged AS (
+      INSERT INTO public.item_message_file_events (organization_id, id, kind, message_id, sha256,
+        byte_size, actor)
+      SELECT organization_id, gen_random_uuid(), 'removed', message_id, sha256, byte_size,
+        ${ITEM_MESSAGE_JUNK_ACTOR}
+      FROM files RETURNING id)
+    SELECT (SELECT count(*) FROM gone) + 0 * (SELECT count(*) FROM logged) AS n`);
+  return Number(row?.n ?? 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -546,27 +845,31 @@ export async function dueItemMessageAlerts(
     FROM public.item_message_alerts a
     JOIN public.sites s ON s.organization_id = a.organization_id AND s.id = a.site_id
     CROSS JOIN LATERAL (
-      SELECT max(m.received_at) AS through,
+      SELECT max(coalesce(m.confirmed_at, m.received_at)) AS through,
         count(*) FILTER (WHERE m.urgent) AS urgent,
         (SELECT jsonb_object_agg(k.kind, k.n) FROM (
            SELECT m2.kind, count(*) AS n FROM public.item_messages m2
            WHERE m2.organization_id = a.organization_id AND m2.site_id = a.site_id
-             AND m2.received_at > a.notified_through
+             AND m2.junk IS NULL
+             AND coalesce(m2.confirmed_at, m2.received_at) > a.notified_through
            GROUP BY m2.kind) k) AS kinds,
         (SELECT array_agg(coalesce(t.title, '') ORDER BY t.newest DESC) FROM (
-           SELECT r.title, max(m3.received_at) AS newest FROM public.item_messages m3
+           SELECT r.title, max(coalesce(m3.confirmed_at, m3.received_at)) AS newest FROM public.item_messages m3
            LEFT JOIN public.records r
              ON r.organization_id = m3.organization_id AND r.id = m3.record_id
            WHERE m3.organization_id = a.organization_id AND m3.site_id = a.site_id
-             AND m3.received_at > a.notified_through
+             AND m3.junk IS NULL
+             AND coalesce(m3.confirmed_at, m3.received_at) > a.notified_through
            GROUP BY m3.record_id, r.title
            ORDER BY newest DESC LIMIT 10) t) AS items,
         (SELECT count(DISTINCT m4.record_id) FROM public.item_messages m4
            WHERE m4.organization_id = a.organization_id AND m4.site_id = a.site_id
-             AND m4.received_at > a.notified_through) AS item_count
+             AND m4.junk IS NULL
+             AND coalesce(m4.confirmed_at, m4.received_at) > a.notified_through) AS item_count
       FROM public.item_messages m
       WHERE m.organization_id = a.organization_id AND m.site_id = a.site_id
-        AND m.received_at > a.notified_through
+        AND m.junk IS NULL
+             AND coalesce(m.confirmed_at, m.received_at) > a.notified_through
     ) n
     WHERE a.email_managers AND n.through IS NOT NULL
       AND (n.urgent > 0 OR a.last_sent_at IS NULL

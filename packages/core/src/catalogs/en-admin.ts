@@ -14604,4 +14604,52 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "tickets.pass_open": "Open it on GitHub to send it (new tab, needs a GitHub account)",
   "tickets.email_me": "Email me when there is news of my tickets, or a new one for me to look at",
   "messages.make_ticket": "Make a ticket from this",
+  "itemmessages.in_messages": "Read and answer these in Messages",
+  "visitorbox.boxes": "Whose messages",
+  "visitorbox.box.staff": "Staff",
+  "visitorbox.box.visitors": "Visitors",
+  "visitorbox.box.junk": "Junk",
+  "visitorbox.box_count": "{box} ({count})",
+  "visitorbox.missing": "There is no such message, or it isn’t yours to read.",
+  "visitorbox.visitor_to": "Visitor to {site}",
+  "visitorbox.stands": "Where it stands",
+  "visitorbox.ask": "Ask a coworker",
+  "visitorbox.ask_words": "A visitor wrote about {item}:\n“{words}”\n\n",
+  "visitorbox.to_junk": "Junk",
+  "visitorbox.junked": "Moved to Junk. More from this address goes there too.",
+  "visitorbox.not_junk": "Not junk",
+  "visitorbox.unjunked": "Moved to Visitors.",
+  "visitorbox.why.link":
+    "Held because it has a web link and the sender never confirmed their email.",
+  "visitorbox.why.repeated": "Held because the same message was sent about several items.",
+  "visitorbox.why.sender": "Held because another message from this address was marked as junk.",
+  "visitorbox.why.staff": "Someone on the staff marked this as junk.",
+  "visitorbox.erased": "Junk is erased after 30 days.",
+  "visitorbox.urgent": "Urgent: {kind}",
+  "visitorbox.urgent_item": "Urgent: {item}",
+  "visitorbox.urgent_junk":
+    "{count, plural, one {# message here says it is urgent} other {# messages here say they are urgent}}. Look at those first: Junk is erased after 30 days.",
+  "visitorbox.more_here": "Notes, tagging photos and more, on Item messages",
+  "visitorbox.replies": "Replies",
+  "visitorbox.replied": "{name} replied by email, {when}",
+  "visitorbox.reply": "Write back to {name}",
+  "visitorbox.reply_help":
+    "They see your name and your email address, {email}. Their answer comes to your own email.",
+  "visitorbox.send": "Send by email",
+  "visitorbox.sent": "Your reply is on its way to {email}.",
+  "visitorbox.mail_not_set_up":
+    "Oculus has no email set up, so it can’t send a reply. Write to them from your own email, then mark this as answered.",
+  "visitorbox.mail_failed":
+    "The email couldn’t be sent just now, and nothing was kept. Try again in a minute.",
+  "visitorbox.not_yours":
+    "Visitors’ messages are read by a site’s managers and the people they choose.",
+  "visitorbox.none":
+    "No messages from visitors yet. They come from “Do you know more about this item?” on an item’s public page.",
+  "visitorbox.no_junk": "Nothing in Junk.",
+  "visitorbox.none_found": "No message matches.",
+  "visitorbox.show_more": "Show more",
+  "visitorbox.open_one": "Open message",
+  "visitorbox.choose": "Choose a message.",
+  "visitorbox.who_reads":
+    "Visitors’ names and contact details are read only by a site’s managers and the people they choose.",
 });

@@ -60,7 +60,9 @@ export type MailKind =
   | "item_messages"
   | "staff_messages"
   | "staff_tickets"
-  | "visitor_code";
+  | "visitor_code"
+  | "visitor_message_code"
+  | "visitor_reply";
 
 /** A file sent with a message: only the donor's copy of a signed deed (T-067f4a, D-157). */
 export interface MailAttachment {
@@ -88,6 +90,8 @@ export interface RenderedMail {
   readonly notAfter: number;
   /** Files sent with it (the donor's copy only); absent for every other message. */
   readonly attachments?: readonly MailAttachment[];
+  /** Where an answer goes (a reply to a visitor only, S-3360): the staff member's address. */
+  readonly replyTo?: string;
 }
 
 /** Why a message can't be built. The message names the rule, never the value. */
@@ -558,6 +562,100 @@ export function renderVisitorCode(input: VisitorCodeMailInput, language?: string
     at,
     say.language,
   );
+}
+
+/** What `renderVisitorMessageCode` needs (S-3360): the service's `ItemMessageCode`. */
+export interface VisitorMessageCodeMailInput {
+  /** The address a visitor gave with their message. */
+  readonly email: string;
+  /** The 6 digits. In this message only. */
+  readonly code: string;
+  readonly expiresAt: string;
+  readonly siteName: string;
+  /** The language of the page they wrote on; English when left out. */
+  readonly language?: string | undefined;
+}
+
+/** A visitor's code for a message with a web link (S-3360): no link in it, and nothing they wrote. */
+export function renderVisitorMessageCode(input: VisitorMessageCodeMailInput): RenderedMail {
+  const say = mailSay(input.language);
+  const to = checkAddress(input.email);
+  if (typeof input.code !== "string" || !/^[0-9]{6}$/.test(input.code)) {
+    throw new MailContentError("bad_token");
+  }
+  const at = checkExpiry(input.expiresAt);
+  const site = checkName(input.siteName);
+  const shown = `${input.code.slice(0, 3)} ${input.code.slice(3)}`;
+  return build(
+    "visitor_message_code",
+    to,
+    say("mail.visitor.subject", { site }),
+    [
+      { text: say("mail.visitor_message.lead", { site }) },
+      { text: shown },
+      { text: say("mail.visitor_message.once", { when: say.when(at) }) },
+      { text: say("mail.visitor_message.never") },
+    ],
+    [input.code, shown],
+    at,
+    say.language,
+  );
+}
+
+/** What `renderVisitorReply` needs (S-3360): the service's `ItemMessageReplyMail`. */
+export interface VisitorReplyMailInput {
+  readonly email: string;
+  /** The staff member's own address: the visitor's answer goes there. */
+  readonly replyTo: string;
+  readonly staffName: string;
+  readonly siteName: string;
+  readonly itemTitle: string;
+  readonly body: string;
+  /** What the visitor wrote, put under the reply. */
+  readonly wrote: string;
+  /** The language of the page they wrote on; English when it wasn't kept. */
+  readonly language: string | null;
+}
+
+/** The most of a visitor's own words put under a reply. */
+const MAX_WROTE_IN_MAIL = 1_000;
+
+/** Lines of text as paragraphs, without the characters a mail can't hold. */
+const linesInMail = (text: string): Part[] =>
+  text
+    .split(/\n+/)
+    .map((line) => line.replace(new RegExp(TEXT_REFUSED.source, "gu"), " ").trim())
+    .filter((line) => line !== "")
+    .map((line) => ({ text: line }));
+
+/** Staff's answer to a visitor (S-3360), as they wrote it. */
+export function renderVisitorReply(input: VisitorReplyMailInput): RenderedMail {
+  const say = mailSay(input.language ?? undefined);
+  const to = checkAddress(input.email);
+  const replyTo = checkAddress(input.replyTo);
+  const site = checkName(input.siteName);
+  const name = titleInMail(input.staffName, say);
+  const item = titleInMail(input.itemTitle, say);
+  const words = linesInMail(input.body);
+  if (words.length === 0) throw new MailContentError("bad_value");
+  return Object.freeze({
+    ...build(
+      "visitor_reply",
+      to,
+      say("mail.visitor_reply.subject", { item }),
+      [
+        { text: say("mail.visitor_reply.lead", { name, site, item }) },
+        ...words,
+        { text: say("mail.visitor_reply.answer", { name, email: replyTo }) },
+        { text: say("mail.visitor_reply.wrote") },
+        ...linesInMail(shortened(input.wrote, MAX_WROTE_IN_MAIL)),
+      ],
+      [],
+      Date.now() + NOTICE_LIFE_MS,
+      say.language,
+    ),
+    replyTo,
+  });
 }
 
 /** What `renderInvitation` needs: D-068's `InvitationMessage`. */
