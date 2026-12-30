@@ -366,6 +366,21 @@ export function SiteInventories() {
   );
 }
 
+const MissingPrintout = lazyScreen(() =>
+  import("../inventories/MissingPrintout").then((m) => m.default),
+);
+
+/** `/sites/:siteId/inventories/missing`: what is missing now, to print (S-3220). */
+export function SiteMissing() {
+  return (
+    <SiteGuard
+      render={(site) => (
+        <MissingPrintout key={site.siteId} siteId={site.siteId} siteName={site.siteName} />
+      )}
+    />
+  );
+}
+
 /** `/sites/:siteId/inventories/:inventoryId`: one inventory check (T-148a). */
 export function SiteInventory() {
   const { inventoryId } = useParams();

@@ -768,6 +768,7 @@ function Editor(props: EditorProps) {
   // The field just closed: its line's button has the focus again.
   const [closedField, setClosedField] = useState<string>();
   const [printing, setPrinting] = useState(false);
+  const [askMissing, setAskMissing] = useState(false);
   const [everyField, setEveryField] = useState(readEveryFieldOpen);
   const [conflict, setConflict] = useState<{ changed: readonly string[] }>();
   const [moveIssues, setMoveIssues] = useState<readonly string[]>([]);
@@ -1676,6 +1677,9 @@ function Editor(props: EditorProps) {
                 onPrint={() => {
                   setPrinting(true);
                 }}
+                onMissing={() => {
+                  setAskMissing(true);
+                }}
                 onDuplicate={
                   can.edit && reply.record.kind !== "digital_asset"
                     ? () => void duplicate()
@@ -1797,6 +1801,10 @@ function Editor(props: EditorProps) {
           key={`${reply.record.id}-missing`}
           siteId={siteId}
           recordId={reply.record.id}
+          asking={askMissing}
+          onAsked={() => {
+            setAskMissing(false);
+          }}
         />
       )}
       {reply?.staffOnlyImport !== undefined && state !== "published" ? (

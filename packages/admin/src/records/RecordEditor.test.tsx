@@ -127,6 +127,84 @@ describe("the missing flag (S-501)", () => {
     );
   });
 
+  const flagUrl = `GET /api/missing-records?record=${RECORD_ID}`;
+  const marked = {
+    recordId: RECORD_ID,
+    title: "An invented lantern",
+    siteId: SITE_1,
+    inventoryId: null,
+    inventoryName: null,
+    incidentId: null,
+    markedBy: "Ada Invented",
+    note: "Not on its hook",
+    since: "2026-12-15T18:00:00.000Z",
+    expectedLabel: null,
+  };
+
+  it("is set from More, once asked, with a note (S-3210)", async () => {
+    const sent = server([200, recordReply()], {
+      [flagUrl]: [200, { missing: [], mayMark: true }],
+      "POST /api/missing-records": [200, { missing: [marked], mayMark: true }],
+    });
+    renderAt(PATH);
+    await opened();
+    await chooseFromMore("Mark as missing");
+    await screen.findByRole("heading", { name: "Mark this item as missing?" });
+    expect(sent.some((s) => s.method === "POST" && s.path === "/api/missing-records")).toBe(false);
+    await userEvent.type(screen.getByRole("textbox", { name: /What happened/ }), "Not on its hook");
+    await userEvent.click(screen.getByRole("button", { name: "Mark as missing" }));
+    await screen.findByText(/marked missing by Ada Invented/);
+    expect(screen.getByText(/Note: Not on its hook/)).toBeTruthy();
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/missing-records");
+    expect(post?.body).toEqual({ recordId: RECORD_ID, missing: true, note: "Not on its hook" });
+  });
+
+  it("is cleared with Found it, and names the incident that set it (S-3210)", async () => {
+    const incidentId = "d1111111-1111-4111-8111-111111111111";
+    const sent = server([200, recordReply()], {
+      [flagUrl]: [200, { missing: [{ ...marked, incidentId }], mayMark: true }],
+      "POST /api/missing-records": [200, { missing: [], mayMark: true }],
+    });
+    renderAt(PATH);
+    await opened();
+    const link = await screen.findByRole("link", { name: "a damage and loss incident" });
+    expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/incidents/${incidentId}`);
+    await userEvent.click(screen.getByRole("button", { name: "Found it" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Missing since/)).toBeNull();
+    });
+    const post = sent.find((s) => s.method === "POST" && s.path === "/api/missing-records");
+    expect(post?.body).toEqual({ recordId: RECORD_ID, missing: false });
+  });
+
+  it("says why when the server refuses, and shows what is so now (S-3210)", async () => {
+    server([200, recordReply()], {
+      [flagUrl]: [200, { missing: [marked], mayMark: true }],
+      "POST /api/missing-records": [
+        422,
+        {
+          error: "invalid",
+          issues: [{ path: ["missing"], code: "not_missing", message: "It isn't marked missing." }],
+        },
+      ],
+    });
+    renderAt(PATH);
+    await opened();
+    await userEvent.click(await screen.findByRole("button", { name: "Found it" }));
+    expect((await screen.findByRole("alert")).textContent).not.toBe("");
+  });
+
+  it("offers neither button to someone who may not (S-3210)", async () => {
+    server([200, recordReply()], { [flagUrl]: [200, { missing: [marked], mayMark: false }] });
+    renderAt(PATH);
+    await opened();
+    await screen.findByText(/marked missing by Ada Invented/);
+    expect(screen.queryByRole("button", { name: "Found it" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "More" }));
+    await screen.findByRole("menuitem", { name: "Print this record" });
+    expect(screen.queryByRole("menuitem", { name: "Mark as missing" })).toBeNull();
+  });
+
   it("shows nothing when the record isn't missing or the read fails", async () => {
     server([200, recordReply()]);
     renderAt(PATH);

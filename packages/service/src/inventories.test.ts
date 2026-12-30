@@ -759,3 +759,167 @@ describe("inventory checks (T-148a)", () => {
     ]);
   });
 });
+
+describe("one item marked missing (S-3210)", () => {
+  const flags = async (w: World) =>
+    ok(await service.missingRecords(ctx(w, w.cataloger))).map((m) => m.recordId);
+
+  it("is flagged with who, when, why and where it should be, until it is found", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const jug = await newVase(w, "Invented jug", a.id);
+    expect(ok(await service.recordMissing(ctx(w, w.cataloger), jug.id))).toEqual({
+      missing: [],
+      mayMark: true,
+    });
+    const marked = ok(
+      await service.markMissing(ctx(w, w.cataloger), {
+        recordId: jug.id,
+        missing: true,
+        note: " Not on the shelf. ",
+      }),
+    );
+    expect(marked.missing).toMatchObject([
+      {
+        recordId: jug.id,
+        siteId: w.site,
+        inventoryId: null,
+        inventoryName: null,
+        incidentId: null,
+        note: "Not on the shelf.",
+        expectedLabel: "Invented Room A",
+      },
+    ]);
+    expect(marked.missing[0]?.markedBy).toBeTruthy();
+    const again = { recordId: jug.id, missing: true };
+    expect(codes(await service.markMissing(ctx(w, w.cataloger), again))).toEqual([
+      "already_missing",
+    ]);
+    const found = { recordId: jug.id, missing: false };
+    expect(ok(await service.markMissing(ctx(w, w.cataloger), found)).missing).toEqual([]);
+    expect(codes(await service.markMissing(ctx(w, w.cataloger), found))).toEqual(["not_missing"]);
+    expect(await flags(w)).toEqual([]);
+    // Missing once more, then moved: the move says where it is.
+    ok(await service.markMissing(ctx(w, w.cataloger), again));
+    expect(await flags(w)).toEqual([jug.id]);
+    ok(
+      await service.recordMove(ctx(w, w.cataloger), {
+        recordId: jug.id,
+        locationId: (await place(w, "Invented Room B")).id,
+        movedOn: "2026-12-15",
+        reason: "correction",
+      }),
+    );
+    expect(await flags(w)).toEqual([]);
+  });
+
+  it("goes by whichever came last, a mark or a finished inventory", async () => {
+    await ready();
+    const w = await world();
+    const a = await place(w, "Invented Room A");
+    const jug = await newVase(w, "Invented jug", a.id);
+    const check = async (found: boolean) => {
+      const started = ok(
+        await service.startInventory(ctx(w, w.cataloger), {
+          siteId: w.site,
+          name: "Room A",
+          scope: { kind: "location", locationId: a.id },
+        }),
+      );
+      const now = ok(
+        await service.markInventoryRecord(
+          ctx(w, w.cataloger),
+          started.id,
+          found
+            ? { recordId: jug.id, action: "found", locationId: a.id }
+            : { recordId: jug.id, action: "missing" },
+        ),
+      );
+      ok(
+        await service.finishInventory(ctx(w, w.cataloger), started.id, {
+          expectedVersion: now.version,
+          confirm: true,
+        }),
+      );
+    };
+    await check(false);
+    expect(await flags(w)).toEqual([jug.id]);
+    // "Found it" clears what an inventory said.
+    ok(await service.markMissing(ctx(w, w.cataloger), { recordId: jug.id, missing: false }));
+    expect(await flags(w)).toEqual([]);
+    ok(await service.markMissing(ctx(w, w.cataloger), { recordId: jug.id, missing: true }));
+    expect(await flags(w)).toEqual([jug.id]);
+    // And an inventory that finds it clears a mark.
+    await check(true);
+    expect(await flags(w)).toEqual([]);
+  });
+
+  it("is for people who may edit the site's catalog, seen by those who may view it", async () => {
+    await ready();
+    const w = await world();
+    const other = await world();
+    const jug = await newVase(w, "Invented jug", null);
+    const mark = { recordId: jug.id, missing: true };
+    expect(codes(await service.markMissing(ctx(w, w.reader), mark))).toEqual(["not_permitted"]);
+    ok(await service.markMissing(ctx(w, w.cataloger), mark));
+    expect(ok(await service.recordMissing(ctx(w, w.reader), jug.id))).toMatchObject({
+      missing: [{ recordId: jug.id, expectedLabel: null }],
+      mayMark: false,
+    });
+    // Another organization's person learns nothing and changes nothing.
+    const outside = ctx(other, other.cataloger);
+    expect(ok(await service.recordMissing(outside, jug.id))).toEqual({
+      missing: [],
+      mayMark: false,
+    });
+    expect((await service.markMissing(outside, { recordId: jug.id, missing: false })).ok).toBe(
+      false,
+    );
+    expect(ok(await service.missingDetails(outside))).toEqual([]);
+    // Only objects and units go missing, and a mark is given in full.
+    for (const bad of [
+      { recordId: w.conservator.id, missing: true },
+      { recordId: jug.id },
+      { recordId: jug.id, missing: "yes" },
+      { recordId: jug.id, missing: true, note: "x".repeat(2001) },
+      { recordId: jug.id, missing: true, since: "2020-01-01" },
+    ]) {
+      expect((await service.markMissing(ctx(w, w.cataloger), bad)).ok).toBe(false);
+    }
+  });
+
+  it("someone of another site of the organization isn't told, and can't mark", async () => {
+    await ready();
+    const w = await world();
+    const jug = await newVase(w, "Invented jug", null);
+    ok(await service.markMissing(ctx(w, w.cataloger), { recordId: jug.id, missing: true }));
+    const second = await makeSite(service, w.root, w.org, "Invented second site");
+    const elsewhere = await folks.member(w.org, `elsewhere-${newRecordId()}`);
+    await grant(service, w.root, w.org, { userId: elsewhere, role: "cataloger", siteId: second });
+    expect(ok(await service.missingRecords(ctx(w, elsewhere)))).toEqual([]);
+    expect(ok(await service.missingDetails(ctx(w, elsewhere)))).toEqual([]);
+    expect(ok(await service.recordMissing(ctx(w, elsewhere), jug.id))).toEqual({
+      missing: [],
+      mayMark: false,
+    });
+    expect(
+      (await service.markMissing(ctx(w, elsewhere), { recordId: jug.id, missing: false })).ok,
+    ).toBe(false);
+  });
+
+  it("keeps every mark as it was written, whoever writes, unseen by the public reader", async () => {
+    await ready();
+    const w = await world();
+    const jug = await newVase(w, "Invented jug", null);
+    ok(await service.markMissing(ctx(w, w.cataloger), { recordId: jug.id, missing: true }));
+    for (const change of [
+      sql`UPDATE public.missing_marks SET missing = false`,
+      sql`DELETE FROM public.missing_marks`,
+    ]) {
+      await expect(s.owner.execute(change)).rejects.toThrow();
+      await expect(s.writer.execute(change)).rejects.toThrow();
+    }
+    await expect(s.reader.rows(sql`SELECT 1 FROM public.missing_marks`)).rejects.toThrow();
+  });
+});

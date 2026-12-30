@@ -1,6 +1,6 @@
 /**
  * Inventory checks (T-148a, D-501): the working site's inventories, records
- * flagged missing by the latest one that listed them, and a form to start
+ * flagged missing (with the way to print them, S-3220), and a form to start
  * one: of the whole site, of a place (a room, shelf or box, with everything
  * in it) or of a saved set. Nothing here has rights of its own: the server
  * decides who may start one and what it lists, and its words are shown as
@@ -26,6 +26,7 @@ export function InventoryList(props: { readonly siteId: string; readonly siteNam
   const { siteId } = props;
   const inventories = useInventories(siteId);
   const missing = useMissing(siteId);
+  const flagged = missing.data?.filter((m) => m.siteId === siteId);
   const storage = useStorage();
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -186,30 +187,46 @@ export function InventoryList(props: { readonly siteId: string; readonly siteNam
         <h2 id="inventory-missing" className={styles.sectionTitle}>
           {t("inventory.flagged")}
         </h2>
-        {missing.data === undefined ? (
+        {flagged === undefined ? (
           missing.error === null ? (
             <p role="status">{t("common.loading")}</p>
           ) : (
             <Note tone="amber">{problemText(missing.error)}</Note>
           )
-        ) : missing.data.length === 0 ? (
+        ) : flagged.length === 0 ? (
           <p>{t("inventory.flagged_none")}</p>
         ) : (
-          <ul>
-            {missing.data.map((m) => (
-              <li key={m.recordId}>
-                <TextLink href={`/sites/${siteId}/records/${m.recordId}`}>
-                  {m.title ?? t("inventory.deleted_record")}
-                </TextLink>
-                {" — "}
-                {t("inventory.flagged_line", {
-                  inventory: m.inventoryName,
-                  day: localDayOf(m.since),
-                  place: m.expectedLabel ?? t("inventory.no_place"),
-                })}
-              </li>
-            ))}
-          </ul>
+          <>
+            <TextLink href={`/sites/${siteId}/inventories/missing`}>
+              {t("inventory.print_missing")}
+            </TextLink>
+            <ul>
+              {flagged.map((m) => (
+                <li key={m.recordId}>
+                  <TextLink href={`/sites/${siteId}/records/${m.recordId}`}>
+                    {m.title ?? t("inventory.deleted_record")}
+                  </TextLink>
+                  {" — "}
+                  {m.inventoryName === null
+                    ? `${t(
+                        typeof m.incidentId === "string"
+                          ? "inventory.flagged_incident"
+                          : "inventory.flagged_marked",
+                        { day: localDayOf(m.since) },
+                      )}; ${
+                        m.expectedLabel === null
+                          ? t("inventory.no_place")
+                          : t("inventory.line_expected", { expected: m.expectedLabel })
+                      }`
+                    : t("inventory.flagged_line", {
+                        inventory: m.inventoryName,
+                        day: localDayOf(m.since),
+                        place: m.expectedLabel ?? t("inventory.no_place"),
+                      })}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     </>

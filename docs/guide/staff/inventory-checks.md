@@ -49,8 +49,26 @@ A finished inventory shows what was found in place, what was found elsewhere and
 
 ## Missing items
 
-A record that an inventory found missing stays flagged until a later storage move or inventory finds it.
+An item is flagged missing in one of three ways:
 
-- The record's own screen says **Missing since** the day it was missed. It names the inventory that missed it, with a link, and the place it should be in.
+- a finished inventory didn't find it;
+- someone chose **More**, then **Mark as missing**, at the top of its own page, and could say what happened or where they looked;
+- a damage and loss incident says it is **Missing**.
+
+You need to be able to edit all of the site's records to mark one missing. While it is flagged:
+
+- The item's own page says **Missing since** the day it was missed, what said so, and the place it should be in.
 - The site's record list shows **Missing since …** beside its status.
-- **Flagged missing**, on the Inventory checks page, lists every missing record at the site.
+- **Flagged missing**, on the Inventory checks page, lists every missing item at the site.
+
+Only staff ever see this. An item that is published stays published.
+
+### When it turns up
+
+- In its place: choose **Found it** on its page.
+- Somewhere else: move it there. That clears the flag too.
+- A later inventory that finds it, or saving it as **Recovered** in its damage and loss incident, also clears it.
+
+### Printing what is missing
+
+On the Inventory checks page, under **Flagged missing**, choose **Print missing items**, then **Print the list**. It goes place by place, with a small picture of each item, its title and ID number, where it should be, since when, any note, and a box to tick. Wait until the page stops saying pictures are loading. To keep a PDF, choose "Save as PDF" where your browser asks for a printer.

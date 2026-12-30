@@ -928,6 +928,7 @@ export const INVENTORY_ROUTES = Object.freeze([
   { method: "POST", path: "/api/inventories/:id/marks" },
   { method: "POST", path: "/api/inventories/:id/finish" },
   { method: "GET", path: "/api/missing-records" },
+  { method: "POST", path: "/api/missing-records" },
 ] as const);
 
 /** Saved sets' routes (T-147a), their module loaded on first use. */

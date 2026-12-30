@@ -181,6 +181,7 @@ const ALL_TABLES = [
   "membership_reminders",
   "membership_versions",
   "memberships",
+  "missing_marks",
   "movement_signatures",
   "nagpra_consultation_file_events",
   "nagpra_consultation_files",

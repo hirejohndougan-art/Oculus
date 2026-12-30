@@ -363,17 +363,24 @@ export interface MissingRecord {
   readonly recordId: string;
   readonly title: string | null;
   readonly siteId: string;
-  readonly inventoryId: string;
-  readonly inventoryName: string;
+  /** The inventory that missed it; null when a mark did (S-3210). */
+  readonly inventoryId: string | null;
+  readonly inventoryName: string | null;
+  /** The damage and loss incident whose mark it is, or null. */
+  readonly incidentId: string | null;
+  /** Who marked it, and what they wrote; null for an inventory's. */
+  readonly markedBy: string | null;
+  readonly note: string | null;
   readonly since: string;
   readonly expectedLocationId: string | null;
 }
 
 /**
- * Records flagged missing: the latest finished inventory that lists them
- * marked them missing, and no storage move has been written down since it
- * finished (and no later inventory found them). Of the given sites. A record
- * deleted since isn't listed: nothing could ever find it (S-1970).
+ * Records flagged missing: the latest thing said of them, by a finished
+ * inventory that lists them or a mark (S-3210), is that they are missing, and
+ * no storage move has been written down since. Of the given sites: an
+ * inventory's own, a marked record's. A record deleted since isn't listed:
+ * nothing could ever find it (S-1970).
  */
 export async function readMissingRecords(
   db: Queryable,
@@ -389,35 +396,51 @@ export async function readMissingRecords(
     record_id: string;
     title: string | null;
     site_id: string;
-    inventory_id: string;
-    inventory_name: string;
+    inventory_id: string | null;
+    inventory_name: string | null;
+    incident_id: string | null;
+    marked_by: string | null;
+    note: string | null;
     since: string;
     expected_location_id: string | null;
   }>(sql`
-    WITH latest AS (
-      SELECT DISTINCT ON (e.record_id)
-             e.record_id, e.outcome, e.expected_location_id,
-             i.id AS inventory_id, i.name AS inventory_name, i.site_id, i.finished_at
+    WITH said AS (
+      SELECT e.record_id, e.outcome = 'missing' AS missing, e.expected_location_id,
+             i.id AS source_id, i.id AS inventory_id, i.name AS inventory_name, i.site_id,
+             i.finished_at AS at, NULL::uuid AS incident_id, NULL::uuid AS marked_by,
+             NULL::text AS note
       FROM public.inventory_entries e
       JOIN public.inventories i
         ON i.organization_id = e.organization_id AND i.id = e.inventory_id
       WHERE e.organization_id = ${organizationId}::uuid AND i.state = 'finished'
         AND (${all}::boolean OR i.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
         AND (NOT ${filter}::boolean OR e.record_id = ANY(${filter ? [...only] : []}::uuid[]))
-      ORDER BY e.record_id, i.finished_at DESC, i.id)
-    SELECT l.record_id::text AS record_id, r.title, l.site_id::text AS site_id,
+      UNION ALL
+      SELECT m.record_id, m.missing, m.expected_location_id, m.id, NULL, NULL, NULL,
+             m.recorded_at, m.incident_id, m.recorded_by, m.note
+      FROM public.missing_marks m
+      WHERE m.organization_id = ${organizationId}::uuid
+        AND (NOT ${filter}::boolean OR m.record_id = ANY(${filter ? [...only] : []}::uuid[]))),
+    latest AS (
+      SELECT DISTINCT ON (record_id) * FROM said ORDER BY record_id, at DESC, source_id)
+    SELECT l.record_id::text AS record_id, r.title,
+           coalesce(l.site_id, r.site_id)::text AS site_id,
            l.inventory_id::text AS inventory_id, l.inventory_name,
-           to_char(l.finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS since,
+           l.incident_id::text AS incident_id, u.display_name AS marked_by, l.note,
+           to_char(l.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS since,
            l.expected_location_id::text AS expected_location_id
     FROM latest l
     JOIN public.records r
       ON r.organization_id = ${organizationId}::uuid AND r.id = l.record_id
-    WHERE l.outcome = 'missing'
+    LEFT JOIN public.users u ON u.id = l.marked_by
+    WHERE l.missing
+      AND (${all}::boolean
+           OR coalesce(l.site_id, r.site_id) = ANY(${all ? [] : [...sites]}::uuid[]))
       AND NOT EXISTS (
         SELECT 1 FROM public.storage_moves m
         WHERE m.organization_id = ${organizationId}::uuid AND m.record_id = l.record_id
-          AND m.recorded_at > l.finished_at)
-    ORDER BY l.finished_at DESC, lower(coalesce(r.title, '')), l.record_id
+          AND m.recorded_at > l.at)
+    ORDER BY l.at DESC, lower(coalesce(r.title, '')), l.record_id
     LIMIT ${Math.max(1, Math.min(options.limit ?? 500, 2_000))}`);
   return Object.freeze(
     rows.map((r) =>
@@ -427,9 +450,105 @@ export async function readMissingRecords(
         siteId: r.site_id,
         inventoryId: r.inventory_id,
         inventoryName: r.inventory_name,
+        incidentId: r.incident_id,
+        markedBy: r.marked_by,
+        note: r.note,
         since: r.since,
         expectedLocationId: r.expected_location_id,
       }),
     ),
+  );
+}
+
+export interface MissingMark {
+  readonly recordId: string;
+  /** False: it was found again. */
+  readonly missing: boolean;
+  /** Where storage has it; only for one that is missing. */
+  readonly expectedLocationId: string | null;
+  readonly note: string | null;
+  readonly incidentId: string | null;
+}
+
+/** Writes marks that records are missing or found again, now, by this person (S-3210). */
+export async function insertMissingMarks(
+  db: Queryable,
+  organizationId: OrganizationId,
+  marks: readonly MissingMark[],
+  userId: string,
+): Promise<void> {
+  if (marks.length === 0) return;
+  await db.execute(sql`
+    INSERT INTO public.missing_marks
+      (organization_id, id, record_id, missing, expected_location_id, note, incident_id, recorded_by)
+    SELECT ${organizationId}::uuid, gen_random_uuid(), m.record_id, m.missing,
+           nullif(m.place, '')::uuid, nullif(m.note, ''), nullif(m.incident, '')::uuid,
+           ${userId}::uuid
+    FROM unnest(${marks.map((m) => m.recordId)}::uuid[], ${marks.map((m) => m.missing)}::boolean[],
+                ${marks.map((m) => (m.missing ? (m.expectedLocationId ?? "") : ""))}::text[],
+                ${marks.map((m) => m.note ?? "")}::text[],
+                ${marks.map((m) => m.incidentId ?? "")}::text[])
+      AS m(record_id, missing, place, note, incident)`);
+}
+
+/** What a printed list of missing items shows of one beside its title (S-3220). */
+export interface RecordGlance {
+  readonly recordId: string;
+  /** Its primary ID number, or "". */
+  readonly number: string;
+  /** Its first picture, of the item's own site, or null. */
+  readonly picture: { readonly assetId: string; readonly fileId: string } | null;
+}
+
+/** The ID number and first picture of each record, in the order staff set the scans. */
+export async function readRecordGlances(
+  db: Queryable,
+  organizationId: OrganizationId,
+  recordIds: readonly string[],
+): Promise<ReadonlyMap<string, RecordGlance>> {
+  const ids = recordIds.filter((id) => UUID.test(id));
+  if (!isOrganizationId(organizationId) || ids.length === 0) return new Map();
+  const rows = await db.rows<{
+    record_id: string;
+    number: string | null;
+    asset_id: string | null;
+    file_id: string | null;
+  }>(sql`
+    WITH pictures AS (
+      SELECT DISTINCT ON (a.represents_id) a.represents_id AS record_id, a.id AS asset_id,
+             f.id AS file_id
+      FROM public.records a
+      JOIN public.records i ON i.organization_id = a.organization_id AND i.id = a.represents_id
+                           AND i.site_id = a.site_id
+      JOIN public.stored_files f ON f.organization_id = a.organization_id AND f.record_id = a.id
+      LEFT JOIN public.scan_order o ON o.organization_id = a.organization_id
+                                   AND o.scan_id = a.id AND o.item_id = a.represents_id
+      WHERE a.organization_id = ${organizationId}::uuid AND a.represents_id = ANY(${ids}::uuid[])
+        AND a.kind = 'digital_asset'
+        AND f.media_type IN ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+        AND NOT EXISTS (SELECT 1 FROM public.stored_file_holds h
+                        WHERE h.organization_id = f.organization_id AND h.file_id = f.id
+                          AND h.change = 'attach' AND h.state <> 'approved')
+      ORDER BY a.represents_id, o.position NULLS LAST, a.title COLLATE "C", a.created_at, a.id,
+               f.created_at, f.id)
+    SELECT r.id::text AS record_id, n.value AS number, p.asset_id::text AS asset_id,
+           p.file_id::text AS file_id
+    FROM public.records r
+    LEFT JOIN public.record_identifiers n
+      ON n.organization_id = r.organization_id AND n.record_id = r.id AND n.is_primary
+    LEFT JOIN pictures p ON p.record_id = r.id
+    WHERE r.organization_id = ${organizationId}::uuid AND r.id = ANY(${ids}::uuid[])`);
+  return new Map(
+    rows.map((r) => [
+      r.record_id,
+      Object.freeze({
+        recordId: r.record_id,
+        number: r.number ?? "",
+        picture:
+          r.asset_id === null || r.file_id === null
+            ? null
+            : Object.freeze({ assetId: r.asset_id, fileId: r.file_id }),
+      }),
+    ]),
   );
 }

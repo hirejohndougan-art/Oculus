@@ -47,10 +47,28 @@ export interface InventoryView extends InventorySummary {
 export interface MissingRecord {
   readonly recordId: string;
   readonly title: string | null;
-  readonly inventoryId: string;
-  readonly inventoryName: string;
+  readonly siteId: string;
+  /** The inventory that missed it; null when it was marked missing by itself (S-3210). */
+  readonly inventoryId: string | null;
+  readonly inventoryName: string | null;
+  /** The damage and loss incident that says so; null or absent for none. */
+  readonly incidentId?: string | null;
+  readonly markedBy?: string | null;
+  readonly note?: string | null;
   readonly since: string;
   readonly expectedLabel: string | null;
+}
+
+/** A missing item as the printed list shows it (S-3220). */
+export interface MissingDetail extends MissingRecord {
+  readonly number: string;
+  readonly picture: { readonly assetId: string; readonly fileId: string } | null;
+}
+
+/** One record's flag, and whether the person may change it. */
+export interface RecordMissing {
+  readonly missing: readonly MissingRecord[];
+  readonly mayMark?: boolean;
 }
 
 const enc = encodeURIComponent;
@@ -84,6 +102,38 @@ export function useMissing(siteId: string) {
     queryFn: async () =>
       (await api<{ missing: MissingRecord[] }>("/api/missing-records", { site: siteId })).missing,
   });
+}
+
+/** The most the printed list holds (the server's limit). */
+export const MAX_PRINTED = 2_000;
+
+export function useMissingDetails(siteId: string) {
+  return useQuery({
+    queryKey: [...missingKey(siteId), "details"],
+    queryFn: async () =>
+      (await api<{ missing: MissingDetail[] }>("/api/missing-records?details=1", { site: siteId }))
+        .missing,
+  });
+}
+
+export const recordMissingKey = (siteId: string, recordId: string) =>
+  ["inventories-missing-record", siteId, recordId] as const;
+
+export function useRecordMissing(siteId: string, recordId: string) {
+  return useQuery({
+    queryKey: recordMissingKey(siteId, recordId),
+    queryFn: () =>
+      api<RecordMissing>(`/api/missing-records?record=${enc(recordId)}`, { site: siteId }),
+    retry: false,
+  });
+}
+
+/** Marks an item missing, or found again (S-3210). */
+export function markMissing(
+  siteId: string,
+  input: { readonly recordId: string; readonly missing: boolean; readonly note?: string },
+): Promise<RecordMissing> {
+  return api<RecordMissing>("/api/missing-records", { method: "POST", site: siteId, body: input });
 }
 
 export async function startInventory(
