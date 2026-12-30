@@ -1,15 +1,16 @@
 /**
- * The page, header and footer builders laid out plainly (S-2970; John,
- * 2026-12-27: "the backend is confusing"), after the mockups he approved:
- * one bar, the other pages on the left, the page, and one panel on the right
- * for whatever was clicked. Everything the full editor has is one button
- * away, "All tools", and nothing is saved differently.
+ * The builder's screen (S-2970, laid out anew by S-3240; John, 2026-12-29:
+ * "put a bar across the top and put the pages, elements, buttons all on the
+ * left, tabbing through them"), after the mockup he approved: the bar, the
+ * tabs under it, one panel on the left for whichever is open or for the part
+ * that was clicked, and the page. It opens on the elements. Everything else
+ * the editor has is under "More tools".
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import "../words";
 import { t } from "../../i18n";
 import { HEADER_COLORS } from "../../sitedesign/headerColors";
-import type { Plain, PlainPage, PlainPlace } from "./adapter/plain";
+import type { Plain, PlainPage } from "./adapter/plain";
 import {
   colorOf,
   columnName,
@@ -21,7 +22,15 @@ import {
   type HeightName,
   type Shows,
 } from "./plain-header";
-import { ADDS, type Add, type El } from "./plain-parts";
+import { pieceIn, shownGroups, type Element, type Tile } from "./plain-elements";
+import type { El } from "./plain-parts";
+
+declare global {
+  interface Window {
+    /** What is being dragged onto the page, which the canvas reads. */
+    BPB_DRAG?: { readonly kind: "new"; readonly type: string } | null;
+  }
+}
 
 const PATHS = {
   back: "M15 5l-7 7 7 7",
@@ -31,7 +40,7 @@ const PATHS = {
   down: "M12 5v14M6 13l6 6 6-6",
   copy: "M8 8h12v12H8zM16 8V4H4v12h4",
   plus: "M12 5v14M5 12h14",
-  close: "M6 6l12 12M18 6L6 18",
+  on: "M9 5l7 7-7 7",
 } as const;
 const Drawn = ({ name }: { readonly name: keyof typeof PATHS }) => (
   <svg
@@ -78,9 +87,11 @@ const SCREENS = {
 
 export function PlainBar(props: {
   readonly plain: Plain;
+  /** What the exhibit or the site is called now. */
+  readonly name: string;
   readonly go: (href: string) => void;
   readonly saved: ReactNode;
-  /** Save draft and Publish, as the full editor has them. */
+  /** Save draft and Publish. */
   readonly buttons: ReactNode;
   readonly undo: Press;
   readonly redo: Press;
@@ -88,7 +99,6 @@ export function PlainBar(props: {
   readonly setDevice: (device: string) => void;
   readonly visitor: boolean;
   readonly setVisitor: (on: boolean) => void;
-  readonly allTools: () => void;
 }) {
   const { plain, visitor } = props;
   return (
@@ -96,28 +106,20 @@ export function PlainBar(props: {
       <div className="pl-bar__side">
         <Goes className="pl-leave" href={plain.leave} go={props.go}>
           <Drawn name="back" />
-          {t("builder.plain.leave")}
+          {plain.leaveTo}
         </Goes>
-        <strong className="pl-name">{plain.name}</strong>
+        <strong className="pl-name">{props.name}</strong>
         <span className="pl-saved">{props.saved}</span>
-        <Small icon="undo" {...props.undo} />
-        <Small icon="redo" {...props.redo} />
       </div>
       <div className="pl-bar__side">
-        <div className="pl-screens" role="group" aria-label={t("builder.plain.screens")}>
-          {Object.entries(SCREENS).map(([device, words]) => (
-            <button
-              key={device}
-              type="button"
-              aria-pressed={props.device === device}
-              onClick={() => {
-                props.setDevice(device);
-              }}
-            >
-              {t(words)}
-            </button>
-          ))}
-        </div>
+        {visitor ? (
+          <Screens device={props.device} setDevice={props.setDevice} />
+        ) : (
+          <>
+            <Small icon="undo" {...props.undo} />
+            <Small icon="redo" {...props.redo} />
+          </>
+        )}
         <button
           type="button"
           className="pl-white"
@@ -128,12 +130,194 @@ export function PlainBar(props: {
         >
           {t(visitor ? "builder.plain.back" : "builder.plain.visitor")}
         </button>
-        <button type="button" className="pl-quiet" onClick={props.allTools}>
-          {t("builder.plain.tools")}
-        </button>
         {props.buttons}
       </div>
     </header>
+  );
+}
+
+/** The page as wide as on a computer, a tablet or a phone. */
+export function Screens(props: {
+  readonly device: string;
+  readonly setDevice: (device: string) => void;
+}) {
+  return (
+    <div className="pl-screens" role="group" aria-label={t("builder.plain.screens")}>
+      {Object.entries(SCREENS).map(([device, words]) => (
+        <button
+          key={device}
+          type="button"
+          aria-pressed={props.device === device}
+          onClick={() => {
+            props.setDevice(device);
+          }}
+        >
+          {t(words)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------------- the tabs under it ---------------- */
+
+export const TABS = ["elements", "pages", "look", "details"] as const;
+export type PlainTab = (typeof TABS)[number];
+
+/** What is worked on, across the top; each opens on the left (John, 2026-12-29). */
+export function PlainTabs(props: {
+  /** The one open; undefined while a part of the page is being changed. */
+  readonly tab: PlainTab | undefined;
+  readonly open: (tab: PlainTab) => void;
+  /** An exhibit has details; the site's own pages have none. */
+  readonly details: boolean;
+}) {
+  return (
+    <nav className="pl-tabs" aria-label={t("builder.plain.tabs")}>
+      {TABS.filter((tab) => tab !== "details" || props.details).map((tab) => (
+        <button
+          key={tab}
+          type="button"
+          aria-current={props.tab === tab ? "true" : undefined}
+          onClick={() => {
+            props.open(tab);
+          }}
+        >
+          {t(`builder.plain.tab.${tab}`)}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** A line that opens something, with what it is for. */
+export function Opens(props: {
+  readonly title: string;
+  readonly what?: string;
+  readonly run: () => void;
+}) {
+  return (
+    <button type="button" className="pl-opens" onClick={props.run}>
+      <span>
+        <strong>{props.title}</strong>
+        {props.what === undefined ? null : <span>{props.what}</span>}
+      </span>
+      <Drawn name="on" />
+    </button>
+  );
+}
+
+/* ---------------- everything that can be added ---------------- */
+
+export function PlainElements(props: {
+  /** What can go here. */
+  readonly elements: readonly Element[];
+  /** A header or footer is open: only single elements go in it. */
+  readonly inPart: boolean;
+  readonly add: (tile: Tile) => void;
+  readonly icon: (name: string) => ReactNode;
+}) {
+  const [words, setWords] = useState("");
+  const find = useId();
+  const groups = shownGroups(props.elements, (add) => t(`builder.plain.add.${add}`), words)
+    .map((group) => ({
+      ...group,
+      tiles: group.tiles.filter(
+        ({ tile }) => !props.inPart || !["photo_words", "sources"].includes(pieceIn(tile) ?? ""),
+      ),
+    }))
+    .filter((group) => group.tiles.length > 0);
+  return (
+    <div className="pl-elements">
+      <label className="screen-reader-text" htmlFor={find}>
+        {t("builder.plain.el_find")}
+      </label>
+      <input
+        id={find}
+        type="search"
+        placeholder={t("builder.plain.el_find_as")}
+        value={words}
+        onChange={(event) => {
+          setWords(event.target.value);
+        }}
+      />
+      {groups.map((group) => (
+        <section key={group.id} aria-label={t(`builder.plain.group.${group.id}`)}>
+          <h2>{t(`builder.plain.group.${group.id}`)}</h2>
+          <ul>
+            {group.tiles.map(({ tile, title, icon }) => (
+              <li key={tile}>
+                <button
+                  type="button"
+                  draggable
+                  onDragStart={(event) => {
+                    window.BPB_DRAG = { kind: "new", type: tile };
+                    event.dataTransfer.setData("text/plain", `bpb:${tile}`);
+                    event.dataTransfer.effectAllowed = "copy";
+                  }}
+                  onDragEnd={() => {
+                    window.BPB_DRAG = null;
+                  }}
+                  onClick={() => {
+                    props.add(tile);
+                  }}
+                >
+                  {props.icon(icon)}
+                  <span>{title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {groups.length === 0 ? <p role="status">{t("builder.plain.el_none")}</p> : null}
+    </div>
+  );
+}
+
+/** Every other tool there is, in its groups. */
+export function PlainTools(props: {
+  readonly groups: readonly {
+    readonly label: string;
+    readonly items: readonly {
+      readonly label: string;
+      readonly run?: () => void;
+      readonly href?: string;
+      readonly disabled?: boolean;
+      readonly active?: boolean;
+      readonly hidden?: boolean;
+    }[];
+  }[];
+}) {
+  return (
+    <div className="pl-tools">
+      {props.groups.map((group, i) => {
+        const items = group.items.filter((item) => item.hidden !== true);
+        return items.length === 0 ? null : (
+          <section key={i} aria-label={group.label}>
+            <h2>{group.label}</h2>
+            {items.map((item, n) =>
+              item.href === undefined ? (
+                <button
+                  key={n}
+                  type="button"
+                  className="pl-line"
+                  disabled={item.disabled}
+                  aria-pressed={item.active}
+                  onClick={item.run}
+                >
+                  {item.label}
+                </button>
+              ) : (
+                <a key={n} className="pl-line" href={item.href}>
+                  {item.label}
+                </a>
+              ),
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -161,38 +345,90 @@ function Goes(props: {
   );
 }
 
-/* ---------------- the other pages ---------------- */
+/* ---------------- the pages ---------------- */
 
-export function PlainPlaces(props: {
+export function PlainPages(props: {
   readonly plain: Plain;
   readonly go: (href: string) => void;
   readonly say: (error: unknown) => void;
 }) {
   const { plain, go } = props;
+  const { move } = plain;
   const [title, setTitle] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [pages, setPages] = useState(plain.pages);
+  const [held, setHeld] = useState<string>();
   const field = useId();
-  const list = (heading: string, places: readonly PlainPlace[]) => (
-    <>
-      <p className="pl-places__head" aria-hidden="true">
-        {heading}
-      </p>
-      <ul aria-label={heading}>
-        {places.map((place) => (
-          <li key={place.id}>
+  /** The opening page is always first; `to` counts from there. */
+  const put = (id: string, to: number) => {
+    const from = pages.findIndex((p) => p.id === id);
+    const page = pages[from];
+    if (move === undefined || busy || page === undefined || from === 0) return;
+    if (to < 1 || to >= pages.length || to === from) return;
+    const was = pages;
+    setPages(pages.toSpliced(from, 1).toSpliced(to, 0, page));
+    setBusy(true);
+    move(id, to - 1).then(
+      () => {
+        setBusy(false);
+      },
+      (error: unknown) => {
+        setPages(was);
+        setBusy(false);
+        props.say(error);
+      },
+    );
+  };
+  return (
+    <nav className="pl-places" aria-label={t("builder.plain.pages")}>
+      <ul>
+        {pages.map((place, i) => (
+          <li
+            key={place.id}
+            draggable={move !== undefined && i > 0}
+            data-held={held === place.id ? "" : undefined}
+            onDragStart={(event) => {
+              event.dataTransfer.setData("text/plain", place.name);
+              event.dataTransfer.effectAllowed = "move";
+              setHeld(place.id);
+            }}
+            onDragOver={(event) => {
+              if (held !== undefined && i > 0) event.preventDefault();
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              if (held !== undefined) put(held, i);
+            }}
+            onDragEnd={() => {
+              setHeld(undefined);
+            }}
+          >
             <Goes href={place.href} go={go} here={place.here}>
               {place.name}
-              {place.note === undefined ? null : <span>{place.note}</span>}
             </Goes>
+            {move === undefined || i === 0 ? null : (
+              <>
+                <Small
+                  icon="up"
+                  label={t("builder.plain.page_up", { name: place.name })}
+                  disabled={i === 1 || busy}
+                  run={() => {
+                    put(place.id, i - 1);
+                  }}
+                />
+                <Small
+                  icon="down"
+                  label={t("builder.plain.page_down", { name: place.name })}
+                  disabled={i === pages.length - 1 || busy}
+                  run={() => {
+                    put(place.id, i + 1);
+                  }}
+                />
+              </>
+            )}
           </li>
         ))}
       </ul>
-    </>
-  );
-  return (
-    <nav className="pl-places" aria-label={t("builder.plain.places")}>
-      {list(t("builder.plain.every"), plain.every)}
-      {list(t("builder.plain.pages"), plain.pages)}
       {plain.all === undefined ? null : (
         <Goes className="pl-all" href={plain.all} go={go}>
           {t("builder.plain.all_pages")}
@@ -246,6 +482,9 @@ export function PlainPlaces(props: {
             {t("builder.plain.cancel")}
           </button>
         </form>
+      )}
+      {move === undefined || pages.length < 3 ? null : (
+        <p className="pl-help">{t("builder.plain.order_help")}</p>
       )}
     </nav>
   );
@@ -346,7 +585,7 @@ function Seg<V extends string>(props: {
   );
 }
 
-/** Nothing clicked: the page itself. */
+/** The page that is open: its name, and what it is called in the menu. */
 export function PlainPageSettings(props: {
   readonly plain: Plain;
   readonly title: string;
@@ -360,11 +599,8 @@ export function PlainPageSettings(props: {
   const [kept, setKept] = useState<string>();
   const ids = { title: useId(), menu: useId() };
   return (
-    <div className="pl-part">
-      <h1>{t("builder.plain.page_settings")}</h1>
-      <p className="pl-help">
-        {t(plain.kind === "opening" ? "builder.plain.for_opening" : "builder.plain.click_part")}
-      </p>
+    <div className="pl-part pl-this">
+      <h2>{t("builder.plain.this_page")}</h2>
       <label htmlFor={ids.title}>{t("builder.plain.title")}</label>
       <input
         id={ids.title}
@@ -514,7 +750,7 @@ const HEIGHT_WORDS: readonly (readonly [HeightName, "short" | "medium" | "tall"]
   ["tall", "tall"],
 ];
 
-/** Nothing clicked in a header. */
+/** The look of a header, with nothing in it clicked. */
 export function PlainHeader(props: {
   readonly plain: Plain;
   readonly elements: readonly El[];
@@ -524,21 +760,21 @@ export function PlainHeader(props: {
   readonly slides: () => void;
   readonly show: (what: Shows, on: boolean) => void;
   readonly setHeight: (height: HeightName) => void;
-  readonly go: (href: string) => void;
 }) {
-  const { plain, elements } = props;
+  const { elements } = props;
+  const { inExhibit } = props.plain;
   const color = colorOf(elements);
   const picture = pictureUrlOf(elements);
   const [rows, setRows] = useState(false);
   const words: Readonly<Record<Shows, string>> = {
-    name: t(plain.inExhibit ? "builder.plain.shows_name" : "builder.plain.shows_site"),
+    name: t(inExhibit ? "builder.plain.shows_name" : "builder.plain.shows_site"),
     line: t("builder.plain.shows_line"),
     search: t("builder.plain.shows_search"),
   };
   return (
     <div className="pl-part">
-      <h1>{t("builder.plain.header")}</h1>
-      <p className="pl-help">{t("builder.plain.click_part")}</p>
+      <h1>{t("builder.plain.look_top")}</h1>
+      <p className="pl-help">{t("builder.plain.look_edit")}</p>
       <Seg
         label={t("builder.plain.ground")}
         value={picture === "" ? "color" : "picture"}
@@ -617,7 +853,7 @@ export function PlainHeader(props: {
         ))}
       </fieldset>
       <p className="pl-help">
-        {t(plain.inExhibit ? "builder.plain.always" : "builder.plain.always_site")}
+        {t(inExhibit ? "builder.plain.always" : "builder.plain.always_site")}
       </p>
       <Seg
         label={t("builder.plain.height")}
@@ -625,14 +861,11 @@ export function PlainHeader(props: {
         options={HEIGHT_WORDS.map(([name, said]) => [name, t(`builder.plain.${said}`)] as const)}
         onChange={props.setHeight}
       />
-      <Goes className="pl-line" href={plain.menus} go={props.go}>
-        {t("builder.plain.change_menu")}
-      </Goes>
     </div>
   );
 }
 
-/** Nothing clicked in a footer. */
+/** The look of a footer, with nothing in it clicked. */
 export function PlainFooter(props: {
   readonly plain: Plain;
   readonly elements: readonly El[];
@@ -646,7 +879,7 @@ export function PlainFooter(props: {
   const columns = row?.elements ?? [];
   return (
     <div className="pl-part">
-      <h1>{t("builder.plain.footer")}</h1>
+      <h1>{t("builder.plain.look_footer")}</h1>
       {plain.inExhibit ? <p className="pl-note">{t("builder.plain.whole_site")}</p> : null}
       <h2>{t("builder.plain.columns")}</h2>
       <ul className="pl-columns">
@@ -695,186 +928,4 @@ export function PlainFooter(props: {
       </Goes>
     </div>
   );
-}
-
-/* ---------------- "What do you want to add?" ---------------- */
-
-export function PlainAdd(props: {
-  readonly onAdd: (add: Add) => void;
-  readonly onAll: () => void;
-  readonly onClose: () => void;
-}) {
-  const box = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  const { onClose } = props;
-  useEffect(() => {
-    const { current } = box;
-    if (current !== null && !current.open) current.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={box}
-      className="pl-add"
-      aria-labelledby={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      // Its keys are its own: the page behind it isn't changed by them.
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") event.stopPropagation();
-      }}
-    >
-      <div className="pl-add__top">
-        <h1 id={title}>{t("builder.plain.add_ask")}</h1>
-        <button type="button" className="pl-line" onClick={onClose}>
-          <Drawn name="close" />
-          {t("builder.plain.close")}
-        </button>
-      </div>
-      <div className="pl-adds">
-        {ADDS.map((add) => (
-          <button
-            key={add}
-            type="button"
-            onClick={() => {
-              props.onAdd(add);
-            }}
-          >
-            <Example add={add} />
-            <strong>{t(`builder.plain.add.${add}`)}</strong>
-            <span>{t(`builder.plain.add.${add}_what`)}</span>
-          </button>
-        ))}
-      </div>
-      <div className="pl-add__rest">
-        <p>{t("builder.plain.rest")}</p>
-        <button type="button" className="pl-line" onClick={props.onAll}>
-          {t("builder.plain.show_all")}
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
-const Lines = (props: {
-  readonly x: number;
-  readonly y: number;
-  readonly long: readonly number[];
-}) => (
-  <>
-    {props.long.map((width, i) => (
-      <rect
-        key={i}
-        x={props.x}
-        y={props.y + i * 12}
-        width={width}
-        height="5"
-        rx="2"
-        fill="#8b939c"
-      />
-    ))}
-  </>
-);
-/** A picture of a field and the sun, for where a photo goes. */
-const Photo = (props: { readonly x: number; readonly width: number; readonly height?: number }) => {
-  const { x, width, height = 64 } = props;
-  return (
-    <>
-      <rect x={x} y="12" width={width} height={height} rx="2" fill="#e7c26a" />
-      <rect x={x} y={12 + height * 0.55} width={width} height={height * 0.45} fill="#6a9a4c" />
-      <circle cx={x + width * 0.75} cy={12 + height * 0.28} r={height * 0.12} fill="#f3e2ae" />
-    </>
-  );
-};
-const said = (x: number, y: number, words: string) => (
-  <text x={x} y={y} fontSize="11" fontWeight="700" fill="#1d2023">
-    {words}
-  </text>
-);
-
-/** Each drawn small, the same for everyone. */
-function Example({ add }: { readonly add: Add }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 240 88">
-      <rect width="240" height="88" rx="3" fill="#edf1f4" />
-      {add === "words" ? <Lines x={12} y={18} long={[110, 216, 196, 150]} /> : null}
-      {add === "photo" ? <Photo x={12} width={216} /> : null}
-      {add === "photo_words" ? (
-        <>
-          <Photo x={12} width={96} />
-          <Lines x={122} y={26} long={[106, 98, 70]} />
-        </>
-      ) : null}
-      {add === "photos" ? [12, 87, 162].map((x) => <Photo key={x} x={x} width={66} />) : null}
-      {add === "timeline" ? (
-        <>
-          <rect x="24" y="12" width="3" height="64" fill="#c25a16" />
-          {["1900", "1902", "1909"].map((year, i) => (
-            <g key={year}>
-              {said(36, 26 + i * 22, year)}
-              <Lines x={74} y={20 + i * 22} long={[120]} />
-            </g>
-          ))}
-        </>
-      ) : null}
-      {add === "map" ? (
-        <>
-          <rect x="12" y="12" width="216" height="64" fill="#dfe8d8" />
-          <path
-            d="M12 60c50-30 80 20 130-6s60-14 86-20"
-            fill="none"
-            stroke="#7fb0d8"
-            strokeWidth="8"
-          />
-          <path d="M96 12l22 64M12 26l216-10" stroke="#ffffff" strokeWidth="4" />
-          {[
-            [58, 32],
-            [140, 28],
-            [182, 58],
-          ].map(([x, y]) => (
-            <circle key={x} cx={x} cy={y} r="6" fill="#8b1e14" />
-          ))}
-        </>
-      ) : null}
-      {add === "record" ? (
-        <>
-          <rect x="12.5" y="12.5" width="215" height="63" rx="2" fill="#ffffff" stroke="#8b939c" />
-          <Photo x={22} width={52} height={54} />
-          <Lines x={88} y={32} long={[126, 100]} />
-        </>
-      ) : null}
-      {add === "video" ? (
-        <>
-          <rect x="12" y="12" width="216" height="64" rx="2" fill="#3c3c3c" />
-          <path d="M112 32l20 12-20 12z" fill="#ffffff" />
-        </>
-      ) : null}
-      {add === "sources"
-        ? [1, 2, 3].map((n) => (
-            <g key={n}>
-              {said(12, 26 + (n - 1) * 22, `[${String(n)}]`)}
-              <Lines x={34} y={20 + (n - 1) * 22} long={[[150, 120, 138][n - 1] ?? 120]} />
-            </g>
-          ))
-        : null}
-    </svg>
-  );
-}
-
-/** Whether this person has the plain layout, which they have until they ask for all the tools. */
-const KEY = "oculus-builder-all-tools";
-export function startsPlain(): boolean {
-  try {
-    return window.localStorage.getItem(KEY) !== "1";
-  } catch {
-    return true;
-  }
-}
-export function keepPlain(plain: boolean): void {
-  try {
-    window.localStorage.setItem(KEY, plain ? "0" : "1");
-  } catch {
-    // Not kept: the plain layout is there next time.
-  }
 }

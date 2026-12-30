@@ -6,7 +6,7 @@
  * afresh, since the editor's files keep the page they were opened with.
  */
 import "../../words";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { ApiError, api, problemText } from "../../../api";
 import { Note, TextLink } from "../../../components/ui";
@@ -21,13 +21,14 @@ import type {
   SiteThemeView,
 } from "../../../sitedesign/types";
 import { readSecondaryMenus } from "../../../sitedesign/secondaryMenus";
+import { lazyPart } from "../../../lazyScreen";
 import { needsReload, openBlueprint } from "../open";
 import type { MediaRequest, PickedMedia } from "../wp";
 import type { AdvancedDesignState } from "../../../sitesettings/AdvancedDesignSection";
 import { panelCheck } from "./check";
-import { canvasSiteCss, editorConfig } from "./config";
+import { canvasSiteCss, editorConfig, type ExhibitForms, type ExhibitWindow } from "./config";
 import { blueprintHost } from "./host";
-import { OwnWidgets, type Around } from "./own";
+import { OwnWidgets } from "./own";
 import { PicturePicker } from "./PicturePicker";
 import { Pictures } from "./pictures";
 import { plainOf } from "./plain";
@@ -39,6 +40,24 @@ interface Asked {
   readonly pictures: Pictures;
   readonly answer: (picked: readonly PickedMedia[]) => void;
 }
+
+const Windows = lazyPart(() =>
+  import("../../../sitedesign/ExhibitWindows").then((m) => ({ default: m.ExhibitWindows })),
+);
+/** The exhibit's forms that are shown now (S-3240). */
+interface Forms {
+  readonly turn: number;
+  readonly details?: HTMLElement;
+  readonly window?: ExhibitWindow;
+}
+/** Windows whose changes the builder itself shows, so it is read again after one. */
+const SHOWN_HERE: ReadonlySet<ExhibitWindow> = new Set([
+  "pages",
+  "menus",
+  "look",
+  "header",
+  "publish",
+]);
 
 /** A plain look for a site with no theme that can be read: black on white. */
 const PLAIN_LOOK: SiteThemeView["effective"] = {
@@ -105,6 +124,11 @@ export function EditorScreen() {
   const id = pageId ?? part ?? (exhibitId === undefined ? "" : "header");
   const [problem, setProblem] = useState<string>();
   const [asked, setAsked] = useState<Asked>();
+  const [forms, setForms] = useState<Forms>({ turn: 0 });
+  const [building, setBuilding] = useState<{ readonly exhibitId: string; readonly only: boolean }>();
+  /** Tells the builder what the exhibit is called now. */
+  const named = useRef<(name: string) => void>(undefined);
+  const sayName = useCallback((name: string) => named.current?.(name), []);
   const started = useRef(false);
 
   useEffect(() => {
@@ -135,12 +159,19 @@ export function EditorScreen() {
       const own = new OwnWidgets(site);
       const siteName = me.sites.find((one) => one.siteId === siteId)?.siteName ?? "";
       const from = new URLSearchParams(window.location.search).get("exhibit") ?? undefined;
-      const nothing: Around = {};
-      const [start, plain, around, menus] = await Promise.all([
+      const query = new URLSearchParams(window.location.search);
+      const opened = query.get("page") ?? undefined;
+      const plain = await plainOf({
+        site,
+        id,
+        siteName,
+        ...(from === undefined ? {} : { from }),
+        ...(opened === undefined ? {} : { page: opened }),
+      });
+      const [start, around, menus] = await Promise.all([
         own.start(id),
-        plainOf({ site, id, siteName, ...(from === undefined ? {} : { from }) }),
-        // A header or footer is built by itself; a page between them.
-        isPart(id) ? nothing : own.around(id, site.exhibitOf(id)),
+        // A page is shown between its header and footer, and those with a page.
+        isPart(id) ? own.page(plain.shown) : own.around(id, site.exhibitOf(id)),
         site.menuChoices(id, () => (only ? Promise.resolve([]) : readSecondaryMenus(siteId))),
         pictures.know(copy.page.elements),
         site.learn(copy.page, id),
@@ -151,6 +182,34 @@ export function EditorScreen() {
         },
         pictureUrl: (p) => pictures.url(p),
         pictureNote: (p) => pictures.note(p),
+      };
+      const exhibitOf = site.exhibitOf(id) ?? (id === "footer" ? from : undefined);
+      if (exhibitOf !== undefined) setBuilding({ exhibitId: exhibitOf, only });
+      // Each time one is opened the exhibit is read again: the builder changes it too.
+      const show = (next: Partial<Forms>) => {
+        setForms((was) => ({
+          ...was,
+          ...next,
+          turn: was.details === undefined && was.window === undefined ? was.turn + 1 : was.turn,
+        }));
+      };
+      const exhibit: ExhibitForms = {
+        exhibitOnly: only,
+        details: (into) => {
+          show({ details: into });
+          return () => {
+            setForms(({ details: _, ...was }) => was);
+          };
+        },
+        open: (window) => {
+          show({ window });
+        },
+        named: (say) => {
+          named.current = say;
+          return () => {
+            named.current = undefined;
+          };
+        },
       };
       const elements = editorElements(copy.page.elements, values);
       const shown = start.look ?? look;
@@ -172,6 +231,7 @@ export function EditorScreen() {
         menus,
         siteCss: canvasSiteCss(start.css, start.origin),
         plain,
+        ...(exhibitOf === undefined ? {} : { exhibit }),
         around: {
           ...around,
           ...(around.css === undefined ? {} : { css: canvasSiteCss(around.css, start.origin) }),
@@ -242,6 +302,34 @@ export function EditorScreen() {
             asked.answer(picked === undefined ? [] : [picked]);
           }}
         />
+      )}
+      {building === undefined ||
+      (forms.details === undefined && forms.window === undefined) ? null : (
+        <Suspense fallback={null}>
+          <Windows
+            key={forms.turn}
+            siteId={siteId}
+            exhibitId={building.exhibitId}
+            exhibitOnly={building.only}
+            details={forms.details}
+            window={forms.window}
+            onNamed={sayName}
+            onGone={() => {
+              window.location.href = `/sites/${encodeURIComponent(siteId)}/design/exhibits`;
+            }}
+            onClose={(changed, exhibit) => {
+              const { window: closed } = forms;
+              setForms(({ window: _, ...was }) => was);
+              if (!changed || closed === undefined || !SHOWN_HERE.has(closed)) return;
+              // The page that was open may have been taken out of the exhibit there.
+              const still =
+                pageId === undefined || [exhibit.coverPageId, ...exhibit.pageIds].includes(pageId);
+              if (still) window.location.reload();
+              else
+                window.location.href = `/sites/${encodeURIComponent(siteId)}/design/pages/${encodeURIComponent(exhibit.coverPageId)}/builder`;
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

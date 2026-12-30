@@ -6,14 +6,12 @@
  * each showing only this exhibit's. The footer is the main site's, so
  * Header says where that is edited.
  *
- * The exhibit is read whole once and held here with the version it was read
- * at; each tab saves what it changes of it (`PUT …/design/pages`), then it
- * is read again. Someone else's change meanwhile is never written over: the
- * save is refused, and their version is offered.
+ * Since S-3240 an exhibit opens in the builder, which has all of these too
+ * (ExhibitWindows.tsx); the tabs stay at their own addresses.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link, NavLink, Navigate, useNavigate, useParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField, Text } from "react-aria-components";
 import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
@@ -41,11 +39,11 @@ import sides from "./OnView.module.css";
 import { ShowMore } from "./PageList";
 import { SavedLine } from "./SavedLine";
 import { SaveProblems } from "./SaveProblems";
-import { readPart, savePages, sitePagesKey, usePartList, type PartView } from "./pageLists";
-import { designDraftKey } from "./designDraft";
+import { readPart, usePartList, type PartView } from "./pageLists";
 import list from "./ExhibitsTab.module.css";
 import styles from "./SiteDesign.module.css";
 import { MAX_PAGE_TITLE } from "./types";
+import { useExhibitWork } from "./useExhibitWork";
 import { useSavesItself } from "./useSavesItself";
 
 const TABS = [
@@ -74,9 +72,8 @@ export function ExhibitEditor() {
     refetchOnReconnect: false,
   });
   const only = useExhibitOnly(siteId);
-  if (tab === undefined) return <Navigate to={`${home}/${exhibitId}/overview`} replace />;
   // Who else may edit it is a site manager's to say (T-207f).
-  const known = TABS.find((one) => one === tab && (only !== true || one !== "editors"));
+  const known = TABS.find((one) => one === (tab ?? "overview") && (only !== true || one !== "editors"));
   if (first.data?.kind !== "exhibit" || known === undefined || only === undefined) {
     const waiting = first.error === null && (first.data === undefined || only === undefined);
     return (
@@ -97,6 +94,11 @@ export function ExhibitEditor() {
       </>
     );
   }
+  // It is built in the builder, which opens on its opening page (S-3240).
+  if (tab === undefined) {
+    const { coverPageId } = first.data.document;
+    return <Navigate to={`/sites/${siteId}/design/pages/${coverPageId}/builder`} replace />;
+  }
   return (
     <Workspace key={exhibitId} siteId={siteId} first={first.data} tab={known} exhibitOnly={only} />
   );
@@ -109,56 +111,12 @@ function Workspace(props: {
   readonly exhibitOnly: boolean;
 }) {
   const { siteId, tab, exhibitOnly } = props;
-  const [held, setHeld] = useState(props.first);
-  // As it is now, before the screen is drawn again, and the save that runs.
-  const now = useRef(props.first);
-  const running = useRef<Promise<void>>(Promise.resolve());
-  /** Counts the times someone else's version was loaded: what was typed over the old one goes. */
-  const [loaded, setLoaded] = useState(0);
-  const queries = useQueryClient();
-  const shown = useExhibit(siteId, held.document.id);
+  const { work, loaded, refresh } = useExhibitWork(siteId, props.first, exhibitOnly);
+  const shown = useExhibit(siteId, work.exhibit.id);
   const go = useNavigate();
-  const exhibit = held.document;
+  const { exhibit } = work;
   const { id } = exhibit;
   const home = `/sites/${siteId}/design/exhibits`;
-  const read = async () => {
-    now.current = await readPart<Exhibit>(siteId, id);
-    setHeld(now.current);
-  };
-  const refresh = () =>
-    Promise.all([
-      queries.invalidateQueries({ queryKey: designDraftKey(siteId) }),
-      queries.invalidateQueries({ queryKey: sitePagesKey(siteId) }),
-    ]);
-  const work: ExhibitWork = {
-    siteId,
-    exhibitOnly,
-    exhibit,
-    save: async (next, more = {}) => {
-      await savePages(siteId, {
-        ...more,
-        exhibits: [next],
-        versions: { ...more.versions, [id]: held.version },
-      });
-      await read();
-      await refresh();
-    },
-    change: (part) => {
-      const one = running.current.then(async () => {
-        const { document, version } = now.current;
-        await savePages(siteId, { exhibits: [part(document)], versions: { [id]: version } });
-        await read();
-        await refresh();
-      });
-      running.current = one.catch(() => undefined);
-      return one;
-    },
-    reload: async () => {
-      await read();
-      setLoaded((n) => n + 1);
-      await refresh();
-    },
-  };
   return (
     <>
       <p>
@@ -243,7 +201,7 @@ function Workspace(props: {
 }
 
 /** The versions of its own header and menus that were published (T-209b). */
-function ExhibitVersions(props: { readonly work: ExhibitWork }) {
+export function ExhibitVersions(props: { readonly work: ExhibitWork }) {
   const { siteId, exhibit, reload } = props.work;
   const now = useExhibit(siteId, exhibit.id).data;
   if (now === undefined) return null;
@@ -253,7 +211,7 @@ function ExhibitVersions(props: { readonly work: ExhibitWork }) {
 }
 
 /** Its title, summary and days. */
-function Words(props: { readonly work: ExhibitWork }) {
+export function Words(props: { readonly work: ExhibitWork }) {
   const { exhibit, change: put, reload } = props.work;
   const [row, setRow] = useState({
     title: exhibit.title,
@@ -339,7 +297,7 @@ function Words(props: { readonly work: ExhibitWork }) {
  * 2026-12-27: "remove the add to menu part ... leave a note there telling
  * user where to go to do that"): Oculus puts no exhibit in the site's menu.
  */
-function MenuNote(props: { readonly siteId: string }) {
+export function MenuNote(props: { readonly siteId: string }) {
   const go = useNavigate();
   return (
     <section className={records.panel} aria-labelledby="exhibit-in-menu">
@@ -362,7 +320,7 @@ function MenuNote(props: { readonly siteId: string }) {
 }
 
 /** What of it waits, and its Publish, apart from the site's and other exhibits'. */
-function PublishTab(props: { readonly work: ExhibitWork; readonly onGone: () => void }) {
+export function PublishTab(props: { readonly work: ExhibitWork; readonly onGone: () => void }) {
   const { siteId, exhibit, exhibitOnly, reload } = props.work;
   const changed = usePartList(siteId, { kind: "page", exhibit: exhibit.id, state: "changed" });
   return (

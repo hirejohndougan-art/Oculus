@@ -2,8 +2,8 @@
  * The site's exhibits (T-088i2, D-175; T-207d; laid out anew by S-2940;
  * John, 2026-12-27): On the site, Drafts, Past exhibits and Trash, each
  * listed a screenful at a time and searched on the server (T-208c, D-1032).
- * One is opened in a workspace of its own (ExhibitEditor.tsx), and made on a
- * page of its own (NewExhibit.tsx).
+ * One is opened in the builder (S-3240), and made by the steps of
+ * ExhibitWizard.tsx.
  *
  * Moving one between them, and what is asked first, is in ExhibitMoves.tsx;
  * several at once, and emptying the Trash, in ExhibitsTogether.tsx.
@@ -159,7 +159,7 @@ function Rows(props: {
   const go = useNavigate();
   // A copied exhibit opens, as a new one does (T-207n).
   const copies = useCopies(siteId, "exhibits", (copy) =>
-    go(`/sites/${siteId}/design/exhibits/${copy.id}/overview`),
+    go(`/sites/${siteId}/design/exhibits/${copy.id}`),
   );
   const back = useMove(siteId, () => undefined);
   const look = useLookThrough(siteId);
@@ -195,13 +195,9 @@ function Rows(props: {
       })}
       onPress={() => {
         // One still being made opens at the step it was left at (S-2950).
-        const where =
-          place !== "drafts"
-            ? "overview"
-            : part.setup === undefined
-              ? "pages"
-              : `setup/${String(part.setup)}`;
-        void go(`/sites/${siteId}/design/exhibits/${part.id}/${where}`);
+        const step =
+          place === "drafts" && part.setup !== undefined ? `/setup/${String(part.setup)}` : "";
+        void go(`/sites/${siteId}/design/exhibits/${part.id}${step}`);
       }}
     >
       {t(place === "drafts" ? "exhibits.keep_building" : "exhibits.edit")}
@@ -307,7 +303,7 @@ function Rows(props: {
                     {place === "trash" ? (
                       part.name
                     ) : (
-                      <TextLink href={`/sites/${siteId}/design/exhibits/${part.id}/overview`}>
+                      <TextLink href={`/sites/${siteId}/design/exhibits/${part.id}`}>
                         {part.name}
                       </TextLink>
                     )}

@@ -30,7 +30,7 @@ export function MyExhibits(props: { readonly siteId: string; readonly siteName: 
           <ul>
             {list.parts.map((e) => (
               <li key={e.id}>
-                <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}/overview`}>
+                <TextLink href={`/sites/${siteId}/design/exhibits/${e.id}`}>
                   {e.name}
                 </TextLink>{" "}
                 <span className={records.meta}>

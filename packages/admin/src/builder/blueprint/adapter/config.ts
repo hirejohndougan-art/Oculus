@@ -25,6 +25,7 @@ import {
   type ThemeFont,
 } from "@oculus/core/blueprint";
 import type { Around } from "./own";
+import { GROUPS, pieceIn } from "../plain-elements";
 import type { Plain } from "./plain";
 import { certainElements, partsToMark } from "@oculus/core/standard-page-list";
 import { t } from "../../../i18n";
@@ -102,11 +103,16 @@ function canvasHtml(language: string, part: string, title: string, around: Aroun
   const url = (path: string) =>
     path.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const root = '<div class="bpb bpb-doc" id="bpb-root"></div>';
+  // The page a header or footer is seen with (S-3240): a picture of it, that nobody can reach into.
+  const seen =
+    around.page === undefined
+      ? ""
+      : `<div class="bpbc-around bpbc-seen" inert aria-hidden="true">${around.page}</div>`;
   const place =
     part === "header"
-      ? `<header class="site-header site-header-bp">${root}</header>`
+      ? `<header class="site-header site-header-bp">${root}</header>${seen}`
       : part === "footer"
-        ? `<footer class="site-footer">${root}</footer>`
+        ? `${seen}<footer class="site-footer">${root}</footer>`
         : aroundHtml("header", around.header) +
           `<main class="blueprint-page"><h1 id="oculus-page-title">${url(title)}</h1>${root}</main>` +
           aroundHtml("footer", around.footer);
@@ -142,6 +148,13 @@ function withSiblings(control: Setting, beside: readonly Setting[]): Setting {
   };
 }
 
+const PLAIN_TITLES: ReadonlySet<string> = new Set(
+  GROUPS.flatMap(([, tiles]) => tiles.filter((tile) => pieceIn(tile) === undefined)).concat(
+    // Those listed with something in them to start from.
+    ["text-editor", "timeline", "places-map"],
+  ),
+);
+
 /** Tabs a control's block is shown under, and each control told which. */
 function widgetConfig(name: string, menus: Record<string, string>, inExhibit: boolean): object {
   const info = ALL_WIDGETS[name];
@@ -172,11 +185,12 @@ function widgetConfig(name: string, menus: Record<string, string>, inExhibit: bo
   }
   return {
     name,
-    title: info.title,
+    // Said plainly (S-3240); Blueprint's own name for it still finds it.
+    title: PLAIN_TITLES.has(name) ? t(`builder.el.${name.replaceAll("-", "_")}`) : info.title,
     icon: info.icon,
     type: info.type,
     categories: info.categories,
-    keywords: info.keywords,
+    keywords: [...(info.keywords ?? []), info.title],
     show: info.show || HEADER_WIDGETS.has(name) || name === MENU_WIDGET,
     /** Where it may go: a page, or a header or footer. */
     on: {
@@ -246,6 +260,27 @@ function editorDefault(control: Setting): unknown {
   }));
 }
 
+/** What of an exhibit is changed in a window over the builder. */
+export type ExhibitWindow =
+  | "card"
+  | "editors"
+  | "codes"
+  | "touch"
+  | "menu"
+  | "menus"
+  | "pages"
+  | "look"
+  | "header"
+  | "publish";
+export interface ExhibitForms {
+  readonly exhibitOnly: boolean;
+  /** Puts its name, description and days in this element; gives back how to take them out. */
+  readonly details: (into: HTMLElement) => () => void;
+  readonly open: (what: ExhibitWindow) => void;
+  /** Tells what the exhibit is called whenever that changes. */
+  readonly named: (say: (name: string) => void) => () => void;
+}
+
 export interface OpenWith {
   readonly site: EditedSite;
   readonly id: Target;
@@ -264,6 +299,8 @@ export interface OpenWith {
   /** The plain layout (S-2970): what is beside the page, and the header and footer round it. */
   readonly plain?: Plain;
   readonly around?: Around;
+  /** An exhibit's own forms, shown in the builder (S-3240). */
+  readonly exhibit?: ExhibitForms;
 }
 
 /** The page's place in the editor: what it's called, whether it is live, and where its links go. */
@@ -461,5 +498,6 @@ export function editorConfig(open: OpenWith): BlueprintConfig {
       canvasHtml(open.language, post_.templateType, title, open.around),
     aroundCss: open.around?.css ?? "",
     ...(open.plain === undefined ? {} : { plain: open.plain }),
+    ...(open.exhibit === undefined ? {} : { exhibit: open.exhibit }),
   };
 }
