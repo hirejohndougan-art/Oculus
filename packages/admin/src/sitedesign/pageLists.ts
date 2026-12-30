@@ -199,8 +199,9 @@ export async function someParts(
   siteId: string,
   query: PartQuery,
   limit: number,
+  offset = 0,
 ): Promise<PartList> {
-  return api<PartList>(listAddress(siteId, query, 0, limit));
+  return api<PartList>(listAddress(siteId, query, offset, limit));
 }
 
 export function usePagesSummary(

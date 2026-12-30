@@ -86,6 +86,9 @@
  *   (S-2940, D-1410): moved off the site to Past exhibits or the Trash, put
  *   back (a past one is published), or erased from the Trash for good; each
  *   with `If-Match`, the exhibit's `tag`.
+ * - `POST /api/sites/:id/exhibit-trash/erase` `{ exhibitIds }` (S-3230):
+ *   erases those in the Trash for good, at most 100: `{ erased, kept }`,
+ *   `kept` those something still leads to, each with its `issues`.
  * - `GET /api/sites/:id/pages?kind=&find=&words=&state=&exhibit=&sort=&offset=&limit=`:
  *   some of the site's pages, global blocks and exhibits (T-208c, D-1032),
  *   as they would be with everything published, by name and address, never
@@ -1526,6 +1529,18 @@ export function themeApiRoutes(shared: Shared): OculusRoute[] {
         const result = await service.eraseSiteExhibit(context, id, exhibitId, { expectedDraft });
         if (!result.ok) return refused(result, reply, log);
         return { exhibit: result.value };
+      }),
+    },
+    {
+      method: "POST",
+      path: "/api/sites/:id/exhibit-trash/erase",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["exhibitIds"], reply);
+        if (extra) return extra;
+        const result = await service.eraseSiteExhibits(context, request.params.id, body.exhibitIds);
+        if (!result.ok) return refused(result, reply, log);
+        return result.value;
       }),
     },
     // When it, or the site's own design, is published by itself (T-207m, D-1081).
