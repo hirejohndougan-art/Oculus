@@ -9,7 +9,6 @@ import { useLocation, useNavigate, useOutletContext, useSearchParams } from "rea
 import { Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
 import type { FrameContext } from "../frame/Frame";
-import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { t } from "../i18n";
 import { findTopic, searchTopics, shortTitle, subjects, type Guide } from "./guides";
@@ -32,7 +31,7 @@ export function HelpScreen() {
   const { guides, failed } = useGuides(me.systemAdmin);
   return (
     <>
-      {inHelpWindow("/help") ? null : <h1 className={frame.pageTitle}>{t("help.title")}</h1>}
+      <h1 className="visually-hidden">{t("help.title")}</h1>
       {failed ? (
         <Note tone="amber" alert>
           {t("help.not_loaded")}
@@ -73,6 +72,16 @@ function Help(props: {
     shown.current = id;
     heading.current?.focus();
   }, [id]);
+
+  // Its guide's place in the list is in sight; the page itself doesn't move.
+  const lists = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = lists.current;
+    const line = box?.querySelector("[aria-current]");
+    if (box === null || line === null || line === undefined) return;
+    const from = line.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    if (from < 0 || from > box.clientHeight - 60) box.scrollTop += from - 100;
+  }, [id, list, searching]);
 
   function open(topic: string) {
     if (topic === id) return;
@@ -148,7 +157,7 @@ function Help(props: {
               </button>
             ))}
           </div>
-          <div className={css.lists}>
+          <div className={css.lists} ref={lists}>
             {searching ? (
               <>
                 <p className={styles.meta} role="status">

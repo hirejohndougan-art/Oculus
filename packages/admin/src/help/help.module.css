@@ -73,6 +73,11 @@
   background: var(--surface-soft);
   border-top: 1px solid var(--border);
 }
+.foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .topic {
   display: flex;
   flex-direction: column;
@@ -209,6 +214,7 @@
   border-bottom-color: var(--accent);
 }
 .lists {
+  position: relative;
   max-height: 70vh;
   overflow-y: auto;
 }
@@ -218,11 +224,31 @@
   list-style: none;
 }
 .lists summary {
+  display: flex;
+  align-items: baseline;
   padding: 11px 8px;
   color: var(--ink);
   font-weight: 700;
   font-size: var(--size-small);
+  text-decoration: none;
+  list-style: none;
   cursor: pointer;
+}
+.lists summary::-webkit-details-marker {
+  display: none;
+}
+.lists summary::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 12px 2px 2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.lists details[open] > summary::before {
+  transform: rotate(45deg);
 }
 .lists details .line {
   padding-inline-start: 26px;

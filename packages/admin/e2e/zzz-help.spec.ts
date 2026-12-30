@@ -44,6 +44,7 @@ test("help with this page, and the full help", async ({ page }) => {
   // The key, then the full help from the panel, at the same topic.
   await page.keyboard.press("F1");
   await panel.getByRole("button", { name: "Full help" }).click();
+  await expect(page.getByRole("textbox", { name: "Search help" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Rooms, shelves and boxes", level: 2 }),
   ).toBeVisible();
@@ -68,6 +69,7 @@ test("help with this page, and the full help", async ({ page }) => {
   await expect(panel.getByRole("heading", { name: "Rooms, shelves and boxes" })).toBeVisible();
   await page.screenshot({ path: join(SHOTS, "phone-page.png") });
   await panel.getByRole("button", { name: "Full help" }).click();
+  await expect(page.getByRole("textbox", { name: "Search help" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Rooms, shelves and boxes", level: 2 }),
   ).toBeVisible();

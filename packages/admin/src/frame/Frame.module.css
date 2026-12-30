@@ -200,7 +200,7 @@
 /* What Help asks, and its two choices (S-3320). */
 .helpAsk {
   margin: 0;
-  padding: 14px 18px 4px;
+  padding: 10px 12px 4px;
   font: 700 16px var(--font-heading);
 }
 .helpChoice {

@@ -3,7 +3,7 @@
  * named before it is chosen, or the full help. Loaded, with the guides, when
  * Help is first pressed.
  */
-import { Menu, MenuItem, Text } from "react-aria-components";
+import { Header, Menu, MenuItem, MenuSection, Text } from "react-aria-components";
 import { useLocation } from "react-router";
 import { findTopic, shortTitle } from "../help/guides";
 import { topicFor } from "../help/places";
@@ -21,18 +21,16 @@ export default function HelpGuides(props: {
   const topic = topicFor(pathname, props.systemAdmin);
   const found = guides === undefined ? undefined : findTopic(guides, topic);
   return (
-    <>
-      <p className={styles.helpAsk} id="help-ask">
-        {t("help.ask")}
-      </p>
-      <Menu
-        className={styles.menu}
-        aria-labelledby="help-ask"
-        onAction={(key) => {
-          if (key === "page") props.onPage();
-          if (key === "full") props.onFull(topic);
-        }}
-      >
+    <Menu
+      className={styles.menu}
+      aria-label={t("help.ask")}
+      onAction={(key) => {
+        if (key === "page") props.onPage();
+        if (key === "full") props.onFull(topic);
+      }}
+    >
+      <MenuSection>
+        <Header className={styles.helpAsk}>{t("help.ask")}</Header>
         {pathname === "/help" ? null : (
           <MenuItem
             id="page"
@@ -59,7 +57,7 @@ export default function HelpGuides(props: {
             {t("help.full_more")}
           </Text>
         </MenuItem>
-      </Menu>
-    </>
+      </MenuSection>
+    </Menu>
   );
 }
