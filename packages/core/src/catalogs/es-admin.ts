@@ -12912,10 +12912,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "newspaper_import.not_permitted":
     "Solo los administradores del sistema y los de este sitio pueden importar lotes de periódicos.",
   "newspaper_import.not_configured":
-    "La importación no está configurada en este servidor. Quien lo administra asigna a OCULUS_NEWSPAPER_DIR una carpeta con espacio para los lotes, copia cada lote en una carpeta propia dentro de la carpeta de la organización allí y reinicia Oculus.",
+    "Oculus no pudo crear por sí mismo una carpeta para la importación en este servidor. Quien lo administra asigna a OCULUS_NEWSPAPER_DIR una carpeta con espacio para los lotes, copia cada lote en una carpeta propia dentro de la carpeta de la organización allí y reinicia Oculus.",
   "newspaper_import.folder_in_files":
     "No se puede usar la importación: OCULUS_NEWSPAPER_DIR indica una carpeta que está dentro de la carpeta de archivos, o una que la contiene. Quien administra el servidor elige una carpeta aparte, traslada allí los lotes y reinicia Oculus.",
-  "newspaper_import.none": "Todavía no se ha copiado ningún lote al servidor.",
+  "newspaper_import.none":
+    "Todavía no se ha copiado ningún lote al servidor. Quien lo administra copia cada uno en una carpeta propia, en la carpeta de importación que Oculus creó junto a su carpeta de archivos. La guía del administrador indica exactamente dónde, en Settings.",
   "newspaper_import.languages": "Idiomas del texto",
   "newspaper_import.languages_help": "Códigos de tres letras unidos con +, como eng o eng+spa.",
   "newspaper_import.run": "Importar {batch} a {site}",
@@ -15236,7 +15237,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_import.not_permitted":
     "Solo los administradores del sistema pueden importar desde Omeka S.",
   "omeka_import.not_configured":
-    "La importación no está configurada en este servidor. Quien lo administra define OCULUS_OMEKA_DIR como una carpeta con espacio para los archivos de Omeka (varios gigabytes para un archivo grande) y luego reinicia Oculus.",
+    "Oculus no pudo crear por sí mismo una carpeta para la importación en este servidor. Quien lo administra define OCULUS_OMEKA_DIR como una carpeta con espacio para los archivos de Omeka (varios gigabytes para un archivo grande) y luego reinicia Oculus.",
   "omeka_import.read.title": "1. Leer el sitio de Omeka",
   "omeka_import.read.lead":
     "Oculus lee la API de Omeka S página por página, despacio, y descarga cada original. Todavía no se agrega nada a Oculus. Use una clave de un usuario de Omeka que solo pueda leer; se usa para esta lectura y nunca se conserva.",

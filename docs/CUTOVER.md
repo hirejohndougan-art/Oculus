@@ -17,10 +17,10 @@ the servers he chooses, when he chooses.
    exists, its pages and menus are rebuilt, and its public address is set.
    The archive comes into the site you choose under "Import into" when you
    start the import.
-2. **The import folder is set up.** `OCULUS_OMEKA_DIR` names a folder on the
-   Oculus server with room for every Omeka original (several gigabytes) plus
-   the same again for the copies Oculus keeps; Oculus was restarted after it
-   was set. System settings → Import from Omeka S then shows the read form.
+2. **The import folder has room.** Oculus makes it beside the files folder
+   (or `OCULUS_OMEKA_DIR` names another); that disk has room for every Omeka
+   original (several gigabytes) plus the same again for the copies Oculus
+   keeps. System settings → Import from Omeka S then shows the read form.
 3. **A backup of Oculus** (System settings → Backups) and **of Omeka S**
    (its database and its `files/` folder), each tested by opening it.
 4. **The dry run was done and read** (T-100): the counts match what Omeka
