@@ -22,6 +22,7 @@ import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems } from "./Settings";
 import { adminLanguage, t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 interface ScanStatus {
   readonly scanning: boolean;
@@ -125,9 +126,9 @@ export function FileScanSettings() {
   return (
     <>
       <section className={records.panel} aria-labelledby="virus-scanning">
-        <h2 id="virus-scanning" className={records.sectionTitle}>
+        <SettingsTitle id="virus-scanning" className={records.sectionTitle}>
           {t("admin.settings.file_scans.virus_scanning")}
-        </h2>
+        </SettingsTitle>
         {scanning ? (
           <>
             <Note tone="green">{t("admin.settings.file_scans.scanning_is_on_every_uploaded")}</Note>

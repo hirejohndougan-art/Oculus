@@ -20,6 +20,7 @@ import { Problems, type SettingsContext } from "./Settings";
 import { ConnectionsList } from "../assistant/Connections";
 import styles from "./Settings.module.css";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { tx } from "../tx";
 
 type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
@@ -251,9 +252,9 @@ function SwitchForm(props: {
         aria-labelledby="claude-settings"
         noValidate
       >
-        <h2 id="claude-settings" className={records.sectionTitle}>
+        <SettingsTitle id="claude-settings" className={records.sectionTitle}>
           {t("admin.settings.claude_settings.claude")}
-        </h2>
+        </SettingsTitle>
         <p className={records.lead}>
           {t("admin.settings.claude_settings.claude_anthropic_s_ai_can")}
         </p>

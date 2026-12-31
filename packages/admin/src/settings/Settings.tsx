@@ -24,6 +24,7 @@
  * else and say plainly what the server answered. Email, backups and updates
  * join as their tasks build them (T-040, T-051).
  */
+import { CardTable } from "../components/CardTable";
 import { Suspense, useState, type SubmitEvent } from "react";
 import { Link, Outlet, useOutletContext } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -33,6 +34,7 @@ import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { ME_KEY } from "../frame/useMe";
 import { ViewPublicSite } from "../frame/ViewPublicSite";
 import { SettingsPageFrame } from "./SettingsPageFrame";
@@ -122,15 +124,9 @@ export function SettingsLayout() {
   }
   const context: SettingsContext = { me };
   return (
-    <>
-      <div>
-        <h1 className={records.pageTitle}>{t("admin.settings.settings.system_settings")}</h1>
-        <p className={records.lead}>{t("admin.settings.settings.settings_for_the_whole_of")}</p>
-      </div>
-      <SettingsPageFrame>
-        <Outlet context={context} />
-      </SettingsPageFrame>
-    </>
+    <SettingsPageFrame>
+      <Outlet context={context} />
+    </SettingsPageFrame>
   );
 }
 
@@ -337,15 +333,15 @@ export function SitesSettings() {
   return (
     <>
       <section className={records.panel} aria-labelledby="sites-list">
-        <h2 id="sites-list" className={records.sectionTitle}>
+        <SettingsTitle id="sites-list" className={records.sectionTitle}>
           {t("admin.settings.settings.sites")}
-        </h2>
+        </SettingsTitle>
         <p className={records.meta}>{t("admin.settings.settings.each_site_keeps_its_own")}</p>
         {me.sites.length === 0 ? (
           <p className={records.meta}>{t("admin.settings.settings.there_are_no_sites_yet")}</p>
         ) : (
           <div className={records.tableWrap}>
-            <table className={records.table}>
+            <CardTable className={records.table}>
               <thead>
                 <tr>
                   <th scope="col">{t("admin.settings.settings.site")}</th>
@@ -371,7 +367,7 @@ export function SitesSettings() {
                   />
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
       </section>
@@ -602,9 +598,9 @@ function SignInForm(props: {
   return (
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="sign-in-rules">
-        <h2 id="sign-in-rules" className={records.sectionTitle}>
+        <SettingsTitle id="sign-in-rules" className={records.sectionTitle}>
           {t("admin.settings.settings.sign_in_rules")}
-        </h2>
+        </SettingsTitle>
         <p className={records.meta}>
           {t("admin.settings.settings.these_apply_to_sessions_started")}
         </p>

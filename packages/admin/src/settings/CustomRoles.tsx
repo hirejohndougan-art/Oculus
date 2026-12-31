@@ -24,6 +24,7 @@
  * React, never as HTML; a key goes into an address only once it matches
  * core's key rule.
  */
+import { CardTable } from "../components/CardTable";
 import { useState, type SubmitEvent } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -195,7 +196,7 @@ export function CustomRoleList() {
         </p>
       ) : (
         <div className={records.tableWrap}>
-          <table className={records.table}>
+          <CardTable className={records.table}>
             <thead>
               <tr>
                 <th scope="col">{t("admin.settings.custom_roles.role")}</th>
@@ -221,7 +222,7 @@ export function CustomRoleList() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
     </section>

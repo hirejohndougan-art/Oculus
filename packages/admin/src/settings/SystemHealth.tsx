@@ -17,6 +17,7 @@ import { CheckRows, type CheckRow } from "./CheckRows";
 import { Problems as Refusals } from "./Settings";
 import { factChecks, type SetupFacts } from "./setupFacts";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { tx } from "../tx";
 
 export type HostStatus = "ok" | "fallback" | "warning" | "stop";
@@ -195,9 +196,9 @@ export function SystemHealth() {
   const busy = check.isPending;
   return (
     <section className={records.panel} aria-labelledby="health-title" aria-busy={busy}>
-      <h2 id="health-title" className={records.sectionTitle}>
+      <SettingsTitle id="health-title" className={records.sectionTitle}>
         {t("admin.settings.system_health.health")}
-      </h2>
+      </SettingsTitle>
       <p className={records.lead}>
         {t("admin.settings.system_health.what_this_server_lets_oculus")}
       </p>

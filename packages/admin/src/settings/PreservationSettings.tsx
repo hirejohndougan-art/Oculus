@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import styles from "../people/People.module.css";
 import { Choice } from "../records/controls";
 import { FIXITY_KEY } from "./Fixity";
@@ -219,7 +220,9 @@ export function PreservationSettings() {
     queryFn: () => api<PreservationSettingsView>(PATH),
     retry: false,
   });
-  const title = <h2 className={styles.panelTitle}>{t("preservation_settings.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("preservation_settings.title")}</SettingsTitle>
+  );
   if (view.error !== null) {
     const refused = view.error instanceof ApiError && view.error.code === "not_permitted";
     return (

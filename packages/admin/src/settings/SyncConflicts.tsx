@@ -14,6 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 
@@ -175,7 +176,7 @@ export function SyncConflicts() {
 
   return (
     <>
-      <h2>{t("sync.conflicts.title")}</h2>
+      <SettingsTitle>{t("sync.conflicts.title")}</SettingsTitle>
       <p>{t("sync.conflicts.lead")}</p>
       {links.isPending ? (
         <p role="status">{t("sync.conflicts.loading")}</p>

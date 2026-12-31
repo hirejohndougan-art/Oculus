@@ -134,7 +134,7 @@ describe("who sees System settings", () => {
   it("a system manager has it under the settings button, and /settings opens Sites", async () => {
     server();
     const { router } = renderAt("/settings");
-    expect(await screen.findByRole("heading", { level: 1, name: "System settings" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Sites" })).toBeTruthy();
     // By the account's name, not in the sidebar (John, 2026-12-07).
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
     await waitFor(() => {
@@ -1236,7 +1236,7 @@ describe("virus scanning off (S-040b)", () => {
     });
     renderAt("/settings/sign-in");
     // John (2026-12-07): no warning on every page; only the Virus scanning tab says it.
-    await screen.findByRole("heading", { level: 1, name: "System settings" });
+    await screen.findByRole("heading", { level: 1, name: "Sign-in rules" });
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
     // Its page is under its group's tab (S-3080).
     await userEvent.click(await screen.findByRole("link", { name: "Files and safekeeping" }));
@@ -1292,7 +1292,7 @@ describe("virus scanning off (S-040b)", () => {
       ],
     });
     renderAt("/settings/sign-in");
-    await screen.findByRole("heading", { level: 1, name: "System settings" });
+    await screen.findByRole("heading", { level: 1, name: "Sign-in rules" });
     expect(sent.length).toBeGreaterThan(0);
     expect(screen.queryByText(/Virus scanning is off/)).toBeNull();
   });

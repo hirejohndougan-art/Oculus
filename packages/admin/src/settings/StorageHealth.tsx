@@ -11,6 +11,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import styles from "../people/People.module.css";
 import { recordPath } from "../records/model";
 import { size } from "./Preservation";
@@ -219,7 +220,9 @@ export function StorageHealth() {
     queryFn: () => api<HealthReport>("/api/system/preservation/health"),
     retry: false,
   });
-  const title = <h2 className={styles.panelTitle}>{t("storage_health.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("storage_health.title")}</SettingsTitle>
+  );
   if (report.error !== null) {
     const refused = report.error instanceof ApiError && report.error.code === "not_permitted";
     return (

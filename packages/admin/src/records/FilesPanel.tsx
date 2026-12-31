@@ -40,7 +40,7 @@ import { uploadToRecord } from "../uploadInPieces";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { ConfirmPanel } from "./controls";
-import { FileViewer, fileUrl } from "./FileViewer";
+import { fileUrl } from "./FileViewer";
 import { momentFromHash } from "./moments";
 import { whenText } from "./model";
 import { filesKey, hasPages } from "./queries";
@@ -311,6 +311,9 @@ export const PLAYABLE = new Set([
 ]);
 
 /** The player (T-141d): its own chunk, loaded when a recording is played. */
+const PhotoViewer = lazyPart(() =>
+  import("../photoviewer/PhotoViewer").then((m) => ({ default: m.PhotoViewer })),
+);
 const RecordingPlayer = lazyPart(() => import("./RecordingPlayer"));
 /** A file's page text (T-117d): its own chunk, loaded when opened. */
 const TextPanel = lazyPart(() => import("./TextPanel"));
@@ -935,24 +938,37 @@ export function FilesPanel(props: Props) {
           />
         </Suspense>
       )}
-      <FileViewer
-        recordId={recordId}
-        images={images}
-        index={viewed < 0 ? undefined : viewed}
-        onIndex={(index) => {
-          setViewing(images[index]?.id);
-        }}
-        onClose={() => {
-          const shown = images[viewed];
-          setViewing(undefined);
-          // The focus goes to the preview button of the image shown last.
-          if (shown !== undefined) {
-            requestAnimationFrame(() => {
-              document.getElementById(previewId(shown.id))?.focus();
-            });
-          }
-        }}
-      />
+      {viewed < 0 ? null : (
+        <Suspense fallback={null}>
+          <PhotoViewer
+            siteId={siteId}
+            photos={images.map((f) => ({ recordId, fileId: f.id, title: f.name }))}
+            index={viewed}
+            onIndex={(index) => {
+              setViewing(images[index]?.id);
+            }}
+            onClose={() => {
+              const shown = images[viewed];
+              setViewing(undefined);
+              // The focus goes to the preview button of the image shown last.
+              if (shown !== undefined) {
+                requestAnimationFrame(() => {
+                  document.getElementById(previewId(shown.id))?.focus();
+                });
+              }
+            }}
+            actions={(photo) => (
+              <a
+                className={styles.downloadLink}
+                href={fileUrl(recordId, photo.fileId, "content")}
+                download
+              >
+                {t("admin.records.file_viewer.download_current", { current: photo.title })}
+              </a>
+            )}
+          />
+        </Suspense>
+      )}
       {list.isPending ? (
         <p role="status">{t("admin.records.files_panel.loading_the_files")}</p>
       ) : list.isError ? (

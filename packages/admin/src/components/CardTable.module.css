@@ -1,0 +1,39 @@
+/* A table that is one card a row on a phone (S-3650), each cell after its column's name. Paper keeps the table. */
+@media screen and (max-width: 640px) {
+  .cards,
+  .cards > caption,
+  .cards > tbody,
+  .cards > tbody > tr {
+    display: block;
+  }
+  .cards > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .cards > tbody > tr {
+    padding: 12px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .cards > tbody > tr > * {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 3px 0;
+    border: 0;
+    background: none;
+    overflow-wrap: break-word;
+  }
+  .cards > tbody > tr > :first-child {
+    font-size: var(--size-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+  .cards > tbody > tr > td[data-column]:not(:first-child, :empty)::before {
+    content: attr(data-column) ": ";
+    font-weight: 600;
+    color: var(--text-label);
+  }
+}

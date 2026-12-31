@@ -88,6 +88,12 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
       { path: "archivematica", label: () => t("preservation.archivematica.tab") },
     ],
   },
+  // On the first row by itself, marked when one is ready (S-3640).
+  {
+    id: "updates",
+    label: () => t("admin.settings.settings.updates"),
+    pages: [{ path: "updates", label: () => t("admin.settings.settings.updates") }],
+  },
   {
     id: "system",
     label: () => t("settings.category.system"),
@@ -99,7 +105,6 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
         also: ["setup", "problems"],
       },
       { path: "sync-conflicts", label: () => t("settings.tab.sync_conflicts") },
-      { path: "updates", label: () => t("admin.settings.settings.updates") },
       { path: "backups", label: () => t("admin.settings.settings.backups") },
       { path: "time-zone", label: () => t("admin.settings.settings.time_zone") },
     ],

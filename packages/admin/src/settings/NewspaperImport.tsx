@@ -15,6 +15,7 @@ import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import { ImportBackground, importEvery } from "./ImportBackground";
 import styles from "../people/People.module.css";
@@ -133,7 +134,7 @@ export function NewspaperImport() {
     );
   const title = (
     <>
-      <h2 className={styles.panelTitle}>{t("newspaper_import.title")}</h2>
+      <SettingsTitle className={styles.panelTitle}>{t("newspaper_import.title")}</SettingsTitle>
       {picker}
     </>
   );

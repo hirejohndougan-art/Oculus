@@ -17,7 +17,7 @@ How an install gets a new version, in each way of running it. Every update is a 
 
 ## System settings › Updates
 
-System managers see the version running, the version available, how many database changes it has and a short list of what it brings. On shared hosting **Update** starts it: for a database change you sign in again and give the database owner's user name and password. The password is held in memory only, for the one run, and never written to a file or a command line; you needn't keep the page open. The tab shows each step with its time and the job's last sign of life, and every system manager sees a notice when it ends. If your browser offers to save the owner's password, say no.
+**Updates** has its own tab in the first row of settings, with a dot when an update is ready. System managers see the version running, the version available, how many database changes it has and a short list of what it brings. On shared hosting **Update** starts it: for a database change you sign in again and give the database owner's user name and password. The password is held in memory only, for the one run, and never written to a file or a command line; you needn't keep the page open. The tab shows each step with its time and the job's last sign of life, and every system manager sees a notice when it ends. If your browser offers to save the owner's password, say no.
 
 Signed update packages (for servers with `OCULUS_UPDATE_DIR` and `OCULUS_UPDATE_KEYS` set, [Settings](settings.md#updates-from-the-admin)) are accepted only if signed by a key you trust. The project's own release steps are in `docs/RELEASING.md`.
 

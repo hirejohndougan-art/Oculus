@@ -27,6 +27,7 @@ declare const styles: {
   readonly fieldset: string;
   readonly fileActions: string;
   readonly filters: string;
+  readonly finder: string;
   readonly gray: string;
   readonly green: string;
   readonly grid: string;

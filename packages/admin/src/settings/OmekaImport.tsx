@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useMe } from "../frame/useMe";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
@@ -185,7 +186,9 @@ export function OmekaImport() {
     enabled: s?.reportKept === true && s.job?.state !== "running",
   });
 
-  const title = <h2 className={styles.panelTitle}>{t("omeka_import.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("omeka_import.title")}</SettingsTitle>
+  );
   if (status.error instanceof ApiError && status.error.code === "not_permitted") {
     return (
       <>

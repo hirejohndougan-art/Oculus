@@ -3188,9 +3188,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.play_name": "Play {name}",
   "admin.records.files_panel.download_name": "Download {name}",
   "admin.records.files_panel.remove_name": "Remove {name}",
-  "admin.records.file_viewer.previous_image": "Previous image",
-  "admin.records.file_viewer.next_image": "Next image",
-  "admin.records.file_viewer.close_preview": "Close preview",
   "admin.records.file_viewer.this_image_can_t_be_shown":
     "This image can't be shown here: it is too large or not a plain image. Download it to see it.",
   "admin.records.file_viewer.this_file_is_no_longer_on":
@@ -3205,8 +3202,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Too many files are open at once. Close some, then try again.",
   "admin.records.file_viewer.the_image_couldn_t_be_loaded":
     "The image couldn't be loaded. Try again in a moment, or download it.",
-  "admin.records.file_viewer.preview_of_current": "Preview of {current}",
-  "admin.records.file_viewer.image_at_of_count_number": "Image {at} of {count, number}",
   "admin.records.file_viewer.download_current": "Download {current}",
   "admin.records.history_panel.history": "History",
   "admin.records.history_panel.every_save_and_status_change":
@@ -5560,6 +5555,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.publishing.from_then_on_a_record":
     "From then on a record must be marked ready for review before it is published, and changes to published records wait for approval. Records that are already published stay published.",
   "admin.settings.publishing.to_change_the_review_step": "To change the review step",
+  "admin.settings.publishing.asks_for_your_password":
+    "Turning the review step on or off asks for your password again if you signed in a while ago.",
   "admin.settings.publishing.for_organization_name_only": "For {organizationName} only.",
   "admin.settings.publishing.last_changed_on_day": "Last changed on {day}.",
   "admin.settings.publishing.turn_it_on": "Turn it on",
@@ -5690,8 +5687,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.system_settings": "System settings",
   "admin.settings.settings.only_system_managers_can_see":
     "Only system managers can see or change System settings. Ask one if something here needs changing.",
-  "admin.settings.settings.settings_for_the_whole_of":
-    "Settings for the whole of Oculus, for every organization and site. Only system managers see these. Adding or renaming a site, changing the sign-in rules, the time zone or the finding aid settings and turning the review step on or off ask for your password again if you signed in a while ago.",
   "admin.settings.settings.sites": "Sites",
   "admin.settings.settings.templates": "Templates",
   "admin.settings.settings.id_numbers": "ID numbers",
@@ -6284,6 +6279,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.updates_card.update": "Update",
   "admin.settings.updates_card.an_update_is_ready": "An update is ready",
   "admin.settings.updates_card.what_this_update_brings": "What this update brings",
+  "admin.settings.updates_card.reading_the_changes": "Reading what this update brings…",
+  "admin.settings.updates_card.changes_not_read":
+    "The list of what it brings couldn't be read. Reload this page in a few minutes to see it before you update.",
   "admin.settings.updates_card.close": "Close",
   "admin.settings.updates_card.the_changes": "The changes",
   "admin.settings.updates_card.back_up_the_database_first": "Back up the database first?",
@@ -9781,6 +9779,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "find.all": "See every record with “{what}”",
   "settings.category.people": "People and access",
   "settings.category.system": "System",
+  "settings.update_ready": "(an update is ready)",
   "printed_fonts.tab": "Fonts for printed forms",
   "printed_fonts.title": "Fonts for printed forms",
   "printed_fonts.lead":

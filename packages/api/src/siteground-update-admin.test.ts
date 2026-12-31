@@ -273,6 +273,26 @@ describe.skipIf(!has("git") || !has("bash"))(
       expect(status()).toContain('"state":"updated"');
     });
 
+    it("has the list of what an update brings before it says one is ready (S-3640)", () => {
+      rmSync(join(home, "oculus-update-db-request"));
+      git(origin, "reset", "-q", "--hard", head("oculus-src"));
+      const status = join(home, "oculus-update-status.json");
+      rmSync(status, { force: true });
+      // The running copy's own script, standing in: it notes whether the status was there first.
+      const seen = join(home, "seen");
+      const script = join(home, "oculus-src", "packages/api/dist/update-versions.js");
+      mkdirSync(join(script, ".."), { recursive: true });
+      writeFileSync(
+        script,
+        `require("node:fs").writeFileSync(${JSON.stringify(seen)}, String(require("node:fs").existsSync(${JSON.stringify(status)})));`,
+      );
+      writeFileSync(join(home, "oculus-update-ask-first"), "");
+      commit({ "app.txt": "newer\n" }, "code");
+      runUpdate(["--when-due"]);
+      expect(readFileSync(status, "utf8")).toContain('"held"');
+      expect(readFileSync(seen, "utf8")).toBe("false");
+    });
+
     it("waits for a person when every update should, but not over the project's own notes (S-3130)", () => {
       rmSync(join(home, "oculus-update-db-request"));
       git(origin, "reset", "-q", "--hard", head("oculus-src"));

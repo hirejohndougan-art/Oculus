@@ -8,11 +8,13 @@
  * its letters as "?" and says so. Once it is, its bold weight can be
  * downloaded too (S-837); until then headings in it print in the regular.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import records from "../records/Records.module.css";
 
@@ -93,7 +95,7 @@ export function PrintedFonts() {
 
   return (
     <>
-      <h2>{t("printed_fonts.title")}</h2>
+      <SettingsTitle>{t("printed_fonts.title")}</SettingsTitle>
       <p>{t("printed_fonts.lead")}</p>
       {list.isPending ? (
         <p role="status">{t("common.loading")}</p>
@@ -105,7 +107,7 @@ export function PrintedFonts() {
         <>
           {list.data.filesFolder ? null : <Note tone="amber">{t("printed_fonts.no_folder")}</Note>}
           <div className={records.tableWrap}>
-            <table className={records.table}>
+            <CardTable className={records.table}>
               <caption>{t("printed_fonts.caption")}</caption>
               <thead>
                 <tr>
@@ -149,7 +151,7 @@ export function PrintedFonts() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
           <p>{t("printed_fonts.source", { source: list.data.source })}</p>
         </>

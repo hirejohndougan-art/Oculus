@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import records from "../records/Records.module.css";
 
 export const NAGPRA_SETTINGS_KEY = ["nagpra", "settings"] as const;
@@ -35,9 +36,9 @@ export function NagpraSettings() {
   const view = read.data;
   return (
     <section className={records.panel} aria-labelledby="nagpra-settings-title">
-      <h2 id="nagpra-settings-title" className={records.sectionTitle}>
+      <SettingsTitle id="nagpra-settings-title" className={records.sectionTitle}>
         {t("nagpra.settings.title")}
-      </h2>
+      </SettingsTitle>
       <p className={records.meta}>{t("nagpra.settings.help")}</p>
       {view === undefined ? (
         read.isError ? (

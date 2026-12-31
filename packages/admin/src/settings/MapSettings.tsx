@@ -16,6 +16,7 @@ import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { Problems, SETTINGS_KEY, type StoredSettings } from "./Settings";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 /** OpenStreetMap's standard tiles: what a map uses when the settings don't name a provider. */
 export const OSM_TILES = {
@@ -142,9 +143,9 @@ function MapForm(props: {
   return (
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="map-settings">
-        <h2 id="map-settings" className={records.sectionTitle}>
+        <SettingsTitle id="map-settings" className={records.sectionTitle}>
           {t("admin.settings.map_settings.maps")}
-        </h2>
+        </SettingsTitle>
         <p className={records.meta}>{t("admin.settings.map_settings.a_page_s_map_block")}</p>
         <Choice
           label={t("admin.settings.map_settings.map_tiles")}

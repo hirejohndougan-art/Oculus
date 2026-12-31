@@ -17,6 +17,7 @@
  * Type text (labels, keys, formats) is shown as text by React, never as
  * HTML; a key goes into an address only once it matches core's key rule.
  */
+import { CardTable } from "../components/CardTable";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useBlocker, useNavigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -112,7 +113,7 @@ export function IdentifierTypeList() {
         </p>
       ) : (
         <div className={records.tableWrap}>
-          <table className={records.table}>
+          <CardTable className={records.table}>
             <thead>
               <tr>
                 <th scope="col">{tr("admin.settings.identifier_types.type")}</th>
@@ -152,7 +153,7 @@ export function IdentifierTypeList() {
                 );
               })}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
     </section>

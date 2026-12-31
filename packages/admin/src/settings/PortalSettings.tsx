@@ -6,11 +6,13 @@
  * their records); taking it out isn't. System managers only, after a recent
  * sign-in; the server checks every step.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -65,7 +67,7 @@ export function PortalSettings() {
 
   return (
     <>
-      <h2>{t("portal.settings.title")}</h2>
+      <SettingsTitle>{t("portal.settings.title")}</SettingsTitle>
       <p>{t("portal.settings.lead")}</p>
       <ConfirmPanel
         key={asking?.siteId ?? "closed"}
@@ -92,7 +94,7 @@ export function PortalSettings() {
         </Note>
       ) : (
         <div className={records.tableWrap}>
-          <table className={records.table}>
+          <CardTable className={records.table}>
             <caption>{t("portal.settings.caption")}</caption>
             <thead>
               <tr>
@@ -134,7 +136,7 @@ export function PortalSettings() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
       <div role="status">{status === undefined ? null : <Note tone="green">{status}</Note>}</div>

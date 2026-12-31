@@ -6,7 +6,7 @@
  * database part, no only with the host's own backup confirmed), then does
  * the whole update.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button as AriaButton,
   Dialog,
@@ -29,6 +29,8 @@ export interface BackupChoice {
   readonly hostBackupConfirmed: boolean;
 }
 
+/** How long the list of changes is waited for before the card says so. */
+const WAIT_MS = 60_000;
 /** Changes named on the card itself; the rest are in the dialog. */
 const NAMED = 5;
 
@@ -111,6 +113,17 @@ export function NewVersionCard(props: {
   const [asked, setAsked] = useState(0);
   const v = props.versions;
   const count = v === null ? 0 : v.changes.length + v.more;
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (v !== null) return;
+    const wait = setTimeout(() => {
+      setWaited(true);
+    }, WAIT_MS);
+    return () => {
+      clearTimeout(wait);
+      setWaited(false);
+    };
+  }, [v]);
   return (
     <section className={styles.card} aria-labelledby="new-version-title">
       <div className={styles.head}>
@@ -136,7 +149,16 @@ export function NewVersionCard(props: {
             : t("admin.settings.updates_card.update")}
         </AriaButton>
       </div>
-      {v === null || v.changes.length === 0 ? (
+      {v === null ? (
+        // The list comes a moment after the update itself: never "nothing" (S-3640).
+        <p className={styles.note} role="status">
+          {t(
+            waited
+              ? "admin.settings.updates_card.changes_not_read"
+              : "admin.settings.updates_card.reading_the_changes",
+          )}
+        </p>
+      ) : v.changes.length === 0 ? (
         <p className={styles.note}>{t("admin.settings.updates.nothing_listed")}</p>
       ) : (
         <div className={styles.brings}>
@@ -155,6 +177,7 @@ export function NewVersionCard(props: {
         key={asked}
         isOpen={asking}
         needsHostBackup={props.needsHostBackup}
+        changes={v?.changes ?? []}
         onCancel={() => {
           setAsking(false);
         }}
@@ -238,6 +261,8 @@ function WhatsNew(props: { readonly versions: GitVersions; readonly count: numbe
 function BackupQuestion(props: {
   readonly isOpen: boolean;
   readonly needsHostBackup: boolean;
+  /** What the update brings, said once more before it goes in (S-3640). */
+  readonly changes: GitVersions["changes"];
   readonly onCancel: () => void;
   readonly onContinue: (choice: BackupChoice) => void;
 }) {
@@ -258,6 +283,16 @@ function BackupQuestion(props: {
           <Heading slot="title" className={styles.dialogTitle}>
             {t("admin.settings.updates_card.back_up_the_database_first")}
           </Heading>
+          {props.changes.length === 0 ? null : (
+            <details className={styles.brings}>
+              <summary>{t("admin.settings.updates_card.what_this_update_brings")}</summary>
+              <ul className={styles.changes}>
+                {props.changes.map((c) => (
+                  <li key={c.id}>{c.title}</li>
+                ))}
+              </ul>
+            </details>
+          )}
           <fieldset className={styles.choice}>
             <legend className="visually-hidden">
               {t("admin.settings.updates_card.back_up_the_database_first")}

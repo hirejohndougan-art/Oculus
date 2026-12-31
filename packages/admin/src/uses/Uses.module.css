@@ -8,3 +8,16 @@
   display: block;
   font-size: 0.875rem;
 }
+
+/* The whole week fits a phone, Sunday too (S-3650). */
+@media (max-width: 640px) {
+  .month {
+    table-layout: fixed;
+  }
+  .month th,
+  .month td {
+    padding: 8px 2px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+}

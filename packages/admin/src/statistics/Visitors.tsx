@@ -7,6 +7,7 @@
  *
  * STAFF ONLY. Every value is shown as text.
  */
+import { usePhone } from "../inventories/usePhone";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -303,13 +304,20 @@ export function axisTop(max: number): number {
 /** Visitors a day as a line; each day's numbers on hover, and all of them in the table under it. */
 function Chart(props: { readonly daily: InsightsReply["daily"] }) {
   const { daily } = props;
-  const [w, h, left, right, top, bottom] = [760, 220, 46, 12, 12, 26];
+  // Drawn near its own size on a phone, or its words shrink with it (S-3650).
+  const phone = usePhone();
+  const [w, h, left, right, top, bottom] = [phone ? 330 : 760, 220, phone ? 34 : 46, 12, 12, 26];
   const max = axisTop(Math.max(...daily.map((d) => d.visitors)));
   const step = (w - left - right) / Math.max(1, daily.length - 1);
   const x = (i: number) => (daily.length === 1 ? (left + w - right) / 2 : left + i * step);
   const y = (v: number) => h - bottom - ((h - top - bottom) * v) / max;
   const points = daily.map((d, i) => `${x(i).toFixed(1)},${y(d.visitors).toFixed(1)}`);
-  const ticks = [...new Set([0, 1, 2, 3, 4].map((k) => Math.round((k * (daily.length - 1)) / 4)))];
+  const parts = phone ? 2 : 4;
+  const ticks = [
+    ...new Set(
+      [0, 1, 2, 3, 4].map((k) => Math.round((Math.min(k, parts) * (daily.length - 1)) / parts)),
+    ),
+  ];
   const said = (d: InsightsReply["daily"][number]) =>
     t("insights.day", { day: d.day, visitors: count(d.visitors), views: count(d.views) });
   return (

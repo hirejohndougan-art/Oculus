@@ -24,6 +24,19 @@
   align-items: center;
   gap: 10px;
 }
+/* A search box with its button beside it, on any width (S-3670). */
+.finder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.finder > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.finder > button {
+  flex: none;
+}
 /* The record screen's row of buttons under its title (S-930). It keeps a
    button's height while they load, so nothing below it jumps; one that opens
    takes the whole row. */
@@ -326,7 +339,9 @@
   align-items: center;
   gap: 8px;
   min-height: var(--control-height);
-  padding: 0 12px;
+  /* A long choice takes a second line, whole (S-3650). */
+  height: auto;
+  padding: 6px 12px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border-input);

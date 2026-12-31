@@ -5,6 +5,8 @@
 // topics chosen from ordinary words (never an address), the details for
 // experienced archivists behind one step, the steps named in the progress,
 // and "Here is what you told us" at the end. Every name is invented.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -117,12 +119,10 @@ describe("the first-time path (S-543)", () => {
     expect(within(list).getByText("Topics: what is this item about?")).toBeTruthy();
     expect(within(list).getByText("Here is what you told us")).toBeTruthy();
     // (4) Long words wrap: nothing wider than a phone.
-    let outer: HTMLElement | null = list.parentElement;
-    while (outer !== null && !(outer.getAttribute("style") ?? "").includes("overflow-wrap")) {
-      outer = outer.parentElement;
-    }
     // break-word, not anywhere: S-544 (D-570) breaks only a word too long for the line.
-    expect(outer?.getAttribute("style")).toMatch(/overflow-wrap: break-word/);
+    const look = readFileSync(join(import.meta.dirname, "Wizard.module.css"), "utf8");
+    expect(/^\.wizard \{[^}]*\}/m.exec(look)?.[0]).toMatch(/overflow-wrap: break-word/);
+    expect(list.closest("section")?.parentElement?.className).toContain("wizard");
     await user.type(screen.getByRole("textbox", { name: /^Title/ }), "Shrimp boats");
     await user.click(screen.getByRole("button", { name: "Next" }));
 

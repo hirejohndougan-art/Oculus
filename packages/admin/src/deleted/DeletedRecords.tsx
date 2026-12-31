@@ -10,6 +10,7 @@
  * Loaded when opened (its own chunk). The server decides who sees what:
  * every title and name is shown as text.
  */
+import { CardTable } from "../components/CardTable";
 import { useState, type SubmitEvent } from "react";
 import { useOutletContext } from "react-router";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -188,7 +189,7 @@ export function DeletedRecords() {
       {entries.length === 0 ? (
         <p>{t("deleted.none")}</p>
       ) : (
-        <table className={styles.table}>
+        <CardTable className={styles.table}>
           <caption className={styles.muted}>{t("deleted.caption")}</caption>
           <thead>
             <tr>
@@ -282,7 +283,7 @@ export function DeletedRecords() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       )}
       {list.hasNextPage ? (
         <div>

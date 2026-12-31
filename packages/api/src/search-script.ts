@@ -286,8 +286,9 @@ export const LISTS_SCRIPT = `"use strict";
 /**
  * The map by year's slider (T-211), `/site/year-map.js`, right after it:
  * beside the year box, a slider that shows a year's map and list without
- * leaving the page. Each year is the page the box and button would open, so
- * without scripts, or when a read fails, those do the same.
+ * leaving the page; so do the box with its button, and "Every year" (S-3630).
+ * Each year is the page the button opens without scripts. When a read fails
+ * the page stays, and says so.
  */
 export const YEAR_MAP_SCRIPT = `"use strict";
 (function () {
@@ -297,6 +298,8 @@ export const YEAR_MAP_SCRIPT = `"use strict";
   var place = form.querySelector("[data-year-slider]");
   if (!box || !place) return;
   var map = form.parentNode;
+  var every = form.querySelector("[data-year-every]");
+  var said = map.querySelector("[data-year-said]");
   var slider = document.createElement("input");
   slider.type = "range";
   slider.min = box.min;
@@ -307,33 +310,51 @@ export const YEAR_MAP_SCRIPT = `"use strict";
   place.hidden = false;
   var asked = 0;
   var wait;
-  function show() {
+  // A year's map and list in place of these, or every year's for "" (S-3630).
+  function show(year) {
+    clearTimeout(wait);
     var mine = ++asked;
-    var address = form.action + "?view=map&year=" + encodeURIComponent(slider.value);
+    var address = form.action + "?view=map" + (year ? "&year=" + encodeURIComponent(year) : "");
     fetch(address, { headers: { accept: "text/html" }, credentials: "same-origin" })
       .then(function (r) { if (!r.ok) throw new Error(); return r.text(); })
       .then(function (text) {
         if (mine !== asked) return;
         var page = new DOMParser().parseFromString(text, "text/html");
-        ["[data-year-shown]", "[data-year-said]"].forEach(function (which) {
+        ["[data-year-shown]", "[data-year-said]"].map(function (which) {
           var from = page.querySelector(which);
           var to = map.querySelector(which);
           if (!from || !to) throw new Error();
-          var parts = [].slice.call(from.childNodes).map(function (n) { return document.importNode(n, true); });
-          to.textContent = "";
-          parts.forEach(function (n) { to.appendChild(n); });
+          return [to, [].slice.call(from.childNodes).map(function (n) { return document.importNode(n, true); })];
+        }).forEach(function (part) {
+          part[0].textContent = "";
+          part[1].forEach(function (n) { part[0].appendChild(n); });
         });
+        if (every) every.hidden = !year;
         map.dispatchEvent(new CustomEvent("oculus-map"));
         if (window.history && history.replaceState) history.replaceState(null, "", address);
       })
-      .catch(function () { if (mine === asked) form.submit(); });
+      // The page stays as it was; Show asks again.
+      .catch(function () { if (mine === asked && said) said.textContent = said.getAttribute("data-failed") || ""; });
   }
   slider.addEventListener("input", function () {
     box.value = slider.value;
     clearTimeout(wait);
-    wait = setTimeout(show, 400);
+    wait = setTimeout(function () { show(slider.value); }, 400);
   });
   box.addEventListener("input", function () { if (box.value && box.validity.valid) slider.value = box.value; });
+  // Only once the browser finds the year good: it says itself what is wrong.
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    show(box.value);
+  });
+  if (every) every.addEventListener("click", function (event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    box.value = "";
+    slider.value = box.max;
+    show("");
+    box.focus();
+  });
 })();
 `;
 

@@ -12,6 +12,7 @@
 import { Link, matchPath, useLocation } from "react-router";
 import { NavIcon } from "../icons/NavIcon";
 import styles from "./Frame.module.css";
+import { useTabInSight } from "./useTabInSight";
 
 export interface NavEntry {
   readonly to: string;
@@ -179,6 +180,9 @@ export function AreaTabs(props: {
   readonly pinned?: readonly NavEntry[];
 }) {
   const { pathname } = useLocation();
+  const row = useTabInSight<HTMLElement>(
+    `${pathname} ${String(props.groups.reduce((n, group) => n + group.links.length, 0))}`,
+  );
   if (isPinnedPath(props.pinned ?? [], pathname)) return null;
   const id = groupOfPath(props.groups, pathname);
   const area = props.groups.find((group) => group.id === id);
@@ -187,7 +191,7 @@ export function AreaTabs(props: {
   const tabs = areaTabsOf(area.links);
   if (tabs.length < 2 || !isLinkedPage(area.links, pathname)) return null;
   return (
-    <nav className={styles.areaTabs} aria-label={area.label}>
+    <nav ref={row} className={styles.areaTabs} aria-label={area.label}>
       <ul className={styles.areaTabList}>
         {tabs.map((tab) => (
           <li key={tab.to}>

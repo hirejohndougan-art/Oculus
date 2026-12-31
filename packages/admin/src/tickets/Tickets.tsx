@@ -3,6 +3,7 @@
  * everybody's ideas; for a system manager everyone's, by where they stand
  * and what they are about.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router";
@@ -77,7 +78,7 @@ function Ideas(props: { readonly tickets: readonly Ticket[] }) {
 function Table(props: { readonly tickets: readonly Ticket[] }) {
   return (
     <div className={records.tableWrap}>
-      <table className={records.table}>
+      <CardTable className={records.table}>
         <thead>
           <tr>
             <th scope="col">{t("tickets.ticket")}</th>
@@ -111,7 +112,7 @@ function Table(props: { readonly tickets: readonly Ticket[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </CardTable>
     </div>
   );
 }

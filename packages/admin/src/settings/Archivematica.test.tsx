@@ -230,7 +230,7 @@ describe("Settings › Archivematica", () => {
   it("says when the bags can't be listed, not that there are none (S-1887)", async () => {
     server([200, VIEW], { "GET /api/system/preservation/bags": [500, { error: "internal" }] });
     renderAt("/settings/archivematica");
-    await screen.findByRole("heading", { name: "Archivematica" });
+    await screen.findByRole("heading", { level: 1, name: "Archivematica" });
     expect(await screen.findByText(/bags.*(couldn't|can't) be/i)).toBeTruthy();
   });
 

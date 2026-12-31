@@ -188,7 +188,7 @@ describe("viewing and downloading (M-003)", () => {
     });
     show(false);
     await userEvent.click(await screen.findByRole("button", { name: "Preview photo.jpg" }));
-    const viewer = await screen.findByRole("region", { name: "Preview of photo.jpg" });
+    const viewer = await screen.findByRole("dialog", { name: "photo.jpg" });
     within(viewer).getByRole("img").dispatchEvent(new Event("error"));
     expect(await within(viewer).findByRole("alert")).toHaveProperty(
       "textContent",
@@ -227,26 +227,26 @@ describe("viewing and downloading (M-003)", () => {
     const open = await screen.findByRole("button", { name: "Preview photo.jpg" });
     open.focus();
     await userEvent.keyboard("{Enter}");
-    const dialog = await screen.findByRole("region", { name: "Preview of photo.jpg" });
+    const dialog = await screen.findByRole("dialog", { name: "photo.jpg" });
     // The focus moved into the viewer, so the arrow keys reach it.
     expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(within(dialog).getByText("Image 1 of 2")).toBeTruthy();
+    expect(within(dialog).getByText("Photo 1 of 2")).toBeTruthy();
     const img = within(dialog).getByRole("img", { name: "photo.jpg" });
     expect(img.getAttribute("src")).toBe(`/api/records/${RECORD_ID}/files/${PHOTO.id}/view`);
-    await userEvent.click(within(dialog).getByRole("button", { name: "Next image" }));
-    expect(await screen.findByRole("region", { name: "Preview of sky.webp" })).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("dialog", { name: "sky.webp" })).toBeTruthy();
     await userEvent.keyboard("{ArrowLeft}");
-    expect(await screen.findByRole("region", { name: "Preview of photo.jpg" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "photo.jpg" })).toBeTruthy();
     await userEvent.keyboard("{ArrowRight}");
-    expect(await screen.findByRole("region", { name: "Preview of sky.webp" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "sky.webp" })).toBeTruthy();
     // Round from the last to the first, by keyboard on the button.
-    screen.getByRole("button", { name: "Next image" }).focus();
+    screen.getByRole("button", { name: "Next" }).focus();
     await userEvent.keyboard("{Enter}");
-    expect(await screen.findByRole("region", { name: "Preview of photo.jpg" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "photo.jpg" })).toBeTruthy();
     expect(document.querySelector("object, embed, iframe")).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
-      expect(screen.queryByRole("region", { name: /^Preview of/ })).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
     });
     await waitFor(() => {
       expect(document.activeElement).toBe(open);
@@ -265,8 +265,8 @@ describe("viewing and downloading (M-003)", () => {
     expect(await screen.findByText(/Too many files are open at once/)).toBeTruthy();
     expect(answers.some((s) => s.method === "HEAD")).toBe(true);
     await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
-    expect(screen.getByRole("region", { name: "Preview of photo.jpg" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.getByRole("dialog", { name: "photo.jpg" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
     await userEvent.click(open);
     expect(await screen.findByRole("img", { name: "photo.jpg" })).toBeTruthy();
     expect(screen.queryByText(/Too many files are open at once/)).toBeNull();
@@ -278,13 +278,13 @@ describe("viewing and downloading (M-003)", () => {
     fakeXhr(() => [201, { created: true }]);
     show(true);
     await userEvent.click(await screen.findByRole("button", { name: "Preview sky.webp" }));
-    expect(await screen.findByText("Image 2 of 2")).toBeTruthy();
+    expect(await screen.findByText("Photo 2 of 2")).toBeTruthy();
     files = [{ ...PHOTO, id: FILE.id, name: "another.jpg" }, PHOTO, SKY];
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     if (input === null) throw new Error("no file input");
     await userEvent.upload(input, file("another.jpg", 10, "image/jpeg"));
-    expect(await screen.findByText("Image 3 of 3")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Preview of sky.webp" })).toBeTruthy();
+    expect(await screen.findByText("Photo 3 of 3")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "sky.webp" })).toBeTruthy();
   });
 });
 

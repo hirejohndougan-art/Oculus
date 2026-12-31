@@ -70,7 +70,7 @@ The **sidebar** on the left has:
 
 Choose an area and its pages are **tabs across the top**. **Items**, for example, opens **Item records**, the site's catalog, where you will spend most of your time; **Sets** and **Waiting for review** are tabs beside it.
 
-**Settings** is the cog at the top right, for people who have settings to open. It has two rows of tabs: the groups (your account, people and access, this site, all your sites, records, files and safekeeping, and the system), and under them the pages of the group you chose. You see only the settings you may open. The search box finds a setting by its name too.
+**Settings** is the cog at the top right (on a phone, choose your picture and then **Settings**), for people who have settings to open. It has two rows of tabs: the groups (your account, people and access, this site, all your sites, records, files and safekeeping, updates, and the system), and under them the pages of the group you chose. You see only the settings you may open. The search box finds a setting by its name too.
 
 **Help** is the question mark beside your name. It asks what you need:
 

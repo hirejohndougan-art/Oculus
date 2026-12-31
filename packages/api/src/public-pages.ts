@@ -1739,7 +1739,7 @@ export function siteCss(look: Look): string {
     // Next on the left, Zoom on the right.
     `figure.zoom{margin:0;min-width:0;width:fit-content;max-width:100%;border:${px(look.shape.borderWidth, 1, 4)} solid ${color(c.border)};background:${color(c.surface)};box-sizing:border-box}figure.zoom:has(.zooming){width:100%}`,
     ".zoom-stage{position:relative;display:block;width:fit-content;max-width:100%;min-width:0;line-height:0}.zoom-stage.zooming{width:100%}",
-    ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}",
+    ".zoom-stage>img.zoom-picture{display:block;max-width:100%;height:auto}.zoom-stage.opens>.zoom-picture{cursor:zoom-in}",
     // A picture drawn adjusted (S-437b4) is sized as the picture is.
     ".zoom-stage>svg.zoom-picture{display:block;max-width:100%;height:auto}.gallery-thumbs svg{width:auto;height:3rem;max-width:6rem}",
     // "Who's in this photo"'s outline (T-195b): placed by /site/tags.js.

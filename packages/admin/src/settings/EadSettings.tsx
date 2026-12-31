@@ -22,6 +22,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { issuesOf } from "./templateForm";
 import { adminLanguage, t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 /** What `GET` and `PUT /api/organization/ead-settings` answer. */
 interface StoredEadSettings {
@@ -178,9 +179,9 @@ function EadSettingsForm(props: {
   return (
     <>
       <form className={records.panel} onSubmit={submit} aria-labelledby="ead-settings" noValidate>
-        <h2 id="ead-settings" className={records.sectionTitle}>
+        <SettingsTitle id="ead-settings" className={records.sectionTitle}>
           {t("admin.settings.ead_settings.finding_aids_ead")}
-        </h2>
+        </SettingsTitle>
         <p className={records.meta}>
           {t("admin.settings.ead_settings.for_organization_name_only", {
             organizationName: me.organizationName,

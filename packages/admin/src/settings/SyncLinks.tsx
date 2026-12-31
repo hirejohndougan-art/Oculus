@@ -16,6 +16,7 @@ import { ApiError, api, problemText, serverWords } from "../api";
 import { Button, Field, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -306,7 +307,7 @@ export function SyncLinks() {
     });
   }
 
-  const title = <h2>{t("sync.links.title")}</h2>;
+  const title = <SettingsTitle>{t("sync.links.title")}</SettingsTitle>;
   if (keys.isPending || links.isPending) {
     return (
       <>

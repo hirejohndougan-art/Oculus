@@ -10,6 +10,7 @@
  *
  * STAFF ONLY. Every value is shown as text.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -180,7 +181,7 @@ export function Statistics() {
             <p className={styles.meta}>{t("statistics.none")}</p>
           ) : (
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
+              <CardTable className={styles.table}>
                 <caption>{t("statistics.by_period")}</caption>
                 <thead>
                   <tr>
@@ -212,7 +213,7 @@ export function Statistics() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </CardTable>
             </div>
           )}
           <Words

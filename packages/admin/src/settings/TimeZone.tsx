@@ -21,6 +21,7 @@ import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
 import { Problems, type SettingsContext } from "./Settings";
 import { adminLanguage, t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 /** What `GET` and `PUT /api/organization/time-zone` answer. */
 interface OrganizationTimeZone {
@@ -139,9 +140,9 @@ export function TimeZoneSettings() {
   return (
     <>
       <section className={records.panel} aria-labelledby="time-zone">
-        <h2 id="time-zone" className={records.sectionTitle}>
+        <SettingsTitle id="time-zone" className={records.sectionTitle}>
           {t("admin.settings.time_zone.time_zone")}
-        </h2>
+        </SettingsTitle>
         <p className={records.meta}>
           {t("admin.settings.time_zone.for_organization_name_only", {
             organizationName: me.organizationName,

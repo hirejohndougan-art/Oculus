@@ -14,6 +14,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
@@ -84,11 +85,7 @@ function ReadingSwitch(props: {
   }
   return (
     <>
-      <form
-        className={`${styles.panel} ${styles.form}`}
-        aria-labelledby="page-text-switch"
-        onSubmit={submit}
-      >
+      <form className={styles.panel} aria-labelledby="page-text-switch" onSubmit={submit}>
         <h3 id="page-text-switch">{t("page_text.switch_title")}</h3>
         <p>
           <label>
@@ -156,7 +153,7 @@ export function PageText() {
   });
   // The switch starts fresh for each version, so "Saved" is kept here.
   const [savedVersion, setSavedVersion] = useState<number>();
-  const title = <h2 className={styles.panelTitle}>{t("page_text.title")}</h2>;
+  const title = <SettingsTitle className={styles.panelTitle}>{t("page_text.title")}</SettingsTitle>;
   if (query.error !== null) {
     const denied = query.error instanceof ApiError && query.error.code === "not_permitted";
     return (

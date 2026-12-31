@@ -32,12 +32,13 @@ function settingsRoutes(routes: readonly RouteObject[]): RouteObject[] {
 }
 
 describe("the settings' categories", () => {
-  it("are the five of the system, every page in just one", () => {
+  it("are the six of the system, every page in just one", () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.label())).toEqual([
       "People and access",
       "All your sites",
       "Records",
       "Files and safekeeping",
+      "Updates",
       "System",
     ]);
     const paths = SETTINGS_CATEGORIES.flatMap((c) => c.pages.map((p) => p.path));
@@ -59,8 +60,9 @@ describe("the settings' categories", () => {
   });
 });
 
-function server() {
+function server(update: unknown = { gitUpdates: { state: "up_to_date" } }) {
   fakeServer({
+    "GET /api/system/update": [200, update],
     "GET /api/me": [200, { ...me([A1]), systemAdmin: true }],
     "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
   });
@@ -84,6 +86,7 @@ describe("settings' tabs (S-3080)", () => {
       "All your sites",
       "Records",
       "Files and safekeeping",
+      "Updates",
       "System",
     ]);
     expect(row(nav, "pages")).toContain("Backups");
@@ -94,6 +97,15 @@ describe("settings' tabs (S-3080)", () => {
     await waitFor(() => {
       expect(document.title).toBe("Health · System · System settings · Oculus");
     });
+  });
+
+  it("has Updates in the first row, with a mark when one is ready (S-3640)", async () => {
+    server({ gitUpdates: { state: "held" } });
+    renderAt("/settings/health");
+    const nav = await list();
+    const tab = await within(nav).findByRole("link", { name: "Updates (an update is ready)" });
+    expect(tab.getAttribute("href")).toBe("/settings/updates");
+    expect(row(nav, "pages")).not.toContain("Updates");
   });
 
   it("opens a group's first page from its tab", async () => {

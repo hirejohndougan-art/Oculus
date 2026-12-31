@@ -6,6 +6,7 @@
  * the intake and exit receipts do. The server decides who may read them: the
  * agreement and the receipt name the borrower or lender (D-196).
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
@@ -123,7 +124,7 @@ export function LoanAgreement() {
           aria-label={t("admin.loans.papers.items_lent")}
           tabIndex={0}
         >
-          <table className={print.register}>
+          <CardTable className={print.register}>
             <caption>{t("admin.loans.papers.items_lent")}</caption>
             <thead>
               <tr>
@@ -143,7 +144,7 @@ export function LoanAgreement() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
         <Signatures names={[p.organizationName, p.otherParty]} />
       </div>
@@ -247,7 +248,7 @@ export function LoanReceipt() {
             aria-label={t("admin.loans.papers.items_moved")}
             tabIndex={0}
           >
-            <table className={print.register}>
+            <CardTable className={print.register}>
               <caption>{t("admin.loans.papers.items_moved")}</caption>
               <thead>
                 <tr>
@@ -277,7 +278,7 @@ export function LoanReceipt() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
         )}
         <Signatures names={[p.organizationName, p.otherParty]} />

@@ -609,6 +609,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.yearmap.slider": "Deslice hasta un año",
   "public.yearmap.show": "Mostrar",
   "public.yearmap.every": "Todos los años",
+  "public.yearmap.failed": "No se pudo mostrar ese año. Pulse Mostrar para intentarlo de nuevo.",
   "public.yearmap.all": "{count, plural, one {# lugar} other {# lugares}}, de todos los años",
   "public.yearmap.count": "{year}: {there} existían, {maybe} quizá existían, {unknown} sin fechas",
   "public.yearmap.there": "Existían en {year}",

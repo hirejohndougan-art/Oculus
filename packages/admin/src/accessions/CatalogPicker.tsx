@@ -81,7 +81,7 @@ export function CatalogPicker(props: {
       <label htmlFor={id} className={ui.label}>
         {props.label}
       </label>
-      <div className={styles.actions}>
+      <div className={styles.finder}>
         <input
           id={id}
           type="search"

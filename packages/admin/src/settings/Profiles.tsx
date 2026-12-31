@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 
@@ -87,7 +88,11 @@ export function Profiles() {
     queryFn: () => api<ProfilesView>("/api/profiles"),
     retry: false,
   });
-  const title = <h2 className={styles.panelTitle}>{t("admin.settings.profiles.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>
+      {t("admin.settings.profiles.title")}
+    </SettingsTitle>
+  );
   if (view.error !== null) {
     return (
       <>

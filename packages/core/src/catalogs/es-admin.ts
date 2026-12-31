@@ -3527,9 +3527,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.files_panel.play_name": "Reproducir {name}",
   "admin.records.files_panel.download_name": "Descargar {name}",
   "admin.records.files_panel.remove_name": "Quitar {name}",
-  "admin.records.file_viewer.previous_image": "Imagen anterior",
-  "admin.records.file_viewer.next_image": "Imagen siguiente",
-  "admin.records.file_viewer.close_preview": "Cerrar la vista previa",
   "admin.records.file_viewer.this_image_can_t_be_shown":
     "Esta imagen no se puede mostrar aquí: es demasiado grande o no es una imagen simple. Descárguela para verla.",
   "admin.records.file_viewer.this_file_is_no_longer_on":
@@ -3544,8 +3541,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Hay demasiados archivos abiertos a la vez. Cierre algunos e intente de nuevo.",
   "admin.records.file_viewer.the_image_couldn_t_be_loaded":
     "No se pudo cargar la imagen. Intente de nuevo en un momento o descárguela.",
-  "admin.records.file_viewer.preview_of_current": "Vista previa de {current}",
-  "admin.records.file_viewer.image_at_of_count_number": "Imagen {at} de {count, number}",
   "admin.records.file_viewer.download_current": "Descargar {current}",
   "admin.records.history_panel.history": "Historial",
   "admin.records.history_panel.every_save_and_status_change":
@@ -5686,6 +5681,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.publishing.from_then_on_a_record":
     "A partir de entonces, un registro debe marcarse como listo para revisión antes de publicarse, y los cambios en registros publicados esperan aprobación. Los registros ya publicados siguen publicados.",
   "admin.settings.publishing.to_change_the_review_step": "Para cambiar el paso de revisión",
+  "admin.settings.publishing.asks_for_your_password":
+    "Activar o desactivar el paso de revisión pide su contraseña otra vez si inició sesión hace un rato.",
   "admin.settings.publishing.for_organization_name_only": "Solo para {organizationName}.",
   "admin.settings.publishing.last_changed_on_day": "Último cambio el {day}.",
   "admin.settings.publishing.turn_it_on": "Activarlo",
@@ -5818,8 +5815,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.settings.system_settings": "Configuración del sistema",
   "admin.settings.settings.only_system_managers_can_see":
     "Solo los administradores del sistema pueden ver o cambiar la Configuración del sistema. Pida ayuda a uno si hay que cambiar algo aquí.",
-  "admin.settings.settings.settings_for_the_whole_of":
-    "Configuración de todo Oculus, para todas las organizaciones y sitios. Solo los administradores del sistema la ven. Agregar o cambiar el nombre de un sitio, cambiar las reglas de inicio de sesión, la zona horaria o la configuración de los instrumentos de descripción, y activar o desactivar el paso de revisión, le piden de nuevo la contraseña si inició sesión hace tiempo.",
   "admin.settings.settings.sites": "Sitios",
   "admin.settings.settings.templates": "Plantillas",
   "admin.settings.settings.id_numbers": "Números de identificación",
@@ -6431,6 +6426,9 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.updates_card.update": "Actualizar",
   "admin.settings.updates_card.an_update_is_ready": "Hay una actualización lista",
   "admin.settings.updates_card.what_this_update_brings": "Lo que trae esta actualización",
+  "admin.settings.updates_card.reading_the_changes": "Leyendo lo que trae esta actualización…",
+  "admin.settings.updates_card.changes_not_read":
+    "No se pudo leer la lista de lo que trae. Vuelva a cargar esta página en unos minutos para verla antes de actualizar.",
   "admin.settings.updates_card.close": "Cerrar",
   "admin.settings.updates_card.the_changes": "Los cambios",
   "admin.settings.updates_card.back_up_the_database_first":
@@ -9970,6 +9968,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "find.all": "Ver todos los registros con «{what}»",
   "settings.category.people": "Personas y acceso",
   "settings.category.system": "Sistema",
+  "settings.update_ready": "(hay una actualización lista)",
   "printed_fonts.tab": "Fuentes para formularios impresos",
   "printed_fonts.title": "Fuentes para formularios impresos",
   "printed_fonts.lead":

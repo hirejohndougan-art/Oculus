@@ -20,6 +20,7 @@ import { useState, type ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { Button, Note } from "../components/ui";
 import { UpdateNotice } from "../frame/UpdateNotice";
 import { useMe } from "../frame/useMe";
@@ -290,7 +291,9 @@ function UpdatesTab() {
   if (status.error instanceof ApiError && status.error.code === "not_permitted") {
     return (
       <>
-        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <SettingsTitle className={styles.panelTitle}>
+          {t("admin.settings.updates.updates")}
+        </SettingsTitle>
         <Note tone="amber">{t("admin.settings.updates.only_system_managers_can_update")}</Note>
       </>
     );
@@ -301,7 +304,9 @@ function UpdatesTab() {
   if (status.error !== null && status.data === undefined) {
     return (
       <>
-        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <SettingsTitle className={styles.panelTitle}>
+          {t("admin.settings.updates.updates")}
+        </SettingsTitle>
         <Note tone="amber" alert>
           {problemText(status.error)}
         </Note>
@@ -312,7 +317,9 @@ function UpdatesTab() {
   if (s === undefined) {
     return (
       <>
-        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <SettingsTitle className={styles.panelTitle}>
+          {t("admin.settings.updates.updates")}
+        </SettingsTitle>
         <p className={styles.muted}>{t("admin.settings.updates.loading")}</p>
       </>
     );
@@ -333,7 +340,9 @@ function UpdatesTab() {
     return (
       <>
         {unread}
-        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <SettingsTitle className={styles.panelTitle}>
+          {t("admin.settings.updates.updates")}
+        </SettingsTitle>
         <GitUpdatesPanel
           running={running}
           git={s.gitUpdates}
@@ -352,7 +361,9 @@ function UpdatesTab() {
     return (
       <>
         <div>
-          <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+          <SettingsTitle className={styles.panelTitle}>
+            {t("admin.settings.updates.updates")}
+          </SettingsTitle>
           <p>{t("admin.settings.updates.this_server_is_running_running_2", { running })}</p>
         </div>
         {s.github?.available === undefined || s.github.available === null ? null : (
@@ -449,7 +460,9 @@ function UpdatesTab() {
     <>
       {unread}
       <div>
-        <h2 className={styles.panelTitle}>{t("admin.settings.updates.updates")}</h2>
+        <SettingsTitle className={styles.panelTitle}>
+          {t("admin.settings.updates.updates")}
+        </SettingsTitle>
         <p>{t("admin.settings.updates.this_server_is_running_running_install", { running })}</p>
       </div>
 

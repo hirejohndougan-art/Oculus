@@ -13,6 +13,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Choice, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { tx } from "../tx";
 
 interface ApiKey {
@@ -84,7 +85,7 @@ export function ApiKeys() {
 
   return (
     <>
-      <h2>{t("admin.settings.api_keys.api_keys")}</h2>
+      <SettingsTitle>{t("admin.settings.api_keys.api_keys")}</SettingsTitle>
       <p>
         {tx("admin.settings.api_keys.a_key_lets_another_project_read", {
           name: <code> {t("admin.settings.api_keys.x_oculus_api_key")} </code>,

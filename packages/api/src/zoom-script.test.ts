@@ -118,6 +118,18 @@ describe("the deep-zoom viewer (T-058d, S-429)", () => {
     expect(document.querySelectorAll("img.zoom-tile").length).toBe(0);
   });
 
+  it("opens at a click on the picture itself, as its button does (S-3620)", () => {
+    load(pageOf(serviceOf(WIDTH, HEIGHT)));
+    expect(document.querySelector(".zoom-stage")?.classList.contains("opens")).toBe(true);
+    const picture = document.querySelector<HTMLImageElement>("img.zoom-picture");
+    // With Ctrl it is the browser's own.
+    picture?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    expect(document.querySelector(".zoom-under")).toBeNull();
+    picture?.click();
+    open();
+    expect(document.querySelector(".zoom-stage")?.classList.contains("zooming")).toBe(true);
+  });
+
   it("swaps a viewing area in for the picture only once its own picture has loaded", () => {
     load(pageOf(serviceOf(WIDTH, HEIGHT)));
     press();

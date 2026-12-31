@@ -22,6 +22,7 @@ declare const styles: {
   readonly pageTabs: string;
   readonly passwordCell: string;
   readonly passwordForm: string;
+  readonly readyDot: string;
   readonly row: string;
   readonly rowLink: string;
   readonly settingsNav: string;

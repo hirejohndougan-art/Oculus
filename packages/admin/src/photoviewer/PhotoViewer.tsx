@@ -9,7 +9,7 @@
  *
  * Every title and note is text.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -54,7 +54,6 @@ function Stage(props: {
   readonly photo: ViewerPhoto;
   /** How it is shown now: its recipe, or one tried and not saved. */
   readonly adjust: ImageAdjustment;
-  readonly onMove: (by: 1 | -1) => void;
 }) {
   const { photo } = props;
   const src = fileUrl(photo.recordId, photo.fileId, "view");
@@ -95,8 +94,6 @@ function Stage(props: {
           if (e.key === "+" || e.key === "=") to(zoom * STEP);
           else if (e.key === "-") to(zoom / STEP);
           else if (e.key === "0") to(1);
-          else if (zoom === 1 && e.key === "ArrowLeft") props.onMove(-1);
-          else if (zoom === 1 && e.key === "ArrowRight") props.onMove(1);
           else return;
           e.preventDefault();
         }}
@@ -183,7 +180,6 @@ function Stage(props: {
 function Photo(props: {
   readonly siteId: string;
   readonly photo: ViewerPhoto;
-  readonly onMove: (by: 1 | -1) => void;
   readonly onClose: () => void;
   readonly actions: ReactNode;
   readonly children: ReactNode;
@@ -211,7 +207,7 @@ function Photo(props: {
   );
   return (
     <>
-      <Stage photo={photo} adjust={tried.draft} onMove={props.onMove} />
+      <Stage photo={photo} adjust={tried.draft} />
       <div className={styles.story}>
         <div className={styles.close}>
           <Button variant="secondary" onPress={props.onClose}>
@@ -272,6 +268,28 @@ export function PhotoViewer(props: {
   const move = (by: number) => {
     if (index !== undefined && count > 1) props.onIndex((index + by + count) % count);
   };
+  // The arrows turn to the next photo from anywhere in the viewer but a box,
+  // a slider or a zoomed photo, which use them; Alt and an arrow is the browser's.
+  const shown = photo !== undefined;
+  const turn = useRef(move);
+  useEffect(() => {
+    turn.current = move;
+  });
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof Element && e.target.closest("input, [data-zoomed='true']")) return;
+      if (e.key === "ArrowLeft") turn.current(-1);
+      else if (e.key === "ArrowRight") turn.current(1);
+      else return;
+      e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [shown]);
   return (
     <ModalOverlay
       className={styles.overlay}
@@ -287,9 +305,6 @@ export function PhotoViewer(props: {
               key={`${photo.recordId}-${photo.fileId}`}
               siteId={props.siteId}
               photo={photo}
-              onMove={(by) => {
-                move(by);
-              }}
               onClose={props.onClose}
               actions={props.actions?.(photo, index)}
             >

@@ -8,6 +8,7 @@
  *
  * STAFF ONLY. Every value is shown as text.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { csvCell } from "../accessions/printoutData";
@@ -235,7 +236,7 @@ function FilesAtRisk() {
       ) : (
         <>
           <div className={styles.scroll}>
-            <table className={styles.table}>
+            <CardTable className={styles.table}>
               <caption>
                 {risk === "at_risk"
                   ? t("preservation.risk_files.caption")
@@ -261,7 +262,7 @@ function FilesAtRisk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
           <p>
             {list.hasNextPage ? (
@@ -506,7 +507,7 @@ export function FormatRegistry() {
         <p>{t("preservation.registry.none_held")}</p>
       ) : (
         <div className={styles.scroll}>
-          <table className={styles.table}>
+          <CardTable className={styles.table}>
             <caption>{t("preservation.registry.caption")}</caption>
             <thead>
               <tr>
@@ -579,7 +580,7 @@ export function FormatRegistry() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
     </section>

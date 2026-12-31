@@ -598,6 +598,22 @@
   .areaTabs {
     overflow-x: auto;
   }
+  /* Faded where there are more tabs that way (S-3650). */
+  .areaTabs[data-more="end"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .areaTabs[data-more="start"] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+  }
+  .areaTabs[data-more="start end"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 40px,
+      #000 calc(100% - 40px),
+      transparent
+    );
+  }
   .areaTabList {
     flex-wrap: nowrap;
   }

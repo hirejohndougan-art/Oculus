@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import styles from "../people/People.module.css";
 import { FormatRiskLazy } from "./FormatRiskLazy";
 
@@ -92,7 +93,9 @@ export function PreservationFormats() {
     retry: false,
   });
 
-  const title = <h2 className={styles.panelTitle}>{t("preservation.formats.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("preservation.formats.title")}</SettingsTitle>
+  );
   if (report.error instanceof ApiError && report.error.code === "not_permitted") {
     return (
       <>

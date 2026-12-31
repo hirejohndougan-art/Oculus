@@ -23,6 +23,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import { ConfirmPanel } from "../records/controls";
 import { recordPath } from "../records/model";
@@ -115,7 +116,9 @@ export function PreservationFixity() {
   });
   const reauth = useReauthenticated(t("preservation.fixity.repair_reauth"));
 
-  const title = <h2 className={styles.panelTitle}>{t("preservation.fixity.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("preservation.fixity.title")}</SettingsTitle>
+  );
   if (report.error instanceof ApiError && report.error.code === "not_permitted") {
     return (
       <>

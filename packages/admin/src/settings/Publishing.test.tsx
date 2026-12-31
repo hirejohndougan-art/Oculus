@@ -123,7 +123,7 @@ describe("review fixes (S-085a, Stage 2, W9)", () => {
     expect(await screen.findByText(/The review step is on\./)).toBeTruthy();
     expect(screen.getByText("For Invented Archive only.")).toBeTruthy();
     expect(
-      screen.getByText(/turning the review step on or off ask for your password/),
+      screen.getByText(/Turning the review step on or off asks for your password/),
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Turn the review step off" }));
     await user.click(await screen.findByRole("button", { name: "Turn it off" }));

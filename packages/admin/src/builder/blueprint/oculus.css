@@ -272,6 +272,35 @@
   background: #fff;
   color: #1d2023;
 }
+/* Two rows on a phone: where you are, then what you can do (S-3650). */
+@media (max-width: 40rem) {
+  #bpb-editor .pl-bar {
+    padding: 6px 10px;
+  }
+  #bpb-editor .pl-bar__side {
+    gap: 6px;
+    max-width: 100%;
+  }
+  #bpb-editor .pl-bar__side:first-child {
+    flex-wrap: nowrap;
+  }
+  #bpb-editor .pl-name {
+    min-width: 0;
+    font-size: 16px;
+  }
+  #bpb-editor .pl-leave,
+  #bpb-editor .pl-saved {
+    flex: none;
+  }
+  #bpb-editor .pl-bar .pl-small {
+    min-width: 36px;
+    padding: 0 6px;
+  }
+  #bpb-editor .pl-bar button:not(.pl-small) {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+}
 #bpb-editor .pl-main-area {
   background: #dfe4ea;
 }

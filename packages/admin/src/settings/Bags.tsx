@@ -14,8 +14,10 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
+import settings from "./Settings.module.css";
 
 export const BAGS_KEY = ["system", "preservation", "bags"] as const;
 
@@ -172,7 +174,9 @@ export function Bags() {
         : false,
   });
 
-  const title = <h2 className={styles.panelTitle}>{t("preservation.bags.title")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>{t("preservation.bags.title")}</SettingsTitle>
+  );
   if (view.error instanceof ApiError && view.error.code === "not_permitted") {
     return (
       <>
@@ -304,7 +308,7 @@ export function Bags() {
       {choices.length === 0 ? (
         <p>{t("preservation.bags.nothing_to_choose")}</p>
       ) : (
-        <p>
+        <div className={settings.row}>
           <label>
             {t("preservation.bags.what")}{" "}
             <select
@@ -319,11 +323,11 @@ export function Bags() {
                 </option>
               ))}
             </select>
-          </label>{" "}
+          </label>
           <Button variant="primary" isDisabled={busy || unfinished || !v.available} onPress={ask}>
             {t("preservation.bags.make")}
           </Button>
-        </p>
+        </div>
       )}
       {unfinished ? <p className={styles.muted}>{t("preservation.bags.one_at_a_time")}</p> : null}
 

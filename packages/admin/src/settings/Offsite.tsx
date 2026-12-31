@@ -13,6 +13,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { ConfirmPanel } from "../records/controls";
@@ -96,7 +97,7 @@ export function Offsite() {
     retry: false,
   });
 
-  const title = <h2 className={styles.panelTitle}>{t("offsite.title")}</h2>;
+  const title = <SettingsTitle className={styles.panelTitle}>{t("offsite.title")}</SettingsTitle>;
   if (view.error instanceof ApiError && view.error.code === "not_permitted") {
     return (
       <>

@@ -869,10 +869,19 @@ export function placePages(deps: PlaceDeps) {
                 hidden
               ></span>
               <button type="submit">${say("public.yearmap.show")}</button>
-              ${year === undefined ? "" : html`<a href="/places?view=map">${say("public.yearmap.every")}</a>`}
+              <a href="/places?view=map" data-year-every ${year === undefined ? html`hidden` : ""}
+                >${say("public.yearmap.every")}</a
+              >
             </form>`
       }
-      <p class="muted" aria-live="polite" data-year-said>${said}</p>`;
+      <p
+        class="muted"
+        aria-live="polite"
+        data-year-said
+        data-failed="${say("public.yearmap.failed")}"
+      >
+        ${said}
+      </p>`;
     const shown = html`<div data-year-shown>
         ${stored.length > some.length ? html`<p class="muted">${say("public.yearmap.some", { count: some.length })}</p>` : ""}
         ${pins.length === 0 ? "" : html`<span id="year-map-name" hidden>${say("public.yearmap.heading")}</span>${pinsHtml(tiles, pins, "year-map-name", language, view?.zoom)}`}

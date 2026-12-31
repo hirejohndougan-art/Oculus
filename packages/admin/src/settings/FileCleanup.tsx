@@ -15,6 +15,7 @@ import { Button, Note } from "../components/ui";
 import { useReauthenticated } from "../people/Reauth";
 import styles from "../people/People.module.css";
 import { t as tr, t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 export const CLEANUP_KEY = ["system", "files", "cleanup"] as const;
 
@@ -101,7 +102,9 @@ export function FileCleanup() {
   });
 
   const title = (
-    <h2 className={styles.panelTitle}>{t("admin.settings.file_cleanup.clean_up_removed_files")}</h2>
+    <SettingsTitle className={styles.panelTitle}>
+      {t("admin.settings.file_cleanup.clean_up_removed_files")}
+    </SettingsTitle>
   );
   if (status.error instanceof ApiError && status.error.code === "not_permitted") {
     return (

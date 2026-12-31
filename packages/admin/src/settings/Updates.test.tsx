@@ -221,6 +221,8 @@ describe("the Updates screen", () => {
       // Update asks about a backup first; yes is chosen already.
       await user.click(screen.getByRole("button", { name: "Update" }));
       const ask = await screen.findByRole("dialog", { name: "Back up the database first?" });
+      // What it brings can be read here too, before saying yes (S-3640).
+      expect(within(ask).getByText("One is better.")).toBeTruthy();
       expect(
         within(ask).getByRole<HTMLInputElement>("radio", { name: /Yes, back up first/ }).checked,
       ).toBe(true);
@@ -230,6 +232,19 @@ describe("the Updates screen", () => {
         backup: true,
       });
       expect(screen.getByRole("button", { name: "Updating…" })).toBeTruthy();
+    });
+
+    it("says it is still reading what an update brings, then that it couldn't (S-3640)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        server({ ...status({ ...checked, state: "held", latest: B }), gitVersions: null });
+        renderAt("/settings/updates");
+        expect(await screen.findByText("Reading what this update brings…")).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(61_000);
+        expect(await screen.findByText(/couldn't be read/)).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("installs without a backup when asked not to (S-365)", async () => {

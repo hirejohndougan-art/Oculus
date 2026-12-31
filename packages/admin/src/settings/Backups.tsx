@@ -25,6 +25,7 @@ import {
 import { BackupInProgress, type BackupAction, type BackupProgressView } from "./BackupInProgress";
 import { size } from "./backupSize";
 import { t } from "../i18n";
+import { SettingsTitle } from "./SettingsTitle";
 
 export const BACKUPS_KEY = ["system", "backups"] as const;
 
@@ -287,7 +288,11 @@ export function Backups() {
     },
   });
 
-  const title = <h2 className={styles.panelTitle}>{t("admin.settings.backups.backups")}</h2>;
+  const title = (
+    <SettingsTitle className={styles.panelTitle}>
+      {t("admin.settings.backups.backups")}
+    </SettingsTitle>
+  );
   if (read.error instanceof ApiError && read.error.code === "not_permitted") {
     return (
       <>

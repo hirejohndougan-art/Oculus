@@ -83,6 +83,7 @@ export function PublishingSettings() {
           organizationName: me.organizationName,
         })}
       </p>
+      <p className={records.meta}>{t("admin.settings.publishing.asks_for_your_password")}</p>
       {required ? (
         <Note tone="green">{t("admin.settings.publishing.the_review_step_is_on")}</Note>
       ) : (

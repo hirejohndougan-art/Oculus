@@ -14,6 +14,7 @@
  * contact routes (T-073a), and the letter's changes live only in this
  * screen. The print layout drops the admin's frame and these controls.
  */
+import { CardTable } from "../components/CardTable";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
@@ -203,7 +204,7 @@ export function AccessionRegister() {
             {rows.length === 0 ? (
               <p>{t("admin.accessions.printouts.no_accessions_received_in_these")}</p>
             ) : (
-              <table className={print.register}>
+              <CardTable className={print.register}>
                 <caption className="visually-hidden">
                   {t("admin.accessions.printouts.accessions_in_the_order_received")}
                 </caption>
@@ -234,7 +235,7 @@ export function AccessionRegister() {
                     );
                   })}
                 </tbody>
-              </table>
+              </CardTable>
             )}
             <p className={print.staffOnly}>
               {t("admin.accessions.printouts.staff_only_this_register_names")}

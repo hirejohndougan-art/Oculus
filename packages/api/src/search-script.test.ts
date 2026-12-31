@@ -5,7 +5,7 @@
 // its italics (and no other markup) for a word processor.
 import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT } from "./search-script.js";
+import { LISTS_SCRIPT, RANDOM_SCRIPT, SEARCH_SCRIPT, YEAR_MAP_SCRIPT } from "./search-script.js";
 
 function load(body: string): void {
   document.body.innerHTML = body;
@@ -216,5 +216,67 @@ describe("the advanced search's lists (S-1586)", () => {
     expect(list?.options.length).toBe(2);
     panel?.dispatchEvent(new Event("toggle"));
     expect(asked.length).toBe(2);
+  });
+});
+
+describe("the map by year (S-3210, S-3630)", () => {
+  const page = (year: string) => `<section>
+    <form action="${location.origin}/places" data-year-map>
+      <input type="number" name="year" min="1880" max="2000" value="${year}">
+      <span data-year-slider="Slide" hidden></span>
+      <button type="submit">Show</button>
+      <a href="/places?view=map" data-year-every ${year === "" ? "hidden" : ""}>Every year</a>
+    </form>
+    <p data-year-said data-failed="Try again.">said ${year}</p>
+    <div data-year-shown>list ${year}</div></section>`;
+  const $ = <T extends HTMLElement>(at: string): T => {
+    const found = document.querySelector<T>(at);
+    if (found === null) throw new Error(at);
+    return found;
+  };
+  const start = (fetched: (address: string) => Promise<Response>) => {
+    document.body.innerHTML = page("");
+    vi.stubGlobal("fetch", vi.fn(fetched));
+    runInThisContext(YEAR_MAP_SCRIPT);
+    const moved = vi.fn();
+    $("section").addEventListener("oculus-map", moved);
+    return moved;
+  };
+  const answer = (address: string) =>
+    Promise.resolve(new Response(page(new URL(address).searchParams.get("year") ?? "")));
+
+  it("shows the year of the box, and every year again, without leaving the page", async () => {
+    const moved = start(answer);
+    const left = vi.fn();
+    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(left);
+    $<HTMLInputElement>("[name=year]").value = "1925";
+    $("button").click();
+    await settled();
+    await settled();
+    expect($("[data-year-shown]").textContent).toBe("list 1925");
+    expect($("[data-year-said]").textContent).toBe("said 1925");
+    expect(location.search).toBe("?view=map&year=1925");
+    expect(moved).toHaveBeenCalledTimes(1);
+    expect($("[data-year-every]").hidden).toBe(false);
+
+    $("[data-year-every]").click();
+    await settled();
+    await settled();
+    expect($("[data-year-shown]").textContent).toBe("list ");
+    expect(location.search).toBe("?view=map");
+    expect($<HTMLInputElement>("[name=year]").value).toBe("");
+    expect($("[data-year-every]").hidden).toBe(true);
+    expect(left).not.toHaveBeenCalled();
+  });
+
+  it("stays as it was and says so when the year can't be read", async () => {
+    const moved = start(() => Promise.reject(new Error("offline")));
+    $<HTMLInputElement>("[name=year]").value = "1925";
+    $("button").click();
+    await settled();
+    await settled();
+    expect($("[data-year-said]").textContent).toBe("Try again.");
+    expect($("[data-year-shown]").textContent).toBe("list ");
+    expect(moved).not.toHaveBeenCalled();
   });
 });

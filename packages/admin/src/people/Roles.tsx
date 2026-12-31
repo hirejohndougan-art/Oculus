@@ -3,6 +3,7 @@
  * ones first, then the organization's own (T-041a). This page reads only: its
  * own roles are made and changed under Settings, Custom roles (T-041g).
  */
+import { CardTable } from "../components/CardTable";
 import { problemText } from "../api";
 import { Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
@@ -35,7 +36,7 @@ export function Roles() {
       </div>
       <Note tone="blue">{t("admin.people.roles.these_are_oculus_s_built")}</Note>
       <div className={styles.scroll}>
-        <table className={styles.table}>
+        <CardTable className={styles.table}>
           <caption className={styles.muted}>
             {t("admin.people.roles.built_in_roles_and_what")}
           </caption>
@@ -65,7 +66,7 @@ export function Roles() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       </div>
     </>
   );

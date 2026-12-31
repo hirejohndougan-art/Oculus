@@ -212,8 +212,10 @@ export function ItemPhotos(props: {
                     aria-label={t("records.flow.show", { title: nameOf(p) })}
                     data-hidden={p.hidden === true}
                     aria-current={n === at}
+                    // As the large one: a click opens it in the viewer (S-3620).
                     onClick={() => {
                       setAsked(n);
+                      if (p.fileId !== undefined) setLarge(true);
                     }}
                   >
                     {url === undefined ? (

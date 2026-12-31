@@ -374,11 +374,9 @@ write_status() {
   [ -n "$RESULT" ] && [ -n "$CUR" ] || return 0
   local running="$CUR"
   [ "$RESULT" = updated ] && running="$NEW"
-  printf '{"version":1,"checkedAt":"%s","state":"%s","branch":"%s","running":"%s","latest":"%s","migrations":%d}\n' \
-    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
-    > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
   # Readable versions and what the update brings, for the tab (S-330, D-349),
-  # when the pair of commits changed: by the running copy's own script.
+  # when the pair of commits changed: by the running copy's own script. Before
+  # the status, so the tab never offers an update it can't describe (S-3640).
   local key="$running ${NEW:-$CUR}" copy script
   if [ "$(cat "$VERSIONS_KEY" 2>/dev/null)" != "$key" ] ||
     [ ! -f "$(dirname "$STATUS_FILE")/oculus-update-versions.json" ]; then
@@ -390,6 +388,9 @@ write_status() {
       printf '%s' "$key" > "$VERSIONS_KEY" 2>/dev/null
     fi
   fi
+  printf '{"version":1,"checkedAt":"%s","state":"%s","branch":"%s","running":"%s","latest":"%s","migrations":%d}\n' \
+    "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$RESULT" "$BRANCH" "$running" "${NEW:-$CUR}" "$MIGRATIONS" \
+    > "$STATUS_FILE.next" 2>/dev/null && mv -f "$STATUS_FILE.next" "$STATUS_FILE"
 }
 trap 'write_status; finish_db; rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null' EXIT
 

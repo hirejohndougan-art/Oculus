@@ -425,10 +425,22 @@ export const ZOOM_SCRIPT = `"use strict";
       picture.addEventListener("error", function () { fallBack(picture); });
       if (picture.complete && picture.naturalWidth === 0 && picture.getAttribute("src")) fallBack(picture);
     }
+    // A click on the picture itself is its magnifying glass (S-3620); the button stays, for the keyboard.
+    function byPicture() {
+      var shown = figure.querySelector(".zoom-picture");
+      if (!shown || !stage) return;
+      stage.classList.add("opens");
+      shown.addEventListener("click", function (event) {
+        if (opener.hidden || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        opener.click();
+      });
+    }
     // Drawn with a recipe (S-437b4): no tiles to zoom, but larger all the same.
     if (MODAL && opener && figure.getAttribute("data-drawn") && figure.querySelector(".zoom-picture")) {
       opener.hidden = false;
       opener.addEventListener("click", function () { showLarger(figure); });
+      byPicture();
       return;
     }
     // One of the site's own pictures on a page (S-2430) has no tiles: itself, as large as it is.
@@ -436,6 +448,7 @@ export const ZOOM_SCRIPT = `"use strict";
     if (!alone && (!SERVICE.test(service) || !W || !H || !T || factors.length === 0)) return;
     if (!picture || !stage || !opener) return;
     opener.hidden = false;
+    byPicture();
 
     var view = null, turner = null, under = null, layer = null, tools = null, status = null;
     var zoomIn = null, zoomOut = null, fitButton = null, closeButton = null, percent = null;
@@ -449,6 +462,7 @@ export const ZOOM_SCRIPT = `"use strict";
       stage.classList.remove("zooming");
       if (view && view.parentNode) view.parentNode.removeChild(view);
       opener.hidden = true;
+      stage.classList.remove("opens");
       if (MODAL && wanted === figure && overlay && overlay.dialog.open) {
         // Reached by Next: the plain picture instead. Nothing to show at all: closed.
         if (reason === "view-has-no-size") overlay.dialog.close();

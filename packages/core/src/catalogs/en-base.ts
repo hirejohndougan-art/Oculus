@@ -1168,6 +1168,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.yearmap.slider": "Slide to a year",
   "public.yearmap.show": "Show",
   "public.yearmap.every": "Every year",
+  "public.yearmap.failed": "That year couldn't be shown. Press Show to try again.",
   "public.yearmap.all": "{count, plural, one {# place} other {# places}}, from every year",
   "public.yearmap.count":
     "{year}: {there} there, {maybe} may have been there, {unknown} with no dates",

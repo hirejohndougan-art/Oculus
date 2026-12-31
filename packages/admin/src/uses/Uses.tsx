@@ -169,7 +169,7 @@ function Calendar(props: {
   return (
     <section className={styles.panel} aria-labelledby="uses-calendar">
       <div className={styles.tableWrap}>
-        <table className={styles.table}>
+        <table className={`${styles.table} ${own.month}`}>
           <caption id="uses-calendar">{t("admin.uses.calendar", { month: props.name })}</caption>
           <thead>
             <tr>

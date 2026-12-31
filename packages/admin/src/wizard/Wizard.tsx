@@ -29,6 +29,7 @@ import { problemText, serverWords } from "../api";
 import { t } from "../i18n";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
+import look from "./Wizard.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import type { SiteAbilities } from "../records/model";
 import { ME_KEY } from "../frame/useMe";
@@ -443,34 +444,34 @@ export function Wizard<A>(props: WizardProps<A>) {
     (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;
 
   return (
-    // S-543 (4): long words and addresses wrap, so nothing is wider than a phone;
-    // only a word too long for the line breaks, never an ordinary one (S-544, D-570).
-    <div style={{ overflowWrap: "break-word", maxWidth: "100%" }}>
-      <div className={styles.header}>
-        <div>
-          {icons.length === 0 ? null : <EmptyPicture icons={icons} />}
-          <TextLink href={`/sites/${siteId}/wizards`}>
-            {"← "}
-            {t("admin.wizard.wizard.unfinished_wizards")}
-          </TextLink>
-          <h1 className={styles.pageTitle}>{props.title}</h1>
-          <p className={styles.lead}>{props.lead}</p>
-          <p>{fullFormButton}</p>
-          <label>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={firstTime}
-              onChange={(event) => {
-                const on = event.target.checked;
-                setFirstTimeChoice(on);
-                keepFirstTimeChoice(on);
-              }}
-            />{" "}
-            {t("wizard.first_time.toggle")}
-          </label>
-          {firstTime ? <p className={styles.meta}>{t("wizard.first_time.toggle_help")}</p> : null}
-        </div>
+    <div className={look.wizard}>
+      <div className={look.head}>
+        {icons.length === 0 ? null : (
+          <div className={look.icons}>
+            <EmptyPicture icons={icons} />
+          </div>
+        )}
+        <TextLink href={`/sites/${siteId}/wizards`}>
+          {"← "}
+          {t("admin.wizard.wizard.unfinished_wizards")}
+        </TextLink>
+        <h1 className={styles.pageTitle}>{props.title}</h1>
+        <p className={styles.lead}>{props.lead}</p>
+        <p>{fullFormButton}</p>
+        <label className={look.tick}>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={firstTime}
+            onChange={(event) => {
+              const on = event.target.checked;
+              setFirstTimeChoice(on);
+              keepFirstTimeChoice(on);
+            }}
+          />
+          <span>{t("wizard.first_time.toggle")}</span>
+        </label>
+        {firstTime ? <p className={styles.meta}>{t("wizard.first_time.toggle_help")}</p> : null}
       </div>
       {position.step === first ? savedNote : null}
       <section className={styles.panel} aria-labelledby={QUESTION_ID}>
@@ -481,22 +482,21 @@ export function Wizard<A>(props: WizardProps<A>) {
           })}
         </p>
         {firstTime ? (
-          <ol
-            aria-label={t("wizard.first_time.steps")}
-            className={styles.meta}
-            style={{ margin: 0, paddingLeft: "1.4em" }}
-          >
-            {[...steps, undefined].map((s) => {
-              const key = s?.key ?? REVIEW_STEP;
-              const name = s === undefined ? t("wizard.first_time.summary") : nameOf(s);
-              const here = key === position.step;
-              return (
-                <li key={key} aria-current={here ? "step" : undefined}>
-                  {here ? <strong>{t("wizard.first_time.current", { name })}</strong> : name}
-                </li>
-              );
-            })}
-          </ol>
+          <details className={`${styles.meta} ${look.steps}`}>
+            <summary>{t("wizard.first_time.steps")}</summary>
+            <ol aria-label={t("wizard.first_time.steps")}>
+              {[...steps, undefined].map((s) => {
+                const key = s?.key ?? REVIEW_STEP;
+                const name = s === undefined ? t("wizard.first_time.summary") : nameOf(s);
+                const here = key === position.step;
+                return (
+                  <li key={key} aria-current={here ? "step" : undefined}>
+                    {here ? <strong>{t("wizard.first_time.current", { name })}</strong> : name}
+                  </li>
+                );
+              })}
+            </ol>
+          </details>
         ) : null}
         {step === undefined ? (
           <Review
@@ -524,26 +524,29 @@ export function Wizard<A>(props: WizardProps<A>) {
           />
         ) : (
           <form
+            className={look.step}
             onSubmit={(event) => {
               event.preventDefault();
               forward(markNotSure(position, step.key, false));
             }}
           >
-            <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
-              {plain?.question ?? step.question}
-              {step.required ? t("admin.wizard.wizard.required") : null}
-            </h2>
-            {plain !== undefined && step.fieldKey !== undefined ? (
+            <div className={look.question}>
+              <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
+                {plain?.question ?? step.question}
+                {step.required ? t("admin.wizard.wizard.required") : null}
+              </h2>
+              {plain !== undefined && step.fieldKey !== undefined ? (
+                <p className={styles.meta}>
+                  <small>{t("wizard.first_time.archival_name", { name: step.question })}</small>
+                </p>
+              ) : null}
               <p className={styles.meta}>
-                <small>{t("wizard.first_time.archival_name", { name: step.question })}</small>
+                {plain?.why ?? step.why}
+                {step.standard === undefined
+                  ? null
+                  : ` ${t("admin.wizard.wizard.standard_asks_for_this", { standard: step.standard })}`}
               </p>
-            ) : null}
-            <p className={styles.meta}>
-              {plain?.why ?? step.why}
-              {step.standard === undefined
-                ? null
-                : ` ${t("admin.wizard.wizard.standard_asks_for_this", { standard: step.standard })}`}
-            </p>
+            </div>
             {plain === undefined ? null : (
               <details>
                 <summary>{t("wizard.first_time.whats_this")}</summary>
@@ -560,7 +563,7 @@ export function Wizard<A>(props: WizardProps<A>) {
               <Note tone="blue">{t("admin.wizard.wizard.you_answered_not_sure_type_an")}</Note>
             ) : null}
             {step.key === EXPERT_STEP ? (
-              <label>
+              <label className={look.tick}>
                 <input
                   type="checkbox"
                   role="switch"
@@ -568,8 +571,8 @@ export function Wizard<A>(props: WizardProps<A>) {
                   onChange={(event) => {
                     setShowExpert(event.target.checked);
                   }}
-                />{" "}
-                {t("wizard.first_time.expert_show")}
+                />
+                <span>{t("wizard.first_time.expert_show")}</span>
               </label>
             ) : (
               // Each step's controls are its own: words typed and suggestions found
@@ -578,7 +581,7 @@ export function Wizard<A>(props: WizardProps<A>) {
                 {props.renderStep(step, answers, setAnswers, mode)}
               </Fragment>
             )}
-            <div className={styles.actions}>
+            <div className={`${styles.actions} ${look.next}`}>
               {previousStep(steps, step.key) === undefined ? null : (
                 <Button
                   variant="secondary"
@@ -666,7 +669,7 @@ function Review<A>(
           ? t("wizard.first_time.summary_lead")
           : t("admin.wizard.wizard.nothing_is_saved_as_a")}
       </p>
-      <dl>
+      <dl className={look.answers}>
         {props.steps.map((s) => {
           const shown = reviewAnswer(s, props.position, props.answerText(s, props.answers));
           return (
@@ -717,19 +720,19 @@ function Review<A>(
               </li>
             ))}
           </ul>
-          <label>
+          <label className={look.tick}>
             <input
               type="checkbox"
               checked={props.notDuplicate}
               onChange={(event) => {
                 props.setNotDuplicate(event.target.checked);
               }}
-            />{" "}
-            {t("admin.wizard.wizard.i_checked_this_is_not_the")}
+            />
+            <span>{t("admin.wizard.wizard.i_checked_this_is_not_the")}</span>
           </label>
         </div>
       ) : null}
-      <div className={styles.actions}>
+      <div className={`${styles.actions} ${look.next}`}>
         <Button variant="secondary" onPress={props.back}>
           {t("admin.wizard.wizard.back")}
         </Button>

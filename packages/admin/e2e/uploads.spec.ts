@@ -105,9 +105,9 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   // The viewer opens from the keyboard, moves to the next image and closes with Escape.
   await preview.focus();
   await page.keyboard.press("Enter");
-  const viewer = files.getByRole("region", { name: "Preview of harbour view.png" });
+  const viewer = page.getByRole("dialog", { name: "harbour view.png" });
   await expect(viewer).toBeVisible();
-  await expect(viewer.getByText("Image 2 of 2")).toBeVisible();
+  await expect(viewer.getByText("Photo 2 of 2")).toBeVisible();
   const big = viewer.getByRole("img", { name: "harbour view.png" });
   await expect(big).toHaveJSProperty("complete", true);
   expect(await big.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
@@ -115,11 +115,9 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   await accessible(page, "Image viewer");
   await shot(page, "04-viewer");
   await page.keyboard.press("ArrowRight");
-  await expect(
-    files.getByRole("region", { name: "Preview of depot photograph.png" }),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "depot photograph.png" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(files.getByRole("region", { name: /^Preview of/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   // The focus goes to the thumbnail of the image shown last.
   await expect(files.getByRole("button", { name: "Preview depot photograph.png" })).toBeFocused();
 

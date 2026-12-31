@@ -1,9 +1,11 @@
-/** A system setting's page: the browser's title names it and its group (S-562, T-204h). */
+/** A system setting's page: its own name is its title, here and in the browser (S-562, T-204h, S-3660). */
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { t } from "../i18n";
 import styles from "./Settings.module.css";
 import { settingsPlace } from "./settingsPages";
+import { SettingsPageName } from "./SettingsTitle";
+import records from "../records/Records.module.css";
 
 export function SettingsPageFrame(props: { readonly children: ReactNode }) {
   const place = settingsPlace(useLocation().pathname);
@@ -21,5 +23,10 @@ export function SettingsPageFrame(props: { readonly children: ReactNode }) {
     if (pageName === undefined || categoryName === undefined) return;
     document.title = `${pageName} · ${categoryName} · ${title} · Oculus`;
   }, [pageName, categoryName, title]);
-  return <div className={styles.settingsPage}>{props.children}</div>;
+  return (
+    <SettingsPageName value={pageName}>
+      <h1 className={records.pageTitle}>{pageName ?? title}</h1>
+      <div className={styles.settingsPage}>{props.children}</div>
+    </SettingsPageName>
+  );
 }

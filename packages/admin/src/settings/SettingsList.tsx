@@ -6,12 +6,24 @@
  * may open is there: the frame says which pages those are. Each page has its
  * own address, so these are links in a navigation, as the areas' tabs are.
  */
-import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router";
+import { api } from "../api";
+import { useTabInSight } from "../frame/useTabInSight";
 import type { NavEntry } from "../frame/SidebarNav";
 import { t } from "../i18n";
 import styles from "./Settings.module.css";
 import { SETTINGS_CATEGORIES, settingsPlace } from "./settingsPages";
+
+/** As much of the updates' answer as says whether one is ready (S-3640). */
+interface UpdateReady {
+  readonly gitUpdates?: { readonly state: string } | null;
+  readonly github?: { readonly available?: unknown } | null;
+}
+
+function isReady(update: UpdateReady | undefined): boolean {
+  return update?.gitUpdates?.state === "held" || update?.github?.available != null;
+}
 
 interface Group {
   readonly id: string;
@@ -59,18 +71,24 @@ export function SettingsList(props: {
   const isHere = (link: Group["links"][number]) =>
     link.here ?? (pathname === link.to || pathname.startsWith(`${link.to}/`));
   const open = groups.find((group) => group.links.some((link) => isHere(link)));
-  // On a narrow screen each row slides sideways: the open tabs are brought into view.
-  const rows = useRef<HTMLElement>(null);
-  useEffect(() => {
-    for (const tab of rows.current?.querySelectorAll<HTMLElement>("[aria-current]") ?? []) {
-      // Not in every test DOM; only the row scrolls, never the page.
-      if (typeof tab.scrollIntoView === "function")
-        tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [pathname, open?.id]);
+  // On a narrow screen each row slides sideways, with the open tab in sight.
+  const drawn = `${pathname} ${groups.map((group) => group.links.length).join()}`;
+  const groupRow = useTabInSight<HTMLUListElement>(drawn);
+  const pageRow = useTabInSight<HTMLUListElement>(drawn);
+  const update = useQuery({
+    queryKey: ["system", "update", "ready"],
+    queryFn: () => api<UpdateReady>("/api/system/update", { background: true }),
+    // The Updates page asks for itself.
+    enabled: props.systemAdmin && place?.category.id !== "updates",
+    staleTime: 60_000,
+    retry: false,
+  });
+  const ready = props.systemAdmin && isReady(update.data);
+  /** One page under its own name needs no second row (Updates). */
+  const alone = open?.links.length === 1 && open.links[0]?.label === open.label;
   return (
-    <nav ref={rows} className={styles.settingsNav} aria-label={t("settings.list")}>
-      <ul className={styles.groupTabs} data-groups="">
+    <nav className={styles.settingsNav} aria-label={t("settings.list")}>
+      <ul ref={groupRow} className={styles.groupTabs} data-groups="">
         {groups.map((group) => (
           <li key={group.id}>
             <Link
@@ -79,12 +97,19 @@ export function SettingsList(props: {
               {...(group === open ? { "aria-current": "true" as const } : {})}
             >
               {group.label}
+              {group.id === "updates" && ready ? (
+                <>
+                  {" "}
+                  <span className={styles.readyDot} aria-hidden="true" />
+                  <span className="visually-hidden">{t("settings.update_ready")}</span>
+                </>
+              ) : null}
             </Link>
           </li>
         ))}
       </ul>
-      {open === undefined ? null : (
-        <ul className={styles.pageTabs} aria-label={open.label} data-pages="">
+      {open === undefined || alone ? null : (
+        <ul ref={pageRow} className={styles.pageTabs} aria-label={open.label} data-pages="">
           {open.links.map((link) => (
             <li key={link.to}>
               <Link

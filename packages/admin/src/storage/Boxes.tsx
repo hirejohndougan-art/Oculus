@@ -5,6 +5,7 @@
  * merge one box into another; download the list as CSV; print labels for
  * the picked ones (T-133d). Staff-only.
  */
+import { CardTable } from "../components/CardTable";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
@@ -221,7 +222,7 @@ function Boxes(props: { readonly view: StorageView }) {
             </Button>
           </div>
           <div className={styles.tableWrap}>
-            <table className={styles.table}>
+            <CardTable className={styles.table}>
               <caption className="visually-hidden">
                 {t("admin.storage.boxes.all_containers")}
               </caption>
@@ -259,7 +260,7 @@ function Boxes(props: { readonly view: StorageView }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </CardTable>
           </div>
           <fieldset className={styles.fieldset}>
             <legend className={styles.legend}>
