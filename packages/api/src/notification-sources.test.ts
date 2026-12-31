@@ -389,6 +389,21 @@ describe("system", () => {
     }
     const count = ok(await w.service.notificationCount(as(w.root)));
     expect(count.urgent).toMatchObject([{ kind: "backup_failed", link: "/settings/backups" }]);
+    // Dismissed, it leaves the banner and stays away, until the next one fails too (S-3400).
+    const urgent = async () => ok(await w.service.notificationCount(as(w.root))).urgent.length;
+    ok(
+      await w.service.changeNotifications(as(w.root), {
+        action: "clear",
+        items: count.urgent.map(({ key, level }) => ({ key, level })),
+      }),
+    );
+    expect(await urgent()).toBe(0);
+    await w.db.execute(sql`
+      INSERT INTO public.backup_runs (id, kind, started_at, finished_at, outcome, error_code)
+      VALUES (${randomUUID()}::uuid, 'database', now(), now() + interval '100 milliseconds',
+              'failed', 'dump_failed')`);
+    await w.db.execute(sql`DELETE FROM public.notification_people`);
+    expect(await urgent()).toBe(1);
     await w.db.execute(sql`
       INSERT INTO public.backup_runs (id, kind, started_at, finished_at, outcome, file_name,
         byte_count)

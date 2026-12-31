@@ -54,7 +54,7 @@ import { usePublicAccess } from "../sitesettings/publicAccess";
 import { useApprovalStep, useSiteAbilities } from "../records/queries";
 import { ME_KEY, useMe } from "./useMe";
 import { MessagesIcon } from "../messages/MessagesIcon";
-import { NotificationBell, UrgentNotifications } from "../notifications/Bell";
+import { NotificationBell } from "../notifications/Bell";
 import { IdleGuard } from "../idle/IdleGuard";
 import { announceSignedOut, isSessionMarker } from "../idle/channel";
 import { hasUnsavedChanges, setSessionEnding } from "../idle/unsaved";
@@ -956,8 +956,6 @@ export function Frame() {
           />
         )}
         <main id="main" className={styles.content} tabIndex={-1}>
-          {/* Only what is urgent (T-202d); the bell has everything else. */}
-          <UrgentNotifications />
           {here === undefined || locked === false ? (
             <AreaTabs groups={shownGroups} pinned={pinnedLinks} />
           ) : null}

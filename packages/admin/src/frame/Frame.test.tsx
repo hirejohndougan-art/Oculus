@@ -256,7 +256,7 @@ describe("the frame", () => {
   });
 
   it("tells the person when someone typed wrong two-step codes for their account (D-085)", async () => {
-    // An urgent notification: the banner has it on every screen (T-202d).
+    // An urgent notification: the bell and Home have it, and nothing lies over the page (S-3400).
     const alert = {
       key: "sign_in_alert:own",
       kind: "sign_in_alert",
@@ -285,13 +285,12 @@ describe("the frame", () => {
       },
     });
     renderAt("/");
+    await screen.findByRole("button", { name: "Notifications, none unread, 1 urgent" });
     expect(
-      await screen.findByText(/typed wrong two-step codes for your account 3 times/),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Look at it: Someone typed/ })).toBeTruthy();
-    await userEvent.click(
-      screen.getByRole("button", { name: /^Snooze until tomorrow: Someone typed/ }),
-    );
+      await screen.findAllByText(/typed wrong two-step codes for your account 3 times/),
+    ).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Urgent" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Not today: Someone typed/ }));
     await waitFor(() => {
       expect(screen.queryByText(/wrong two-step codes/)).toBeNull();
     });
@@ -331,17 +330,24 @@ describe("the frame", () => {
         { ...me([A1]), secondStepAlerts: { recent: 1, lastAt: "2026-11-20T18:00:00.000Z" } },
       ],
       "GET /api/notifications/count": () => [200, { unread: 0, urgent }],
+      "GET /api/notifications": () => [
+        200,
+        { unread: 0, urgent, notifications: urgent, muted: [], missing: [] },
+      ],
       "POST /api/notifications/changes": () => {
         urgent = [];
         return [200, { undo: [] }];
       },
     });
     renderAt("/two-step");
+    // The page it leads to says what happened and what to do.
+    expect(await screen.findByText(/the last on .*Nov 20.*choose "That was me"/)).toBeTruthy();
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Notifications, .*1 urgent$/ }),
+    );
     expect(
       await screen.findByText(/for your account once in the last 30 days \(last .*Nov 20/),
     ).toBeTruthy();
-    // The page it leads to says what happened and what to do.
-    expect(await screen.findByText(/the last on .*Nov 20.*choose "That was me"/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /^That was me: Someone typed/ }));
     await waitFor(() => {
       expect(screen.queryByText(/^Someone typed wrong two-step codes/)).toBeNull();
@@ -744,9 +750,13 @@ describe('offering "Check my setup" (T-189b)', () => {
     });
     renderAt("/");
     await screen.findByRole("heading", { level: 1, name: "What needs you today" });
-    expect(screen.queryByText(/system setup isn.t finished/)).toBeNull();
+    expect(screen.queryByRole("region", { name: "Urgent" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Notifications, 1 unread" }));
-    const link = await screen.findByRole("link", { name: /Your system setup isn't finished yet/ });
+    // Home lists it too, once it has read it.
+    const panel = await screen.findByRole("dialog", { name: "Notifications" });
+    const link = await within(panel).findByRole("link", {
+      name: /Your system setup isn't finished yet/,
+    });
     expect(link.getAttribute("href")).toBe("/settings/setup");
   });
 

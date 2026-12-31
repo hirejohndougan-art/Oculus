@@ -76,25 +76,22 @@ export default function Panel(props: { readonly onClose: () => void }) {
               <p className={styles.none}>{t("notifications.none")}</p>
             ) : (
               groupsOf(active).map(({ group, items: all }) => {
-                const clearable = all.filter((n) => !n.urgent);
                 const name = t(`notifications.group.${group}`);
                 return (
                   <section key={group} aria-labelledby={`notes-${group}`}>
                     <div className={styles.groupHead}>
                       <h3 id={`notes-${group}`}>{name}</h3>
-                      {clearable.length === 0 ? null : (
-                        <button
-                          type="button"
-                          className={styles.action}
-                          disabled={busy}
-                          aria-label={t("notifications.clear_group_named", { group: name })}
-                          onClick={() => {
-                            void act("clear", clearable);
-                          }}
-                        >
-                          {t("notifications.clear_group")}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className={styles.action}
+                        disabled={busy}
+                        aria-label={t("notifications.clear_group_named", { group: name })}
+                        onClick={() => {
+                          void act("clear", all);
+                        }}
+                      >
+                        {t("notifications.clear_group")}
+                      </button>
                     </div>
                     <ul className={styles.list}>
                       {all.slice(0, SHOWN_PER_GROUP).map((n) => (

@@ -23,6 +23,7 @@
   outline-offset: 2px;
 }
 .icon {
+  position: relative;
   width: 22px;
   height: 22px;
   fill: currentColor;
