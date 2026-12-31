@@ -14,6 +14,7 @@ import {
   type RecordId,
 } from "@oculus/core";
 import type { Database, Queryable } from "./client.js";
+import { typesShownOf } from "./public-search.js";
 import { sql } from "./sql.js";
 
 /** How exactly a record's position shows on a public map (D-484). */
@@ -217,7 +218,7 @@ export async function readPublicRecordPoints(
 export interface MapDocument {
   /** Its title as the index sorts it (lower case): for ordering only, never shown. */
   readonly sortTitle?: string;
-  /** Its first public type value. */
+  /** Its type as shown (`typesShown`): the first catalogued one. */
   readonly type?: string;
   /** The first year its public dates name. */
   readonly year?: number;
@@ -254,7 +255,8 @@ export async function mapDocumentsOfSite(
       type: string | null;
       year: number | null;
     }>(sql`
-      SELECT d.record_id::text AS id, d.sort_title, d.types[1] AS type, d.year_from AS year
+      SELECT d.record_id::text AS id, d.sort_title,
+             (${typesShownOf(sql`d.types`)})[1] AS type, d.year_from AS year
       FROM public.public_search_documents d
       WHERE d.organization_id = ${organizationId}::uuid AND d.site_id = ${siteId}::uuid
         AND d.record_id = ANY (${ids}::uuid[])`);

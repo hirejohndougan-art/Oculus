@@ -22,6 +22,7 @@ import {
   MAX_FACET_VALUES,
   isFacetValue,
   isSearchFilters,
+  typesShownOf,
   type FacetCount,
   type NotPublicNow,
   type PublicSearchFilters,
@@ -182,7 +183,7 @@ async function read(
     ),
     counted AS (
       SELECT 'types' AS facet, v AS value, count(*) AS n
-      FROM b, unnest(b.types) AS v WHERE ${has(filters, "type")} GROUP BY v
+      FROM b, unnest(${typesShownOf(sql`b.types`)}) AS v WHERE ${has(filters, "type")} GROUP BY v
       UNION ALL
       SELECT 'subjects', v, count(*)
       FROM b, unnest(b.subjects) AS v WHERE ${has(filters, "subject")} GROUP BY v

@@ -169,6 +169,7 @@ export {
   searchPortal,
   recordsDescribedWith,
   searchShownOnSite,
+  typesShown,
   writePublicSearchDocuments,
   FACET_VALUES_SHOWN,
   MAX_FACET_HITS,

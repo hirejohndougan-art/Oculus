@@ -28,6 +28,7 @@
  * published that field (D-269).
  */
 import { rightsTerm } from "@oculus/core";
+import { typesShown } from "@oculus/db";
 import { html, type SafeHtml } from "./pages.js";
 import { FONT_PATH, fontFileName } from "./public-fonts.js";
 import { assetVersion } from "./static-cache.js";
@@ -73,18 +74,42 @@ const TYPE_NOUNS: ReadonlyMap<string, string> = new Map([
   ["Event", "event"],
 ]);
 
+/** Words that end as a plural does and aren't, or are the same for one. */
+const NOT_PLURAL = /(?:ss|us|is|series|species|news|canvas|atlas|glasses|scissors)$/;
+
+/** An English type's name for one of them: "newspaper clippings" is "newspaper clipping". */
+function oneOf(words: string): string {
+  if (/\btheses$/.test(words)) return `${words.slice(0, -2)}is`;
+  if (!words.endsWith("s") || NOT_PLURAL.test(words)) return words;
+  if (/[^aeiou]ies$/.test(words) && !/\b(?:movies|pies|ties|neckties)$/.test(words)) {
+    return `${words.slice(0, -3)}y`;
+  }
+  return /(?:ss|sh|ch|x|zz)es$/.test(words) ? words.slice(0, -2) : words.slice(0, -1);
+}
+
 /**
  * The noun for "About this <noun>" (S-204): a DCMI type's plain name
  * (a still image is a photograph), or a short type the site wrote in
- * words ("letter", "map"), else "item".
+ * words ("letter", "map"), else "item". One catalogued in the plural, as
+ * vocabularies write them ("Newspaper clippings"), is one here (S-3600).
  */
-export function itemNoun(dc: Values, language?: string): string {
+export function itemNoun(
+  dc: Values,
+  language?: string,
+  /** The language the catalog's own words are in, the page's unless said. */
+  written = language,
+): string {
   const known = (noun: string) => pt(language, `public.noun.${noun}`);
-  const type = valuesOf(dc, "type")[0];
+  const type = typesShown(valuesOf(dc, "type"))[0];
   if (type === undefined) return known("item");
   if (type.startsWith(DCMI_TYPE))
     return known(TYPE_NOUNS.get(type.slice(DCMI_TYPE.length)) ?? "item");
-  const words = type.trim().toLowerCase();
+  // A vocabulary's note on its term isn't part of its name: "Maps (documents)".
+  const typed = type
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\([^()]*\)$/, "");
+  const words = /^en(?:-|$)/i.test(written ?? "en") ? oneOf(typed) : typed;
   return /^[\p{L}][\p{L} -]{0,29}$/u.test(words) && words.split(" ").length <= 3
     ? words
     : known("item");
@@ -92,7 +117,7 @@ export function itemNoun(dc: Values, language?: string): string {
 
 /** The small label above the title: the item's type in words. */
 export function itemKind(dc: Values, language?: string): string | undefined {
-  const type = valuesOf(dc, "type")[0];
+  const type = typesShown(valuesOf(dc, "type"))[0];
   return type === undefined ? undefined : typeWords(type, language);
 }
 
@@ -539,7 +564,10 @@ function fieldList(
   const rows = terms.flatMap((term) => {
     // The same words twice (a place written and linked) show once, unless a
     // relationship says what the second is (T-210).
-    const all = indexedValuesOf(dc, term);
+    const held = indexedValuesOf(dc, term);
+    // The catalogued types, without the general one (S-3600).
+    const shown = term === "type" ? typesShown(held.map((v) => v.value)) : undefined;
+    const all = shown === undefined ? held : held.filter((v) => shown.includes(v.value));
     const values = all.filter(
       ({ value, index }, n) =>
         relations?.has(relationKey(term, index)) === true ||
@@ -914,6 +942,8 @@ export function citationSource(
   siteName: string,
   url: string | undefined,
   accessed: string,
+  /** The language the catalog is written in, for the type's word. */
+  language?: string,
 ): CitationSource {
   const date = valuesOf(dc, "date", "created")[0];
   // An address isn't a catalogue number, nor a name.
@@ -922,7 +952,7 @@ export function citationSource(
   return {
     title: valuesOf(dc, "title")[0] ?? "Untitled",
     creators: valuesOf(dc, "creator").filter(words),
-    noun: itemNoun(dc),
+    noun: itemNoun(dc, undefined, language),
     siteName,
     accessed,
     ...(date === undefined ? {} : { date }),

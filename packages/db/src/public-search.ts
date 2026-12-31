@@ -230,6 +230,30 @@ export interface NotPublicNow {
   readonly stamp: string;
 }
 
+/**
+ * The type every record of kind "object" goes out with (core's `TYPE_FOR`),
+ * whatever it was catalogued as.
+ */
+const GENERAL_TYPE = "http://purl.org/dc/dcmitype/PhysicalObject";
+
+/**
+ * The types a visitor is shown for a record (S-3600), of its public `type`
+ * values in their order: the catalogued ones, and "Physical object" only when
+ * there is no other. Its label is the first. For what people read only: the
+ * machine-readable forms and the search index keep every type, so a link that
+ * narrows by the general one still finds its records.
+ */
+export function typesShown(types: readonly string[]): readonly string[] {
+  const catalogued = types.filter((t) => t !== GENERAL_TYPE && t.trim() !== "");
+  return catalogued.length > 0 ? catalogued : types;
+}
+
+/** `typesShown` of a column of the search index, for lists and counts of types. */
+export function typesShownOf(types: Sql): Sql {
+  return sql`CASE WHEN pg_catalog.cardinality(${types}) > 1
+    THEN pg_catalog.array_remove(${types}, ${GENERAL_TYPE}::text) ELSE ${types} END`;
+}
+
 function bad(): never {
   throw new TypeError("invalid public search arguments");
 }
@@ -1105,7 +1129,7 @@ export async function facetChoices(
   if (!Number.isInteger(limitMs) || limitMs < 1 || limitMs > 60_000) bad();
   const column =
     facet === "types"
-      ? sql`d.types`
+      ? typesShownOf(sql`d.types`)
       : facet === "subjects"
         ? sql`d.subjects`
         : facet === "places"
@@ -1155,7 +1179,8 @@ async function facetCounts(
     );
     const rows = await tx.rows<{ facet: string; value: string; count: string }>(sql`
       WITH hits AS (
-        SELECT d.types, d.subjects, d.decades, d.places, d.collections, d.has_image
+        SELECT ${typesShownOf(sql`d.types`)} AS types, d.subjects, d.decades, d.places,
+               d.collections, d.has_image
         FROM public.public_search_documents d
         WHERE ${where}
         LIMIT ${MAX_FACET_HITS}

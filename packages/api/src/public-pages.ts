@@ -194,6 +194,7 @@ import {
   readPublicRecordContents,
   recordsDescribedWith,
   searchShownOnSite,
+  typesShown,
   sortableFieldsOf,
   readPublicRecordsNaming,
   readPublicRelationLabels,
@@ -5592,7 +5593,7 @@ export function itemPage(
     {
       tab: "citations",
       body: citationsPanel(
-        citationSource(dc, look.siteName, ownUrl, today),
+        citationSource(dc, look.siteName, ownUrl, today, look.language),
         look.language,
         name !== undefined,
       ),
@@ -7061,22 +7062,24 @@ function advancedPanel(
     label: string,
     values: readonly FacetCount[],
     words: (v: string) => string,
-  ) =>
-    html`<p class="adv-field">
+  ) => {
+    // One chosen by a link that the list no longer offers stays chosen (S-3600).
+    const chosen = String(filters[name] ?? "");
+    const kept = chosen !== "" && !values.some((v) => v.value === chosen);
+    return html`<p class="adv-field">
       <label for="adv-${name}">${label}</label>
       <select id="adv-${name}" name="${name}" data-facet="${facet}">
         <option value="">${pt(language, "public.search.any")}</option>
         ${values.map(
           (v) =>
-            html`<option
-              value="${v.value}"
-              ${String(filters[name] ?? "") === v.value ? html`selected` : ""}
-            >
+            html`<option value="${v.value}" ${chosen === v.value ? html`selected` : ""}>
               ${words(v.value)}
             </option>`,
         )}
+        ${kept ? html`<option value="${chosen}" selected>${words(chosen)}</option>` : ""}
       </select>
     </p>`;
+  };
   // Subjects can run to hundreds: typed, with suggestions as you type (S-196).
   const subject = html`<p class="adv-field">
     <label for="adv-subject">${pt(language, "public.search.subject")}</label>
@@ -8224,7 +8227,7 @@ export function publicPages(options: PublicPageOptions): {
     const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
     const date = dc.date?.[0] ?? dc.created?.[0];
     const format = dc.format?.[0]?.trim();
-    const type = dc.type?.[0];
+    const type = typesShown(dc.type ?? [])[0];
     const medium =
       format !== undefined && format !== ""
         ? format
@@ -8873,7 +8876,7 @@ export function publicPages(options: PublicPageOptions): {
 
   const entryFrom = (site: PublicSite, id: string, output: PublicOutput): BrowseEntry => {
     const dc = output.dublinCore as Readonly<Record<string, readonly string[]>>;
-    const type = dc.type?.[0];
+    const type = typesShown(dc.type ?? [])[0];
     const date = dc.date?.[0] ?? dc.created?.[0];
     // The item's own number, never its page's address (S-183).
     const address = `${site.origin}/records/${id}`;
