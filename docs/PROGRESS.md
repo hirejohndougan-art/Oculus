@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-31 2:57 AM CT · Chat with John · Merged: S-3600 (the type label on the public sites)
+
+- An item's label is the type it was catalogued as, on its page, cards, search, embeds, citations and the Type filters; "Physical object" only when it has none. The full test passed on PostgreSQL 15 and 19 (run 52921362600): 16,308 tests and 86 in the browser. Baseline 16,299 to 16,308. No database update, and nothing to rebuild.
+
 ## 2026-12-30 11:19 PM CT · Merge run · Merged: B47 (S-3500 to S-3530, John's list)
 
 - The Items list by kind, column and page, several records at once, facts in full, and one-press hiding of photos. The full test passed on PostgreSQL 15 and 19 (run 52896215995): 16,299 tests and 86 in the browser. Baseline 16,278 to 16,299. No database update of its own, but 1485, 1486 and 1500 to 1507 come first where they aren't on yet.
