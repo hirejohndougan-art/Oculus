@@ -10,6 +10,7 @@ import { t } from "../i18n";
 import type { StoredFileEntry } from "./FilesPanel";
 import type { TrackSummary } from "./RecordingPlayer";
 import styles from "./Records.module.css";
+import top from "./RecordingTop.module.css";
 
 export function RecordingTop(props: {
   readonly recordId: string;
@@ -43,7 +44,7 @@ export function RecordingTop(props: {
     "aria-label": file.name,
   } as const;
   return (
-    <section className={styles.flow} aria-label={t("records.recording.label")}>
+    <section className={top.flow} aria-label={t("records.recording.label")}>
       <div className={styles.recordingStage}>
         {file.mediaType.startsWith("video/") ? (
           <video {...player}>{captions}</video>
@@ -51,8 +52,8 @@ export function RecordingTop(props: {
           <audio {...player}>{captions}</audio>
         )}
       </div>
-      <div className={styles.flowBar}>
-        <span className={styles.flowTitle}>{file.name}</span>
+      <div className={top.flowBar}>
+        <span className={top.flowTitle}>{file.name}</span>
         <TextLink href={props.captionsHref}>{t("records.recording.captions")}</TextLink>
       </div>
     </section>

@@ -49,8 +49,12 @@ describe("a session ending on the server", () => {
       "GET /api/working-site": live([200, { createKinds: ["object"], review: false }]),
       "GET /api/record-types": live([200, TYPES_REPLY]),
       "GET /api/records?limit=25": live([200, { records: [], next: null }]),
-      "GET /api/records?q=lantern&limit=25": live([200, { records: [ROW], next: null }]),
-      "GET /api/records?q=lantern&state=draft&limit=25": live([200, { records: [], next: null }]),
+      "GET /api/records?page=1&limit=25": live([200, { records: [], next: null }]),
+      "GET /api/records?q=lantern&page=1&limit=25": live([200, { records: [ROW], next: null }]),
+      "GET /api/records?q=lantern&state=draft&page=1&limit=25": live([
+        200,
+        { records: [], next: null },
+      ]),
       "POST /api/sign-in": [200, PENDING],
       "GET /api/sign-in/pending": [200, PENDING],
       "POST /api/sign-in/code": [
@@ -65,7 +69,7 @@ describe("a session ending on the server", () => {
 
     // The session ends on the server; the next request learns it.
     ended = true;
-    await userEvent.click(screen.getByRole("button", { name: /Status/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Any status/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Draft" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Sign in" })).toBeTruthy();
     expect(router.state.location.pathname).toBe("/sign-in");
@@ -96,7 +100,11 @@ describe("a session ending on the server", () => {
     const lists = sent.slice(before).filter((s) => s.path.startsWith("/api/records?"));
     // Home's two and the list's own, none of them the last person's search.
     expect(new Set(lists.map((s) => s.path))).toEqual(
-      new Set(["/api/records?limit=25", "/api/records?state=draft&limit=25"]),
+      new Set([
+        "/api/records?limit=25",
+        "/api/records?state=draft&limit=25",
+        "/api/records?page=1&limit=25",
+      ]),
     );
   });
 });

@@ -19,9 +19,6 @@ declare const styles: {
   readonly emptyFieldButtons: string;
   readonly emptyFields: string;
   readonly entry: string;
-  readonly fact: string;
-  readonly factName: string;
-  readonly facts: string;
   readonly fieldLine: string;
   readonly fieldLineName: string;
   readonly fieldLineValue: string;
@@ -30,9 +27,6 @@ declare const styles: {
   readonly fieldset: string;
   readonly fileActions: string;
   readonly filters: string;
-  readonly flow: string;
-  readonly flowBar: string;
-  readonly flowTitle: string;
   readonly gray: string;
   readonly green: string;
   readonly grid: string;
@@ -118,11 +112,6 @@ declare const styles: {
   readonly versionTitle: string;
   readonly versions: string;
   readonly viewPublic: string;
-  readonly viewerControls: string;
-  readonly viewerDialog: string;
-  readonly viewerHeader: string;
-  readonly viewerImage: string;
-  readonly viewerStage: string;
   readonly wide: string;
 };
 export default styles;

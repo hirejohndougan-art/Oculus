@@ -186,20 +186,23 @@ export type BatchUndoResult =
   | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
   | { readonly id: string; readonly outcome: "not_reached" };
 
-interface Refusal {
+export interface Refusal {
   readonly ok: false;
   readonly issues: readonly Issue[];
 }
 
-function refusal(path: (string | number)[], code: string, message: string): Refusal {
+export function refusal(path: (string | number)[], code: string, message: string): Refusal {
   return { ok: false, issues: [issue(path, code, message)] };
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function unknownKeys(input: Record<string, unknown>, allowed: readonly string[]): Refusal | null {
+export function unknownKeys(
+  input: Record<string, unknown>,
+  allowed: readonly string[],
+): Refusal | null {
   for (const key of Object.keys(input)) {
     if (!allowed.includes(key)) return refusal([key], "unknown_property", "Not part of a batch.");
   }
@@ -488,13 +491,15 @@ export async function savedOrProposed(
   return { id, outcome: "proposed", changeId: proposed.value.id };
 }
 
-export async function undoBatchEdit(
-  service: RecordService,
-  context: ServiceContext,
-  setId: string,
+/** What an undo asks for: the steps a batch answered, checked. */
+export function readUndo(
   input: unknown,
-  limits: BatchLimits = SHARED_HOST_BATCH,
-): Promise<ServiceResult<{ readonly results: readonly BatchUndoResult[] }>> {
+  limits: BatchLimits,
+): ServiceResult<{
+  readonly steps: readonly BatchUndoStep[];
+  readonly reason: string | undefined;
+  readonly confirmMadePublic: readonly string[] | undefined;
+}> {
   if (!isObject(input)) {
     return refusal([], "invalid_batch", "An undo is { steps, reason?, confirmMadePublic? }.");
   }
@@ -545,10 +550,23 @@ export async function undoBatchEdit(
       steps.push({ id: raw.id, changeId: raw.changeId });
     } else return bad;
   }
+  return { ok: true, value: { steps, reason: reason.value, confirmMadePublic } };
+}
+
+export async function undoBatchEdit(
+  service: RecordService,
+  context: ServiceContext,
+  setId: string,
+  input: unknown,
+  limits: BatchLimits = SHARED_HOST_BATCH,
+): Promise<ServiceResult<{ readonly results: readonly BatchUndoResult[] }>> {
+  const read = readUndo(input, limits);
+  if (!read.ok) return read;
+  const { steps, reason, confirmMadePublic } = read.value;
   const set = await setRecords(service, context, setId);
   if (!set.ok) return set;
   const inSet = new Set(set.value.records.map((r) => r.id));
-  const why = logReason(set.value.name, reason.value, true);
+  const why = logReason(set.value.name, reason, true);
   const spent = budgetOf(limits);
   const results: BatchUndoResult[] = [];
   for (const step of steps) {
@@ -705,7 +723,7 @@ export async function previewBatchState(
 }
 
 /** The rows a withdrawal would change, each with the pages and exhibits that use it (T-207i). */
-async function withPageUses<T extends { readonly id: string; readonly applies: boolean }>(
+export async function withPageUses<T extends { readonly id: string; readonly applies: boolean }>(
   service: RecordService,
   context: ServiceContext,
   rows: readonly T[],
@@ -1590,14 +1608,14 @@ export type ConnectorCheckResult =
   | { readonly id: string; readonly outcome: "refused"; readonly issues: readonly Issue[] }
   | { readonly id: string; readonly outcome: "not_reached" };
 
-const unknownRecord = (id: string) => ({
+export const unknownRecord = (id: string) => ({
   id,
   outcome: "refused" as const,
   issues: [issue(["recordIds"], "unknown_record", "The organization has no record with this ID.")],
 });
 
 /** 1 to `max` different record IDs. */
-function readNamedRecords(list: unknown, max: number): ServiceResult<readonly RecordId[]> {
+export function readNamedRecords(list: unknown, max: number): ServiceResult<readonly RecordId[]> {
   if (
     !Array.isArray(list) ||
     list.length === 0 ||
@@ -1614,7 +1632,7 @@ function readNamedRecords(list: unknown, max: number): ServiceResult<readonly Re
   return { ok: true, value: list };
 }
 
-function readCheck(value: unknown): ServiceResult<boolean> {
+export function readCheck(value: unknown): ServiceResult<boolean> {
   if (value === undefined) return { ok: true, value: false };
   if (typeof value !== "boolean")
     return refusal(["check"], "invalid_check", "check is true or false.");

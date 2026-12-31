@@ -45,6 +45,28 @@
   color: #1a1a1a;
   font: 700 var(--size-caption) var(--font-body);
 }
+/* A photo the public can't see says so on the photo itself (S-3530). */
+.hiddenWord,
+.hiddenSmall {
+  position: absolute;
+  border-radius: var(--radius-control);
+  background: var(--note-amber-bg);
+  color: var(--note-amber-text);
+  font: 700 var(--size-caption) var(--font-body);
+}
+.hiddenWord {
+  top: 10px;
+  left: 10px;
+  padding: 5px 10px;
+}
+.hiddenSmall {
+  right: 2px;
+  bottom: 2px;
+  left: 2px;
+  padding: 1px 2px;
+  font-size: var(--size-micro);
+  text-align: center;
+}
 .open:focus-visible,
 .steps button:focus-visible,
 .small button:focus-visible {
@@ -103,6 +125,7 @@
   flex: none;
 }
 .small button {
+  position: relative;
   display: block;
   width: 72px;
   height: 54px;
@@ -117,7 +140,7 @@
 .small button[aria-current="true"] {
   border-color: var(--accent);
 }
-.small button > * {
+.small button > :not(.hiddenSmall) {
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -138,6 +161,7 @@
 }
 .buttons {
   display: grid;
+  gap: 8px;
 }
 /* The page: one column until there are photos and room for two. */
 .page,
@@ -161,5 +185,10 @@
     top: 12px;
     max-height: calc(100vh - 24px);
     overflow-y: auto;
+  }
+  /* The facts under the photo as tall as they are (S-3520): their own size is a
+     width, for beside the pictures, and here it would cut them off at 260 px. */
+  .page[data-photos="true"] > .side > * {
+    flex: none;
   }
 }

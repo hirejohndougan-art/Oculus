@@ -325,7 +325,13 @@ export {
   DEFAULT_SEARCH_LIMIT,
   MAX_SEARCH_LIMIT,
 } from "./search.js";
-export type { SearchHit, SearchResults, SearchOptions, MatchedBy } from "./search.js";
+export type {
+  SearchHit,
+  SearchResults,
+  SearchOptions,
+  MatchedBy,
+  RecordListSort,
+} from "./search.js";
 export type { NamedRecord, NamedRecords } from "./free-text-names.js";
 export type { StoredCollectionEvent } from "./collection-events.js";
 export type {
@@ -364,7 +370,6 @@ export type {
   ListedRecord,
   RecordList,
   RecordListOptions,
-  RecordListSort,
   RecordTypeSummary,
 } from "./record-list.js";
 export {

@@ -23,7 +23,7 @@ import { usePublicPage } from "./ViewOnPublicSite";
 import { useRecordTitle } from "./FieldLines";
 import { durationText } from "./photoMetadata";
 import { sizeText, type StoredFileEntry } from "./FilesPanel";
-import styles from "./Records.module.css";
+import styles from "./KeyFacts.module.css";
 
 function Fact(props: { readonly name: string; readonly to: string; readonly children: ReactNode }) {
   return (

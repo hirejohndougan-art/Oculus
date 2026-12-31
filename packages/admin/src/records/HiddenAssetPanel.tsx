@@ -13,19 +13,10 @@ import { ApiError, api, problemText } from "../api";
 import { Note } from "../components/ui";
 import { t } from "../i18n";
 import settings from "../settings/Settings.module.css";
+import { assetHiddenKey, type AssetHidden } from "./assetHidden";
 import { issuesIn, whenText } from "./model";
 import { RecordPanel } from "./RecordPanel";
 import styles from "./Records.module.css";
-
-interface AssetHidden {
-  readonly recordId: string;
-  readonly hidden: boolean;
-  readonly hiddenAt: string | null;
-  readonly canHide: boolean;
-  readonly canShow: boolean;
-}
-
-export const assetHiddenKey = (recordId: string) => ["record", recordId, "hidden"] as const;
 
 /** The refusals the panel says in its own words; the rest as `problemText` says them. */
 const PROBLEMS: Readonly<Record<string, string>> = {
@@ -72,6 +63,10 @@ export function HiddenAssetPanel(props: { readonly siteId: string; readonly reco
       const key = code !== undefined && Object.hasOwn(PROBLEMS, code) ? PROBLEMS[code] : undefined;
       result = { tone: "amber", text: key === undefined ? problemText(error) : t(key) };
     }
+    // And the pictures of whatever it is a scan of, which say so too (S-3530).
+    await queries.invalidateQueries({
+      predicate: ({ queryKey }) => queryKey[0] === "record" && queryKey[2] === "scans",
+    });
     await queries.invalidateQueries({ queryKey: assetHiddenKey(props.recordId) });
     setStatus(result);
     setBusy(false);

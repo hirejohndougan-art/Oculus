@@ -238,6 +238,63 @@ describe("GET /api/records (the items list)", () => {
     expect([sorted.status, codes(sorted)]).toEqual([422, ["invalid_sort"]]);
   });
 
+  it("orders by any column, either way (S-3500)", async () => {
+    const by = async (query: string, key: string) =>
+      (
+        (await get(`/api/records?limit=100&${query}`, "cataloger", w.a1)).json.records as Record<
+          string,
+          string
+        >[]
+      ).map((r) => r[key]);
+    const names = await by("sort=title", "title");
+    expect(await by("sort=title&dir=desc", "title")).toEqual([...names].reverse());
+    const newest = await by("sort=updated", "updatedAt");
+    expect(await by("", "updatedAt")).toEqual(newest);
+    expect(await by("sort=updated&dir=asc", "updatedAt")).toEqual([...newest].reverse());
+    const kinds = await by("sort=kind", "kind");
+    expect(kinds[0]).toBe("archival_unit");
+    expect(kinds.at(-1)).toBe("digital_asset");
+    expect((await by("sort=kind&dir=desc", "kind"))[0]).toBe("digital_asset");
+    expect((await by("sort=state", "state")).at(-1)).toBe("published");
+    expect((await by("sort=state&dir=desc", "state"))[0]).toBe("published");
+    expect((await get("/api/records?sort=title&dir=up", "cataloger", w.a1)).status).toBe(400);
+  });
+
+  it("goes to a page by its number and says how many there are (S-3500)", async () => {
+    const whole = await get("/api/records?sort=title&limit=100", "cataloger", w.a1);
+    expect(whole.json.total).toBeUndefined();
+    const all = titles(whole);
+    const third = await get("/api/records?sort=title&page=3&limit=2", "cataloger", w.a1);
+    expect(titles(third)).toEqual(all.slice(4, 6));
+    expect(third.json.total).toBe(all.length);
+    // Past the end there is nothing, and still the count to go back by.
+    const past = await get("/api/records?page=900&limit=2", "cataloger", w.a1);
+    expect([titles(past), past.json.total]).toEqual([[], all.length]);
+    // The count is of the filters, and never of another site's records.
+    const published = await get("/api/records?page=1&state=published", "cataloger", w.a1);
+    expect(published.json.total).toBe(1);
+    const elsewhere = await get("/api/records?page=1", "other", w.a2);
+    expect(elsewhere.json.total).toBe(2);
+    expect((await get("/api/records?page=2&after=2", "cataloger", w.a1)).status).toBe(400);
+    expect((await get("/api/records?page=0", "cataloger", w.a1)).status).toBe(400);
+  });
+
+  it("pages, counts and orders a search by a page's number (S-3500)", async () => {
+    const one = await get("/api/records?q=lantern&page=1&limit=1", "cataloger", w.a1);
+    const two = await get("/api/records?q=lantern&page=2&limit=1", "cataloger", w.a1);
+    expect([one.json.total, two.json.total]).toEqual([2, 2]);
+    expect([...titles(one), ...titles(two)].sort()).toEqual([
+      "Mantel lantern",
+      "Zebra lantern of tin",
+    ]);
+    const past = await get("/api/records?q=lantern&page=9&limit=1", "cataloger", w.a1);
+    expect([titles(past), past.json.total]).toEqual([[], 2]);
+    const z = await get("/api/records?q=lantern&page=1&sort=title&dir=desc", "cataloger", w.a1);
+    expect(titles(z)).toEqual(["Zebra lantern of tin", "Mantel lantern"]);
+    const none = await get("/api/records?q=nothingatall&page=1", "cataloger", w.a1);
+    expect([titles(none), none.json.total]).toEqual([[], 0]);
+  });
+
   it("never shows another site's or organization's records, even by count", async () => {
     // A cataloger on A2 sees A2's record and nothing of A1, with or without words.
     expect(titles(await get("/api/records", "other", w.a2))).toEqual([
@@ -275,7 +332,7 @@ describe("GET /api/records (the items list)", () => {
     }
     const state = await get("/api/records?state=lost", "cataloger", w.a1);
     expect([state.status, codes(state)]).toEqual([422, ["invalid_state"]]);
-    const after = await get("/api/records?after=99999", "cataloger", w.a1);
+    const after = await get("/api/records?after=9999999", "cataloger", w.a1);
     expect([after.status, codes(after)]).toEqual([422, ["invalid_offset"]]);
   });
 });

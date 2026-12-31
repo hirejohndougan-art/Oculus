@@ -1,0 +1,37 @@
+/* A recording's place at the top of its page (T-204i). */
+.flow {
+  flex: 999 1 540px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: linear-gradient(#0a1a2b, #12304d);
+  color: #ffffff;
+}
+.flowBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  padding: 4px 14px;
+}
+.flowBar a,
+.flowBar button,
+.flowBar a:hover,
+.flowBar button:hover {
+  color: #ffffff;
+}
+.flowBar button[class*="primary"] {
+  color: var(--on-accent);
+}
+.flowBar a:focus-visible,
+.flowBar button:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: -3px;
+}
+.flowTitle {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}

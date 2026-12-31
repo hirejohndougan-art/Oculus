@@ -28,6 +28,10 @@
  * (with the exhibition's `version`) and `POST /api/sets/:id/batch-exhibition/apply`
  * `{ action, exhibitionId, expectedVersion, records: [id] }` (one save of the exhibition).
  *
+ * Records ticked in the Items list, with no set (S-3510, record-picks.ts):
+ * `POST /api/picked-records` `{ action, recordIds, check?, confirm?, … }` and
+ * `POST /api/picked-records/undo` `{ steps }`.
+ *
  * STAFF ONLY. Every value in a reply is data.
  */
 import type { RecordService } from "@oculus/service";
@@ -45,6 +49,7 @@ import {
   previewBatchState,
   undoBatchEdit,
 } from "./record-batch.js";
+import { changePicked, undoPicked } from "./record-picks.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
@@ -220,6 +225,19 @@ export function recordSetApiRoutes(shared: Shared): OculusRoute[] {
           return refused(result, reply, log);
         }
         return result.value;
+      }),
+    })),
+    ...(
+      [
+        ["/api/picked-records", changePicked],
+        ["/api/picked-records/undo", undoPicked],
+      ] as const
+    ).map(([path, work]): OculusRoute => ({
+      method: "POST",
+      path,
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const result = await work(service, context, objectBody(request), limits);
+        return result.ok ? result.value : refused(result, reply, log);
       }),
     })),
     {

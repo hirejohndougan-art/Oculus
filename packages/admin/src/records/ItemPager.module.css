@@ -1,0 +1,30 @@
+/* Under the Items list (S-3500). */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.goto,
+.number,
+.size {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.number input {
+  width: 76px;
+  text-align: center;
+}
+.pager .size {
+  flex-direction: row;
+  margin-inline-start: auto;
+}
+.size button {
+  min-width: 84px;
+}
+@media (max-width: 640px) {
+  .pager .size {
+    margin-inline-start: 0;
+  }
+}

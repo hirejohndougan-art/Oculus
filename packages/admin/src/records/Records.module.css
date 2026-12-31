@@ -503,7 +503,7 @@
   background: var(--bar-fill);
   border-radius: 5px;
 }
-/* Viewing and downloading files (M-003): thumbnails, the actions and the viewer. */
+/* Viewing and downloading files (M-003): thumbnails and the actions; the viewer's are in FileViewer.module.css. */
 .thumbButton {
   display: inline-flex;
   align-items: center;
@@ -550,48 +550,6 @@
 }
 .downloadLink:hover {
   color: var(--link-hover);
-}
-.viewerDialog {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  background: var(--surface);
-  border: 2px solid var(--frame-charcoal);
-  border-radius: var(--radius-card);
-}
-.viewerDialog:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-.viewerHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-  overflow-wrap: break-word;
-}
-.viewerStage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 200px;
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-}
-.viewerImage {
-  display: block;
-  max-width: 100%;
-  max-height: 70vh;
-  object-fit: contain;
-}
-.viewerControls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
 }
 /* Changes waiting for approval (T-049). */
 .proposals {
@@ -930,16 +888,6 @@
   gap: 20px;
   align-items: stretch;
 }
-.flow {
-  flex: 999 1 540px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  background: linear-gradient(#0a1a2b, #12304d);
-  color: #ffffff;
-}
 /* A recording's page: its player where a scan's page has its picture (T-204i). */
 .recordingStage {
   flex: 1 1 auto;
@@ -953,72 +901,6 @@
   width: 100%;
   max-width: 760px;
   background: none;
-}
-.flowBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 10px;
-  padding: 4px 14px;
-}
-.flowBar a,
-.flowBar button,
-.flowBar a:hover,
-.flowBar button:hover {
-  color: #ffffff;
-}
-.flowBar button[class*="primary"] {
-  color: var(--on-accent);
-}
-.flowBar a:focus-visible,
-.flowBar button:focus-visible {
-  outline: 3px solid #ffffff;
-  outline-offset: -3px;
-}
-.flowTitle {
-  flex: 1 1 180px;
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-.facts {
-  flex: 1 1 260px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  list-style: none;
-  background: var(--border);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-}
-.facts li {
-  display: grid;
-  flex: 1 1 200px;
-  background: var(--surface);
-}
-.fact {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 58px;
-  padding: 8px 18px;
-  color: var(--ink);
-  text-decoration: none;
-  overflow-wrap: break-word;
-}
-.fact:hover {
-  background: var(--fill-soft);
-}
-.fact:focus-visible {
-  outline: 3px solid var(--link);
-  outline-offset: -3px;
-}
-.factName {
-  color: var(--text-muted);
-  font-size: var(--size-caption);
 }
 /* A panel on a record's tabs as one line, until it is opened (T-204d). */
 .panelLine {

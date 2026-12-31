@@ -45,6 +45,8 @@ export interface ScanEntry {
   readonly title: string;
   readonly mediaType?: string;
   readonly state: string;
+  /** Hidden from the public (S-3530). */
+  readonly hidden?: boolean;
   /** Its first picture, and the recipe it is shown with (S-2780). */
   readonly picture?: { readonly fileId: string; readonly adjust?: ImageAdjustment };
 }

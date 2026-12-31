@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui";
 import type { StoredFileEntry } from "./FilesPanel";
 import styles from "./Records.module.css";
+import viewer from "./FileViewer.module.css";
 import { t } from "../i18n";
 
 /** The URL of one of the asset's files: its bytes (`content`), inline view or thumbnail. */
@@ -82,7 +83,7 @@ export function FileViewer(props: Props) {
   return (
     <section
       ref={region}
-      className={styles.viewerDialog}
+      className={viewer.dialog}
       aria-label={t("admin.records.file_viewer.preview_of_current", { current: current.name })}
       tabIndex={-1}
       onKeyDown={(event) => {
@@ -95,13 +96,13 @@ export function FileViewer(props: Props) {
         event.preventDefault();
       }}
     >
-      <div className={styles.viewerHeader}>
+      <div className={viewer.header}>
         <h3 className={styles.sectionTitle}>{current.name}</h3>
         <p className={styles.meta} aria-live="polite">
           {t("admin.records.file_viewer.image_at_of_count_number", { at: at + 1, count })}
         </p>
       </div>
-      <div className={styles.viewerStage}>
+      <div className={viewer.stage}>
         {failed.has(current.id) ? (
           <p className={styles.meta} role="alert">
             {failed.get(current.id)}
@@ -109,7 +110,7 @@ export function FileViewer(props: Props) {
         ) : (
           <img
             key={current.id}
-            className={styles.viewerImage}
+            className={viewer.image}
             src={fileUrl(recordId, current.id, "view")}
             alt={current.name}
             onError={() => {
@@ -128,7 +129,7 @@ export function FileViewer(props: Props) {
           />
         )}
       </div>
-      <div className={styles.viewerControls}>
+      <div className={viewer.controls}>
         <Button
           variant="secondary"
           onPress={() => {

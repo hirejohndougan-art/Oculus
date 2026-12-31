@@ -33,7 +33,13 @@ import {
   type WorkflowState,
 } from "@oculus/core";
 import type { Queryable } from "./client.js";
-import { isKindList } from "./search.js";
+import {
+  isKindList,
+  isRecordListSort,
+  recordOrder,
+  usualDescending,
+  type RecordListSort,
+} from "./search.js";
 import { sql } from "./sql.js";
 
 /** One record as the items list shows it. */
@@ -52,9 +58,9 @@ export interface RecordList {
   readonly records: readonly ListedRecord[];
   /** Present when there are more: the offset of the next page. */
   readonly next?: number;
+  /** With `count`: how many there are on every page together. */
+  readonly total?: number;
 }
-
-export type RecordListSort = "updated" | "title";
 
 export interface RecordListOptions {
   /** Only records whose home site is one of these; `"all"` for every record (on no site too). */
@@ -63,8 +69,12 @@ export interface RecordListOptions {
   readonly recordType?: string;
   /** Only records of these kinds (S-1793). */
   readonly kinds?: readonly RecordKind[];
-  /** `updated` (default): last changed first; `title`: A to Z. */
+  /** The column it is ordered by, `updated` by default. */
   readonly sort?: RecordListSort;
+  /** The other way round; left out, the column's usual way (`usualDescending`). */
+  readonly descending?: boolean;
+  /** Count them all too (S-3500): asked only by the screen that shows how many pages there are. */
+  readonly count?: boolean;
   /** Rows to skip (0 to `MAX_LIST_OFFSET`). */
   readonly offset?: number;
   /** 1 to `MAX_LIST_LIMIT`, default 50. */
@@ -72,8 +82,11 @@ export interface RecordListOptions {
 }
 
 export const MAX_LIST_LIMIT = 100;
-/** The deepest page: past it, staff search or a filter finds the record. */
-export const MAX_LIST_OFFSET = 10_000;
+/**
+ * The deepest page: far past any catalog's end, so every record can be paged
+ * to (S-3500; it was 10,000). The caller's `statement_timeout` guards the cost.
+ */
+export const MAX_LIST_OFFSET = 1_000_000;
 
 function refused<T>(path: readonly string[], code: string, message: string): Validated<T> {
   return { ok: false, issues: [issue(path, code, message)] };
@@ -109,8 +122,8 @@ export async function listRecords(
   if (kinds !== undefined && !isKindList(kinds)) {
     return refused(["kinds"], "invalid_kinds", "kinds is a list of record kinds.");
   }
-  if (sort !== "updated" && sort !== "title") {
-    return refused(["sort"], "invalid_sort", "sort is updated or title.");
+  if (!isRecordListSort(sort)) {
+    return refused(["sort"], "invalid_sort", "sort is updated, title, kind or state.");
   }
   if (!Number.isInteger(offset) || offset < 0 || offset > MAX_LIST_OFFSET) {
     return refused(
@@ -127,10 +140,12 @@ export async function listRecords(
     );
   }
   const all = sites === "all";
-  const order =
-    sort === "title"
-      ? sql`ORDER BY lower(r.title), r.title, r.id`
-      : sql`ORDER BY r.updated_at DESC, r.id`;
+  const order = recordOrder(sort, options.descending ?? usualDescending(sort));
+  const wanted = sql`r.organization_id = ${organizationId}::uuid
+      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
+      AND (${state ?? null}::text IS NULL OR r.workflow_state = ${state ?? null}::text)
+      AND (${recordType ?? null}::text IS NULL OR r.record_type_key = ${recordType ?? null}::text)
+      AND (${kinds === undefined}::boolean OR r.kind = ANY(${kinds ?? []}::text[]))`;
   const rows = await db.rows<{
     id: string;
     title: string;
@@ -145,11 +160,7 @@ export async function listRecords(
            r.workflow_state, r.version,
            to_char(r.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
     FROM public.records r
-    WHERE r.organization_id = ${organizationId}::uuid
-      AND (${all}::boolean OR r.site_id = ANY(${all ? [] : [...sites]}::uuid[]))
-      AND (${state ?? null}::text IS NULL OR r.workflow_state = ${state ?? null}::text)
-      AND (${recordType ?? null}::text IS NULL OR r.record_type_key = ${recordType ?? null}::text)
-      AND (${kinds === undefined}::boolean OR r.kind = ANY(${kinds ?? []}::text[]))
+    WHERE ${wanted}
     ${order}
     OFFSET ${offset}::integer
     LIMIT ${limit + 1}::integer`);
@@ -169,11 +180,22 @@ export async function listRecords(
     });
   });
   const more = rows.length > limit && offset + limit <= MAX_LIST_OFFSET;
+  const total =
+    options.count === true
+      ? Number(
+          (
+            await db.rows<{ n: string }>(
+              sql`SELECT count(*)::text AS n FROM public.records r WHERE ${wanted}`,
+            )
+          )[0]?.n ?? 0,
+        )
+      : undefined;
   return {
     ok: true,
     value: Object.freeze({
       records: Object.freeze(records),
       ...(more ? { next: offset + limit } : {}),
+      ...(total === undefined ? {} : { total }),
     }),
   };
 }

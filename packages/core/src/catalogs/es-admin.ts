@@ -3643,8 +3643,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_list.status": "Estado",
   "admin.records.item_list.record_type": "Tipo de registro",
   "admin.records.item_list.order": "Orden",
-  "admin.records.item_list.search_results_come_best_match":
-    "Los resultados de la búsqueda aparecen con las mejores coincidencias primero.",
   "admin.records.item_list.loading_records": "Cargando registros…",
   "admin.records.item_list.load_the_records_again": "Volver a cargar los registros",
   "admin.records.item_list.no_records_match_try_other":
@@ -3670,7 +3668,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_list.title_a_to_z": "Título, de la A a la Z",
   "admin.records.item_list.the_records_couldn_t_be_loaded":
     "No se pudieron cargar los registros. {problem}",
-  "admin.records.item_list.what_page_pages_number": "{what}, página {pages, number}",
   "admin.records.name_composer.build_the_name_from_its": "Formar el nombre a partir de sus partes",
   "admin.records.name_composer.the_authorized_form_of_the": "La forma autorizada del nombre",
   "admin.records.name_composer.in_the_order_the_library":
@@ -8736,6 +8733,113 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Después de esto no se podrán recuperar la exhibición ni sus páginas. Sus fotos y registros se quedan en el archivo.",
   "exhibits.erase_yes": "Borrarla para siempre",
   "exhibits.leave_it": "Dejarla como está",
+  "items.pager.first": "Primera página",
+  "items.pager.last": "Última página",
+  "items.pager.page": "Página",
+  "items.pager.of": "de {pages, number}",
+  "items.pager.go": "Ir",
+  "items.pager.size": "Registros por página",
+  "items.list.caption":
+    "{what}, página {page, number} de {pages, number} ({total, plural, one {# registro} other {# registros}})",
+  "items.list.select": "Seleccionar",
+  "items.list.oldest": "Último cambio, el más antiguo primero",
+  "items.list.title_z": "Título, de la Z a la A",
+  "items.list.kind_a": "Clase y tipo, de la A a la Z",
+  "items.list.kind_z": "Clase y tipo, de la Z a la A",
+  "items.list.state_first": "Estado, borradores primero",
+  "items.list.state_last": "Estado, borradores al final",
+  "picked.group": "Varios registros a la vez",
+  "picked.select": "Seleccionar {title}",
+  "picked.select_page":
+    "{count, plural, one {Seleccionarlo} other {Seleccionar los # de esta página}}",
+  "picked.hint": "Marque registros para publicar, cambiar o eliminar varios a la vez.",
+  "picked.selected": "{count, number} seleccionados",
+  "picked.selected_elsewhere":
+    "{count, number} seleccionados ({elsewhere, number} en otras páginas)",
+  "picked.clear": "Quitar la selección",
+  "picked.working": "En curso: {done, number} de {of, number} listos",
+  "picked.publish": "Publicar",
+  "picked.draft": "Volver a borrador",
+  "picked.edit": "Cambiar un campo",
+  "picked.file": "Mover a una colección",
+  "picked.hide": "Ocultar fotos",
+  "picked.show": "Mostrar fotos",
+  "picked.delete": "Eliminar",
+  "picked.next": "Siguiente",
+  "picked.leave": "Dejarlos como están",
+  "picked.collection": "Colección",
+  "picked.publish_sure": "¿Publicar {count, plural, one {# registro} other {# registros}}?",
+  "picked.publish_what": "Cualquiera podrá verlos en el sitio público.",
+  "picked.publish_yes": "Publicarlos",
+  "picked.draft_sure": "¿Volver {count, plural, one {# registro} other {# registros}} a borrador?",
+  "picked.draft_what":
+    "Los que están en el sitio público se retiran de él. Puede volver a publicarlos.",
+  "picked.draft_yes": "Volverlos a borrador",
+  "picked.edit_sure": "¿Cambiar {count, plural, one {# registro} other {# registros}}?",
+  "picked.edit_what":
+    "Cada uno conserva su versión anterior en su historial, y después puede deshacerlo.",
+  "picked.edit_yes": "Cambiarlos",
+  "picked.file_sure":
+    "¿Mover {count, plural, one {# registro} other {# registros}} a esta colección?",
+  "picked.file_what":
+    "Un registro archivado en otra colección sale de ella. Después puede deshacerlo.",
+  "picked.file_yes": "Moverlos",
+  "picked.hide_sure":
+    "¿Ocultar al público {media, plural, one {# foto o archivo} other {# fotos y archivos}} de {count, plural, one {# registro} other {# registros}}?",
+  "picked.hide_what":
+    "Los visitantes ven en su lugar un aviso de que se pueden ver en persona. Los registros en sí no cambian.",
+  "picked.hide_yes": "Ocultarlas",
+  "picked.show_sure":
+    "¿Mostrar al público {media, plural, one {# foto o archivo} other {# fotos y archivos}} de {count, plural, one {# registro} other {# registros}}?",
+  "picked.show_what": "Los visitantes podrán verlas en todos los registros publicados.",
+  "picked.show_yes": "Mostrarlas",
+  "picked.delete_sure": "¿Eliminar {count, plural, one {# registro} other {# registros}}?",
+  "picked.delete_what": "Esperan unos días en Registros eliminados, donde se pueden recuperar.",
+  "picked.delete_yes": "Eliminarlos",
+  "picked.delete_files":
+    "{count, plural, one {# de ellos tiene} other {# de ellos tienen}} fotos o archivos. ¿Se eliminan también?",
+  "picked.delete_with": "Eliminarlos con sus fotos y archivos",
+  "picked.delete_keep": "Eliminarlos y conservar sus fotos y archivos",
+  "picked.none_can": "No se puede hacer nada con estos registros.",
+  "picked.same": "{count, plural, one {# ya está} other {# ya están}} así.",
+  "picked.cannot":
+    "{count, plural, one {# registro queda como estaba} other {# registros quedan como estaban}}:",
+  "picked.used":
+    "{count, plural, one {# se usa} other {# se usan}} en páginas o exhibiciones del sitio público, que {count, plural, one {lo perderían} other {los perderían}}:",
+  "picked.publish_done":
+    "{count, plural, one {# registro} other {# registros}}: publicación hecha.",
+  "picked.draft_done":
+    "{count, plural, one {# registro} other {# registros}}: de vuelta a borrador.",
+  "picked.edit_done": "{count, plural, one {# registro} other {# registros}}: cambio hecho.",
+  "picked.file_done": "{count, plural, one {# registro} other {# registros}}: traslado hecho.",
+  "picked.hide_done":
+    "Fotos de {count, plural, one {# registro} other {# registros}} ocultas al público.",
+  "picked.show_done":
+    "Fotos de {count, plural, one {# registro} other {# registros}} visibles para el público.",
+  "picked.delete_done": "{count, plural, one {# registro} other {# registros}}: eliminación hecha.",
+  "picked.see_deleted": "Ver Registros eliminados",
+  "picked.waiting":
+    "{count, plural, one {# registro} other {# registros}}: el cambio se hará cuando alguien lo apruebe.",
+  "picked.nothing": "Ya estaban así.",
+  "picked.left":
+    "{count, plural, one {# registro quedó como estaba} other {# registros quedaron como estaban}}:",
+  "picked.undo": "Deshacer en {count, plural, one {# registro} other {# registros}}",
+  "picked.undone": "{count, plural, one {# registro} other {# registros}}: como estaban antes.",
+  "picked.undo_public":
+    "Al deshacer, vuelven los valores anteriores a un campo que el público puede ver.",
+  "picked.undo_anyway": "Deshacer de todos modos",
+  "picked.not_undone": "Estos no se pudieron recuperar:",
+  "records.photos.hide": "Ocultar al público",
+  "records.photos.show_public": "Mostrar al público",
+  "records.photos.hidden": "Oculta",
+  "records.photos.hidden_named": "{title}, oculta al público",
+  "records.photos.hide_all": "Ocultar las {count, number} fotos",
+  "records.photos.show_all": "Mostrar las {count, number} fotos",
+  "records.photos.now_hidden":
+    "Oculta. Los visitantes ven en su lugar un aviso de que se puede ver en persona.",
+  "records.photos.now_shown": "El público puede verla donde su registro esté publicado.",
+  "records.photos.all_hidden": "Todas sus fotos están ocultas al público.",
+  "records.photos.all_shown": "El público puede ver todas sus fotos donde estén publicadas.",
   "exhibits.several.group": "Varias exhibiciones a la vez",
   "exhibits.several.select": "Seleccionar {name}",
   "exhibits.several.select_all": "{count, plural, one {Seleccionarla} other {Seleccionar las #}}",

@@ -2,6 +2,8 @@
 declare const styles: {
   readonly body: string;
   readonly buttons: string;
+  readonly hiddenSmall: string;
+  readonly hiddenWord: string;
   readonly none: string;
   readonly open: string;
   readonly openWord: string;

@@ -4,11 +4,10 @@
  * session ends or begins (`endSession`, session.ts), so the next person in
  * the same tab never sees them (T-046, D-083).
  */
-import type { ListParams } from "./queries";
+import type { ItemPageParams } from "./itemPages";
 
 export interface RememberedList {
-  readonly params: ListParams;
-  readonly pages: readonly (string | undefined)[];
+  readonly params: ItemPageParams;
 }
 
 const remembered = new Map<string, RememberedList>();
