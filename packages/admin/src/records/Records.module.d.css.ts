@@ -112,11 +112,6 @@ declare const styles: {
   readonly versionTitle: string;
   readonly versions: string;
   readonly viewPublic: string;
-  readonly viewerControls: string;
-  readonly viewerDialog: string;
-  readonly viewerHeader: string;
-  readonly viewerImage: string;
-  readonly viewerStage: string;
   readonly wide: string;
 };
 export default styles;

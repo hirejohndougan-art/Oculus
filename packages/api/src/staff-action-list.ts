@@ -1381,6 +1381,14 @@ export const STAFF_ACTIONS: Readonly<Record<string, StaffAction>> = Object.freez
     about:
       "POST /api/pastperfect-imports/plan?head=N: the files checked, nothing saved: what would be made, what is here already, what can't be made and why, and where every column goes. The body is the choices (JSON, N bytes) and the files after them (pastperfect-files.ts). importId is the import to run: the one these files were started with before, or new.",
   },
+  "POST /api/picked-records": {
+    about:
+      "Records ticked in the Items list, with no set: POST /api/picked-records { action, recordIds, check?, confirm?, … } and POST /api/picked-records/undo { steps }.",
+  },
+  "POST /api/picked-records/undo": {
+    about:
+      "Records ticked in the Items list, with no set: POST /api/picked-records { action, recordIds, check?, confirm?, … } and POST /api/picked-records/undo { steps }.",
+  },
   "POST /api/pledges": {
     about:
       "Pledges: GET /api/records/:id/pledges ({ pledges }, each with its standing where amounts may be seen), POST /api/pledges { pledge }, PUT /api/pledges/:id with If-Match, GET /api/pledges/:id/history.",
