@@ -56,7 +56,7 @@ Oculus refuses, and says why, while:
 - a donor recorded here also gave things to another site;
 - it is on the shared portal, or it is the organization's only site.
 
-Storage places and gifts belong to the organization, not to one site, so they are never touched.
+The site's storage places stay as they are, and so do gifts, which belong to the organization.
 
 To join two sites, ask for help before you move records.
 

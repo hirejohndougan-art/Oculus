@@ -796,13 +796,17 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   // -- Boxes and folders (S-371c, D-372) -------------------------------------
   // The admin's storage operations, with their permission checks: reading
   // takes records.view, making a box takes records.edit, on a whole-catalog
-  // grant on some site (they are the organization's, used by every site);
+  // grant on the place's own site (each site keeps its own storage, S-3540);
   // putting a record in one takes records.edit on its home site's catalog.
   {
     name: "list_containers",
     description:
-      'The organization\'s storage: the levels (such as Room, Shelf, Box, Folder) and its places, boxes and folders, each with its ID, path ("Archive room › Shelf A › Box 12"), level, the place it sits in (parentId) and, for a container, its type and number. Staff only. Lists at most 150 at a time (nextOffset for the rest); narrow with parentId (what is inside one place) or name before making a box, so as not to make one that exists. Use the IDs with create_container and put_in_container.',
+      'Each site\'s own storage: the levels (such as Room, Shelf, Box, Folder) and the places, boxes and folders, each with its ID, the site it belongs to (siteId), path ("Archive room › Shelf A › Box 12"), level, the place it sits in (parentId) and, for a container, its type and number. Staff only. Lists at most 150 at a time (nextOffset for the rest); narrow with parentId (what is inside one place) or name before making a box, so as not to make one that exists. Use the IDs with create_container and put_in_container.',
     input_schema: schema({
+      siteId: {
+        type: "string",
+        description: "Only this site's storage (optional; otherwise every site the person sees).",
+      },
       containersOnly: {
         type: "boolean",
         description: "Only boxes, folders and other containers (default false: every place).",
@@ -825,7 +829,10 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
     kind: "read",
     summary: () => ({}),
     run: async (service, context, input) => {
-      const read = await service.readStorage(context);
+      const read = await service.readStorage({
+        ...context,
+        ...(typeof input.siteId === "string" ? { siteId: input.siteId as never } : {}),
+      });
       if (!read.ok) return outcome(read);
       const { levels, locations } = read.value;
       const byId = new Map(locations.map((l) => [l.location.id as string, l.location]));
@@ -866,6 +873,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             : {}),
           locations: page.map(({ location: l, version }) => ({
             id: l.id,
+            siteId: l.siteId,
             name: l.name,
             path: path(l.id),
             kind: l.kind,
@@ -884,7 +892,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "create_container",
     description:
-      "Makes a box, folder or other container in the organization's storage, as the admin's Storage screen does: its name (unique among the places beside it, such as \"Box 12\"), its type (Box, Folder, Oversize folder, Map drawer, Shelf, or the organization's own), its number or letter, and the place or box it sits in (parentId, from list_containers; a folder's parent is its box). Its level is one below its parent's, or, at the top, the storage level named like its type; give level to choose another.",
+      "Makes a box, folder or other container in one site's storage (its parent's site, or give siteId for one at the top), as the admin's Storage screen does: its name (unique among the places beside it, such as \"Box 12\"), its type (Box, Folder, Oversize folder, Map drawer, Shelf, or the organization's own), its number or letter, and the place or box it sits in (parentId, from list_containers; a folder's parent is its box). Its level is one below its parent's, or, at the top, the storage level named like its type; give level to choose another.",
     input_schema: schema(
       {
         name: { type: "string", description: 'The label, such as "Box 12" or "Folder 3".' },
@@ -901,6 +909,11 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
           type: "integer",
           minimum: 0,
           description: "The storage level's index from list_containers' levels (optional).",
+        },
+        siteId: {
+          type: "string",
+          description:
+            "The site whose storage it is, from list_sites (needed at the top when there are several).",
         },
         barcode: { type: "string", description: "Its barcode (optional)." },
         note: { type: "string", description: "A staff note (optional)." },
@@ -945,6 +958,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
             level,
             container: true,
             containerType: input.containerType,
+            ...(input.siteId === undefined ? {} : { siteId: input.siteId }),
             ...(input.parentId === undefined ? {} : { parentId: input.parentId }),
             ...(input.indicator === undefined ? {} : { indicator: input.indicator }),
             ...(input.barcode === undefined ? {} : { barcode: input.barcode }),
@@ -959,7 +973,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "put_in_container",
     description:
-      'Puts up to 25 records in a box or folder (records whose home site\'s catalog you may edit), as of a day: each becomes the record\'s normal place, kept in its storage history. A record already in it, or in a folder inside it, is left; one moved after that day or away on loan is refused. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("moved", "unchanged" or "refused" with why).',
+      'Puts up to 25 records in a box or folder of their own site (records whose home site\'s catalog you may edit), as of a day: each becomes the record\'s normal place, kept in its storage history. A record already in it, or in a folder inside it, is left; one moved after that day or away on loan is refused. Give check: true to see what would happen without saving. Each record\'s outcome is listed ("moved", "unchanged" or "refused" with why).',
     input_schema: schema(
       {
         containerId: {

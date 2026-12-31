@@ -1049,7 +1049,7 @@ describe("containers in EAD (T-133e1, D-290)", () => {
       await w.service.saveStorageLocation(
         root,
         null,
-        { kind: "storage", name: "Invented EAD room", level: 0 },
+        { siteId: w.a1, kind: "storage", name: "Invented EAD room", level: 0 },
         { expectedVersion: 0 },
       ),
     ).location;
@@ -1058,6 +1058,7 @@ describe("containers in EAD (T-133e1, D-290)", () => {
         root,
         null,
         {
+          siteId: w.a1,
           kind: "storage",
           name: "Invented SECRETBOX",
           level: 2,

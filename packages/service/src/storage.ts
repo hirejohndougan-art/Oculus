@@ -627,6 +627,19 @@ export function storageOperations(run: SiteRunner): StorageOperations {
     return { ok: true, recordId, siteId: place.siteId };
   }
 
+  /** The site whose storage the person may change, when there is just one: nothing to ask. */
+  async function onlySite(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+  ): Promise<SiteId | undefined> {
+    const rows = await tx.rows<{ id: SiteId }>(
+      sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
+    );
+    const mine = rows.filter((r) => mayOnStorage(access, "records.edit", r.id));
+    return mine.length === 1 ? mine[0]?.id : undefined;
+  }
+
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
     const [row] = await tx.rows<{ today: string | null }>(
       sql`SELECT public.organization_local_day(${org}::uuid) AS today`,
@@ -758,7 +771,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             ? await storagePlaceSite(tx, who.organizationId, parentId)
             : undefined) ??
           who.siteId ??
-          undefined;
+          (await onlySite(tx, who.organizationId, may.access));
         if (locationId !== null && !mayOnStorage(may.access, "records.view", before)) {
           return UNKNOWN_LOCATION();
         }

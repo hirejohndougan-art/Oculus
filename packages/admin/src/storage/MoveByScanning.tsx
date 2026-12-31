@@ -71,7 +71,7 @@ export function MoveByScanning(props: { readonly siteId: string }) {
       setChoices([]);
       if (thing === null) {
         try {
-          const box = await findBarcode(text);
+          const box = await findBarcode(text, props.siteId);
           setThing({ kind: "box", location: box.location, version: box.version });
           setCode("");
           return;
@@ -94,7 +94,7 @@ export function MoveByScanning(props: { readonly siteId: string }) {
         return;
       }
       try {
-        const place = await findBarcode(text);
+        const place = await findBarcode(text, props.siteId);
         setTarget({ location: place.location, label: place.label });
         setCode("");
       } catch (error) {
@@ -117,7 +117,12 @@ export function MoveByScanning(props: { readonly siteId: string }) {
     void guard(async () => {
       if (thing.kind === "box") {
         const { id, ...fields } = thing.location;
-        await saveLocation(id, { ...fields, parentId: target.location.id }, thing.version);
+        await saveLocation(
+          id,
+          { ...fields, parentId: target.location.id },
+          thing.version,
+          props.siteId,
+        );
       } else {
         await api("/api/storage/moves", {
           method: "POST",

@@ -132,7 +132,7 @@ export async function makeCareWorld(): Promise<CareWorld> {
         await w.service.saveStorageLocation(
           me,
           null,
-          { kind: "storage", level: 0, name, ...extra },
+          { siteId: w.a1, kind: "storage", level: 0, name, ...extra },
           { expectedVersion: 0 },
         ),
       ).location.id,

@@ -23,6 +23,7 @@ import {
   saveProfile,
   sizeText,
   useStorage,
+  useStorageSite,
   type ContainerProfile,
   type LocationFields,
   type StorageLocation,
@@ -224,6 +225,7 @@ export function LocationForm(props: {
   const [note, setNote] = useState(existing?.note ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const site = useStorageSite();
   async function save() {
     setBusy(true);
     setProblem(null);
@@ -242,7 +244,7 @@ export function LocationForm(props: {
         security,
         note,
       });
-      await saveLocation(existing?.id ?? null, location, read.version);
+      await saveLocation(existing?.id ?? null, location, read.version, site);
       await queries.invalidateQueries({ queryKey: STORAGE_KEY });
       props.onDone();
     } catch (error) {

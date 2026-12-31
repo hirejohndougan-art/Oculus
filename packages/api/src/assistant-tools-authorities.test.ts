@@ -509,7 +509,12 @@ describe("boxes and folders through the tools (S-371c)", () => {
 
   it("makes a box at the Box level and a folder in it, one level down", async () => {
     const made = value(
-      await tool("create_container", { name: "Box 1", containerType: "Box", indicator: "1" }),
+      await tool("create_container", {
+        siteId: w.a1,
+        name: "Box 1",
+        containerType: "Box",
+        indicator: "1",
+      }),
     ) as { id: string; location: { level: number; container: boolean } };
     expect(made.location).toMatchObject({ level: 2, container: true });
     box = made.id;
@@ -537,6 +542,11 @@ describe("boxes and folders through the tools (S-371c)", () => {
       locations: { id: string }[];
     };
     expect(byName.locations.map((l) => l.id)).toEqual([box]);
+    // Each site's storage is its own (S-3540).
+    const elsewhere = value(await tool("list_containers", { siteId: w.a2 })) as {
+      locations: unknown[];
+    };
+    expect(elsewhere.locations).toEqual([]);
     const paged = value(await tool("list_containers", { offset: 1 })) as {
       count: number;
       locations: unknown[];
@@ -546,9 +556,9 @@ describe("boxes and folders through the tools (S-371c)", () => {
   });
 
   it("refuses a duplicate name beside it, an unknown parent, and an unplaceable type", async () => {
-    expect((await tool("create_container", { name: "Box 1", containerType: "Box" })).ok).toBe(
-      false,
-    );
+    expect(
+      (await tool("create_container", { siteId: w.a1, name: "Box 1", containerType: "Box" })).ok,
+    ).toBe(false);
     const parent = await tool("create_container", {
       name: "Folder 9",
       containerType: "Folder",

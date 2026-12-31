@@ -112,7 +112,7 @@ async function place(name: string, extra: Record<string, unknown> = {}, org = w.
     await w.service.saveStorageLocation(
       root(org),
       null,
-      { kind: "storage", name, level: 0, ...extra },
+      { siteId: org === w.b ? w.b1 : w.a1, kind: "storage", name, level: 0, ...extra },
       { expectedVersion: 0 },
     ),
   ).location.id as string;

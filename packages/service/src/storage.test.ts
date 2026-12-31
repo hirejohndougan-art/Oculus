@@ -611,7 +611,7 @@ describe("containers through the service (T-133a)", () => {
       s.owner
         .execute(sql`INSERT INTO public.storage_locations (organization_id, id, definition, updated_by)
         VALUES (${w.org}::uuid, ${id}::uuid,
-                ${JSON.stringify({ id, organizationId: w.org, kind: "storage", name: "X", level: 2, parentId: r2.id, container: true, barcode: "inv-0012" })}::jsonb,
+                ${JSON.stringify({ id, organizationId: w.org, siteId: w.site, kind: "storage", name: "X", level: 2, parentId: r2.id, container: true, barcode: "inv-0012" })}::jsonb,
                 ${w.cataloger}::uuid)`),
     ).rejects.toMatchObject({ code: "23505" });
     // Another organization's scan finds nothing.
@@ -666,12 +666,13 @@ describe("containers through the service (T-133a)", () => {
     expect(ok(await service.recordStorage(ctx(w, w.reader), w.vase.id)).whereabouts?.position).toBe(
       "Folder 3",
     );
-    // Someone who sees only another site's catalog sees the box but none of these records.
+    // To someone on another site only, the box isn't there: each site keeps its own storage (S-3540).
     const elsewhere = await makeSite(service, w.root, w.org, "Invented other site");
     const outsider = await folks.member(w.org, `outsider-${String(count)}`);
     await grant(service, w.root, w.org, { userId: outsider, role: "read_only", siteId: elsewhere });
-    const theirs = ok(await service.containerContents(ctx(w, outsider), box.id, { within: true }));
-    expect(theirs.records).toEqual([]);
+    expect(
+      codes(await service.containerContents(ctx(w, outsider), box.id, { within: true })),
+    ).toEqual(["unknown_location"]);
     // Another organization's box answers like a missing one.
     const other = await world();
     expect(codes(await service.containerContents(ctx(other, other.reader), box.id))).toEqual([
@@ -925,7 +926,7 @@ describe("many containers at once, and merging two (T-133f1)", () => {
         }),
       ),
     ).toEqual(["records_away"]);
-    // A cataloger of another site only: may change shelves, not move these records.
+    // A cataloger of another site only: these boxes aren't theirs to see or change (S-3540).
     const w2 = await world();
     const boxes = await shelfWithBoxes(w2);
     ok(
@@ -951,7 +952,7 @@ describe("many containers at once, and merging two (T-133f1)", () => {
           movedOn: "2026-01-03",
         }),
       ),
-    ).toEqual(["not_permitted"]);
+    ).toEqual(["unknown_location"]);
   });
 });
 
@@ -1339,5 +1340,180 @@ describe("label sheets (T-133d)", () => {
         }),
       ),
     ).toEqual(["not_permitted"]);
+  });
+});
+
+describe("each site's own storage (S-3540)", () => {
+  async function twoSites() {
+    await ready();
+    const w = await world();
+    const other = await makeSite(service, w.root, w.org, "Invented library site");
+    const librarian = await folks.member(w.org, `librarian-${String(count)}`);
+    await grant(service, w.root, w.org, { userId: librarian, role: "cataloger", siteId: other });
+    const book = ok(
+      await service.createRecord(
+        { organizationId: w.org, actor: actorOf(w.root), siteId: other },
+        { kind: "object", title: "Invented scrapbook", templateKey: "t-object", fields: {} },
+      ),
+    ).record;
+    const box = async (who: UserId, name: string, more: Record<string, unknown> = {}) =>
+      ok(
+        await service.saveStorageLocation(
+          ctx(w, who),
+          null,
+          { kind: "storage", name, level: 2, container: true, ...more },
+          { expectedVersion: 0 },
+        ),
+      ).location;
+    const ours = await box(w.cataloger, "Box 1", { barcode: "OURS-1" });
+    // The same name is free on the other site: the two lists are apart.
+    const theirs = await box(librarian, "Box 1", { barcode: "THEIRS-1" });
+    return { w, other, librarian, book, ours, theirs, box };
+  }
+  const listed = async (context: unknown) =>
+    ok(await service.readStorage(context))
+      .locations.map((l) => l.location.id)
+      .sort();
+
+  it("shows each site's people their own places, and the working site's only", async () => {
+    const { w, other, librarian, ours, theirs } = await twoSites();
+    expect([ours.siteId, theirs.siteId]).toEqual([w.site, other]);
+    expect(await listed(ctx(w, w.reader))).toEqual([ours.id]);
+    expect(await listed(ctx(w, librarian))).toEqual([theirs.id]);
+    // A system manager sees both, or the site they work in.
+    expect(await listed(ctx(w, w.root))).toEqual([ours.id, theirs.id].sort());
+    expect(await listed({ ...ctx(w, w.root), siteId: other })).toEqual([theirs.id]);
+    expect(codes(await service.readStorage({ ...ctx(w, librarian), siteId: w.site }))).toEqual([
+      "not_permitted",
+    ]);
+    // A scan finds this site's containers, and only the site's own.
+    expect(codes(await service.findByBarcode(ctx(w, librarian), "OURS-1"))).toEqual([
+      "unknown_barcode",
+    ]);
+    expect(
+      codes(await service.findByBarcode({ ...ctx(w, w.root), siteId: other }, "OURS-1")),
+    ).toEqual(["unknown_barcode"]);
+    expect(ok(await service.findByBarcode(ctx(w, w.root), "OURS-1")).location.id).toBe(ours.id);
+    expect(
+      codes(
+        await service.storageLabels(ctx(w, librarian), {
+          stock: "avery-5160",
+          locationIds: [ours.id],
+        }),
+      ),
+    ).not.toEqual([]);
+  });
+
+  it("lets no one change another site's places, or put one in the other's", async () => {
+    const { w, other, librarian, ours, theirs } = await twoSites();
+    const fields = { kind: "storage", name: "Box 1b", level: 2, container: true };
+    expect(
+      codes(
+        await service.saveStorageLocation(ctx(w, librarian), ours.id, fields, {
+          expectedVersion: 1,
+        }),
+      ),
+    ).toEqual(["unknown_location"]);
+    expect(
+      codes(
+        await service.saveStorageLocations(ctx(w, librarian), [
+          { locationId: ours.id, expectedVersion: 1, location: fields },
+        ]),
+      ),
+    ).toEqual(["unknown_location"]);
+    // Not made on a site the person may not edit, nor moved to another site by anyone.
+    expect(
+      codes(
+        await service.saveStorageLocation(
+          ctx(w, librarian),
+          null,
+          { ...fields, siteId: w.site },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["not_permitted"]);
+    expect(
+      codes(
+        await service.saveStorageLocation(
+          ctx(w, w.root),
+          ours.id,
+          { ...fields, siteId: other },
+          { expectedVersion: 1 },
+        ),
+      ),
+    ).toEqual(["other_site"]);
+    const folder = { kind: "storage", name: "Folder 1", level: 3, container: true };
+    expect(
+      codes(
+        await service.saveStorageLocation(
+          ctx(w, w.root),
+          null,
+          { ...folder, siteId: other, parentId: ours.id },
+          { expectedVersion: 0 },
+        ),
+      ),
+    ).toEqual(["other_site"]);
+    // In a box, a new folder takes the box's site; at the top with two sites, one is named.
+    const inside = ok(
+      await service.saveStorageLocation(
+        ctx(w, w.root),
+        null,
+        { ...folder, parentId: theirs.id },
+        { expectedVersion: 0 },
+      ),
+    ).location;
+    expect(inside.siteId).toBe(other);
+    expect(
+      codes(
+        await service.saveStorageLocation(ctx(w, w.root), null, fields, { expectedVersion: 0 }),
+      ),
+    ).toEqual(["site_required"]);
+    expect(
+      codes(
+        await service.mergeContainers(ctx(w, w.root), {
+          from: theirs.id,
+          into: ours.id,
+          movedOn: "2026-01-04",
+        }),
+      ),
+    ).toEqual(["other_site"]);
+  });
+
+  it("puts a record only in its own site's places", async () => {
+    const { w, book, ours, theirs } = await twoSites();
+    const move = (recordId: string, locationId: string) =>
+      service.recordMove(ctx(w, w.root), {
+        recordId,
+        locationId,
+        movedOn: "2026-01-02",
+        reason: "placement",
+      });
+    expect(codes(await move(book.id, ours.id))).toEqual(["other_site"]);
+    ok(await move(book.id, theirs.id));
+    for (const check of [true, false]) {
+      const results = ok(
+        await service.containerBatchMove(ctx(w, w.root), {
+          action: "into",
+          containerId: ours.id,
+          movedOn: "2026-01-03",
+          recordIds: [w.vase.id, book.id],
+          check,
+        }),
+      );
+      expect(results.map((r) => r.outcome)).toEqual(["moved", "refused"]);
+      expect(results[1]?.issues?.map((i) => i.code)).toEqual(["other_site"]);
+    }
+    const sheet = ok(
+      await service.placeFromSheet(ctx(w, w.root), {
+        placeId: theirs.id,
+        movedOn: "2026-01-04",
+        items: [{ recordId: w.vase.id, text: "Folder 2" }],
+        apply: true,
+      }),
+    );
+    expect(sheet.items.map((i) => i.outcome)).toEqual(["unplaced"]);
+    expect(ok(await service.recordStorage(ctx(w, w.root), w.vase.id)).whereabouts?.current.id).toBe(
+      ours.id,
+    );
   });
 });

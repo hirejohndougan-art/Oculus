@@ -6,7 +6,7 @@
  * No React here, so the rules are tested on their own.
  */
 import { api, serverWords } from "../api";
-import { saveLocation, type StorageView } from "../storage/queries";
+import { readStorage, saveLocation } from "../storage/queries";
 import type { FilledAgreement, LoanItemState, LoanView } from "../loans/model";
 import { CONDITION_CHOICES } from "./AddLoan";
 import { WizardProblem, type WizardStep } from "./model";
@@ -356,7 +356,7 @@ export async function carryOutLoanMove(
   if (placeId === "") {
     // Saved on an earlier try, or added by someone meanwhile: used, not made twice.
     const name = a.newPlace.trim().toLowerCase();
-    const known = (await api<StorageView>("/api/storage")).locations.find(
+    const known = (await readStorage(siteId)).locations.find(
       (l) =>
         l.location.kind === "external" &&
         l.location.agentId === a.agentId &&
@@ -369,6 +369,7 @@ export async function carryOutLoanMove(
       null,
       { kind: "external", name: a.newPlace.trim(), agentId: a.agentId },
       0,
+      siteId,
     );
     placeId = made.location.id;
   }

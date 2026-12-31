@@ -1616,6 +1616,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.a_page_on_your_sites":
     "A page on your sites (/exhibits/railroads) or a web address.",
   "admin.exhibitions.exhibition_screen.notes": "Notes",
+  "admin.exhibitions.exhibition_screen.other_site_place": "A place in another site's storage",
   "admin.exhibitions.exhibition_screen.where_the_objects_go_when":
     "Where the objects go when installed",
   "admin.exhibitions.exhibition_screen.curators": "Curators",
@@ -7305,6 +7306,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.places.box_sizes": "Box sizes",
   "admin.storage.places.lead":
     "Where everything is kept. Moving a box moves everything in it. Only staff see this.",
+  "admin.storage.places.lead_site":
+    "Where {site} keeps everything. Moving a box moves everything in it. Only staff see this.",
   "admin.storage.places.print_labels": "Print labels",
   "admin.storage.places.add_a_place": "Add a place",
   "admin.storage.places.find": "Find a place",

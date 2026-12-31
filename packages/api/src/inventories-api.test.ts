@@ -92,7 +92,7 @@ async function room(name: string): Promise<string> {
     await w.service.saveStorageLocation(
       { organizationId: w.a, actor: actorOf(w.root) },
       null,
-      { kind: "storage", name, level: 0 },
+      { siteId: w.a1, kind: "storage", name, level: 0 },
       { expectedVersion: 0 },
     ),
   ).location.id;

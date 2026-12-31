@@ -143,7 +143,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
     }
     // A place's barcode says where the person is now.
     try {
-      const place = await findBarcode(text);
+      const place = await findBarcode(text, siteId);
       setHere(place.location.id);
       setSaid(t("inventory.said_place", { place: place.label }));
       setCode("");
