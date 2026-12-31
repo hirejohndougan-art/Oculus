@@ -24,7 +24,6 @@ import {
   NOTIFICATION_GROUPS,
   NO_MARKS,
   isActiveNotification,
-  isClearableKind,
   isNotificationGroup,
   isNotificationLevel,
   isTimeZone,
@@ -331,7 +330,6 @@ export function notificationOperations(
         const kind = kindOfKey(key);
         const bad = refusal([field, i], "invalid_item", "That isn't a notification.");
         if (kind === undefined || typeof key !== "string") return bad;
-        const clearable = isClearableKind(kind);
         if (undoing) {
           const readLevel = own(item, "readLevel");
           const clearedLevel = own(item, "clearedLevel");
@@ -340,9 +338,8 @@ export function notificationOperations(
           if (
             !(readLevel === null || isNotificationLevel(readLevel)) ||
             !(clearedLevel === null || isNotificationLevel(clearedLevel)) ||
-            // No further than a snooze may go, or an urgent one could be put away for good (S-1999).
-            !(snoozedUntil === null || (day >= 0 && day <= furthest)) ||
-            (!clearable && clearedLevel !== null)
+            // No further than a snooze may go (S-1999).
+            !(snoozedUntil === null || (day >= 0 && day <= furthest))
           ) {
             return bad;
           }
@@ -358,13 +355,6 @@ export function notificationOperations(
         }
         const level = own(item, "level");
         if (!isNotificationLevel(level)) return bad;
-        if (action === "clear" && !clearable) {
-          return refusal(
-            [field, i],
-            "urgent_stays",
-            "An urgent notification can be snoozed, not cleared, until it is fixed.",
-          );
-        }
         wanted.set(key, { level, marks: NO_MARKS });
       }
       return run("changeNotifications", context, async (tx, who) => {

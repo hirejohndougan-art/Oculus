@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   SNOOZE_CHOICES,
-  isClearableKind,
+  isAnswerableKind,
   snoozeUntil,
   type StaffNotification,
 } from "@oculus/core/notifications";
@@ -155,19 +155,20 @@ export function NotificationRow(props: {
               >
                 {t("notifications.snooze")}
               </button>
-              {!isClearableKind(n.kind) ? null : (
-                <button
-                  type="button"
-                  className={styles.action}
-                  disabled={props.busy}
-                  aria-label={t(n.urgent ? "notifications.was_me_one" : "notifications.clear_one", {
+              <button
+                type="button"
+                className={styles.action}
+                disabled={props.busy}
+                aria-label={t(
+                  isAnswerableKind(n.kind) ? "notifications.was_me_one" : "notifications.clear_one",
+                  {
                     what: text,
-                  })}
-                  onClick={props.onClear}
-                >
-                  {t(n.urgent ? "notifications.was_me" : "notifications.clear")}
-                </button>
-              )}
+                  },
+                )}
+                onClick={props.onClear}
+              >
+                {t(isAnswerableKind(n.kind) ? "notifications.was_me" : "notifications.clear")}
+              </button>
             </>
           )}
         </div>

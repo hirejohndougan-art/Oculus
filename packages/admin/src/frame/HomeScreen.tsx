@@ -38,12 +38,10 @@ function Needs(props: { readonly siteId: string }) {
   const list = useNotifications();
   const top = useRef<HTMLHeadingElement>(null);
   const { act, busy, done, undo } = useNotificationActions(() => top.current?.focus());
-  const here = (list.data?.notifications ?? []).filter(
+  const active = (list.data?.notifications ?? []).filter(
     (n) => isActiveNotification(n) && (n.siteId === undefined || n.siteId === props.siteId),
   );
-  // The urgent ones are in the frame's own notes just above this.
-  const active = here.filter((n) => !n.urgent);
-  // As the bell orders them: review first, then what is due, then the rest.
+  // As the bell orders them: what is urgent first (S-3400), then review, then what is due, then the rest.
   const ordered: StaffNotification[] = groupsOf(active).flatMap((g) => [...g.items]);
   const shown = ordered.slice(0, NEEDS);
   return (
@@ -57,7 +55,7 @@ function Needs(props: { readonly siteId: string }) {
         ) : list.isError ? (
           <Note tone="amber">{problemText(list.error)}</Note>
         ) : shown.length === 0 ? (
-          <p>{here.length > 0 ? t("home.nothing_else") : t("home.nothing_needed")}</p>
+          <p>{t("home.nothing_needed")}</p>
         ) : (
           <ul className={styles.rows}>
             {shown.map((n) => {

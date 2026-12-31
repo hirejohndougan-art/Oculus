@@ -80,7 +80,7 @@ import type { ToolSetting } from "./assistant-tools.js";
 import { createAgent, type ClaudeTransport } from "./assistant-agent.js";
 import { createProblemRecorder, errorFacts, framesOf, jobProblemLogger } from "./problems.js";
 import { fileURLToPath } from "node:url";
-import { realpathSync } from "node:fs";
+import { accessSync, constants as fsConstants, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   databaseIdentity,
@@ -268,19 +268,63 @@ function inside(parent: string, child: string): boolean {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+/** Folders a web server may hand out as they are: an import's files are never put in one. */
+const WEB_FOLDERS = new Set(["public_html", "www", "htdocs", "httpdocs", "wwwroot"]);
+
+/**
+ * An import's folder when none is set: `<files folder>-imports/omeka` or
+ * `/newspapers`. Beside the files folder, so it is on the same disk, apart
+ * from it, and never another install's. The import makes it when first
+ * opened. None when the files folder is in a website's own folder, or
+ * nothing can be made beside it: the screen then says what to set.
+ */
+function ownImportFolder(
+  env: Readonly<Record<string, string | undefined>>,
+  name: "OCULUS_OMEKA_DIR" | "OCULUS_NEWSPAPER_DIR",
+): string | undefined {
+  const files = (env.OCULUS_FILES_DIR ?? "").trim();
+  if (files === "" || !isAbsolute(files)) return undefined;
+  const at = resolve(files);
+  // The top of a disk has nothing beside it.
+  if (dirname(at) === at) return undefined;
+  if (
+    realPath(at)
+      .split(/[\\/]+/)
+      .some((part) => WEB_FOLDERS.has(part))
+  )
+    return undefined;
+  if (at.split(/[\\/]+/).some((part) => WEB_FOLDERS.has(part))) return undefined;
+  const parent = `${at}-imports`;
+  const dir = join(parent, name === "OCULUS_OMEKA_DIR" ? "omeka" : "newspapers");
+  for (const place of [dir, parent, dirname(at)]) {
+    try {
+      accessSync(place, fsConstants.W_OK | fsConstants.X_OK);
+      return dir;
+    } catch (error) {
+      // Not made yet: the one above it decides.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return undefined;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The folder an import reads from, as a variable names it: absolute, and
  * apart from the files folder (S-602). One in the files folder, or holding
  * it, is refused: every file there is Oculus's own, named by its content,
  * and the clean-up and the checks walk it. Compared with links followed, as
  * far as the paths exist.
+ *
+ * Unset, Oculus takes one of its own beside the files folder (S-3420, John,
+ * 2026-12-30: no one should have to set it): `ownImportFolder`.
  */
 export function importFolderFrom(
   env: Readonly<Record<string, string | undefined>>,
   name: "OCULUS_OMEKA_DIR" | "OCULUS_NEWSPAPER_DIR",
 ): ImportFolder {
-  const dir = (env[name] ?? "").trim();
-  if (dir === "" || !isAbsolute(dir)) return {};
+  const set = (env[name] ?? "").trim();
+  const dir = set === "" ? ownImportFolder(env, name) : set;
+  if (dir === undefined || !isAbsolute(dir)) return {};
   const files = (env.OCULUS_FILES_DIR ?? "").trim();
   if (files !== "" && isAbsolute(files)) {
     const [a, b] = [realPath(files), realPath(dir)];
@@ -291,8 +335,8 @@ export function importFolderFrom(
 
 /**
  * The Omeka S import's folder (T-099b, D-528): `OCULUS_OMEKA_DIR`, an
- * absolute path outside the files folder; unset, relative or in it (S-602),
- * the import isn't offered.
+ * absolute path outside the files folder; relative or in it (S-602), the
+ * import isn't offered; unset, one beside the files folder (S-3420).
  */
 export function omekaDirFrom(
   env: Readonly<Record<string, string | undefined>>,
@@ -302,8 +346,8 @@ export function omekaDirFrom(
 
 /**
  * The newspaper batch import's folder (T-118b2, D-614): `OCULUS_NEWSPAPER_DIR`,
- * an absolute path outside the files folder; unset, relative or in it
- * (S-602), the import isn't offered.
+ * an absolute path outside the files folder; relative or in it (S-602), the
+ * import isn't offered; unset, one beside the files folder (S-3420).
  */
 export function newspaperDirFrom(
   env: Readonly<Record<string, string | undefined>>,
@@ -2249,6 +2293,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
         : {
             connector: {
               adminOrigin,
+              ...(options.desktop === true ? { desktop: true } : {}),
               // Seals the connector's upload addresses and downloads (T-128d).
               keyring: keys,
               downloadQueue,

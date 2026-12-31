@@ -433,7 +433,7 @@ describe("read, snooze, clear", () => {
     expect(await listOf(w.manager)).toEqual(before);
   });
 
-  it("refuses what isn't a change, and clearing an urgent one", async () => {
+  it("refuses what isn't a change", async () => {
     const good = { key: `${box}:${w.a1}`, level: 1 };
     for (const [body, code] of [
       [{ action: "burn", items: [good] }, "invalid_action"],
@@ -447,11 +447,10 @@ describe("read, snooze, clear", () => {
         { action: "snooze", items: [good], until: "tomorrow", timeZone: "Mars/X" },
         "invalid_time_zone",
       ],
-      [{ action: "clear", items: [{ key: "backup_failed:own", level: 1 }] }, "urgent_stays"],
       [
         {
           action: "undo",
-          undo: [{ key: "backup_failed:own", readLevel: 1, clearedLevel: 1, snoozedUntil: null }],
+          undo: [{ key: "backup_failed:own", readLevel: 1, clearedLevel: -1, snoozedUntil: null }],
         },
         "invalid_item",
       ],

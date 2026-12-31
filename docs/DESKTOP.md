@@ -55,6 +55,10 @@ Things to know about the public side on this computer (S-116, D-206):
 - **Other web pages in your browser can read what the public sites publish**, as on a server: published records and images are answered to any page (`Access-Control-Allow-Origin: *`). Nothing private is in them (D-206).
 - **Cookies are shared between the public sites here**, because browsers don't tell `localhost` ports apart. The public side sets no cookie today; when site passwords for visitors (T-080f) or "show a popup once" (T-088g2) set one, each cookie's name must carry its site's ID (D-206).
 
+## Using Claude with it
+
+The Claude desktop app can work in this Oculus and add photos and files to it (S-3410). System settings › Claude has a download, the Oculus extension, and the steps; the guide is [Claude and the Oculus on your own computer](guide/admin/claude-and-problems.md#claude-and-the-oculus-on-your-own-computer). It talks to this computer only, takes files only from the folders you choose, and does nothing until you press Allow on Oculus's own page. It keeps its pass in `%APPDATA%\Oculus for Claude` (on a Mac, `~/Library/Application Support/Oculus for Claude`).
+
 ## Two-step sign-in on this computer
 
 On a server, everyone signs in with a password **and** a second step (a code from an authenticator app or an email, D-215). On the desktop version that second step is optional (D-216):

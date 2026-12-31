@@ -1918,6 +1918,22 @@ export function refused(
 }
 
 // ---------------------------------------------------------------------------
+// Claude's own calls (S-3410): made and run by staff-actions.ts, loaded only with them.
+
+/** Requests made here for Claude, with who they are for (`signedIn` reads it). */
+export const claudeRequests = new WeakMap<
+  OculusRequest,
+  { readonly session: FullSession; readonly context: ServiceContext }
+>();
+
+/**
+ * The sessions made here for those calls. They say nothing of a system
+ * manager, so `recentSignIn`, which asks only system managers for their
+ * password again, knows them by this.
+ */
+export const claudeSessions = new WeakSet<FullSession>();
+
+// ---------------------------------------------------------------------------
 // The routes
 
 export type Handler = (
@@ -1976,6 +1992,17 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 
   function signedIn(bucket: RateBucket, unsafe: boolean, handler: Handler) {
     return async (request: OculusRequest, reply: OculusReply): Promise<unknown> => {
+      // A call the Claude connector made in this process (S-3410): known by the
+      // object itself, so nothing sent over the network is ever taken for one.
+      const claudes = claudeRequests.get(request);
+      if (claudes !== undefined) {
+        const site = request.headers[SITE_HEADER];
+        if (site !== undefined && !isSiteId(site)) throw new Refusal(422, "invalid_site");
+        return handler(request, reply, {
+          session: claudes.session,
+          context: { ...claudes.context, ...(site === undefined ? {} : { siteId: site }) },
+        });
+      }
       const token = request.cookies[OCULUS_COOKIES.session];
       if (token === undefined) throw new Refusal(401, "unauthenticated");
       // Before the database is asked: a change without the token (or with
@@ -2521,7 +2548,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       keyring: options.importKeys,
     });
 
-  return [
+  const all: OculusRoute[] = [
     {
       // An EAD import's dry run (T-059c3, D-107, D-142): the file is read
       // and planned, nothing is written.
@@ -4429,7 +4456,14 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
             ...(options.files === undefined ? {} : { files: options.files }),
             requestMaxBytes: options.requestMaxBytes,
           },
-          { service, db: db as TransactionalDb, log, signedIn },
+          {
+            service,
+            db: db as TransactionalDb,
+            log,
+            signedIn,
+            // What the admin's screens can do, for the connector's actions (S-3410).
+            staffRoutes: () => all,
+          },
         )
       : []),
     // Deed of gift templates (T-069d, D-145).
@@ -6805,6 +6839,7 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
       }),
     },
   ];
+  return all;
 
   /** One of a share's moves (D-094): no body. */
   function shareMove(
@@ -6831,7 +6866,8 @@ export function staffApiRoutes(options: StaffApiOptions): OculusRoute[] {
 export function recentSignIn(session: FullSession): void {
   // Anyone else is the service's to refuse (`not_permitted`), so a person
   // who may not make the change is never told to sign in again for it.
-  if (session.systemAdmin && !session.recentlyAuthenticated) {
+  // Claude's calls (S-3410) never carry one, whoever they are for.
+  if ((session.systemAdmin || claudeSessions.has(session)) && !session.recentlyAuthenticated) {
     throw new Refusal(403, "reauthentication_required");
   }
 }

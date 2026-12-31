@@ -2335,7 +2335,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.loading": "Loading…",
   "omeka_import.not_permitted": "Only system managers can import from Omeka S.",
   "omeka_import.not_configured":
-    "The import isn't set up on this server. Whoever runs it sets OCULUS_OMEKA_DIR to a folder with room for the Omeka files (several gigabytes for a large archive), then restarts Oculus.",
+    "Oculus couldn't make a folder for the import by itself on this server. Whoever runs it sets OCULUS_OMEKA_DIR to a folder with room for the Omeka files (several gigabytes for a large archive), then restarts Oculus.",
   "omeka_import.read.title": "1. Read the Omeka site",
   "omeka_import.read.lead":
     "Oculus reads the Omeka S API page by page, slowly, and downloads each original. Nothing is added to Oculus yet. Use a key of an Omeka user who can only read; it is used for this read and never kept.",

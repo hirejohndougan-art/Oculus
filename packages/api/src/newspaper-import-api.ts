@@ -11,7 +11,7 @@
  * - `GET /api/newspaper-import/report?batch=`: that batch's last report.
  *
  * **The workspace** is a folder the host sets (`OCULUS_NEWSPAPER_DIR`, an
- * absolute path; unset, the import isn't offered), with one folder per
+ * absolute path; unset, one beside the files folder, S-3420), with one folder per
  * organization holding the batches as copied there (NDNP or CCS, one folder
  * each) and `_reports/` the last report of each. Never inside
  * `OCULUS_FILES_DIR`, as the Omeka import's (D-528; refused, S-602).

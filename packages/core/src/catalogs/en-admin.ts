@@ -4432,7 +4432,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.screens.move_to_authenticator.start_setting_up": "Start setting up",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Two-step sign-in",
   "two_step.wrong_codes":
-    'Wrong codes were typed for your account {recent, plural, one {once} other {# times}} in the last 30 days, the last on {when}, by someone who had already given the right password. If that was you, choose "That was me" on the notification and it goes away. If it wasn\'t, choose a new password with "Forgot your password?" on the sign-in screen, and tell your system manager.',
+    'Wrong codes were typed for your account {recent, plural, one {once} other {# times}} in the last 30 days, the last on {when}, by someone who had already given the right password. If that was you, choose "That was me" on the notification, in the bell, and it goes away. If it wasn\'t, choose a new password with "Forgot your password?" on the sign-in screen, and tell your system manager.',
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "There is nothing to change here: your two-step sign-in already uses an authenticator app, or your organization uses emailed codes only. To change it, ask a system manager to reset it.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -4951,6 +4951,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.claude_connector": "Claude connector",
   "admin.settings.claude_settings.lets_staff_connect_claude_s":
     "Lets staff connect Claude's own apps (claude.ai, the desktop and phone apps, Claude Code) to Oculus, each signing in with their Oculus account (\"Sign in with Oculus\"). It needs no API key: Claude works on each person's own Claude plan. The same levels below decide what it may do, and each person chooses read-only, changes, or everything when they connect.",
+  "admin.settings.claude_settings.desktop_why":
+    "To use the Claude app with the Oculus on this computer, add the Oculus extension to it:",
+  "admin.settings.claude_settings.desktop_step_save":
+    "Save these settings, then give yourself a level under Who can use Claude, below.",
+  "admin.settings.claude_settings.desktop_step_download": "Download the Oculus extension",
+  "admin.settings.claude_settings.desktop_step_install":
+    "Open the downloaded file. The Claude app asks to install it. Choose the folders your photos and files are in.",
+  "admin.settings.claude_settings.desktop_step_connect":
+    'In Claude, say "Connect to Oculus". A page opens here: choose what Claude may do and press Allow.',
+  "admin.settings.claude_settings.desktop_privacy":
+    "Oculus must be open while Claude uses it. What Claude reads is sent to Anthropic under your own Claude account; files go straight into Oculus.",
   "admin.settings.claude_settings.server_logs": "Claude can read the server's log files",
   "admin.settings.claude_settings.server_logs_help":
     "For system managers' connections only. When a page or a background job crashes, Claude can read the end of the server's page, job and update logs to find out why. It can't change them or open any other file, and passwords, keys, email and network addresses are blanked out first. Each time is listed under What Claude has done.",
@@ -7636,7 +7647,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "When the other copy was last found unchanged, choose Put back from the other copy: Oculus reads that copy again first and writes it over the damaged one only if it is still unchanged. Oculus never does this by itself; a second copy found missing is copied there again by the background job. A file over 1 GB is put back by hand (the second location keeps the files folder's layout).",
   "preservation.fixity.new": "New:",
   "preservation.fixity.unseen":
-    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} A message stays at the top of every screen until someone has.",
+    "{count, plural, one {# file failed its check and nobody has looked yet.} other {# files failed their check and nobody has looked yet.}} The bell shows it as urgent until someone has.",
   "preservation.fixity.emailed": "System managers are emailed once about each.",
   "preservation.fixity.no_email":
     "Email isn't set up on this server, so nobody was emailed. Whoever runs the server can turn it on.",
@@ -9740,7 +9751,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.category.safekeeping": "Files and safekeeping",
   "home.needs": "What needs you today",
   "home.nothing_needed": "Nothing needs you right now.",
-  "home.nothing_else": "Nothing else needs you right now.",
   "home.not_today": "Not today",
   "home.not_today_one": "Not today: {what}",
   "home.see_all": "See all {count}",
@@ -12934,10 +12944,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "newspaper_import.not_permitted":
     "Only system managers and this site's managers can import newspaper batches.",
   "newspaper_import.not_configured":
-    "The import isn't set up on this server. Whoever runs it sets OCULUS_NEWSPAPER_DIR to a folder with room for the batches, copies each batch into a folder of its own under the organization's folder there, then restarts Oculus.",
+    "Oculus couldn't make a folder for the import by itself on this server. Whoever runs it sets OCULUS_NEWSPAPER_DIR to a folder with room for the batches, copies each batch into a folder of its own under the organization's folder there, then restarts Oculus.",
   "newspaper_import.folder_in_files":
     "The import can't be used: OCULUS_NEWSPAPER_DIR names a folder inside the files folder, or one that holds it. Whoever runs the server chooses a folder of its own, moves the batches there, then restarts Oculus.",
-  "newspaper_import.none": "No batches have been copied to the server yet.",
+  "newspaper_import.none":
+    "No batches have been copied to the server yet. Whoever runs it copies each one into a folder of its own, in the import folder Oculus made beside its files folder. The administrator's guide says exactly where, under Settings.",
   "newspaper_import.languages": "The text's languages",
   "newspaper_import.languages_help": "Three-letter codes joined with +, such as eng or eng+spa.",
   "newspaper_import.run": "Import {batch} into {site}",
@@ -13976,18 +13987,18 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Staff notifications (T-202, D-820).
   "notifications.title": "Notifications",
   "notifications.bell":
-    "Notifications, {count, plural, =0 {none unread} one {# unread} other {# unread}}",
+    "Notifications, {count, plural, =0 {none unread} one {# unread} other {# unread}}{urgent, plural, =0 {} other {, # urgent}}",
   "notifications.none": "Nothing needs you right now.",
   "notifications.new": "Unread:",
   "notifications.urgent": "Urgent",
   "notifications.mark_all_read": "Mark all read",
   "notifications.close": "Close",
-  "notifications.clear": "Clear",
-  "notifications.clear_one": "Clear: {what}",
+  "notifications.clear": "Dismiss",
+  "notifications.clear_one": "Dismiss: {what}",
   "notifications.was_me": "That was me",
   "notifications.was_me_one": "That was me: {what}",
-  "notifications.clear_group": "Clear group",
-  "notifications.clear_group_named": "Clear group: {group}",
+  "notifications.clear_group": "Dismiss group",
+  "notifications.clear_group_named": "Dismiss group: {group}",
   "notifications.restore": "Bring back",
   "notifications.restore_one": "Bring back: {what}",
   "notifications.snooze": "Snooze",
@@ -14000,24 +14011,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.snooze.set": "Snooze",
   "notifications.snooze.not_a_day": "Pick a day after today, within a year.",
   "notifications.snoozed_until": "Snoozed until {when}",
-  "notifications.cleared": "Cleared",
+  "notifications.cleared": "Dismissed",
   "notifications.undo": "Undo",
   "notifications.undone": "Put back as it was.",
   "notifications.done.read": "{count, plural, one {Marked read.} other {# marked read.}}",
   "notifications.done.unread": "{count, plural, one {Marked unread.} other {# marked unread.}}",
-  "notifications.done.clear": "{count, plural, one {Cleared.} other {# cleared.}}",
+  "notifications.done.clear": "{count, plural, one {Dismissed.} other {# dismissed.}}",
   "notifications.done.restore": "{count, plural, one {Brought back.} other {# brought back.}}",
   "notifications.done.snooze": "{count, plural, one {Snoozed.} other {# snoozed.}}",
   "notifications.more_in_group": "{count, plural, one {# more} other {# more}} in this group.",
   "notifications.view_all": "View all",
   "notifications.lead":
-    "What needs you, and what happened to your work, on every site you use. Snoozing or clearing one changes only your own list.",
+    "What needs you, and what happened to your work, on every site you use. Snoozing or dismissing one changes only your own list.",
   "notifications.filter": "Filter notifications",
   "notifications.show": "Show",
   "notifications.view.now": "In the bell now",
   "notifications.view.unread": "Unread",
   "notifications.view.snoozed": "Snoozed",
-  "notifications.view.cleared": "Cleared",
+  "notifications.view.cleared": "Dismissed",
   "notifications.group": "Group",
   "notifications.every_group": "Every group",
   "notifications.site": "Site",
@@ -14027,8 +14038,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.select_all": "Select all shown",
   "notifications.selected": "{count, plural, =0 {None selected} other {# selected}}",
   "notifications.mark_read": "Mark read",
-  "notifications.urgent_stay":
-    "Urgent ones can be snoozed, but stay until they are fixed. A sign-in alert goes once you say it was you.",
+  "notifications.urgent_not_fixed":
+    "Dismissing an urgent one doesn't fix it. It comes back if it happens again.",
   "notifications.none_match": "No notifications match.",
   "notifications.show_more": "Show more ({count} left)",
   "notifications.home": "Back to your sites",
@@ -14043,11 +14054,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "notifications.group.work": "Your work",
   "notifications.group.system": "System",
   "notifications.group.security": "Security",
-  "notifications.banner": "Urgent",
-  "notifications.look": "Look at it",
-  "notifications.look_at": "Look at it: {what}",
-  "notifications.snooze_tomorrow": "Snooze until tomorrow",
-  "notifications.snooze_tomorrow_one": "Snooze until tomorrow: {what}",
   // What each kind says: no donor, no visitor, no NAGPRA or protocol detail.
   "notifications.kind.records_to_review":
     "{count, plural, one {# record is} other {#{more, select, yes {+} other {}} records are}} waiting for review",

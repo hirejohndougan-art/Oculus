@@ -4521,7 +4521,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.screens.move_to_authenticator.start_setting_up": "Empezar la configuración",
   "admin.screens.move_to_authenticator.two_step_sign_in": "Inicio de sesión en dos pasos",
   "two_step.wrong_codes":
-    "Se escribieron códigos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días, la última el {when}, por alguien que ya había dado la contraseña correcta. Si fue usted, elija «Fui yo» en la notificación y desaparecerá. Si no, elija una contraseña nueva con «¿Olvidó su contraseña?» en la pantalla de inicio de sesión y avise a su administrador del sistema.",
+    "Se escribieron códigos incorrectos para su cuenta {recent, plural, one {una vez} other {# veces}} en los últimos 30 días, la última el {when}, por alguien que ya había dado la contraseña correcta. Si fue usted, elija «Fui yo» en la notificación, en la campana, y desaparecerá. Si no, elija una contraseña nueva con «¿Olvidó su contraseña?» en la pantalla de inicio de sesión y avise a su administrador del sistema.",
   "admin.screens.move_to_authenticator.there_is_nothing_to_change":
     "Aquí no hay nada que cambiar: su inicio de sesión en dos pasos ya usa una aplicación de autenticación, o su organización solo usa códigos enviados por correo. Para cambiarlo, pida a un administrador del sistema que lo restablezca.",
   "admin.screens.move_to_authenticator.your_organization_now_asks_everyone_to":
@@ -5059,6 +5059,17 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.claude_settings.claude_connector": "Conector de Claude",
   "admin.settings.claude_settings.lets_staff_connect_claude_s":
     "Permite que el personal conecte las aplicaciones de Claude (claude.ai, las aplicaciones de escritorio y teléfono, Claude Code) a Oculus, cada persona iniciando sesión con su cuenta de Oculus («Sign in with Oculus»). No necesita clave de API: Claude funciona con el plan de Claude de cada persona. Los mismos niveles de abajo deciden lo que puede hacer, y cada persona elige solo lectura, cambios o todo al conectarse.",
+  "admin.settings.claude_settings.desktop_why":
+    "Para usar la aplicación de Claude con el Oculus de este equipo, añádale la extensión de Oculus:",
+  "admin.settings.claude_settings.desktop_step_save":
+    "Guarde esta configuración y luego asígnese un nivel en la lista de quién puede usar Claude, más abajo.",
+  "admin.settings.claude_settings.desktop_step_download": "Descargar la extensión de Oculus",
+  "admin.settings.claude_settings.desktop_step_install":
+    "Abra el archivo descargado. La aplicación de Claude le pedirá instalarlo. Elija las carpetas donde están sus fotos y archivos.",
+  "admin.settings.claude_settings.desktop_step_connect":
+    "En Claude, escriba «Conéctate a Oculus». Se abre una página aquí: elija qué puede hacer Claude y pulse Permitir.",
+  "admin.settings.claude_settings.desktop_privacy":
+    "Oculus debe estar abierto mientras Claude lo usa. Lo que Claude lee se envía a Anthropic con su propia cuenta de Claude; los archivos van directamente a Oculus.",
   "admin.settings.claude_settings.server_logs": "Claude puede leer los registros del servidor",
   "admin.settings.claude_settings.server_logs_help":
     "Solo para las conexiones de los administradores del sistema. Cuando una página o una tarea en segundo plano falla, Claude puede leer el final de los registros de páginas, tareas y actualizaciones del servidor para averiguar por qué. No puede cambiarlos ni abrir ningún otro archivo, y antes se ocultan contraseñas, claves, direcciones de correo y direcciones de red. Cada lectura aparece en lo que ha hecho Claude.",
@@ -9928,7 +9939,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "settings.category.safekeeping": "Archivos y resguardo",
   "home.needs": "Lo que le espera hoy",
   "home.nothing_needed": "Nada le espera en este momento.",
-  "home.nothing_else": "Nada más le espera en este momento.",
   "home.not_today": "Hoy no",
   "home.not_today_one": "Hoy no: {what}",
   "home.see_all": "Ver los {count}",
@@ -13006,10 +13016,11 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "newspaper_import.not_permitted":
     "Solo los administradores del sistema y los de este sitio pueden importar lotes de periódicos.",
   "newspaper_import.not_configured":
-    "La importación no está configurada en este servidor. Quien lo administra asigna a OCULUS_NEWSPAPER_DIR una carpeta con espacio para los lotes, copia cada lote en una carpeta propia dentro de la carpeta de la organización allí y reinicia Oculus.",
+    "Oculus no pudo crear por sí mismo una carpeta para la importación en este servidor. Quien lo administra asigna a OCULUS_NEWSPAPER_DIR una carpeta con espacio para los lotes, copia cada lote en una carpeta propia dentro de la carpeta de la organización allí y reinicia Oculus.",
   "newspaper_import.folder_in_files":
     "No se puede usar la importación: OCULUS_NEWSPAPER_DIR indica una carpeta que está dentro de la carpeta de archivos, o una que la contiene. Quien administra el servidor elige una carpeta aparte, traslada allí los lotes y reinicia Oculus.",
-  "newspaper_import.none": "Todavía no se ha copiado ningún lote al servidor.",
+  "newspaper_import.none":
+    "Todavía no se ha copiado ningún lote al servidor. Quien lo administra copia cada uno en una carpeta propia, en la carpeta de importación que Oculus creó junto a su carpeta de archivos. La guía del administrador indica exactamente dónde, en Settings.",
   "newspaper_import.languages": "Idiomas del texto",
   "newspaper_import.languages_help": "Códigos de tres letras unidos con +, como eng o eng+spa.",
   "newspaper_import.run": "Importar {batch} a {site}",
@@ -14023,7 +14034,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "{sent, plural, =0 {No se envió correo a nadie} one {Se envió correo a # persona} other {Se envió correo a # personas}} sobre {reminded, plural, =0 {nada} one {# devolución} other {# devoluciones}}; {skipped, plural, =0 {ninguna omitida} one {# omitida} other {# omitidas}}.",
   "notifications.title": "Notificaciones",
   "notifications.bell":
-    "Notificaciones, {count, plural, =0 {ninguna sin leer} one {# sin leer} other {# sin leer}}",
+    "Notificaciones, {count, plural, =0 {ninguna sin leer} one {# sin leer} other {# sin leer}}{urgent, plural, =0 {} one {, # urgente} other {, # urgentes}}",
   "notifications.none": "Nada requiere su atención por ahora.",
   "notifications.new": "Sin leer:",
   "notifications.urgent": "Urgente",
@@ -14077,8 +14088,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.selected":
     "{count, plural, =0 {Ninguna seleccionada} one {# seleccionada} other {# seleccionadas}}",
   "notifications.mark_read": "Marcar como leídas",
-  "notifications.urgent_stay":
-    "Las urgentes se pueden posponer, pero permanecen hasta que se resuelvan. Una alerta de inicio de sesión desaparece cuando usted indica que fue usted.",
+  "notifications.urgent_not_fixed":
+    "Descartar una urgente no la resuelve. Vuelve si ocurre otra vez.",
   "notifications.none_match": "Ninguna notificación coincide.",
   "notifications.show_more": "Mostrar más (quedan {count})",
   "notifications.home": "Volver a sus sitios",
@@ -14093,11 +14104,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "notifications.group.work": "Su trabajo",
   "notifications.group.system": "Sistema",
   "notifications.group.security": "Seguridad",
-  "notifications.banner": "Urgente",
-  "notifications.look": "Verlo",
-  "notifications.look_at": "Verlo: {what}",
-  "notifications.snooze_tomorrow": "Posponer hasta mañana",
-  "notifications.snooze_tomorrow_one": "Posponer hasta mañana: {what}",
   "notifications.kind.records_to_review":
     "{count, plural, one {# registro está} other {#{more, select, yes {+} other {}} registros están}} en espera de revisión",
   "notifications.kind.changes_to_review":
@@ -15335,7 +15341,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "omeka_import.not_permitted":
     "Solo los administradores del sistema pueden importar desde Omeka S.",
   "omeka_import.not_configured":
-    "La importación no está configurada en este servidor. Quien lo administra define OCULUS_OMEKA_DIR como una carpeta con espacio para los archivos de Omeka (varios gigabytes para un archivo grande) y luego reinicia Oculus.",
+    "Oculus no pudo crear por sí mismo una carpeta para la importación en este servidor. Quien lo administra define OCULUS_OMEKA_DIR como una carpeta con espacio para los archivos de Omeka (varios gigabytes para un archivo grande) y luego reinicia Oculus.",
   "omeka_import.read.title": "1. Leer el sitio de Omeka",
   "omeka_import.read.lead":
     "Oculus lee la API de Omeka S página por página, despacio, y descarga cada original. Todavía no se agrega nada a Oculus. Use una clave de un usuario de Omeka que solo pueda leer; se usa para esta lectura y nunca se conserva.",
@@ -15685,7 +15691,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Este registro tiene números de identificación. Se eliminan con él y, mientras tanto, quedan libres para otros registros. Al restaurarlo desde la lista de eliminados los recupera, si ningún otro registro ha tomado uno.",
   "preservation.fixity.new": "Nuevo:",
   "preservation.fixity.unseen":
-    "{count, plural, one {# archivo no pasó su comprobación y nadie lo ha revisado todavía.} other {# archivos no pasaron su comprobación y nadie los ha revisado todavía.}} Un mensaje permanece en la parte superior de todas las pantallas hasta que alguien lo haga.",
+    "{count, plural, one {# archivo no pasó su comprobación y nadie lo ha revisado todavía.} other {# archivos no pasaron su comprobación y nadie los ha revisado todavía.}} La campana lo muestra como urgente hasta que alguien lo haga.",
   "preservation.fixity.emailed":
     "Se envía un solo correo sobre cada uno a los administradores del sistema.",
   "preservation.fixity.no_email":

@@ -1,7 +1,7 @@
 // The import folders and the files folder kept apart (S-602): one inside
 // the other is refused either way round, through a link too, before the
 // folder is even made; a neighbour with a longer name is fine.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -45,5 +45,40 @@ describe("importFolderFrom", () => {
     }
     expect(newspaperDirFrom({ OCULUS_NEWSPAPER_DIR: "batches" })).toBeUndefined();
     expect(newspaperDirFrom({})).toBeUndefined();
+  });
+
+  it("takes one of its own beside the files folder when none is set, apart for each import", () => {
+    const OCULUS_FILES_DIR = join(base, "files");
+    expect(importFolderFrom({ OCULUS_FILES_DIR }, "OCULUS_OMEKA_DIR")).toEqual({
+      dir: join(base, "files-imports", "omeka"),
+    });
+    expect(newspaperDirFrom({ OCULUS_FILES_DIR: `${OCULUS_FILES_DIR}/` })).toBe(
+      join(base, "files-imports", "newspapers"),
+    );
+    // One set by hand is still the one used, and a wrong one is never replaced.
+    const set = join(base, "later");
+    expect(omekaDirFrom({ OCULUS_FILES_DIR, OCULUS_OMEKA_DIR: set })).toBe(set);
+    expect(omekaDirFrom({ OCULUS_FILES_DIR, OCULUS_OMEKA_DIR: "omeka" })).toBeUndefined();
+  });
+
+  it("takes none in a website's folder, through a link either, or where nothing can be made", () => {
+    const web = join(base, "public_html", "files");
+    mkdirSync(web, { recursive: true });
+    symlinkSync(web, join(base, "weblink"));
+    // A file where the folder would be.
+    mkdirSync(join(base, "other"));
+    writeFileSync(join(base, "other-imports"), "");
+    for (const OCULUS_FILES_DIR of [
+      web,
+      join(base, "weblink"),
+      join(base, "other"),
+      join(base, "no", "such", "place"),
+      "files",
+      "/",
+    ]) {
+      expect(importFolderFrom({ OCULUS_FILES_DIR }, "OCULUS_OMEKA_DIR"), OCULUS_FILES_DIR).toEqual(
+        {},
+      );
+    }
   });
 });

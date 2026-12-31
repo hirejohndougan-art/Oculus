@@ -117,7 +117,7 @@ export default function NotificationsPage() {
     shut.has(g.group) ? [] : g.items.slice(0, shown[g.group] ?? PAGE),
   );
   const chosen = onScreen.filter((n) => picked.has(n.key));
-  const clearable = chosen.filter((n) => !n.urgent && !n.cleared);
+  const clearable = chosen.filter((n) => !n.cleared);
   const away = chosen.filter((n) => !isActiveNotification(n));
   const filtered = view !== "now" || group !== "" || site !== "" || wanted !== "";
 
@@ -263,8 +263,8 @@ export default function NotificationsPage() {
           {t("notifications.restore")}
         </button>
       </div>
-      {chosen.some((n) => n.urgent) ? (
-        <p className={styles.quiet}>{t("notifications.urgent_stay")}</p>
+      {clearable.some((n) => n.urgent) ? (
+        <p className={styles.quiet}>{t("notifications.urgent_not_fixed")}</p>
       ) : null}
       {snoozing && chosen.length > 0 ? (
         <SnoozeChoices

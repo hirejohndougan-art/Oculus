@@ -81,7 +81,7 @@ describe("the notifications page", () => {
     open([ALERT, note(), SECOND_SITE, LOAN, CLEARED, SNOOZED]);
     const show = await screen.findByLabelText("Show");
     await screen.findByRole("link", { name: /LO-2026-003/ });
-    await userEvent.selectOptions(show, "Cleared");
+    await userEvent.selectOptions(show, "Dismissed");
     expect(main().getByRole("link", { name: /LO-2026-009/ })).toBeTruthy();
     expect(main().getByRole("button", { name: /^Bring back: Loan LO-2026-009/ })).toBeTruthy();
     await userEvent.selectOptions(show, "Snoozed");
@@ -106,16 +106,17 @@ describe("the notifications page", () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it("clears several at once but never an urgent one, and undoes it", async () => {
+  it("dismisses all that is selected, an urgent one too, and undoes it", async () => {
     const { changes } = open([ALERT, note(), LOAN]);
     await userEvent.click(await screen.findByLabelText("Select all shown"));
     expect(screen.getByText("3 selected")).toBeTruthy();
-    expect(screen.getByText(/Urgent ones can be snoozed/)).toBeTruthy();
-    await userEvent.click(main().getByRole("button", { name: "Clear" }));
-    await screen.findByText("2 cleared.");
+    expect(screen.getByText(/^Dismissing an urgent one doesn't fix it/)).toBeTruthy();
+    await userEvent.click(main().getByRole("button", { name: "Dismiss" }));
+    await screen.findByText("3 dismissed.");
     expect(changes()[0]?.body).toEqual({
       action: "clear",
       items: [
+        { key: "sign_in_alert:own", level: 10 },
         { key: `public_submissions:${SITE_1}`, level: 10 },
         { key: "loan_overdue:l1", level: 10 },
       ],
@@ -142,7 +143,7 @@ describe("the notifications page", () => {
         items: [{ key: "loan_overdue:l1" }],
       });
     });
-    await userEvent.selectOptions(screen.getByLabelText("Show"), "Cleared");
+    await userEvent.selectOptions(screen.getByLabelText("Show"), "Dismissed");
     await userEvent.click(screen.getByLabelText(/^Select: Loan LO-2026-009/));
     await userEvent.click(main().getByRole("button", { name: "Bring back" }));
     await waitFor(() => {
@@ -165,7 +166,7 @@ describe("the notifications page", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: /Select all/ }));
     // The first is the one for all that is ticked.
     const clear = async () => {
-      const [all] = main().getAllByRole("button", { name: "Clear" });
+      const [all] = main().getAllByRole("button", { name: "Dismiss" });
       if (all === undefined) throw new Error("no Clear");
       await userEvent.click(all);
     };

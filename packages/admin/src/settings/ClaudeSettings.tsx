@@ -202,6 +202,8 @@ function SwitchForm(props: {
 }) {
   const { stored } = props;
   const queries = useQueryClient();
+  const { me } = useOutletContext<SettingsContext>();
+  const desktop = me.opensPublicSites === "desktop";
   const [enabled, setEnabled] = useState(stored.settings.enabled);
   const [model, setModel] = useState<Model>(stored.settings.model);
   const [confirm, setConfirm] = useState<Confirm>(stored.settings.confirm);
@@ -321,21 +323,22 @@ function SwitchForm(props: {
           isSelected={connector}
           onChange={setConnector}
         />
-        {connector ? (
+        {connector && desktop ? <DesktopSteps saved={stored.settings.connector === true} /> : null}
+        {connector && !desktop ? (
           <Note tone="blue">
             {tx("admin.settings.claude_settings.in_claude_open_settings_connectors_add", {
               name: <strong>{CONNECTOR_ADDRESS()}</strong>,
             })}
           </Note>
         ) : null}
-        {connector ? (
+        {connector && !desktop ? (
           <Check
             label={t("admin.settings.claude_settings.server_logs")}
             isSelected={serverLogs}
             onChange={setServerLogs}
           />
         ) : null}
-        {connector ? (
+        {connector && !desktop ? (
           <p className={records.lead}>{t("admin.settings.claude_settings.server_logs_help")}</p>
         ) : null}
         {needsKey ? null : <Problems error={save.error} />}
@@ -352,6 +355,30 @@ function SwitchForm(props: {
       </form>
       {reauth.form}
     </>
+  );
+}
+
+/** On the desktop version (S-3410): the Claude app's extension, since Claude can't reach this computer from the web. */
+function DesktopSteps(props: { readonly saved: boolean }) {
+  return (
+    <Note tone="blue">
+      <p>{t("admin.settings.claude_settings.desktop_why")}</p>
+      <ol>
+        <li>{t("admin.settings.claude_settings.desktop_step_save")}</li>
+        <li>
+          {props.saved ? (
+            <a href="/api/connector/claude-desktop.mcpb" download="Oculus.mcpb">
+              {t("admin.settings.claude_settings.desktop_step_download")}
+            </a>
+          ) : (
+            t("admin.settings.claude_settings.desktop_step_download")
+          )}
+        </li>
+        <li>{t("admin.settings.claude_settings.desktop_step_install")}</li>
+        <li>{t("admin.settings.claude_settings.desktop_step_connect")}</li>
+      </ol>
+      <p>{t("admin.settings.claude_settings.desktop_privacy")}</p>
+    </Note>
   );
 }
 
