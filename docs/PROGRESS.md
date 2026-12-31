@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-30 11:19 PM CT · Merge run · Merged: B47 (S-3500 to S-3530, John's list)
+
+- The Items list by kind, column and page, several records at once, facts in full, and one-press hiding of photos. The full test passed on PostgreSQL 15 and 19 (run 52896215995): 16,299 tests and 86 in the browser. Baseline 16,278 to 16,299. No database update of its own, but 1485, 1486 and 1500 to 1507 come first where they aren't on yet.
+- Build groups B1 to B48 and all 56 review runs are merged, and no branch is waiting, so "Oculus: merge run" is turned off. Turn it on again when a new group is READY. S-139 and S-140 stay held.
+
 ## 2026-12-30 9:33 PM CT · Merge run · Merged: B45, B46 and B48 (S-3400, S-3410 and S-3420, John's list)
 
 - Any notification can be dismissed and the bell pulses in place of the box over every page; the Claude desktop app works in the desktop version and the connector reaches every staff action but those kept for people; the import folders are made by Oculus itself. The full test passed on PostgreSQL 15 and 19 (run 52880819908): 16,278 tests and 85 in the browser. Baseline 16,247 to 16,278. No database update of its own, but 1485, 1486 and 1500 to 1507 come first where they aren't on yet. Not tried in the real Claude app on Windows.
