@@ -90,6 +90,7 @@ import { hasOnly, own } from "./admin.js";
 import { careRecordSite } from "./care-tasks.js";
 import type { SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { moveRefusal, sameStorage, siteOfPlace } from "./storage-sites.js";
 import { randomUUID } from "node:crypto";
 
 export const MAX_INVENTORY_NAME_LENGTH = 200;
@@ -540,6 +541,7 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
           const locationId = own(scopeInput, "locationId");
           if (
             !isLocationId(locationId) ||
+            !sameStorage(siteId, siteOfPlace(storageLocation(places.index.value, locationId))) ||
             storageLocation(places.index.value, locationId) === undefined
           ) {
             return refusal(["scope", "locationId"], "unknown_location", "There is no such place.");
@@ -685,7 +687,13 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
           const locationId = own(input, "locationId");
           if (
             !isLocationId(locationId) ||
-            storageLocation(places.index.value, locationId) === undefined
+            storageLocation(places.index.value, locationId) === undefined ||
+            // Another site's place only where the record is already kept (S-3540).
+            (locationId !== expected &&
+              !sameStorage(
+                found.siteId,
+                siteOfPlace(storageLocation(places.index.value, locationId)),
+              ))
           ) {
             return refusal(["locationId"], "unknown_location", "Say which place you found it in.");
           }
@@ -814,7 +822,11 @@ export function inventoryOperations(run: SiteRunner): InventoryOperations {
               made.value.recordedAt,
             );
             if (!saved.ok) {
-              return refusal(["applyMoves"], "move_refused", `"${e.title}" no longer exists.`);
+              return moveRefusal(
+                saved.code,
+                ["applyMoves"],
+                refusal(["applyMoves"], "move_refused", `"${e.title}" no longer exists.`),
+              );
             }
             done.push(e.recordId);
           }

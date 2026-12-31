@@ -4,7 +4,7 @@
 // db:fingerprints` writes it again.
 import type { CatalogDetail } from "./catalog-fingerprint.js";
 
-export const CATALOG_DETAIL_MIGRATION = "1507_page_versions_kept.sql";
+export const CATALOG_DETAIL_MIGRATION = "1508_storage_sites.sql";
 
 export const CATALOG_DETAIL: CatalogDetail = {
   tables: {
@@ -801,7 +801,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets: "6f8412491140667d",
     storage_container_profiles: "840b9082a268e798",
     storage_levels: "74e4c8dd5c8dfbc2",
-    storage_locations: "17885f990dd57d88",
+    storage_locations: "c0b7c02fadcc1479",
     storage_moves: "13419d6e7d557440",
     stored_content_events: "31bca8ceb5d6f538",
     stored_contents: "cde847506a0875f3",
@@ -1218,7 +1218,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets: "8b6597d4eb29cba3",
     storage_container_profiles: "a8d30ea841251701",
     storage_levels: "651398ed4274c04f",
-    storage_locations: "9f64debbc7917fcd",
+    storage_locations: "b219a024ecf8a0ad",
     storage_moves: "03ff9dc225dcafd8",
     stored_file_events: "669beb4c625ab11a",
     stored_file_holds: "610a8fcdaabd6b3c",
@@ -1633,7 +1633,7 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets: "a80da1d6e86754b5",
     storage_container_profiles: "19be3922b95e2298",
     storage_levels: "45f1a40b79127397",
-    storage_locations: "c1060c55f7459e4f",
+    storage_locations: "2ecc22a2aa0a44c0",
     storage_moves: "2470cc453fa3db56",
     stored_file_events: "d3e2ae5101488b4b",
     stored_file_holds: "d559b862063ed412",
@@ -2096,7 +2096,9 @@ export const CATALOG_DETAIL: CatalogDetail = {
     site_visitor_unlocks_fixed: "6a4bbc4dd0ad0bda",
     spent_form_seals_kept: "72d4c6b93c87350a",
     stage_sets_guard: "12b37cf49ed86927",
+    storage_locations_keep_site: "360193299c8a9e40",
     storage_moves_guard: "19bf1f2c6472293c",
+    storage_moves_same_site: "426d2fe94768dda6",
     storage_versioned_guard: "e0e8eb5274b328fa",
     stored_content_kept: "c7e97fc5f6261e23",
     stored_content_same_size: "555874eb1f3c51cb",
@@ -2385,8 +2387,8 @@ export const CATALOG_DETAIL: CatalogDetail = {
     stage_sets: "cf2125cc4b29b66c",
     storage_container_profiles: "c59ec715704b3232",
     storage_levels: "6e17969e8a6789e3",
-    storage_locations: "715ee10f81f8ef6e",
-    storage_moves: "f13d8dfd6cf8977f",
+    storage_locations: "f84dfcd61882f97e",
+    storage_moves: "efc63d62afa43115",
     stored_file_events: "5cd8388fbb8e14c4",
     stored_file_holds: "dbcafa85c871fd41",
     stored_files: "2a1086d0685b9ab3",

@@ -28,7 +28,7 @@ import {
   type SalvageGroup,
   type SalvagePlace,
 } from "@oculus/core/emergency";
-import { readSite, sql, type Queryable } from "@oculus/db";
+import { readSite, storagePlaceSite, type Queryable } from "@oculus/db";
 import {
   insertEmergencyPlan,
   listSalvageRecords,
@@ -45,6 +45,7 @@ import { careRecordSite, mayEditSite, mayViewSite, organizationDay } from "./car
 import type { OutlineBlock, OutlineSection } from "./outline-pdf.js";
 import { readPlaces } from "./place-labels.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { siteOfPlace } from "./storage-sites.js";
 
 export interface EmergencyView {
   readonly plan: EmergencyPlan;
@@ -204,11 +205,14 @@ export function emergencyOperations(run: SiteRunner): EmergencyOperations {
     const places = await readPlaces(tx, org);
     const where = places.whereAre(records.map((r) => r.recordId));
     const own = await readPlaceSalvage(tx, org);
-    const wanted = new Set([...own.keys(), ...[...where.values()].map((w) => w.locationId)]);
+    const held = new Set([...where.values()].map((w) => w.locationId));
+    const wanted = new Set([...own.keys(), ...held]);
     const list: SalvagePlace[] = [];
     for (const { definition } of places.stored.locations) {
       const { id, kind } = definition as { id: string; kind: string };
-      const label = wanted.has(id) ? places.label(id) : undefined;
+      // Another site's place shows only while one of this site's records is in it.
+      const ours = siteOfPlace(definition) === siteId || held.has(id);
+      const label = ours && wanted.has(id) ? places.label(id) : undefined;
       if (label === undefined) continue;
       const salvage = own.get(id);
       list.push({
@@ -265,22 +269,19 @@ export function emergencyOperations(run: SiteRunner): EmergencyOperations {
         userId: access.userId,
       };
     }
-    const sites = (
-      await tx.rows<{ id: string }>(
-        sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
-      )
-    ).map((s) => s.id);
-    if (!sites.some((id) => mayViewSite(access.value, id))) return NOT_PERMITTED();
+    const placeSite =
+      typeof locationId === "string" ? await storagePlaceSite(tx, org, locationId) : undefined;
     if (
       typeof locationId !== "string" ||
-      (await readPlaces(tx, org)).label(locationId) === undefined
+      placeSite === undefined ||
+      !mayViewSite(access.value, placeSite)
     ) {
       return refusal(["locationId"], "unknown_location", "There is no such storage place.");
     }
     return {
       ok: true,
       target: { locationId },
-      mayEdit: sites.some((id) => mayEditSite(access.value, id)),
+      mayEdit: mayEditSite(access.value, placeSite),
       userId: access.userId,
     };
   }

@@ -91,6 +91,7 @@ import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import type { Runner } from "./admin.js";
 import { keepHiddenLinks } from "./hidden-links.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { moveRefusal } from "./storage-sites.js";
 
 /** An exit as staff see it. */
 export interface ExitView {
@@ -900,7 +901,13 @@ export function exitOperations(run: Runner): ExitOperations {
           got.userId,
           made.value.recordedAt,
         );
-        if (!written.ok) return UNKNOWN_RECORD(["move", "recordId"]);
+        if (!written.ok) {
+          return moveRefusal(
+            written.code,
+            ["move", "locationId"],
+            UNKNOWN_RECORD(["move", "recordId"]),
+          );
+        }
         const linked = validateExit({
           ...exit,
           moves: [...(exit.moves ?? []), { recordId: made.value.recordId, moveId: made.value.id }],

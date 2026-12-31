@@ -810,6 +810,7 @@ export type {
 export {
   STORAGE_TABLE_PRIVILEGES,
   storageNow,
+  storagePlaceSite,
   insertStorageMove,
   lockStorage,
   readStorage,

@@ -63,6 +63,7 @@ import {
   sql,
   storageNow,
   type Queryable,
+  storagePlaceSite,
 } from "@oculus/db";
 import {
   MAX_CARE_REMINDER_ITEMS,
@@ -519,12 +520,12 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
         if (sites !== "all" && sites.length === 0) return NOT_PERMITTED();
         if (locationId !== undefined) {
           if (typeof locationId !== "string" || !isRecordId(locationId)) return UNKNOWN_PLACE();
-          if ((await readPlaces(tx, org)).label(locationId) === undefined) return UNKNOWN_PLACE();
-          // For one of the sites they may edit, chosen when it is made.
-          const all = await tx.rows<{ id: string }>(
-            sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
-          );
-          mayAdd = all.some(({ id }) => mayEditSite(access.value, id));
+          // A place's own site looks after it (S-3540).
+          const placeSite = await storagePlaceSite(tx, org, locationId);
+          if (placeSite === undefined || !mayViewSite(access.value, placeSite)) {
+            return UNKNOWN_PLACE();
+          }
+          mayAdd = mayEditSite(access.value, placeSite);
         }
         const today = await organizationDay(tx, org);
         const read = await listCareTasks(tx, org, {
@@ -597,7 +598,7 @@ export function careTaskOperations(run: SiteRunner): CareTaskOperations {
           if (!mayEditSite(access.value, siteId)) return NOT_PERMITTED();
           if (
             typeof locationId !== "string" ||
-            (await readPlaces(tx, org)).label(locationId) === undefined
+            (await storagePlaceSite(tx, org, locationId)) !== siteId
           ) {
             return UNKNOWN_PLACE();
           }

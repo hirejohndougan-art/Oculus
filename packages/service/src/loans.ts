@@ -111,6 +111,7 @@ import {
   type StoredLoan,
   type StoredStorage,
 } from "@oculus/db";
+import { moveRefusal } from "./storage-sites.js";
 import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -721,7 +722,7 @@ export function loanOperations(run: Runner): LoanOperations {
   ): Promise<Refusal | undefined> {
     for (const m of moves) {
       const written = await insertStorageMove(tx, org, m.id, m, userId, m.recordedAt);
-      if (!written.ok) return UNKNOWN_RECORD(["items"]);
+      if (!written.ok) return moveRefusal(written.code, ["items"], UNKNOWN_RECORD(["items"]));
     }
     return undefined;
   }
@@ -1329,7 +1330,13 @@ export function loanOperations(run: Runner): LoanOperations {
           may.userId,
           made.value.recordedAt,
         );
-        if (!written.ok) return UNKNOWN_RECORD(["move", "recordId"]);
+        if (!written.ok) {
+          return moveRefusal(
+            written.code,
+            ["move", "locationId"],
+            UNKNOWN_RECORD(["move", "recordId"]),
+          );
+        }
         const saved = await save(tx, book.value, next, may.userId, expected);
         if (!saved.ok) return saved;
         let fitWarning: FitToMove | null = null;

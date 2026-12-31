@@ -242,7 +242,9 @@ export async function insertStorageMove(
   definition: unknown,
   userId: string,
   recordedAt: string,
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly code: "missing_record" }> {
+): Promise<
+  { readonly ok: true } | { readonly ok: false; readonly code: "missing_record" | "other_site" }
+> {
   try {
     await db.execute(sql`
       INSERT INTO public.storage_moves (organization_id, id, definition, recorded_by, recorded_at)
@@ -250,9 +252,26 @@ export async function insertStorageMove(
               ${userId}::uuid, ${recordedAt}::timestamptz)`);
     return { ok: true };
   } catch (error) {
+    // Another site's place (1508): a record goes only into its own site's storage.
+    if ((error as { constraint?: unknown } | null)?.constraint === "storage_moves_same_site") {
+      return { ok: false, code: "other_site" };
+    }
     if (pgCode(error) === "23503") return { ok: false, code: "missing_record" };
     throw error;
   }
+}
+
+/** The site a storage location belongs to (S-3540), or undefined when there is no such one. */
+export async function storagePlaceSite(
+  db: Queryable,
+  organizationId: OrganizationId,
+  locationId: string,
+): Promise<string | undefined> {
+  if (!isOrganizationId(organizationId) || !isRecordId(locationId)) return undefined;
+  const [row] = await db.rows<{ site_id: string }>(sql`
+    SELECT site_id::text AS site_id FROM public.storage_locations
+    WHERE organization_id = ${organizationId}::uuid AND id = ${locationId}::uuid`);
+  return row?.site_id;
 }
 
 /** Whether `recordId` has moves, or is an outside location's agent (record deletion). */

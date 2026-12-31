@@ -55,6 +55,7 @@ import {
   type Queryable,
   type StoredExhibition,
   type StoredStorage,
+  readRecordPlace,
 } from "@oculus/db";
 import {
   MAX_EXHIBITIONS,
@@ -71,6 +72,7 @@ import {
 import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { mayOnPlace, moveRefusal, sameStorage, siteOfPlace } from "./storage-sites.js";
 
 /** An exhibition as staff see it. */
 export interface ExhibitionView {
@@ -95,7 +97,12 @@ export interface ExhibitionMoves {
   readonly left: readonly {
     readonly recordId: RecordId;
     readonly why:
-      "already_there" | "no_normal_location" | "not_there" | "away" | "in_another_exhibition";
+      | "already_there"
+      | "no_normal_location"
+      | "not_there"
+      | "away"
+      | "in_another_exhibition"
+      | "other_site";
   }[];
 }
 
@@ -497,7 +504,11 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     const place = storage.locations
       .map((l) => l.definition as { id?: unknown; kind?: unknown })
       .find((l) => l.id === locationId);
-    if (place === undefined || place.kind === "external") {
+    if (
+      place === undefined ||
+      place.kind === "external" ||
+      !mayOnPlace(may.access, "records.edit", place)
+    ) {
       return refusal(
         ["exhibition", "locationId"],
         "unknown_location",
@@ -518,7 +529,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
     const moved: StorageMove[] = [];
     const left: {
       recordId: RecordId;
-      why: "already_there" | "no_normal_location" | "not_there" | "away" | "in_another_exhibition";
+      why:
+        | "already_there"
+        | "no_normal_location"
+        | "not_there"
+        | "away"
+        | "in_another_exhibition"
+        | "other_site";
     }[] = [];
     for (const object of exhibition.objects) {
       const where = whereabouts(log, object.recordId);
@@ -537,6 +554,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         // is, never moved in on paper.
         if (where.value?.away === true) {
           left.push({ recordId: object.recordId, why: "away" });
+          continue;
+        }
+        // Each site keeps its own storage (S-3540): another site's object
+        // stays where it is.
+        const home = await readRecordPlace(tx, org, object.recordId);
+        if (!sameStorage(home?.siteId ?? null, siteOfPlace(place))) {
+          left.push({ recordId: object.recordId, why: "other_site" });
           continue;
         }
         target = locationId;
@@ -592,7 +616,13 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
         may.userId,
         made.value.recordedAt,
       );
-      if (!saved.ok) return UNKNOWN_RECORD(["exhibition"]);
+      if (!saved.ok) {
+        return moveRefusal(
+          saved.code,
+          ["exhibition", "locationId"],
+          UNKNOWN_RECORD(["exhibition"]),
+        );
+      }
       moved.push(made.value);
     }
     const status = action === "install" ? "installed" : "closed";
@@ -772,7 +802,11 @@ export function exhibitionOperations(run: Runner): ExhibitionOperations {
           const location = (await readStorage(tx, org)).locations
             .map((l) => l.definition as { id?: unknown; kind?: unknown })
             .find((l) => l.id === next.locationId);
-          if (location === undefined || location.kind === "external") {
+          if (
+            location === undefined ||
+            location.kind === "external" ||
+            !mayOnPlace(may.access, "records.view", location)
+          ) {
             return refusal(
               ["exhibition", "locationId"],
               "unknown_location",

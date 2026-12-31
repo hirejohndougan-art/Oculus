@@ -23,7 +23,6 @@
  * it was taken.
  */
 import {
-  grantPermissions,
   holdsForWholeCatalog,
   isRecordId,
   issue,
@@ -45,7 +44,7 @@ import {
   type SharedReport,
 } from "@oculus/core/report-shares";
 import type { Treatment } from "@oculus/core/treatments";
-import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import { readRecordPlace, sql, storagePlaceSite, type Queryable } from "@oculus/db";
 import {
   findOpenReportShare,
   insertReportShare,
@@ -67,6 +66,7 @@ import {
   type ReportReplySaves,
 } from "./report-replies.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
+import { mayOnStorage } from "./storage-sites.js";
 
 /** A report a record or container has, that a link can be made to. */
 export interface ShareableReport {
@@ -160,11 +160,6 @@ const UNKNOWN_REPORT = (): ServiceRefusal =>
 const UNKNOWN_SHARE = (): ServiceRefusal =>
   refusal(["shareId"], "unknown_report_share", "There is no such link here.");
 
-/** Containers are every site's (D-115): a role on some site is enough, as for assessments (D-405). */
-function holdsSomewhere(access: Access, permission: "records.view" | "records.edit"): boolean {
-  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
-}
-
 interface Who {
   readonly organizationId: OrganizationId;
   readonly actor: string;
@@ -185,7 +180,10 @@ export function reportShareOperations(
     permission: "records.view" | "records.edit",
   ): Promise<boolean> {
     if (access.systemManager) return true;
-    if ("locationId" in target) return holdsSomewhere(access, permission);
+    // A container is its own site's (S-3540).
+    if ("locationId" in target) {
+      return mayOnStorage(access, permission, await storagePlaceSite(tx, org, target.locationId));
+    }
     const place = await readRecordPlace(tx, org, target.recordId as RecordId);
     return place?.siteId != null && holdsForWholeCatalog(access, permission, place.siteId);
   }
