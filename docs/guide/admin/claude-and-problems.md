@@ -41,6 +41,31 @@ Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** 
 - **Your connections:** account menu › **Claude connections**, with **Disconnect**. System managers see everyone's under System settings › Claude.
 - Everything Claude does through the connector is in **What Claude has done**, like the panel's.
 
+### Everything the admin does
+
+Claude has its own tools for the everyday work: records, files, collections, public pages, exhibits. For everything else the admin's screens do (accessions, donors, loans, exhibitions, care, insurance, incidents, inventories, storage, memberships, gifts, researchers, transcriptions, imports, reports, templates, themes and more) it finds the screen's own action and runs it. You don't need to know any names: ask for what you want done.
+
+- The same limits hold: your rights, your Claude level, the access you chose, and Claude asks before anything that publishes, deletes, shares, sends messages or changes settings.
+- **Some things stay with you**, whatever the level: passwords and sign-ins, people's accounts and roles, keys, updates, backups, and Claude's own settings.
+- **Imports and templates** ask a system manager for their password in Oculus. Claude can do them without it, but only on a connection you gave full access, and it asks you before each one.
+- **Any other step that asks for your password again** (such as a change to the organization's settings) is refused to Claude. It says so, and you do that step in Oculus.
+- A picture or PDF Oculus makes (a report, a label sheet) isn't sent to Claude; open it in Oculus.
+
+### Claude and the Oculus on your own computer
+
+Claude's connectors are called from the web, which can't reach a copy of Oculus on your computer. So the desktop version has an **extension** for the Claude desktop app instead (Windows or Mac):
+
+1. In Oculus, open **System settings › Claude**, tick **Staff can connect Claude's apps to Oculus**, and save. Give yourself a level under *Who can use Claude*.
+2. Press **Download the Oculus extension**, then open the file. The Claude app asks to install it. Choose the folders your photos and files are in.
+3. In Claude, say "Connect to Oculus". Oculus's page opens in your browser: sign in, choose what Claude may do, and press **Allow**.
+
+Then ask for what you want, such as "Add the photos in my Barn folder to Oculus, one item each". Oculus must be open while Claude uses it.
+
+- **Claude can only send files from the folders you chose.** Change them in the Claude app under Settings › Extensions › Oculus.
+- Files go straight from the folder into Oculus on the same computer. What Claude reads (records, file names) is sent to Anthropic under your own Claude account.
+- It is one of **Claude connections** in your account menu, where you can disconnect it.
+- To get the newest extension after an Oculus update, download it and open it again.
+
 ### Letting Claude read the server's logs
 
 On shared hosting a crash can end Oculus before it can record anything; only the server's log files show it. Under System settings › Claude, below the connector's switch, tick **Claude can read the server's log files** and save. It is off until you do.

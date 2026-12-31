@@ -2,7 +2,7 @@
  * Makes ZIP files for tests of a reader that takes them from outside: as
  * ordinary tools write them, and as someone hostile might (S-525).
  */
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
 export interface ZipPart {
   readonly name: string;
@@ -114,4 +114,19 @@ export function makeZip(parts: readonly ZipPart[], shape: ZipShape = {}): Buffer
   end.writeUInt16LE(comment.length, 20);
   add(Buffer.concat([end, comment]));
   return Buffer.concat(out);
+}
+
+/** The files of an archive `writeZip` made, by name: read from its local headers in order. */
+export function zipEntries(zip: Buffer): Record<string, Buffer> {
+  const found: Record<string, Buffer> = {};
+  for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) {
+    const size = zip.readUInt32LE(at + 18);
+    const nameEnd = at + 30 + zip.readUInt16LE(at + 26);
+    const start = nameEnd + zip.readUInt16LE(at + 28);
+    const body = zip.subarray(start, start + size);
+    found[zip.toString("latin1", at + 30, nameEnd)] =
+      zip.readUInt16LE(at + 8) === 8 ? inflateRawSync(body) : Buffer.from(body);
+    at = start + size;
+  }
+  return found;
 }

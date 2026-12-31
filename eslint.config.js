@@ -35,6 +35,17 @@ export default tseslint.config(
       globals: { process: "readonly", console: "readonly" },
     },
   },
+  // The Claude Desktop extension (S-3410), run by the Claude app's Node.js.
+  {
+    files: ["packages/api/claude-desktop/*.mjs"],
+    languageOptions: {
+      globals: Object.fromEntries(
+        ["Buffer", "clearTimeout", "process", "setTimeout", "URL", "URLSearchParams"].map(
+          (name) => [name, "readonly"],
+        ),
+      ),
+    },
+  },
   // The old map page's script (T-215), bundled for browsers.
   {
     files: ["packages/api/browser/*.js"],

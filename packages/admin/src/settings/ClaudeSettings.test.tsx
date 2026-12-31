@@ -53,6 +53,25 @@ function server(routes: Record<string, Reply | ((s: Sent) => Reply)>, person: un
 }
 
 describe("System settings › Claude", () => {
+  it("offers the Claude app's extension on the desktop version, once the connector is on", async () => {
+    const settings = { ...OFF.settings, connector: true };
+    const routes = {
+      "GET /api/system/assistant": [200, { ...OFF, settings, version: 1 }] as Reply,
+      "GET /api/system/assistant/levels": [200, { people: [] }] as Reply,
+      "GET /api/connector/connections": [200, { connections: [] }] as Reply,
+    };
+    server(routes, { ...admin, opensPublicSites: "desktop" });
+    renderAt("/settings/claude");
+    const link = await screen.findByRole("link", { name: "Download the Oculus extension" });
+    expect(link.getAttribute("href")).toBe("/api/connector/claude-desktop.mcpb");
+    expect(screen.queryByText(/Add custom connector/)).toBeNull();
+    cleanup();
+    server(routes);
+    renderAt("/settings/claude");
+    expect(await screen.findByText(/Add custom connector/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Download the Oculus extension" })).toBeNull();
+  });
+
   it("turns Claude on with a key, sending it once and never showing it", async () => {
     const sent = server({
       "GET /api/system/assistant": [200, OFF],
