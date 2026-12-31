@@ -113,6 +113,7 @@ function server(
     "GET /api/record-types": [200, TYPES_REPLY],
     "GET /api/templates": [200, TEMPLATES_REPLY],
     "GET /api/records?limit=25": [200, { records: [], next: null }],
+    "GET /api/records?page=1&limit=25": [200, { records: [], next: null }],
     "POST /api/sign-out": [200, { signedOut: true }],
     ...routes,
   });

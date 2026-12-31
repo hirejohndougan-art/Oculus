@@ -164,8 +164,8 @@ describe("several records at once (S-3510)", () => {
     await userEvent.click(bar().getByRole("button", { name: "Change a field" }));
     const form = within(screen.getByRole("group", { name: "Change a field" }));
     await userEvent.click(form.getByRole("button", { name: /Field/ }));
-    const options = await screen.findAllByRole("option");
-    const chosen = options[1];
+    const options = await screen.findAllByRole("option", { name: /\(/ });
+    const chosen = options[0];
     if (chosen === undefined) throw new Error("no field to choose");
     const key = /\(([a-z0-9_]+)\)$/.exec(chosen.textContent)?.[1];
     await userEvent.click(chosen);

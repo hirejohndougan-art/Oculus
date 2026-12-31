@@ -80,6 +80,30 @@ function Refused(props: {
   );
 }
 
+/** Every field of the organization's templates; they are asked for only once a field is to be changed. */
+function FieldChoice(props: {
+  readonly siteId: string;
+  readonly value: string;
+  readonly onChange: (field: string) => void;
+}) {
+  const templates = useTemplates(props.siteId);
+  const fields = [
+    ...new Map(
+      (templates.data ?? []).flatMap(({ template }) =>
+        template.fields.map((f) => [f.key, { id: f.key, label: `${f.label} (${f.key})` }]),
+      ),
+    ).values(),
+  ].sort((a, b) => a.label.localeCompare(b.label));
+  return (
+    <Choice
+      label={t("admin.sets.batch_panels.field")}
+      value={props.value}
+      onChange={props.onChange}
+      options={[{ id: "", label: t("admin.sets.batch_panels.choose_a_field") }, ...fields]}
+    />
+  );
+}
+
 export default function PickedRecords(props: {
   readonly siteId: string;
   /** Those on the screen now. */
@@ -89,7 +113,6 @@ export default function PickedRecords(props: {
 }) {
   const { siteId, shown, picked, onPick } = props;
   const queries = useQueryClient();
-  const templates = useTemplates(siteId);
   const [form, setForm] = useState<"edit" | "file">();
   const [field, setField] = useState("");
   const [op, setOp] = useState<Op>("set");
@@ -229,13 +252,6 @@ export default function PickedRecords(props: {
     ...picked,
     ...(came?.plan.these ?? asked?.plan.these ?? []).map((r) => [r.id, r.title] as const),
   ]);
-  const fields = [
-    ...new Map(
-      (templates.data ?? []).flatMap(({ template }) =>
-        template.fields.map((f) => [f.key, { id: f.key, label: `${f.label} (${f.key})` }]),
-      ),
-    ).values(),
-  ].sort((a, b) => a.label.localeCompare(b.label));
 
   const would = asked?.would ?? [];
   const can = would.filter((r) => r.outcome.startsWith("would_"));
@@ -387,15 +403,7 @@ export default function PickedRecords(props: {
         >
           {form === "edit" ? (
             <div className={styles.fields}>
-              <Choice
-                label={t("admin.sets.batch_panels.field")}
-                value={field}
-                onChange={setField}
-                options={[
-                  { id: "", label: t("admin.sets.batch_panels.choose_a_field") },
-                  ...fields,
-                ]}
-              />
+              <FieldChoice siteId={siteId} value={field} onChange={setField} />
               <Choice
                 label={t("admin.sets.batch_panels.change")}
                 value={op}

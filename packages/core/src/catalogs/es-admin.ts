@@ -3643,8 +3643,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_list.status": "Estado",
   "admin.records.item_list.record_type": "Tipo de registro",
   "admin.records.item_list.order": "Orden",
-  "admin.records.item_list.search_results_come_best_match":
-    "Los resultados de la búsqueda aparecen con las mejores coincidencias primero.",
   "admin.records.item_list.loading_records": "Cargando registros…",
   "admin.records.item_list.load_the_records_again": "Volver a cargar los registros",
   "admin.records.item_list.no_records_match_try_other":
@@ -3670,7 +3668,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.records.item_list.title_a_to_z": "Título, de la A a la Z",
   "admin.records.item_list.the_records_couldn_t_be_loaded":
     "No se pudieron cargar los registros. {problem}",
-  "admin.records.item_list.what_page_pages_number": "{what}, página {pages, number}",
   "admin.records.name_composer.build_the_name_from_its": "Formar el nombre a partir de sus partes",
   "admin.records.name_composer.the_authorized_form_of_the": "La forma autorizada del nombre",
   "admin.records.name_composer.in_the_order_the_library":

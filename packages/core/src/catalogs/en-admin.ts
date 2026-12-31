@@ -3303,7 +3303,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_list.status": "Status",
   "admin.records.item_list.record_type": "Record type",
   "admin.records.item_list.order": "Order",
-  "admin.records.item_list.search_results_come_best_match": "Search results come best match first.",
   "admin.records.item_list.loading_records": "Loading records…",
   "admin.records.item_list.load_the_records_again": "Load the records again",
   "admin.records.item_list.no_records_match_try_other":
@@ -3329,7 +3328,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.item_list.title_a_to_z": "Title, A to Z",
   "admin.records.item_list.the_records_couldn_t_be_loaded":
     "The records couldn't be loaded. {problem}",
-  "admin.records.item_list.what_page_pages_number": "{what}, page {pages, number}",
   "admin.records.name_composer.build_the_name_from_its": "Build the name from its parts",
   "admin.records.name_composer.the_authorized_form_of_the": "The authorized form of the name",
   "admin.records.name_composer.in_the_order_the_library":

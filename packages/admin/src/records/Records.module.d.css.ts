@@ -19,9 +19,6 @@ declare const styles: {
   readonly emptyFieldButtons: string;
   readonly emptyFields: string;
   readonly entry: string;
-  readonly fact: string;
-  readonly factName: string;
-  readonly facts: string;
   readonly fieldLine: string;
   readonly fieldLineName: string;
   readonly fieldLineValue: string;
@@ -30,9 +27,6 @@ declare const styles: {
   readonly fieldset: string;
   readonly fileActions: string;
   readonly filters: string;
-  readonly flow: string;
-  readonly flowBar: string;
-  readonly flowTitle: string;
   readonly gray: string;
   readonly green: string;
   readonly grid: string;
