@@ -57,6 +57,7 @@ These are the steps the project's commands support. They are not yet tested on e
 |---|---|
 | Records, people, settings, history | The PostgreSQL database |
 | Originals, scans, thumbnails, zoom images | The files folder (`OCULUS_FILES_DIR`) |
+| What imports read (Omeka S, newspaper batches) | Beside the files folder, with `-imports` after its name, unless `OCULUS_OMEKA_DIR` or `OCULUS_NEWSPAPER_DIR` says otherwise; holds the saved Omeka mapping, so keep it until an import is finished |
 | Cached finding aid PDFs | `cache/finding-aid-pdf` under the files folder; safe to delete, made again as needed |
 | Backups | `OCULUS_BACKUP_DIR` (default `~/oculus-backups`), outside the files folder and every web folder |
 | A second copy of every file | `OCULUS_SECOND_COPY_DIR`: an empty folder on another disk, share or mounted bucket (D-549); warned about until set |

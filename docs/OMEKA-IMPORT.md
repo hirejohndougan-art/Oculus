@@ -122,11 +122,13 @@ private gets no redirect (D-133: it answers 404 like a missing one).
 
 ## Running it (T-099)
 
-- **Set up:** `OCULUS_OMEKA_DIR` names a folder on the server (never inside
-  `OCULUS_FILES_DIR`, and not one that holds it; an absolute
-  path) with room for the originals; restart Oculus. Each organization gets
+- **Set up:** nothing to do. Oculus keeps what it reads in
+  `<OCULUS_FILES_DIR>-imports/omeka`, which it makes itself (S-3420). To use
+  another disk, set `OCULUS_OMEKA_DIR` (an absolute path, never inside
+  `OCULUS_FILES_DIR`, and not one that holds it) and restart Oculus. It needs
+  room for the originals. Each organization gets
   a folder in it holding `snapshot/`, `mapping.json` and `report.json`
-  (D-528). Unset, the import isn't offered.
+  (D-528).
 - **System settings → Import from Omeka S** (system managers only): read
   the site (address and key; the key is used for that read and never kept),
   check the mapping (a table, and the mapping file to change it), do a dry
@@ -173,7 +175,7 @@ On a **test install**, never the live Oculus and never by a build:
 1. Make a read-only user in the Society's Omeka S (role "Researcher" or a
    custom read-only role) and an API key for it. Keep the key out of chats,
    tickets and files.
-2. On the test install, set `OCULUS_OMEKA_DIR` and restart. The starter
+2. Check the test install's disk has room for the originals. The starter
    "Item" template works as it is; another one must be for objects, archival
    units and digital assets, or the dry run says so. Make a site for the
    archive.
