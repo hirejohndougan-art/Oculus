@@ -119,5 +119,12 @@ test("the Items list: kinds, headings, pages and several at once", async ({ page
   await expect(bar.getByText("1 selected")).toBeVisible();
   await accessible(page, "Items list, phone");
   await page.screenshot({ path: join(shots, "phone.png"), fullPage: true });
+  // All of them, from the phone; other tests find the list as it was.
+  await bar.getByText("Select all 25 on this page").click();
+  await expect(bar.getByText("25 selected")).toBeVisible();
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete them" }).click();
+  await expect(page.getByText("25 records deleted.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^No records match/)).toBeVisible();
   expect(errors).toEqual([]);
 });

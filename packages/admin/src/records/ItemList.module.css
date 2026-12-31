@@ -58,6 +58,10 @@
   background: var(--fill-soft);
 }
 @media (max-width: 640px) {
+  /* No headings on a phone's cards: the Order box does the same. */
+  .sort {
+    display: none;
+  }
   /* On a phone's cards: the box beside the title, above the link that covers the card. */
   .picking td.pick:first-child {
     position: relative;
