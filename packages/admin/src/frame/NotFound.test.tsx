@@ -69,8 +69,8 @@ describe("an address that isn't a page (S-198)", () => {
       ],
     });
     renderAt(`/sites/${SITE_2}/settings`);
-    expect(await screen.findByText("This site has no public address yet.")).toBeTruthy();
-    expect(screen.getByText(/Visitors can't see its pages until it has one/)).toBeTruthy();
+    const note = await screen.findByText(/Visitors can't see its pages until it has one/);
+    expect(note.textContent).toContain("This site has no public address yet.");
     cleanup();
     fakeServer({ "GET /api/me": [200, { ...me(SITES), sites: SITES }] });
     renderAt(`/sites/${SITE_2}/design/themes`);

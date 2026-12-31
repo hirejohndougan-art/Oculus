@@ -162,7 +162,7 @@ describe("Sets", () => {
     await user.type(within(panel).getByRole("textbox", { name: "Value" }), "new");
     await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
     await user.click(
-      await within(panel).findByRole("button", { name: "Save the 1 ticked record" }),
+      await within(panel).findByRole("button", { name: "Save the 1 chosen record" }),
     );
     const preview = sent.find((s) => s.path.endsWith("/batch-edit/preview"));
     expect(preview?.body).toEqual({ edits: [{ field: "note", op: "set", value: "new" }] });
@@ -214,7 +214,7 @@ describe("Sets", () => {
     const value = within(panel).getByRole("textbox", { name: "Value" });
     await user.type(value, "new");
     await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
-    const save = { name: "Save the 1 ticked record" };
+    const save = { name: "Save the 1 chosen record" };
     expect(await within(panel).findByRole("button", save)).toBeTruthy();
     await user.type(value, "er");
     expect(within(panel).queryByRole("button", save)).toBeNull();
@@ -317,7 +317,7 @@ describe("Sets", () => {
       await user.type(within(panel).getByRole("textbox", { name: "Value" }), typed);
       await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
       await user.click(
-        await within(panel).findByRole("button", { name: "Save the 1 ticked record" }),
+        await within(panel).findByRole("button", { name: "Save the 1 chosen record" }),
       );
       expect(await within(panel).findByText(/: Saved/)).toBeTruthy();
     }
@@ -379,7 +379,7 @@ describe("Sets", () => {
     await user.type(within(panel).getByRole("textbox", { name: "Value" }), "new");
     await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
     await user.click(
-      await within(panel).findByRole("button", { name: "Save the 3 ticked records" }),
+      await within(panel).findByRole("button", { name: "Save the 3 chosen records" }),
     );
     expect(await within(panel).findByText(/Invented three: Saved/)).toBeTruthy();
     const calls = sent
@@ -432,7 +432,7 @@ describe("Sets", () => {
     await user.type(within(panel).getByRole("textbox", { name: "Value" }), "new");
     await user.click(within(panel).getByRole("button", { name: "Preview the change" }));
     await user.click(
-      await within(panel).findByRole("button", { name: "Save the 3 ticked records" }),
+      await within(panel).findByRole("button", { name: "Save the 3 chosen records" }),
     );
     // The failure is said, and the two records the first call saved are shown and can be undone.
     expect(await within(panel).findByText(/busy just now/)).toBeTruthy();
@@ -482,7 +482,7 @@ describe("Sets", () => {
     if (panel === null) throw new Error("no panel");
     await user.click(within(panel).getByRole("button", { name: "Preview" }));
     await user.click(
-      await within(panel).findByRole("button", { name: "Publish the 1 ticked record" }),
+      await within(panel).findByRole("button", { name: "Publish the 1 chosen record" }),
     );
     expect(sent.some((s) => s.path.endsWith("/batch-state/apply"))).toBe(false);
     await user.click(within(panel).getByRole("button", { name: "Yes, publish them" }));

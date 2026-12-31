@@ -423,6 +423,7 @@ function OneResearcher(props: { readonly id: string }) {
             {visit.error === null ? null : failure(visit.error)}
             <div className={styles.actions}>
               <TextInput
+                day
                 label={t("admin.readingroom.reading_room.day_of_the_visit")}
                 value={day}
                 maxLength={10}

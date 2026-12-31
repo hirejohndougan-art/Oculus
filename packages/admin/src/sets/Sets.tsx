@@ -19,7 +19,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, problemText } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { TextInput } from "../records/controls";
 import { KIND_LABELS, recordPath, whenText } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -171,6 +171,9 @@ export function SetScreen(props: {
       <p role="status">{t("admin.sets.sets.loading")}</p>
     ) : (
       <>
+        <BackLink href={`/sites/${props.siteId}/sets`}>
+          {t("admin.sets.sets.back_to_sets")}
+        </BackLink>
         <h1 className={styles.pageTitle}>
           {t(
             set.error instanceof ApiError && set.error.status === 404
@@ -179,9 +182,6 @@ export function SetScreen(props: {
           )}
         </h1>
         <Note tone="amber">{problemText(set.error)}</Note>
-        <TextLink href={`/sites/${props.siteId}/sets`}>
-          {t("admin.sets.sets.back_to_sets")}
-        </TextLink>
       </>
     );
   }
@@ -272,6 +272,7 @@ function SetEditor(props: {
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}/sets`}>{t("admin.sets.sets.back_to_sets")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>{set.name}</h1>
@@ -288,9 +289,6 @@ function SetEditor(props: {
               ? null
               : ` · ${t("admin.sets.sets.kept_from_the_search_query", { query: set.query })}`}
           </p>
-        </div>
-        <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/sets`}>{t("admin.sets.sets.back_to_sets")}</TextLink>
         </div>
       </div>
       {set.hidden > 0 ? (

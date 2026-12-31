@@ -11,7 +11,7 @@ They are on the public site at once, with their name and group and nothing else.
 
 ## Choosing what shows
 
-Each other detail (title, photo, biography, areas of work, years of service, public email address, phone number and website) has its own **Show on the public site** box, and every box starts empty. A detail that isn't ticked never leaves Oculus. The email address someone signs in with is never used: type a public one if they want one.
+Each other detail (title, photo, biography, areas of work, years of service, public email address, phone number and website) has its own **Show on the public site** box, and every box starts empty. A detail that isn't checked never leaves Oculus. The email address someone signs in with is never used: type a public one if they want one.
 
 A photo is one of the site's own images, with its description. Add it first under **Design**, on the **Pictures** tab, and say there that it may be shown. Images there have public addresses of their own, so don't add one that must stay private.
 

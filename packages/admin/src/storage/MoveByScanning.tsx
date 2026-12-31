@@ -172,7 +172,7 @@ export function MoveByScanning(props: { readonly siteId: string }) {
             />
           </div>
           <div className={styles.actions}>
-            <Button type="submit" variant="dark" isDisabled={busy || code.trim() === ""}>
+            <Button type="submit" variant="primary" isDisabled={busy || code.trim() === ""}>
               {t("scan_move.next")}
             </Button>
             {thing === null ? null : (

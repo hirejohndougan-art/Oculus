@@ -212,9 +212,9 @@ test("an exhibit is made and edited in its own workspace (T-207d)", async ({ pag
   await color("Page background").fill("#fff6e5");
   await color("Body text").fill("#fff0d0");
   await page.getByRole("button", { name: "Save colors and fonts" }).click();
-  await expect(page.getByText(/^Some colours are too low in contrast/)).toBeVisible();
+  await expect(page.getByText(/^Some colors are too low in contrast/)).toBeVisible();
   await expect(color("Body text")).toBeFocused();
-  await accessible(page, "Design, an exhibit's colours refused");
+  await accessible(page, "Design, an exhibit's colors refused");
   await color("Body text").fill("#3a1f00");
   await page.getByRole("button", { name: "Save colors and fonts" }).click();
   await expect(saved).toBeVisible();

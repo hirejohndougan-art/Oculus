@@ -83,7 +83,7 @@ export function StorageScreen() {
             <Button variant="secondary" onPress={toggle("labels")} expanded={top === "labels"}>
               {t("admin.storage.places.print_labels")}
             </Button>
-            <Button variant="dark" onPress={toggle("add")} expanded={top === "add"}>
+            <Button variant="primary" onPress={toggle("add")} expanded={top === "add"}>
               {t("admin.storage.places.add_a_place")}
             </Button>
           </div>
@@ -284,7 +284,7 @@ function Places(props: { readonly view: StorageView }) {
           maxLength={200}
           name="find"
         />
-        <Button variant="dark" type="submit" isDisabled={busy}>
+        <Button variant="secondary" type="submit" isDisabled={busy}>
           {t("admin.storage.container.find")}
         </Button>
       </form>

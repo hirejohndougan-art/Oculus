@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -81,6 +81,9 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}/authorities`}>
+        {tr("admin.authorities.data_cleaning.back_to_authorities")}
+      </BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>
@@ -91,11 +94,6 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
               siteName: props.siteName,
             })}
           </p>
-        </div>
-        <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/authorities`}>
-            {tr("admin.authorities.data_cleaning.back_to_authorities")}
-          </TextLink>
         </div>
       </div>
 

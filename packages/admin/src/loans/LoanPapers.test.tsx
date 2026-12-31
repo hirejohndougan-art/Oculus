@@ -162,7 +162,7 @@ describe("a loan's next steps (S-472)", () => {
     renderAt(`/loans/${LOAN}`);
     await user.click(await screen.findByRole("button", { name: "Record the signed agreement" }));
     fireEvent.change(screen.getByLabelText("Signed on"), { target: { value: "2026-05-28" } });
-    await user.type(screen.getByRole("textbox", { name: "Authorised by" }), "The board");
+    await user.type(screen.getByRole("textbox", { name: "Authorized by" }), "The board");
     // Nothing can leave before it is agreed.
     expect(screen.queryByRole("link", { name: "Send the items out" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Mark the loan as agreed" }));

@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, serverWords } from "../api";
 import { dayText } from "../accessions/model";
 import print from "../accessions/Printouts.module.css";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useMe } from "../frame/useMe";
@@ -786,7 +786,7 @@ function MovementForm(props: {
               : t("admin.movements.movements.what_leaves")}
           </legend>
           {draft.objects.map((o, i) => (
-            <div key={i} className={styles.actions}>
+            <div key={i} className={styles.thing}>
               <TextInput
                 label={t("admin.movements.movements.object_value", { value: i + 1 })}
                 value={o.description}
@@ -991,7 +991,9 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
     return party?.recordId === undefined || party.name !== undefined ? [] : [party.recordId];
   });
   const titles = useRecordTitles(parties);
-  const back = <TextLink href={`${c.route}/${id}`}>{`← ${c.title}`}</TextLink>;
+  const back = (
+    <BackLink href={`${c.route}/${id}`}>{t("common.back_to", { place: c.title })}</BackLink>
+  );
   if (read.data === undefined) {
     return (
       <>
@@ -1035,8 +1037,8 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
         ];
   return (
     <>
+      {back}
       <div className={print.screenOnly}>
-        {back}
         <div className={styles.actions}>
           <Button
             variant="primary"

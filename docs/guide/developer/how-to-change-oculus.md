@@ -76,7 +76,7 @@ The admin is in `packages/admin/src`. A screen is a React component under the fo
 - **Its words come with it.** Every word goes in the catalog (`packages/core/src/catalogs/en-admin.ts`) and is shown with `t("care.state.due")`. The build works out which screen shows which key and puts the words in that screen's files (`packages/admin/words-plugin.ts`), so write a key whole, or as a template that starts with its beginning (`` t(`care.state.${state}`) ``); `words.test.ts` fails for a key it can't see being used.
 - **No word is written in the admin's own code.** `scripts/i18n-literals.mjs` fails for any, in the markup, a table of labels, a helper or a message. A table made when a file loads gives its words in a getter or a function (`get label() { return t("…"); }`), so they are read when shown, in the person's language. A sentence with a link or bold text inside is one message shown with `tx()` (`packages/admin/src/tx.tsx`), and a count is a plural, never "s" added to a word.
 
-- **Follow `design/DESIGN.md`.** It is the look every screen must have: the tokens, spacing, type, and the components to use. Use React Aria Components for anything interactive, so keyboard and screen-reader behaviour comes with it.
+- **Follow `design/DESIGN.md`.** It is the look every screen must have: the tokens, spacing, type, and the components to use. Use React Aria Components for anything interactive, so keyboard and screen-reader behavior comes with it.
 - **Talk to the server only through `api.ts`**, with TanStack Query for reads. It sends the CSRF token, the working site and `If-Match`, and turns `{ "error": code }` replies into an `ApiError` you can branch on by `code`.
 - **Show only what the server says the person may do.** The server tells the admin which actions are allowed for a record; the screen hides the rest. The server still decides when the request arrives, so hiding a button is a courtesy, not a check.
 - **Say what will happen before it does**, in plain words, for anything that reaches the public or can't be undone.
@@ -170,7 +170,7 @@ Oculus has been built mostly by scheduled Claude sessions with no human approvin
 4. Research from primary sources (the standards themselves, the PostgreSQL and Node documentation, OWASP).
 5. Log decisions. Build on a branch, in small commits, with tests.
 6. Run the gate.
-7. For risky work, get an **independent review**: someone (or a separate session) who has not seen the work, given only the diff and the task, asked to find security holes, data loss, private data reaching public output and broken behaviour. Fix what they find.
+7. For risky work, get an **independent review**: someone (or a separate session) who has not seen the work, given only the diff and the task, asked to find security holes, data loss, private data reaching public output and broken behavior. Fix what they find.
 8. Merge fast-forward, never force. Raise the test baseline. Mark the task done, add a `PROGRESS.md` entry, and file follow-up tasks for anything you found and didn't fix.
 
 `docs/PROGRESS.md` has one entry per run, newest at the top: what changed, the decisions, the review's result, the gate's result, and what should come next. Read the last few before you start; write one when you finish.

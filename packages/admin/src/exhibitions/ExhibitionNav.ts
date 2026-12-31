@@ -12,7 +12,6 @@ export function useExhibitionLinks(): NavEntry[] {
       to: "/exhibitions",
       label: t("admin.exhibitions.exhibitions.exhibitions"),
       icon: "picture-frame",
-      end: true,
     },
   ];
 }

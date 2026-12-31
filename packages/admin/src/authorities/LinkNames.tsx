@@ -16,7 +16,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import {
   isRecordId,
@@ -576,6 +576,9 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}/authorities`}>
+        {t("admin.authorities.link_names.back_to_authorities")}
+      </BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>{t("admin.authorities.link_names.link_typed_names")}</h1>
@@ -584,11 +587,6 @@ export function LinkNames(props: { readonly siteId: string; readonly siteName: s
               siteName: props.siteName,
             })}
           </p>
-        </div>
-        <div className={styles.actions}>
-          <TextLink href={`/sites/${siteId}/authorities`}>
-            {t("admin.authorities.link_names.back_to_authorities")}
-          </TextLink>
         </div>
       </div>
 

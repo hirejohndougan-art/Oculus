@@ -71,6 +71,42 @@ describe("the sidebar's areas, worked out", () => {
     expect(groupOfPath(GROUPS, "/loans/1")).toBe("visitors");
   });
 
+  it("counts the pages a link keeps or holds as its area's (S-3700)", () => {
+    const groups: NavGroup[] = [
+      ...GROUPS,
+      {
+        id: "settings",
+        label: "Settings",
+        icon: "x",
+        links: [
+          {
+            to: "/people",
+            label: "People",
+            icon: "x",
+            holds: ["/sites/s/wizards/add-team-member"],
+          },
+        ],
+      },
+      {
+        id: "storage",
+        label: "Storage",
+        icon: "x",
+        links: [
+          {
+            to: "/storage",
+            label: "Rooms",
+            icon: "x",
+            end: true,
+            keeps: ["/storage/locations/:id"],
+          },
+        ],
+      },
+    ];
+    expect(groupOfPath(groups, "/sites/s/wizards/add-team-member")).toBe("settings");
+    expect(groupOfPath(groups, "/sites/s/wizards/add-item")).toBe("items");
+    expect(groupOfPath(groups, "/storage/locations/1")).toBe("storage");
+  });
+
   it("gives pages with a row of their own one tab, opening the first of them", () => {
     const tabs = areaTabsOf([
       { to: "/loans", label: "Loan book", icon: "x", tab: "Loans" },
@@ -206,6 +242,47 @@ describe("the short menu and its areas' tabs (T-204a)", () => {
       expect(screen.getByRole("link", { name: "Items" }).getAttribute("aria-current")).toBe("page");
     });
     expect(screen.queryByRole("navigation", { name: "Items" })).toBeNull();
+  });
+
+  it("keeps the tabs on a loan's own page, a new exhibition and a storage place (S-3700)", async () => {
+    server({
+      "GET /api/exhibitions": [200, { exhibitions: [] }],
+      "GET /api/storage": [200, { levels: [], locations: [], profiles: [] }],
+    });
+    for (const [path, area, tab] of [
+      ["/loans/00000000-0000-4000-8000-0000000000aa", "Loans and visitors", "Loans"],
+      ["/exhibitions/new", "Loans and visitors", "Exhibitions"],
+      ["/storage/locations/00000000-0000-4000-8000-0000000000ab", "Storage and care", undefined],
+    ] as const) {
+      window.localStorage.setItem(`oculus.site.${PERSON}`, SITE_1);
+      renderAt(path);
+      const tabs = await screen.findByRole("navigation", { name: area });
+      await waitFor(() => {
+        const open = tabs.querySelector('[aria-current="page"]');
+        expect(open).not.toBeNull();
+        if (tab !== undefined) expect(open?.textContent).toBe(tab);
+      });
+      cleanup();
+    }
+  });
+
+  it("marks the area a page works for: capture, cleaning names, a loan's wizard (S-3700)", async () => {
+    for (const [path, area] of [
+      ["capture", "Items"],
+      ["data-cleaning", "Names and places"],
+      ["wizards/add-person", "Names and places"],
+      ["wizards/add-loan", "Loans and visitors"],
+    ] as const) {
+      server();
+      renderAt(`/sites/${SITE_1}/${path}`);
+      const nav = await sidebar();
+      await waitFor(() => {
+        expect(within(nav).getByRole("link", { name: area }).getAttribute("aria-current")).toBe(
+          "page",
+        );
+      });
+      cleanup();
+    }
   });
 
   it("offers in Add only what the person may add, on every page", async () => {

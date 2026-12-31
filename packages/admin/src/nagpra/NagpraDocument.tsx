@@ -102,10 +102,10 @@ function FieldsForm(props: { readonly doc: DocumentView }) {
       />
       {fields.situation === "submitted_before_2024" ? null : (
         <TextInput
+          day
           label={t("nagpra.docs.field.situation_on")}
           value={fields.situationOn ?? ""}
           onChange={set("situationOn")}
-          help={t("nagpra.docs.day_help")}
           maxLength={10}
         />
       )}
@@ -120,6 +120,7 @@ function FieldsForm(props: { readonly doc: DocumentView }) {
         />
       ))}
       <TextInput
+        day
         label={t("nagpra.docs.field.due_on")}
         value={dueOn}
         onChange={setDueOn}
@@ -127,10 +128,10 @@ function FieldsForm(props: { readonly doc: DocumentView }) {
         maxLength={10}
       />
       <TextInput
+        day
         label={t("nagpra.docs.field.completed_on")}
         value={completedOn}
         onChange={setCompletedOn}
-        help={t("nagpra.docs.day_help")}
         maxLength={10}
       />
       <div className={styles.actions}>
@@ -375,21 +376,22 @@ function Extensions(props: { readonly doc: DocumentView }) {
         <>
           <h3 className={styles.legend}>{t("nagpra.docs.extension_decide")}</h3>
           <TextInput
+            day
             label={t("nagpra.docs.field.decided_on")}
             value={decidedOn}
             onChange={setDecidedOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <TextInput
+            day
             label={t("nagpra.docs.field.new_due_on")}
             value={newDueOn}
             onChange={setNewDueOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <div className={styles.actions}>
             <Button
+              variant="secondary"
               isDisabled={busy || decidedOn === "" || newDueOn === ""}
               onPress={() => void decide(waiting.id, "granted")}
             >
@@ -408,10 +410,10 @@ function Extensions(props: { readonly doc: DocumentView }) {
         <>
           <h3 className={styles.legend}>{t("nagpra.docs.extension_request")}</h3>
           <TextInput
+            day
             label={t("nagpra.docs.field.requested_on")}
             value={requestedOn}
             onChange={setRequestedOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <TextInput

@@ -165,9 +165,11 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
     <>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.pageTitle}>{props.siteName}</h1>
+          <h1 className={styles.pageTitle}>{t("frame.nav.area.items")}</h1>
           <p className={styles.lead}>
-            {t("admin.records.item_list.item_records_every_photo_letter")}
+            {t("admin.records.item_list.item_records_every_photo_letter", {
+              siteName: props.siteName,
+            })}
           </p>
         </div>
         {canCreate ? (
@@ -214,7 +216,7 @@ export function ItemList(props: { readonly siteId: string; readonly siteName: st
             onChange={setWords}
             name="q"
           />
-          <Button variant="dark" type="submit">
+          <Button variant="secondary" type="submit">
             {t("admin.records.item_list.search")}
           </Button>
           {searching ? (

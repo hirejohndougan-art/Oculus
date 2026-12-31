@@ -182,7 +182,7 @@ export function Reauth(props: {
       <div className={styles.actions}>
         <Button
           type="submit"
-          variant="dark"
+          variant="primary"
           isDisabled={busy || (there ? code.trim() === "" : password === "")}
         >
           {t("admin.people.reauth.confirm_and_continue")}

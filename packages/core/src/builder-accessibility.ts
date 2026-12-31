@@ -215,7 +215,7 @@ export function checkLayoutAccessibility(
               "builder_text_contrast",
               at,
               keyOf("text"),
-              `${element}: its words have a contrast of ${shown(r)} with what they stand on${DEVICE_NAMES[device]}; WCAG 1.4.3 needs ${String(need)}:1${large ? " for large text" : ""}. Choose a darker or lighter text colour or background from the theme.`,
+              `${element}: its words have a contrast of ${shown(r)} with what they stand on${DEVICE_NAMES[device]}; WCAG 1.4.3 needs ${String(need)}:1${large ? " for large text" : ""}. Choose a darker or lighter text color or background from the theme.`,
             );
           }
           if (LINK_WIDGETS.has(node.widget) && ownBackground !== undefined) {
@@ -227,7 +227,7 @@ export function checkLayoutAccessibility(
                 "builder_link_contrast",
                 at,
                 keyOf("link"),
-                `${element}: its links have a contrast of ${shown(lr)} with the background${DEVICE_NAMES[device]}; WCAG 1.4.3 needs ${String(MIN_TEXT_CONTRAST)}:1. Choose a background the theme's link colour reads on (the page's or a panel's).`,
+                `${element}: its links have a contrast of ${shown(lr)} with the background${DEVICE_NAMES[device]}; WCAG 1.4.3 needs ${String(MIN_TEXT_CONTRAST)}:1. Choose a background the theme's link color reads on (the page's or a panel's).`,
               );
             }
           }

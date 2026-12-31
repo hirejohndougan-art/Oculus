@@ -1091,7 +1091,7 @@ describe("the history panel", () => {
 
 /** The editor's own link back to the list. */
 function backLink(): HTMLElement {
-  const [link] = screen.getAllByRole("link", { name: "← Item records" });
+  const [link] = screen.getAllByRole("link", { name: "Back to Item records" });
   if (link === undefined) throw new Error("no link back to the list");
   return link;
 }

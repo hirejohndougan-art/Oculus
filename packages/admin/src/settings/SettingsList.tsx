@@ -32,6 +32,7 @@ interface Group {
     readonly to: string;
     readonly label: string;
     readonly here?: boolean;
+    readonly holds?: readonly string[];
   }[];
 }
 
@@ -69,7 +70,10 @@ export function SettingsList(props: {
   const groups = all.filter((group) => group.links.length > 0);
   /** The page open, or one under it (a person's under People). */
   const isHere = (link: Group["links"][number]) =>
-    link.here ?? (pathname === link.to || pathname.startsWith(`${link.to}/`));
+    link.here ??
+    (pathname === link.to ||
+      pathname.startsWith(`${link.to}/`) ||
+      (link.holds?.includes(pathname) ?? false));
   const open = groups.find((group) => group.links.some((link) => isHere(link)));
   // On a narrow screen each row slides sideways, with the open tab in sight.
   const drawn = `${pathname} ${groups.map((group) => group.links.length).join()}`;

@@ -34,6 +34,8 @@ export interface TextInputProps {
   /** The server's problems with this value, shown under it and announced. */
   readonly errors?: readonly string[] | undefined;
   readonly multiline?: boolean;
+  /** A whole day (YYYY-MM-DD): picked from a calendar or typed, the same on every page (S-3710). */
+  readonly day?: boolean;
   readonly isRequired?: boolean;
   readonly isReadOnly?: boolean;
   readonly maxLength?: number | undefined;
@@ -55,6 +57,7 @@ export function TextInput(props: TextInputProps) {
       isReadOnly={props.isReadOnly ?? false}
       isInvalid={invalid}
       validationBehavior="aria"
+      {...(props.day === true ? { type: "date" as const } : {})}
       {...(props.name === undefined ? {} : { name: props.name })}
       {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
       {...(props.autoFocus === true ? { autoFocus: true } : {})}

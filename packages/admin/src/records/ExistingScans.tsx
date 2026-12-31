@@ -176,7 +176,7 @@ export function ExistingScans(props: Props) {
           onChange={setWords}
           name="scan-q"
         />
-        <Button variant="dark" type="submit" isDisabled={busy}>
+        <Button variant="secondary" type="submit" isDisabled={busy}>
           {t("admin.records.existing_scans.search")}
         </Button>
       </form>

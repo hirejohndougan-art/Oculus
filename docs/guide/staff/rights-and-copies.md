@@ -33,12 +33,12 @@ To renew one, change its last day. When it is over, set where it stands to **End
 1. **Record a request:** who asked, what it is for, and the records they want, with what of each (the front, page 3, a 300 dpi scan). If they have a record in Authorities, choose it: their contact details stay there, not on the request.
 2. **Check the rights.** The request shows what is recorded about the rights in each thing. If you give a license, record it under Rights and licenses and choose it on the request.
 3. **Answer it.** Someone who may publish the site's records approves it, with any conditions, or refuses it and says why. After that, only they can change the answer or add to what was approved.
-4. **Send the copies.** Tick the digital files you sent, and give a reference number for any copy made just for this request. Then choose **Mark as delivered**.
+4. **Send the copies.** Check the digital files you sent, and give a reference number for any copy made just for this request. Then choose **Mark as delivered**.
 5. **The fee** can be added at any time. A delivered request stays in the waiting list until its fee has a day it was paid.
 
 If Oculus says a record needs a **NAGPRA consent for photography**, stop there: someone with NAGPRA access records the consent first. It is asked again when the request is approved and when the copies are sent. Use of collections asks the same, for research or for photography.
 
-Every save is kept. A request that comes to nothing is cancelled, not deleted.
+Every save is kept. A request that comes to nothing is canceled, not deleted.
 
 ## How a copy was made
 

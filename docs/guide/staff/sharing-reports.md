@@ -20,11 +20,11 @@ You need to be able to edit the site's records.
 
 ## Letting them reply
 
-When you make the link, tick **They can send recommendations and photographs back**. The page then has a form for their name, their recommendations and, for an object or unit, up to four photographs (JPEG or PNG). A link takes at most five replies.
+When you make the link, check **They can send recommendations and photographs back**. The page then has a form for their name, their recommendations and, for an object or unit, up to four photographs (JPEG or PNG). A link takes at most five replies.
 
 What they send changes nothing by itself. It waits under **Sent back** on the same panel, where you can:
 
-- **Add to the record.** For a treatment that is still proposed or approved, the recommendations and photographs are added to it. For a condition check, you choose the condition they describe and it becomes a new check in their name. For an assessment, or a treatment already completed or cancelled, it becomes a new assessment in their name. Photographs become draft pictures of the record.
+- **Add to the record.** For a treatment that is still proposed or approved, the recommendations and photographs are added to it. For a condition check, you choose the condition they describe and it becomes a new check in their name. For an assessment, or a treatment already completed or canceled, it becomes a new assessment in their name. Photographs become draft pictures of the record.
 - **Dismiss.** Nothing is added. The words stay listed; the photographs are removed.
 
 Anyone with the link can use the form and give any name, so check who sent it before you add it.

@@ -72,15 +72,15 @@ Ctrl is Cmd on a Mac.
 
 ## Accessibility, and Advanced design
 
-The builder starts with the **ADA lock** on: colours come from the site's theme, and sizes are steps that read well. **Review › Accessibility** lists every problem as you work, and takes you to it. Words too faint for what they stand on, a picture with no description and the like stop the page from being published until they are fixed.
+The builder starts with the **ADA lock** on: colors come from the site's theme, and sizes are steps that read well. **Review › Accessibility** lists every problem as you work, and takes you to it. Words too faint for what they stand on, a picture with no description and the like stop the page from being published until they are fixed.
 
-A system manager can turn on **Advanced design** for a site, in **Site settings**: any colour, font and size. Problems are then warnings, so someone must read every one.
+A system manager can turn on **Advanced design** for a site, in **Site settings**: any color, font and size. Problems are then warnings, so someone must read every one.
 
 - Site managers see whether it is on but can't change it. Turning it on asks the system manager to confirm they understand; every change is in the audit trail.
-- **Turned off again,** pages keep their own colours and fonts, but can't be published until each is replaced with one of the theme's. The Accessibility list names them.
+- **Turned off again,** pages keep their own colors and fonts, but can't be published until each is replaced with one of the theme's. The Accessibility list names them.
 
 ## Drop-down menus
 
-In Design › **Menus**, a main-menu item can open a drop-down of up to 12 links. **Into the drop-down above** puts a link under the item above it; **Out of the drop-down** takes it back out. Tick **Only a heading for its drop-down** for an item that only opens its drop-down and goes nowhere itself. The **order** list under the menu lets you drag items, onto another to nest them or out to un-nest, all also by keyboard. The footer menu stays a flat list.
+In Design › **Menus**, a main-menu item can open a drop-down of up to 12 links. **Into the drop-down above** puts a link under the item above it; **Out of the drop-down** takes it back out. Check **Only a heading for its drop-down** for an item that only opens its drop-down and goes nowhere itself. The **order** list under the menu lets you drag items, onto another to nest them or out to un-nest, all also by keyboard. The footer menu stays a flat list.
 
 On the site, a drop-down opens by click, tap, Enter or Space, and on a wide screen also when the pointer rests on it; on a phone it opens as a list inside the menu. A drop-down whose links are all hidden (records not public yet) is shown as a plain link, or not at all.

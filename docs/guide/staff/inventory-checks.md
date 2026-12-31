@@ -4,7 +4,7 @@ An inventory check is how you find out what is really on the shelves: Oculus lis
 
 ## Starting one
 
-1. Choose **Start an inventory** and give it a name you'll recognise later, such as "Archive room, December".
+1. Choose **Start an inventory** and give it a name you'll recognize later, such as "Archive room, December".
 2. Choose what to check:
    - **A place**: a room, shelf or box, with everything inside it.
    - **Everything at this site that has a place.**
@@ -37,7 +37,7 @@ On a phone the place you are standing in and the scan box come first, and the li
 Choose **Finish**, read what will happen, and confirm.
 
 - Every item not checked yet is marked **Missing**.
-- If you tick **Write down where items were found elsewhere**, each of those items gets an ordinary storage move to where you found it. The reason given is a correction.
+- If you check **Write down where items were found elsewhere**, each of those items gets an ordinary storage move to where you found it. The reason given is a correction.
 - The inventory is then kept as a report, with its day and who did it. It can't be reopened or changed.
 
 ## The report
@@ -71,4 +71,4 @@ Only staff ever see this. An item that is published stays published.
 
 ### Printing what is missing
 
-On the Inventory checks page, under **Flagged missing**, choose **Print missing items**, then **Print the list**. It goes place by place, with a small picture of each item, its title and ID number, where it should be, since when, any note, and a box to tick. Wait until the page stops saying pictures are loading. To keep a PDF, choose "Save as PDF" where your browser asks for a printer.
+On the Inventory checks page, under **Flagged missing**, choose **Print missing items**, then **Print the list**. It goes place by place, with a small picture of each item, its title and ID number, where it should be, since when, any note, and a box to check. Wait until the page stops saying pictures are loading. To keep a PDF, choose "Save as PDF" where your browser asks for a printer.

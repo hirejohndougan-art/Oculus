@@ -605,7 +605,7 @@ describe("theme settings", () => {
     const text = await screen.findByRole("textbox", { name: "Body text" });
     await user.type(text, "#eeeeee");
     await user.click(screen.getByRole("button", { name: "Save colors and fonts" }));
-    expect(await screen.findByText(/Some colours are too low in contrast/)).toBeTruthy();
+    expect(await screen.findByText(/Some colors are too low in contrast/)).toBeTruthy();
     // On the field, with the other colour's label, not the server's role names.
     await waitFor(() => {
       expect(text.getAttribute("aria-invalid")).toBe("true");
@@ -1067,7 +1067,7 @@ describe("media (T-088e3, S-2810)", () => {
     mediaType: "image/png",
     width: 1200,
     height: 400,
-    description: "An invented <harbour> banner",
+    description: "An invented <harbor> banner",
     version: 1,
     setAt: "2026-11-30T10:00:00.000Z",
     scan: "clean",
@@ -1143,19 +1143,19 @@ describe("media (T-088e3, S-2810)", () => {
     await user.click(screen.getByRole("button", { name: IMAGE.description }));
     expect(screen.getByText("20 KB, 1200 × 400 pixels")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add pictures" }));
-    list = [{ ...IMAGE, id: "added", description: "Harbour & boats" }, IMAGE, SCANNING];
+    list = [{ ...IMAGE, id: "added", description: "Harbor & boats" }, IMAGE, SCANNING];
     await user.upload(
       screen.getByLabelText("Choose files", { selector: "input" }),
-      new File([new Uint8Array([137, 80, 78, 71])], "Harbour & boats.png", { type: "image/png" }),
+      new File([new Uint8Array([137, 80, 78, 71])], "Harbor & boats.png", { type: "image/png" }),
     );
     expect(await screen.findByText("Needs a source", { selector: "[role=status]" })).toBeTruthy();
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.url).toBe(
-      `${MEDIA}?description=${encodeURIComponent("Harbour & boats")}&unsure=1`,
+      `${MEDIA}?description=${encodeURIComponent("Harbor & boats")}&unsure=1`,
     );
     expect(uploads[0]?.headers["x-oculus-site"]).toBe(SITE_1);
     await user.click(screen.getByRole("button", { name: "Back to the pictures" }));
-    expect(await screen.findByRole("button", { name: /Harbour & boats/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Harbor & boats/ })).toBeTruthy();
   });
 
   it("describes an image again with If-Match, and removes one only after asking", async () => {
@@ -3202,7 +3202,7 @@ describe("the legal pages' starter wording in the Pages tab (T-102)", () => {
       within(uses).getByRole<HTMLInputElement>("checkbox", { name: /online deed of gift/ }).checked,
     ).toBe(false);
     expect(
-      within(uses).getByText(/Ticked from the site's settings and pages: A visitor password/),
+      within(uses).getByText(/Chosen from the site's settings and pages: A visitor password/),
     ).toBeTruthy();
     await userEvent.click(
       within(legal).getByRole("button", {

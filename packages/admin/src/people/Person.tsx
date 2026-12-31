@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
 import { DIRECTORY_KEY } from "../colleagues/model";
-import { Button, Field, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
@@ -121,13 +121,13 @@ function OnePerson(props: { readonly userId: string; readonly beneath: boolean }
     const missing = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <>
+        <BackLink href="/people">{t("admin.people.person.back_to_people")}</BackLink>
         <h1 className={frame.pageTitle}>
           {missing ? t("admin.people.person.no_such_person") : t("admin.people.person.person")}
         </h1>
         <Note tone="amber">
           {missing ? t("admin.people.person.there_is_no_such_person") : problemText(detail.error)}
         </Note>
-        <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
       </>
     );
   }
@@ -175,6 +175,7 @@ function OnePerson(props: { readonly userId: string; readonly beneath: boolean }
 
   return (
     <>
+      <BackLink href="/people">{t("admin.people.person.back_to_people")}</BackLink>
       <div>
         {props.beneath ? (
           <h2 className={styles.panelTitle}>{t("people.manage_one")}</h2>
@@ -932,7 +933,6 @@ function OnePerson(props: { readonly userId: string; readonly beneath: boolean }
       {rights.manageAccounts ? null : (
         <p className={styles.muted}>{t("people.accounts_are_system")}</p>
       )}
-      <TextLink href="/people">{t("admin.people.person.back_to_people")}</TextLink>
     </>
   );
 }

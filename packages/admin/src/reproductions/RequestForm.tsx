@@ -79,6 +79,7 @@ export function RequestForm(props: {
     maxLength: number,
   ) => (
     <TextInput
+      day={maxLength === 10}
       label={label}
       value={form[key]}
       onChange={(value) => {

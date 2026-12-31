@@ -27,7 +27,7 @@ import {
 import { QueryClientContext } from "@tanstack/react-query";
 import { problemText, serverWords } from "../api";
 import { t } from "../i18n";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
 import look from "./Wizard.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
@@ -440,21 +440,30 @@ export function Wizard<A>(props: WizardProps<A>) {
 
   const mode: StepMode = { firstTime, notSure: position.notSure };
   const plain = firstTime ? plainWords(step?.plainKey, step?.plainProfile) : undefined;
-  const nameOf = (s: WizardStep) =>
-    (firstTime ? plainWords(s.plainKey)?.question : undefined) ?? s.question;
+  const plainQuestion = (s: WizardStep) =>
+    firstTime ? plainWords(s.plainKey, s.plainProfile)?.question : undefined;
+  const asked = props.steps.map(plainQuestion);
+  /** A step's name; two fields asked in the same words are told apart by their own (S-3710). */
+  const nameOf = (s: WizardStep) => {
+    const question = plainQuestion(s);
+    if (question === undefined) return s.question;
+    return asked.filter((q) => q === question).length > 1
+      ? t("wizard.plain.which", { question, field: s.question })
+      : question;
+  };
 
   return (
     <div className={look.wizard}>
+      <BackLink href={`/sites/${siteId}/wizards`}>
+        {t("common.back_to", { place: t("admin.wizard.wizard.unfinished_wizards") })}
+      </BackLink>
       <div className={look.head}>
         {icons.length === 0 ? null : (
           <div className={look.icons}>
             <EmptyPicture icons={icons} />
           </div>
         )}
-        <TextLink href={`/sites/${siteId}/wizards`}>
-          {"← "}
-          {t("admin.wizard.wizard.unfinished_wizards")}
-        </TextLink>
+
         <h1 className={styles.pageTitle}>{props.title}</h1>
         <p className={styles.lead}>{props.lead}</p>
         <p>{fullFormButton}</p>
@@ -532,7 +541,7 @@ export function Wizard<A>(props: WizardProps<A>) {
           >
             <div className={look.question}>
               <h2 id={QUESTION_ID} className={styles.sectionTitle} tabIndex={-1}>
-                {plain?.question ?? step.question}
+                {nameOf(step)}
                 {step.required ? t("admin.wizard.wizard.required") : null}
               </h2>
               {plain !== undefined && step.fieldKey !== undefined ? (

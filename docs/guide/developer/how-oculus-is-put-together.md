@@ -150,7 +150,7 @@ This is the boundary the whole design protects: **private catalog data must neve
 1. `effectiveRecord` builds a record as the public would see it: its own values plus what it inherits from the archival units above it.
 2. `effectivePublishIssues` is the **publish check**: rights are stated, required public fields are there, ID numbers are of public types, the deed of gift is signed and no access restriction applies (from the accession register), and more. If it finds anything, the record is not publishable.
 3. `publicView` reduces the effective record to its public fields only. Staff-only fields, notes, the internal structure: gone.
-4. `publicOutput` takes **only a real public view** (recognised by a private mark, so a hand-made object or a copy is refused), checks it again against the catalog as it is now, and produces Dublin Core and JSON-LD from the fields the template's mapping names. There is no "publish anyway" switch.
+4. `publicOutput` takes **only a real public view** (recognized by a private mark, so a hand-made object or a copy is refused), checks it again against the catalog as it is now, and produces Dublin Core and JSON-LD from the fields the template's mapping names. There is no "publish anyway" switch.
 
 A field is public only if its template says so. A value that was staff-only when stored and would become public (a template change, a restore) needs an explicit confirmation by someone with the publish permission (`confirmMadePublic`, `confirmTemplateMove`).
 

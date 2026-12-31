@@ -22,7 +22,7 @@ import { useBlocker, useNavigate, useOutletContext, useParams } from "react-rout
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { ApiError, api } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { IconPicker } from "../icons/IconPicker";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import { KIND_LABELS, RECORD_KINDS } from "../records/model";
@@ -425,6 +425,9 @@ function TypeForm(props: {
     >
       <div className={records.panel}>
         <div>
+          <BackLink href="/settings/record-types">
+            {t("admin.settings.record_types.back_to_the_record_types")}
+          </BackLink>
           <h2 className={records.sectionTitle}>
             {stored === undefined
               ? t("admin.settings.record_types.new_record_type")
@@ -634,9 +637,6 @@ function TypeForm(props: {
               ? t("admin.settings.record_types.create_record_type")
               : t("admin.settings.record_types.save_record_type")}
           </Button>
-          <TextLink href="/settings/record-types">
-            {t("admin.settings.record_types.back_to_the_record_types")}
-          </TextLink>
         </div>
       </div>
     </form>

@@ -199,7 +199,8 @@ describe("logging and changing an accession", () => {
     const before = await screen.findByLabelText("Someone who has given before");
     await userEvent.selectOptions(before, DONOR);
     expect(screen.getByLabelText<HTMLInputElement>(/^Donor's name/).value).toBe("Invented Family");
-    expect(screen.getByLabelText<HTMLInputElement>(/^Donor's agent record ID/).value).toBe(DONOR);
+    // Their record goes with the name: nobody types its ID (S-3710).
+    expect(screen.getByText("Kept with this donor's record in Names and places.")).toBeTruthy();
     // Only staff-only identifier types number an accession.
     const type = screen.getByLabelText<HTMLSelectElement>("Number type");
     expect([...type.options].map((o) => o.value)).toEqual(["accession_number"]);
@@ -700,7 +701,7 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
     expect(screen.getByLabelText<HTMLInputElement>(/^Donor's name/).value).toBe(
       "Invented Wexley family",
     );
-    expect(screen.getByLabelText<HTMLInputElement>(/^Donor's agent record ID/).value).toBe(AGENT);
+    expect(screen.getByText("Kept with this donor's record in Names and places.")).toBeTruthy();
 
     const recordSearch = screen.getByLabelText("Find a record cataloged from it");
     await userEvent.type(recordSearch, "Invented");
@@ -728,7 +729,7 @@ describe("finding the donor and records in the catalog (T-073c1)", () => {
 });
 
 describe("leaving the accession form without saving (T-073c2)", () => {
-  const back = () => screen.getByRole("link", { name: "← Accessions" });
+  const back = () => screen.getByRole("link", { name: "Back to Accessions" });
 
   it("asks before leaving with unsaved changes, and not once they are saved", async () => {
     const saved = view(accession(ACC_1, "2026.014", { note: "Invented note" }), 4);

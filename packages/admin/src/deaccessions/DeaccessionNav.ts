@@ -12,7 +12,6 @@ export function useDeaccessionLinks(): NavEntry[] {
       to: "/deaccessions",
       label: t("admin.deaccessions.deaccessions.deaccessions"),
       icon: "picture-frame",
-      end: true,
     },
   ];
 }

@@ -195,6 +195,7 @@ function Files(props: { readonly list: List }) {
           </div>
           {pages.hasNextPage ? (
             <Button
+              variant="secondary"
               isDisabled={pages.isFetchingNextPage}
               onPress={() => void pages.fetchNextPage()}
             >

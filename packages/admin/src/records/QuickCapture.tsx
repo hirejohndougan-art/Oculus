@@ -285,7 +285,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
     });
 
   return (
-    <div>
+    <div className={styles.stack}>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>{t("admin.records.quick_capture.quick_capture")}</h1>

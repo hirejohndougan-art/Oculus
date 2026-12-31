@@ -148,6 +148,7 @@ function PlanEditor(props: {
       {rows("evacuation")}
       {rows("risks")}
       <TextInput
+        day
         label={t("emergency.assessed_on")}
         value={form.assessedOn}
         onChange={(assessedOn) => {

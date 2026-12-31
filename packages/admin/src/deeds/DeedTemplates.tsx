@@ -175,7 +175,7 @@ export function DeedTemplateList() {
     );
   }
   return (
-    <section aria-labelledby="deeds-title">
+    <section className={records.stack} aria-labelledby="deeds-title">
       {title}
       <p className={records.lead}>{t("admin.deeds.deed_templates.the_forms_donors_fill_in")}</p>
       {list.data === undefined ? null : (

@@ -9,7 +9,11 @@
  * sits on its own straight below the site selector, always in view, and
  * the search finds it too.
  */
+import { useCallback, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, matchPath, useLocation } from "react-router";
+import { recordKey } from "../records/queries";
+import type { ReadRecordReply } from "../records/model";
 import { NavIcon } from "../icons/NavIcon";
 import styles from "./Frame.module.css";
 import { useTabInSight } from "./useTabInSight";
@@ -26,6 +30,13 @@ export interface NavEntry {
    * reading room's). The tab opens the first of them.
    */
   readonly tab?: string;
+  /**
+   * Pages further in that keep the area's tabs, with this link's marked
+   * (S-3700): a new exhibition, a loan. Address patterns, as a route's.
+   */
+  readonly keeps?: readonly string[];
+  /** Pages further in that are this area's in the sidebar, with no tabs above them (S-3700). */
+  readonly holds?: readonly string[];
 }
 
 export type NavGroupId =
@@ -99,9 +110,14 @@ export function groupOfPath(groups: readonly NavGroup[], path: string): NavGroup
     for (const group of groups) {
       for (const link of group.links) {
         const end = asWritten && (link.end ?? false);
-        if (matchPath({ path: link.to, end }, path) === null) continue;
-        if (best === undefined || link.to.length > best.length)
-          best = { id: group.id, length: link.to.length };
+        const further = [...(link.keeps ?? []), ...(link.holds ?? [])];
+        for (const at of [
+          ...(matchPath({ path: link.to, end }, path) === null ? [] : [link.to]),
+          ...further.filter((page) => matchPath({ path: page, end: false }, path) !== null),
+        ]) {
+          if (best === undefined || at.length > best.length)
+            best = { id: group.id, length: at.length };
+        }
       }
     }
     return best?.id;
@@ -109,9 +125,13 @@ export function groupOfPath(groups: readonly NavGroup[], path: string): NavGroup
   return closest(true) ?? closest(false);
 }
 
-/** Whether `path` is one of these links' pages, not a page further in (a record). */
+/** Whether `path` is one of these links' pages, or one that keeps their tabs; not a page further in (a record). */
 function isLinkedPage(links: readonly NavEntry[], path: string): boolean {
-  return links.some((link) => matchPath({ path: link.to, end: link.end ?? false }, path) !== null);
+  return links.some(
+    (link) =>
+      matchPath({ path: link.to, end: link.end ?? false }, path) !== null ||
+      (link.keeps ?? []).some((page) => matchPath({ path: page, end: true }, path) !== null),
+  );
 }
 
 interface AreaTab {
@@ -209,6 +229,31 @@ export function AreaTabs(props: {
   );
 }
 
+/** The areas whose records have a page of their own under the site's items (S-3700). */
+const AREA_OF_KIND: Readonly<Record<string, NavGroupId>> = {
+  agent: "names",
+  place: "names",
+  event: "names",
+  archival_unit: "collections",
+};
+
+/** The area of the record open now, from what its own page has already read; nothing is asked for here. */
+function useRecordArea(pathname: string): NavGroupId | undefined {
+  const queries = useQueryClient();
+  const id = matchPath({ path: "/sites/:siteId/records/:recordId", end: false }, pathname)?.params
+    .recordId;
+  const listen = useCallback(
+    (changed: () => void) => queries.getQueryCache().subscribe(changed),
+    [queries],
+  );
+  const kind = useSyncExternalStore(listen, () =>
+    id === undefined
+      ? undefined
+      : queries.getQueryData<ReadRecordReply>(recordKey(id))?.record.kind,
+  );
+  return kind === undefined ? undefined : AREA_OF_KIND[kind];
+}
+
 export function SidebarNav(props: {
   readonly groups: readonly NavGroup[];
   /** Links shown by PinnedLinks above (S-636). */
@@ -218,10 +263,17 @@ export function SidebarNav(props: {
   const groups = props.groups.filter((g) => g.links.length > 0);
   const areas = groups.filter((g) => g.id !== "add" && g.id !== "settings");
   const pinned = props.pinned ?? [];
-  // A pinned link's page belongs to no area.
+  const recordArea = useRecordArea(location.pathname);
+  // A pinned link's page belongs to no area. What the Add menu opens is part
+  // of the area it adds to (S-3700).
   const current = isPinnedPath(pinned, location.pathname)
     ? undefined
-    : groupOfPath(groups, location.pathname);
+    : areas.some((area) => area.id === recordArea)
+      ? recordArea
+      : groupOfPath(
+          groups.filter((g) => g.id !== "add"),
+          location.pathname,
+        );
 
   if (areas.length === 0) return null;
   return (

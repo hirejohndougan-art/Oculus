@@ -99,7 +99,7 @@ export function ViewPublicSite(props: {
           {t("admin.frame.view_public_site.view_public_site")}
         </button>
         <span id={`no-public-${props.place}-${props.siteId}`} className={styles.publicReason}>
-          <span>{NO_PUBLIC_ADDRESS()}</span>
+          <span>{props.how === false ? NO_PUBLIC_ADDRESS() : `${NO_PUBLIC_ADDRESS()}.`}</span>
           {props.how === false ? null : <span> {SHORT_HOW()}</span>}
         </span>
       </span>

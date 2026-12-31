@@ -299,7 +299,11 @@ export function PageText() {
                 })}
           </p>
           <p>
-            <Button isDisabled={busy || asking === 0} onPress={() => void readAll()}>
+            <Button
+              variant="secondary"
+              isDisabled={busy || asking === 0}
+              onPress={() => void readAll()}
+            >
               {t("page_text.button")}
             </Button>
           </p>

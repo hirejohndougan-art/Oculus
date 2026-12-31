@@ -15,7 +15,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import ui from "../components/ui.module.css";
 import styles from "./Records.module.css";
@@ -250,11 +250,9 @@ export function RapidEntry(props: { readonly siteId: string; readonly recordId: 
   return (
     <>
       {parentPath === undefined ? null : (
-        <p>
-          <TextLink href={parentPath}>
-            {t("admin.records.rapid_entry.back_to_title", { title: parentRecord.title })}
-          </TextLink>
-        </p>
+        <BackLink href={parentPath}>
+          {t("admin.records.rapid_entry.back_to_title", { title: parentRecord.title })}
+        </BackLink>
       )}
       <div className={styles.header}>
         <div>

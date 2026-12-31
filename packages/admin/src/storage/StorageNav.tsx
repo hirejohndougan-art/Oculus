@@ -16,6 +16,7 @@ export function useStorageLinks(): NavEntry[] {
       label: t("admin.storage.storage_nav.rooms_shelves_and_boxes"),
       icon: "archive-box",
       end: true,
+      keeps: ["/storage/locations/:locationId"],
     },
     {
       to: "/storage/shelf-report",

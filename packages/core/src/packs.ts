@@ -475,7 +475,7 @@ function checkPack(input: unknown): Validated<CheckedPack> {
       issues.add(
         onPreset(kind, index, path),
         "advanced_value_in_pack",
-        "A pack holds the theme's colours, sizes and spacing only: custom (Advanced design) values are refused, because a pack is made for any site.",
+        "A pack holds the theme's colors, sizes and spacing only: custom (Advanced design) values are refused, because a pack is made for any site.",
       );
     }
     if (fallback === undefined) {

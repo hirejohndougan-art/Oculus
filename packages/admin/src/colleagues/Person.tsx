@@ -5,7 +5,7 @@ import { useOutletContext, useParams } from "react-router";
 import { STAFF_CONTACTS } from "@oculus/core/staff-profile-parts";
 import { ApiError, api } from "../api";
 import { Problem, problemOf } from "../care/parts";
-import { TextLink } from "../components/ui";
+import { BackLink, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { t } from "../i18n";
 import records from "../records/Records.module.css";
@@ -34,7 +34,7 @@ export default function Person() {
     queryKey: personKey(userId),
     queryFn: () => api<{ person: Colleague; sites: readonly SiteName[] }>(directoryPath(userId)),
   });
-  const back = <TextLink href="/directory">{t("colleagues.back")}</TextLink>;
+  const back = <BackLink href="/directory">{t("colleagues.back")}</BackLink>;
   if (found.data === undefined) {
     const missing = found.error instanceof ApiError && found.error.status === 404;
     return (

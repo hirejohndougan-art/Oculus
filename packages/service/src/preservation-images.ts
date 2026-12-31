@@ -716,7 +716,7 @@ function decodePsd(b: Uint8Array, limits: ImageLimits): CopyImage {
   const leftOut =
     channels > base
       ? [
-          `${String(channels - base)} extra channel${channels - base === 1 ? "" : "s"} (transparency, saved selections or spot colours)`,
+          `${String(channels - base)} extra channel${channels - base === 1 ? "" : "s"} (transparency, saved selections or spot colors)`,
         ]
       : [];
   return withResolution(leftOut.length > 0 ? { ...image, leftOut } : image, resolution);

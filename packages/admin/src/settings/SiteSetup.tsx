@@ -560,7 +560,7 @@ export function SiteSetup(props: { readonly siteId?: string } = {}) {
 
   const goOn = mayGoOn(step, made !== undefined);
   return (
-    <section aria-labelledby="site-setup-step">
+    <section className={records.stack} aria-labelledby="site-setup-step">
       <h2 className={records.sectionTitle}>
         {made !== undefined && existingId !== undefined
           ? t("site_setup.title_site", { name: made.name })

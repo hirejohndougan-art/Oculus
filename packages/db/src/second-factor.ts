@@ -3401,7 +3401,7 @@ export async function makeSystemManagerWithSecondStep(
     if (error instanceof RemovalClosed) {
       return refused(
         "removal_closed",
-        "This request was confirmed, cancelled or is more than seven days old.",
+        "This request was confirmed, canceled or is more than seven days old.",
       );
     }
     const second = constraintOf(error);
@@ -3572,7 +3572,7 @@ export async function confirmSystemManagerRemovalWithSecondStep(
     if (!removal.open) {
       return refused(
         "removal_closed",
-        "This request was confirmed, cancelled or is more than seven days old.",
+        "This request was confirmed, canceled or is more than seven days old.",
       );
     }
     const settled = await db.rows<{ settled: boolean }>(sql`
@@ -3667,7 +3667,7 @@ export async function confirmSystemManagerRemovalWithSecondStep(
     if (error instanceof RemovalClosed) {
       return refused(
         "removal_closed",
-        "This request was confirmed, cancelled or is more than seven days old.",
+        "This request was confirmed, canceled or is more than seven days old.",
       );
     }
     const lost = constraintOf(error);
@@ -3680,7 +3680,7 @@ export async function confirmSystemManagerRemovalWithSecondStep(
     if (lost === "system_manager_removals_expired") {
       return refused(
         "removal_closed",
-        "This request was confirmed, cancelled or is more than seven days old.",
+        "This request was confirmed, canceled or is more than seven days old.",
       );
     }
     if (lost === "system_manager_removals_asker_gone") {

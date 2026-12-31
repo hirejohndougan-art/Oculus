@@ -176,7 +176,7 @@ describe("sites", () => {
       name: "View public site of Invented second site",
     });
     expect((none as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getAllByText("This site has no public address yet")).toHaveLength(2);
+    expect(screen.getAllByText(/^This site has no public address yet\.?$/)).toHaveLength(2);
   });
 
   it("adds a site to the chosen organization, with the CSRF token, and lists it", async () => {
@@ -526,7 +526,7 @@ describe("sign-in rules", () => {
       "example.org, example.net",
     );
     await user.click(screen.getByRole("checkbox", { name: /manages the addresses/ }));
-    expect(screen.getByText(/Tick this only for a provider/)).toBeTruthy();
+    expect(screen.getByText(/Check this only for a provider/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save provider" }));
     await waitFor(() => {
       expect(
@@ -689,7 +689,7 @@ describe("templates", () => {
     await user.click(screen.getByRole("button", { name: "+ Add a field" }));
     const added = screen.getByRole("region", { name: "Field 3" });
     await user.type(within(added).getByRole("textbox", { name: /^Key/ }), "colour");
-    await user.type(within(added).getByRole("textbox", { name: /^Label/ }), "Colour");
+    await user.type(within(added).getByRole("textbox", { name: /^Label/ }), "Color");
     await user.click(screen.getByRole("button", { name: "Save template" }));
     expect(await screen.findByText("Saved.")).toBeTruthy();
 
@@ -706,7 +706,7 @@ describe("templates", () => {
     // A new field is staff only unless someone says otherwise.
     expect(fields[2]).toEqual({
       key: "colour",
-      label: "Colour",
+      label: "Color",
       kind: "text",
       required: false,
       repeatable: false,

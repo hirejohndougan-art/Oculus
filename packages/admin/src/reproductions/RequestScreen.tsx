@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
@@ -35,11 +35,12 @@ export default function RequestScreen() {
     queryKey: [...REQUESTS_KEY, "one", requestId],
     queryFn: () => api<RequestView>(`/api/reproduction-requests/${encodeURIComponent(requestId)}`),
   });
-  const back = <TextLink href={`/sites/${siteId}/copy-requests`}>{t("copies.back")}</TextLink>;
+  const back = <BackLink href={`/sites/${siteId}/copy-requests`}>{t("copies.back")}</BackLink>;
   const view = read.data;
   if (view === undefined) {
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>{t("copies.title")}</h1>
         {read.error === null ? (
           <p role="status">{t("common.loading")}</p>
@@ -50,7 +51,6 @@ export default function RequestScreen() {
               : problemText(read.error)}
           </Note>
         )}
-        <p>{back}</p>
       </>
     );
   }
@@ -67,8 +67,8 @@ export default function RequestScreen() {
   const nothing = () => undefined;
   return (
     <>
+      {back}
       <div>
-        <p>{back}</p>
         <h1 className={styles.pageTitle}>{t("copies.one", { requester: r.requester })}</h1>
         <p className={styles.lead}>
           {`${t(`copies.purpose.${r.purpose}`)} · ${t(`copies.status.${r.status}`)}`}

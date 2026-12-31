@@ -96,8 +96,8 @@ describe("the insurance screen", () => {
     await user.click(screen.getByRole("button", { name: "Add a policy" }));
     await user.type(screen.getByRole("textbox", { name: "Insurer or indemnifying body" }), "X Co");
     await user.type(screen.getByRole("textbox", { name: "Policy number" }), "GI-1");
-    await user.type(screen.getByRole("textbox", { name: "Begins (YYYY-MM-DD)" }), "2026-06-01");
-    await user.type(screen.getByRole("textbox", { name: "Ends (YYYY-MM-DD)" }), "2026-10-31");
+    await user.type(screen.getByLabelText("Begins"), "2026-06-01");
+    await user.type(screen.getByLabelText("Ends"), "2026-10-31");
     await user.click(await screen.findByRole("button", { name: /Add a loan/ }));
     await user.click(await screen.findByRole("option", { name: "LO-2026-001" }));
     expect(screen.getByRole("button", { name: "Remove LO-2026-001" })).toBeTruthy();

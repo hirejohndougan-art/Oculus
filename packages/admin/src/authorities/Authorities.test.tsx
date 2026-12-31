@@ -61,7 +61,7 @@ describe("Authorities", () => {
   it("lists the site's authorities with link counts and what needs attention", async () => {
     const sent = server();
     const { router, container } = renderAt(`/sites/${SITE_1}/authorities`);
-    expect(await screen.findByRole("heading", { level: 1, name: "Authorities" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Names and places" })).toBeTruthy();
     const link = await screen.findByRole("link", { name: AUTHORITY.title });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/authorities/${AGENT_ID}`);
     const row = link.closest("tr") as HTMLElement;

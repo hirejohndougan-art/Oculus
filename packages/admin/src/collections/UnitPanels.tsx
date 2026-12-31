@@ -395,7 +395,7 @@ export function MovePanel(props: {
           onChange={setWords}
           name="q"
         />
-        <Button variant="dark" onPress={find}>
+        <Button variant="secondary" onPress={find}>
           {t("admin.collections.unit_panels.find")}
         </Button>
       </div>

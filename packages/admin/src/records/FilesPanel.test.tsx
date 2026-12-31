@@ -368,7 +368,7 @@ describe("the files panel", () => {
     if (input === null) throw new Error("no file input");
     await userEvent.upload(input, [file("slow.tif", 10)]);
     await userEvent.click(await screen.findByRole("button", { name: "Cancel slow.tif" }));
-    expect(await screen.findByText("Cancelled.")).toBeTruthy();
+    expect(await screen.findByText("Canceled.")).toBeTruthy();
   });
 
   it("writes sizes people can read", () => {

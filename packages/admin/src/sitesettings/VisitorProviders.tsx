@@ -145,6 +145,7 @@ function OneProvider(props: {
         {open === "remove" ? (
           <>
             <Button
+              variant="secondary"
               isDisabled={remove.isPending}
               onPress={() => {
                 void reauth
@@ -252,7 +253,9 @@ function Details(props: {
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
             {t("visitor_providers.save")}
           </Button>
-          <Button onPress={props.onDone}>{t("visitor_providers.cancel")}</Button>
+          <Button variant="secondary" onPress={props.onDone}>
+            {t("visitor_providers.cancel")}
+          </Button>
         </div>
       </form>
       {reauth.form}

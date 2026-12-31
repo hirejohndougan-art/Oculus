@@ -58,7 +58,7 @@ describe("the record's storage panel", () => {
     const link = await screen.findByRole("link", { name: "Invented Room › Box 12" });
     expect(link.getAttribute("href")).toBe(`/storage/locations/${BOX}`);
     expect(screen.getByText(/Folder 3 since 2026-12-01/).textContent).toContain(
-      "move authorised by Ada Invented",
+      "move authorized by Ada Invented",
     );
     await userEvent.click(screen.getByRole("button", { name: "Calculate extent" }));
     const status = await screen.findByText(/Draft extent/);
@@ -112,10 +112,7 @@ describe("the record's storage panel", () => {
     expect(await screen.findByText("No location recorded yet.")).toBeTruthy();
     await userEvent.click(await screen.findByRole("button", { name: /On which shelf or place/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Invented Room" }));
-    await userEvent.type(
-      screen.getByRole("textbox", { name: /Day they were placed/ }),
-      "2026-12-01",
-    );
+    await userEvent.type(screen.getByLabelText(/Day they were placed/), "2026-12-01");
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
     expect((await screen.findByText(/It would make 1 container/)).textContent).toContain(
       "place 1 record",

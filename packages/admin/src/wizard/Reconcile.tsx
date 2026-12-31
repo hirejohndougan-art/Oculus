@@ -22,7 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { t } from "../i18n";
 import { ApiError, api, problemText, serverWords } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice } from "../records/controls";
 import {
@@ -548,10 +548,10 @@ export function Reconcile(props: { readonly siteId: string }) {
   if (finished) {
     return (
       <>
+        <BackLink href={`/sites/${siteId}/wizards`}>{t("wizard.back_to_wizards")}</BackLink>
         {title}
         {summary}
         <Note tone="green">{t("admin.wizard.reconcile.finished")}</Note>
-        <TextLink href={`/sites/${siteId}/wizards`}>{t("wizard.back_to_wizards")}</TextLink>
       </>
     );
   }

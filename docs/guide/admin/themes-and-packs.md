@@ -2,13 +2,13 @@
 
 <!-- Written 2026-12-14 (T-123d, N14) from autopilot/N14, where packs and the directory are "built, not merged" and may still change. Update when they merge, and when S-519 (removing a pack), S-520 (offering packs in a site's builder and inserting a preset) and S-521 (signing the directory at release) are built. -->
 
-For people who make a look or ready-made page parts to share: a **theme** (colours, fonts, shapes and page layouts) or a **pack** (ready-made sections and widgets for the page builder). Both are one JSON file of data. Neither can hold code, markup, styles written as CSS, or a web address, and Oculus checks every file whole before it installs it: a file that breaks one rule is refused with every problem named, and nothing of it is installed.
+For people who make a look or ready-made page parts to share: a **theme** (colors, fonts, shapes and page layouts) or a **pack** (ready-made sections and widgets for the page builder). Both are one JSON file of data. Neither can hold code, markup, styles written as CSS, or a web address, and Oculus checks every file whole before it installs it: a file that breaks one rule is refused with every problem named, and nothing of it is installed.
 
 ## Who installs them
 
 Only a **system manager** installs a theme or a pack, after entering their password again if they signed in a while ago. In the admin: **Site Design › Themes**. Themes come with **Install** buttons for the twenty designed ones and take a file through the API (`POST /api/themes`); packs are in **Packs of sections and widgets** with **Install a pack from a file**. Installing a file whose key is already installed installs it as that one's new version. Every install is in the audit trail with the file's name, version and (for a pack) its SHA-256.
 
-Installing changes no site. A site's managers choose its theme in the design draft and publish it; a site's managers tick the packs their page builder offers (**Site Design › Themes › Ready-made sections for this site's pages**; none at first), a pack's presets are copied into a page only when someone inserts one from the builder's **Library › Packs**, and removing or updating a pack later never changes a page. **Remove**, beside an installed pack, takes it off the install after asking; it needs the same recent sign-in and is in the audit trail too. A removed pack can be installed again from its file or the directory.
+Installing changes no site. A site's managers choose its theme in the design draft and publish it; a site's managers check the packs their page builder offers (**Site Design › Themes › Ready-made sections for this site's pages**; none at first), a pack's presets are copied into a page only when someone inserts one from the builder's **Library › Packs**, and removing or updating a pack later never changes a page. **Remove**, beside an installed pack, takes it off the install after asking; it needs the same recent sign-in and is in the audit trail too. A removed pack can be installed again from its file or the directory.
 
 ## A theme file
 
@@ -34,7 +34,7 @@ Installing changes no site. A site's managers choose its theme in the design dra
 - **key**: 2 to 40 lower-case letters, digits and hyphens, starting with a letter. It names the theme for good; a new version keeps it.
 - **version**: three numbers, such as 1.2.0. **name** and **description**: plain words only.
 - **license**: one of MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, CC0-1.0, CC-BY-4.0.
-- **colors**: every colour role, each written `#` and six lower-case hex digits. The roles and the fonts Oculus bundles are listed in `packages/core/src/themes.ts` and `packages/core/src/theme-color-roles.ts`.
+- **colors**: every color role, each written `#` and six lower-case hex digits. The roles and the fonts Oculus bundles are listed in `packages/core/src/themes.ts` and `packages/core/src/theme-color-roles.ts`.
 - **Contrast is checked** (WCAG 2.2 AA): body text on the page and on panels at least 4.5:1, links, headings, the header's and the footer's words likewise, and the edges of boxes to type in at least 3:1. A pair below that refuses the theme, naming the two roles and the ratio.
 - The designed themes in `packages/core/src/starter-themes.ts` are complete examples.
 
@@ -62,7 +62,7 @@ A pack holds 1 to 50 **presets**, each one ready-made **section** (with its colu
 What a preset may hold:
 
 - **Only the builder's own widgets** (headings, text, formatted text, buttons, galleries, accordions, tabs, icon lists, banners, spacers, dividers, the catalog blocks…) with only their own settings.
-- **Only the theme's values for style**: colours by role (`surface`, `accent`, `text`…), sizes, spacing and corners by the theme's steps. **Custom colours and sizes (Advanced design) are refused** in a pack, even though a site with Advanced design on may use them on its own pages: a pack is made for any site.
+- **Only the theme's values for style**: colors by role (`surface`, `accent`, `text`…), sizes, spacing and corners by the theme's steps. **Custom colors and sizes (Advanced design) are refused** in a pack, even though a site with Advanced design on may use them on its own pages: a pack is made for any site.
 - **Placeholder words**: text the site manager replaces, as plain text or the builder's formatted text.
 
 What a preset may never hold, each refused with its own reason:

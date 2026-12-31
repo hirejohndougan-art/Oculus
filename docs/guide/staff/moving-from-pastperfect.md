@@ -19,7 +19,7 @@ Choose **Check the files**. Nothing is saved. You see:
 
 - **What each file holds.** Oculus tells by its name or its headings. If it can't, say what the file is, or leave it out.
 - **What would be made**, and the template each catalog's records use. Choose another template if a better one fits.
-- **People already here**, found by email or by name. Each is linked to the person already here. If they are two different people, tick the box to make a separate person.
+- **People already here**, found by email or by name. Each is linked to the person already here. If they are two different people, check the box to make a separate person.
 - **What won't come in, and why.** An accession with no date, for example. Put it right in PastPerfect and export again, or add it by hand afterwards.
 - **Where the other columns go.** A column Oculus has no field for is kept word for word in the record's staff notes, under its PastPerfect name. You can send one to a field instead.
 

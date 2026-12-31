@@ -16,14 +16,14 @@ An **accession** is one arrival of donated material as a whole, for example one 
 
 ### The list
 
-**Accessions** shows the newest first, 100 at a time. Press **Show more accessions** for older ones. Each row has the accession number (a link to its form), the donor or source, the date received, the materials, and a coloured **Deed of gift** label:
+**Accessions** shows the newest first, 100 at a time. Press **Show more accessions** for older ones. Each row has the accession number (a link to its form), the donor or source, the date received, the materials, and a colored **Deed of gift** label:
 
 | Label | Meaning |
 |---|---|
 | **Deed missing** (amber) | No signed deed yet. |
 | **Sent for signature** (blue) | Sent, not back yet. |
 | **Signed** (green) | The deed is signed. |
-| **Not needed** (grey) | For material that needs no deed (not for a gift). |
+| **Not needed** (gray) | For material that needs no deed (not for a gift). |
 
 The filters ("Number, donor or materials", "Deed of gift", "How it was acquired") look **only through the accessions already loaded** on the page. To search older accessions, press **Show more accessions** first.
 
@@ -34,7 +34,7 @@ On **Accessions**, **+ Log a donation** opens a wizard that asks one question at
 1. Choose **Accessions**, then **+ Log a donation** and, if the wizard opens, **Use the full form**.
 2. **Donor.** Either pick "Someone who has given before", or type a name under "Find the donor in the catalog" and press **Search** (or Enter; Enter never saves the form), then choose the match. Only people and organizations are offered. "Donor's name" and "Donor's agent record ID" are filled in for you.
 3. **When and how.** "Accession number", "Number type" (your organization's staff-only number types), "Date received" (write it as 2026-11-30), and "How it was acquired" (Gift, Purchase, Bequest, Transfer, Field collection, Found in the collection, Other).
-4. **Authority and funding** (optional). "Authorised by" is the person or committee who agreed to take it in, with the day. "Funding" is where the money came from, such as a fund or a grant; leave out amounts. Then **Materials**: describe the whole group as it arrived.
+4. **Authority and funding** (optional). "Authorized by" is the person or committee who agreed to take it in, with the day. "Funding" is where the money came from, such as a fund or a grant; leave out amounts. Then **Materials**: describe the whole group as it arrived.
 5. **Restrictions.** "Access restriction" is **None**, **Closed until a date** (then fill in "Closed until") or **Staff and researchers only** (no end date; it holds until someone changes it to None). "Notes about restrictions" is for what the donor asked for, in their words. **The notes hold nothing back**: only the Access restriction setting does.
 6. **Deed of gift.** "Deed status": Deed missing, Sent for signature, Signed or Not needed. If Signed, you may add "Signed on". Oculus refuses to mark a gift "Not needed", because a gift passes ownership by a signed deed.
 7. **Records cataloged from it.** Search for a record and choose **Add <title>**, or **Add a record by its ID**. **Remove record N** takes one off. A record can't be listed twice on one accession.
@@ -108,7 +108,7 @@ The signature, the day and the terms they accepted are kept for good, and print 
 
 ### Before something goes out
 
-Fill in **Authorised by** before you mark an exit as having left, for a while or for good. Oculus won't let it leave without it.
+Fill in **Authorized by** before you mark an exit as having left, for a while or for good. Oculus won't let it leave without it.
 
 ### When something is due back
 
@@ -160,4 +160,4 @@ A **loan** is one agreement with one lender (a loan in) or one borrower (a loan 
 - **Who sees what.** You need to view records on the site to see loans. People who may edit every record a loan names see everything on it. Everyone else sees a **restricted** loan: number, direction, dates, status, purpose, items and where it stands, but not who lent or borrowed, the valuation, the insurance, the terms or the notes. Donor relations staff do not read valuations because of that role alone.
 - **A loan is over only when every item on it is settled** (back home, gone back to the lender, marked never sent or never received, kept by an accession, or continued by a later loan).
 - **Already booked on these days** appears wherever you choose objects for certain days (a loan out, an exhibition, a use of the collection, a reading-room request) when one of them is already booked for something else. It is a warning: you can still save. If you may not open the other booking, you see its kind and days only.
-- A cancelled loan stays cancelled, and a loan in can't become a loan out: record a new loan.
+- A canceled loan stays canceled, and a loan in can't become a loan out: record a new loan.

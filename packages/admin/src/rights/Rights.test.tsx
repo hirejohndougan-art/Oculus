@@ -154,7 +154,7 @@ describe("the list", () => {
       "A. B.",
     );
     await userEvent.type(screen.getByRole("textbox", { name: "Fee" }), "25.00");
-    await userEvent.type(screen.getByRole("textbox", { name: /^Last day/ }), "2027-06-30");
+    await userEvent.type(screen.getByLabelText(/^Last day/), "2027-06-30");
     const objects = screen.getByRole("group", { name: "Records it is about" });
     await userEvent.type(within(objects).getByRole("textbox"), "print");
     await userEvent.click(within(objects).getByRole("button", { name: "Search" }));

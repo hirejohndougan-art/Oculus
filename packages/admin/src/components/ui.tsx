@@ -77,9 +77,13 @@ export interface ButtonProps {
   readonly autoFocus?: boolean;
 }
 
-/** A button: dark (Sign in), primary (accent), secondary, or one that reads as a link. */
+/**
+ * A button (S-3690): primary (the accent) for a page's or form's one main
+ * action, and the default; secondary for the rest; one that reads as a link;
+ * dark only for the one chosen of a row of choices.
+ */
 export function Button(props: ButtonProps) {
-  const variant = props.variant ?? "dark";
+  const variant = props.variant ?? "primary";
   const className = variant === "link" ? styles.link : `${styles.button} ${styles[variant]}`;
   return (
     <AriaButton
@@ -126,6 +130,15 @@ export function TextLink(props: { readonly href: string; readonly children: Reac
     <AriaLink className={styles.link} href={props.href}>
       {props.children}
     </AriaLink>
+  );
+}
+
+/** The way back to the list a page came from: always the first thing on it, above its title (S-3700). */
+export function BackLink(props: { readonly href: string; readonly children: ReactNode }) {
+  return (
+    <p className={styles.back}>
+      <TextLink href={props.href}>{props.children}</TextLink>
+    </p>
   );
 }
 

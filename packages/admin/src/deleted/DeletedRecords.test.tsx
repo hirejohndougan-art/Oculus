@@ -224,7 +224,7 @@ describe("the Deleted list", () => {
     await user.click(await screen.findByRole("button", { name: "Restore Invented glass plate…" }));
     await user.click(await screen.findByRole("button", { name: "Restore as a draft" }));
     await user.click(await screen.findByRole("checkbox", { name: "invented plate back.tif" }));
-    await user.click(screen.getByRole("button", { name: "Bring back the ticked files" }));
+    await user.click(screen.getByRole("button", { name: "Bring back the chosen files" }));
     expect(await screen.findByText("1 file(s) brought back.")).toBeTruthy();
     const post = sent.find((s) => s.path.endsWith("/returnable-files") && s.method === "POST");
     expect(post?.body).toEqual({ fileIds: ["c1111111-1111-4111-8111-111111111111"] });

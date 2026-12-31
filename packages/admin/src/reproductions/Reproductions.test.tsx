@@ -120,7 +120,7 @@ const openOne = () =>
     `/sites/${SITE_1}/copy-requests/${ID}`,
   );
 const typeIn = async (name: string | RegExp, words: string) => {
-  await userEvent.type(screen.getByRole("textbox", { name }), words);
+  await userEvent.type(screen.getByLabelText(name), words);
 };
 
 describe("the list", () => {

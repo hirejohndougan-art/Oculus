@@ -4,7 +4,7 @@
  * `GET /api/storage` the Storage screen reads.
  */
 import { ApiError, problemText } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { BackLink, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { containerPath } from "./Container";
@@ -17,9 +17,7 @@ export function ShelfReportScreen() {
   const lines = storage.data === undefined ? [] : shelfReport(storage.data);
   return (
     <>
-      <p>
-        <TextLink href="/storage">{t("admin.storage.shelf_report.back_to_storage")}</TextLink>
-      </p>
+      <BackLink href="/storage">{t("admin.storage.shelf_report.back_to_storage")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.storage.shelf_report.shelf_report")}</h1>

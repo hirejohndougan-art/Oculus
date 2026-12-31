@@ -31,7 +31,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { FileTrigger } from "react-aria-components";
 import { t } from "../i18n";
 import { api, serverWords } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice, TextInput } from "../records/controls";
 import { CatalogPicker } from "../accessions/CatalogPicker";
@@ -673,9 +673,9 @@ export function AddItem(props: { readonly siteId: string }) {
   if (firstHave === undefined) {
     return (
       <>
+        <BackLink href={`/sites/${siteId}`}>{t("wizard.add_item.back_to_items")}</BackLink>
         <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
         <Note tone="amber">{t("wizard.add_item.no_template")}</Note>
-        <TextLink href={`/sites/${siteId}`}>{t("wizard.add_item.back_to_items")}</TextLink>
       </>
     );
   }

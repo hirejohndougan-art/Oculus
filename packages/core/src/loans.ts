@@ -523,7 +523,7 @@ export function validateLoan(input: unknown, now: Date = new Date()): Validated<
         "authorisedOn must be a day written YYYY-MM-DD.",
       );
     } else if (isIsoDay(d.authorisedOn) && d.authorisedOn > dayAfter(time)) {
-      issues.add(["authorisedOn"], "future_date", "A loan can't be authorised after today.");
+      issues.add(["authorisedOn"], "future_date", "A loan can't be authorized after today.");
     }
     checkValuation(d.valuation, issues);
     if (direction === "out") {
@@ -1629,7 +1629,7 @@ function statusTurns(before: Entry, next: Loan): Issue[] {
         issue(
           ["status"],
           "status_change_refused",
-          "A cancelled loan stays cancelled. Record a new loan.",
+          "A canceled loan stays canceled. Record a new loan.",
         ),
       );
     }
@@ -1638,7 +1638,7 @@ function statusTurns(before: Entry, next: Loan): Issue[] {
       const now = nextItems.find((i) => i.recordId === item.recordId);
       if (now === undefined || (ownFlag(item, flagKey) && !ownFlag(now, flagKey))) {
         found.push(
-          issue(["items"], "item_removed", `A cancelled loan keeps its items as they were.`),
+          issue(["items"], "item_removed", `A canceled loan keeps its items as they were.`),
         );
         break;
       }
@@ -1673,7 +1673,7 @@ function statusTurns(before: Entry, next: Loan): Issue[] {
           issue(
             ["items", j, flagKey],
             "status_change_refused",
-            `An ${was} loan is cancelled only when every item is marked ${flagKey}.`,
+            `An ${was} loan is canceled only when every item is marked ${flagKey}.`,
           ),
         );
       }

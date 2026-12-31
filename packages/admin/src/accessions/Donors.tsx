@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { ConfirmPanel, TextInput } from "../records/controls";
 import { issuesIn, type Issue } from "../records/model";
@@ -192,10 +192,9 @@ export function DonorDetails(props: { readonly agentId: string; readonly onRecor
   const heading =
     props.onRecord === true ? null : (
       <>
-        <TextLink href="/donors">
-          {"← "}
-          {t("admin.accessions.donors.donors")}
-        </TextLink>
+        <BackLink href="/donors">
+          {t("common.back_to", { place: t("admin.accessions.donors.donors") })}
+        </BackLink>
         <h1 className={frame.pageTitle}>{name}</h1>
       </>
     );

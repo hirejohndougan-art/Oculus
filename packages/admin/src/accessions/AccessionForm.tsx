@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import people from "../people/People.module.css";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
@@ -48,8 +48,6 @@ import {
 } from "./queries";
 import { t } from "../i18n";
 import { UseWizard } from "../wizard/AreaWizards";
-
-const DAY_HELP = () => t("admin.accessions.accession_form.a_day_written_yyyy_mm_dd");
 
 /** What a new accession's screen hands the saved one's (router state). */
 export interface SavedState {
@@ -145,10 +143,9 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
     const refused = reply.error instanceof ApiError && reply.error.status === 403;
     return (
       <>
-        <TextLink href="/accessions">
-          {"← "}
-          {t("admin.accessions.accession_form.accessions")}
-        </TextLink>
+        <BackLink href="/accessions">
+          {t("common.back_to", { place: t("admin.accessions.accession_form.accessions") })}
+        </BackLink>
         <h1 className={frame.pageTitle}>
           {missing
             ? t("admin.accessions.accession_form.no_such_accession")
@@ -353,12 +350,11 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
 
   return (
     <>
+      <BackLink href="/accessions">
+        {t("common.back_to", { place: t("admin.accessions.accession_form.accessions") })}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink href="/accessions">
-            {"← "}
-            {t("admin.accessions.accession_form.accessions")}
-          </TextLink>
           <h1 className={frame.pageTitle}>{title}</h1>
           {view === undefined ? (
             <p className={frame.lead}>
@@ -404,7 +400,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
               {t("admin.accessions.accession_form.someone_else_changed_this_accession")}
             </Note>
             <div className={styles.actions}>
-              <Button variant="dark" onPress={() => void reload()}>
+              <Button variant="secondary" onPress={() => void reload()}>
                 {t("admin.accessions.accession_form.reload_the_latest_version")}
               </Button>
               <Button
@@ -478,16 +474,18 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             }}
             errors={errors.sourceLabel}
           />
-          <TextInput
-            label={t("admin.accessions.accession_form.donor_s_agent_record_id")}
-            help={t("admin.accessions.accession_form.the_donor_vendor_or_transferring")}
-            value={draft.sourceId}
-            isRequired
-            onChange={(v) => {
-              update({ sourceId: v });
-            }}
-            errors={errors.source}
-          />
+          {/* The record behind the name: chosen above, never typed (S-3710). */}
+          {errors.source === undefined || errors.source.length === 0 ? (
+            <p className={styles.meta} role="status">
+              {draft.sourceId === ""
+                ? t("admin.accessions.accession_form.donor_not_chosen")
+                : t("admin.accessions.accession_form.donor_chosen")}
+            </p>
+          ) : (
+            <Note tone="amber" alert>
+              {errors.source.join(" ")}
+            </Note>
+          )}
         </Section>
 
         <Section title={t("admin.accessions.accession_form.when_and_how")}>
@@ -520,8 +518,8 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             />
           )}
           <TextInput
+            day
             label={t("admin.accessions.accession_form.date_received_required")}
-            help={DAY_HELP()}
             value={draft.receivedOn}
             isRequired
             onChange={(v) => {
@@ -552,8 +550,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
             errors={errors.authorisedBy}
           />
           <TextInput
+            day
             label={t("admin.accessions.accession_form.authorised_on")}
-            help={t("admin.accessions.accession_form.if_known_day_help", { DAY_HELP: DAY_HELP() })}
+            help={t("admin.accessions.accession_form.if_known_day_help")}
             value={draft.authorisedOn}
             maxLength={10}
             onChange={(v) => {
@@ -614,10 +613,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
           {draft.restrictionKind === "closed_until" ? (
             <TextInput
+              day
               label={t("admin.accessions.accession_form.closed_until_required")}
-              help={t("admin.accessions.accession_form.nothing_from_this_accession_will_be", {
-                DAY_HELP: DAY_HELP(),
-              })}
+              help={t("admin.accessions.accession_form.nothing_from_this_accession_will_be")}
               value={draft.closedUntil}
               isRequired
               onChange={(v) => {
@@ -652,10 +650,9 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           />
           {draft.deedStatus === "signed" ? (
             <TextInput
+              day
               label={t("admin.accessions.accession_form.signed_on")}
-              help={t("admin.accessions.accession_form.if_known_day_help", {
-                DAY_HELP: DAY_HELP(),
-              })}
+              help={t("admin.accessions.accession_form.if_known_day_help")}
               value={draft.deedSignedOn}
               onChange={(v) => {
                 update({ deedSignedOn: v });

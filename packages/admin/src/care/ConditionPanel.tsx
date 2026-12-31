@@ -84,6 +84,7 @@ function NeedsForm(props: {
         />
       ))}
       <TextInput
+        day
         label={t("condition.next")}
         help={t("condition.next_help")}
         value={form.nextCheckOn ?? ""}
@@ -144,6 +145,7 @@ function CheckForm(props: { readonly recordId: string; readonly onDone: () => vo
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t("condition.check.add")}</legend>
       <TextInput
+        day
         label={t("condition.check.on")}
         value={form.checkedOn}
         onChange={(checkedOn) => {

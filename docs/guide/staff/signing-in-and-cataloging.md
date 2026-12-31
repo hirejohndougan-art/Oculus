@@ -21,7 +21,7 @@ Every Oculus account signs in with **a password and a second step**: a code from
 3. In the app, add an account and scan the code. If you can't scan it, type the key shown under "Can't scan it? Type this key into the app instead".
 4. Type the 6-digit code the app now shows.
 5. Oculus shows your **recovery codes**. **Save them now**: print them, or write them down and keep them somewhere safe that isn't your phone. They are shown only this once. If you lose your phone, each recovery code lets you sign in one time.
-6. Tick "I have saved these codes" and continue.
+6. Check "I have saved these codes" and continue.
 
 **With an emailed code:** choose **Email me a code** (or **Email me a code instead**). Oculus sends a 6-digit code to your email address and shows where it went ("a•••@example.org"). Type it within 10 minutes; **Send a new code** sends another (wait half a minute between them). Then save your recovery codes as in steps 5 and 6. Nobody from your organization will ever ask you for a code.
 
@@ -98,12 +98,12 @@ Choose **Item records**. You get a table of the site's records: title, kind and 
 
 Under the table, type a page's number and press **Go**, or use **First page** and **Last page**. **Records on a page** shows 25, 50 or 100.
 
-**Several records at once.** Tick records in the table, or **Select all** on the page. Ticks are kept as you go from page to page, and dropped when you search or filter. Then choose:
+**Several records at once.** Check records in the table, or **Select all** on the page. Checks are kept as you go from page to page, and dropped when you search or filter. Then choose:
 
 - **Publish** or **Return to draft** (which also takes a published record off the public site).
 - **Change a field**: set, add to or clear one field on all of them. **Undo** puts it back.
 - **Move to a collection**, which can be undone too.
-- **Hide photos** or **Show photos**, for every photo of the records ticked.
+- **Hide photos** or **Show photos**, for every photo of the records checked.
 - **Delete**. A published record has to be returned to draft first. Deleted records wait in **Deleted records** for some days.
 
 Oculus says what will happen, and to which records, before it does anything. Any it can't change are named with the reason.
@@ -351,7 +351,7 @@ Open a record and choose **More**, then **Print this record**, or open one of yo
 - **3 x 5 inch catalog cards**: one index card for each record. What doesn't fit is left off.
 - **Summary list**: a row for each record with a small picture.
 
-Untick **Include staff details** for a copy to hand to a visitor: staff-only fields, the place and the accession are left out. A set prints at most 100 records at a time, and only those you can see. The accession prints only for people who may see donors.
+Uncheck **Include staff details** for a copy to hand to a visitor: staff-only fields, the place and the accession are left out. A set prints at most 100 records at a time, and only those you can see. The accession prints only for people who may see donors.
 
 ## If something goes wrong
 

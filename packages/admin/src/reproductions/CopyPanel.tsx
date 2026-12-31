@@ -76,6 +76,7 @@ function CopyForm(props: {
       {LINES.map((key) => (
         <TextInput
           key={key}
+          day={key === "capturedOn"}
           label={labelOf(key)}
           value={form[key]}
           onChange={(value) => {

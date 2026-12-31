@@ -25,7 +25,7 @@ import { STANDARD_PAGES } from "@oculus/core/standard-page-list";
 import { useSaved } from "./saved";
 import { saveDraftPart, useDraftStart } from "./draftStart";
 import { api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -115,7 +115,7 @@ export function ArrangePage() {
     queryFn: () =>
       api<SiteHeaderFooterView>(`/api/sites/${encodeURIComponent(siteId)}/header-footer`),
   });
-  const back = <TextLink href={`/sites/${siteId}/design/pages`}>{t("page_parts.back")}</TextLink>;
+  const back = <BackLink href={`/sites/${siteId}/design/pages`}>{t("page_parts.back")}</BackLink>;
   if (!isArrangedPageKey(pageKey)) {
     return (
       <>

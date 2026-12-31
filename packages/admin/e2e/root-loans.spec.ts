@@ -201,7 +201,7 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
   await page.getByRole("link", { name: "Record Invented loan lantern going back" }).press("Enter");
   await expect(page.getByText("LO-E2E-1, Invented Coastal Museum")).toBeVisible();
   await check(page, "Recording a return, which loan");
-  for (const step of ["which items", "condition", "where", "the day", "how it travelled"]) {
+  for (const step of ["which items", "condition", "where", "the day", "how it traveled"]) {
     await page.getByRole("button", { name: "Next" }).press("Enter");
     if (step === "where") {
       await page.getByRole("textbox", { name: /Find the place/ }).fill("Invented loan");

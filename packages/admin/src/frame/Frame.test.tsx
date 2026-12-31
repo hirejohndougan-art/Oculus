@@ -251,7 +251,7 @@ describe("the frame", () => {
     const nav = await screen.findByRole("navigation", { name: "Oculus" });
     const button = await within(nav).findByRole("button", { name: "View public site" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(within(nav).getByText("This site has no public address yet")).toBeTruthy();
+    expect(within(nav).getByText("This site has no public address yet.")).toBeTruthy();
     expect(within(nav).queryByRole("link", { name: /View public site/ })).toBeNull();
   });
 
@@ -389,7 +389,7 @@ describe("the frame", () => {
       ],
     });
     const { router } = renderAt(`/sites/${SITE_1}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "Items" });
     await userEvent.click(screen.getByRole("button", { name: /Site/ }));
     const listbox = await screen.findByRole("listbox");
     expect(
@@ -625,7 +625,7 @@ describe("the chosen site stays chosen (S-928)", () => {
   it("on a page with no site in its address, with the site's own links", async () => {
     fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
     const { router } = renderAt(`/sites/${SITE_2}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await screen.findByText(/object on Invented second site\./);
     await act(() => router.navigate("/language"));
     expect(await selected("Invented second site")).toBeTruthy();
     const design = await screen.findByRole("link", { name: "Design" });
@@ -635,7 +635,7 @@ describe("the chosen site stays chosen (S-928)", () => {
   it("after the page is loaded again, and at the next sign-in", async () => {
     fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
     renderAt(`/sites/${SITE_2}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await screen.findByText(/object on Invented second site\./);
     cleanup();
     renderAt("/language");
     expect(await selected("Invented second site")).toBeTruthy();
@@ -650,7 +650,7 @@ describe("the chosen site stays chosen (S-928)", () => {
   it("until another is chosen", async () => {
     fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
     const { router } = renderAt(`/sites/${SITE_2}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await screen.findByText(/object on Invented second site\./);
     await act(() => router.navigate("/language"));
     await userEvent.click(await selected("Invented second site"));
     await userEvent.click(await screen.findByRole("option", { name: "Invented archive site" }));
@@ -662,7 +662,7 @@ describe("the chosen site stays chosen (S-928)", () => {
   it("not for a site the person no longer has, nor for someone else", async () => {
     fakeServer({ "GET /api/me": [200, me([A1, A2])], ...working });
     renderAt(`/sites/${SITE_2}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented second site" });
+    await screen.findByText(/object on Invented second site\./);
     cleanup();
     fakeServer({ "GET /api/me": [200, me([A1, B1])], ...working });
     renderAt("/");

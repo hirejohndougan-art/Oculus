@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { ConfirmPanel } from "../records/controls";
 import { KIND_LABELS, valueText, whenText } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -349,7 +349,9 @@ export function SharedWithSite(props: {
           })}
         </p>
       </ConfirmPanel>
-      <div aria-busy={offers.isFetching || items.isFetching}>{body}</div>
+      <div className={styles.stack} aria-busy={offers.isFetching || items.isFetching}>
+        {body}
+      </div>
     </>
   );
 }
@@ -358,15 +360,16 @@ export function SharedWithSite(props: {
 export function SharedItemScreen(props: { readonly siteId: string; readonly shareId: string }) {
   const share = useSharedItem(props.siteId, props.shareId);
   const back = (
-    <TextLink href={`/sites/${props.siteId}/shared`}>
+    <BackLink href={`/sites/${props.siteId}/shared`}>
       {t("admin.shares.shared_with_site.back_to_shared_items")}
-    </TextLink>
+    </BackLink>
   );
   if (share.isPending)
     return <p role="status">{t("admin.shares.shared_with_site.loading_the_shared_item")}</p>;
   if (share.isError) {
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>
           {t("admin.shares.shared_with_site.shared_item_not_found")}
         </h1>
@@ -379,7 +382,6 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
             })}
           </Note>
         )}
-        {back}
       </>
     );
   }
@@ -387,11 +389,11 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
   if (share.data.targetSiteId !== props.siteId || share.data.state !== "accepted") {
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>
           {t("admin.shares.shared_with_site.shared_item_not_found")}
         </h1>
         <Note tone="amber">{t("admin.shares.shared_with_site.there_is_no_such_shared")}</Note>
-        {back}
       </>
     );
   }
@@ -399,17 +401,18 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
   if (item === null) {
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>
           {t("admin.shares.shared_with_site.shared_item_not_found")}
         </h1>
         <p>{t("admin.shares.shared_with_site.there_is_no_such_shared")}</p>
-        {back}
       </>
     );
   }
   const fields = Object.entries(item.fields).filter(([, v]) => valueText(v) !== "");
   return (
     <>
+      {back}
       <div>
         <h1 className={styles.pageTitle}>{item.title}</h1>
         <p className={styles.lead}>
@@ -432,7 +435,6 @@ export function SharedItemScreen(props: { readonly siteId: string; readonly shar
           ))}
         </dl>
       )}
-      {back}
     </>
   );
 }

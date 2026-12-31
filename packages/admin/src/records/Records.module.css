@@ -234,6 +234,34 @@
   gap: 16px;
   min-width: 0;
 }
+/* Paragraphs and lists of a panel are as far apart as the rest of it, with no room of their own (S-3680). */
+:where(.panel, .stack, .fieldset) > :where(p, ul, ol, dl, h1, h2, h3, h4) {
+  margin-block: 0;
+}
+/* One of several things written on a line, each box and button at one height (S-3680). */
+.thing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+.thing > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+/* Level with the boxes beside them, which have a label above. */
+.thing > button {
+  margin-top: 25px;
+}
+.thing > p {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-height: var(--control-height);
+  margin: 25px 0 0;
+}
 /* A card's last line (a table's row on a phone, .cardTable): what can be done, full width. */
 @media (max-width: 640px) {
   .cardTable td.cardActions {

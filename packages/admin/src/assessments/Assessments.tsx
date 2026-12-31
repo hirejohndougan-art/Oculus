@@ -212,6 +212,7 @@ function AddAssessment(props: {
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t("assessment.add")}</legend>
       <TextInput
+        day
         label={t("assessment.on")}
         value={form.on}
         onChange={(on) => {
@@ -590,10 +591,12 @@ export function AssessmentReport(props: { readonly siteId: string; readonly site
         <>
           <p role="status">
             {t("assessment.report_count", { count: data.totals.assessed })}{" "}
-            {t("assessment.report_totals", {
-              feet: data.totals.linearFeet,
-              items: data.totals.items,
-            })}
+            {data.totals.assessed === 0
+              ? null
+              : t("assessment.report_totals", {
+                  feet: data.totals.linearFeet,
+                  items: data.totals.items,
+                })}
           </p>
           {data.totals.valuation === undefined
             ? null

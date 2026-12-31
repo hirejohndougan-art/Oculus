@@ -432,7 +432,7 @@ describe("Set up a site step by step", () => {
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Fine art" }).checked).toBe(
       false,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Add the ticked profiles" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the chosen profiles" }));
     expect(await screen.findByText(/Added 1 template and 1 record type/)).toBeTruthy();
     expect(sent.find((r) => r.method === "POST" && r.path === "/api/profiles")?.body).toEqual({
       profiles: ["small-library"],

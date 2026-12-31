@@ -33,7 +33,7 @@ describe("SignInPicturePanel", () => {
       recordId: ASSET,
       credit: "Invented Studio",
       chosenAt: "2026-12-08T12:00:00.000Z",
-      title: "An invented harbour",
+      title: "An invented harbor",
     };
     const sent = fakeServer({
       [LIST]: () => [200, { max: 12, pictures: chosen ? [entry] : [] }],

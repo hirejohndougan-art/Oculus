@@ -354,6 +354,7 @@ export const ES: MessageCatalog = Object.freeze({
   "public.voices.form.problem.again": "No se pudo enviar. Inténtelo de nuevo.",
   // The admin's sign-in, frame and spreadsheet screens (T-139b).
   "common.loading": "Cargando…",
+  "common.back_to": "Volver a {place}",
   "common.screen_not_loaded":
     "No se pudo cargar esta página. Puede que se haya cortado la conexión o que Oculus se acabe de actualizar.",
   "common.load_again": "Volver a cargar",
@@ -509,7 +510,7 @@ export const ES: MessageCatalog = Object.freeze({
   "frame.nav.items": "Registros de objetos",
   "frame.nav.shared": "Compartidos con este sitio",
   "frame.nav.collections": "Colecciones",
-  "frame.nav.authorities": "Registros de autoridad",
+  "frame.nav.authorities": "Nombres y lugares",
   "frame.nav.reports": "Informes",
   "frame.nav.sets": "Conjuntos",
   "frame.nav.capture": "Captura rápida",

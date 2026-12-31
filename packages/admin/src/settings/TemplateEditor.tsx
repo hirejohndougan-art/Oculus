@@ -22,7 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api } from "../api";
 import { t } from "../i18n";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import {
   FIELD_KINDS,
@@ -528,6 +528,9 @@ function TemplateForm(props: {
       >
         <div className={records.panel}>
           <div>
+            <BackLink href="/settings/templates">
+              {t("admin.settings.template_editor.back_to_the_templates")}
+            </BackLink>
             <h2 className={records.sectionTitle}>
               {stored === undefined
                 ? t("admin.settings.template_editor.new_template")
@@ -771,9 +774,6 @@ function TemplateForm(props: {
                 ? t("admin.settings.template_editor.create_template")
                 : t("admin.settings.template_editor.save_template")}
             </Button>
-            <TextLink href="/settings/templates">
-              {t("admin.settings.template_editor.back_to_the_templates")}
-            </TextLink>
           </div>
         </div>
       </form>

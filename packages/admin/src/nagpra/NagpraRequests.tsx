@@ -35,13 +35,7 @@ function NoticeDays(props: { readonly doc: DocumentView }) {
   const [returnedOn, setReturnedOn] = useState(doc.noticeReturnedOn ?? "");
   const [publishedOn, setPublishedOn] = useState(doc.noticePublishedOn ?? "");
   const day = (label: string, value: string, onChange: (v: string) => void) => (
-    <TextInput
-      label={label}
-      value={value}
-      onChange={onChange}
-      help={t("nagpra.docs.day_help")}
-      maxLength={10}
-    />
+    <TextInput day label={label} value={value} onChange={onChange} maxLength={10} />
   );
   const or = (value: string) => (value === "" ? null : value);
   return (
@@ -171,18 +165,18 @@ function NextStep(props: { readonly doc: DocumentView; readonly request: Repatri
       )}
       {kind === "resolution" ? (
         <TextInput
+          day
           label={t("nagpra.req.resolved_on")}
           value={resolvedOn}
           onChange={setResolvedOn}
-          help={t("nagpra.docs.day_help")}
           maxLength={10}
         />
       ) : null}
       <TextInput
+        day
         label={t("nagpra.req.done_on")}
         value={doneOn}
         onChange={setDoneOn}
-        help={t("nagpra.docs.day_help")}
         maxLength={10}
       />
       <TextInput
@@ -238,10 +232,10 @@ function Transfer(props: { readonly doc: DocumentView; readonly request: Repatri
       <h4 className={styles.legend}>{t("nagpra.req.transfer")}</h4>
       <p className={styles.meta}>{t("nagpra.req.transfer_help")}</p>
       <TextInput
+        day
         label={t("nagpra.req.transfer_on")}
         value={doneOn}
         onChange={setDoneOn}
-        help={t("nagpra.docs.day_help")}
         maxLength={10}
       />
       <TextInput
@@ -565,10 +559,10 @@ function RequestForm(props: {
   return (
     <>
       <TextInput
+        day
         label={t("nagpra.req.received_on")}
         value={receivedOn}
         onChange={setReceivedOn}
-        help={t("nagpra.docs.day_help")}
         maxLength={10}
       />
       <Ticks

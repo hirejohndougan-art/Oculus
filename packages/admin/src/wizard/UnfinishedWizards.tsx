@@ -7,7 +7,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { problemText } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { BackLink, Note } from "../components/ui";
 import styles from "../records/Records.module.css";
 import { DraftList, draftsKey } from "./DraftList";
 import { listWizardDrafts } from "./drafts";
@@ -20,13 +20,12 @@ export function UnfinishedWizards(props: { readonly siteId: string; readonly sit
     queryFn: () => listWizardDrafts(siteId),
   });
   return (
-    <div>
+    <div className={styles.stack}>
+      <BackLink href={`/sites/${siteId}`}>
+        {t("common.back_to", { place: t("admin.wizard.unfinished_wizards.item_records") })}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>
-            {"← "}
-            {t("admin.wizard.unfinished_wizards.item_records")}
-          </TextLink>
           <h1 className={styles.pageTitle}>{t("admin.wizard.unfinished_wizards.wizards")}</h1>
           <p className={styles.lead}>
             {t("wizard.here.drafts_lead", { siteName: props.siteName })}

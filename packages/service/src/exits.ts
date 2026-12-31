@@ -417,7 +417,7 @@ export function exitOperations(run: Runner): ExitOperations {
         return refusal(
           path,
           "not_an_agent",
-          "A recipient or who authorised it is a person, family or organization record.",
+          "A recipient or who authorized it is a person, family or organization record.",
         );
       }
       if (role === "object" && ["agent", "place", "event"].includes(place.kind)) {
@@ -594,7 +594,7 @@ export function exitOperations(run: Runner): ExitOperations {
             return refusal(
               ["exit", "reason"],
               "from_request",
-              "A repatriation is recorded from its NAGPRA request: here only its number, method, day authorised and notes change.",
+              "A repatriation is recorded from its NAGPRA request: here only its number, method, day authorized and notes change.",
             );
           }
         }

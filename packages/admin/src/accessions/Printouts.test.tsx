@@ -99,12 +99,12 @@ describe("the accession register", () => {
     expect(screen.getByText(/Staff only: this register names donors/)).toBeTruthy();
 
     const user = userEvent.setup();
-    await user.type(screen.getByRole("textbox", { name: "Received from" }), "2026-01-01");
+    await user.type(screen.getByLabelText("Received from"), "2026-01-01");
     await waitFor(() => {
       expect(within(table).getAllByRole("row")).toHaveLength(2);
     });
     expect(screen.getByText(/Received from 2026-01-01 · 1 accession ·/)).toBeTruthy();
-    await user.type(screen.getByRole("textbox", { name: "Received to" }), "2026-06-30");
+    await user.type(screen.getByLabelText("Received to"), "2026-06-30");
     expect(await screen.findByText("No accessions received in these days.")).toBeTruthy();
     const csv = screen.getByRole("button", { name: "Download as CSV" });
     expect(csv.hasAttribute("disabled") || csv.getAttribute("aria-disabled") === "true").toBe(true);
@@ -114,7 +114,7 @@ describe("the accession register", () => {
     server({ "GET /api/accessions": [200, { accessions: [NEWER, OLDER], next: null }] });
     renderAt("/accessions/register");
     const user = userEvent.setup();
-    await user.type(await screen.findByRole("textbox", { name: "Received from" }), "2026");
+    await user.type(await screen.findByLabelText("Received from"), "2026");
     expect(screen.getByText(/All accessions · 2 accessions ·/)).toBeTruthy();
     expect(screen.queryByText(/Received from 2026 /)).toBeNull();
   });

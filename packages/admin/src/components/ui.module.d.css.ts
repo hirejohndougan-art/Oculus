@@ -1,6 +1,7 @@
 // The class names of ui.module.css (checked by css-modules.test.ts).
 declare const styles: {
   readonly amber: string;
+  readonly back: string;
   readonly blue: string;
   readonly button: string;
   readonly dark: string;

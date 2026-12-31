@@ -59,7 +59,7 @@ describe("Object entry (T-191)", () => {
     await user.type(screen.getByRole("textbox", { name: /Its condition \(line 1\)/ }), "Dented");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Was its condition checked as it came in?" });
-    expect(screen.getByText(/Nothing on the list is catalogued yet/)).toBeTruthy();
+    expect(screen.getByText(/Nothing on the list is cataloged yet/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await screen.findByRole("heading", { name: "Has the owner accepted the receipt?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
@@ -198,7 +198,7 @@ describe("the condition check on entry and exit (S-475)", () => {
         },
       },
     ]);
-    expect(checkAnswerText(a)).toBe("Fair, checked by Invented Checker (2 catalogued items)");
+    expect(checkAnswerText(a)).toBe("Fair, checked by Invented Checker (2 cataloged items)");
   });
 
   it("makes none when not sure, or without a condition or a checker", () => {
@@ -229,12 +229,12 @@ describe("the condition check on entry and exit (S-475)", () => {
     await screen.findByRole("heading", { name: "Who is taking it?" });
     await user.click(screen.getByRole("button", { name: "Not sure" }));
     await screen.findByRole("heading", { name: "What is leaving? (required)" });
-    await user.type(screen.getByRole("searchbox", { name: /Find a catalogued item/ }), "Invented");
+    await user.type(screen.getByRole("searchbox", { name: /Find a cataloged item/ }), "Invented");
     await user.click(screen.getByRole("button", { name: /Search/ }));
     await user.click(await screen.findByRole("button", { name: "Add Invented Frame" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByRole("heading", { name: "Was its condition checked before it leaves?" });
-    expect(screen.getByText(/recorded on the 1 catalogued item/)).toBeTruthy();
+    expect(screen.getByText(/recorded on the 1 cataloged item/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /Condition found/ }));
     await user.click(await screen.findByRole("option", { name: "Good" }));
     await user.type(screen.getByRole("textbox", { name: "Checked by" }), "Invented Checker");

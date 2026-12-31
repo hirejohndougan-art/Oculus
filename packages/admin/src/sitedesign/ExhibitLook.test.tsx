@@ -130,12 +130,12 @@ describe("an exhibit's Colors and fonts (T-207h)", () => {
       ),
     ).toBeTruthy();
     expect(document.activeElement).toBe(box("Body text"));
-    expect(screen.getByText(/^Some colours are too low in contrast/)).toBeTruthy();
+    expect(screen.getByText(/^Some colors are too low in contrast/)).toBeTruthy();
   });
 
   it("says when the site's change of theme has set its colours aside", async () => {
     await open({ ...FERRIES, look: { colors: { page: "#ffffff" } } }, { lookUnreadable: true });
-    expect(await screen.findByText(/^The main site's colours changed/)).toBeTruthy();
+    expect(await screen.findByText(/^The main site's colors changed/)).toBeTruthy();
     expect(box("Page background").value).toBe("#ffffff");
   });
 

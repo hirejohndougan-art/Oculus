@@ -20,7 +20,7 @@ import { useState } from "react";
 import { useOutletContext, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
@@ -225,10 +225,9 @@ function AddForm(props: {
       <div className={records.layout}>
         <div className={records.panel}>
           <div>
-            <TextLink href={`/settings/templates/${key}`}>
-              {"← "}
+            <BackLink href={`/settings/templates/${key}`}>
               {t("admin.settings.starter_links.back_to_the_template")}
-            </TextLink>
+            </BackLink>
             <h2 className={records.sectionTitle}>
               {t("admin.settings.starter_links.starter_link_fields_for_key", { key })}
             </h2>
@@ -337,9 +336,6 @@ function AddForm(props: {
             >
               {t("admin.settings.starter_links.add_the_starter_link_fields")}
             </Button>
-            <TextLink href={`/settings/templates/${key}`}>
-              {t("admin.settings.starter_links.back_to_the_template")}
-            </TextLink>
           </div>
           <ConfirmPanel
             isOpen={asking}

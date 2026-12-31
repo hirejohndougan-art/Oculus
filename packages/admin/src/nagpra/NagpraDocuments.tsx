@@ -201,10 +201,10 @@ export function NagpraDocuments() {
               />
               {situation === "submitted_before_2024" ? null : (
                 <TextInput
+                  day
                   label={t("nagpra.docs.field.situation_on")}
                   value={situationOn}
                   onChange={setSituationOn}
-                  help={t("nagpra.docs.day_help")}
                   maxLength={10}
                   name="situationOn"
                 />

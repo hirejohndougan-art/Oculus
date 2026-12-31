@@ -243,7 +243,9 @@ export function SiteShowingsScreen(props: { readonly siteId: string; readonly si
               })}
         </p>
       </ConfirmPanel>
-      <div aria-busy={lists.isFetching}>{body}</div>
+      <div className={styles.stack} aria-busy={lists.isFetching}>
+        {body}
+      </div>
     </>
   );
 }

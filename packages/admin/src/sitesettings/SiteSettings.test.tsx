@@ -198,7 +198,7 @@ describe("site settings", () => {
     // Unticking the default moves it to the first one left; none ticked can't be saved.
     await user.click(screen.getByRole("checkbox", { name: /^Spanish/ }));
     await user.click(screen.getByRole("checkbox", { name: /^English/ }));
-    expect(screen.getByText("Tick at least one language.")).toBeTruthy();
+    expect(screen.getByText("Choose at least one language.")).toBeTruthy();
     await user.click(screen.getByRole("checkbox", { name: /^English/ }));
     await user.click(screen.getByRole("button", { name: "Save languages" }));
     await vi.waitFor(() => {

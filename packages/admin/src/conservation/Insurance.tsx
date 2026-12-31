@@ -239,6 +239,7 @@ function PolicyEditor(props: { readonly view?: PolicyView; readonly onDone: () =
 
   const text = (key: keyof PolicyForm, label: string, max: number, multiline = false) => (
     <TextInput
+      day={max === 10}
       label={label}
       value={form[key] as string}
       onChange={(v) => {

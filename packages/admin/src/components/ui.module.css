@@ -43,6 +43,14 @@
   cursor: pointer;
   text-decoration: none;
 }
+/* As wide as its words on a computer, wherever it stands (S-3690). */
+@media (min-width: 641px) {
+  .button,
+  .link {
+    width: fit-content;
+    max-width: 100%;
+  }
+}
 .button[data-disabled] {
   cursor: default;
   opacity: 0.7;
@@ -74,6 +82,23 @@
 }
 .link:hover {
   color: var(--link-hover);
+}
+/* The way back, close above the page's title (S-3700); the arrow is not read out. */
+.back {
+  margin: -10px 0 -12px;
+}
+.back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.back a::before {
+  content: "←" / "";
+}
+@media print {
+  .back {
+    display: none;
+  }
 }
 .note {
   padding: 12px 14px;

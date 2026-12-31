@@ -14,7 +14,7 @@ import { useNavigate, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, problemText } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
@@ -282,6 +282,9 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
 
   return (
     <>
+      <BackLink href="/deaccessions">
+        {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
+      </BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>
@@ -299,11 +302,6 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
                   version: view.version,
                 })}
           </p>
-        </div>
-        <div className={styles.actions}>
-          <TextLink href="/deaccessions">
-            {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
-          </TextLink>
         </div>
       </div>
       {(view?.checks ?? []).some((c) => c.onAgreedLoan || c.inOpenExhibition) ? (
@@ -340,6 +338,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           isReadOnly={!proposing}
         />
         <TextInput
+          day
           label={t("admin.deaccessions.deaccession_screen.proposed_on_yyyy_mm_dd")}
           value={text.proposedOn}
           onChange={set("proposedOn")}
@@ -354,6 +353,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
         />
         {text.donorNotice === "notified" ? (
           <TextInput
+            day
             label={t("admin.deaccessions.deaccession_screen.told_on_yyyy_mm_dd")}
             value={text.notifiedOn}
             onChange={set("notifiedOn")}
@@ -461,6 +461,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
             {text.approvalKind === "board" ? (
               <>
                 <TextInput
+                  day
                   label={t("admin.deaccessions.deaccession_screen.the_board_decided_on_yyyy")}
                   value={text.decidedOn}
                   onChange={set("decidedOn")}
@@ -541,6 +542,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
               isReadOnly={state !== "approved"}
             />
             <TextInput
+              day
               label={t("admin.deaccessions.deaccession_screen.left_on_yyyy_mm_dd")}
               value={text.disposedOn}
               onChange={set("disposedOn")}
@@ -622,6 +624,9 @@ export function DeaccessionScreen(props: { readonly isNew?: boolean }) {
   if (!valid || read.isError) {
     return (
       <>
+        <BackLink href="/deaccessions">
+          {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
+        </BackLink>
         <h1 className={styles.pageTitle}>
           {t("admin.deaccessions.deaccession_screen.deaccession_not_found")}
         </h1>
@@ -629,9 +634,6 @@ export function DeaccessionScreen(props: { readonly isNew?: boolean }) {
           {t("admin.deaccessions.deaccession_screen.there_is_no_such_deaccession")}
           {read.isError ? ` ${problemText(read.error)}` : ""}
         </Note>
-        <TextLink href="/deaccessions">
-          {t("admin.deaccessions.deaccession_screen.back_to_deaccessions")}
-        </TextLink>
       </>
     );
   }

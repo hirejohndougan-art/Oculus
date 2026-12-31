@@ -89,6 +89,7 @@ export function PlanningForm(props: {
         return f.options === undefined ? (
           <TextInput
             key={f.key}
+            day={f.max === 10}
             label={f.label}
             help={f.help}
             value={values[f.key] ?? ""}

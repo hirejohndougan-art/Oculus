@@ -63,6 +63,7 @@ export function AttentionMarks(props: { readonly attention: readonly Attention[]
 export function Authorities(props: { readonly siteId: string; readonly siteName: string }) {
   const { siteId } = props;
   const saved = rememberedOther("authorities", siteId) as Remembered | undefined;
+  const [importing, setImporting] = useState(false);
   const [params, setParamsState] = useState<AuthorityParams>(saved?.params ?? START);
   const [pages, setPagesState] = useState<(string | undefined)[]>(
     saved === undefined ? [undefined] : [...saved.pages],
@@ -105,6 +106,15 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           <TextLink href={`/sites/${siteId}/link-names`}>
             {t("admin.authorities.authorities.link_typed_names")}
           </TextLink>
+          <Button
+            variant="link"
+            expanded={importing}
+            onPress={() => {
+              setImporting(!importing);
+            }}
+          >
+            {t("admin.authorities.eac_cpf_import.import_an_eac_cpf_file")}
+          </Button>
         </div>
       </div>
       {/* A new person: the wizard (T-138g) or the usual new-record form (T-138b2), as last picked. */}
@@ -116,7 +126,14 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
           label: t("admin.authorities.authorities.new_person_family_or_organization"),
         }}
       />
-      <EacCpfImport siteId={props.siteId} />
+      {importing ? (
+        <EacCpfImport
+          siteId={props.siteId}
+          onClose={() => {
+            setImporting(false);
+          }}
+        />
+      ) : null}
 
       <form
         className={styles.filters}
@@ -164,7 +181,7 @@ export function Authorities(props: { readonly siteId: string; readonly siteName:
             onChange={setWords}
             name="q"
           />
-          <Button variant="dark" type="submit">
+          <Button variant="secondary" type="submit">
             {t("admin.authorities.authorities.search")}
           </Button>
           {params.q.trim() === "" ? null : (

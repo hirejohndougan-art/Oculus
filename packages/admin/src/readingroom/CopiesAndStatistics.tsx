@@ -141,7 +141,13 @@ function CopyForm(props: { readonly onSaved: () => void }) {
         maxLength={5}
         onChange={setCount}
       />
-      <TextInput label={t("readingroom.copies.day")} value={day} maxLength={10} onChange={setDay} />
+      <TextInput
+        day
+        label={t("readingroom.copies.day")}
+        value={day}
+        maxLength={10}
+        onChange={setDay}
+      />
       <Choice
         label={t("readingroom.copies.use")}
         value={use}
@@ -314,6 +320,7 @@ export function ReadingRoomStatistics() {
       <Heading title={t("readingroom.statistics")} lead={t("readingroom.stats.lead")} />
       <Tabs />
       <form
+        className={styles.filters}
         aria-label={t("readingroom.statistics")}
         onSubmit={(event) => {
           event.preventDefault();
@@ -333,9 +340,11 @@ export function ReadingRoomStatistics() {
           onChange={setFrom}
         />
         <TextInput label={t("readingroom.stats.to")} value={to} maxLength={7} onChange={setTo} />
-        <Button type="submit" variant="primary" isDisabled={siteId === ""}>
-          {t("readingroom.stats.show")}
-        </Button>
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary" isDisabled={siteId === ""}>
+            {t("readingroom.stats.show")}
+          </Button>
+        </div>
       </form>
       {stats.error === null ? null : failure(stats.error)}
       {data === undefined ? null : (

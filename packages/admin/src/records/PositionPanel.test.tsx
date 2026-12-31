@@ -76,7 +76,7 @@ describe("PositionPanel", () => {
     });
     show();
     expect(
-      await screen.findByText("At 29.46, -95.05 (blurred to about a kilometre)."),
+      await screen.findByText("At 29.46, -95.05 (blurred to about a kilometer)."),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save the position" })).toBeNull();
   });

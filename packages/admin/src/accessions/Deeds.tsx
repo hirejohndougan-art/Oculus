@@ -12,7 +12,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { whenText } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -155,10 +155,9 @@ export function DeedScreen() {
     const refused = reply.error instanceof ApiError && reply.error.status === 403;
     return (
       <>
-        <TextLink href="/deeds">
-          {"← "}
-          {t("admin.accessions.deeds.deeds_of_gift")}
-        </TextLink>
+        <BackLink href="/deeds">
+          {t("common.back_to", { place: t("admin.accessions.deeds.deeds_of_gift") })}
+        </BackLink>
         <h1 className={frame.pageTitle}>
           {missing
             ? t("admin.accessions.deeds.no_such_accession")
@@ -180,12 +179,11 @@ export function DeedScreen() {
   const events = history.data?.events ?? [];
   return (
     <>
+      <BackLink href="/deeds">
+        {t("common.back_to", { place: t("admin.accessions.deeds.deeds_of_gift") })}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink href="/deeds">
-            {"← "}
-            {t("admin.accessions.deeds.deeds_of_gift")}
-          </TextLink>
           <h1 className={frame.pageTitle}>
             {t("admin.accessions.deeds.deed_of_gift_for_number", {
               number: accession.number.value,

@@ -2009,7 +2009,7 @@ export function themeOperations(run: Runner): ThemeOperations {
             return refusal(
               ["theme"],
               "sites_would_fail",
-              `With this version, ${String(failing.length)} site${failing.length === 1 ? "" : "s"} using the theme would have colours too low in contrast with their own adjustments (${failing.slice(0, 20).join(", ")}${failing.length > 20 ? ", …" : ""}). Change those sites' adjustments first, or change the theme.`,
+              `With this version, ${String(failing.length)} site${failing.length === 1 ? "" : "s"} using the theme would have colors too low in contrast with their own adjustments (${failing.slice(0, 20).join(", ")}${failing.length > 20 ? ", …" : ""}). Change those sites' adjustments first, or change the theme.`,
             );
           }
         }

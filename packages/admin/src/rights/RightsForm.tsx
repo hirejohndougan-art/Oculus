@@ -81,6 +81,7 @@ export function RightsForm(props: {
     help?: string,
   ) => (
     <TextInput
+      day={maxLength === 10}
       label={label}
       value={form[key]}
       onChange={(value) => {
@@ -177,6 +178,7 @@ export function RightsForm(props: {
               // Rows have no ID of their own; each is edited in place.
               <div key={i} role="group" aria-label={t("rights.search_row", { n: i + 1 })}>
                 <TextInput
+                  day
                   label={t("rights.search.on")}
                   value={s.on}
                   onChange={(on) => {

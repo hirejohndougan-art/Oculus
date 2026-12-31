@@ -257,7 +257,7 @@ function checkStyleValues(
           [...path, key],
           "invalid_style",
           kind === "color"
-            ? "A colour is one of the theme's colours, or (Advanced design) #rrggbb."
+            ? "A color is one of the theme's colors, or (Advanced design) #rrggbb."
             : kind === "size" || kind === "space" || kind === "width"
               ? `A ${kind} is one of the theme's steps, or (Advanced design) a number of px or rem within ${String(CUSTOM_BOUNDS[kind][0])} to ${String(CUSTOM_BOUNDS[kind][1])} px.`
               : `"${key}" is one of: ${tokensFor(kind).join(", ")}.`,

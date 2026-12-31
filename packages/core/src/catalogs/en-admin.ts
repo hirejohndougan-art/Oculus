@@ -26,9 +26,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_form.someone_who_has_given_before": "Someone who has given before",
   "admin.accessions.accession_form.find_the_donor_in_the": "Find the donor in the catalog",
   "admin.accessions.accession_form.donor_s_name_required": "Donor's name (required)",
-  "admin.accessions.accession_form.donor_s_agent_record_id": "Donor's agent record ID (required)",
-  "admin.accessions.accession_form.the_donor_vendor_or_transferring":
-    "The donor, vendor or transferring body's record under Authorities.",
+  "admin.accessions.accession_form.donor_not_chosen":
+    "Choose the donor above, so the gift is kept with their record.",
+  "admin.accessions.accession_form.donor_chosen":
+    "Kept with this donor's record in Names and places.",
   "admin.accessions.accession_form.when_and_how": "When and how",
   "admin.accessions.accession_form.accession_number_required": "Accession number (required)",
   "admin.accessions.accession_form.number_type": "Number type",
@@ -51,10 +52,10 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "What the donor asked for, in their words. Notes hold nothing back.",
   "admin.accessions.accession_form.deed_of_gift": "Deed of gift",
   "admin.accessions.accession_form.authority": "Authority and funding",
-  "admin.accessions.accession_form.authorised_by": "Authorised by",
+  "admin.accessions.accession_form.authorised_by": "Authorized by",
   "admin.accessions.accession_form.authorised_by_help":
     "The person or committee who agreed to take it in.",
-  "admin.accessions.accession_form.authorised_on": "Authorised on",
+  "admin.accessions.accession_form.authorised_on": "Authorized on",
   "admin.accessions.accession_form.funding": "Funding",
   "admin.accessions.accession_form.funding_help":
     "Where the money came from: a fund, a grant, a donor. Leave out amounts.",
@@ -76,8 +77,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_form.leave_without_saving": "Leave without saving?",
   "admin.accessions.accession_form.you_have_changes_to_this":
     "You have changes to this accession that are not saved.",
-  "admin.accessions.accession_form.a_day_written_yyyy_mm_dd":
-    "A day written YYYY-MM-DD, such as 2026-11-30.",
   "admin.accessions.accession_form.not_saved_your_role_doesn_t":
     "Not saved: your role doesn't include changing accessions (Donor relations does).",
   "admin.accessions.accession_form.not_saved_this_accession_can_t":
@@ -102,8 +101,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.accession_form.closed_until_a_date": "Closed until a date",
   "admin.accessions.accession_form.staff_and_researchers_only": "Staff and researchers only",
   "admin.accessions.accession_form.nothing_from_this_accession_will_be":
-    "Nothing from this accession will be published before then. {DAY_HELP}",
-  "admin.accessions.accession_form.if_known_day_help": "If known. {DAY_HELP}",
+    "Nothing from this accession will be published before then.",
+  "admin.accessions.accession_form.if_known_day_help": "If known.",
   "admin.accessions.accession_form.record_n_id": "Record {n} ID",
   "admin.accessions.accession_form.record_n_name": "Record {n} name",
   "admin.accessions.accession_form.remove_record_n": "Remove record {n}",
@@ -220,7 +219,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{file}: it is larger than this server takes ({max}).",
   "admin.accessions.deed_scans.file_the_file_is_empty": "{file}: the file is empty.",
   "admin.accessions.deed_scans.uploading_file": "Uploading {file}…",
-  "admin.accessions.deed_scans.file_cancelled": "{file}: cancelled.",
+  "admin.accessions.deed_scans.file_cancelled": "{file}: canceled.",
   "admin.accessions.deed_scans.added_added": "{added} added.",
   "admin.accessions.deed_scans.not_added_problem": "Not added: {problem}",
   "admin.accessions.deed_scans.removed_file": "Removed {file}.",
@@ -411,12 +410,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.accessions.gift_letter.start_again": "Start again",
   "admin.accessions.gift_letter.the_letter_as_it_prints": "The letter as it prints",
   "admin.accessions.gift_letter.in_cash": "in cash",
-  "admin.accessions.gift_letter.by_cheque": "by cheque",
+  "admin.accessions.gift_letter.by_cheque": "by check",
   "admin.accessions.gift_letter.by_card": "by card",
   "admin.accessions.gift_letter.by_bank_transfer": "by bank transfer",
   "admin.accessions.gift_letter.in_kind": "in kind",
   "admin.accessions.gift_letter.of_amount": "of {amount}",
-  "admin.accessions.gift_letter.cheque_cheque_number": "(cheque {chequeNumber})",
+  "admin.accessions.gift_letter.cheque_cheque_number": "(check {chequeNumber})",
   "admin.accessions.gift_letter.dear_donor": "Dear {donor},",
   "admin.accessions.gift_letter.on_behalf_of_organization_name_thank":
     "On behalf of {organizationName}, thank you for your generous gift{amount}",
@@ -452,25 +451,25 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "No membership levels are set up yet (System settings).",
   "admin.accessions.giving.add_a_membership": "Add a membership",
   "admin.accessions.giving.level": "Level",
-  "admin.accessions.giving.joined_yyyy_mm_dd": "Joined (YYYY-MM-DD)",
-  "admin.accessions.giving.expires_yyyy_mm_dd_optional": "Expires (YYYY-MM-DD, optional)",
+  "admin.accessions.giving.joined_yyyy_mm_dd": "Joined",
+  "admin.accessions.giving.expires_yyyy_mm_dd_optional": "Expires (optional)",
   "admin.accessions.giving.add_membership": "Add membership",
   "admin.accessions.giving.record_a_gift": "Record a gift",
   "admin.accessions.giving.never_type_a_card_or":
     "Never type a card or account number: Oculus records payments, it takes none.",
-  "admin.accessions.giving.received_yyyy_mm_dd": "Received (YYYY-MM-DD)",
+  "admin.accessions.giving.received_yyyy_mm_dd": "Received",
   "admin.accessions.giving.amount": "Amount",
   "admin.accessions.giving.currency": "Currency",
   "admin.accessions.giving.how_it_was_paid": "How it was paid",
   "admin.accessions.giving.fund": "Fund",
   "admin.accessions.giving.record_gift": "Record gift",
   "admin.accessions.giving.log_volunteer_hours": "Log volunteer hours",
-  "admin.accessions.giving.day_yyyy_mm_dd": "Day (YYYY-MM-DD)",
+  "admin.accessions.giving.day_yyyy_mm_dd": "Day",
   "admin.accessions.giving.hours": "Hours",
   "admin.accessions.giving.task": "Task",
   "admin.accessions.giving.log_hours": "Log hours",
   "admin.accessions.giving.cash": "Cash",
-  "admin.accessions.giving.cheque": "Cheque",
+  "admin.accessions.giving.cheque": "Check",
   "admin.accessions.giving.card": "Card",
   "admin.accessions.giving.bank_transfer": "Bank transfer",
   "admin.accessions.giving.online": "Online",
@@ -820,7 +819,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The app's request was incomplete or used a sign-in method Oculus doesn't allow. Nothing was connected.",
   "admin.assistant.connections.everything_you_may_do_yourself": "everything you may do yourself",
   "admin.assistant.connections.n_chosen_sites_with_the_abilities":
-    "{sites, plural, one {# chosen site} other {# chosen sites}}, with the abilities your system manager ticked",
+    "{sites, plural, one {# chosen site} other {# chosen sites}}, with the abilities your system manager chose",
   "admin.assistant.connections.to_connect_claude_to_your_account":
     "To connect Claude to your account",
   "admin.assistant.connections.name_wants_to_work_in_oculus":
@@ -829,7 +828,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{what} {level}. Sites with a site password stay locked to it. Everything it does is in the Claude action log.",
   "admin.assistant.connections.ended_to_locale_date_string": "Ended {toLocaleDateString}",
   "admin.authorities.authorities.nothing": "Nothing",
-  "admin.authorities.authorities.authorities": "Authorities",
+  "admin.authorities.authorities.authorities": "Names and places",
   "admin.authorities.authorities.data_cleaning": "Data cleaning",
   "admin.authorities.authorities.link_typed_names": "Link typed names",
   "admin.authorities.authorities.kind": "Kind",
@@ -840,7 +839,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authorities.clear_search": "Clear search",
   "admin.authorities.authorities.this_site_has_more_of":
     "This site has more of these than the list can check at once: only the first 20,000 by name are shown, searched and checked.",
-  "admin.authorities.authorities.loading_authorities": "Loading authorities…",
+  "admin.authorities.authorities.loading_authorities": "Loading names and places…",
   "admin.authorities.authorities.load_them_again": "Load them again",
   "admin.authorities.authorities.none_match_try_other_words":
     "None match. Try other words, or show all.",
@@ -861,7 +860,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authorities.kind_page_pages_number": "{kind}, page {pages, number}",
   "admin.authorities.authorities.n_records":
     "{linkedRecords, plural, one {# record} other {# records}}",
-  "admin.authorities.authority_screen.back_to_authorities": "Back to authorities",
+  "admin.authorities.authority_screen.back_to_authorities": "Back to Names and places",
   "admin.authorities.authority_screen.loading": "Loading…",
   "admin.authorities.authority_screen.authority_not_found": "Authority not found",
   "admin.authorities.authority_screen.there_is_no_such_authority":
@@ -891,7 +890,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.authorities.authority_screen.records_linking_to_title_page_pages":
     "Records linking to {title}, page {pages, number}",
   // The card a name opens (S-2870, S-2880), and the admin's photo viewer.
-  "card.back": "Back to the list",
+  "card.back": "Back to Names and places",
   "card.filed_under": "Filed under",
   "card.dates.to": "{a} to {b}",
   "card.dates.from": "From {a}",
@@ -968,7 +967,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "photoviewer.previous": "Previous",
   "photoviewer.next": "Next",
   "admin.authorities.data_cleaning.data_cleaning": "Data cleaning",
-  "admin.authorities.data_cleaning.back_to_authorities": "Back to authorities",
+  "admin.authorities.data_cleaning.back_to_authorities": "Back to Names and places",
   "admin.authorities.data_cleaning.show": "Show",
   "admin.authorities.data_cleaning.look_each_heading_up_on":
     "Look each heading up on id.loc.gov and add its address (URI), or leave it when it has none, such as a heading built with subdivisions. Nomenclature 4.0 addresses are kept as https://nomenclature.info/nom/ and the term's number, and GNIS ones as USGS's page for the feature by its Feature ID.",
@@ -1046,7 +1045,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "There may already be a record for this name. Pick it above to link to it, or add the new one anyway.",
   "admin.authorities.link_names.add_anyway": "Add “{name}” anyway and link",
   "admin.authorities.link_names.link_typed_names": "Link typed names",
-  "admin.authorities.link_names.back_to_authorities": "Back to authorities",
+  "admin.authorities.link_names.back_to_authorities": "Back to Names and places",
   "admin.authorities.link_names.template": "Template",
   "admin.authorities.link_names.names_typed_in": "Names typed in",
   "admin.authorities.link_names.link_them_in": "Link them in",
@@ -1294,9 +1293,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.deaccession_screen.deaccession_number": "Deaccession number",
   "admin.deaccessions.deaccession_screen.reason": "Reason",
   "admin.deaccessions.deaccession_screen.the_case_for_it": "The case for it",
-  "admin.deaccessions.deaccession_screen.proposed_on_yyyy_mm_dd": "Proposed on (YYYY-MM-DD)",
+  "admin.deaccessions.deaccession_screen.proposed_on_yyyy_mm_dd": "Proposed on",
   "admin.deaccessions.deaccession_screen.the_donor": "The donor",
-  "admin.deaccessions.deaccession_screen.told_on_yyyy_mm_dd": "Told on (YYYY-MM-DD)",
+  "admin.deaccessions.deaccession_screen.told_on_yyyy_mm_dd": "Told on",
   "admin.deaccessions.deaccession_screen.notes": "Notes",
   "admin.deaccessions.deaccession_screen.records": "Records",
   "admin.deaccessions.deaccession_screen.none_yet": "None yet.",
@@ -1312,8 +1311,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.deaccession_screen.someone_other_than_the_one":
     "Someone other than the one who proposed it approves it, or records the board's decision.",
   "admin.deaccessions.deaccession_screen.approved_by": "Approved by",
-  "admin.deaccessions.deaccession_screen.the_board_decided_on_yyyy":
-    "The board decided on (YYYY-MM-DD)",
+  "admin.deaccessions.deaccession_screen.the_board_decided_on_yyyy": "The board decided on",
   "admin.deaccessions.deaccession_screen.minute_or_resolution": "Minute or resolution",
   "admin.deaccessions.deaccession_screen.note_on_the_decision": "Note on the decision",
   "admin.deaccessions.deaccession_screen.i_have_read_the_deed":
@@ -1328,7 +1326,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Restricted to acquisitions or the care of the collection.",
   "admin.deaccessions.deaccession_screen.currency_usd": "Currency (USD)",
   "admin.deaccessions.deaccession_screen.fund": "Fund",
-  "admin.deaccessions.deaccession_screen.left_on_yyyy_mm_dd": "Left on (YYYY-MM-DD)",
+  "admin.deaccessions.deaccession_screen.left_on_yyyy_mm_dd": "Left on",
   "admin.deaccessions.deaccession_screen.note_on_the_disposal": "Note on the disposal",
   "admin.deaccessions.deaccession_screen.deaccession_not_found": "Deaccession not found",
   "admin.deaccessions.deaccession_screen.there_is_no_such_deaccession":
@@ -1384,7 +1382,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.queries.proposed": "Proposed",
   "admin.deaccessions.queries.approved": "Approved",
   "admin.deaccessions.queries.rejected": "Rejected",
-  "admin.deaccessions.queries.cancelled": "Cancelled",
+  "admin.deaccessions.queries.cancelled": "Canceled",
   "admin.deaccessions.queries.completed": "Completed",
   "admin.deaccessions.queries.the_donor_needn_t_be_told": "The donor needn't be told",
   "admin.deaccessions.queries.the_donor_is_to_be_told": "The donor is to be told",
@@ -1449,7 +1447,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deeds.deed_templates.show_only_if_an_earlier":
     "Show only if an earlier choice is answered (optional)",
   "admin.deeds.deed_templates.show_when_the_answer_is":
-    "Show when the answer is NOT one of the ticked choices",
+    "Show when the answer is NOT one of the choices marked",
   "admin.deeds.deed_templates.new_deed_of_gift": "New deed of gift",
   "admin.deeds.deed_templates.about_you": "About you",
   "admin.deeds.deed_templates.to_approve_or_retire_a_template": "To approve or retire a template",
@@ -1539,7 +1537,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.events.record_events.name_for_it": "Name for it",
   "admin.events.record_events.for_example_pest_inspection": 'For example "Pest inspection".',
   "admin.events.record_events.day_it_happened": "Day it happened",
-  "admin.events.record_events.yyyy_mm_dd_not_after": "YYYY-MM-DD, not after today.",
+  "admin.events.record_events.yyyy_mm_dd_not_after": "Not after today.",
   "admin.events.record_events.who_did_it_in_words": "Who did it (in words)",
   "admin.events.record_events.or_find_a_person_or":
     "Or find a person or organization in the catalog below.",
@@ -1610,8 +1608,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.leave_empty_for_your_own":
     "Leave empty for your own building.",
   "admin.exhibitions.exhibition_screen.gallery": "Gallery",
-  "admin.exhibitions.exhibition_screen.opens_yyyy_mm_dd": "Opens (YYYY-MM-DD)",
-  "admin.exhibitions.exhibition_screen.closes_yyyy_mm_dd": "Closes (YYYY-MM-DD)",
+  "admin.exhibitions.exhibition_screen.opens_yyyy_mm_dd": "Opens",
+  "admin.exhibitions.exhibition_screen.closes_yyyy_mm_dd": "Closes",
   "admin.exhibitions.exhibition_screen.online_exhibit": "Online exhibit",
   "admin.exhibitions.exhibition_screen.a_page_on_your_sites":
     "A page on your sites (/exhibits/railroads) or a web address.",
@@ -1638,9 +1636,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.section": "Section",
   "admin.exhibitions.exhibition_screen.case_or_wall": "Case or wall",
   "admin.exhibitions.exhibition_screen.position": "Position",
-  "admin.exhibitions.exhibition_screen.on_display_from_yyyy_mm_dd": "On display from (YYYY-MM-DD)",
-  "admin.exhibitions.exhibition_screen.on_display_until_yyyy_mm_dd":
-    "On display until (YYYY-MM-DD)",
+  "admin.exhibitions.exhibition_screen.on_display_from_yyyy_mm_dd": "On display from",
+  "admin.exhibitions.exhibition_screen.on_display_until_yyyy_mm_dd": "On display until",
   "admin.exhibitions.exhibition_screen.note": "Note",
   "admin.exhibitions.exhibition_screen.installed": "Installed",
   "admin.exhibitions.exhibition_screen.closed": "Closed",
@@ -1665,11 +1662,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Take {recordId} off the exhibition",
   "admin.exhibitions.queries.permanent": "Permanent",
   "admin.exhibitions.queries.temporary": "Temporary",
-  "admin.exhibitions.queries.travelling": "Travelling",
+  "admin.exhibitions.queries.travelling": "Traveling",
   "admin.exhibitions.queries.planned": "Planned",
   "admin.exhibitions.queries.installed": "Installed",
   "admin.exhibitions.queries.closed": "Closed",
-  "admin.exhibitions.queries.cancelled": "Cancelled",
+  "admin.exhibitions.queries.cancelled": "Canceled",
   "admin.frame.frame.oculus": "Oculus",
   "admin.frame.frame.you_are_still_signed_in_problem": "You are still signed in: {problem}",
   "admin.frame.frame.you_are_signed_out": "You are signed out.",
@@ -1710,7 +1707,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.frame.site_home.back_to_sets": "Back to sets",
   "admin.frame.site_home.authority_not_found": "Authority not found",
   "admin.frame.site_home.there_is_no_such_authority": "There is no such authority on this site.",
-  "admin.frame.site_home.back_to_authorities": "Back to authorities",
+  "admin.frame.site_home.back_to_authorities": "Back to Names and places",
   "admin.frame.site_home.record_not_found": "Record not found",
   "admin.frame.site_home.there_is_no_such_record":
     "There is no such record, or it isn't one you can open.",
@@ -1891,7 +1888,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.valued_at": "Valued at",
   "admin.loans.loan_screen.insurance": "Insurance",
   "admin.loans.loan_screen.terms": "Terms",
-  "admin.loans.loan_screen.authorised_by": "Authorised by",
+  "admin.loans.loan_screen.authorised_by": "Authorized by",
   "admin.loans.loan_screen.note": "Note",
   "admin.loans.loan_screen.due_back_due_back": "due back {dueBack}",
   "admin.loans.loan_screen.out_with_the_borrower_what": "Out with the borrower{what}",
@@ -1932,12 +1929,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.due.never": "None yet",
   "admin.loans.due.remind_title": "Remind staff",
   "admin.loans.due.remind_lead":
-    "Emails everyone who may change the loans you tick, with each loan's number, its end day and how many items are owed. Nothing goes to the borrower or lender. A loan is reminded at most once a week.",
+    "Emails everyone who may change the loans you choose, with each loan's number, its end day and how many items are owed. Nothing goes to the borrower or lender. A loan is reminded at most once a week.",
   "admin.loans.due.note": "A note to add (optional)",
   "admin.loans.due.send":
     "{count, plural, =0 {Send reminders} one {Send a reminder for # loan} other {Send reminders for # loans}}",
   "admin.loans.due.at_once":
-    "At most {most} are sent at once. The other {rest, plural, one {# loan stays} other {# loans stay}} ticked for the next time.",
+    "At most {most} are sent at once. The other {rest, plural, one {# loan stays} other {# loans stay}} chosen for the next time.",
   "admin.loans.due.no_mail":
     "Oculus can't send reminders until email is set up in System settings.",
   "admin.loans.assess.title": "Venue and assessment",
@@ -1969,7 +1966,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.steps.receipt": "Print the receipt",
   "admin.loans.steps.signed": "Record the signed agreement",
   "admin.loans.steps.signed_on": "Signed on",
-  "admin.loans.steps.authorised_by": "Authorised by",
+  "admin.loans.steps.authorised_by": "Authorized by",
   "admin.loans.steps.authorised_help": "Who approved this loan for your organization.",
   "admin.loans.steps.save_signed": "Mark the loan as agreed",
   "admin.loans.steps.close_lead":
@@ -2004,9 +2001,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.extend.save": "Extend the loan",
   "admin.loans.renew.title": "Renew this loan",
   "admin.loans.renew.lead_out":
-    "Makes a new agreed loan to the same borrower that continues this one. The items you tick stay with them, due back on the new end date, and are settled here.",
+    "Makes a new agreed loan to the same borrower that continues this one. The items you choose stay with them, due back on the new end date, and are settled here.",
   "admin.loans.renew.lead_in":
-    "Makes a new agreed loan from the same lender that continues this one. The items you tick go on to it and are settled here.",
+    "Makes a new agreed loan from the same lender that continues this one. The items you choose go on to it and are settled here.",
   "admin.loans.renew.items": "Which items are renewed?",
   "admin.loans.renew.number": "The new loan's number",
   "admin.loans.renew.number_help_out": "This loan is {number}. No two loans out share a number.",
@@ -2080,7 +2077,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.model.kept_for_good": "Kept for good",
   "admin.loans.model.renewed": "Renewed",
   "admin.loans.model.declined": "Declined",
-  "admin.loans.model.cancelled": "Cancelled",
+  "admin.loans.model.cancelled": "Canceled",
   "admin.loans.model.closed": "Closed",
   "admin.loans.model.needs_checking": "Needs checking",
   "admin.loans.model.back_home": "Back home",
@@ -2143,12 +2140,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Signed by the recipient: ______________________   Date: ____________",
   "admin.movements.movements.intake": "Intake",
   "admin.movements.movements.things_that_arrive_before_they_are":
-    "Things that arrive before they are accessioned, or may never be: a deposit, an enquiry, a possible gift. Each gets an entry number and a receipt for the owner.",
+    "Things that arrive before they are accessioned, or may never be: a deposit, an inquiry, a possible gift. Each gets an entry number and a receipt for the owner.",
   "admin.movements.movements.open": "Open",
   "admin.movements.movements.returned_to_the_owner": "Returned to the owner",
   "admin.movements.movements.kept": "Kept",
   "admin.movements.movements.closed": "Closed",
-  "admin.movements.movements.enquiry": "Enquiry",
+  "admin.movements.movements.enquiry": "Inquiry",
   "admin.movements.movements.for_identification": "For identification",
   "admin.movements.movements.offered_as_a_gift": "Offered as a gift",
   "admin.movements.movements.offered_for_sale": "Offered for sale",
@@ -2171,7 +2168,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.movements.movements.planned": "Planned",
   "admin.movements.movements.done_it_has_left": "Done: it has left",
   "admin.movements.movements.returned": "Returned",
-  "admin.movements.movements.cancelled": "Cancelled",
+  "admin.movements.movements.cancelled": "Canceled",
   "admin.movements.movements.return_to_the_owner": "Return to the owner",
   "admin.movements.movements.transfer": "Transfer",
   "admin.movements.movements.disposal": "Disposal",
@@ -2182,7 +2179,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.movements.movements.research": "Research",
   "admin.movements.movements.collected": "Collected",
   "admin.movements.movements.recipient": "Recipient",
-  "admin.movements.movements.authorised_by": "Authorised by",
+  "admin.movements.movements.authorised_by": "Authorized by",
   "admin.movements.movements.new_title": "New {title}",
   "admin.movements.movements.a_day_such_as_2026_12": "A day such as 2026-12-08.",
   "admin.movements.movements.entry_number": "Entry number",
@@ -2191,7 +2188,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.movements.movements.day_planned": "Day planned",
   "admin.movements.movements.day_it_left": "Day it left",
   "admin.movements.movements.not_recorded": "Not recorded",
-  "admin.movements.movements.day_it_was_authorised": "Day it was authorised",
+  "admin.movements.movements.day_it_was_authorised": "Day it was authorized",
   "admin.movements.movements.object_value": "Object {value}",
   "admin.movements.movements.condition_of_object_value": "Condition of object {value}",
   "admin.movements.movements.remove_object_value": "Remove object {value}",
@@ -2259,7 +2256,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.pastperfect.matched": "People already here",
   "admin.pastperfect.matched_email": "Row {row}, {name}: {title} here has the same email",
   "admin.pastperfect.matched_help":
-    "Each is linked to the person already here, whose details stay as they are. Tick one to make a separate person instead.",
+    "Each is linked to the person already here, whose details stay as they are. Choose one to make a separate person instead.",
   "admin.pastperfect.matched_name": "Row {row}, {name}: {title} here has the same name",
   "admin.pastperfect.memo_missing":
     "This table keeps its long texts in a file of the same name ending in .fpt. Choose that one too, or descriptions and notes will be missing.",
@@ -2536,7 +2533,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Done: their account is disabled and signed out everywhere.",
   "admin.people.person.cancel_the_request_2": "Cancel the request",
   "admin.people.person.the_request_is_cancelled_nothing_changed":
-    "The request is cancelled. Nothing changed.",
+    "The request is canceled. Nothing changed.",
   "admin.people.person.make_a_system_manager_2": "Make a system manager",
   "admin.people.person.they_are_a_system_manager_now":
     "They are a system manager now. They are signed out, and sign in again as one.",
@@ -2561,7 +2558,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.person.that_has_been_asked_for_already":
     "That has been asked for already: it waits for another system manager.",
   "admin.people.person.that_request_was_confirmed_cancelled_or":
-    "That request was confirmed, cancelled or is more than a week old. Reload the page.",
+    "That request was confirmed, canceled or is more than a week old. Reload the page.",
   "admin.people.person.another_system_manager_must_confirm_disabling":
     "Another system manager must confirm disabling a system manager.",
   "admin.people.person.the_first_account_is_always_a":
@@ -2688,14 +2685,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.readingroom.reading_room.a_day_such_as_2026_12": "A day, such as 2026-12-08.",
   "admin.readingroom.reading_room.not_recorded": "Not recorded",
   "admin.readingroom.reading_room.signed": "Signed",
-  "admin.readingroom.reading_room.ticked_on_a_form": "Ticked on a form",
+  "admin.readingroom.reading_room.ticked_on_a_form": "Checked on a form",
   "admin.readingroom.reading_room.photo_id_was_checked_never_write":
     "Photo ID was checked (never write its number down here)",
   "admin.readingroom.reading_room.delete": "Delete",
   "admin.readingroom.reading_room.requested": "Requested",
   "admin.readingroom.reading_room.out": "Out",
   "admin.readingroom.reading_room.returned": "Returned",
-  "admin.readingroom.reading_room.cancelled": "Cancelled",
+  "admin.readingroom.reading_room.cancelled": "Canceled",
   "admin.readingroom.reading_room.this_request": "this request",
   "admin.readingroom.reading_room.asked_requested_on": "Asked {requestedOn}",
   "admin.readingroom.reading_room.out_out_at": "Out {outAt}",
@@ -2962,7 +2959,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.ead_panel.download_marcxml": "Download MARCXML",
   "admin.records.ead_panel.download_marc_mrc": "Download MARC (.mrc)",
   "admin.records.ead_panel.or_download_this_unit_alone_as":
-    "Or download this unit alone as a MARC record for library catalogues such as WorldCat. Staff-only fields are included as local notes (590) marked “Staff only”.",
+    "Or download this unit alone as a MARC record for library catalogs such as WorldCat. Staff-only fields are included as local notes (590) marked “Staff only”.",
   "admin.records.existing_scans.choose_files_already_in_oculus": "Choose files already in Oculus",
   "admin.records.existing_scans.search_this_site_s_scans":
     "Search this site's scans and recordings",
@@ -3117,7 +3114,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.kept_name_it_stays_on_this": "Kept {name}. It stays on this record.",
   "admin.records.files_panel.cancel_removing_name": "Cancel removing {name}",
   "admin.records.files_panel.name_stays_on_this_record_its":
-    "{name} stays on this record: its removal was cancelled.",
+    "{name} stays on this record: its removal was canceled.",
   "admin.records.files_panel.scanning": "Scanning…",
   "admin.records.files_panel.clean": "Clean",
   "admin.records.files_panel.infected_quarantined": "Infected (quarantined)",
@@ -3155,7 +3152,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.files_panel.added_it_waits_for_approval_before":
     "Added. It waits for approval before the public site shows it.",
   "admin.records.files_panel.added_2": "Added.",
-  "admin.records.files_panel.cancelled": "Cancelled.",
+  "admin.records.files_panel.cancelled": "Canceled.",
   "admin.records.files_panel.removing_file_waits_for_approval_it":
     "Removing {file} waits for approval. It stays on the public site until someone who may publish this record approves it, here or under Waiting for review.",
   "admin.records.files_panel.removed_file": "Removed {file}.",
@@ -3288,7 +3285,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The order couldn't be saved: on a published item, only people who may publish here can change it.",
   "admin.records.item_files.order_failed": "The order couldn't be saved: {problem}",
   "admin.records.item_list.item_records_every_photo_letter":
-    "Item records: every photo, letter, map, recording and object on this site. Search them, or narrow the list by status and type.",
+    "Every photo, letter, map, recording and object on {siteName}. Search them, or narrow the list by status and type.",
   "admin.records.item_list.add_many_files": "Add many files",
   "admin.records.item_list.item_records": "Item records",
   "admin.records.item_list.search_this_site_s_records": "Search this site's records",
@@ -3747,11 +3744,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.audit.asked_to_make_a_system_manager":
     "Asked another system manager to make a system manager:",
   "admin.people.audit.cancelled_making_a_system_manager":
-    "Cancelled the request to make a system manager:",
+    "Canceled the request to make a system manager:",
   "admin.people.audit.asked_to_remove_a_system_manager":
     "Asked another system manager to demote or disable",
   "admin.people.audit.cancelled_removing_a_system_manager":
-    "Cancelled the request to demote or disable",
+    "Canceled the request to demote or disable",
   "admin.people.audit.demoted_a_system_manager": "Took system manager away from",
   "admin.people.audit.someone": "someone",
   "admin.people.audit.deed_missing": "missing",
@@ -4035,17 +4032,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.rights_guide.full_definition_span_opens_in_a":
     "Full definition{span} (opens in a new tab)",
   "admin.records.rights_guide.creative_commons": "Creative Commons",
-  "admin.records.model.millimetres_mm": "millimetres (mm)",
-  "admin.records.model.centimetres_cm": "centimetres (cm)",
-  "admin.records.model.metres_m": "metres (m)",
+  "admin.records.model.millimetres_mm": "millimeters (mm)",
+  "admin.records.model.centimetres_cm": "centimeters (cm)",
+  "admin.records.model.metres_m": "meters (m)",
   "admin.records.model.inches_in": "inches (in.)",
   "admin.records.model.feet_ft": "feet (ft)",
   "admin.records.model.grams_g": "grams (g)",
   "admin.records.model.kilograms_kg": "kilograms (kg)",
   "admin.records.model.ounces_oz": "ounces (oz)",
   "admin.records.model.pounds_lb": "pounds (lb)",
-  "admin.records.model.millilitres_ml": "millilitres (ml)",
-  "admin.records.model.litres_l": "litres (l)",
+  "admin.records.model.millilitres_ml": "milliliters (ml)",
+  "admin.records.model.litres_l": "liters (l)",
   "admin.records.model.object": "Object",
   "admin.records.model.archival_unit_fonds_series_file": "Archival unit (fonds, series, file …)",
   "admin.records.model.scan_or_recording": "Scan or recording",
@@ -4563,12 +4560,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.batch_panels.not_saved": "Not saved",
   "admin.sets.batch_panels.choose_a_field": "Choose a field.",
   "admin.sets.batch_panels.the_value_isn_t_json_untick":
-    "The value isn't JSON. Untick JSON to send it as text.",
+    "The value isn't JSON. Uncheck JSON to send it as text.",
   "admin.sets.batch_panels.preview_rows_number_of_the_total":
     "Preview: {rows, number} of the {total, number} records you may see, page {pages, number}",
   "admin.sets.batch_panels.save_title": "Save {title}",
   "admin.sets.batch_panels.save_the_n_ticked_records":
-    "Save the {ticked, plural, one {# ticked record} other {# ticked records}}",
+    "Save the {ticked, plural, one {# chosen record} other {# chosen records}}",
   "admin.sets.batch_panels.undo_this_batch_n_records":
     "Undo this batch ({undo, plural, one {# record} other {# records}})",
   "admin.sets.batch_panels.publish": "Publish",
@@ -4584,7 +4581,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This takes {ticked, plural, one {# record} other {# records}} off the public sites.",
   "admin.sets.batch_panels.yes_verb_them": "Yes, {verb} them",
   "admin.sets.batch_panels.verb_the_n_ticked_records":
-    "{verb} the {ticked, plural, one {# ticked record} other {# ticked records}}",
+    "{verb} the {ticked, plural, one {# chosen record} other {# chosen records}}",
   "admin.sets.sets.sets": "Sets",
   "admin.sets.sets.your_sets_and_those_shared": "Your sets and those shared with you",
   "admin.sets.sets.loading": "Loading…",
@@ -4970,7 +4967,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Everyone's connections. Disconnect one and it stops at once. A password change, a disabled account or a removed membership also ends a person's connections.",
   "admin.settings.claude_settings.who_can_use_claude_and": "Who can use Claude, and for what",
   "admin.settings.claude_settings.nobody_can_use_claude_until":
-    'Nobody can use Claude until you give them a level. "Whole system" lets Claude do everything that person may do themselves (for a system manager, System settings too). "Chosen sites" keeps it to those sites and the abilities you tick; it can always read records there.',
+    'Nobody can use Claude until you give them a level. "Whole system" lets Claude do everything that person may do themselves (for a system manager, System settings too). "Chosen sites" keeps it to those sites and the abilities you choose; it can always read records there.',
   "admin.settings.claude_settings.system_manager": " · system manager",
   "admin.settings.claude_settings.sites": "Sites",
   "admin.settings.claude_settings.what_claude_may_do_there":
@@ -5015,7 +5012,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.claude_settings.whole_system": "Whole system",
   "admin.settings.claude_settings.save_level_for_display_name": "Save level for {displayName}",
   "admin.settings.claude_settings.done": "done",
-  "admin.settings.claude_settings.cancelled_by_the_person": "cancelled by the person",
+  "admin.settings.claude_settings.cancelled_by_the_person": "canceled by the person",
   "admin.settings.claude_settings.refused_not_allowed": "refused: not allowed",
   "admin.settings.claude_settings.refused_no_such_tool": "refused: no such tool",
   "admin.settings.claude_settings.upload_failed": "upload failed",
@@ -5115,7 +5112,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.dublin_core_editor.that_is_too_many_to":
     "That is too many to list one by one, so check the mapping itself before you save. If records are published or unpublished meanwhile, you will be asked again with the new number.",
   "admin.settings.dublin_core_editor.save_mapping": "Save mapping",
-  "admin.settings.dublin_core_editor.back_to_the_template": "Back to the template",
   "admin.settings.dublin_core_editor.title": "Title",
   "admin.settings.dublin_core_editor.alternative_title": "Alternative title",
   "admin.settings.dublin_core_editor.creator": "Creator",
@@ -5468,7 +5464,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.omeka_details.a_change_of_it_already":
     "A change of it already waits for review, so it is left alone until that is decided.",
   "admin.settings.omeka_details.its_notes_don_t_mention":
-    "Its notes don't mention Omeka: check these are Omeka details before ticking it.",
+    "Its notes don't mention Omeka: check these are Omeka details before choosing it.",
   "admin.settings.omeka_details.moves_to_public_fields": "Moves to public fields",
   "admin.settings.omeka_details.stays_in_the_staff_notes": "Stays in the staff notes",
   "admin.settings.omeka_details.nothing_of_it_would_move": "Nothing of it would move.",
@@ -5514,7 +5510,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Template version {templateVersion} · notes field {notesField}",
   "admin.settings.omeka_details.records_records_number": "Records ({records, number})",
   "admin.settings.omeka_details.tick_the_records_to_move_up":
-    "Tick the records to move, up to {OMEKA_MOVE_LIMIT} at a time. Records whose notes don't mention Omeka are not ticked: their labels may mean something else, so read their values first. {selected, number} of {movableCount, number} ticked.",
+    "Choose the records to move, up to {OMEKA_MOVE_LIMIT} at a time. Records whose notes don't mention Omeka are not chosen: their labels may mean something else, so read their values first. {selected, number} of {movableCount, number} chosen.",
   "admin.settings.omeka_details.move_the_details_of_n_records":
     "Move the details of {records, plural, one {# record} other {# records}}",
   "admin.settings.omeka_details.move_them": "Move them",
@@ -5636,7 +5632,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.record_types.leave_and_discard_my_changes": "Leave and discard my changes",
   "admin.settings.record_types.stay_on_this_record_type": "Stay on this record type",
   "admin.settings.record_types.save_with_this_change": "Save with this change",
-  "admin.settings.relationship_types.none_ticked_any_kind_of": "None ticked: any kind of record.",
+  "admin.settings.relationship_types.none_ticked_any_kind_of": "None chosen: any kind of record.",
   "admin.settings.relationship_types.a_new_relationship_type": "A new relationship type",
   "admin.settings.relationship_types.key": "Key",
   "admin.settings.relationship_types.lowercase_letters_digits_and_it":
@@ -5735,9 +5731,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.settings.60_to_1_440_minutes": "60 to 1,440 minutes (24 hours).",
   "admin.settings.settings.ways_people_may_sign_in": "Ways people may sign in (at least one)",
   "admin.settings.settings.an_emailed_code_is_easier":
-    "An emailed code is easier; an authenticator app is safer: anyone who can read a person's email, or who has the database's password, can pass an emailed code. People already set up keep their method and use it while it is ticked; with Password only ticked and their method unticked, they sign in with the password alone (their set-up is kept for when it is ticked again). Emailed codes need Oculus's email to be set up.",
+    "An emailed code is easier; an authenticator app is safer: anyone who can read a person's email, or who has the database's password, can pass an emailed code. People already set up keep their method and use it while it is checked; with Password only checked and their method unchecked, they sign in with the password alone (their set-up is kept for when it is checked again). Emailed codes need Oculus's email to be set up.",
   "admin.settings.settings.with_password_only_allowed_anyone":
-    "With password only allowed, anyone who learns a staff member's password gets in: nothing else is asked of people who haven't set up a code, or whose method (authenticator app or emailed code) is unticked here, system managers included. Only people whose method is still ticked still need their code.",
+    "With password only allowed, anyone who learns a staff member's password gets in: nothing else is asked of people who haven't set up a code, or whose method (authenticator app or emailed code) is unchecked here, system managers included. Only people whose method is still checked still need their code.",
   "admin.settings.settings.choose_at_least_one_way": "Choose at least one way to sign in.",
   "admin.settings.settings.someone_else_changed_these_rules":
     "Someone else changed these rules while you were editing.",
@@ -5769,7 +5765,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Added the site “{made}”. {what}It starts with draft pages (About, Our Collections, Research, Contact and more), menus and a footer: fill in the wording in brackets in Site Design, then publish. Give people a role on it next.",
   "admin.settings.settings.for_changes_to_the_sign_in": "For changes to the sign-in rules",
   "admin.settings.settings.password_only_no_code_for_people":
-    "Password only (no code for people who haven't set one up, or whose method is unticked)",
+    "Password only (no code for people who haven't set one up, or whose method is unchecked)",
   "admin.settings.settings.password_and_an_emailed_code": "Password and an emailed code",
   "admin.settings.settings.password_and_a_code_from_an":
     "Password and a code from an authenticator app",
@@ -6552,7 +6548,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Earlier shares ({ended, number}{what})",
   "admin.shares.site_showings_panel.show_on_these_sites": "Show on these sites",
   "admin.shares.site_showings_panel.a_published_record_always_shows":
-    "A published record always shows on its home site. Tick other sites of this organization to show it there too, as the public sees it here: never staff-only fields. Unpublishing it takes it off every site.",
+    "A published record always shows on its home site. Choose other sites of this organization to show it there too, as the public sees it here: never staff-only fields. Unpublishing it takes it off every site.",
   "admin.shares.site_showings_panel.loading_the_sites_it_shows": "Loading the sites it shows on…",
   "admin.shares.site_showings_panel.only_a_published_record_is":
     "Only a published record is shown on other sites. Publish it first.",
@@ -6805,7 +6801,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.pages_tab.the_starter_wording_describes_these":
     "The starter wording describes these only when the site uses them. This site uses:",
   "admin.sitedesign.pages_tab.nothing_was_ticked_from_the":
-    "Nothing was ticked from the site's settings and pages: tick what the site uses.",
+    "Nothing was chosen from the site's settings and pages: choose what the site uses.",
   "admin.sitedesign.pages_tab.a_new_page": "A new page",
   "admin.sitedesign.pages_tab.title": "Title",
   "admin.sitedesign.pages_tab.address": "Address",
@@ -6926,7 +6922,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.pages_tab.block_value_type": "Block {value}: {type}",
   "admin.sitedesign.pages_tab.page_name": "Page: {name}",
   "admin.sitedesign.pages_tab.ticked_from_the_site_s_settings":
-    "Ticked from the site's settings and pages: {picked}. Check the rest yourself, such as the online deed of gift form.",
+    "Chosen from the site's settings and pages: {picked}. Check the rest yourself, such as the online deed of gift form.",
   "admin.sitedesign.pages_tab.add_the_title_from_the_starter":
     "Add the {title} from the starter wording",
   "admin.sitedesign.pages_tab.add_the_title": "Add the {title}",
@@ -7005,21 +7001,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sitedesign.site_design.not_now": "Not now",
   "admin.sitedesign.site_design.apply_anyway": "Apply anyway",
   "admin.sitedesign.site_design.these_colours_are_too_low":
-    "These colours are too low in contrast: text is hard to read for many people. Change them:",
+    "These colors are too low in contrast: text is hard to read for many people. Change them:",
   "admin.sitedesign.site_design.these_colours_pass_but_only":
-    "These colours pass, but only just. Text may be hard to read for some people:",
+    "These colors pass, but only just. Text may be hard to read for some people:",
   "admin.sitedesign.site_design.choose_a_theme_on_the":
     "Choose a theme on the Theme tab first. Then you can change its colors and fonts here.",
   "admin.sitedesign.site_design.colours_and_fonts_saved": "Colors and fonts saved.",
   "admin.sitedesign.site_design.colours_and_fonts": "Colors and fonts",
   "admin.sitedesign.site_design.leave_a_colour_empty_to":
-    "Leave a colour empty to use the theme's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
+    "Leave a color empty to use the theme's. Colors are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
   "admin.sitedesign.site_design.the_theme_s_own_colours":
     "The theme's own colors and fonts couldn't be loaded, so they aren't shown beside the fields. You can still change and save the site's.",
-  "admin.sitedesign.site_design.colours": "Colours",
+  "admin.sitedesign.site_design.colours": "Colors",
   "admin.sitedesign.site_design.fonts": "Fonts",
   "admin.sitedesign.site_design.some_colours_are_too_low":
-    "Some colours are too low in contrast to read, so nothing was saved. They are marked above.",
+    "Some colors are too low in contrast to read, so nothing was saved. They are marked above.",
   "admin.sitedesign.site_design.save_colours_and_fonts": "Save colors and fonts",
   "admin.sitedesign.site_design.choose_a_theme_on_the_2":
     "Choose a theme on the Theme tab first. Then you can choose how each kind of page is laid out here.",
@@ -7161,21 +7157,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "A contact, research request or donation offer form, or messages about an item (“Do you know more about this item?”, on every public item page)",
   "admin.sitesettings.rights_choices_section.rights_choices": "Rights choices",
   "admin.sitesettings.rights_choices_section.the_rights_statements_and_licenses":
-    "The rights statements and licenses this site's editors can choose for a record. Untick the ones this site doesn't use. Records that already have one you hide keep it.",
+    "The rights statements and licenses this site's editors can choose for a record. Uncheck the ones this site doesn't use. Records that already have one you hide keep it.",
   "admin.sitesettings.rights_choices_section.leave_at_least_one_ticked":
-    "Leave at least one ticked, so editors have something to choose.",
+    "Leave at least one chosen, so editors have something to choose.",
   "admin.sitesettings.rights_choices_section.saved_editors_see_the_new":
     "Saved. Editors see the new list at once.",
   "admin.sitesettings.rights_choices_section.save_rights_choices": "Save rights choices",
   "admin.sitesettings.rights_choices_section.creative_commons": "Creative Commons",
   "admin.sitesettings.languages.title": "Languages",
   "admin.sitesettings.languages.help":
-    "The languages the public site offers its visitors. Visitors see the one they choose with the site's language links, else their browser's, else the default. Records are shown as they were catalogued, never machine-translated.",
+    "The languages the public site offers its visitors. Visitors see the one they choose with the site's language links, else their browser's, else the default. Records are shown as they were cataloged, never machine-translated.",
   "admin.sitesettings.languages.offered": "Offered languages",
   "admin.sitesettings.languages.awaiting_review":
     "Its words still wait for a fluent speaker's review, so visitors aren't offered it yet.",
   "admin.sitesettings.languages.default": "Default language",
-  "admin.sitesettings.languages.tick_one": "Tick at least one language.",
+  "admin.sitesettings.languages.tick_one": "Choose at least one language.",
   "admin.sitesettings.languages.save": "Save languages",
   "audit.site_languages": "Changed the languages of {site}: {offered}, {language} by default",
   "admin.sitesettings.site_settings.settings_for_this_site_alone":
@@ -7235,14 +7231,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.boxes.into_this_one": "Into this one",
   "admin.storage.boxes.day_of_the_merge": "Day of the merge",
   "admin.storage.boxes.yyyy_mm_dd_its_records":
-    "YYYY-MM-DD. Its records keep their folders; the emptied box stays, so their history stays complete.",
+    "Its records keep their folders; the emptied box stays, so their history stays complete.",
   "admin.storage.boxes.merge": "Merge",
   "admin.storage.boxes.pick_the_containers_to_change_first": "Pick the containers to change first.",
   "admin.storage.boxes.choose_where_they_go": "Choose where they go.",
   "admin.storage.boxes.changed_n_containers":
     "Changed {changes, plural, one {# container} other {# containers}}.",
   "admin.storage.boxes.choose_both_containers_and_the_day":
-    "Choose both containers and the day of the merge (YYYY-MM-DD).",
+    "Choose both containers and the day of the merge.",
   "admin.storage.boxes.moved_n_records_and_n_folders":
     "Moved {moved, plural, one {# record} other {# records}} and {rehoused, plural, one {# folder} other {# folders}}.",
   "admin.storage.boxes.pick_path": "Pick {path}",
@@ -7417,7 +7413,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Give the width, height and depth as numbers.",
   "admin.storage.storage.change_name": "Change {name}",
   "admin.storage.storage.inches": "Inches",
-  "admin.storage.storage.centimetres": "Centimetres",
+  "admin.storage.storage.centimetres": "Centimeters",
   "admin.storage.storage_nav.storage": "Storage",
   "admin.storage.storage_nav.rooms_shelves_and_boxes": "Rooms, shelves and boxes",
   "admin.storage.storage_nav.shelf_report": "Shelf report",
@@ -7426,7 +7422,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Place in boxes from the storage-location text",
   "admin.storage.storage_panel.on_which_shelf_or_place": "On which shelf or place",
   "admin.storage.storage_panel.day_they_were_placed": "Day they were placed",
-  "admin.storage.storage_panel.yyyy_mm_dd": "YYYY-MM-DD",
   "admin.storage.storage_panel.check": "Check",
   "admin.storage.storage_panel.do_it": "Do it",
   "admin.storage.storage_panel.new_containers": "New containers",
@@ -7435,7 +7430,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.storage_panel.a_record": "A record",
   "admin.storage.storage_panel.storage": "Storage",
   "admin.storage.storage_panel.no_location_recorded_yet": "No location recorded yet.",
-  "admin.storage.storage_panel.authorised_by": ", move authorised by {name}",
+  "admin.storage.storage_panel.authorised_by": ", move authorized by {name}",
   "admin.storage.storage_panel.away_from_its_usual_place": " (away from its usual place)",
   "admin.storage.storage_panel.calculate_extent": "Calculate extent",
   "admin.storage.storage_panel.none_of_this_or_what":
@@ -7879,7 +7874,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "settings.providers.enabled": "On: offered on the sign-in screen",
   "settings.providers.trust": "Our organization manages the addresses this provider gives",
   "settings.providers.trust_warning":
-    "Tick this only for a provider that sends no proof that an address was checked (Microsoft Entra ID) and only for your own tenant: anyone who can change a person's address there could then sign in as them, if they also had that person's authenticator app.",
+    "Check this only for a provider that sends no proof that an address was checked (Microsoft Entra ID) and only for your own tenant: anyone who can change a person's address there could then sign in as them, if they also had that person's authenticator app.",
   "settings.providers.reauth": "To change how people sign in",
   "settings.providers.loading": "Loading…",
   "auth.code.lost": "Lost your code?",
@@ -8018,7 +8013,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // Widget and section packs, and the directory of themes and packs (T-123b, T-123c, D-283).
   "packs.title": "Packs of sections and widgets",
   "packs.lead":
-    "Ready-made sections and widgets for the page builder, made only of the builder's own widgets and the theme's colours and sizes. Every pack is checked before it is installed; nothing in one can run code or link anywhere.",
+    "Ready-made sections and widgets for the page builder, made only of the builder's own widgets and the theme's colors and sizes. Every pack is checked before it is installed; nothing in one can run code or link anywhere.",
   "packs.none": "No packs are installed.",
   "packs.unreadable":
     "This pack can't be read by this version of Oculus. Install a newer version of it.",
@@ -8037,7 +8032,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "packs.reauth_reason": "To install or remove a pack or a theme",
   "site_packs.title": "Ready-made sections for this site’s pages",
   "site_packs.lead":
-    "Tick the packs to offer in this site’s page builder: they are in its Library, under Packs. Using a section copies it into the page, so changing this later never changes a page.",
+    "Choose the packs to offer in this site’s page builder: they are in its Library, under Packs. Using a section copies it into the page, so changing this later never changes a page.",
   "site_packs.unread": "The ready-made sections couldn’t be listed just now.",
   "site_packs.save": "Save what the builder offers",
   "site_packs.saved": "Saved. The page builder offers these packs.",
@@ -8051,7 +8046,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   // A site's Advanced design for the page builder (T-131f, D-247).
   "advanced_design.title": "Advanced design",
   "advanced_design.help":
-    "Lets this site's pages use colours, sizes and spacing outside its theme in the page builder. Off, every choice comes from the theme and pages that fail accessibility checks can't be published.",
+    "Lets this site's pages use colors, sizes and spacing outside its theme in the page builder. Off, every choice comes from the theme and pages that fail accessibility checks can't be published.",
   "advanced_design.on_locked": "On for this site. Only a system manager can turn it off.",
   "advanced_design.off_locked": "Off for this site. Only a system manager can turn it on.",
   "advanced_design.turn_on": "Turn on Advanced design for this site",
@@ -8224,9 +8219,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "exhibit.look.lead":
     "This exhibit has the main site's colors and fonts until you change one here. The footer keeps the site's.",
   "exhibit.look.help":
-    "Leave a colour empty to use the site's. Colours are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
+    "Leave a color empty to use the site's. Colors are written as # and six digits or letters a to f, for example #1d4f73. Saving checks that text stays readable on its background.",
   "exhibit.look.unreadable":
-    "The main site's colours changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colors and fonts until you change the colours here and publish.",
+    "The main site's colors changed, and this exhibit's words can't be read well on them any more. Its pages have the site's colors and fonts until you change the colors here and publish.",
   "exhibit.look.site_color": "Site: {color}",
   "exhibit.look.site_font": "The site's ({font})",
   "exhibit.look.site_font_unknown": "The site's",
@@ -8600,7 +8595,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "picked.group": "Several records at once",
   "picked.select": "Select {title}",
   "picked.select_page": "{count, plural, one {Select it} other {Select all # on this page}}",
-  "picked.hint": "Tick records to publish, change or delete several at once.",
+  "picked.hint": "Choose records to publish, change or delete several at once.",
   "picked.selected": "{count, number} selected",
   "picked.selected_elsewhere": "{count, number} selected ({elsewhere, number} on other pages)",
   "picked.clear": "Clear the selection",
@@ -9648,8 +9643,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "How the public site is used: item pages viewed (collections included), other pages viewed (the home page, browse and your own pages), files downloaded, what people searched for and found nothing for, and the sites that sent them. Counted without tracking anyone: no cookies, no addresses kept, and known search engines and bots left out.",
   "statistics.not_yours": "There is no such site, or you don't manage it.",
   "statistics.span": "Which days",
-  "statistics.from": "First day (YYYY-MM-DD)",
-  "statistics.to": "Last day (YYYY-MM-DD)",
+  "statistics.from": "First day",
+  "statistics.to": "Last day",
   "statistics.by": "Count by",
   "statistics.by_day": "Day",
   "statistics.by_month": "Month",
@@ -10277,7 +10272,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_people.field.phone": "Public phone number",
   "site_people.field.website": "Website",
   "site_people.name_help":
-    "Shown with the group whenever the person is on the public site. Everything below shows only when you tick it.",
+    "Shown with the group whenever the person is on the public site. Everything below shows only when you check it.",
   "site_people.photo_help":
     "One of the site’s own images, with its description. Add new ones under Design, on the Pictures tab.",
   "site_people.no_photo": "No photo",
@@ -10287,7 +10282,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_people.expertise_help": "One on each line.",
   "site_people.until_help": "Leave it empty while they still serve.",
   "site_people.contact_help":
-    "Contact details for the public. The address someone signs in with is never used unless you type it here and tick it.",
+    "Contact details for the public. The address someone signs in with is never used unless you type it here and check it.",
   "site_people.up": "Move {name} up",
   "site_people.down": "Move {name} down",
   "site_people.ordered": "The order is saved.",
@@ -10319,7 +10314,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_people.on_person.open": "Open the site’s people",
   "my_profile.title": "My public profile",
   "my_profile.lead":
-    "What the public site says about you. Your name and group show while you are listed; everything else shows only when you tick it.",
+    "What the public site says about you. Your name and group show while you are listed; everything else shows only when you check it.",
   "my_profile.none": "No site lists you. A site manager can add you.",
   "my_profile.group": "Listed as {group}.",
   "my_profile.hidden": "Hidden from the public. A site manager can show it again.",
@@ -10639,7 +10634,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "offsite.secret_saved": "Saved, ending {hint}; leave empty to keep it",
   "offsite.bags": "Copy finished bags too",
   "offsite.take_over":
-    "This Oculus was restored or moved, and the storage is its own now. Tick this only if the other copy of Oculus is no longer used.",
+    "This Oculus was restored or moved, and the storage is its own now. Check this only if the other copy of Oculus is no longer used.",
   "offsite.save": "Save",
   "offsite.saved_on": "Saved. Copying starts within a few minutes.",
   "offsite.saved_off": "Saved. Off-site copies are off; what was sent stays there.",
@@ -10751,7 +10746,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.archivematica.looking_for_dip":
     "No access copy (DIP) yet; Oculus looks for one for 30 days.",
   // The first-time path through the wizards (S-543, D-579): plain words per step.
-  "wizard.first_time.toggle": "First time cataloguing? Explain each step in plain words",
+  "wizard.first_time.toggle": "First time cataloging? Explain each step in plain words",
   "wizard.first_time.toggle_help":
     "Each step says what it is for and gives an example. You can turn this off at any time.",
   "wizard.first_time.whats_this": "What's this?",
@@ -10850,7 +10845,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.plain.storage.question": "Where is the original kept?",
   "wizard.plain.storage.why": "This is how the next person finds it on the shelf.",
   "wizard.plain.storage.explain":
-    "Write the room, shelf and box, as they are labelled. This is never shown to the public.",
+    "Write the room, shelf and box, as they are labeled. This is never shown to the public.",
   "wizard.plain.storage.example": "Back room, shelf 3, box 12.",
   "wizard.plain.place.question": "Where is it from, or what place does it show?",
   "wizard.plain.place.why": "Places let people find everything about their town or street.",
@@ -11174,7 +11169,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.deed_gift.until": "open until",
   "admin.wizard.deed_gift.cancel_link": "Cancel this link",
   "admin.wizard.deed_gift.state_signed": "Signed",
-  "admin.wizard.deed_gift.state_withdrawn": "Cancelled",
+  "admin.wizard.deed_gift.state_withdrawn": "Canceled",
   "admin.wizard.deed_gift.state_expired": "Expired",
   "admin.wizard.deed_gift.state_sent": "Sent, not signed yet",
   "admin.wizard.reconcile.title": "File records that need sorting",
@@ -11230,11 +11225,11 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Scratches, loose parts, anything to watch. Leave empty if you haven't looked.",
   "admin.wizard.movement.remove_line": "Remove line {n}",
   "admin.wizard.movement.add_line": "Add another line",
-  "admin.wizard.movement.find_item": "Find a catalogued item to add",
+  "admin.wizard.movement.find_item": "Find a cataloged item to add",
   "admin.wizard.movement.check_none":
-    "Nothing on the list is catalogued yet, so no check is recorded on an item: write the condition on each line instead, or say Not sure.",
+    "Nothing on the list is cataloged yet, so no check is recorded on an item: write the condition on each line instead, or say Not sure.",
   "admin.wizard.movement.check_count":
-    "{count, plural, one {The check is recorded on the # catalogued item.} other {The check is recorded on each of the # catalogued items.}}",
+    "{count, plural, one {The check is recorded on the # cataloged item.} other {The check is recorded on each of the # cataloged items.}}",
   "admin.wizard.movement.check_found": "Condition found",
   "admin.wizard.movement.check_by": "Checked by",
   "admin.wizard.movement.check_note": "What was seen (optional)",
@@ -11257,8 +11252,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.exit.find_recipient": "Find who is taking it in the catalog",
   "admin.wizard.exit.leaves": "Leaves on",
   "admin.wizard.exit.due_back": "Due back on",
-  "admin.wizard.exit.authorised_by": "Authorised by",
-  "admin.wizard.exit.authorised_on": "Authorised on",
+  "admin.wizard.exit.authorised_by": "Authorized by",
+  "admin.wizard.exit.authorised_on": "Authorized on",
   "admin.wizard.exit.notes": "Packing and notes",
   "admin.wizard.exit.number": "Exit number",
   "admin.wizard.move.title": "Move objects",
@@ -11355,7 +11350,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.move.moved_on": "Moved on",
   "admin.wizard.move.position": "Folder, drawer or slot",
   "admin.wizard.move.note": "Note on the move",
-  "admin.wizard.move.authorised_by": "Authorised by",
+  "admin.wizard.move.authorised_by": "Authorized by",
   "admin.wizard.move.authorised_help":
     "Who said it may move. Kept with each item's move, not with a box's.",
   "admin.wizard.move.nothing_to_move": "Say what is moving and where it goes first.",
@@ -11456,7 +11451,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Every row was checked as if it were typed by hand. A row with a problem isn't imported until it is fixed.",
   "admin.sheet_wizard.step.changes": "Are these the right changes?",
   "admin.sheet_wizard.why.changes":
-    "Clear the tick of any record you want left as it is. An empty cell changes nothing, and you can undo the import afterwards.",
+    "Uncheck any record you want left as it is. An empty cell changes nothing, and you can undo the import afterwards.",
   "admin.sheet_wizard.file_first": "Choose the spreadsheet first.",
   "admin.sheet_wizard.earlier_first":
     "Answer the earlier questions first: whether the records are new, and which template describes them.",
@@ -11686,7 +11681,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "a loan request. {failed, plural, one {# condition check wasn't} other {# condition checks weren't}} saved: record {failed, plural, one {it} other {them}} on the item",
   "admin.wizard.add_loan.a_loan_request": "a loan request",
   "admin.wizard.add_loan.save_the_loan_request": "Save the loan request",
-  "admin.wizard.object_movement.an_enquiry": "An enquiry",
+  "admin.wizard.object_movement.an_enquiry": "An inquiry",
   "admin.wizard.object_movement.to_be_identified": "To be identified",
   "admin.wizard.object_movement.offered_as_a_gift": "Offered as a gift",
   "admin.wizard.object_movement.offered_for_sale": "Offered for sale",
@@ -11712,7 +11707,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.object_movement.something_else_it_comes_back": "Something else (it comes back)",
   "admin.wizard.object_movement.add": "Add",
   "admin.wizard.object_movement.found_checked_by_checked_by_n":
-    "{found}, checked by {checkedBy} ({n, plural, one {# catalogued item} other {# catalogued items}})",
+    "{found}, checked by {checkedBy} ({n, plural, one {# cataloged item} other {# cataloged items}})",
   "admin.wizard.object_movement.n_condition_checks_weren_t_saved":
     "{failed, plural, one {# condition check wasn't} other {# condition checks weren't}} saved: record {failed, plural, one {it} other {them}} on the item",
   "admin.wizard.object_movement.choose": "Choose",
@@ -11722,17 +11717,17 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.object_movement.spectrum_5_1_object_entry": "Spectrum 5.1 object entry",
   "admin.wizard.object_movement.why_has_it_come_in": "Why has it come in?",
   "admin.wizard.object_movement.an_enquiry_a_possible_gift_a":
-    "An enquiry, a possible gift, a deposit or a loan each leads somewhere different, and the reason is on the receipt.",
+    "An inquiry, a possible gift, a deposit or a loan each leads somewhere different, and the reason is on the receipt.",
   "admin.wizard.object_movement.when_and_how_did_it_arrive": "When and how did it arrive?",
   "admin.wizard.object_movement.the_day_it_came_starts_its":
     "The day it came starts its history here. If it is going back, the day it is due back is what the reminders use.",
   "admin.wizard.object_movement.what_came_in": "What came in?",
   "admin.wizard.object_movement.a_line_for_each_thing_or":
-    "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt. Something already catalogued can be found and added.",
+    "A line for each thing or group, with how it looked on arrival: it is what the owner agrees to on the receipt. Something already cataloged can be found and added.",
   "admin.wizard.object_movement.was_its_condition_checked_as_it":
     "Was its condition checked as it came in?",
   "admin.wizard.object_movement.a_condition_check_now_is_what":
-    "A condition check now is what later checks are compared with. It is recorded on each catalogued item; the lines that aren't catalogued keep the condition written on them.",
+    "A condition check now is what later checks are compared with. It is recorded on each cataloged item; the lines that aren't cataloged keep the condition written on them.",
   "admin.wizard.object_movement.has_the_owner_accepted_the_receipt":
     "Has the owner accepted the receipt?",
   "admin.wizard.object_movement.the_day_they_accepted_it_when":
@@ -11763,16 +11758,16 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The person or organization that receives it and signs the receipt. Not needed for a disposal.",
   "admin.wizard.object_movement.what_is_leaving": "What is leaving?",
   "admin.wizard.object_movement.pick_each_item_from_the_catalog":
-    "Pick each item from the catalog so its location moves with it, or describe what isn't catalogued, with its condition as it leaves.",
+    "Pick each item from the catalog so its location moves with it, or describe what isn't cataloged, with its condition as it leaves.",
   "admin.wizard.object_movement.was_its_condition_checked_before_it":
     "Was its condition checked before it leaves?",
   "admin.wizard.object_movement.a_condition_check_made_now_is":
-    "A condition check made now is what it is compared with if it comes back, or the record of how it left. It is recorded on each catalogued item.",
+    "A condition check made now is what it is compared with if it comes back, or the record of how it left. It is recorded on each cataloged item.",
   "admin.wizard.object_movement.when_does_it_leave_and_when":
     "When does it leave, and when is it due back?",
   "admin.wizard.object_movement.the_day_it_is_planned_to":
     "The day it is planned to leave. For something that comes back, the day it is due back is what the reminders use.",
-  "admin.wizard.object_movement.who_has_authorised_it": "Who has authorised it?",
+  "admin.wizard.object_movement.who_has_authorised_it": "Who has authorized it?",
   "admin.wizard.object_movement.someone_with_the_authority_to_let":
     "Someone with the authority to let it go: the name, and the day they said yes. It must be filled in before the exit is marked as done.",
   "admin.wizard.object_movement.anything_to_note": "Anything to note?",
@@ -11819,9 +11814,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.guided_move.a_folder_a_drawer_or_a":
     "A folder, a drawer or a slot, so the next person finds it without searching. Not used for boxes: their contents keep their places.",
   "admin.wizard.guided_move.anything_to_note_about_the_move": "Anything to note about the move?",
-  "admin.wizard.guided_move.authorised_by_name": "authorised by {name}",
+  "admin.wizard.guided_move.authorised_by_name": "authorized by {name}",
   "admin.wizard.guided_move.who_moved_it_how_it_was":
-    "Who authorised it, who moved it, how it was packed, or why, kept with each item's move.",
+    "Who authorized it, who moved it, how it was packed, or why, kept with each item's move.",
   "admin.wizard.guided_move.name_a_box_with_everything_in": "{name} (a box, with everything in it)",
   "admin.wizard.guided_move.back_by_return_on": "back by {returnOn}",
   "admin.wizard.guided_move.today": "Today",
@@ -11847,7 +11842,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.guided_deaccession.what_is_leaving_the_collection":
     "What is leaving the collection?",
   "admin.wizard.guided_deaccession.find_each_catalogued_item_nothing_is":
-    "Find each catalogued item. Nothing is deleted: each record stays, marked as deaccessioned, with the whole file kept.",
+    "Find each cataloged item. Nothing is deleted: each record stays, marked as deaccessioned, with the whole file kept.",
   "admin.wizard.guided_deaccession.spectrum_5_1_deaccessioning_and_disposal":
     "Spectrum 5.1 deaccessioning and disposal",
   "admin.wizard.guided_deaccession.why_is_it_leaving": "Why is it leaving?",
@@ -11909,7 +11904,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Spectrum 5.1 object entry and acquisition",
   "admin.wizard.add_donation.any_photos_of_it": "Any photos of it?",
   "admin.wizard.add_donation.take_them_on_this_phone_or":
-    "Take them on this phone or choose them. They are attached to the accession, where only staff see them, so what came is on record before it is catalogued.",
+    "Take them on this phone or choose them. They are attached to the accession, where only staff see them, so what came is on record before it is cataloged.",
   "admin.wizard.add_donation.when_did_it_arrive": "When did it arrive?",
   "admin.wizard.add_donation.the_day_it_came_is_the":
     "The day it came is the start of its history. For something to go back or still undecided, the day it must go back or be decided by is what the reminders use.",
@@ -12095,7 +12090,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.wizard.loan_moves.spectrum_5_1_borrowing_objects": "Spectrum 5.1 borrowing objects",
   "admin.wizard.loan_moves.which_items_are_here": "Which items are here?",
   "admin.wizard.loan_moves.check_each_against_the_lender_s":
-    "Check each against the lender's own number, shown in brackets. Untick any that haven't come.",
+    "Check each against the lender's own number, shown in brackets. Uncheck any that haven't come.",
   "admin.wizard.loan_moves.what_condition_is_each_item_in_2":
     "What condition is each item in as it arrives?",
   "admin.wizard.loan_moves.this_is_what_you_compare_with":
@@ -12118,7 +12113,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Your items coming home, or borrowed items going back to their lender.",
   "admin.wizard.loan_moves.which_items_are_going_back_now": "Which items are going back now?",
   "admin.wizard.loan_moves.untick_any_that_aren_t_here":
-    "Untick any that aren't here yet: the loan stays open, and overdue once its end date passes, until each one is back.",
+    "Uncheck any that aren't here yet: the loan stays open, and overdue once its end date passes, until each one is back.",
   "admin.wizard.loan_moves.what_condition_is_each_item_in_3": "What condition is each item in now?",
   "admin.wizard.loan_moves.compare_it_with_what_was_found":
     "Compare it with what was found before, shown beside each one. Do this before anyone signs for it.",
@@ -12290,7 +12285,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "deleted.files_lead":
     "These files were taken off it in the days before its deletion, and their copies may still be on the server. Bring back the ones you want; each comes back with its old name and is checked again as any upload.",
   "deleted.file_removed": "removed {when}",
-  "deleted.files_bring_back": "Bring back the ticked files",
+  "deleted.files_bring_back": "Bring back the chosen files",
   "deleted.files_back": "{count} file(s) brought back.",
   "deleted.files_held":
     "Some wait for approval before the public sites show them, as any new file of a published record.",
@@ -12346,7 +12341,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.kind.exhibit_help":
     "Public pages and exhibitions showing records kept on your other sites. Suggests no new templates.",
   "site_setup.kind_later":
-    "The kind only suggests what the next steps tick. Nothing is kept from it, and every choice can be changed later.",
+    "The kind only suggests what the next steps choose. Nothing is kept from it, and every choice can be changed later.",
   "site_setup.name_title": "Its name and public address",
   "site_setup.address_own_host":
     "On this server each site's public address is its own host, set in the server's settings (OCULUS_PUBLIC_SITES). Check my setup says if the new site still needs one.",
@@ -12360,9 +12355,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.name_later": "Rename it or change its address later under System settings › Sites.",
   "site_setup.catalog_title": "What will you catalog?",
   "site_setup.catalog_lead":
-    "Ready-made templates and record types for the kind of collection. The usual choice for this kind of site is ticked. Adding a profile only adds what your organization doesn't have yet, for all its sites, and never changes your own.",
+    "Ready-made templates and record types for the kind of collection. The usual choice for this kind of site is already made. Adding a profile only adds what your organization doesn't have yet, for all its sites, and never changes your own.",
   "site_setup.profile_has": "{profile} (already added)",
-  "site_setup.add_profiles": "Add the ticked profiles",
+  "site_setup.add_profiles": "Add the chosen profiles",
   "site_setup.profiles_added":
     "Added {templates, plural, one {# template} other {# templates}} and {types, plural, one {# record type} other {# record types}}.",
   "site_setup.catalog_later":
@@ -12435,14 +12430,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "site_setup.approval_saved_on": "The approval step is on.",
   "site_setup.approval_saved_off": "The approval step is off.",
   "site_setup.rights_default":
-    "A record's rights statement is chosen when it is catalogued, from the choices ticked above; there is no default statement to set.",
+    "A record's rights statement is chosen when it is cataloged, from the choices made above; there is no default statement to set.",
   "site_setup.accessibility":
-    "The accessibility check is always on: every page, theme and colour is checked against WCAG 2.2 AA before it is published, and anything that fails waits until it is fixed.",
+    "The accessibility check is always on: every page, theme and color is checked against WCAG 2.2 AA before it is published, and anything that fails waits until it is fixed.",
   "site_setup.publishing_later":
     "Change the approval step later under System settings › Publishing, and the rights choices in the site's Site settings.",
   "site_setup.look_title": "How should it look?",
   "site_setup.look_lead":
-    "A theme sets the public site's colours, fonts and layouts, and passes the accessibility check as it comes. Choosing one puts it live on this site at once; its pages stay drafts.",
+    "A theme sets the public site's colors, fonts and layouts, and passes the accessibility check as it comes. Choosing one puts it live on this site at once; its pages stay drafts.",
   "site_setup.look_legend": "Theme",
   "site_setup.look_current": "{name} (this site's theme)",
   "site_setup.look_starter": "{name} (installed when you choose it)",
@@ -12452,7 +12447,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The accessibility check found things that may make the site harder to use with {name}:",
   "site_setup.look_anyway": "Use it anyway",
   "site_setup.look_later":
-    "Change the theme, its colours, fonts and logo later in Site Design › Theme and Colors.",
+    "Change the theme, its colors, fonts and logo later in Site Design › Theme and Colors.",
   "site_setup.finish_look_unchanged": "Its theme was left as it was.",
   "site_setup.title_site": "Set up “{name}” step by step",
   "site_setup.site_link": "Set up this site step by step",
@@ -12522,7 +12517,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.docs.start": "Start a summary or inventory",
   "nagpra.docs.site": "Site",
   "nagpra.docs.start_button": "Start it",
-  "nagpra.docs.day_help": "A day, as YYYY-MM-DD.",
   "nagpra.docs.situation.acquired": "Acquired (a transfer included)",
   "nagpra.docs.situation.located": "Located (thought lost)",
   "nagpra.docs.situation.federal_funds": "First received Federal funds",
@@ -12753,7 +12747,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "This makes an object exit with the reason Repatriation, naming the requestor and every item asked for. Only people who may see NAGPRA records see that exit.",
   "nagpra.req.transfer_on": "Day it was transferred",
   "nagpra.req.exit_number": "Exit number",
-  "nagpra.req.authorised_by": "Authorised by",
+  "nagpra.req.authorised_by": "Authorized by",
   "nagpra.req.method_label": "How it left",
   "nagpra.req.method.none": "Not recorded",
   "nagpra.req.method.in_person": "In person",
@@ -12765,7 +12759,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.req.take_back": "Take the last step back",
   "nagpra.req.take_back_reason": "Why it is taken back",
   "nagpra.req.take_back_help":
-    "For a step recorded by mistake. It stays on record as taken back; a transfer's object exit is cancelled.",
+    "For a step recorded by mistake. It stays on record as taken back; a transfer's object exit is canceled.",
   "nagpra.req.take_back_save": "Take it back",
   "nagpra.req.draft": "Draft to copy and edit",
   "nagpra.req.draft_none": "None",
@@ -12787,7 +12781,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "nagpra.req.notice_save": "Save the notice's days",
   "position.title": "Position on a map",
   "position.help":
-    "Where this record belongs on a map. Public maps show only published records, and you choose how exactly: blur it to about a kilometre for a grave, a find site or a private house, or keep it off public maps.",
+    "Where this record belongs on a map. Public maps show only published records, and you choose how exactly: blur it to about a kilometer for a grave, a find site or a private house, or keep it off public maps.",
   "position.none": "No position yet.",
   "position.now": "At {latitude}, {longitude} ({precision}).",
   "position.latitude": "Latitude (−90 to 90, such as 29.46)",
@@ -12796,7 +12790,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "position.longitude_bad": "Write a longitude from −180 to 180, such as -95.05.",
   "position.precision_label": "On public maps",
   "position.precision.exact": "shown exactly",
-  "position.precision.blurred": "blurred to about a kilometre",
+  "position.precision.blurred": "blurred to about a kilometer",
   "position.precision.hidden": "not shown",
   "position.pick": "Pick on a map",
   "position.type": "Type the coordinates",
@@ -12994,6 +12988,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "records.tabs.access": "Rights and access",
   "records.tabs.donation": "Gift and deed",
   "records.tabs.workflow": "Work and sharing",
+  "wizard.plain.which": "{question} ({field})",
   "records.tabs.nothing": "Nothing here for this record yet.",
   "records.tabs.history": "History",
   "records.tabs.unsaved": "{tab}, unsaved changes",
@@ -13133,14 +13128,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.uses.status.requested": "Requested",
   "admin.uses.status.booked": "Booked",
   "admin.uses.status.done": "Done",
-  "admin.uses.status.cancelled": "Cancelled",
+  "admin.uses.status.cancelled": "Canceled",
   "admin.uses.form.new": "Record a use of the collection",
   "admin.uses.form.change": "Change this use",
   "admin.uses.form.kind": "Kind of use",
   "admin.uses.form.status": "Status",
   "admin.uses.form.status_help":
-    "A use that didn't happen is cancelled, never deleted, so the yearly counts stay true.",
-  "admin.uses.form.date": "Day (YYYY-MM-DD)",
+    "A use that didn't happen is canceled, never deleted, so the yearly counts stay true.",
+  "admin.uses.form.date": "Day",
   "admin.uses.form.summary": "What was asked for or done",
   "admin.uses.form.people": "People or groups",
   "admin.uses.form.people_help": "Their contact details stay on their records.",
@@ -13162,7 +13157,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.uses.rules_accepted": "rules accepted",
   "admin.uses.counts": "Yearly counts for grant reports",
   "admin.uses.counts_lead":
-    "Finished uses only: booked and cancelled ones are not counted. People is the number who took part; objects are counted once a year for each kind.",
+    "Finished uses only: booked and canceled ones are not counted. People is the number who took part; objects are counted once a year for each kind.",
   "admin.uses.counts.year": "Year",
   "admin.uses.counts.uses": "Uses",
   "admin.uses.counts.people": "People",
@@ -13226,7 +13221,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "care.form.what_help": "One line, such as: Oil the leather.",
   "care.form.instructions": "How (optional)",
   "care.form.every": "Every how many months",
-  "care.form.next_due": "Next due (YYYY-MM-DD)",
+  "care.form.next_due": "Next due",
   "care.form.who": "Who does it",
   "care.form.save": "Save",
   "care.anyone": "Anyone",
@@ -13250,7 +13245,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "care.done_line": "{when}, {who}",
   "care.wrote_check": "condition check written",
   "care.wrote_treatment": "treatment written",
-  "care.done.on": "Day it was done (YYYY-MM-DD)",
+  "care.done.on": "Day it was done",
   "care.done.note": "Note (optional)",
   "care.done.entry": "Also write on the record",
   "care.done.entry_help":
@@ -13296,7 +13291,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "condition.needs.display": "Display",
   "condition.needs.change": "Change what it needs",
   "condition.needs.history": "{count} saved versions of what it needs",
-  "condition.next": "Next condition check (YYYY-MM-DD)",
+  "condition.next": "Next condition check",
   "condition.next_help":
     "Optional. It shows as due two weeks before, until a check is made. Then give the next day.",
   "condition.planned.none": "No condition check is planned.",
@@ -13323,7 +13318,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "condition.reason.other": "Another reason",
   "condition.check.one": "Condition check",
   "condition.check.add": "Add a condition check",
-  "condition.check.on": "Day it was checked (YYYY-MM-DD)",
+  "condition.check.on": "Day it was checked",
   "condition.check.by": "Who checked it",
   "condition.check.found": "Condition",
   "condition.check.reason": "Why it was checked",
@@ -13372,7 +13367,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "emergency.level.medium": "Medium",
   "emergency.level.high": "High",
   "emergency.risk_line": "How likely: {likelihood}. How bad: {effect}.",
-  "emergency.assessed_on": "Day the risks were last assessed (YYYY-MM-DD)",
+  "emergency.assessed_on": "Day the risks were last assessed",
   "emergency.assessed": "Last assessed {when}",
   "emergency.copies": "Copies kept elsewhere",
   "emergency.copies.name": "Where",
@@ -13418,7 +13413,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "incidents.status.open": "Open",
   "incidents.status.closed": "Closed",
   "incidents.summary": "What happened, in a line",
-  "incidents.happened_on": "Day it happened or was found (YYYY-MM-DD)",
+  "incidents.happened_on": "Day it happened or was found",
   "incidents.reported_by": "Reported by",
   "incidents.how_found": "How it was found",
   "incidents.cause": "Cause",
@@ -13442,7 +13437,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "incidents.told_remove": "Take off person {n}",
   "incidents.told.name": "Name",
   "incidents.told.as": "They are the",
-  "incidents.told.on": "Day they were told (YYYY-MM-DD)",
+  "incidents.told.on": "Day they were told",
   "incidents.told.note": "How, by whom, a case or claim number",
   "incidents.as.owner": "Owner",
   "incidents.as.lender": "Lender",
@@ -13498,7 +13493,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "planning.change_one": "Change: {what}",
   "planning.note": "Note (optional)",
   "planning.nobody": "Nobody yet",
-  "planning.starts": "First day (YYYY-MM-DD)",
+  "planning.starts": "First day",
   "planning.started": "started {when}",
   "planning.finished": "finished {when}",
   "planning.by": "{when}, {who}",
@@ -13664,7 +13659,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "printing.layout.list": "Summary list with small pictures",
   "printing.staff": "Include staff details",
   "printing.staff_help":
-    "Staff-only fields, where it is kept and its accession. Untick for a copy to hand out.",
+    "Staff-only fields, where it is kept and its accession. Uncheck for a copy to hand out.",
   "printing.too_many":
     "Only the first {most} records of this set print. Make smaller sets to print the rest.",
   "printing.download": "Download the PDF",
@@ -13721,7 +13716,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "report_reply.accept_help.condition_check":
     "It becomes a new condition check by the person who sent it.",
   "report_reply.accept_help.treatment":
-    "The recommendations are added to the treatment. If the treatment is already completed or cancelled, they become a new assessment.",
+    "The recommendations are added to the treatment. If the treatment is already completed or canceled, they become a new assessment.",
   "report_reply.accept_help.assessment": "It becomes a new assessment by the person who sent it.",
   "report_reply.accept_photos":
     "{count, plural, one {The photograph becomes a draft picture of this record.} other {The # photographs become draft pictures of this record.}}",
@@ -13786,14 +13781,14 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "rights.search_row": "Search {n}",
   "rights.search_add": "Add a search",
   "rights.search_remove": "Take off search {n}",
-  "rights.search.on": "Day of the search (YYYY-MM-DD)",
+  "rights.search.on": "Day of the search",
   "rights.search.where": "Where you looked, or whom you asked",
   "rights.search.result": "What came of it",
   "rights.objects": "Records it is about",
   "rights.find_object": "Find a record to add",
   "rights.take_off": "Take off {title}",
-  "rights.starts_on": "First day (YYYY-MM-DD, optional)",
-  "rights.ends_on": "Last day (YYYY-MM-DD, optional)",
+  "rights.starts_on": "First day (optional)",
+  "rights.ends_on": "Last day (optional)",
   "rights.ends_on_help": "Leave it out if it has no set end.",
   "rights.starts": "First day",
   "rights.ends": "Last day",
@@ -13810,7 +13805,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "rights.reference": "Contract, letter or license number",
   "rights.fee": "Fee",
   "rights.currency": "Currency (three letters, such as USD)",
-  "rights.fee_paid_on": "Day it was paid (YYYY-MM-DD)",
+  "rights.fee_paid_on": "Day it was paid",
   "rights.fee_paid": "paid {when}",
   "rights.fee_not_paid": "not paid yet",
   "rights.note": "Note",
@@ -13863,13 +13858,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copies.status.approved": "Approved",
   "copies.status.refused": "Refused",
   "copies.status.delivered": "Delivered",
-  "copies.status.cancelled": "Cancelled",
+  "copies.status.cancelled": "Canceled",
   "copies.requester": "Who asked",
   "copies.requester_record": "Their record, if they have one",
   "copies.requester_open": "Open the record of {title}, where their contact details are",
-  "copies.asked_on": "Day they asked (YYYY-MM-DD)",
+  "copies.asked_on": "Day they asked",
   "copies.asked_label": "Asked on",
-  "copies.needed_by": "Needed by (YYYY-MM-DD, optional)",
+  "copies.needed_by": "Needed by (optional)",
   "copies.needed_label": "Needed by",
   "copies.purpose": "What it is for",
   "copies.purpose.private_study": "Private study",
@@ -13890,7 +13885,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "No rights are recorded for these. Check who holds them before you approve it.",
   "copies.fee": "Fee",
   "copies.currency": "Currency (three letters, such as USD)",
-  "copies.fee_paid_on": "Day the fee was paid (YYYY-MM-DD)",
+  "copies.fee_paid_on": "Day the fee was paid",
   "copies.license": "License given for it",
   "copies.license_help": "Record the license under Rights and licenses first.",
   "copies.license_none": "None",
@@ -13900,7 +13895,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copies.answer": "Answer it",
   "copies.decision": "Conditions, or why it is refused",
   "copies.decision_help": "A refusal needs its reason.",
-  "copies.decided_on": "Day it was answered (YYYY-MM-DD)",
+  "copies.decided_on": "Day it was answered",
   "copies.approve": "Approve",
   "copies.refuse": "Refuse",
   "copies.approved_label": "Approved",
@@ -13911,7 +13906,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copies.others": "Copies made for this request, one reference number a line",
   "copies.others_help": "For prints and files you don't keep here.",
   "copies.how": "How they were sent",
-  "copies.delivered_on": "Day they were sent (YYYY-MM-DD)",
+  "copies.delivered_on": "Day they were sent",
   "copies.mark_delivered": "Mark as delivered",
   "copies.delivered": "What was sent",
   "copy.title": "How this copy was made",
@@ -13921,7 +13916,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "copy.maker": "Made by",
   "copy.maker_record": "Their record, if they have one",
   "copy.captured": "Made on",
-  "copy.captured_on": "Day it was scanned or photographed (YYYY-MM-DD)",
+  "copy.captured_on": "Day it was scanned or photographed",
   "copy.method": "How it was made",
   "copy.method.none": "Not said",
   "copy.method.scan": "Scan",
@@ -14240,7 +14235,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "preservation.rules.download": "Download it",
   // A file's technical details (S-591, D-771): its history panel, and Settings › File formats.
   "preservation.formats.technical":
-    "Technical details (size, colour, pages, length and what is written inside a file): {read, plural, one {# file} other {# files}} read, {waiting, number} waiting, {incomplete, number} with a part Oculus couldn't read.",
+    "Technical details (size, color, pages, length and what is written inside a file): {read, plural, one {# file} other {# files}} read, {waiting, number} waiting, {incomplete, number} with a part Oculus couldn't read.",
   "technical.heading": "Technical details",
   "technical.waiting": "Not read yet: the background job reads new files within a few minutes.",
   "technical.none": "This kind of file has no technical details to read.",
@@ -14250,9 +14245,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "technical.ppi": "{n, number} pixels an inch",
   "technical.hertz": "{n, number} Hz",
   "technical.size": "Size",
-  "technical.color": "Colour",
-  "technical.profile": "Colour profile",
-  "technical.depth": "Bits a colour",
+  "technical.color": "Color",
+  "technical.profile": "Color profile",
+  "technical.depth": "Bits a color",
   "technical.compression": "Compression",
   "technical.resolution": "Resolution",
   "technical.images": "Images in the file",
@@ -14388,7 +14383,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "{count, plural, one {Why # text was refused} other {Why # texts were refused}}",
   "admin.settings.translations.and_more": "And {count, number} more.",
   "admin.settings.translations.read_each":
-    "Read each text beside the English and tick the ones you accept.",
+    "Read each text beside the English and check the ones you accept.",
   "admin.settings.translations.page_of": "Page {page, number} of {pages, number}",
   "admin.settings.translations.accept_this_page": "Accept all on this page",
   "admin.settings.translations.english": "English",
@@ -14399,7 +14394,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.translations.previous": "Previous",
   "admin.settings.translations.next": "Next",
   "admin.settings.translations.not_kept":
-    "Your ticks are kept only while this page is open. Download the accepted texts before you leave; to carry on later, check the same file again.",
+    "Your choices are kept only while this page is open. Download the accepted texts before you leave; to carry on later, check the same file again.",
   "admin.settings.translations.download_accepted":
     "{count, plural, =0 {Download the accepted texts} one {Download # accepted text} other {Download # accepted texts}}",
   // Records copied from Omeka by hand before the import (S-1005).
@@ -14528,13 +14523,13 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "omeka_report.read.not_omeka":
     "There is no Omeka S API at that address. Give the address of the whole Omeka S installation, not of one of its pages.",
   "omeka_report.read.not_public":
-    "That address is on a private network. Tick the box for a test install if that is right.",
+    "That address is on a private network. Check the box for a test install if that is right.",
   "omeka_report.read.redirected_away":
     "That address leads to another site, so the key wasn't sent on. Give the address it leads to.",
   "omeka_report.read.unreachable":
     "The Omeka site didn't answer. Try again later, and it carries on where it was.",
   "omeka_report.read.other_source":
-    "What was read before is from another Omeka site. Tick “Start over instead of carrying on” to read this one in its place.",
+    "What was read before is from another Omeka site. Check “Start over instead of carrying on” to read this one in its place.",
   "omeka_report.read.unreadable_snapshot": "What was read before is damaged. Start over.",
   "omeka_report.read.disk_full":
     "The server ran out of disk space. Make room, and it carries on where it was.",
@@ -14545,7 +14540,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "colleagues.theirs": "{name}’s profile",
   "colleagues.theirs_help": "For the people they work with. Never shown on a public site.",
   "colleagues.as_others": "See what others see",
-  "colleagues.back": "All people",
+  "colleagues.back": "Back to the directory",
   "colleagues.person": "Someone you work with",
   "colleagues.nobody_there": "Nobody by this address works here now.",
   "colleagues.find": "Name, job or subject",

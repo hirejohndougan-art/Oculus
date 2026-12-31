@@ -70,7 +70,9 @@ export interface PreservationCopy {
 /** The most originals one call hands out. */
 export const MAX_COPY_BATCH = 200;
 
-const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
+// Given to to_char as a value, so with no quotes round it: with them the times
+// came back quoted, and the screens could show no day (S-3710).
+const STAMP = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`;
 const SHA = /^[0-9a-f]{64}$/;
 const AGENT = /^[ -~]{1,120}$/;
 const SYSTEM = /^system:[a-z][a-z0-9_-]{0,63}$/;

@@ -138,7 +138,7 @@ describe("a record's condition", () => {
     });
     await userEvent.click(await screen.findByRole("button", { name: "Change what it needs" }));
     await userEvent.clear(screen.getByRole("textbox", { name: "Hazards" }));
-    await userEvent.clear(screen.getByRole("textbox", { name: /Next condition check/ }));
+    await userEvent.clear(screen.getByLabelText(/Next condition check/));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
       expect(sent.find((s) => s.method === "PUT")?.body).toEqual({

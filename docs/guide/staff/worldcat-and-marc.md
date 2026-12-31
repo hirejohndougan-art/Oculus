@@ -1,15 +1,15 @@
-# Library catalogues: MARC records and WorldCat
+# Library catalogs: MARC records and WorldCat
 
-Libraries describe collections in MARC 21, the format WorldCat and most library catalogues read. Oculus can give a collection's description to them in two ways: one record at a time, as a MARC file, or every published record at once, harvested into WorldCat through OCLC's Digital Collection Gateway.
+Libraries describe collections in MARC 21, the format WorldCat and most library catalogs read. Oculus can give a collection's description to them in two ways: one record at a time, as a MARC file, or every published record at once, harvested into WorldCat through OCLC's Digital Collection Gateway.
 
 ## A MARC record for one collection
 
 Open an archival unit (a fonds, collection or series) and find **Finding aid (EAD)** on its page. Under it:
 
-- **Download MARCXML** gives the unit as MARC 21 in XML, which most catalogues and OCLC's Connexion import.
+- **Download MARCXML** gives the unit as MARC 21 in XML, which most catalogs and OCLC's Connexion import.
 - **Download MARC (.mrc)** gives the same record in MARC's own binary form.
 
-The record describes **this unit alone**, as one collection-level record: its title and dates, extent, creators, scope and content, arrangement, access and use, subjects, languages and links. The units below it are the finding aid's job, so give the catalogue a link to your public finding aid as well (the public file below does that for you).
+The record describes **this unit alone**, as one collection-level record: its title and dates, extent, creators, scope and content, arrangement, access and use, subjects, languages and links. The units below it are the finding aid's job, so give the catalog a link to your public finding aid as well (the public file below does that for you).
 
 **Staff-only values are in the staff download**, each as a local note (590) starting "Staff only". Delete those notes, or use the public download, before you send the record outside the organization.
 
@@ -17,7 +17,7 @@ The public site offers the same record with only what the public may see, at the
 
 ## Importing a MARC record
 
-A collection already described in a library catalogue can come into Oculus as a draft. In **Import a finding aid**, tick **The file is a MARC record**, choose the file (MARCXML or `.mrc`, one record, UTF-8) and check it as you would an EAD file. The check shows what the record becomes; anything Oculus has no field for is kept as a note headed with its MARC tag, never dropped. Private and nonpublic notes in the record (a purchase price, a donor's name marked private) come in as staff-only values.
+A collection already described in a library catalog can come into Oculus as a draft. In **Import a finding aid**, check **The file is a MARC record**, choose the file (MARCXML or `.mrc`, one record, UTF-8) and check it as you would an EAD file. The check shows what the record becomes; anything Oculus has no field for is kept as a note headed with its MARC tag, never dropped. Private and nonpublic notes in the record (a purchase price, a donor's name marked private) come in as staff-only values.
 
 ## WorldCat through the Digital Collection Gateway
 

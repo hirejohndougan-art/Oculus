@@ -217,7 +217,7 @@ export function PreservationFormats() {
         {message === undefined ? null : <Note tone={message.tone}>{message.text}</Note>}
       </div>
       <p>
-        <Button isDisabled={busy} onPress={() => void again()}>
+        <Button variant="secondary" isDisabled={busy} onPress={() => void again()}>
           {t("preservation.formats.again")}
         </Button>
       </p>

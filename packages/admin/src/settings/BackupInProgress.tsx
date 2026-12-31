@@ -114,7 +114,7 @@ export function BackupInProgress({
           <p>{t("admin.settings.backups.stop_deletes_what_was_made")}</p>
           <div className={people.actions}>
             <Button
-              variant="dark"
+              variant="primary"
               isDisabled={busy}
               onPress={() => {
                 setStopping(false);
@@ -137,7 +137,7 @@ export function BackupInProgress({
         <div className={people.actions}>
           {run.kind !== "full" ? null : paused || run.asked === "pause" ? (
             <Button
-              variant="dark"
+              variant="primary"
               isDisabled={busy}
               onPress={() => {
                 onAsk("resume");

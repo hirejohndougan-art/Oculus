@@ -5,7 +5,7 @@
  * installs and rollbacks of Oculus itself (T-060a).
  */
 import { useState, type SubmitEvent } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { t } from "../i18n";
 import { ApiError, api, problemText } from "../api";
@@ -13,6 +13,8 @@ import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
+import type { TemplateSummary } from "../records/model";
+import { fieldLabel } from "../shares/model";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople, useRoleNames, type RoleNames } from "./shared";
 import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
@@ -774,6 +776,21 @@ export function Audit() {
     getNextPageParam: (last) => last.next,
   });
 
+  // A changed field by the name its template gives it (S-3710); one no
+  // template has now, or read by someone who may not see them, by its key in words.
+  const templates = useQuery({
+    queryKey: ["audit", "field-names"],
+    queryFn: () => api<{ templates: TemplateSummary[] }>("/api/templates"),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const labels = new Map(
+    (templates.data?.templates ?? []).flatMap((one) =>
+      one.template.fields.map((field) => [field.key, field.label] as const),
+    ),
+  );
+  const fieldName = (key: string) => labels.get(key) ?? fieldLabel(key);
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setFilter(draft);
@@ -921,7 +938,7 @@ export function Audit() {
                       ? [
                           e.changedFields.length > 0
                             ? t("admin.people.audit.changed_changed_fields", {
-                                changedFields: e.changedFields.join(", "),
+                                changedFields: e.changedFields.map(fieldName).join(", "),
                               })
                             : "",
                           e.reason === null
@@ -931,7 +948,9 @@ export function Audit() {
                           .filter(Boolean)
                           .join(". ")
                       : e.type === "definition" && e.changes.length > 0
-                        ? t("admin.people.audit.changed_changes", { changes: e.changes.join(", ") })
+                        ? t("admin.people.audit.changed_changes", {
+                            changes: e.changes.map(fieldName).join(", "),
+                          })
                         : e.type === "scan" && e.reason !== null
                           ? t("admin.people.audit.reason_reason", { reason: e.reason })
                           : e.type === "custom_role"

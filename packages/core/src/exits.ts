@@ -228,7 +228,7 @@ export function validateExit(input: unknown): Validated<ObjectExit> {
     checkParty(d.authorisedBy, "authorisedBy", issues);
     checkDay(d.authorisedOn, ["authorisedOn"], false, "the day", issues);
     if (d.authorisedOn !== undefined && d.authorisedBy === undefined) {
-      issues.add(["authorisedBy"], "required", "Name who authorised it on that day.");
+      issues.add(["authorisedBy"], "required", "Name who authorized it on that day.");
     }
     if (
       left &&
@@ -239,7 +239,7 @@ export function validateExit(input: unknown): Validated<ObjectExit> {
       issues.add(
         ["authorisedBy"],
         "required",
-        "An object leaving for good needs who authorised it.",
+        "An object leaving for good needs who authorized it.",
       );
     }
     if (d.intakeId !== undefined && !isIntakeId(d.intakeId)) {
@@ -270,7 +270,7 @@ export function validateExit(input: unknown): Validated<ObjectExit> {
       issues.add(["returnBy"], "before_exit", "It is due back before it leaves.");
     }
     if (d.status === "cancelled" && d.notes === undefined) {
-      issues.add(["notes"], "required", "Say why it was cancelled.");
+      issues.add(["notes"], "required", "Say why it was canceled.");
     }
     checkNote(d.notes, ["notes"], "The notes", issues);
     checkMoves(d.moves, d.objects, left, issues);
@@ -295,7 +295,7 @@ export function exitLeaveIssues(next: ObjectExit, before: ObjectExit | undefined
       issue(
         ["authorisedBy"],
         "authorisation_required",
-        "Name who authorised it before you mark it as having left.",
+        "Name who authorized it before you mark it as having left.",
       ),
     );
   }
@@ -304,7 +304,7 @@ export function exitLeaveIssues(next: ObjectExit, before: ObjectExit | undefined
     next.exitedOn !== undefined &&
     next.authorisedOn > next.exitedOn
   ) {
-    issues.push(issue(["authorisedOn"], "after_exit", "It was authorised after the day it left."));
+    issues.push(issue(["authorisedOn"], "after_exit", "It was authorized after the day it left."));
   }
   return issues;
 }

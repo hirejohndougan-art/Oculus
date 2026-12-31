@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, problemText, serverWords } from "../api";
 import { dayText } from "../accessions/model";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import { localDayOf } from "../localDay";
@@ -232,6 +232,7 @@ export function LoanScreen() {
     const missing = loan.error instanceof ApiError && loan.error.status === 404;
     return (
       <>
+        <BackLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</BackLink>
         <h1 className={frame.pageTitle}>{t("admin.loans.loan_screen.loan")}</h1>
         <Note tone="amber" alert>
           {missing
@@ -240,7 +241,6 @@ export function LoanScreen() {
               ? LOANS_NOT_PERMITTED()
               : problemText(loan.error)}
         </Note>
-        <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </>
     );
   }
@@ -248,6 +248,7 @@ export function LoanScreen() {
   const whole = detail.loan;
   return (
     <>
+      <BackLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>
@@ -257,7 +258,6 @@ export function LoanScreen() {
             {directionText(whole.direction)} <PhasePill phase={detail.state.phase} />
           </p>
         </div>
-        <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </div>
       <Said>{said?.loanId === loanId ? said.text : ""}</Said>
       {detail.restricted ? <Note tone="blue">{RESTRICTED_NOTE()}</Note> : null}

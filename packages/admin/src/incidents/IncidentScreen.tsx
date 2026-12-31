@@ -11,7 +11,7 @@ import { useParams } from "react-router";
 import { ApiError, api, apiFile, problemText } from "../api";
 import { CONDITIONS } from "../care/care-words";
 import { Problem, problemOf } from "../care/parts";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { localToday } from "../events/RecordEvents";
 import { t } from "../i18n";
 import { localDayOf } from "../localDay";
@@ -91,6 +91,7 @@ function ReportForm(props: {
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t("incidents.report.add")}</legend>
       <TextInput
+        day
         label={t("condition.check.on")}
         value={form.checkedOn}
         onChange={(checkedOn) => {
@@ -212,7 +213,7 @@ function PoliceForm(props: {
       />
       <Problem>{problem}</Problem>
       <div className={styles.actions}>
-        <Button isDisabled={busy} onPress={() => void print()}>
+        <Button variant="secondary" isDisabled={busy} onPress={() => void print()}>
           {t("incidents.police_print")}
         </Button>
         <Button variant="secondary" onPress={props.onDone}>
@@ -243,11 +244,7 @@ export default function IncidentScreen() {
     refetchOnWindowFocus: false,
   });
   const view = read.data;
-  const back = (
-    <p>
-      <TextLink href={`/sites/${siteId}/incidents`}>{t("incidents.back")}</TextLink>
-    </p>
-  );
+  const back = <BackLink href={`/sites/${siteId}/incidents`}>{t("incidents.back")}</BackLink>;
   if (view === undefined) {
     return (
       <>

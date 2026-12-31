@@ -19,7 +19,7 @@
 import { useMemo, useRef, useState } from "react";
 import { FileTrigger } from "react-aria-components";
 import { ApiError, api, problemText, serverWords } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { addDigitizedEvent, addFileTo, patiently } from "./addFile";
 import { Choice } from "./controls";
 import { cannotAdd } from "./FilesPanel";
@@ -460,11 +460,11 @@ export function BatchUpload(props: { readonly siteId: string }) {
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}`}>
+        {t("admin.records.batch_upload.back_to_item_records")}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink href={`/sites/${siteId}`}>
-            {t("admin.records.batch_upload.back_to_item_records")}
-          </TextLink>
           <h1 className={styles.pageTitle}>{t("admin.records.batch_upload.add_many_files")}</h1>
           <p className={styles.lead}>
             {t("admin.records.batch_upload.choose_photos_scans_or_recordings")}

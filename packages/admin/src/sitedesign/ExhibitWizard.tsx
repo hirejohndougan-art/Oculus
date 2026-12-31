@@ -24,7 +24,7 @@ import {
   type ExhibitLayout,
 } from "@oculus/core/blueprint";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
@@ -454,7 +454,7 @@ function Shell(props: {
       </div>
       {props.problem}
       <div className={styles.foot}>
-        <Link to={props.back}>{t("wizard.exhibit.back")}</Link>
+        <BackLink href={props.back}>{t("wizard.exhibit.back")}</BackLink>
         {props.status}
         <div className={settings.row}>
           <Button
