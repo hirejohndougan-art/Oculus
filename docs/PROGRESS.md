@@ -4,6 +4,11 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-31 9:16 AM CT · Chat with John · Merged: B49 (S-3540, John: "Yes")
+
+- Each site keeps its own storage: its places are seen and changed only by people with a role there, and take only its own records. The full test passed on PostgreSQL 15 and 19 (run 52972174035): 16,315 tests and 87 in the browser. Baseline 16,308 to 16,315. **Database update 1508**: each stored place takes the site most of its records belong to, and nothing is moved. D-1508 amends D-115.
+- Three browser checks failed in the first two full tests for their own timing or scroll position, and now start from a settled page. No screen gives a place to another site. "Oculus: merge run" is still off. S-139 and S-140 stay held.
+
 ## 2026-12-31 2:57 AM CT · Chat with John · Merged: S-3600 (John: "Yes")
 
 - An item's catalogued type is its label on the public sites, not "Physical object". The full test passed on PostgreSQL 15 and 19 (run 52921362600): 16,308 tests and 86 in the browser. Baseline 16,299 to 16,308. No migration. Not merged: B49 (S-3540, still being built), S-139 and S-140.
