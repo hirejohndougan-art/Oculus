@@ -68,6 +68,7 @@
 | B50 | S-3610, the review of the ten tasks merged after the final check (John, 2026-12-31: "Put it on the list") | not started, no chat yet | main | none | none | none |
 | B51 | S-3620, clicking a picture opens the photo viewer, admin and public (John, 2026-12-31: "I have new items but don't build yet") | not started; wait for John's word to build | main | none | none | none |
 | B52 | S-3630, the map by year changes in place, no page reload (John, 2026-12-31: "I have new items but don't build yet") | not started; wait for John's word to build | main | none | none | none |
+| B53 | S-3640, Updates on Settings' main list, saying what an update brings first (John, 2026-12-31) | not started; wait for John's word to build | main | none | none | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
 - **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.
