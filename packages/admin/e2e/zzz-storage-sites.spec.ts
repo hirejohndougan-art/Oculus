@@ -4,10 +4,27 @@
 // Every value is invented.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { accessible, ask, collectErrors, openSeedSite, signInRoot } from "./helpers";
 
 const SHOTS = join("test-results", "storage");
+
+/**
+ * The site page is loaded and its site kept as the one worked in (S-928): it
+ * is kept once `/api/me` has answered, which the page's frame doesn't wait for.
+ */
+async function remembered(page: Page): Promise<void> {
+  const open = new URL(page.url()).pathname.split("/")[2] ?? "";
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(window.sessionStorage)
+          .filter((key) => key.startsWith("oculus.site."))
+          .map((key) => window.sessionStorage.getItem(key)),
+      ),
+    )
+    .toEqual([open]);
+}
 
 test("each site's storage is its own", async ({ page }) => {
   const errors = collectErrors(page);
@@ -25,7 +42,7 @@ test("each site's storage is its own", async ({ page }) => {
   });
 
   await page.goto(`/sites/${second}/home`);
-  await expect(page.getByRole("main")).toBeVisible();
+  await remembered(page);
   await page.goto("/storage");
   await expect(page.getByText(/Where Invented storage library keeps everything/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Locations" })).toHaveCount(0);
@@ -39,8 +56,10 @@ test("each site's storage is its own", async ({ page }) => {
   await page.screenshot({ path: join(SHOTS, "second-site.png"), fullPage: true });
 
   await page.goto(`/sites/${first}/home`);
-  await expect(page.getByRole("main")).toBeVisible();
+  await remembered(page);
   await page.goto("/storage");
+  await expect(page.getByText(/keeps everything/)).toBeVisible();
+  await expect(page.getByText(/Where Invented storage library/)).toHaveCount(0);
   await expect(list.getByRole("link", { name: /Archive room/ })).toBeVisible();
   await expect(list.getByRole("link", { name: /Library cabinet/ })).toHaveCount(0);
   expect(errors).toEqual([]);
