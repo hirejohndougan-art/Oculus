@@ -85,12 +85,11 @@ import {
   type OutsideOwner,
   type StoredInventory,
 } from "@oculus/db/on-demand";
-import { readAccess } from "./access.js";
+import { readAccess, moveRefusal, sameStorage, siteOfPlace } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import { careRecordSite } from "./care-tasks.js";
 import type { SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
-import { moveRefusal, sameStorage, siteOfPlace } from "./storage-sites.js";
 import { randomUUID } from "node:crypto";
 
 export const MAX_INVENTORY_NAME_LENGTH = 200;

@@ -6,7 +6,7 @@ Everyone who signs in to the admin is a **person** in an organization, with **ro
 
 ## The system manager
 
-Each install has **one system manager**: the first account, the one `npm run setup` makes. The database allows no other. The system manager may do everything, on every site, and is the only one who may:
+The first account, the one `npm run setup` makes, is a **system manager**, and may make others ([below](#more-than-one-system-manager)). A system manager may do everything, on every site, and only a system manager may:
 
 - invite people to any site or to none yet, and disable or enable their accounts (a site manager invites people to their own site, below);
 - make site managers, and give roles on **every site**;
@@ -15,7 +15,7 @@ Each install has **one system manager**: the first account, the one `npm run set
 - change the System settings and set site passwords;
 - approve deleting a site ([Sites](sites.md#deleting-a-site)). Site managers make and rename their own sites.
 
-The system manager's account can't be disabled ("This is the last active system manager"). Keep its password and two-step sign-in safe, and its recovery codes somewhere other than the computer it signs in from.
+The last system manager's account can't be disabled ("This is the last active system manager"). Keep its password and two-step sign-in safe, and its recovery codes somewhere other than the computer it signs in from.
 
 ### More than one system manager
 

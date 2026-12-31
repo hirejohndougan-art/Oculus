@@ -69,10 +69,17 @@ import {
   recordTitles,
   updateExhibition,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
+import {
+  NOT_PERMITTED_MESSAGE,
+  readAccess,
+  recordPlaces,
+  mayOnPlace,
+  moveRefusal,
+  sameStorage,
+  siteOfPlace,
+} from "./access.js";
 import type { Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
-import { mayOnPlace, moveRefusal, sameStorage, siteOfPlace } from "./storage-sites.js";
 
 /** An exhibition as staff see it. */
 export interface ExhibitionView {

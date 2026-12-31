@@ -15,7 +15,7 @@ import {
   type RecordId,
 } from "@oculus/core";
 import { readStorage, type Queryable, type StoredStorage } from "@oculus/db";
-import { siteOfPlace } from "./storage-sites.js";
+import { siteOfPlace } from "./access.js";
 
 export interface Places {
   readonly stored: StoredStorage;

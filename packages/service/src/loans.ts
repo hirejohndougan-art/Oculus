@@ -111,8 +111,7 @@ import {
   type StoredLoan,
   type StoredStorage,
 } from "@oculus/db";
-import { moveRefusal } from "./storage-sites.js";
-import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, recordPlaces, moveRefusal } from "./access.js";
 import { hasOnly, own, type Runner } from "./admin.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
 

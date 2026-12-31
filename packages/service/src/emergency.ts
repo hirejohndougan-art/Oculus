@@ -38,14 +38,13 @@ import {
   writeSalvage,
   type SalvageTarget,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, siteOfPlace } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import { careRecordSite, mayEditSite, mayViewSite, organizationDay } from "./care-tasks.js";
 import type { OutlineBlock, OutlineSection } from "./outline-pdf.js";
 import { readPlaces } from "./place-labels.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
-import { siteOfPlace } from "./storage-sites.js";
 
 export interface EmergencyView {
   readonly plan: EmergencyPlan;

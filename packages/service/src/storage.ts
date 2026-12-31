@@ -99,11 +99,9 @@ import {
   type Queryable,
   type StoredStorage,
 } from "@oculus/db";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
-import { hasOnly, own } from "./admin.js";
-import type { SiteRunner } from "./authorities.js";
-import type { ServiceRefusal, ServiceResult } from "./service.js";
 import {
+  NOT_PERMITTED_MESSAGE,
+  readAccess,
   OTHER_SITE_MESSAGE,
   mayOnPlace,
   mayOnStorage,
@@ -111,7 +109,10 @@ import {
   otherSite,
   sameStorage,
   siteOfPlace,
-} from "./storage-sites.js";
+} from "./access.js";
+import { hasOnly, own } from "./admin.js";
+import type { SiteRunner } from "./authorities.js";
+import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 // The words of an exhibit label (T-166, D-498), read from a record's own fields by key: pure, so what a label says can be tested without drawing a PDF. (Kept here, not in a file of its own, to stay within the start-up module budget.)
 // The record's own fields the exhibit label reads, by key: the first one a record has.

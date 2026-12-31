@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newLocationId, newMoveId, newOrganizationId, newSiteId, type UserId } from "@oculus/core";
+import { insertTemplateVersion } from "./catalog.js";
 import { openDatabase, type Database } from "./client.js";
 import { defaultMigrationsDir, migrate } from "./migrate.js";
 import { sql } from "./sql.js";
@@ -94,6 +95,23 @@ beforeAll(async () => {
   for (const id of [library, archives, school])
     await db.execute(sql`INSERT INTO public.sites (id, organization_id, name)
       VALUES (${id}::uuid, ${org}::uuid, ${`Site ${id}`})`);
+  await insertTemplateVersion(db, {
+    key: "plain",
+    organizationId: org,
+    label: "Plain",
+    appliesTo: ["object"],
+    fields: [
+      {
+        key: "description",
+        label: "Description",
+        kind: "text",
+        required: false,
+        repeatable: false,
+        visibility: "public",
+        inherited: false,
+      },
+    ],
+  });
   for (const [key, site] of [
     ["book", library],
     ["map", archives],
@@ -105,9 +123,9 @@ beforeAll(async () => {
     await db.transaction(async (q) => {
       await q.execute(sql`
         INSERT INTO public.records (id, organization_id, site_id, kind, title, template_key,
-                                    template_version, fields)
+                                    fields, created_at, updated_at)
         VALUES (${records[key]}::uuid, ${org}::uuid, ${site}::uuid, 'object', ${`Invented ${key}`},
-                'item', 1, '{}'::jsonb)`);
+                'plain', '{}'::jsonb, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`);
       await storeDirectVersion(q, org, records[key]);
     });
   }

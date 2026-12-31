@@ -56,7 +56,7 @@ import {
   type ReportShareTarget,
   type StoredReportShare,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, readAccess, mayOnStorage } from "./access.js";
 import { visibleTitles } from "./date-reminders.js";
 import type { SiteRunner } from "./authorities.js";
 import {
@@ -66,7 +66,6 @@ import {
   type ReportReplySaves,
 } from "./report-replies.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
-import { mayOnStorage } from "./storage-sites.js";
 
 /** A report a record or container has, that a link can be made to. */
 export interface ShareableReport {

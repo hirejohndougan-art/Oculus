@@ -54,12 +54,11 @@ import {
   readAssessments,
   readSiteCurrentAssessments,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess, mayOnStorage } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import { addAutomaticEvents } from "./collection-events.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
-import { mayOnStorage } from "./storage-sites.js";
 
 /** An assessment as staff see it. */
 export interface AssessmentView {
