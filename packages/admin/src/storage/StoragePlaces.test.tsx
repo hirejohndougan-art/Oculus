@@ -5,7 +5,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORG_A, SITE_1, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
+import { ORG_A, SITE_1, SITE_2, fakeServer, me, renderAt, type Reply } from "../testing.fixtures";
 
 afterEach(() => {
   cleanup();
@@ -203,5 +203,44 @@ describe("the Storage screen's places (S-3200)", () => {
     renderAt("/storage?place=gone");
     expect(await screen.findByText("There is no such place.")).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Box 1", level: 2 })).toBeTruthy();
+  });
+});
+
+describe("each site's own storage (S-3540)", () => {
+  const A2 = { ...A1, siteId: SITE_2, siteName: "Invented library" };
+
+  it("asks for the storage of the site worked in, says whose it is, and adds places to it", async () => {
+    const box = place(id(1), "Library Box 1", 2);
+    const sent = fakeServer({
+      "GET /api/me": [200, me([A1, A2])],
+      "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
+      "GET /api/storage": (asked) => [
+        200,
+        { ...STORAGE, locations: asked.headers["x-oculus-site"] === SITE_2 ? [box] : [] },
+      ],
+      "POST /api/storage/locations": [201, { location: box.location, version: 1 }],
+      ...contents(id(1)),
+    });
+    window.sessionStorage.setItem(`oculus.site.${me([A1, A2]).userId}`, SITE_2);
+    try {
+      renderAt("/storage");
+      const list = await tree();
+      expect(within(list).getByRole("link", { name: /Library Box 1/ })).toBeTruthy();
+      expect(screen.getByText(/Where Invented library keeps everything/)).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Add a place" }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Library room");
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => {
+        expect(sent.some((s) => s.method === "POST")).toBe(true);
+      });
+      const storage = sent.filter(
+        (s) => s.path.startsWith("/api/storage") && !s.path.includes("contents"),
+      );
+      expect(new Set(storage.map((s) => s.headers["x-oculus-site"]))).toEqual(new Set([SITE_2]));
+    } finally {
+      window.sessionStorage.clear();
+      window.localStorage.clear();
+    }
   });
 });

@@ -2406,6 +2406,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.exhibitions.exhibition_screen.a_page_on_your_sites":
     "Una página de sus sitios (/exhibits/railroads) o una dirección web.",
   "admin.exhibitions.exhibition_screen.notes": "Notas",
+  "admin.exhibitions.exhibition_screen.other_site_place":
+    "Un lugar en el almacenamiento de otro sitio",
   "admin.exhibitions.exhibition_screen.where_the_objects_go_when":
     "Adónde van los objetos al instalarse",
   "admin.exhibitions.exhibition_screen.curators": "Curadores",
@@ -7492,6 +7494,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.storage.places.box_sizes": "Tamaños de caja",
   "admin.storage.places.lead":
     "Dónde se guarda todo. Al mover una caja se mueve todo su contenido. Solo el personal ve esto.",
+  "admin.storage.places.lead_site":
+    "Dónde guarda todo {site}. Al mover una caja se mueve todo su contenido. Solo el personal ve esto.",
   "admin.storage.places.print_labels": "Imprimir etiquetas",
   "admin.storage.places.add_a_place": "Agregar un lugar",
   "admin.storage.places.find": "Buscar un lugar",

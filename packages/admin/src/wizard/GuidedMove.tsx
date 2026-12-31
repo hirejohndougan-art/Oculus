@@ -26,6 +26,7 @@ import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import {
   findBarcode,
+  readStorage,
   useStorage,
   type StorageLocation,
   type StorageView,
@@ -402,7 +403,7 @@ function WhatStep(props: {
     void (async () => {
       try {
         try {
-          const box = await findBarcode(text);
+          const box = await findBarcode(text, props.siteId);
           add({ kind: "box", locationId: box.location.id, name: box.label || box.location.name });
           setCode("");
           return;
@@ -513,6 +514,7 @@ function WhatStep(props: {
 
 /** The "where is it going" step: scan a barcode, or pick from the storage places. */
 function WhereStep(props: {
+  readonly siteId: string;
   readonly answers: MoveAnswers;
   readonly set: (a: MoveAnswers) => void;
   readonly view: StorageView | undefined;
@@ -532,7 +534,7 @@ function WhereStep(props: {
     setProblem("");
     void (async () => {
       try {
-        const place = await findBarcode(text);
+        const place = await findBarcode(text, props.siteId);
         choose(place.location, place.label);
         setCode("");
       } catch (error) {
@@ -635,6 +637,7 @@ export async function carryOut(
   notSure: readonly string[],
   today: string,
   view: StorageView | undefined,
+  siteId: string,
 ): Promise<MoveOutcome> {
   const moved: string[] = [];
   const refused: { name: string; problem: string }[] = [];
@@ -658,7 +661,7 @@ export async function carryOut(
       continue;
     }
     try {
-      fresh ??= await api<StorageView>("/api/storage");
+      fresh ??= await readStorage(siteId);
       const stored = fresh.locations.find((l) => l.location.id === m.locationId);
       if (stored === undefined) {
         refused.push({ name: m.name, problem: t("admin.wizard.move.box_gone") });
@@ -669,6 +672,7 @@ export async function carryOut(
         method: "PUT",
         body: { location: { ...fields, parentId: a.toId } },
         ifMatch: stored.version,
+        site: siteId,
       });
       moved.push(m.name);
     } catch (error) {
@@ -742,7 +746,7 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
           case "what":
             return <WhatStep siteId={siteId} answers={a} set={set} />;
           case "where":
-            return <WhereStep answers={a} set={set} view={view} />;
+            return <WhereStep siteId={siteId} answers={a} set={set} view={view} />;
           case "why":
             return (
               <>
@@ -819,7 +823,7 @@ export function GuidedMove(props: { readonly siteId: string; readonly draftId?: 
         if (a.moving.length === 0 || a.toId === "") {
           throw new Error(t("admin.wizard.move.nothing_to_move"));
         }
-        const outcome = await carryOut(a, notSure, todayText(), view);
+        const outcome = await carryOut(a, notSure, todayText(), view, siteId);
         if (outcome.moved.length === 0) {
           // Nothing moved: the person can fix the answers and try again.
           throw new Error(outcome.refused[0]?.problem ?? t("admin.wizard.move.nothing_to_move"));

@@ -6,6 +6,8 @@ For staff who care for objects, boxes and rooms. Everything here is staff only: 
 
 **Rooms, shelves and boxes** (under **Storage and care**) shows your places in a list, with what is in the chosen one beside it.
 
+**Each site keeps its own storage.** You see the rooms, shelves and boxes of the site chosen at the top of the menu; choose another site to see its own. A record goes only into its own site's places, a box moves only within its site, and people see and change the storage of the sites they have a role on. The names of the levels (Room, Shelf, Box, Folder) and the box sizes are shared by every site.
+
 - **Find a place:** scan a barcode, or type a name such as D1-C05. Every box with a folder of that name is listed.
 - More than twenty boxes in one place come in batches, such as **Boxes 21–40**. Choose a batch to open or shut it. Folders in no box are under **Not in a box yet**.
 - Choose a folder to see the records in it. **Add inside**, **Move**, **Print label** and **Change** are for the place shown. To move several, or print their labels, tick them first.

@@ -77,7 +77,7 @@ beforeAll(async () => {
     const made = await w.service.saveStorageLocation(
       me,
       null,
-      { kind: "storage", name, level: 0, ...extra },
+      { siteId: w.a1, kind: "storage", name, level: 0, ...extra },
       { expectedVersion: 0 },
     );
     if (!made.ok) throw new Error(JSON.stringify(made.issues));

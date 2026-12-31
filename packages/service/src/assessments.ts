@@ -25,7 +25,6 @@
  * ever public.
  */
 import {
-  grantPermissions,
   holdsForWholeCatalog,
   isRecordId,
   issue,
@@ -48,14 +47,14 @@ import {
   type AssessmentReportRow,
   type AssessmentReportTotals,
 } from "@oculus/core/assessments";
-import { readRecordPlace, sql, type Queryable } from "@oculus/db";
+import { readRecordPlace, sql, storagePlaceSite, type Queryable } from "@oculus/db";
 import {
   insertAssessment,
   isContainer,
   readAssessments,
   readSiteCurrentAssessments,
 } from "@oculus/db/on-demand";
-import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess } from "./access.js";
+import { NOT_PERMITTED_MESSAGE, RecordAccess, readAccess, mayOnStorage } from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import { addAutomaticEvents } from "./collection-events.js";
@@ -136,12 +135,6 @@ function targetOf(input: unknown): Target | undefined {
   return undefined;
 }
 
-/** A whole-catalog grant, on any site, of a role holding `permission` (or a system manager). */
-function holdsSomewhere(access: Access, permission: "records.view" | "records.edit"): boolean {
-  if (access.systemManager) return true;
-  return access.grants.some((g) => g.scope === null && grantPermissions(g).includes(permission));
-}
-
 export function assessmentOperations(run: SiteRunner): AssessmentOperations {
   /** Whether the person may `permission` the target (and it exists, in the organization). */
   async function may(
@@ -160,7 +153,7 @@ export function assessmentOperations(run: SiteRunner): AssessmentOperations {
       return place.siteId !== null && holdsForWholeCatalog(access, permission, place.siteId);
     }
     if (!(await isContainer(tx, org, target.containerId))) return false;
-    return holdsSomewhere(access, permission);
+    return mayOnStorage(access, permission, await storagePlaceSite(tx, org, target.containerId));
   }
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {

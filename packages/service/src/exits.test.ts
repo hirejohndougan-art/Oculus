@@ -893,7 +893,7 @@ describe("an exit's moves in storage (T-168b2)", () => {
       await service.saveStorageLocation(
         root,
         null,
-        { kind: "storage", name: "Invented far shelf", level: 0 },
+        { siteId: w.s2, kind: "storage", name: "Invented far shelf", level: 0 },
         { expectedVersion: 0 },
       ),
     ).location;
@@ -901,7 +901,7 @@ describe("an exit's moves in storage (T-168b2)", () => {
       await service.saveStorageLocation(
         root,
         null,
-        { kind: "external", name: "Invented far bindery", agentId: w.curator },
+        { siteId: w.s2, kind: "external", name: "Invented far bindery", agentId: w.curator },
         { expectedVersion: 0 },
       ),
     ).location;

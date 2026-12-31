@@ -118,7 +118,7 @@ describe("the move wizard's answers (S-475)", () => {
       reason: "rehousing",
     });
     if (a === undefined) throw new Error("expected answers");
-    const outcome = await carryOut(a, [], "2026-12-22", VIEW);
+    const outcome = await carryOut(a, [], "2026-12-22", VIEW, SITE_1);
     expect(outcome.moved).toEqual(["Invented Lamp"]);
     expect(outcome.refused).toEqual([
       { name: "Shelf A", problem: "A box can't go inside itself." },
@@ -213,7 +213,7 @@ describe("moving many boxes (S-1988)", () => {
       reason: "rehousing",
     });
     if (a === undefined) throw new Error("expected answers");
-    const outcome = await carryOut(a, [], "2026-12-22", VIEW);
+    const outcome = await carryOut(a, [], "2026-12-22", VIEW, SITE_1);
     expect(outcome).toEqual({
       moved: ["Shelf A"],
       refused: [{ name: "Box 1", problem: "That shelf holds no boxes." }],

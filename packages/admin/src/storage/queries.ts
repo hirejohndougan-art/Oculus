@@ -1,12 +1,15 @@
 /**
  * The staff API's storage routes (T-133b, D-290) for the Storage screen
  * (T-133c1), through the fetch wrapper (D-073): versions go as `If-Match`,
- * every change with the CSRF token. Storage belongs to the organization,
- * not a site, and is staff-only. Everything stays in the Query cache, in
+ * every change with the CSRF token. Each site keeps its own storage (S-3540),
+ * so every call names the working site; it is staff-only. Everything stays in the Query cache, in
  * memory only.
  */
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useParams } from "react-router";
 import { api } from "../api";
+import { useMe } from "../frame/useMe";
+import { siteToStart } from "../frame/workingSite";
 import type { ReadRecordReply } from "../records/model";
 import { t } from "../i18n";
 
@@ -16,6 +19,8 @@ export const STORAGE_NOT_PERMITTED = () => t("admin.storage.queries.you_can_t_se
 
 export interface StorageLocation {
   readonly id: string;
+  /** The site whose storage it is (S-3540). */
+  readonly siteId?: string;
   readonly kind: "storage" | "display" | "external";
   readonly name: string;
   readonly level?: number;
@@ -59,8 +64,38 @@ export const CONTAINER_TYPES = (): readonly string[] => [
 
 const enc = encodeURIComponent;
 
+/** The working site as a call names it; none while a person has no site. */
+const on = (site: string | undefined) => (site === undefined ? {} : { site });
+
+/**
+ * The site whose storage the screens work in: the one whose page is open,
+ * else the one last worked in, as the sidebar shows it.
+ */
+export function useStorageSite(): string | undefined {
+  const { siteId } = useParams();
+  const me = useMe().data;
+  if (siteId !== undefined) return siteId;
+  return me === undefined
+    ? undefined
+    : siteToStart({
+        userId: me.userId,
+        sites: me.sites.filter((s) => s.organizationId === me.organizationId),
+      });
+}
+
+/** The working site's own places (S-3540). */
 export function useStorage() {
-  return useQuery({ queryKey: STORAGE_KEY, queryFn: () => api<StorageView>("/api/storage") });
+  const site = useStorageSite();
+  const asked = useMe().isFetched || site !== undefined;
+  return useQuery({
+    queryKey: [...STORAGE_KEY, "places", site ?? null],
+    queryFn: () => readStorage(site),
+    enabled: asked,
+  });
+}
+
+export function readStorage(site: string | undefined): Promise<StorageView> {
+  return api<StorageView>("/api/storage", on(site));
 }
 
 /** Every location's path, "Room › Shelf": each worked out once, however many are asked for. */
@@ -108,13 +143,15 @@ export function saveLocation(
   id: string | null,
   location: LocationFields,
   version: number,
+  site: string | undefined,
 ): Promise<{ location: StorageLocation; version: number }> {
   return id === null
-    ? api("/api/storage/locations", { method: "POST", body: { location } })
+    ? api("/api/storage/locations", { method: "POST", body: { location }, ...on(site) })
     : api(`/api/storage/locations/${enc(id)}`, {
         method: "PUT",
         body: { location },
         ifMatch: version,
+        ...on(site),
       });
 }
 
@@ -168,11 +205,12 @@ export function useContents(id: string, within: boolean) {
   });
 }
 
-/** The container with this barcode (`404` when none has it). */
+/** The site's container with this barcode (`404` when none has it). */
 export function findBarcode(
   barcode: string,
+  site: string | undefined,
 ): Promise<{ location: StorageLocation; version: number; label: string }> {
-  return api(`/api/storage/barcodes/${enc(barcode.trim())}`);
+  return api(`/api/storage/barcodes/${enc(barcode.trim())}`, on(site));
 }
 
 /** Each record's title and home site, or null when the person may not open it. */

@@ -72,7 +72,7 @@ beforeAll(async () => {
     await w.service.saveStorageLocation(
       { organizationId: w.a, actor: actorOf(w.root) },
       null,
-      { kind: "storage", name: "Invented room", level: 0 },
+      { siteId: w.a1, kind: "storage", name: "Invented room", level: 0 },
       { expectedVersion: 0 },
     ),
   );
@@ -223,7 +223,7 @@ describe("new drafts with their ID number, files and box (T-116)", () => {
       await w.service.saveStorageLocation(
         at(),
         null,
-        { kind: "storage", name: "Box 77", level: 1, parentId: room },
+        { siteId: w.a1, kind: "storage", name: "Box 77", level: 1, parentId: room },
         { expectedVersion: 0 },
       ),
     );

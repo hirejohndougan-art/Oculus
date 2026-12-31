@@ -51,6 +51,7 @@ import {
   locationLabel,
   newContainerProfileId,
   isRecordId,
+  isSiteId,
   issue,
   moveHistory,
   newLocationId,
@@ -87,16 +88,28 @@ import {
   lockStorage,
   readDublinCoreMapping,
   readRecordPlace,
+  readSite,
   readStorage,
   saveContainerProfile,
   saveStorageLevels,
   saveStorageLocation,
   sql,
   storageNow,
+  storagePlaceSite,
   type Queryable,
   type StoredStorage,
 } from "@oculus/db";
-import { NOT_PERMITTED_MESSAGE, readAccess } from "./access.js";
+import {
+  NOT_PERMITTED_MESSAGE,
+  readAccess,
+  OTHER_SITE_MESSAGE,
+  mayOnPlace,
+  mayOnStorage,
+  moveRefusal,
+  otherSite,
+  sameStorage,
+  siteOfPlace,
+} from "./access.js";
 import { hasOnly, own } from "./admin.js";
 import type { SiteRunner } from "./authorities.js";
 import type { ServiceRefusal, ServiceResult } from "./service.js";
@@ -491,11 +504,13 @@ function containersOf(
   const idOf = (t: LinkTarget): LocationId =>
     "existing" in t ? t.existing : (ids.get(t.made) ?? placeId);
   const kind = storageLocation(index, placeId)?.kind === "display" ? "display" : "storage";
+  const siteId = storageLocation(index, placeId)?.siteId;
   return {
     idOf,
     made: plan.make.map((m) => ({
       id: idOf({ made: m.key }),
       organizationId,
+      ...(siteId === undefined ? {} : { siteId }),
       kind,
       name: m.name,
       level: m.level,
@@ -522,6 +537,7 @@ const MOVE_KEYS = [
   "note",
 ];
 const LOCATION_KEYS = [
+  "siteId",
   "kind",
   "name",
   "level",
@@ -598,18 +614,31 @@ export function storageOperations(run: SiteRunner): StorageOperations {
     access: Access,
     recordId: unknown,
     permission: "records.view" | "records.edit",
-  ): Promise<{ ok: true; recordId: RecordId } | Refusal> {
+  ): Promise<{ ok: true; recordId: RecordId; siteId: SiteId | null } | Refusal> {
     if (!isRecordId(recordId)) return UNKNOWN_RECORD();
     const place = await readRecordPlace(tx, org, recordId);
     if (place === undefined) return UNKNOWN_RECORD();
-    if (access.systemManager) return { ok: true, recordId };
+    if (access.systemManager) return { ok: true, recordId, siteId: place.siteId };
     if (place.siteId === null || !holdsForWholeCatalog(access, permission, place.siteId)) {
       // One the person can't see answers like a missing one.
       return place.siteId !== null && holdsForWholeCatalog(access, "records.view", place.siteId)
         ? NOT_PERMITTED()
         : UNKNOWN_RECORD();
     }
-    return { ok: true, recordId };
+    return { ok: true, recordId, siteId: place.siteId };
+  }
+
+  /** The site whose storage the person may change, when there is just one: nothing to ask. */
+  async function onlySite(
+    tx: Queryable,
+    org: OrganizationId,
+    access: Access,
+  ): Promise<SiteId | undefined> {
+    const rows = await tx.rows<{ id: SiteId }>(
+      sql`SELECT id::text AS id FROM public.sites WHERE organization_id = ${org}::uuid`,
+    );
+    const mine = rows.filter((r) => mayOnStorage(access, "records.edit", r.id));
+    return mine.length === 1 ? mine[0]?.id : undefined;
   }
 
   async function today(tx: Queryable, org: OrganizationId): Promise<string> {
@@ -624,8 +653,21 @@ export function storageOperations(run: SiteRunner): StorageOperations {
       return run("readStorage", context, async (tx, who) => {
         const may = await accessOf(tx, who);
         if (!may.ok) return may;
-        if (!holdsSomewhere(may.access, "records.view")) return NOT_PERMITTED();
+        const site = who.siteId;
+        if (
+          site === null
+            ? !holdsSomewhere(may.access, "records.view")
+            : !mayOnStorage(may.access, "records.view", site)
+        ) {
+          return NOT_PERMITTED();
+        }
         const stored = await readStorage(tx, who.organizationId);
+        // The working site's places; with none, those of every site the person may see.
+        const own = stored.locations.filter((l) =>
+          site === null
+            ? mayOnPlace(may.access, "records.view", l.definition)
+            : siteOfPlace(l.definition) === site,
+        );
         const levels = validateStorageLevels(levelsOf(who.organizationId, stored));
         if (!levels.ok) {
           return refusal(["levels"], "unreadable_storage", "The stored levels can't be read now.");
@@ -636,7 +678,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             levels: levels.value,
             levelsVersion: stored.levels?.version ?? 0,
             locations: Object.freeze(
-              stored.locations.map((l) =>
+              own.map((l) =>
                 Object.freeze({ location: l.definition as StorageLocation, version: l.version }),
               ),
             ),
@@ -715,6 +757,36 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           const value = own(input, key);
           if (value !== undefined) candidate[key] = value;
         }
+        const parentId = own(input, "parentId");
+        // The site: a stored place keeps its own; a new one takes the one
+        // named, else that of the place it sits in, else the working site.
+        const before =
+          locationId === null
+            ? undefined
+            : await storagePlaceSite(tx, who.organizationId, locationId);
+        const named = own(input, "siteId");
+        const site =
+          before ??
+          named ??
+          (typeof parentId === "string"
+            ? await storagePlaceSite(tx, who.organizationId, parentId)
+            : undefined) ??
+          who.siteId ??
+          (await onlySite(tx, who.organizationId, may.access));
+        if (locationId !== null && !mayOnStorage(may.access, "records.view", before)) {
+          return UNKNOWN_LOCATION();
+        }
+        if (site === undefined) {
+          return refusal(["siteId"], "site_required", "Say which site this place belongs to.");
+        }
+        if (named !== undefined && named !== site) {
+          return refusal(["siteId"], "other_site", "A place stays in its own site's storage.");
+        }
+        if (!isSiteId(site) || (await readSite(tx, who.organizationId, site)) === undefined) {
+          return refusal(["siteId"], "unknown_site", "There is no such site here.");
+        }
+        if (!mayOnStorage(may.access, "records.edit", site)) return NOT_PERMITTED();
+        candidate.siteId = site;
         const checked = validateStorageLocation(candidate);
         if (!checked.ok) return { ok: false, issues: checked.issues };
         // An outside location's agent: one of the organization's agents.
@@ -878,7 +950,12 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           );
         }
         const found = locationByBarcode(index.value, barcode);
-        const label = found === undefined ? undefined : locationLabel(index.value, found.id);
+        // Another site's container answers as none: a scan finds this site's own.
+        const seen =
+          found !== undefined &&
+          mayOnPlace(may.access, "records.view", found) &&
+          (who.siteId === null || found.siteId === who.siteId);
+        const label = seen ? locationLabel(index.value, found.id) : undefined;
         const version = stored.locations.find(
           (l) => (l.definition as { id?: unknown }).id === found?.id,
         )?.version;
@@ -910,6 +987,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
         const location = storageLocation(index.value, locationId);
         const label = locationLabel(index.value, locationId);
         if (location === undefined || label === undefined) return UNKNOWN_LOCATION();
+        if (!mayOnPlace(may.access, "records.view", location)) return UNKNOWN_LOCATION();
         const held = locationContents(log.log, locationId, { within: within === true });
         if (!held.ok) return UNKNOWN_LOCATION();
         // Every record's name and home site in one query per 5,000, not one per record.
@@ -1027,6 +1105,17 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             const value = own(input, key);
             if (value !== undefined) candidate[key] = value;
           }
+          const site = await storagePlaceSite(tx, who.organizationId, id);
+          if (!mayOnStorage(may.access, "records.view", site)) return UNKNOWN_LOCATION();
+          if (!mayOnStorage(may.access, "records.edit", site)) return NOT_PERMITTED();
+          if (candidate.siteId !== undefined && candidate.siteId !== site) {
+            return refusal(
+              ["changes", i, "location", "siteId"],
+              "other_site",
+              "A place stays in its own site's storage.",
+            );
+          }
+          if (site !== undefined) candidate.siteId = site;
           const checked = validateStorageLocation(candidate);
           if (!checked.ok) {
             return {
@@ -1118,6 +1207,17 @@ export function storageOperations(run: SiteRunner): StorageOperations {
         if (!isLocationId(from) || !isLocationId(into)) return UNKNOWN_LOCATION();
         if (from === into) {
           return refusal(["into"], "same_container", "A container can't be merged into itself.");
+        }
+        const [fromSite, intoSite] = [
+          await storagePlaceSite(tx, who.organizationId, from),
+          await storagePlaceSite(tx, who.organizationId, into),
+        ];
+        for (const site of [fromSite, intoSite]) {
+          if (!mayOnStorage(may.access, "records.view", site)) return UNKNOWN_LOCATION();
+          if (!mayOnStorage(may.access, "records.edit", site)) return NOT_PERMITTED();
+        }
+        if (fromSite !== undefined && intoSite !== undefined && fromSite !== intoSite) {
+          return otherSite(["into"]);
         }
         await lockStorage(tx, who.organizationId);
         const now = await storageNow(tx);
@@ -1283,7 +1383,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             may.userId,
             move.recordedAt,
           );
-          if (!saved.ok) return UNKNOWN_RECORD();
+          if (!saved.ok) return moveRefusal(saved.code, ["locationId"], UNKNOWN_RECORD());
         }
         // Each record rehoused gets a "rehoused" event (T-159b2, D-331), in
         // this transaction; one only passing through (a correction) doesn't.
@@ -1469,7 +1569,12 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             : undefined;
           const path = location === undefined ? undefined : locationLabel(index.value, location.id);
           // Outside places (a conservator, a borrower) are people's addresses, not shelves to label.
-          if (location === undefined || path === undefined || location.kind === "external") {
+          if (
+            location === undefined ||
+            path === undefined ||
+            location.kind === "external" ||
+            !mayOnPlace(may.access, "records.view", location)
+          ) {
             return UNKNOWN_LOCATION();
           }
           const parent =
@@ -1681,11 +1786,15 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             `At most ${String(MAX_LINK_RECORDS)} records can be linked at once; choose a unit lower down.`,
           );
         }
-        // Only records the person may edit are looked at; the rest stay out of the plan.
+        const placeSite = await storagePlaceSite(tx, who.organizationId, placeId);
+        if (!mayOnStorage(may.access, "records.view", placeSite)) return UNKNOWN_LOCATION();
+        if (!mayOnStorage(may.access, "records.edit", placeSite)) return NOT_PERMITTED();
+        // Only records the person may edit, of the place's own site, are looked at; the rest stay out of the plan.
         const items = rows
           .filter(
             (row) =>
               row.text !== null &&
+              sameStorage(row.site_id, placeSite ?? null) &&
               (may.access.systemManager ||
                 (row.site_id !== null &&
                   holdsForWholeCatalog(may.access, "records.edit", row.site_id as SiteId))),
@@ -1772,7 +1881,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             may.userId,
             move.recordedAt,
           );
-          if (!saved.ok) return UNKNOWN_RECORD();
+          if (!saved.ok) return moveRefusal(saved.code, ["locationId"], UNKNOWN_RECORD());
         }
         return { ok: true, value: Object.freeze(reply) };
       });
@@ -1799,6 +1908,10 @@ export function storageOperations(run: SiteRunner): StorageOperations {
         if (!isIsoDay(movedOn)) {
           return refusal(["movedOn"], "invalid_date", "movedOn must be a day written YYYY-MM-DD.");
         }
+        if (!isLocationId(placeId)) return UNKNOWN_LOCATION();
+        const placeSite = await storagePlaceSite(tx, who.organizationId, placeId);
+        if (!mayOnStorage(may.access, "records.view", placeSite)) return UNKNOWN_LOCATION();
+        if (!mayOnStorage(may.access, "records.edit", placeSite)) return NOT_PERMITTED();
         const items: { recordId: RecordId; text: string }[] = [];
         const refusedAt = new Map<number, string>();
         const seen = new Set<string>();
@@ -1816,6 +1929,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             ) {
               return NOT_PERMITTED();
             }
+            if (!sameStorage(who.siteId, placeSite ?? null)) return otherSite(["placeId"]);
             items.push({ recordId: newRecordId(), text });
             continue;
           }
@@ -1827,9 +1941,13 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           }
           if (seen.has(target.recordId)) return bad;
           seen.add(target.recordId);
+          if (!sameStorage(target.siteId, placeSite ?? null)) {
+            refusedAt.set(i, OTHER_SITE_MESSAGE);
+            items.push({ recordId: target.recordId, text: "" });
+            continue;
+          }
           items.push({ recordId: target.recordId, text });
         }
-        if (!isLocationId(placeId)) return UNKNOWN_LOCATION();
         if (apply) await lockStorage(tx, who.organizationId);
         const stored = await readStorage(tx, who.organizationId);
         const log = logOf(who.organizationId, stored);
@@ -1920,7 +2038,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             may.userId,
             move.recordedAt,
           );
-          if (!saved.ok) return UNKNOWN_RECORD();
+          if (!saved.ok) return moveRefusal(saved.code, ["locationId"], UNKNOWN_RECORD());
         }
         const rehoused = moves.filter((m) => m.reason === "rehousing");
         if (rehoused.length > 0) {
@@ -2003,7 +2121,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           may.userId,
           made.value.recordedAt,
         );
-        if (!saved.ok) return UNKNOWN_RECORD();
+        if (!saved.ok) return moveRefusal(saved.code, ["locationId"], UNKNOWN_RECORD());
         // A rehousing adds a "rehoused" event (T-159b2, D-331), in this transaction.
         if (made.value.reason === "rehousing") {
           const index = indexLocations(
@@ -2099,7 +2217,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
         const box = isLocationId(containerId)
           ? storageLocation(index.value, containerId)
           : undefined;
-        if (box?.container !== true) {
+        if (box?.container !== true || !mayOnPlace(may.access, "records.view", box)) {
           return refusal(
             ["containerId"],
             "unknown_container",
@@ -2113,7 +2231,11 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           !writing && (movedOn === undefined || (action === "out" && to === undefined));
         if (action === "out" && !(sketch && to === undefined)) {
           const place = isLocationId(to) ? storageLocation(index.value, to) : undefined;
-          if (place === undefined || place.id === box.id) {
+          if (
+            place === undefined ||
+            place.id === box.id ||
+            !mayOnPlace(may.access, "records.view", place)
+          ) {
             return refusal(["to"], "unknown_location", "Choose the place the records go to.");
           }
           destination = place;
@@ -2163,6 +2285,15 @@ export function storageOperations(run: SiteRunner): StorageOperations {
           }
           if (!editable.ok) {
             results.push({ recordId, outcome: "refused", issues: editable.issues, ...shown });
+            continue;
+          }
+          if (!sameStorage(editable.siteId, destination.siteId ?? null)) {
+            results.push({
+              recordId,
+              outcome: "refused",
+              issues: otherSite(["recordId"]).issues,
+              ...shown,
+            });
             continue;
           }
           if (at?.away === true) {
@@ -2244,7 +2375,7 @@ export function storageOperations(run: SiteRunner): StorageOperations {
             may.userId,
             move.recordedAt,
           );
-          if (!saved.ok) return UNKNOWN_RECORD();
+          if (!saved.ok) return moveRefusal(saved.code, ["locationId"], UNKNOWN_RECORD());
         }
         if (made.length > 0) {
           // A rehousing adds a "rehoused" event (T-159b2, D-331), in this transaction.

@@ -282,7 +282,7 @@ describe("storage over the staff API (T-133b)", () => {
       },
     });
     expect(move.status, JSON.stringify(move.json)).toBe(201);
-    // The far site's clock goes in the same box, by a system manager.
+    // Another site's clock can't go in it, even by a system manager (S-3540).
     const far = await send("/api/storage/moves", {
       as: "root",
       method: "POST",
@@ -295,7 +295,8 @@ describe("storage over the staff API (T-133b)", () => {
         },
       },
     });
-    expect(far.status, JSON.stringify(far.json)).toBe(201);
+    expect(far.status, JSON.stringify(far.json)).toBe(422);
+    expect(JSON.stringify(far.json)).toContain("other_site");
     const where = await send(`/api/records/${at("letters")}/storage`, { as: "reader" });
     expect(where.status).toBe(200);
     expect((where.json.whereabouts as { position: string }).position).toBe("Folder 3");
@@ -314,7 +315,7 @@ describe("storage over the staff API (T-133b)", () => {
     const byRoot = await send(`/api/storage/locations/${at("room")}/contents?within=true`, {
       as: "root",
     });
-    expect((byRoot.json.records as unknown[]).length).toBe(2);
+    expect((byRoot.json.records as unknown[]).length).toBe(1);
     expect(
       (await send(`/api/storage/locations/${at("box")}/contents?within=maybe`, { as: "reader" }))
         .status,
@@ -478,7 +479,7 @@ describe("storage over the staff API (T-133b)", () => {
       body: { merge: { from: at("box"), into: box20, movedOn: "2026-12-02" } },
     });
     expect(merged.status, JSON.stringify(merged.json)).toBe(200);
-    expect(merged.json).toEqual({ moved: 2, rehoused: 0 });
+    expect(merged.json).toEqual({ moved: 1, rehoused: 0 });
     const theirs = await send("/api/storage/merges", {
       as: "bRoot",
       method: "POST",

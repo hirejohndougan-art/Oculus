@@ -15,6 +15,7 @@ import { ApiError, problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import { CareDueLazy } from "../care/lazy";
 import frame from "../frame/Frame.module.css";
+import { useMe } from "../frame/useMe";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import styles from "../records/Records.module.css";
 import { Choice, TextInput } from "../records/controls";
@@ -51,6 +52,7 @@ import {
   saveLocations,
   useContents,
   useStorage,
+  useStorageSite,
   type LocationFields,
   type StorageLocation,
   type StorageView,
@@ -59,6 +61,8 @@ import {
 export function StorageScreen() {
   const storage = useStorage();
   const view = storage.data;
+  const site = useStorageSite();
+  const siteName = useMe().data?.sites.find((s) => s.siteId === site)?.siteName;
   const [top, setTop] = useState<"labels" | "add" | null>(null);
   const toggle = (which: "labels" | "add") => () => {
     setTop(top === which ? null : which);
@@ -68,7 +72,11 @@ export function StorageScreen() {
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.storage.storage.storage")}</h1>
-          <p className={frame.lead}>{t("admin.storage.places.lead")}</p>
+          <p className={frame.lead}>
+            {siteName === undefined
+              ? t("admin.storage.places.lead")
+              : t("admin.storage.places.lead_site", { site: siteName })}
+          </p>
         </div>
         {view === undefined ? null : (
           <div className={styles.actions}>
@@ -160,6 +168,7 @@ const batchName = (row: Extract<TreeRow, { type: "batch" }>): string =>
 
 function Places(props: { readonly view: StorageView }) {
   const { view } = props;
+  const site = useStorageSite();
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const childrenOf = useMemo(() => byParent(view.locations), [view]);
@@ -237,7 +246,7 @@ function Places(props: { readonly view: StorageView }) {
     setBusy(true);
     setProblem(null);
     try {
-      const { location } = await findBarcode(code);
+      const { location } = await findBarcode(code, site);
       void navigate(containerPath(location.id));
     } catch (error) {
       setProblem(

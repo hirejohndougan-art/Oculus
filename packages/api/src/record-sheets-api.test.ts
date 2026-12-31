@@ -57,7 +57,7 @@ beforeAll(async () => {
     await w.service.saveStorageLocation(
       root(),
       null,
-      { kind: "storage", name: "Invented vault", level: 0 },
+      { siteId: w.a1, kind: "storage", name: "Invented vault", level: 0 },
       { expectedVersion: 0 },
     ),
   ).location.id;

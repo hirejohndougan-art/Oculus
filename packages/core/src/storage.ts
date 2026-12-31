@@ -82,9 +82,11 @@ import { daysInMonth } from "./edtf.js";
 import { issue, isPlainObject, type Issue, type Validated } from "./issues.js";
 import {
   isOrganizationId,
+  isSiteId,
   mixedOrganizationsIssue,
   oneOrganization,
   type OrganizationId,
+  type SiteId,
 } from "./organizations.js";
 import { IssueList, readPlainData, shown, type JsonValue, type ReadLimits } from "./plain-data.js";
 import { isRecordId, type RecordId } from "./record-id.js";
@@ -206,6 +208,12 @@ export interface StorageLevels {
 export interface StorageLocation {
   readonly id: LocationId;
   readonly organizationId: OrganizationId;
+  /**
+   * The site it belongs to (S-3540): each site keeps its own storage. The
+   * service gives every location one; a place sits only in a place of the
+   * same site.
+   */
+  readonly siteId?: SiteId;
   readonly kind: LocationKind;
   /** e.g. "Shelf A", "Box 001", "Case 2". One line. Unique among its siblings. */
   readonly name: string;
@@ -381,6 +389,7 @@ const LEVEL_LIMITS = {
 const LOCATION_KEYS = [
   "id",
   "organizationId",
+  "siteId",
   "kind",
   "name",
   "level",
@@ -549,6 +558,9 @@ export function validateStorageLocation(input: unknown): Validated<StorageLocati
       issues.add(["id"], "invalid_id", "The location ID must be a lowercase version 4 UUID.");
     }
     checkOrganization(d.organizationId, "Every location", issues);
+    if (d.siteId !== undefined && !isSiteId(d.siteId)) {
+      issues.add(["siteId"], "invalid_id", "siteId must be a site ID.");
+    }
     checkOneLine(d.name, ["name"], "location", MAX_LOCATION_NAME_LENGTH, issues);
     checkNote(d.note, issues);
     const kind = d.kind;
@@ -911,6 +923,12 @@ export function indexLocations(
             "external_parent",
             `${shown(loc.name)} can't sit in an outside location.`,
           );
+        } else if (parent.siteId !== loc.siteId) {
+          issues.add(
+            [i, "parentId"],
+            "other_site",
+            `${shown(loc.name)} can't sit in another site's storage.`,
+          );
         } else if (
           parent.level === undefined ||
           loc.level === undefined ||
@@ -928,8 +946,8 @@ export function indexLocations(
           children.set(parent.id, kids);
         }
       }
-      // Top-level rooms and outside places share one list, so they share one name space.
-      const group = loc.parentId ?? "top";
+      // A site's top-level rooms and outside places share one list, so they share one name space.
+      const group = loc.parentId ?? `top:${loc.siteId ?? ""}`;
       const names = siblingNames.get(group) ?? new Set<string>();
       const folded = fold(loc.name);
       if (names.has(folded)) {

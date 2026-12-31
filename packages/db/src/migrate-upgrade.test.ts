@@ -400,6 +400,9 @@ const COVERED = [
   // it, and rewrites people_events' kind and shape checks with one more kind
   // (the seed's events pass them): its own test below.
   "1504_site_manager_invitations.sql",
+  // 1508 (S-3540) gives each stored storage place the site of the records in
+  // it: storage-sites.migration.test.ts holds it to moving nothing.
+  "1508_storage_sites.sql",
 ];
 
 const PLACEHOLDER_HASH = "$scrypt$ln=14,r=8,p=5$" + "A".repeat(22) + "$" + "A".repeat(43);

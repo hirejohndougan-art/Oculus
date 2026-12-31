@@ -398,6 +398,15 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
             onChange={set("locationId")}
             options={[
               { id: "", label: t("admin.exhibitions.exhibition_screen.not_chosen_yet") },
+              // Its place may be in another site's storage (S-3540): kept, and said to be so.
+              ...(text.locationId === "" || places.some((l) => l.id === text.locationId)
+                ? []
+                : [
+                    {
+                      id: text.locationId,
+                      label: t("admin.exhibitions.exhibition_screen.other_site_place"),
+                    },
+                  ]),
               ...places.map((l) => ({ id: l.id, label: l.label })),
             ]}
           />
