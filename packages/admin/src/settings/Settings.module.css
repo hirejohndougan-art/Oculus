@@ -67,25 +67,6 @@
     flex-wrap: nowrap;
     overflow-x: auto;
   }
-  /* Faded where there are more tabs that way (S-3650). */
-  .groupTabs[data-more="end"],
-  .pageTabs[data-more="end"] {
-    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
-  }
-  .groupTabs[data-more="start"],
-  .pageTabs[data-more="start"] {
-    mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
-  }
-  .groupTabs[data-more="start end"],
-  .pageTabs[data-more="start end"] {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      #000 40px,
-      #000 calc(100% - 40px),
-      transparent
-    );
-  }
 }
 /* On the Updates tab when one is ready (S-3640). */
 .readyDot {
@@ -107,7 +88,7 @@
 .settingsPage > button {
   align-self: flex-start;
 }
-.settingsPage h3 {
+.settingsPage :is(h3, h4) {
   margin: 8px 0 -4px;
 }
 .settingsPage form:not([class]),

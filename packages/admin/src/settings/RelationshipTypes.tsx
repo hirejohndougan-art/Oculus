@@ -5,6 +5,7 @@
  * decides: `catalog.definitions`); a type is never deleted, and its kinds
  * can only be widened, since links may already name it.
  */
+import { CardTable } from "../components/CardTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
@@ -275,7 +276,7 @@ export function RelationshipTypes() {
         )
       ) : (
         <div className={records.tableWrap}>
-          <table className={records.table}>
+          <CardTable className={records.table}>
             <caption className="visually-hidden">
               {tr("admin.settings.relationship_types.relationship_types")}
             </caption>
@@ -315,7 +316,7 @@ export function RelationshipTypes() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </CardTable>
         </div>
       )}
       {editing === null ? (

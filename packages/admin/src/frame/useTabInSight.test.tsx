@@ -34,9 +34,11 @@ describe("a sliding row of tabs (S-3650)", () => {
     });
     const view = render(<Row at="a" />);
     const row = screen.getByRole("navigation");
-    expect(row.dataset["more"]).toBe("end");
+    expect(row.style.maskImage).toMatch(
+      /^linear-gradient\(to right, (#000|rgb\(0, 0, 0\)), .*transparent\)$/,
+    );
     view.rerender(<Row at="b" />);
     expect(row.scrollLeft).toBe(200);
-    expect(row.dataset["more"]).toBe("start");
+    expect(row.style.maskImage).toMatch(/^linear-gradient\(to right, transparent/);
   });
 });

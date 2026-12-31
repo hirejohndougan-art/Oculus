@@ -230,7 +230,8 @@ test("a published item's facts, folds, citations and larger picture", async ({ p
 
   // On a phone it fits, its words under the picture, and its button closes it.
   await visitor.setViewportSize({ width: 360, height: 740 });
-  await visitor.locator("#item-image-2").getByRole("button", { name: "Zoom" }).click();
+  // The picture itself opens it, as its button does (S-3620).
+  await visitor.locator("#item-image-2").locator(".zoom-picture").click();
   await expect(larger).toBeVisible();
   await accessible(visitor, "Larger picture on a phone");
   await visitor.screenshot({ path: join(shots, "larger-phone.png") });

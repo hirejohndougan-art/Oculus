@@ -31,6 +31,11 @@
     font-weight: 600;
     color: var(--text);
   }
+  /* A tick box stands beside the card's words. */
+  .cards > tbody > tr > td:first-child:has(input[type="checkbox"]) {
+    float: left;
+    padding: 0 10px 40px 0;
+  }
   .cards > tbody > tr > td[data-column]:not(:first-child, :empty)::before {
     content: attr(data-column) ": ";
     font-weight: 600;

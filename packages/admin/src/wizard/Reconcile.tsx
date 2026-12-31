@@ -524,15 +524,17 @@ export function Reconcile(props: { readonly siteId: string }) {
                 />
               )
             ) : null}
-            <Button
-              variant="primary"
-              isDisabled={lookFor === "" || (scope !== "site" && scopeId === "")}
-              onPress={() => {
-                setStarted(true);
-              }}
-            >
-              {t("admin.wizard.reconcile.start")}
-            </Button>
+            <div className={styles.actions}>
+              <Button
+                variant="primary"
+                isDisabled={lookFor === "" || (scope !== "site" && scopeId === "")}
+                onPress={() => {
+                  setStarted(true);
+                }}
+              >
+                {t("admin.wizard.reconcile.start")}
+              </Button>
+            </div>
           </>
         )}
       </>

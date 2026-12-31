@@ -238,11 +238,16 @@ test("places through the years, and a tour with a drawn route", async ({ page, b
     await expect(visitor.getByRole("spinbutton", { name: "Year" })).toHaveValue("1910");
     const list = visitor.locator("#year-map-list");
     await expect(visitor.locator("[data-year-said]")).toContainText("1910: 1 there");
+    // Show doesn't load the page again (S-3630).
+    await visitor.evaluate(() => {
+      document.body.dataset.same = "yes";
+    });
     await visitor.getByRole("spinbutton", { name: "Year" }).fill("1925");
     await visitor.getByRole("button", { name: "Show", exact: true }).click();
     await expect(visitor).toHaveURL(/view=map&year=1925$/);
     await expect(list.getByRole("heading", { name: "There in 1925" })).toBeVisible();
     await expect(list.getByRole("heading", { name: "Dates not known" })).toBeVisible();
+    await expect(visitor.locator("body")).toHaveAttribute("data-same", "yes");
     await slider.focus();
     for (let n = 0; n < 10; n++) await visitor.keyboard.press("ArrowRight");
     await expect(visitor).toHaveURL(/year=1935$/);

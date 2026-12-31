@@ -229,9 +229,14 @@ describe("the map by year (S-3210, S-3630)", () => {
     </form>
     <p data-year-said data-failed="Try again.">said ${year}</p>
     <div data-year-shown>list ${year}</div></section>`;
-  const $ = <T extends HTMLElement>(at: string): T => {
-    const found = document.querySelector<T>(at);
+  const $ = (at: string): HTMLElement => {
+    const found = document.querySelector<HTMLElement>(at);
     if (found === null) throw new Error(at);
+    return found;
+  };
+  const box = (): HTMLInputElement => {
+    const found = $("[name=year]");
+    if (!(found instanceof HTMLInputElement)) throw new Error("no box");
     return found;
   };
   const start = (fetched: (address: string) => Promise<Response>) => {
@@ -249,7 +254,7 @@ describe("the map by year (S-3210, S-3630)", () => {
     const moved = start(answer);
     const left = vi.fn();
     vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(left);
-    $<HTMLInputElement>("[name=year]").value = "1925";
+    box().value = "1925";
     $("button").click();
     await settled();
     await settled();
@@ -264,14 +269,14 @@ describe("the map by year (S-3210, S-3630)", () => {
     await settled();
     expect($("[data-year-shown]").textContent).toBe("list ");
     expect(location.search).toBe("?view=map");
-    expect($<HTMLInputElement>("[name=year]").value).toBe("");
+    expect(box().value).toBe("");
     expect($("[data-year-every]").hidden).toBe(true);
     expect(left).not.toHaveBeenCalled();
   });
 
   it("stays as it was and says so when the year can't be read", async () => {
     const moved = start(() => Promise.reject(new Error("offline")));
-    $<HTMLInputElement>("[name=year]").value = "1925";
+    box().value = "1925";
     $("button").click();
     await settled();
     await settled();

@@ -112,7 +112,7 @@ test("a Scanner adds an image to a digital asset by keyboard", async ({ page }) 
   await expect(big).toHaveJSProperty("complete", true);
   expect(await big.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
   expect(await page.locator("object, embed, iframe").count()).toBe(0);
-  await accessible(page, "Image viewer");
+  await accessible(page, "Image viewer", { modal: true });
   await shot(page, "04-viewer");
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("dialog", { name: "depot photograph.png" })).toBeVisible();

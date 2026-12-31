@@ -33,10 +33,10 @@ const table = (rows: readonly string[]) => (
 describe("a table that is cards on a phone (S-3650)", () => {
   it("names each cell by its column, rows added later too", () => {
     const view = render(table(["one"]));
-    expect(screen.getByText("code one").dataset["column"]).toBe("Barcode");
-    expect(screen.getByText("Open").dataset["column"]).toBeUndefined();
-    expect(screen.getByText("Two of them").dataset["column"]).toBeUndefined();
+    expect(screen.getByText("code one").dataset.column).toBe("Barcode");
+    expect(screen.getByText("Open").dataset.column).toBeUndefined();
+    expect(screen.getByText("Two of them").dataset.column).toBeUndefined();
     view.rerender(table(["one", "two"]));
-    expect(screen.getByText("code two").dataset["column"]).toBe("Barcode");
+    expect(screen.getByText("code two").dataset.column).toBe("Barcode");
   });
 });

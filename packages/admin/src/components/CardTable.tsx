@@ -9,7 +9,7 @@ import styles from "./CardTable.module.css";
 /** Gives each cell its column's name; a column whose head is only for screen readers has none to show. */
 export function nameCells(table: HTMLTableElement) {
   const heads = [...(table.tHead?.rows[0]?.cells ?? [])].map((h) =>
-    h.querySelector(".visually-hidden") === null ? (h.textContent ?? "").trim() : "",
+    h.querySelector(".visually-hidden") === null ? h.textContent.trim() : "",
   );
   for (const body of table.tBodies) {
     for (const row of body.rows) {
