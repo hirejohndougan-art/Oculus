@@ -65,6 +65,7 @@
 | B47 | S-3500 to S-3530, the Items list (kinds, column order, page numbers, several at once), the facts under a photo in full, and one-press hiding of photos (John, 2026-12-30: "build") | chat with John. **Merged 2026-12-30.** **John's yes to merge, 2026-12-30, 9:03 PM CT** | main | none | none | none |
 | B48 | S-3420, the import folders are made by Oculus itself, beside the files folder (John, 2026-12-30) | chat with John. **Merged 2026-12-30** | main | none | none | none |
 | B49 | S-3540, each site keeps its own storage (John, 2026-12-31, 1:43 AM CT: "Yes", to building it and merging it once the full tests pass, with the stored boxes given to their sites) | chat with John. **Merged 2026-12-31** | main | none | 1508, D-1508 | none |
+| B50 | S-3610, the review of the ten tasks merged after the final check (John, 2026-12-31: "Put it on the list") | not started, no chat yet | main | none | none | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
 - **Read first:** this section, each task's roadmap line (grep the ID, never read the file whole), and `design/2026-12-27-mockups/README.md` with that group's screens. The mockups are the brief for layout and words; follow Oculus's own components, colors and fonts. John's own words and decisions are in the project doc `claude/oculus-build-when-john-says.md`.
