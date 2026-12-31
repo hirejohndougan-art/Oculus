@@ -13,7 +13,7 @@
  * person's access to their Claude level in every check, as for the named
  * tools. The session the handler sees has **no recent sign-in and no system
  * manager's mark**: a step that asks for the password again is refused, and
- * stays with the person.
+ * stays with the person, but for imports and templates (`passwordWaived`).
  *
  * **What is offered** is the fixed list in staff-action-list.ts. A route
  * that is neither there nor in `NOT_OFFERED` fails a test, so each new one is
@@ -122,6 +122,21 @@ export function notOffered(route: Pick<OculusRoute, "method" | "path">): string 
  */
 const ORDINARY =
   /^\/api\/(?:accessions|authorities|book-lookup|care-tasks|checkouts|collection-audits|collection-reviews|collection-uses|deaccessions|documentation-plans|documentation-projects|donors|exhibitions|exits|gift-campaigns|gift-funds|gifts|incidents|insurance-policies|intakes|inventories|loans|me\/profiles|membership-levels|memberships|missing-records|nomenclature|notifications|photo-tags|pledges|record-sheets|records|reports|reproduction-requests|researchers|rights-records|salvage-priority|sets|stage-sets|storage|treatments|volunteer-hours|wizard-drafts|batch-upload|profiles)(?:\/|$)/;
+
+/**
+ * Steps that ask a system manager for their password again, which Claude may
+ * do all the same (John, 2026-12-30): running and undoing an import, and
+ * templates. Each is `risky`: only for a connection with full access, itself
+ * allowed after a recent sign-in, and only once the person has said yes. Not
+ * the Omeka import's `read`, which takes a key; every other such step is
+ * refused and stays the person's.
+ */
+const WITHOUT_PASSWORD =
+  /^(?:POST \/api\/(?:book-imports|spreadsheet-imports(?:\/updates(?:\/:id\/undo)?)?|pastperfect-imports\/:id\/(?:run|undo)|newspaper-import\/run|omeka-import\/(?:upload|run)|template-presets\/:preset)|(?:POST|PUT) \/api\/templates\/:key(?:\/(?:dublin-core|omeka-details|starter-links))?)$/;
+
+/** Whether an action that asks for the password again may run for Claude without it. */
+export const passwordWaived = (route: Pick<OculusRoute, "method" | "path">): boolean =>
+  WITHOUT_PASSWORD.test(actionKey(route)) && actionKind(route) === "risky";
 
 /** Words of a path that make it an action to ask about first, wherever it is. */
 const ASKS_FIRST =
@@ -367,14 +382,14 @@ export async function runCall(
     setCookie: () => reply,
     clearCookie: () => reply,
   };
-  // No password was entered for this and it carries no system manager's
+  // But for imports and templates (`passwordWaived`), no password was entered for this and it carries no system manager's
   // mark: a handler that looks for either refuses, and the person does it.
   const session = Object.freeze({
     sessionId: context.sessionId ?? "",
     userId: context.actor.slice("user:".length),
     organizationId: context.organizationId,
     systemAdmin: false,
-    recentlyAuthenticated: false,
+    recentlyAuthenticated: passwordWaived(route),
   }) as unknown as FullSession;
   claudeSessions.add(session);
   claudeRequests.set(request, { context, session });

@@ -9,7 +9,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { STAFF_ACTIONS } from "./staff-action-list.js";
-import { actionKey, actionKind, notOffered, type StaffAction } from "./staff-actions.js";
+import {
+  actionKey,
+  actionKind,
+  notOffered,
+  passwordWaived,
+  type StaffAction,
+} from "./staff-actions.js";
 import { staffApiRoutes } from "./staff-api.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -147,5 +153,26 @@ describe("the actions offered", () => {
     expect(kinds.get("POST /api/records/:id/publish")).toBe("risky");
     expect(kinds.get("PUT /api/records/:id/hidden")).toBe("risky");
     expect(kinds.get("POST /api/sets/:id/batch-edit/apply")).toBe("risky");
+  });
+
+  it("waive the password again for imports and templates only, each asked about first", () => {
+    const waived = everyRoute().filter((r) => passwordWaived(r));
+    expect(waived.every((r) => actionKind(r) === "risky")).toBe(true);
+    expect(waived.map(actionKey).sort()).toEqual([
+      "POST /api/book-imports",
+      "POST /api/newspaper-import/run",
+      "POST /api/omeka-import/run",
+      "POST /api/omeka-import/upload",
+      "POST /api/pastperfect-imports/:id/run",
+      "POST /api/pastperfect-imports/:id/undo",
+      "POST /api/spreadsheet-imports",
+      "POST /api/spreadsheet-imports/updates",
+      "POST /api/spreadsheet-imports/updates/:id/undo",
+      "POST /api/template-presets/:preset",
+      "POST /api/templates/:key/omeka-details",
+      "POST /api/templates/:key/starter-links",
+      "PUT /api/templates/:key",
+      "PUT /api/templates/:key/dublin-core",
+    ]);
   });
 });

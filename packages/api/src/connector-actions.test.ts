@@ -272,11 +272,11 @@ describe("running an action", () => {
     for (const [action, body] of [
       ["PUT /api/organization/approval-step", { required: true }],
       ["PUT /api/organization/time-zone", { timeZone: "America/Chicago" }],
-      ["POST /api/template-presets/:preset", {}],
+      ["PUT /api/record-types/:key", {}],
     ] as const) {
       const { value } = await call(token, "run_action", {
         action,
-        params: { preset: "place-authority" },
+        params: { key: "item" },
         version: 0,
         body,
         confirm: true,
@@ -287,6 +287,22 @@ describe("running an action", () => {
       action: "GET /api/organization/approval-step",
     });
     expect(JSON.stringify(step.value)).not.toContain('"required":true');
+  });
+
+  it("changes templates and runs imports without it, once the person says yes", async () => {
+    const token = await connect("full", "root");
+    const preset = {
+      action: "POST /api/template-presets/:preset",
+      params: { preset: "place-authority" },
+      body: {},
+    };
+    expect((await call(token, "run_action", preset)).value).toMatchObject({ notDone: true });
+    const made = await call(token, "run_action", { ...preset, confirm: true });
+    expect(made.value.refused, JSON.stringify(made.value)).not.toBe("reauthentication_required");
+    const builder = await connect("build", "root");
+    expect((await call(builder, "run_action", { ...preset, confirm: true })).value.text).toMatch(
+      /build access/,
+    );
   });
 
   it("refuses a parameter that isn't one part of an address", async () => {

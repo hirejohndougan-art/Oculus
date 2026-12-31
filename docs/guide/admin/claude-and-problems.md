@@ -47,7 +47,8 @@ Claude has its own tools for the everyday work: records, files, collections, pub
 
 - The same limits hold: your rights, your Claude level, the access you chose, and Claude asks before anything that publishes, deletes, shares, sends messages or changes settings.
 - **Some things stay with you**, whatever the level: passwords and sign-ins, people's accounts and roles, keys, updates, backups, and Claude's own settings.
-- **A step that asks you for your password again** (such as running a spreadsheet import as a system manager, or changing a template) is refused to Claude. It says so, and you do that step in Oculus.
+- **Imports and templates** ask a system manager for their password in Oculus. Claude can do them without it, but only on a connection you gave full access, and it asks you before each one.
+- **Any other step that asks for your password again** (such as a change to the organization's settings) is refused to Claude. It says so, and you do that step in Oculus.
 - A picture or PDF Oculus makes (a report, a label sheet) isn't sent to Claude; open it in Oculus.
 
 ### Claude and the Oculus on your own computer
