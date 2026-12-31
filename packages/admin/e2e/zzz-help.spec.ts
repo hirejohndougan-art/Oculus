@@ -29,6 +29,9 @@ test("help with this page, and the full help", async ({ page }) => {
   const main = await page.locator("#main").boundingBox();
   const side = await panel.boundingBox();
   expect((main?.x ?? 0) + (main?.width ?? 0)).toBeLessThanOrEqual((side?.x ?? 0) + 1);
+  // To the end of the text, so its last links are seen whole and not under the
+  // panel's bottom bar, where the target-size rule would take them as crowding it.
+  await panel.getByRole("navigation", { name: "See also" }).getByRole("link").last().hover();
   await accessible(page, "Help with this page");
   await page.screenshot({ path: join(SHOTS, "page.png") });
 

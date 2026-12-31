@@ -117,6 +117,17 @@ test("the Items list: kinds, headings, pages and several at once", async ({ page
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("checkbox", { name: "Select Listed teacup 25" }).check();
   await expect(bar.getByText("1 selected")).toBeVisible();
+  // Back at the top, and still there: ticking the box scrolled the page, and the
+  // target-size rule reads buttons half under the top bar as too small.
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      });
+      await page.waitForTimeout(150);
+      return page.evaluate(() => window.scrollY);
+    })
+    .toBe(0);
   await accessible(page, "Items list, phone");
   await page.screenshot({ path: join(shots, "phone.png"), fullPage: true });
   // All of them, from the phone; other tests find the list as it was.
