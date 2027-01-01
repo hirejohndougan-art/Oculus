@@ -721,6 +721,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "auth.signin.volunteers":
     "Volunteers sign in with the account an administrator made for them. Roles decide what each person can see and change.",
   "auth.signin.type_both": "Type your email address and your password.",
+  "auth.signin.open_here": "Open Oculus",
   "auth.signin.wrong_password":
     "That email address and password don't match an account that can sign in here.",
   "auth.reset.title": "Choose a new password",

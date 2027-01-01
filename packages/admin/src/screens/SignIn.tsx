@@ -8,7 +8,7 @@
  * tab opened to confirm it's you there (S-442) also ends here, with only
  * whether it worked: the page that asked is in the other tab.
  */
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { endSession } from "../session";
@@ -17,6 +17,10 @@ import { AuthLayout, authStyles } from "../components/AuthLayout";
 import { Button, Field, Note, TextLink } from "../components/ui";
 import type { PendingState, SignInNotice } from "../types";
 import { t } from "../i18n";
+
+/** When this page last let itself in (S-3760): a browser that keeps no cookie isn't asked in circles. */
+let openedAt = 0;
+const OPEN_AGAIN_MS = 30_000;
 
 export const WRONG_PASSWORD = () => t("auth.signin.wrong_password");
 
@@ -43,18 +47,49 @@ export function SignIn() {
   const confirming = from === "confirmed" || from === "not_confirmed";
   const [providers, setProviders] = useState<readonly { id: string; label: string }[]>([]);
   const [going, setGoing] = useState<string>();
+  const [opens, setOpens] = useState(false);
+  const openHere = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   useEffect(() => {
     if (confirming) return;
     let live = true;
-    api<{ providers: readonly { id: string; label: string }[] }>("/api/sign-in/providers")
-      .then((reply) => {
-        if (live) setProviders(reply.providers);
+    api<{ providers: readonly { id: string; label: string }[]; opens?: boolean }>(
+      "/api/sign-in/providers",
+    )
+      .then(async (reply) => {
+        if (!live) return;
+        setProviders(reply.providers);
+        if (reply.opens !== true) return;
+        // Signed out, or told something: that stays on the screen, with a button.
+        if (notice === undefined && Date.now() - openedAt > OPEN_AGAIN_MS) {
+          openedAt = Date.now();
+          if (await openHere.current()) return;
+        } else setOpens(true);
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [confirming]);
+    // Once, as the page comes up: the notice it came with never changes.
+  }, [confirming, notice]);
+
+  /** The desktop version without signing in (S-3760); false where a password is needed after all. */
+  async function open(): Promise<boolean> {
+    try {
+      await api("/api/sign-in/desktop/open", { body: {} });
+    } catch (error) {
+      setOpens(false);
+      if (!(error instanceof ApiError && error.code === "sign_in_needed")) {
+        setProblem(problemText(error));
+      }
+      return false;
+    }
+    endSession(queries, { keepCsrfToken: true });
+    await navigate("/", { replace: true });
+    return true;
+  }
+  useEffect(() => {
+    openHere.current = open;
+  });
 
   async function withProvider(provider: { id: string; label: string }) {
     if (going !== undefined) return;
@@ -149,6 +184,12 @@ export function SignIn() {
           <p>{t("auth.signin.or")}</p>
         </div>
       )}
+      {opens ? (
+        <div className={authStyles.form}>
+          <Button onPress={() => void open()}>{t("auth.signin.open_here")}</Button>
+          <p>{t("auth.signin.or")}</p>
+        </div>
+      ) : null}
       <form className={authStyles.form} onSubmit={(e) => void submit(e)} noValidate>
         <Field
           label={t("auth.email")}

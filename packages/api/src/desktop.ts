@@ -459,6 +459,8 @@ export interface DesktopSettings {
    * scripts/desktop-pull.mjs; listed here so desktop.json accepts it.
    */
   updateFromGitHub?: boolean;
+  /** Ask for the password each time, as before S-3760 (default false). */
+  askForPassword?: boolean;
   port?: number;
   /**
    * Each site's public port on this computer, by site ID (T-071), kept so
@@ -519,6 +521,14 @@ export function readDesktopSettings(folder: string): DesktopSettings {
         );
       }
       settings.backupBeforeUpdate = entry;
+    } else if (key === "askForPassword") {
+      if (typeof entry !== "boolean") {
+        throw new DesktopError(
+          "settings_invalid",
+          `"askForPassword" in ${file} must be true or false.`,
+        );
+      }
+      settings.askForPassword = entry;
     } else if (key === "updateFromGitHub") {
       if (typeof entry !== "boolean") {
         throw new DesktopError(

@@ -1299,3 +1299,19 @@ describe("scheduled backups on this computer (S-3750)", () => {
     expect(desktopBackupSettings({}, app, undefined)).toEqual({ OCULUS_DATABASE_URL: app });
   });
 });
+
+describe("asking for the password on this computer (S-3760)", () => {
+  it("is off unless desktop.json turns it on, and takes only true or false", () => {
+    const folder = privateTempFolder("oculus-desktop-asks-");
+    try {
+      const file = join(folder, "desktop.json");
+      expect(readDesktopSettings(folder).askForPassword).toBeUndefined();
+      writeFileSync(file, JSON.stringify({ askForPassword: true }));
+      expect(readDesktopSettings(folder).askForPassword).toBe(true);
+      writeFileSync(file, JSON.stringify({ askForPassword: "yes" }));
+      expect(() => readDesktopSettings(folder)).toThrow(/askForPassword/);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});

@@ -86,6 +86,8 @@ const NOT_CONFIRMED = "/sign-in?provider=not_confirmed";
 
 /** What the routes take from `signInRoutes`. */
 export interface ProviderRouteDeps {
+  /** The desktop version lets its one person in without signing in (S-3760). */
+  readonly opens?: boolean;
   readonly db: Database;
   readonly keys: SecretKeyring;
   readonly options: ProviderSignInOptions | undefined;
@@ -203,7 +205,9 @@ export function providerSignInRoutes(deps: ProviderRouteDeps): OculusRoute[] {
       path: "/api/sign-in/providers",
       handler: async (request) => {
         await limitAddress(sourceOf(request));
-        if (origin === undefined) return { providers: [] };
+        // S-3760: whether this computer's Oculus lets its person straight in.
+        const opens = deps.opens === true ? { opens: true } : {};
+        if (origin === undefined) return { providers: [], ...opens };
         return { providers: await enabledSignInProviders(db) };
       },
     },

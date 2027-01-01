@@ -120,6 +120,35 @@ describe("the Login screen", () => {
     expect(sent.some((s) => s.path.startsWith("/api/sign-in/set-up"))).toBe(false);
   });
 
+  it("on the desktop version, goes straight in with nothing typed (S-3760)", async () => {
+    const sent = fakeServer({
+      "GET /api/sign-in/providers": [200, { providers: [], opens: true }],
+      "POST /api/sign-in/desktop/open": [
+        200,
+        { session: { organizationId: ORG_A, csrfToken: "n".repeat(43) } },
+      ],
+      "GET /api/me": [200, ONE_SITE],
+    });
+    renderAt("/sign-in");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "What needs you today" }),
+    ).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/sign-in/desktop/open")).toHaveLength(1);
+    cleanup();
+    // Sent back at once (a browser that kept no cookie): a button, never a circle.
+    renderAt("/sign-in");
+    expect(await screen.findByRole("button", { name: "Open Oculus" })).toBeTruthy();
+    expect(sent.filter((s) => s.path === "/api/sign-in/desktop/open")).toHaveLength(1);
+  });
+
+  it("on a server, never tries to go in without signing in (S-3760)", async () => {
+    const sent = fakeServer({ "GET /api/sign-in/providers": [200, { providers: [] }] });
+    renderAt("/sign-in");
+    await screen.findByLabelText(/^Email/);
+    expect(screen.queryByRole("button", { name: "Open Oculus" })).toBeNull();
+    expect(sent.some((s) => s.path === "/api/sign-in/desktop/open")).toBe(false);
+  });
+
   it("on the desktop version, leaves the set-up screen for the desktop sign-in (D-216)", async () => {
     const sent = fakeServer({
       "GET /api/sign-in/pending": [200, { ...PENDING, next: "desktop" }],

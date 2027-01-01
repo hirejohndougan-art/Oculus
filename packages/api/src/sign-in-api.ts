@@ -173,6 +173,12 @@ export interface SignInApiOptions {
    */
   readonly desktop?: boolean;
   /**
+   * With `desktop` (S-3760, D-1510): the one person who uses this computer's
+   * Oculus is let in without a password (`POST /api/sign-in/desktop/open`).
+   * `"askForPassword": true` in desktop.json leaves it off.
+   */
+  readonly desktopOpens?: boolean;
+  /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
    * (admin-server.ts) refuses to start in production without one.
@@ -756,6 +762,8 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
     };
   }
 
+  const desktopOpens = options.desktop === true && options.desktopOpens === true;
+
   const routes: OculusRoute[] = [
     {
       method: "POST",
@@ -1006,6 +1014,30 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         );
         if (done.ok) return signedIn(reply, done.token, done.session);
         return secondStepRefusal(reply, token, done);
+      },
+    },
+    {
+      // S-3760 (D-1510): no sign-in at all on this computer, in its own
+      // window or any browser on it. The launcher's server listens on
+      // 127.0.0.1 only, and a post from another site is refused before this.
+      method: "POST",
+      path: "/api/sign-in/desktop/open",
+      credentials: true,
+      handler: async (request, reply) => {
+        const source = sourceOf(request);
+        if (!desktopOpens) throw new Refusal(404, "not_found");
+        textBody(request, []);
+        await limitAddress(source);
+        const label = clientLabel(request.headers["user-agent"]);
+        const { openDesktop } = await import("@oculus/db/on-demand");
+        const done = await openDesktop(
+          db,
+          { source, ...(label === undefined ? {} : { clientLabel: label }) },
+          { onError: onError("openDesktop") },
+        );
+        if (done.ok) return signedIn(reply, done.token, done.session);
+        if (done.code === "sign_in_needed") throw new Refusal(409, "sign_in_needed");
+        throw fixedAnswer(done.code);
       },
     },
     {
@@ -1799,6 +1831,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
       db,
       keys,
       options: options.desktop === true ? undefined : options.providerSignIn,
+      opens: desktopOpens,
       sourceOf,
       limitAddress,
       log,

@@ -7231,3 +7231,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - The job opens it in memory, asks the database whether it is still the owner's, and never puts it in the settings a full backup lists. A refused one fails the backup (`saved_sign_in_refused`) and is kept.
 - Rejected: turning it on by itself wherever one is saved for updates (John agreed to that use only); keeping it in the database, as D-557 says.
 - A schedule never saved now backs up everything, not the database alone (John: "backup everything should be the default"). Saved schedules keep their choice.
+
+## D-1510: The desktop version opens without signing in (S-3760, 2027-01-01, John's chat; amends D-216)
+
+- John: "The desktop version also needs to bypass logging in when trying to login through web browser." Offered once per browser, never, or only from the app, and told that anyone at the PC could see everything, he chose "Never ask at all".
+- `POST /api/sign-in/desktop/open`, only from the launcher's server (127.0.0.1) and only with the owner's desktop mark: a session for the one active account. With two or more, or a second step of the person's own, it asks as before. `"askForPassword": true` in desktop.json turns it off.
+- No password was typed, so the session is marked as a provider's are (0834: `signed_in_with`, here a fixed ID) and sensitive steps still ask. No migration.
+- Accepted: every program and Windows account on that computer can reach it while Oculus is open. Rejected: the first system manager where there are several people (the change log would name the wrong person).

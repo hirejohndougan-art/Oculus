@@ -430,6 +430,7 @@ export const ES: MessageCatalog = Object.freeze({
   "auth.signin.volunteers":
     "Los voluntarios inician sesión con la cuenta que un administrador creó para ellos. Los roles deciden qué puede ver y cambiar cada persona.",
   "auth.signin.type_both": "Escriba su correo electrónico y su contraseña.",
+  "auth.signin.open_here": "Abrir Oculus",
   "auth.signin.wrong_password":
     "Ese correo electrónico y esa contraseña no corresponden a una cuenta que pueda iniciar sesión aquí.",
   "auth.reset.title": "Elegir una contraseña nueva",

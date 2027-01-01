@@ -636,6 +636,8 @@ export interface AdminServerOptions {
    * owner's desktop mark. Only `npm run desktop` sets it.
    */
   readonly desktop?: boolean;
+  /** With `desktop`: its one person is let in without signing in (S-3760, D-1510). */
+  readonly desktopOpens?: boolean;
   /** Passed on to the sign-in routes (tests). */
   readonly signIn?: Pick<SignInApiOptions, "rateLimits" | "clock" | "resetOptions" | "resetHoldMs">;
   /** The public forms' clock in milliseconds, for their seal and counts (T-088h2; tests). */
@@ -2529,6 +2531,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
       publicOrigins: publicOriginsBySite(publicSites),
       ...(options.desktopOpensPublicSites === true ? { desktopOpensPublicSites: true } : {}),
       ...(options.desktop === true ? { desktop: true } : {}),
+      ...(options.desktopOpens === true ? { desktopOpens: true } : {}),
       // Single sign-on (T-156a, D-417): the callback is on the admin's own origin.
       ...(adminOrigin === undefined || adminOrigin === ""
         ? {}

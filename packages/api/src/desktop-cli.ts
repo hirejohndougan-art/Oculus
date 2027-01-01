@@ -344,6 +344,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let ownerUrl: string | undefined;
   let ownerFromSettings: boolean;
   let backupFirst: boolean;
+  let askForPassword: boolean;
   let keepBackups: number;
   let wantedPort: number;
   let publicUrl: string | undefined;
@@ -384,6 +385,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     );
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
+    askForPassword = settings.askForPassword === true;
     keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
     const fromEnv = env.OCULUS_PORT;
     if (fromEnv !== undefined && fromEnv !== "") {
@@ -747,6 +749,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         // T-105b (D-216): no code for someone without a set-up, on a
         // database carrying the owner's desktop mark (checked again there).
         desktop: true,
+        // S-3760 (D-1510): nobody is asked to sign in, unless desktop.json says so.
+        desktopOpens: !askForPassword,
         extraRoutes: withPublic
           ? [
               instanceRoute,
