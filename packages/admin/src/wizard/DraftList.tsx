@@ -9,6 +9,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { problemText } from "../api";
 import { Button, Note, TextLink } from "../components/ui";
 import styles from "../records/Records.module.css";
+import rows from "../records/Rows.module.css";
 import {
   deleteWizardDraft,
   listWizardDrafts,
@@ -41,7 +42,7 @@ export function DraftList(props: {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <ul className={styles.lines} aria-label={props.label}>
+      <ul className={rows.lines} aria-label={props.label}>
         {props.drafts.map((d) => {
           const w = wizardEntry(d.wizard);
           return (

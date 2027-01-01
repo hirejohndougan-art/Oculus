@@ -31,8 +31,6 @@ declare const styles: {
   readonly gray: string;
   readonly green: string;
   readonly grid: string;
-  readonly have: string;
-  readonly haves: string;
   readonly header: string;
   readonly inherited: string;
   readonly issues: string;
@@ -40,7 +38,6 @@ declare const styles: {
   readonly layout: string;
   readonly lead: string;
   readonly legend: string;
-  readonly lines: string;
   readonly listbox: string;
   readonly meta: string;
   readonly moreAbout: string;
@@ -101,11 +98,6 @@ declare const styles: {
   readonly tapLinks: string;
   readonly textFiles: string;
   readonly textarea: string;
-  readonly thing: string;
-  readonly thumb: string;
-  readonly thumbButton: string;
-  readonly thumbNote: string;
-  readonly thumbPlaceholder: string;
   readonly unsavedDot: string;
   readonly upload: string;
   readonly uploadName: string;

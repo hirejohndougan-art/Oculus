@@ -66,8 +66,8 @@ summary::marker {
   border: 0;
 }
 
-/* One drop-down arrow and one file picker (S-3690), whatever a screen's own
-   styles say; the page builder keeps its own. The arrow is ChooseMark's. */
+/* One drop-down arrow (S-3690), ChooseMark's, whatever a screen's own styles
+   say; the page builder keeps its own. The one file picker is in later.css. */
 select:not([multiple], [size], #bpb-editor *) {
   appearance: none;
   padding-inline-end: 36px !important;
@@ -76,36 +76,6 @@ select:not([multiple], [size], #bpb-editor *) {
   background-position: right 12px center !important;
   background-size: 16px 16px !important;
 }
-input[type="file"]:not(#bpb-editor *) {
-  max-width: 100%;
-  color: var(--text-muted);
-  font: var(--size-small) var(--font-body);
-}
-input[type="file"]:not(#bpb-editor *)::file-selector-button {
-  min-height: var(--control-height);
-  margin-inline-end: 12px;
-  padding: 0 18px;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--ink);
-  font: 600 var(--size-body) var(--font-heading);
-  cursor: pointer;
-}
-/* Its words stand above it, as any box's do. */
-label:has(> input[type="file"]) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--text-label);
-  font: 600 var(--size-small) var(--font-body);
-}
-input[type="file"]:disabled::file-selector-button {
-  cursor: default;
-  opacity: 0.7;
-}
-
 /* The Oculus icon (T-109, DESIGN.md §10), copied into the build from
    design/icon/; drawn beside the wordmark by Frame and AuthLayout. */
 :root {

@@ -29,6 +29,7 @@ import { RecordPicker } from "../records/RecordPicker";
 import { useRecordTitles } from "../loans/queries";
 import { ownPlaces, useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
+import rows from "../records/Rows.module.css";
 import { EntryTermsLazy, ReturnsDueLazy, SignaturePanelLazy } from "./lazy";
 import { useSignatures } from "./useSignatures";
 
@@ -787,7 +788,7 @@ function MovementForm(props: {
               : t("admin.movements.movements.what_leaves")}
           </legend>
           {draft.objects.map((o, i) => (
-            <div key={i} className={styles.thing}>
+            <div key={i} className={rows.thing}>
               <TextInput
                 label={t("admin.movements.movements.object_value", { value: i + 1 })}
                 value={o.description}

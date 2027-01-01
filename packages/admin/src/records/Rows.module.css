@@ -1,0 +1,101 @@
+/* Rows of boxes, short lists with something to press, choices and thumbnails: fetched with the screens that have them. */
+/* Short lines with something to press in each, such as unfinished work (S-3680). */
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+.lines li > a {
+  display: flex;
+  align-items: center;
+}
+.lines li + li {
+  border-top: 1px solid var(--fill-soft);
+}
+/* One of several things written on a line, each box and button at one height (S-3680). */
+.thing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+.thing > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.thing > [role="group"] {
+  flex: 2 1 320px;
+}
+.thing > [role="group"] > :first-child > :first-child {
+  flex-basis: 150px;
+}
+/* Level with the boxes beside them, which have a label above. */
+.thing > button {
+  margin-top: 25px;
+}
+.thing > p {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-height: var(--control-height);
+  margin: 25px 0 0;
+}
+/* What someone has, to choose from (S-931d). */
+.haves {
+  display: grid;
+  gap: 4px;
+}
+.have {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: var(--control-height);
+  padding: 8px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.have:has(:checked) {
+  background: var(--accent-wash);
+}
+.have > span > * {
+  display: block;
+}
+/* A file's small picture (M-003). */
+.thumbButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 66px;
+  padding: 0;
+  background: var(--placeholder-fill);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  overflow: hidden;
+}
+.thumbButton[data-focus-visible] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.thumbPlaceholder {
+  font: 600 var(--size-caption) var(--font-body);
+  color: var(--placeholder-text);
+}
+.thumbNote {
+  display: block;
+  font-weight: 400;
+}

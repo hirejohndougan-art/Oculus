@@ -50,6 +50,7 @@ import {
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import rows from "../records/Rows.module.css";
 import { RecordingNote, UploadGuide } from "../records/UploadGuide";
 import { mayCatalog } from "./way";
 import { QUESTION_ID, Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
@@ -611,9 +612,9 @@ function HaveChoices(props: {
 }): ReactNode {
   const name = useId();
   return (
-    <div role="radiogroup" aria-labelledby={QUESTION_ID} className={styles.haves}>
+    <div role="radiogroup" aria-labelledby={QUESTION_ID} className={rows.haves}>
       {props.options.map((o) => (
-        <label key={o.id} className={styles.have}>
+        <label key={o.id} className={rows.have}>
           <input
             type="radio"
             name={name}
