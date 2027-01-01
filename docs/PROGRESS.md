@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 5:10 PM CT · Chat with John · B56 built and held: what a new site starts with
+
+- S-3720, S-3730, S-3740, and two more he asked for: the menu (S-3770) and the desktop version keeping up (S-3780). Both versions are built from `main`; the one thing behind was that a site made while the desktop's Oculus was open had no public pages until it was started again. Held on `autopilot/list-b56`; full test is run 53207514305. No migration.
+
 ## 2027-01-01 4:20 PM CT · Chat with John · S-3760 built and held
 
 - The desktop version goes straight in for the one person who uses it. With two accounts, or a second step of their own, it asks as before; a server never does this. Tried in a browser. Built on S-3750; full test of both is run 53208027375. No migration.
