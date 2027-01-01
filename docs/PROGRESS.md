@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 8:49 AM CT · Chat with John · Merged: public photos wait their turn instead of showing broken
+
+- Pull request 10 (John: "Test and merge"). Full test, run 53128221521: 16,333 tests and 87 browser tests passed on PostgreSQL 15 and 19. On the first try, one browser test on 19 hung at the staff sign-in, and passed when run again. Cause not known: 80 sign-ins in a row worked on a test copy. `fix/sign-in-test-says-why` (test only, not merged) records what the page says next time. No migration. MERGED, NOT REVIEWED.
+
 ## 2027-01-01 1:30 AM CT · Chat with John · Merged: a steadier sign-out warning test
 
 - Test only (John: "Yes"). The test moved its clock before the page had finished loading, and failed now and then; it now waits, and passed 20 runs of 20. `autopilot/idle-test` holds the same line and needn't be merged. Main's full test before it, run 53088609342, passed: 16,330 tests and 87 browser tests on PostgreSQL 15 and 19.
