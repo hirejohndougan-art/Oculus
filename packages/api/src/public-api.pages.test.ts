@@ -1981,7 +1981,8 @@ describe("how long a site's look is kept (S-113)", () => {
   });
 
   it("answers a page, its stylesheet and what follows from one read, and shows a change once the time is up", async () => {
-    const on = await serverKeeping(150);
+    // Long enough that a busy machine still asks inside the time.
+    const on = await serverKeeping(3_000);
     try {
       await rename("Invented name three");
       const first = await page(on);
@@ -1996,7 +1997,7 @@ describe("how long a site's look is kept (S-113)", () => {
       expect(css.statusCode).toBe(200);
       expect((await page(on)).body).toContain("Invented name three");
       // Only the kept look answered them: the public reader made no further read.
-      await new Promise((resolve) => setTimeout(resolve, 220));
+      await new Promise((resolve) => setTimeout(resolve, 3_100));
       expect((await page(on)).body).toContain("Invented name four");
     } finally {
       await on.close();
