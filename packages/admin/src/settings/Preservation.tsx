@@ -13,6 +13,7 @@ import { ApiError, api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { SettingsTitle } from "./SettingsTitle";
+import { CardTable } from "../components/CardTable";
 import styles from "../people/People.module.css";
 import { FormatRiskLazy } from "./FormatRiskLazy";
 
@@ -187,7 +188,7 @@ export function PreservationFormats() {
       {r.formats.length === 0 ? (
         <p>{t("preservation.formats.empty")}</p>
       ) : (
-        <table className={styles.table}>
+        <CardTable className={styles.table}>
           <caption>{t("preservation.formats.caption")}</caption>
           <thead>
             <tr>
@@ -209,7 +210,7 @@ export function PreservationFormats() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </CardTable>
       )}
       <FormatRiskLazy />
       <p className={styles.muted}>{t("preservation.formats.again_help")}</p>

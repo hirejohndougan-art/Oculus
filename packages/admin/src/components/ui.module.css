@@ -95,6 +95,10 @@
 .back a::before {
   content: "←" / "";
 }
+/* Straight above a panel's own heading, where nothing else keeps them apart. */
+.back:has(+ :is(h1, h2)):not(:has(~ :is(div, section, form))) {
+  margin: 0;
+}
 @media print {
   .back {
     display: none;

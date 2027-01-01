@@ -485,7 +485,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.readingroom.reading_room.topic_of_research": "Tema de investigación",
   "admin.readingroom.reading_room.reading_room_rules_agreed_on":
     "Aceptó las reglas de la sala de lectura el",
-  "admin.readingroom.reading_room.a_day_such_as_2026_12": "Un día, como 2026-12-08.",
   "admin.readingroom.reading_room.not_recorded": "No registrado",
   "admin.readingroom.reading_room.signed": "Firmado",
   "admin.readingroom.reading_room.ticked_on_a_form": "Marcado en un formulario",
@@ -1370,10 +1369,10 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.accessions.printouts.loading_the_whole_register": "Cargando el registro completo…",
   "admin.accessions.printouts.received_from": "Recibido de",
   "admin.accessions.printouts.a_day_such_as_2026":
-    "Un día como 2026-01-31. Déjelo vacío para empezar por el primer ingreso.",
+    "Déjelo vacío para empezar por el primer ingreso.",
   "admin.accessions.printouts.received_to": "Recibido hasta",
   "admin.accessions.printouts.a_day_such_as_2026_2":
-    "Un día como 2026-12-31. Déjelo vacío para llegar hasta el más reciente.",
+    "Déjelo vacío para llegar hasta el más reciente.",
   "admin.accessions.printouts.print_the_register": "Imprimir el registro",
   "admin.accessions.printouts.download_as_csv": "Descargar como CSV",
   "admin.accessions.printouts.no_accessions_received_in_these":
@@ -2850,7 +2849,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.movements.movements.recipient": "Destinatario",
   "admin.movements.movements.authorised_by": "Autorizado por",
   "admin.movements.movements.new_title": "Nuevo: {title}",
-  "admin.movements.movements.a_day_such_as_2026_12": "Un día, como 2026-12-08.",
   "admin.movements.movements.entry_number": "Número de entrada",
   "admin.movements.movements.exit_number": "Número de salida",
   "admin.movements.movements.day_it_arrived": "Día en que llegó",
@@ -9352,7 +9350,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "standard_pages.name.newspapers": "Periódicos",
   "standard_pages.name.dictionary": "Diccionario",
   "partners.link": "Colecciones asociadas",
-  "partners.back": "Configuración del sitio",
+  "partners.back": "Volver a Configuración del sitio",
   "partners.title": "Colecciones asociadas",
   "partners.lead":
     "Registros de otras organizaciones, mostrados en este sitio aparte de los suyos, con su permiso por escrito. Cada uno lleva su crédito y se abre en el sitio web de su dueño.",
@@ -9430,7 +9428,6 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
     "Se necesita antes de activar la organización. Los visitantes nunca lo ven.",
   "partners.permission_by": "Quién lo dio",
   "partners.permission_on": "Fecha en que se dio",
-  "partners.permission_on_help": "Año, mes y día, como 2026-12-28.",
   "partners.permission_document": "Qué documento es y dónde se guarda",
   "partners.permission_document_help":
     "Por ejemplo: Carta de la directora, en la carpeta Organizaciones asociadas.",
@@ -10194,7 +10191,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "sync.conflicts.failures_excluded": "{count}, se omite hasta que se intente de nuevo",
   "sync.conflicts.retry": "Intentar de nuevo con {record}",
   "sync.conflicts.retried": "Se intentará de nuevo con {record} en la próxima ejecución.",
-  "handwriting.back": "Transcripciones",
+  "handwriting.back": "Volver a Transcripciones",
   "handwriting.link": "Escritura a mano leída por una máquina",
   "handwriting.title": "Escritura a mano",
   "handwriting.lead":
@@ -10631,7 +10628,7 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "inventory.print_since": "Faltante desde",
   "inventory.print_no_picture": "Sin imagen",
   "inventory.missing_pill": "Faltante desde el {day}",
-  "inventory.back": "Todos los inventarios",
+  "inventory.back": "Volver a Comprobaciones de inventario",
   "inventory.open_lead": "Iniciado el {day}. Marque cada objeto a medida que lo encuentre.",
   "inventory.finished_lead": "Terminado el {day}. Este es el informe; no se puede cambiar.",
   "inventory.of_place": "Lugar revisado: {place}.",
@@ -13060,6 +13057,12 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "records.tabs.access": "Derechos y acceso",
   "records.tabs.donation": "Donación y escritura",
   "records.tabs.workflow": "Trabajo y uso compartido",
+  "audit.part.site": "Sitio",
+  "audit.part.template": "Plantilla",
+  "audit.part.status": "Estado",
+  "audit.part.record_type": "Tipo de registro",
+  "audit.part.position": "Posición en el mapa",
+  "audit.part.parent": "De qué forma parte",
   "wizard.plain.which": "{question} ({field})",
   "records.tabs.nothing": "Todavía no hay nada aquí para este registro.",
   "records.tabs.history": "Historial",

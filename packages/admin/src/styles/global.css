@@ -92,6 +92,15 @@ input[type="file"]:not(#bpb-editor *)::file-selector-button {
   font: 600 var(--size-body) var(--font-heading);
   cursor: pointer;
 }
+/* Its words stand above it, as any box's do. */
+label:has(> input[type="file"]) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-label);
+  font: 600 var(--size-small) var(--font-body);
+}
 input[type="file"]:disabled::file-selector-button {
   cursor: default;
   opacity: 0.7;

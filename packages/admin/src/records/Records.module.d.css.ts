@@ -40,6 +40,7 @@ declare const styles: {
   readonly layout: string;
   readonly lead: string;
   readonly legend: string;
+  readonly lines: string;
   readonly listbox: string;
   readonly meta: string;
   readonly moreAbout: string;

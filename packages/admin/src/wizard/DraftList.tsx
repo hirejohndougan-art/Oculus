@@ -41,7 +41,7 @@ export function DraftList(props: {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <ul aria-label={props.label}>
+      <ul className={styles.lines} aria-label={props.label}>
         {props.drafts.map((d) => {
           const w = wizardEntry(d.wizard);
           return (

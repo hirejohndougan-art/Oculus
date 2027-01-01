@@ -304,6 +304,7 @@ function Form(props: { readonly view: DeaccessionView | undefined }) {
           </p>
         </div>
       </div>
+      {view === undefined ? <UseWizard job="deaccession" /> : null}
       {(view?.checks ?? []).some((c) => c.onAgreedLoan || c.inOpenExhibition) ? (
         <Note tone="amber">{t("admin.deaccessions.deaccession_screen.a_record_is_on_an")}</Note>
       ) : null}
@@ -614,12 +615,7 @@ export function DeaccessionScreen(props: { readonly isNew?: boolean }) {
   const valid = id !== undefined && isRecordId(id);
   const read = useDeaccession(id ?? "", valid);
   if (props.isNew === true) {
-    return (
-      <>
-        <UseWizard job="deaccession" />
-        <Form view={undefined} />
-      </>
-    );
+    return <Form view={undefined} />;
   }
   if (!valid || read.isError) {
     return (

@@ -449,8 +449,7 @@ function PartnerForm(props: {
         <Field
           {...field("on", ["permission", "on"])}
           label={t("partners.permission_on")}
-          help={t("partners.permission_on_help")}
-          maxLength={10}
+          type="date"
         />
         <Field
           {...field("document", ["permission", "document"])}

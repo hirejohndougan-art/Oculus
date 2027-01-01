@@ -130,6 +130,28 @@ const SYSTEM_EVENTS: Readonly<Record<string, string>> = {
   },
 };
 
+/** The parts of a record that aren't its template's fields, as the record's page names them (S-3710). */
+const RECORD_PARTS: Readonly<Record<string, string>> = {
+  get siteId() {
+    return t("audit.part.site");
+  },
+  get templateKey() {
+    return t("audit.part.template");
+  },
+  get workflowState() {
+    return t("audit.part.status");
+  },
+  get recordTypeKey() {
+    return t("audit.part.record_type");
+  },
+  get coordinates() {
+    return t("audit.part.position");
+  },
+  get parentId() {
+    return t("audit.part.parent");
+  },
+};
+
 /** A purge step's change (S-052). */
 const FILE_EVENTS: Readonly<Record<string, string>> = {
   get files_trashed() {
@@ -789,7 +811,11 @@ export function Audit() {
       one.template.fields.map((field) => [field.key, field.label] as const),
     ),
   );
-  const fieldName = (key: string) => labels.get(key) ?? fieldLabel(key);
+  const fieldName = (key: string) => {
+    if (Object.hasOwn(RECORD_PARTS, key)) return RECORD_PARTS[key] ?? key;
+    const own = key.replace(/^fields\./, "");
+    return labels.get(own) ?? fieldLabel(own);
+  };
 
   function submit(event: SubmitEvent) {
     event.preventDefault();

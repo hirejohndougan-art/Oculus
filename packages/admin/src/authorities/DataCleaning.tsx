@@ -126,7 +126,7 @@ export function DataCleaning(props: { readonly siteId: string; readonly siteName
         <p className={styles.meta}>{tr("admin.authorities.data_cleaning.a_link_keeps_the_name")}</p>
       )}
 
-      <div aria-live="polite" aria-busy={data.isFetching}>
+      <div className={styles.stack} aria-live="polite" aria-busy={data.isFetching}>
         {data.isPending ? (
           <p role="status">{tr("admin.authorities.data_cleaning.loading")}</p>
         ) : data.isError ? (

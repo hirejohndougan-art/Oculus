@@ -597,11 +597,9 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Every accession in the order it arrived, with its deed of gift: the record of what came in, from whom and when. Print it for the files or download it as a spreadsheet.",
   "admin.accessions.printouts.loading_the_whole_register": "Loading the whole register…",
   "admin.accessions.printouts.received_from": "Received from",
-  "admin.accessions.printouts.a_day_such_as_2026":
-    "A day such as 2026-01-31. Leave empty to start at the first accession.",
+  "admin.accessions.printouts.a_day_such_as_2026": "Leave empty to start at the first accession.",
   "admin.accessions.printouts.received_to": "Received to",
-  "admin.accessions.printouts.a_day_such_as_2026_2":
-    "A day such as 2026-12-31. Leave empty to go to the latest.",
+  "admin.accessions.printouts.a_day_such_as_2026_2": "Leave empty to go to the latest.",
   "admin.accessions.printouts.print_the_register": "Print the register",
   "admin.accessions.printouts.download_as_csv": "Download as CSV",
   "admin.accessions.printouts.no_accessions_received_in_these":
@@ -1283,7 +1281,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.deaccessions.deaccession_screen.propose_a_deaccession": "Propose a deaccession",
   "admin.deaccessions.deaccession_screen.records_that_should_leave_the":
     "Records that should leave the collection, and why. Someone else decides.",
-  "admin.deaccessions.deaccession_screen.back_to_deaccessions": "Back to deaccessions",
+  "admin.deaccessions.deaccession_screen.back_to_deaccessions": "Back to Deaccessions",
   "admin.deaccessions.deaccession_screen.a_record_is_on_an":
     "A record is on an agreed loan or in a planned or installed exhibition: it can't be approved until that ends.",
   "admin.deaccessions.deaccession_screen.a_record_s_deed_of":
@@ -1598,7 +1596,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.exhibitions.exhibition_screen.new_exhibition": "New exhibition",
   "admin.exhibitions.exhibition_screen.an_exhibition_in_the_building":
     "An exhibition in the building or at another venue, and the objects it shows.",
-  "admin.exhibitions.exhibition_screen.back_to_exhibitions": "Back to exhibitions",
+  "admin.exhibitions.exhibition_screen.back_to_exhibitions": "Back to Exhibitions",
   "admin.exhibitions.exhibition_screen.also_shown_at_the_same": "Also shown at the same time in:",
   "admin.exhibitions.exhibition_screen.exhibition_number": "Exhibition number",
   "admin.exhibitions.exhibition_screen.title": "Title",
@@ -1701,21 +1699,21 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "That site isn't one you can open. Choose one of yours from the menu.",
   "admin.frame.site_home.unit_not_found": "Unit not found",
   "admin.frame.site_home.there_is_no_such_archival": "There is no such archival unit on this site.",
-  "admin.frame.site_home.back_to_collections": "Back to collections",
+  "admin.frame.site_home.back_to_collections": "Back to Collections",
   "admin.frame.site_home.set_not_found": "Set not found",
   "admin.frame.site_home.there_is_no_such_set": "There is no such set.",
-  "admin.frame.site_home.back_to_sets": "Back to sets",
+  "admin.frame.site_home.back_to_sets": "Back to Sets",
   "admin.frame.site_home.authority_not_found": "Authority not found",
   "admin.frame.site_home.there_is_no_such_authority": "There is no such authority on this site.",
   "admin.frame.site_home.back_to_authorities": "Back to Names and places",
   "admin.frame.site_home.record_not_found": "Record not found",
   "admin.frame.site_home.there_is_no_such_record":
     "There is no such record, or it isn't one you can open.",
-  "admin.frame.site_home.back_to_item_records": "Back to item records",
+  "admin.frame.site_home.back_to_item_records": "Back to Item records",
   "admin.frame.site_home.shared_item_not_found": "Shared item not found",
   "admin.frame.site_home.there_is_no_such_shared":
     "There is no such shared item, or it isn't shared with this site any more.",
-  "admin.frame.site_home.back_to_shared_items": "Back to shared items",
+  "admin.frame.site_home.back_to_shared_items": "Back to Shared with this site",
   "admin.frame.site_home.this_site_belongs_to_organization_name":
     "This site belongs to {organizationName}. Oculus keeps each organization's records apart, so you work in one at a time.",
   "admin.frame.site_home.work_in_organization_name": "Work in {organizationName}",
@@ -1857,7 +1855,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.loans.loan_screen.loan": "Loan",
   "admin.loans.loan_screen.there_is_no_such_loan":
     "There is no such loan, or it is one you can't see.",
-  "admin.loans.loan_screen.back_to_the_loan_book": "Back to the loan book",
+  "admin.loans.loan_screen.back_to_the_loan_book": "Back to Loan book",
   "admin.loans.loan_screen.items": "Items",
   "admin.loans.loan_screen.items_on_this_loan_and": "Items on this loan and how each stands",
   "admin.loans.loan_screen.record": "Record",
@@ -2181,7 +2179,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.movements.movements.recipient": "Recipient",
   "admin.movements.movements.authorised_by": "Authorized by",
   "admin.movements.movements.new_title": "New {title}",
-  "admin.movements.movements.a_day_such_as_2026_12": "A day such as 2026-12-08.",
   "admin.movements.movements.entry_number": "Entry number",
   "admin.movements.movements.exit_number": "Exit number",
   "admin.movements.movements.day_it_arrived": "Day it arrived",
@@ -2363,7 +2360,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.invite.their_email_address": "Their email address",
   "admin.people.invite.the_link_works_for": "The link works for",
   "admin.people.invite.send_the_invitation": "Send the invitation",
-  "admin.people.invite.back_to_people": "Back to people",
+  "admin.people.invite.back_to_people": "Back to People",
   "admin.people.invite.an_invitation_is_on_its_way":
     "An invitation is on its way to {email}. It works until {expiresAt}.",
   "admin.people.invite.n_days": "{value, plural, one {# day} other {# days}}",
@@ -2411,7 +2408,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.people.person.no_such_person": "No such person",
   "admin.people.person.person": "Person",
   "admin.people.person.there_is_no_such_person": "There is no such person you can see here.",
-  "admin.people.person.back_to_people": "Back to people",
+  "admin.people.person.back_to_people": "Back to People",
   "admin.people.person.loading": "Loading…",
   "admin.people.person.no_role_yet_a_system":
     "No role yet. A system manager gives a person their first role; after that you can see their details and manage their roles on your sites.",
@@ -2682,7 +2679,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.readingroom.reading_room.phone": "Phone",
   "admin.readingroom.reading_room.topic_of_research": "Topic of research",
   "admin.readingroom.reading_room.reading_room_rules_agreed_on": "Reading room rules agreed on",
-  "admin.readingroom.reading_room.a_day_such_as_2026_12": "A day, such as 2026-12-08.",
   "admin.readingroom.reading_room.not_recorded": "Not recorded",
   "admin.readingroom.reading_room.signed": "Signed",
   "admin.readingroom.reading_room.ticked_on_a_form": "Checked on a form",
@@ -2719,7 +2715,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The look-up didn't answer. Try again later, or paste the URI.",
   "admin.records.authority_lookup.look_up_field_label": "Look up {fieldLabel}",
   "admin.records.authority_lookup.use_label": "Use {label}",
-  "admin.records.batch_upload.back_to_item_records": "Back to item records",
+  "admin.records.batch_upload.back_to_item_records": "Back to Item records",
   "admin.records.batch_upload.add_many_files": "Add many files",
   "admin.records.batch_upload.choose_photos_scans_or_recordings":
     "Choose photos, scans or recordings, or a whole folder. Oculus reads each file's name for an ID number: a file named with the number of a record on this site goes onto that record, and every other file becomes a new draft. You see the plan first and can change any of it; nothing is saved until you start, and nothing is published.",
@@ -3493,7 +3489,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.records.record_editor.record_not_loaded": "Record not loaded",
   "admin.records.record_editor.there_is_no_such_record":
     "There is no such record, or it isn't one you can open.",
-  "admin.records.record_editor.back_to_item_records": "Back to item records",
+  "admin.records.record_editor.back_to_item_records": "Back to Item records",
   "admin.records.record_editor.another_site": "another site",
   "admin.records.record_editor.open_it_there": "Open it there",
   "admin.records.record_editor.loading": "Loading…",
@@ -4601,7 +4597,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.sets.sets.make_a_set": "Make a set",
   "admin.sets.sets.make_the_set": "Make the set",
   "admin.sets.sets.set_not_found": "Set not found",
-  "admin.sets.sets.back_to_sets": "Back to sets",
+  "admin.sets.sets.back_to_sets": "Back to Sets",
   "admin.sets.sets.yours_only_2": "yours only",
   "admin.sets.sets.shared_with_you_2": "shared with you",
   "admin.sets.sets.n_records_were_deleted":
@@ -6455,7 +6451,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.shares.shared_with_site.only_people_who_can_see":
     "Only people who can see the whole of this site's catalog see the items shared with it.",
   "admin.shares.shared_with_site.remove_this_item_from_the": "Remove this item from the site?",
-  "admin.shares.shared_with_site.back_to_shared_items": "Back to shared items",
+  "admin.shares.shared_with_site.back_to_shared_items": "Back to Shared with this site",
   "admin.shares.shared_with_site.loading_the_shared_item": "Loading the shared item…",
   "admin.shares.shared_with_site.shared_item_not_found": "Shared item not found",
   "admin.shares.shared_with_site.there_is_no_such_shared":
@@ -7204,7 +7200,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Show ‘Powered by Oculus’ in the footer",
   "admin.sitesettings.site_settings.for_changes_to_who_may_see":
     "For changes to who may see this site",
-  "admin.storage.boxes.back_to_storage": "Back to storage",
+  "admin.storage.boxes.back_to_storage": "Back to Storage",
   "admin.storage.boxes.all_containers": "All containers",
   "admin.storage.boxes.change_many_boxes_at_once":
     "Change many boxes at once, merge one box into another, or download the list.",
@@ -7252,7 +7248,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "Print labels for the {picked, plural, one {# picked container} other {# picked containers}}",
   "admin.storage.boxes.container_labels": "container labels",
   "admin.storage.container.find": "Find",
-  "admin.storage.container.back_to_storage": "Back to storage",
+  "admin.storage.container.back_to_storage": "Back to Storage",
   "admin.storage.container.there_is_no_such_place": "There is no such place.",
   "admin.storage.container.loading": "Loading…",
   "admin.storage.container.inside_it": "Inside it",
@@ -7346,7 +7342,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.storage.places.next_to_it": "Next to it",
   "admin.storage.places.previous_name": "Previous: {name}",
   "admin.storage.places.next_name": "Next: {name}",
-  "admin.storage.shelf_report.back_to_storage": "Back to storage",
+  "admin.storage.shelf_report.back_to_storage": "Back to Storage",
   "admin.storage.shelf_report.shelf_report": "Shelf report",
   "admin.storage.shelf_report.the_boxes_and_other_containers":
     "The boxes and other containers on each shelf, and the space their profiles take (inside measurements). Folders inside a box count with the box.",
@@ -9061,7 +9057,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "lesson.records_help": "Up to 12. A record shows on the page only while it is public.",
   "lesson.remove_record": "Remove {name}",
   "page_parts.arrange": "Arrange {name}",
-  "page_parts.back": "Back to pages",
+  "page_parts.back": "Back to Pages",
   "page_parts.no_such_page": "This page has no parts to arrange.",
   "page_parts.loading": "Loading the page…",
   "page_parts.title": "Elements",
@@ -9182,7 +9178,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "standard_pages.name.newspapers": "Newspapers",
   "standard_pages.name.dictionary": "Dictionary",
   "partners.link": "Partner collections",
-  "partners.back": "Site settings",
+  "partners.back": "Back to Site settings",
   "partners.title": "Partner collections",
   "partners.lead":
     "Records of other organizations, shown on this site apart from your own, with their written permission. Each one is credited and opens on its owner's website.",
@@ -9252,7 +9248,6 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "partners.permission_help": "Needed before the partner can be turned on. Visitors never see it.",
   "partners.permission_by": "Who gave it",
   "partners.permission_on": "Date given",
-  "partners.permission_on_help": "Year, month, day, such as 2026-12-28.",
   "partners.permission_document": "Which document, and where it is kept",
   "partners.permission_document_help": "Such as: Letter from the director, in the Partners folder.",
   "partners.permission_record": "Its record in Oculus",
@@ -10003,7 +9998,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "sync.conflicts.retry": "Try {record} again",
   "sync.conflicts.retried": "{record} will be tried again at the next run.",
   // Words from N12 (merged by train-M3-9).
-  "handwriting.back": "Transcriptions",
+  "handwriting.back": "Back to Transcriptions",
   "handwriting.link": "Handwriting read by a machine",
   "handwriting.title": "Handwriting",
   "handwriting.lead":
@@ -10435,7 +10430,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "inventory.print_since": "Missing since",
   "inventory.print_no_picture": "No picture",
   "inventory.missing_pill": "Missing since {day}",
-  "inventory.back": "All inventories",
+  "inventory.back": "Back to Inventory checks",
   "inventory.open_lead": "Started {day}. Mark each item as you find it.",
   "inventory.finished_lead": "Finished {day}. This is the report; it can't be changed.",
   "inventory.of_place": "Place checked: {place}.",
@@ -11007,7 +11002,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "wizard.have.fill.format.document": "Document",
   "wizard.have.fill.format.recording": "Recording",
   "wizard.add_item.which_type": "Which type is it?",
-  "wizard.add_item.back_to_items": "Back to item records",
+  "wizard.add_item.back_to_items": "Back to Item records",
   "wizard.add_item.recording_question": "Add the recording, or a photo of it",
   "wizard.add_item.recording_why":
     "If you have it as a sound or video file, add it here. A photo of the tape or its label helps too. You can also add either from the record later.",
@@ -12988,6 +12983,12 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "records.tabs.access": "Rights and access",
   "records.tabs.donation": "Gift and deed",
   "records.tabs.workflow": "Work and sharing",
+  "audit.part.site": "Site",
+  "audit.part.template": "Template",
+  "audit.part.status": "Status",
+  "audit.part.record_type": "Record type",
+  "audit.part.position": "Map position",
+  "audit.part.parent": "What it is part of",
   "wizard.plain.which": "{question} ({field})",
   "records.tabs.nothing": "Nothing here for this record yet.",
   "records.tabs.history": "History",
@@ -14540,7 +14541,7 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "colleagues.theirs": "{name}’s profile",
   "colleagues.theirs_help": "For the people they work with. Never shown on a public site.",
   "colleagues.as_others": "See what others see",
-  "colleagues.back": "Back to the directory",
+  "colleagues.back": "Back to Directory",
   "colleagues.person": "Someone you work with",
   "colleagues.nobody_there": "Nobody by this address works here now.",
   "colleagues.find": "Name, job or subject",

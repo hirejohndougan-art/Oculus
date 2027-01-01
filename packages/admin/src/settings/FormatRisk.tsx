@@ -559,7 +559,7 @@ export function FormatRegistry() {
                         <RuleForm entry={f} tools={registry.data.tools ?? []} onDone={done} />
                       )
                     ) : (
-                      <>
+                      <div className={styles.actions}>
                         <Button
                           variant="secondary"
                           aria-label={t("preservation.registry.change_of", { name: formatName(f) })}
@@ -569,7 +569,7 @@ export function FormatRegistry() {
                           }}
                         >
                           {t("preservation.registry.change")}
-                        </Button>{" "}
+                        </Button>
                         {copiesText(f) === "" ? null : (
                           <Button
                             variant="secondary"
@@ -582,7 +582,7 @@ export function FormatRegistry() {
                             {t("preservation.rules.choose")}
                           </Button>
                         )}
-                      </>
+                      </div>
                     )}
                   </td>
                 </tr>

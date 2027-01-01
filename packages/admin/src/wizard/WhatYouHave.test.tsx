@@ -397,7 +397,7 @@ describe("Catalog an item starts with “What do you have?” (S-931d)", () => {
   it("says so when the site has no template at all", async () => {
     server([]);
     renderAt(WIZARD);
-    expect(await screen.findByRole("link", { name: "Back to item records" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Back to Item records" })).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 

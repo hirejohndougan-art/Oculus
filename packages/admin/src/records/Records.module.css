@@ -24,6 +24,31 @@
   align-items: center;
   gap: 10px;
 }
+/* Links and link-like buttons of one row on one line (S-3680). */
+.actions > a:not([class*="button"]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
+/* Short lines with something to press in each, such as unfinished work (S-3680). */
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+.lines li > a {
+  display: flex;
+  align-items: center;
+}
+.lines li + li {
+  border-top: 1px solid var(--fill-soft);
+}
 /* A search box with its button beside it, on any width (S-3670). */
 .finder {
   display: flex;
@@ -76,6 +101,15 @@
 }
 .searchField {
   flex: 1 1 260px;
+}
+/* Level with the box, not with the words of help under it (S-3680). */
+@media (min-width: 641px) {
+  .search:has([slot="description"]) {
+    align-items: flex-start;
+  }
+  .search:has([slot="description"]) > button {
+    margin-top: 25px;
+  }
 }
 .tableWrap {
   /* Positioned, so hidden words in a table that scrolls are clipped with it (S-544). */
@@ -248,6 +282,12 @@
 .thing > div {
   flex: 1 1 240px;
   min-width: 0;
+}
+.thing > [role="group"] {
+  flex: 2 1 320px;
+}
+.thing .searchField {
+  flex-basis: 150px;
 }
 /* Level with the boxes beside them, which have a label above. */
 .thing > button {

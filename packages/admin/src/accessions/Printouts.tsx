@@ -140,12 +140,14 @@ export function AccessionRegister() {
         <>
           <div className={`${print.controls} ${print.screenOnly}`}>
             <TextInput
+              day
               label={t("admin.accessions.printouts.received_from")}
               value={from}
               onChange={setFrom}
               help={t("admin.accessions.printouts.a_day_such_as_2026")}
             />
             <TextInput
+              day
               label={t("admin.accessions.printouts.received_to")}
               value={to}
               onChange={setTo}

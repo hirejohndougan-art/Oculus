@@ -633,7 +633,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.add_item.no_rights": "Your role on this site doesn't include making item records.",
   "wizard.add_item.no_template":
     "There is no template for items yet. A system manager can add one under Settings, Templates.",
-  "wizard.back_to_wizards": "Back to wizards",
+  "wizard.back_to_wizards": "Back to Wizards",
   "wizard.add_item.lead":
     "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later.",
   "wizard.add_item.what_kind": "What kind of item?",

@@ -436,7 +436,7 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
   }
   return (
     <>
-      {props.isNew === true ? <UseWizard job={MOVEMENT_WIZARDS[kind]} /> : null}
+      <BackLink href={c.route}>{t("common.back_to", { place: c.title })}</BackLink>
       <MovementForm
         key={`${id}-${String(read.data?.version)}`}
         kind={kind}
@@ -652,19 +652,19 @@ function MovementForm(props: {
       await queries.invalidateQueries({ queryKey: ["movements"] });
     },
   });
-  const text = (key: Exclude<keyof Draft, "objects">, text: string, help?: string) => (
+  const text = (key: Exclude<keyof Draft, "objects">, text: string, day = false) => (
     <TextInput
+      day={day}
       label={text}
       value={draft[key]}
       maxLength={200}
-      help={help}
       onChange={(v) => {
         set({ [key]: v });
       }}
     />
   );
   const accessioned = stored?.movement.status === "accessioned";
-  const day = t("admin.movements.movements.a_day_such_as_2026_12");
+  const day = true;
   return (
     <>
       <Heading
@@ -675,6 +675,7 @@ function MovementForm(props: {
             : `${c.title} ${stored.movement.number}`
         }
       />
+      {stored === undefined ? <UseWizard job={MOVEMENT_WIZARDS[kind]} /> : null}
       <form
         className={styles.panel}
         aria-label={c.title}

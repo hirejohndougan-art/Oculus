@@ -131,12 +131,7 @@ export function AccessionScreen(props: { readonly isNew?: boolean }) {
   const isNew = props.isNew === true;
   const reply = useAccession(isNew ? undefined : accessionId);
   if (isNew) {
-    return (
-      <>
-        <UseWizard job="add-donation" />
-        <AccessionForm key="new" />
-      </>
-    );
+    return <AccessionForm key="new" />;
   }
   if (reply.error !== null) {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
@@ -381,6 +376,7 @@ function AccessionForm(props: { readonly view?: AccessionView }) {
           </div>
         )}
       </div>
+      {view === undefined ? <UseWizard job="add-donation" /> : null}
 
       <div ref={statusRef} tabIndex={-1} aria-live="polite">
         {status === undefined ? null : (

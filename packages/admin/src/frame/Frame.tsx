@@ -369,6 +369,7 @@ export function Frame() {
     to: `${site}/settings`,
     label: t("frame.nav.site_settings"),
     icon: "key",
+    holds: [`${site}/setup`],
   });
   // One link per area in the sidebar, its pages as tabs across their top (T-204a,
   // D-980): the same pages, on the same answers from the server, as before.

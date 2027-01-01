@@ -268,7 +268,7 @@ describe("Sets", () => {
   it("doesn't call a set missing when it couldn't be read (S-2003)", async () => {
     server({ [`GET /api/sets/${SET}`]: [503, { error: "unavailable" }] });
     renderAt(`/sites/${SITE_1}/sets/${SET}`);
-    expect(await screen.findByRole("link", { name: "Back to sets" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Back to Sets" })).toBeTruthy();
     expect(screen.queryByText("Set not found")).toBeNull();
   });
 

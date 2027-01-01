@@ -40,7 +40,7 @@ test("a site manager invites and manages the people of their site", async ({ pag
   await picture(page, "invite");
   await page.getByRole("button", { name: "Send the invitation" }).click();
   await expect(page.getByText(/invitation is on its way to late.comer@example.org/)).toBeVisible();
-  await page.getByRole("link", { name: "Back to people" }).click();
+  await page.getByRole("link", { name: "Back to People" }).click();
   const waiting = page.getByRole("region", { name: "Invited, not here yet" });
   await expect(waiting.getByText("late.comer@example.org").first()).toBeVisible();
   await waiting.getByRole("button", { name: "Send again to late.comer@example.org" }).click();
