@@ -199,24 +199,23 @@ function Invoke-Command2($c) {
         if ([Desk]::Class($h) -like 'WindowsForms10.*') { [void][Desk]::PostMessage($h, 0x0800, [IntPtr]::Zero, [IntPtr]$up) }
       }
       if ($c.press -eq 'open') { return 'done' }
-      $seen = @()
+      # The menu's rows aren't named to UI Automation: its last one is pressed,
+      # by the messages a mouse sends, which also work under a page over the screen.
       for ($i = 0; $i -lt 60; $i++) {
         Start-Sleep -Milliseconds 100
         foreach ($h in [Desk]::Visible()) {
-          if ([Desk]::Pid($h) -ne $id) { continue }
-          $seen += "$i $([Desk]::Class($h)) $([Desk]::Title($h))"
-          $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
-          foreach ($e in (Get-Elements $root)) {
-            $seen += "$i - $($e.Current.Name)"
-            if ($e.Current.Name -eq 'Stop Oculus') {
-              $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-              return 'done'
-            }
+          if ([Desk]::Pid($h) -ne $id -or [Desk]::Class($h) -notlike 'WindowsForms10.*') { continue }
+          $r = New-Object Desk+Rect
+          [void][Desk]::GetWindowRect($h, [ref]$r)
+          $at = [IntPtr]((($r.B - $r.T - 12) -shl 16) -bor 40)
+          foreach ($m in 0x0200, 0x0201, 0x0202) {
+            [void][Desk]::PostMessage($h, $m, [IntPtr][int]($m -eq 0x0201), $at)
+            Start-Sleep -Milliseconds 100
           }
+          return 'done'
         }
       }
-      $all = @([Desk]::Of($id) | ForEach-Object { [Desk]::Class($_) })
-      return "no Stop Oculus in its menu; seen: $(($seen | Select-Object -First 30) -join '; '); its windows: $($all -join '; ')"
+      return 'the icon showed no menu'
     }
     'picture' {
       $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
