@@ -700,7 +700,12 @@ describe("conservation treatments (T-170a)", () => {
       await service.savePolicy(
         root,
         null,
-        policy({ policyNumber: "FA-0002", recordIds: [w.vase, onTwo] }),
+        policy({
+          policyNumber: "FA-0002",
+          recordIds: [w.vase, onTwo],
+          // Still to end whatever day this runs.
+          endsOn: new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10),
+        }),
         { expectedVersion: 0 },
       ),
     );

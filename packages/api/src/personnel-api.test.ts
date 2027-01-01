@@ -149,7 +149,10 @@ describe("someone marked", () => {
       made.json.id,
       ...Object.values(SECRETS).flat().map(String),
     ];
-    for (const body of [all.body, page.body]) {
+    // Less the drawings: which one is shown changes with the day, and a
+    // number in one (50.1999…) isn't the year.
+    for (const whole of [all.body, page.body]) {
+      const body = whole.replace(/<svg\b[\s\S]*?<\/svg>/g, "");
       for (const text of never) expect([text, body.includes(text)]).toEqual([text, false]);
     }
     // Nor from the database: the reader's one function gives only these.

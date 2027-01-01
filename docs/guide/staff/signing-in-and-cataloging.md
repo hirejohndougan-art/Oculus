@@ -137,7 +137,7 @@ On **Item records**, choose **+ Catalog an item**. It opens a wizard that asks o
 |---|---|
 | Item records | Catalog an item, File records that need sorting |
 | An item's own page, under **More** | **Move**, **Lend** and **Deaccession**, with that item already filled in |
-| Authorities | A new person, family or organization |
+| Names and places | A new person, family or organization |
 | Accessions and Deeds | Log a donation, Get a deed of gift signed |
 | Deed of gift templates | Make a deed of gift form |
 | Loan book | Lend, Borrow, Send out, Receive, Return |

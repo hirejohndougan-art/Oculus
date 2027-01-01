@@ -35,6 +35,11 @@ async function check(page: Page, screen: string): Promise<void> {
   await accessible(page, screen);
   await page.screenshot({ path: join(SHOTS, `${file}.png`), fullPage: true });
   await page.setViewportSize(PHONE);
+  // From the top: a form that took the focus leaves the page part way down,
+  // with a button half under the bar that stays at the top.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   await accessible(page, `${screen}, on a phone`);
   expect(await measure(page), `${screen}, on a phone`).toEqual([]);
   await page.screenshot({ path: join(SHOTS, `${file}-phone.png`), fullPage: true });
