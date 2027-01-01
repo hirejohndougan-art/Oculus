@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 1:30 AM CT · Chat with John · Merged: a steadier sign-out warning test
+
+- Test only (John: "Yes"). The test moved its clock before the page had finished loading, and failed now and then; it now waits, and passed 20 runs of 20. `autopilot/idle-test` holds the same line and needn't be merged. Main's full test before it, run 53088609342, passed: 16,330 tests and 87 browser tests on PostgreSQL 15 and 19.
+
 ## 2026-12-31 10:28 PM CT · Chat with John · Merged: B55 (S-3680, S-3690, S-3700, S-3710)
 
 - Round 2 of the back end look-over (John: "Merge what did pass"). The full test (run 53070874364) passed all but two of 16,330 tests: a check for old wording, and one that a slow machine can miss. Both are mended and pass. All 87 browser tests passed here: 86 in one run, and the pictures one, whose sign-in timed out, twice after it. The full test of the mended branch is run 53083669773, not finished at the merge. It also mends the tests that ended with 2026. Baseline 16,323 to 16,330. No migration.
