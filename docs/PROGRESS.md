@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-31 10:28 PM CT · Chat with John · Merged: B55 (S-3680, S-3690, S-3700, S-3710)
+
+- Round 2 of the back end look-over (John: "Merge what did pass"). The full test (run 53070874364) passed all but two of 16,330 tests: a check for old wording, and one that a slow machine can miss. Both are mended and pass. All 87 browser tests passed here: 86 in one run, and the pictures one, whose sign-in timed out, twice after it. The full test of the mended branch is run 53083669773, not finished at the merge. It also mends the tests that ended with 2026. Baseline 16,323 to 16,330. No migration.
+
 ## 2026-12-31 7:32 PM CT · Chat with John · Merged: B54 (S-3620, S-3630, S-3640, S-3650, S-3660, S-3670)
 
 - Round 1 of the back end look-over, with pictures, the map by year and Updates. The full test (run 53051931479) passed 16,323 tests and 86 of 87 in the browser on PostgreSQL 15 and 19. The one failure was a check on the Health page taken while the page was scrolled; the check was changed, no product code. John, told of it: "can you merge what did pass". The full test of the changed check is run 53065179439, not finished at the merge. Baseline 16,315 to 16,323. No migration.
