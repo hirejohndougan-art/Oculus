@@ -299,7 +299,15 @@ export async function signInRoot(page: Page): Promise<void> {
   }
   await page.getByRole("button", { name: "Continue" }).click();
   // A system manager isn't asked for an organization (S-2210).
-  await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"));
+  try {
+    await page.waitForURL((url) => !url.pathname.startsWith("/sign-in"), { timeout: 30_000 });
+  } catch (error) {
+    // What the page said, since this has failed now and then with no trace of why.
+    const said = await page.getByRole("main").allInnerTexts();
+    throw new Error(`not signed in, at ${page.url()}: ${said.join(" ").slice(0, 600)}`, {
+      cause: error,
+    });
+  }
 }
 
 /**
