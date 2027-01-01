@@ -15,6 +15,11 @@
  * - `PUT /api/system/backups` `{ enabled, frequency, weekday, minuteOfDay,
  *   timeZone, keep, kind }`, with `If-Match: "v<version>"`; a schedule never
  *   saved (version 0) is saved without `If-Match`.
+ * - `PUT /api/system/backups/owner-sign-in` `{}` or `{ owner, password }`
+ *   (S-3750, D-1509): backups use the database owner's sign-in saved on this
+ *   server, or the one given, checked against the database and saved first;
+ *   `DELETE` stops that (no fresh entry: stopping only lowers the risk).
+ *   `config.owner` says what is saved, never the password.
  * - `POST /api/system/backups/run` `{ kind }`: "Back up now". The background
  *   job makes it within a few minutes; a backup never runs inside a request.
  * - `DELETE /api/system/backups/run` (S-3190): takes back a "Back up now"
@@ -43,6 +48,8 @@ import type { Readable } from "node:stream";
 import { isUserId, type UserId } from "@oculus/core";
 import {
   askBackupRun,
+  insertBackupEvent,
+  insertOwnerSignInEvent,
   withdrawBackupRequest,
   backupSettingsProblem,
   BACKUP_KINDS,
@@ -65,17 +72,25 @@ import {
   type BackupDb,
   type SavedBackupSettings,
 } from "@oculus/db";
+import type { OwnerCheck } from "@oculus/db/owner-check";
 import type { PeopleContext, RecordService, ServiceContext } from "@oculus/service";
 import { OCULUS_COOKIES } from "./cookies.js";
 import { Refusal } from "./errors.js";
 import type { RateBucket } from "./rate-limit.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 import { fileReply } from "./file-replies.js";
-import { backupConfig, backupPlace, keptBackupPath } from "./scheduled-backups.js";
+import {
+  backupConfig,
+  backupConnectionFromEnv,
+  backupPlace,
+  keptBackupPath,
+  withSavedSignIn,
+} from "./scheduled-backups.js";
 import {
   ifMatchVersion,
   objectBody,
   onlyKeys,
+  redactedError,
   refused,
   type ApiLogRecord,
   type Handler,
@@ -90,7 +105,12 @@ export interface BackupsApiOptions {
   readonly now?: () => Date;
   /** The size of a download's parts; default `BACKUP_PART_BYTES` (tests: smaller). */
   readonly partBytes?: number;
+  /** Asks the database whether a sign-in is the owner's (S-3750; tests). */
+  readonly checkOwner?: (url: string) => Promise<OwnerCheck>;
 }
+
+/** The saved owner's sign-in for backups (S-3750), loaded when first used (D-273). */
+const ownerModule = () => import("./backup-owner.js");
 
 /**
  * A download's part: small enough for one request on shared hosting (PHP's
@@ -234,6 +254,19 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
   /** Parts being sent now in this process, so one part isn't sent twice at once. */
   const sending = new Set<string>();
 
+  /** The change log's line; one that couldn't be written never undoes what was done. */
+  async function noted(
+    kind: "backups_changed" | "owner_sign_in_saved" | "owner_sign_in_forgotten",
+    actorId: UserId,
+  ): Promise<void> {
+    try {
+      if (kind === "backups_changed") await insertBackupEvent(db, { kind, actorId });
+      else await insertOwnerSignInEvent(db, { kind, actorId });
+    } catch (error) {
+      log({ event: "service_error", operation: "ownerSignInLog", ...redactedError(error) });
+    }
+  }
+
   /** The kept backup's file, opened without following a link; its size checked. */
   async function openKept(fileName: string): Promise<{ handle: FileHandle; size: number }> {
     const place = backupPlace(env, { ...configOptions, make: false });
@@ -260,7 +293,12 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         if ("refusal" in who) return who.refusal;
         const settings = await readBackupSettings(db);
         const runs = await listBackupRuns(db, 50);
-        const config = backupConfig(env, configOptions);
+        const config = backupConfig((await withSavedSignIn(env)).env, configOptions);
+        // Nothing to offer where the server's own setting comes first.
+        const owner =
+          backupConnectionFromEnv(env) === undefined
+            ? await (await ownerModule()).backupOwnerView(env)
+            : null;
         const next = settings.enabled
           ? nextScheduledAt(settings, options.now?.() ?? new Date())
           : undefined;
@@ -301,6 +339,7 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
             dir: config.place.dir,
             folderProblem: "problem" in config.place ? config.place.problem : null,
             connection: config.connection,
+            owner,
           },
         };
       }),
@@ -332,6 +371,49 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
       }),
     },
     {
+      method: "PUT",
+      path: "/api/system/backups/owner-sign-in",
+      handler: signedIn("credentials", true, async (request, reply, { context }) => {
+        const who = await systemManager(service, log, request, reply, context, true);
+        if ("refusal" in who) return who.refusal;
+        const body = objectBody(request);
+        const extra = onlyKeys(body, ["owner", "password"], reply);
+        if (extra !== undefined) return extra;
+        if (backupConnectionFromEnv(env) !== undefined) {
+          throw new Refusal(409, "backup_connection_set");
+        }
+        const m = await ownerModule();
+        const given =
+          "owner" in body || "password" in body
+            ? { owner: body.owner, password: body.password }
+            : undefined;
+        const result = await m.useSavedForBackups(env, who.userId, given, options.checkOwner);
+        if (!result.ok) {
+          if (result.refused === true) {
+            log({ event: "update_event", operation: "owner_sign_in_refused", code: who.userId });
+          }
+          throw new Refusal(result.status, result.code);
+        }
+        if (result.savedNow) await noted("owner_sign_in_saved", who.userId);
+        await noted("backups_changed", who.userId);
+        return { owner: await m.backupOwnerView(env) };
+      }),
+    },
+    {
+      // Any system manager, no fresh entry: as the Updates tab's Forget (D-557).
+      method: "DELETE",
+      path: "/api/system/backups/owner-sign-in",
+      handler: signedIn("write", true, async (request, reply, { context }) => {
+        const who = await systemManager(service, log, request, reply, context, false);
+        if ("refusal" in who) return who.refusal;
+        const m = await ownerModule();
+        const stopped = await m.stopSavedForBackups(env);
+        if (stopped.forgotten) await noted("owner_sign_in_forgotten", who.userId);
+        if (stopped.was) await noted("backups_changed", who.userId);
+        return { owner: await m.backupOwnerView(env) };
+      }),
+    },
+    {
       method: "POST",
       path: "/api/system/backups/run",
       handler: signedIn("write", true, async (request, reply, { context }) => {
@@ -340,7 +422,7 @@ export function backupsApiRoutes(options: BackupsApiOptions, shared: BackupsShar
         const body = objectBody(request);
         const extra = onlyKeys(body, ["kind"], reply);
         if (extra !== undefined) return extra;
-        const kind = body.kind ?? "database";
+        const kind = body.kind ?? "full";
         if (!(BACKUP_KINDS as readonly unknown[]).includes(kind)) {
           throw new Refusal(400, "bad_kind");
         }

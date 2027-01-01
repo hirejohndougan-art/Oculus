@@ -81,12 +81,12 @@ describe("settings' tabs (S-3080)", () => {
     renderAt("/settings/health");
     const nav = await list();
     expect(row(nav, "groups")).toEqual([
+      "Updates",
       "Your account",
       "People and access",
       "All your sites",
       "Records",
       "Files and safekeeping",
-      "Updates",
       "System",
     ]);
     expect(row(nav, "pages")).toContain("Backups");

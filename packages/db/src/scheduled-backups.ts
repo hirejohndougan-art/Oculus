@@ -57,7 +57,8 @@ export const DEFAULT_BACKUP_SETTINGS: BackupSettings = Object.freeze({
   minuteOfDay: 120,
   timeZone: "UTC",
   keep: 7,
-  kind: "database",
+  // Everything, the files too (John, 2027-01-01).
+  kind: "full",
 });
 
 /** The most backups kept, and the fewest. */

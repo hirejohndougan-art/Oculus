@@ -81,6 +81,7 @@ import {
   type BackupRun,
   type Database,
 } from "@oculus/db";
+import type { OwnerCheck } from "@oculus/db/owner-check";
 import type { ApiLogRecord } from "./staff-api.js";
 
 export const BACKUP_DIR_ENV = "OCULUS_BACKUP_DIR";
@@ -117,7 +118,10 @@ export interface BackupPlace {
 export interface BackupConfig {
   /** The folder, or why it can't be used. */
   readonly place: BackupPlace | { readonly problem: BackupFolderProblem; readonly dir: string };
-  /** Whether a connection for backups is set (`OCULUS_BACKUP_DATABASE_URL` or the owner's). */
+  /**
+   * Whether a connection for backups is set (`OCULUS_BACKUP_DATABASE_URL` or
+   * the owner's), or the saved sign-in is used (S-3750, `withSavedSignIn`).
+   */
   readonly connection: boolean;
 }
 
@@ -136,6 +140,26 @@ export function backupConnectionFromEnv(
     if (value !== "") return value;
   }
   return undefined;
+}
+
+/** The saved owner's sign-in for backups (S-3750), loaded when first used. */
+const ownerModule = () => import("./backup-owner.js");
+
+/**
+ * The settings with the saved owner's sign-in as the backups' connection
+ * (S-3750), when the server names none itself and a system manager turned
+ * it on; `gone` when it was turned on but isn't there or doesn't open.
+ */
+export async function withSavedSignIn(env: Readonly<Record<string, string | undefined>>): Promise<{
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly used: boolean;
+  readonly gone: boolean;
+}> {
+  if (backupConnectionFromEnv(env) !== undefined) return { env, used: false, gone: false };
+  const saved = await (await ownerModule()).savedBackupConnection(env);
+  return saved.state === "on"
+    ? { env: { ...env, [BACKUP_DATABASE_URL_ENV]: saved.url }, used: true, gone: false }
+    : { env, used: false, gone: saved.state === "gone" };
 }
 
 function inside(parent: string, child: string): boolean {
@@ -388,6 +412,8 @@ export interface BackupJobOptions {
   readonly make?: MakeBackup;
   readonly now?: () => Date;
   readonly appDir?: string;
+  /** Asks the database whether the saved sign-in is still the owner's (S-3750; tests). */
+  readonly checkOwner?: (url: string) => Promise<OwnerCheck>;
   /** Milliseconds now, for the heartbeat (tests). */
   readonly clock?: () => number;
   /** How often the heartbeat runs (tests). */
@@ -473,9 +499,24 @@ export async function runDueBackup(
     await removeEndedPartials(db, env, options.appDir, report);
     return { ran: true, run, outcome: "failed" };
   };
-  const connectionString = backupConnectionFromEnv(env);
+  // The saved sign-in stays in this copy: a full backup lists `env`'s settings.
+  const withOwner = await withSavedSignIn(env);
+  if (withOwner.gone) return fail("saved_sign_in_gone");
+  const connectionString = backupConnectionFromEnv(withOwner.env);
   if (connectionString === undefined) return fail("backup_not_configured");
-  const place = backupPlace(env, options.appDir === undefined ? {} : { appDir: options.appDir });
+  if (withOwner.used) {
+    // Said as what it is, not as a failed copy. Unreachable is the copy's to say.
+    const check =
+      options.checkOwner ?? (await import("@oculus/db/owner-check")).checkOwnerConnection;
+    const answer = await check(connectionString).catch(() => "unreachable" as const);
+    if (answer === "wrong_password" || answer === "not_owner") {
+      return fail("saved_sign_in_refused");
+    }
+  }
+  const place = backupPlace(
+    withOwner.env,
+    options.appDir === undefined ? {} : { appDir: options.appDir },
+  );
   if ("problem" in place) return fail(place.problem);
   const name = claim.carryOn ?? backupFileName(run.kind, now, randomBytes(4).toString("hex"));
   const file = join(place.dir, name);

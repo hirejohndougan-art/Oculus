@@ -22,6 +22,7 @@ import {
   saveIntoFolder,
   type SavePart,
 } from "./downloadParts";
+import { BackupOwner, type BackupOwnerView } from "./BackupOwner";
 import { BackupInProgress, type BackupAction, type BackupProgressView } from "./BackupInProgress";
 import { size } from "./backupSize";
 import { t } from "../i18n";
@@ -72,6 +73,8 @@ export interface BackupsView {
     readonly dir: string;
     readonly folderProblem: string | null;
     readonly connection: boolean;
+    /** The saved database owner's sign-in (S-3750); null where the server sets a connection itself. */
+    readonly owner?: BackupOwnerView | null;
   };
 }
 
@@ -176,6 +179,12 @@ export const BACKUP_PROBLEMS: Readonly<Record<string, string>> = {
   },
   get not_enough_space() {
     return t("admin.settings.backups.there_wasn_t_enough_free_space");
+  },
+  get saved_sign_in_gone() {
+    return t("admin.settings.backup_owner.gone");
+  },
+  get saved_sign_in_refused() {
+    return t("admin.settings.backup_owner.refused");
   },
   get failed() {
     return t("admin.settings.backups.the_backup_failed");
@@ -324,7 +333,10 @@ export function Backups() {
   // What the form shows: this person's edits, or the saved schedule.
   const shown: BackupSchedule = draft ?? scheduleOf(view.settings);
 
-  async function send(work: () => Promise<string>) {
+  async function send(
+    work: () => Promise<string>,
+    words: (error: unknown) => string = problemText,
+  ) {
     setBusy(true);
     setProblem(undefined);
     setSaved(undefined);
@@ -339,7 +351,7 @@ export function Backups() {
               ? t("admin.settings.backups.someone_else_changed_the_schedule_meanwhile")
               : error instanceof ApiError && error.code === "not_running"
                 ? t("admin.settings.backups.the_backup_has_ended_already")
-                : problemText(error),
+                : words(error),
           );
           if (error instanceof ApiError && error.code === "version_conflict") {
             setDraft(undefined);
@@ -479,6 +491,8 @@ export function Backups() {
   const set = (change: Partial<BackupSchedule>) => {
     setDraft({ ...shown, ...change });
   };
+  // Where the server can't keep a sign-in, only its own setting helps.
+  const offered = view.config.owner?.canSave === true ? view.config.owner : undefined;
   const unfinished = view.runs.find((r) => r.outcome === null);
   const folderProblem =
     view.config.folderProblem === null ? undefined : BACKUP_PROBLEMS[view.config.folderProblem];
@@ -499,12 +513,14 @@ export function Backups() {
         )}
       </div>
 
-      {view.config.connection ? null : (
+      {view.config.connection || offered !== undefined ? null : (
         <Note tone="amber">{BACKUP_PROBLEMS.backup_not_configured}</Note>
       )}
       {folderProblem === undefined ? null : <Note tone="amber">{folderProblem}</Note>}
 
       {reauth.form}
+
+      {offered === undefined ? null : <BackupOwner view={offered} busy={busy} send={send} />}
 
       {unfinished === undefined ? null : (
         <BackupInProgress

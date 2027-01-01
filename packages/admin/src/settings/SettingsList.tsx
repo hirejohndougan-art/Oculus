@@ -54,6 +54,8 @@ export function SettingsList(props: {
       }),
     );
   const all: Group[] = [
+    // First, so a phone shows it without sliding the row (John, 2027-01-01).
+    { id: "updates", label: t("admin.settings.settings.updates"), links: system("updates") },
     { id: "account", label: t("settings.category.account"), links: props.account },
     {
       id: "people",
@@ -61,7 +63,7 @@ export function SettingsList(props: {
       links: [...props.people, ...system("people")],
     },
     { id: "site", label: t("settings.category.this_site"), links: props.site },
-    ...SETTINGS_CATEGORIES.filter((c) => c.id !== "people").map((c) => ({
+    ...SETTINGS_CATEGORIES.filter((c) => c.id !== "people" && c.id !== "updates").map((c) => ({
       id: c.id,
       label: c.label(),
       links: system(c.id),

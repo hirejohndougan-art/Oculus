@@ -7223,3 +7223,11 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - A record goes only into its own site's places (service, and the database in 1508), except back to one it has been in, so a loan or treatment can end. An exhibition leaves another site's objects where they are. One found in another site's place before the update stays until it is moved.
 - Migration 1508 gives each stored tree the site most of its records belong to, else the one most stored records belong to. It moves nothing.
 - Still the organization's: the names of the levels, the box sizes, and barcodes, each unique so a scan finds one box. *Rejected:* only hiding other sites' places on the screen (anyone on any site could still change them).
+
+## D-1509: Backups may use the database owner's sign-in saved on the server, entered in the Backups tab on any server (S-3750, 2027-01-01, John's chat; amends D-284 and D-557)
+
+- John: "Is there no other way to build backups?" and "Would this make it where when you install oculus on any server it just works once you save the password". Until now only a setting on the server worked; that still comes first.
+- It is D-557's sealed file, used for backups only once a system manager turns that on; a person's Forget turns it off. Without a git status file it is kept in `~/.oculus-owner/<hash of the database's address>/`, and stopping forgets it.
+- The job opens it in memory, asks the database whether it is still the owner's, and never puts it in the settings a full backup lists. A refused one fails the backup (`saved_sign_in_refused`) and is kept.
+- Rejected: turning it on by itself wherever one is saved for updates (John agreed to that use only); keeping it in the database, as D-557 says.
+- A schedule never saved now backs up everything, not the database alone (John: "backup everything should be the default"). Saved schedules keep their choice.

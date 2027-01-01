@@ -79,13 +79,18 @@ export function savedOwnerPath(statusFile: string): string {
   return join(handoffPaths(statusFile).dir, SAVED_OWNER_FILE);
 }
 
+/** The Backups tab's choice to use the saved sign-in (S-3750, backup-owner.ts), beside it. */
+export function ownerBackupsPath(statusFile: string): string {
+  return join(handoffPaths(statusFile).dir, "owner-backups.json");
+}
+
 /** Bound into the seal: a box copied under another owner's name doesn't open. */
 const context = (owner: string): string => `oculus update owner sign-in/${owner}`;
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** The private folder, made 0700 if missing, and refused if it isn't ours. */
-async function privateFolder(statusFile: string): Promise<string> {
+export async function privateFolder(statusFile: string): Promise<string> {
   const { dir } = handoffPaths(statusFile);
   await mkdir(dir, { mode: 0o700, recursive: true });
   const info = await lstat(dir);
@@ -196,6 +201,8 @@ export async function saveOwnerSignIn(
  * Forgets the saved sign-in: the file overwritten, then removed. Nothing
  * saved is fine. With `onlyIfSavedAt` (the update job, after the database
  * refused it), only the sign-in saved then is forgotten, never a newer one.
+ * A person's Forget also stops backups using it (S-3750), so saving one
+ * again for updates never brings that back by itself.
  */
 export async function forgetOwnerSignIn(
   statusFile: string,
@@ -205,6 +212,8 @@ export async function forgetOwnerSignIn(
   if (onlyIfSavedAt !== undefined) {
     const current = await readSavedFile(statusFile);
     if (current?.savedAt !== onlyIfSavedAt) return false;
+  } else {
+    await rm(ownerBackupsPath(statusFile), { force: true });
   }
   let had = false;
   try {

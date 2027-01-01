@@ -225,7 +225,7 @@ describe("claiming runs", () => {
     await writeBackupSettings(db, daily, 0, ROOT);
     await savedLongAgo();
     const first = await claimBackupRun(db, now);
-    expect(first).toMatchObject({ claimed: true, run: { kind: "database" } });
+    expect(first).toMatchObject({ claimed: true, run: { kind: "full" } });
     if (!first.claimed) throw new Error("unreachable");
     expect(first.run.scheduledFor?.toISOString()).toBe("2026-12-07T08:30:00.000Z");
     expect(first.lateMs).toBe(90 * 60 * 1000);

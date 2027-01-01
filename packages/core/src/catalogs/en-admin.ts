@@ -4738,6 +4738,24 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
   "admin.settings.backups.backups": "Backups",
   "admin.settings.backups.only_system_managers_can_set": "Only system managers can set up backups.",
   "admin.settings.backups.loading": "Loading…",
+  "admin.settings.backup_owner.why":
+    "A backup reads every table, which only the database's owner can. Save the owner's sign-in here once, and Oculus makes its own backups.",
+  "admin.settings.backup_owner.on": "Backups use the sign-in saved {when} for user {owner}.",
+  "admin.settings.backup_owner.gone":
+    "Backups were told to use the saved database password, but it isn't there any more or can't be opened. Enter it again.",
+  "admin.settings.backup_owner.refused":
+    "The database refused the saved password, so nothing was copied. If the password was changed, enter the new one under Database password.",
+  "admin.settings.backup_owner.risk":
+    "Oculus checks it against the database first, then keeps it sealed with the server's secret key, never in the database. Anyone who gets into your hosting account's files could still open it and take full control of the database.",
+  "admin.settings.backup_owner.shared": "Updates on this server will use it too.",
+  "admin.settings.backup_owner.save": "Save and use for backups",
+  "admin.settings.backup_owner.use_saved": "Use the saved password for backups",
+  "admin.settings.backup_owner.enter_another": "Enter a different password",
+  "admin.settings.backup_owner.stop": "Stop using it for backups",
+  "admin.settings.backup_owner.stop_and_forget": "Stop using it and forget it",
+  "admin.settings.backup_owner.turned_on":
+    "Backups now use the saved password. Press Back up now to try it.",
+  "admin.settings.backup_owner.turned_off": "Backups no longer use the saved password.",
   "admin.settings.backups.a_backup_is_a_copy":
     "A backup is a copy of the whole database in one file (or, for a full backup, the database and every stored file), made on this server by the background job and kept in a private folder outside the public website. Keep copies somewhere other than this server too.",
   "admin.settings.backups.one_that_fails_is_tried_again":

@@ -11,10 +11,12 @@ Every backup holds every private record, donor detail and person's account. Trea
 
 ## Making backups on a schedule
 
+The first time, the **Database password** part of the page asks for the database owner's user name and password, which whoever set up the server has. Oculus checks them first and keeps them sealed on the server. If they are already saved for updates, press **Use the saved password for backups**. You can stop it there at any time.
+
 In **System settings › Backups**:
 
 1. Check **Make backups on a schedule**, and choose every day or every week, the time and your time zone (such as `America/Chicago`).
-2. Choose **What to back up**. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits. On shared hosting your account's storage quota may be smaller than the disk's free space: check your plan's quota too (on SiteGround, Site Tools › Statistics).
+2. Choose **What to back up**. It starts on everything: the database and every file. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits. On shared hosting your account's storage quota may be smaller than the disk's free space: check your plan's quota too (on SiteGround, Site Tools › Statistics).
 3. Choose how many backups to keep. When a new one is made, the oldest of the same kind beyond that number is deleted from the server (database backups and full backups are counted separately).
 4. **Save the schedule**. Oculus asks for your password and a two-step code first.
 
@@ -31,7 +33,7 @@ While a backup is being made, the tab shows what it is doing and how far it is, 
 
 If the server restarts, or the host ends the background job, while a full backup is being made, it carries on by itself from the last whole file at a later run.
 
-If the tab says no connection for backups is set, or the server's PostgreSQL tools are too old, Oculus can't make backups on this server yet: whoever looks after the server can fix the first (see the admin guide), and until then keep your host's own backups (on SiteGround: Site Tools › Security › Backups).
+If the tab says no connection for backups is set (this server can't keep the password itself), or the server's PostgreSQL tools are too old, Oculus can't make backups on this server yet: whoever looks after the server can fix the first (see the admin guide), and until then keep your host's own backups (on SiteGround: Site Tools › Security › Backups).
 
 ## Downloading a backup
 

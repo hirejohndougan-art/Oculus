@@ -15,7 +15,7 @@ A backup holds every private record and person's account. Treat each copy like t
 
 ## Making them run on their own
 
-Scheduled backups need a connection that can read every table (the owner's) and a place to keep them. Set `OCULUS_BACKUP_DATABASE_URL` (or `OCULUS_UPDATE_MIGRATE_DATABASE_URL`) and, if you don't want `~/oculus-backups`, `OCULUS_BACKUP_DIR`: [Settings, Scheduled backups](settings.md#scheduled-backups). A system manager then chooses the schedule in System settings › Backups. Backups need `pg_dump` as new as the database server.
+Scheduled backups need a connection that can read every table (the owner's) and a place to keep them. The simplest way, on any server: a system manager enters the owner's user name and password once under **Database password** in System settings › Backups. Oculus checks them against the database and keeps them sealed with the server's secret key (D-1509), in the update job's private folder, or in `~/.oculus-owner/` where updates don't come by git. Or set them on the server, which then comes first: set `OCULUS_BACKUP_DATABASE_URL` (or `OCULUS_UPDATE_MIGRATE_DATABASE_URL`) and, if you don't want `~/oculus-backups`, `OCULUS_BACKUP_DIR`: [Settings, Scheduled backups](settings.md#scheduled-backups). A system manager then chooses the schedule in System settings › Backups. Backups need `pg_dump` as new as the database server.
 
 While a full backup is being made or paused, the folder holds its unfinished file (`.oculus-full-….partial`) and a list of what is in it (`.journal`). Leave both: a backup that was paused, or that the host ended, carries on from them. Oculus deletes them when the backup is finished or stopped.
 

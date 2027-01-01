@@ -4839,6 +4839,25 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.settings.backups.only_system_managers_can_set":
     "Solo los administradores del sistema pueden configurar las copias de seguridad.",
   "admin.settings.backups.loading": "Cargando…",
+  "admin.settings.backup_owner.why":
+    "Una copia de seguridad lee todas las tablas, y solo el propietario de la base de datos puede hacerlo. Guarde aquí una vez los datos de acceso del propietario y Oculus hará sus propias copias.",
+  "admin.settings.backup_owner.on":
+    "Las copias usan los datos de acceso guardados el {when} para el usuario {owner}.",
+  "admin.settings.backup_owner.gone":
+    "Las copias debían usar la contraseña guardada de la base de datos, pero ya no está o no se puede abrir. Escríbala de nuevo.",
+  "admin.settings.backup_owner.refused":
+    "La base de datos rechazó la contraseña guardada, así que no se copió nada. Si se cambió la contraseña, escriba la nueva en Contraseña de la base de datos.",
+  "admin.settings.backup_owner.risk":
+    "Oculus la comprueba primero con la base de datos y después la guarda sellada con la clave secreta del servidor, nunca en la base de datos. Aun así, quien entre en los archivos de su cuenta de alojamiento podría abrirla y tomar el control total de la base de datos.",
+  "admin.settings.backup_owner.shared": "Las actualizaciones de este servidor también la usarán.",
+  "admin.settings.backup_owner.save": "Guardar y usar para las copias",
+  "admin.settings.backup_owner.use_saved": "Usar la contraseña guardada para las copias",
+  "admin.settings.backup_owner.enter_another": "Escribir otra contraseña",
+  "admin.settings.backup_owner.stop": "Dejar de usarla para las copias",
+  "admin.settings.backup_owner.stop_and_forget": "Dejar de usarla y olvidarla",
+  "admin.settings.backup_owner.turned_on":
+    "Las copias ya usan la contraseña guardada. Pulse Hacer una copia ahora para probarla.",
+  "admin.settings.backup_owner.turned_off": "Las copias ya no usan la contraseña guardada.",
   "admin.settings.backups.a_backup_is_a_copy":
     "Una copia de seguridad es una copia de toda la base de datos en un solo archivo (o, en una copia completa, la base de datos y todos los archivos guardados), creada en este servidor por la tarea en segundo plano y guardada en una carpeta privada fuera del sitio web público. Guarde también copias en otro lugar que no sea este servidor.",
   "admin.settings.backups.one_that_fails_is_tried_again":

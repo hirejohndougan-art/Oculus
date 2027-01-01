@@ -373,3 +373,50 @@ describe("Backups", () => {
     });
   });
 });
+
+describe("the database password for backups (S-3750)", () => {
+  const offered = (owner: Record<string, unknown>) => ({
+    ...VIEW,
+    config: { ...VIEW.config, connection: false, owner },
+  });
+  const NONE = { canSave: true, saved: null, opens: false, on: false, shared: false };
+  const SAVED = { owner: "invented_owner", savedAt: "2026-12-31T15:58:00Z" };
+  const PUT = "PUT /api/system/backups/owner-sign-in";
+
+  it("takes it on the page, and sends it once", async () => {
+    const sent = server(offered(NONE), { [PUT]: [200, { owner: NONE }] });
+    renderAt("/settings/backups");
+    const form = await screen.findByRole("form", { name: "Database password" });
+    expect(screen.queryByText(/OCULUS_BACKUP_DATABASE_URL/)).toBeNull();
+    await userEvent.type(within(form).getByLabelText(/database owner's user/i), "invented_owner");
+    await userEvent.type(within(form).getByLabelText(/database owner's password/i), "invented");
+    await userEvent.click(within(form).getByRole("button", { name: "Save and use for backups" }));
+    expect(await screen.findByText(/Backups now use the saved password/)).toBeTruthy();
+    const put = sent.filter((s) => s.method === "PUT");
+    expect(put.map((s) => s.body)).toEqual([{ owner: "invented_owner", password: "invented" }]);
+  });
+
+  it("uses one saved for updates with one button, and says what the database refused", async () => {
+    const sent = server(offered({ ...NONE, saved: SAVED, opens: true, shared: true }), {
+      [PUT]: [409, { error: "owner_sign_in_not_saved" }],
+    });
+    renderAt("/settings/backups");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Use the saved password for backups" }),
+    );
+    expect(await screen.findByText(/isn't there any more or can't be opened/)).toBeTruthy();
+    expect(sent.find((s) => s.method === "PUT")?.body).toEqual({});
+  });
+
+  it("stops using it", async () => {
+    const view = offered({ ...NONE, saved: SAVED, opens: true, on: true, shared: true });
+    const sent = server(
+      { ...view, config: { ...view.config, connection: true } },
+      { "DELETE /api/system/backups/owner-sign-in": [200, { owner: NONE }] },
+    );
+    renderAt("/settings/backups");
+    await userEvent.click(await screen.findByRole("button", { name: "Stop using it for backups" }));
+    expect(await screen.findByText(/no longer use the saved password/)).toBeTruthy();
+    expect(sent.some((s) => s.method === "DELETE")).toBe(true);
+  });
+});
