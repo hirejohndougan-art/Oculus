@@ -11,7 +11,15 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { api, problemText } from "../api";
 import { Button, Note } from "../components/ui";
 import { t } from "../i18n";
+import { sendInCalls } from "../sets/batch-calls";
 import { assetHiddenKey, type AssetHidden } from "./assetHidden";
+
+interface Result {
+  readonly id: string;
+  readonly outcome: string;
+  readonly media?: number;
+  readonly issues?: readonly { readonly message: string }[];
+}
 
 /** Everything that says whether a photo is hidden, read again. */
 async function readAgain(queries: QueryClient): Promise<void> {
@@ -69,19 +77,26 @@ export function HidePhoto(props: {
     });
   const every = (hidden: boolean) =>
     attempt(async () => {
-      const reply = await api<{
-        results: readonly {
-          readonly outcome: string;
-          readonly issues?: readonly { readonly message: string }[];
-        }[];
-      }>("/api/picked-records", {
-        method: "POST",
-        site: siteId,
-        body: { action: hidden ? "hide" : "show", recordIds: [all?.itemId], confirm: true },
-      });
-      const refused = reply.results.find((r) => r.outcome === "refused");
-      if (refused !== undefined) {
-        throw new Error((refused.issues ?? []).map((i) => i.message).join(" "));
+      // An item with very many takes more than one call (S-3610).
+      const results = await sendInCalls(
+        [{ id: all?.itemId ?? "" }],
+        1,
+        async ([item]) =>
+          (
+            await api<{ results: readonly Result[] }>("/api/picked-records", {
+              method: "POST",
+              site: siteId,
+              body: { action: hidden ? "hide" : "show", recordIds: [item?.id], confirm: true },
+            })
+          ).results,
+      );
+      const left = results.find((r) => r.outcome === "refused" || r.outcome === "not_reached");
+      if (left !== undefined) {
+        throw new Error(
+          left.outcome === "not_reached"
+            ? t("batch.not_reached")
+            : (left.issues ?? []).map((i) => i.message).join(" "),
+        );
       }
       return t(hidden ? "records.photos.all_hidden" : "records.photos.all_shown");
     });

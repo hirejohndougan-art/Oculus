@@ -7937,7 +7937,7 @@ export function createService(db: Database, options: ServiceOptions = {}): Recor
     ...onDemand<HiddenAssetOperations>(
       async () =>
         (await import("./hidden-assets.js")).hiddenAssetOperations(run, mayChangePublicOutput),
-      ["assetHidden", "setAssetHidden"],
+      ["assetHidden", "setAssetHidden", "itemMediaHidden"],
     ),
     // A digital asset's image files' adjustments (S-437b, D-430).
     ...onDemand<ImageAdjustmentOperations>(

@@ -25,11 +25,12 @@ export function callSizeOf(limit: unknown): number {
  * are final (`not_reached` only when it is given up on) as soon as they are
  * in, so a call that fails later loses nothing already done. Returns the final results;
  * an item still not reached when a call reaches none of its items (never
- * expected) is returned as it was said, so the loop always ends.
+ * expected) is returned as it was said, so the loop always ends. One that
+ * says how many of its photos were done (`media`) was part done: it goes on.
  */
 export async function sendInCalls<
   Item extends { readonly id: string },
-  Result extends { readonly id: string; readonly outcome: string },
+  Result extends { readonly id: string; readonly outcome: string; readonly media?: number },
 >(
   items: readonly Item[],
   size: number,
@@ -46,7 +47,8 @@ export async function sendInCalls<
     const done = results.filter((r) => r.outcome !== "not_reached");
     final.push(...done);
     onResults?.(done);
-    if (unreached.size > 0 && done.length === 0) {
+    const partly = results.some((r) => r.outcome === "not_reached" && (r.media ?? 0) > 0);
+    if (unreached.size > 0 && done.length === 0 && !partly) {
       // Nothing moved: say so instead of asking again for ever.
       const never = results.filter((r) => r.outcome === "not_reached");
       final.push(...never);

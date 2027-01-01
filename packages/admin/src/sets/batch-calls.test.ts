@@ -63,6 +63,22 @@ describe("sendInCalls", () => {
     expect(out.every((r) => r.outcome === "saved")).toBe(true);
   });
 
+  it("goes on with one that was part done (S-3610)", async () => {
+    let calls = 0;
+    const out = await sendInCalls(items.slice(0, 1), 1, (chunk: readonly Item[]) => {
+      calls += 1;
+      return Promise.resolve(
+        chunk.map((i) =>
+          calls < 3
+            ? { id: i.id, outcome: "not_reached", media: 90 }
+            : { id: i.id, outcome: "hidden", media: 20 },
+        ),
+      );
+    });
+    expect(calls).toBe(3);
+    expect(out.map((r) => r.outcome)).toEqual(["hidden"]);
+  });
+
   it("tells the screen of one it gave up on too (S-2000)", async () => {
     const told: string[] = [];
     await sendInCalls(

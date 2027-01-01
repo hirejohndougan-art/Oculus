@@ -507,19 +507,28 @@ export function connectorRoutes(options: ConnectorOptions, shared: Shared): Ocul
     const context = contextFor(who);
     const named =
       request.headers["x-oculus-file-name"] === undefined ? undefined : uploadName(request);
-    const result = await runCall(call, context, actions.where, {
-      chunks: upload.chunks(),
-      ...(named === undefined ? {} : { name: named }),
-      contentType: upload.contentType,
-      declaredBytes: upload.declaredBytes,
-    });
-    await service.logAssistantAction(context, {
-      conversationId: null,
-      tool: "action_upload",
-      summary: { action: `${call.route.method} ${call.route.path}`, ...call.params },
-      confirmed: null,
-      outcome: result.ok ? "ok" : result.code,
-    });
+    const logged = (outcome: string) =>
+      service.logAssistantAction(context, {
+        conversationId: null,
+        tool: "action_upload",
+        summary: { action: `${call.route.method} ${call.route.path}`, ...call.params },
+        confirmed: null,
+        outcome,
+      });
+    let result: ToolOutcome;
+    try {
+      result = await runCall(call, context, actions.where, {
+        chunks: upload.chunks(),
+        ...(named === undefined ? {} : { name: named }),
+        contentType: upload.contentType,
+        declaredBytes: upload.declaredBytes,
+      });
+    } catch (error) {
+      // An import that stopped partway may have changed things: it is logged all the same (S-3610).
+      await logged("error");
+      throw error;
+    }
+    await logged(result.ok ? "ok" : result.code);
     if (!result.ok) {
       reply.status(UPLOAD_STATUS[result.code] ?? 422);
       return { refused: result.code, issues: result.issues };

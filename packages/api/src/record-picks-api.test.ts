@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { csrfTokenFor, type OrganizationId, type RecordId, type UserId } from "@oculus/core";
 import type { FastifyInstance } from "fastify";
 import { OCULUS_COOKIES } from "./cookies.js";
+import { sql } from "@oculus/db";
+import { changePicked } from "./record-picks.js";
 import { buildServer } from "./server.js";
 import { CSRF_HEADER, SITE_HEADER, staffApiRoutes } from "./staff-api.js";
 import {
@@ -220,6 +222,48 @@ describe("POST /api/picked-records (S-3510)", () => {
       results(await pick("manager", { action: "show", recordIds: [item.id], confirm: true }))[0],
     ).toMatchObject({ outcome: "shown", media: 1 });
     expect(b).toBeTruthy();
+  });
+
+  it("hides every photo of an item with more than the staff list shows (S-3610)", async () => {
+    const item = await makeObject(w, w.a, w.a1, "Invented yearbook");
+    const ids: string[] = [];
+    for (let n = 0; n < 203; n += 1) ids.push(await scanOf(item.id, `Invented leaf ${String(n)}`));
+    const hidden = async () =>
+      (
+        await w.db.rows<{ n: string }>(
+          sql`SELECT count(*)::text AS n FROM public.hidden_assets WHERE record_id = ANY(${ids}::uuid[])`,
+        )
+      )[0]?.n;
+    const recordIds = [item.id];
+    const asked = results(await pick("manager", { action: "hide", recordIds, check: true }));
+    expect(asked[0]).toMatchObject({ outcome: "would_hide", media: 203 });
+    let last: Result | undefined;
+    for (let calls = 0; calls < 20; calls += 1) {
+      last = results(await pick("manager", { action: "hide", recordIds, confirm: true }))[0];
+      if (last?.outcome !== "not_reached") break;
+      // Part done: how many, so the screen goes on.
+      expect(last.media).toBeGreaterThan(0);
+    }
+    expect(last?.outcome).toBe("hidden");
+    expect(await hidden()).toBe("203");
+  }, 240_000);
+
+  it("goes on with an item it had no time to finish (S-3610)", async () => {
+    const item = await makeObject(w, w.a, w.a1, "Invented scrapbook");
+    for (const n of [1, 2, 3]) await scanOf(item.id, `Invented leaf ${String(n)}`);
+    const context = { organizationId: w.a, actor: actorOf(w.manager), siteId: w.a1 };
+    const once = async () =>
+      ok(
+        await changePicked(
+          w.service,
+          context as never,
+          { action: "hide", recordIds: [item.id], confirm: true },
+          { perCall: 1, budgetMs: 0 },
+        ),
+      ).results[0];
+    expect(await once()).toMatchObject({ outcome: "not_reached", media: 1 });
+    expect(await once()).toMatchObject({ outcome: "not_reached", media: 1 });
+    expect(await once()).toMatchObject({ outcome: "hidden", media: 1 });
   });
 
   it("changes a field across them and takes it back", async () => {
