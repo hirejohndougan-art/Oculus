@@ -602,6 +602,24 @@ export function writeDesktopSettings(folder: string, settings: DesktopSettings):
   }
 }
 
+/**
+ * What the Backups tab and its job need here (S-3750): the app's own
+ * database address, and the owner's as the backups' connection, which the
+ * launcher has already for updates. One set by hand comes first; with no
+ * owner's address, the tab asks for the owner's sign-in instead.
+ */
+export function desktopBackupSettings(
+  env: Readonly<Record<string, string | undefined>>,
+  url: string,
+  ownerUrl: string | undefined,
+): Record<string, string> {
+  const given = env.OCULUS_BACKUP_DATABASE_URL?.trim() ?? "";
+  return {
+    OCULUS_DATABASE_URL: url,
+    ...(given !== "" || ownerUrl === undefined ? {} : { OCULUS_BACKUP_DATABASE_URL: ownerUrl }),
+  };
+}
+
 /** The database: `OCULUS_DATABASE_URL` first, then `desktop.json`. */
 export function chooseDatabaseUrl(env: Env, settings: DesktopSettings, folder: string): string {
   const fromEnv = env.OCULUS_DATABASE_URL;

@@ -19,6 +19,7 @@ import { privateTempFolder, privateTempParent } from "./desktop-folder.fixtures.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadSecretKeyring } from "@oculus/db";
 import {
+  desktopBackupSettings,
   appWindowArgs,
   browserCandidates,
   changeableByOthers,
@@ -1278,5 +1279,23 @@ describe("the settings check: groups, drives without permissions, access lists (
         outcome(() => checkSettingsFolder(folder, "darwin", me(), undefined, file, aclOn(key))),
       ).toContain("access list");
     }
+  });
+});
+
+describe("scheduled backups on this computer (S-3750)", () => {
+  const app = "postgresql://oculus_app@localhost:5432/oculus";
+  const owner = "postgresql://oculus_owner@localhost:5432/oculus";
+
+  it("use the owner's address the launcher has, unless one is set by hand", () => {
+    expect(desktopBackupSettings({}, app, owner)).toEqual({
+      OCULUS_DATABASE_URL: app,
+      OCULUS_BACKUP_DATABASE_URL: owner,
+    });
+    const hand = { OCULUS_BACKUP_DATABASE_URL: "postgresql://other@localhost/oculus" };
+    expect({ ...hand, ...desktopBackupSettings(hand, app, owner) }).toMatchObject(hand);
+  });
+
+  it("leave it to the Backups tab when there is none", () => {
+    expect(desktopBackupSettings({}, app, undefined)).toEqual({ OCULUS_DATABASE_URL: app });
   });
 });

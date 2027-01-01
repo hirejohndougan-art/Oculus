@@ -72,6 +72,7 @@ import {
   DEFAULT_DESKTOP_PORT,
   DesktopError,
   databaseLabel,
+  desktopBackupSettings,
   checkSettingsFolder,
   DEFAULT_KEEP_UPDATE_BACKUPS,
   finishUpdateBackups,
@@ -724,6 +725,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     const build = (sites: readonly { siteId: string; origin: string }[]) => {
       const serverEnv: Record<string, string | undefined> = {
         ...env,
+        ...desktopBackupSettings(env, url, ownerUrl),
         OCULUS_FILES_DIR: filesDir,
         NODE_ENV: "development",
         [ORIGINS_ENV]: [origin, ...sites.map((s) => s.origin)].join(","),
