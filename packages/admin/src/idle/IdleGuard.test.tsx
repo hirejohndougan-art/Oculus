@@ -182,6 +182,7 @@ describe("the idle warning", () => {
     const sent = server();
     renderAt(`/sites/${SITE_1}`);
     await frame();
+    await quiet(sent);
     const search = screen.getByLabelText(/^Search this site/);
     search.focus();
     const dialog = await untilWarning();
