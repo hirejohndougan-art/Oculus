@@ -206,3 +206,5 @@ MERGED WITH JOHN'S LEAVE: the sign-out warning's test · fix/idle-warning-test �
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-01 1:30 AM CT
 MERGED WITH JOHN'S LEAVE: the public photos fix · autopilot/photo-slots · 2027-01-01 8:49 AM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-01 8:49 AM CT
+MERGED WITH JOHN'S LEAVE: S-3610, the review's fixes · autopilot/S-3610 · 2027-01-01 2:56 PM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-01 2:56 PM CT

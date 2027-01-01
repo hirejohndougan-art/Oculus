@@ -142,7 +142,7 @@ export async function changePicked(
     else if (action === "draft") results.push(await draftOne(service, context, id, check.value));
     else if (action === "delete") {
       results.push(await deleteOne(service, context, id, check.value, files, gone));
-    } else results.push(await hideOne(service, context, id, check.value, action === "hide"));
+    } else results.push(await hideOne(service, context, id, check.value, action === "hide", spent));
   }
   if (!check.value || (action !== "draft" && action !== "delete")) return all(results);
   const said = await withPageUses(
@@ -225,28 +225,42 @@ async function deleteOne(
   return { id, outcome: "deleted" };
 }
 
-/** A photo's own record hidden or shown, or every photo of an item. */
+/**
+ * A photo's own record hidden or shown, or every photo of an item. An item
+ * with more than one call has time for answers `not_reached`: the next call
+ * goes on from there, since those already done are left out.
+ */
 async function hideOne(
   service: RecordService,
   context: ServiceContext,
   id: RecordId,
   check: boolean,
   hidden: boolean,
+  spent: () => boolean,
 ): Promise<PickResult> {
   const read = await service.readRecord(context, id);
   if (!read.ok) return unknownRecord(id);
   const { kind } = read.value.record;
   let media: readonly { readonly id: RecordId; readonly hidden: boolean }[] = [];
+  let unseen = 0;
   if (kind === "digital_asset") {
     const now = await service.assetHidden(context, id);
     if (!now.ok) return refused(id, now.issues);
     media = [{ id, hidden: now.value.hidden }];
   } else if (kind === "object" || kind === "archival_unit") {
-    const scans = await service.listScansOf(context, id);
-    if (!scans.ok) return refused(id, scans.issues);
-    media = scans.value.scans.map((s) => ({ id: s.id, hidden: s.hidden === true }));
+    const all = await service.itemMediaHidden(context, id);
+    if (!all.ok) return refused(id, all.issues);
+    ({ media, unseen } = all.value);
   }
   if (media.length === 0) return no(id, "no_media", "It has no photos or files.");
+  // Never "hidden" while some of them stay public.
+  if (hidden && unseen > 0) {
+    return no(
+      id,
+      "not_permitted",
+      "It has photos you may not see, so they can't all be hidden. Hide the others one by one.",
+    );
+  }
   const todo = media.filter((m) => m.hidden !== hidden);
   if (todo.length === 0) return { id, outcome: "unchanged" };
   if (check) {
@@ -257,7 +271,8 @@ async function hideOne(
     }
     return { id, outcome: hidden ? "would_hide" : "would_show", media: todo.length };
   }
-  for (const one of todo) {
+  for (const [n, one] of todo.entries()) {
+    if (n > 0 && spent()) return { id, outcome: "not_reached", media: n };
     const done = await service.setAssetHidden(context, one.id, { hidden });
     if (!done.ok) return refused(id, done.issues);
   }

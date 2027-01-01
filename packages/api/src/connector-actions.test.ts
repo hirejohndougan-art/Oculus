@@ -29,6 +29,8 @@ let w: World;
 let app: FastifyInstance;
 let record: string;
 const sessions: Record<string, string> = {};
+/** Set to make the next look at a template stop as a server fault does. */
+let broken = false;
 
 const itemDraft = (title: string) => ({
   kind: "object",
@@ -39,11 +41,19 @@ const itemDraft = (title: string) => ({
 
 beforeAll(async () => {
   w = await makeWorld();
+  const service = new Proxy(w.service, {
+    get(target, key, receiver) {
+      if (key === "readTemplate" && broken) {
+        return () => Promise.reject(new Error("An invented fault."));
+      }
+      return Reflect.get(target, key, receiver) as unknown;
+    },
+  });
   app = await buildServer({
     env: TEST_ENV,
     routes: staffApiRoutes({
       db: w.db,
-      service: w.service,
+      service,
       log: () => undefined,
       connector: { adminOrigin: ADMIN, keyring },
     }),
@@ -458,6 +468,30 @@ describe("an action's upload address", () => {
     );
     expect((await send(turned.href)).statusCode).toBe(404);
     expect((await send(url.replace("/uploads/", "/uploads/x"))).statusCode).toBe(404);
+  });
+
+  it("is logged when it stops partway (S-3610)", async () => {
+    const token = await connect("build", "root");
+    const made = await call(token, "make_action_upload_address", {
+      action: "POST /api/spreadsheet-imports/columns",
+      siteId: w.a1,
+      query: { template: "t-object" },
+    });
+    const logged = async () =>
+      (
+        await w.db.rows<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM public.assistant_actions
+              WHERE tool = 'action_upload' AND outcome = 'error'`,
+        )
+      )[0]?.n;
+    expect(await logged()).toBe(0);
+    broken = true;
+    try {
+      expect((await send(String(made.value.url))).statusCode).toBe(500);
+    } finally {
+      broken = false;
+    }
+    expect(await logged()).toBe(1);
   });
 
   it("needs full access and a yes for an import itself", async () => {

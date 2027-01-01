@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 2:56 PM CT · Chat with John · Merged: S-3610, review run F57's fixes (John: "Merge")
+
+- The full test passed on PostgreSQL 15 and 19 (run 53183605534): 16,337 tests and 87 browser tests. Main had gained only docs. Baseline 16,333 to 16,337. No migration. S-139 and S-140 stay held.
+
 ## 2027-01-01 12:55 PM CT · Chat with John · S-3610 built and held: review run F57
 
 - The changes of the 21 jobs merged since F56 were read (the changes, not every file whole, so `docs/review/files.tsv` is not marked). Two faults, each with a test that fails without its fix: hiding an item with more than 200 photos hid only the first 200 and said all were hidden; and a file sent by Claude to an import that broke partway left no line in the Claude action log.
