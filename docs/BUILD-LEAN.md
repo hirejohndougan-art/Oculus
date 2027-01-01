@@ -69,7 +69,7 @@
 | B51 | S-3620, clicking a picture opens the photo viewer, admin and public (John, 2026-12-31: "I have new items but don't build yet") | not started; wait for John's word to build | main | none | none | none |
 | B52 | S-3630, the map by year changes in place, no page reload (John, 2026-12-31: "I have new items but don't build yet") | not started; wait for John's word to build | main | none | none | none |
 | B53 | S-3640, Updates on Settings' main list, saying what an update brings first (John, 2026-12-31) | not started; wait for John's word to build | main | none | none | none |
-| B54 | Back end look-over, round 1: S-3650 (phone), S-3660 (Settings pages), S-3670 (wizards); build S-3620, S-3630 and S-3640 (B51 to B53) with it, one full test (John, 2026-12-31: "Add to the build list") | built, READY on `list-b54` (John, 2026-12-31: "Start building"); full test running on `merge-run` | main | none | none | none |
+| B54 | Back end look-over, round 1: S-3650 (phone), S-3660 (Settings pages), S-3670 (wizards); build S-3620, S-3630 and S-3640 (B51 to B53) with it, one full test (John, 2026-12-31: "Add to the build list") | chat with John ("Start building"). **Merged 2026-12-31** | main | none | none | none |
 | B55 | Back end look-over, round 2: S-3680 (out of line), S-3690 (buttons), S-3700 (finding your way), S-3710 (wording), after B54 (John, 2026-12-31: "Add to the build list") | not started; wait for John's word to build | B54 | none | none | none |
 
 - Branches are `autopilot/list-b<n>`. "Starts from" another group's branch means that branch's newest commit, whether or not it is merged; if it is on main by then, start from main. If what you need isn't pushed yet, do your chat's other work first, then look every 10 minutes for up to 2 hours.
