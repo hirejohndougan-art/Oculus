@@ -1078,6 +1078,10 @@ function contentsPageOf(request: OculusRequest): number {
 
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** How long a page's picture waits for a read slot, and how many may wait at once. */
+export const SLOT_WAIT_MS = 10_000;
+export const MAX_SLOT_WAITERS = 128;
+
 /**
  * The public pool's connections, counted: a read takes a slot or is refused
  * at once, so requests never queue for a connection behind slow reads. The
@@ -1085,6 +1089,7 @@ const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
  */
 export class ReadSlots {
   private running = 0;
+  private readonly waiting: (() => void)[] = [];
   constructor(readonly size: number) {
     if (!Number.isInteger(size) || size < 1 || size > 100) {
       throw new RangeError("maxConcurrent must be a whole number from 1 to 100");
@@ -1097,7 +1102,35 @@ export class ReadSlots {
     return true;
   }
   give(): void {
+    // A waiting picture gets the slot itself, so it is never free in between.
+    const next = this.waiting.shift();
+    if (next !== undefined) {
+      next();
+      return;
+    }
     if (this.running > 0) this.running -= 1;
+  }
+  /**
+   * Takes a slot, waiting up to `waitMs` for one, in turn; false when none
+   * came free or `MAX_SLOT_WAITERS` already wait. For a page's pictures: a
+   * browser asks for several at once, and one refused stays a broken image
+   * until the page is loaded again.
+   */
+  async wait(waitMs = SLOT_WAIT_MS): Promise<boolean> {
+    if (this.take()) return true;
+    if (this.waiting.length >= MAX_SLOT_WAITERS) return false;
+    return new Promise((resolve) => {
+      const mine = (): void => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
+        const at = this.waiting.indexOf(mine);
+        if (at >= 0) this.waiting.splice(at, 1);
+        resolve(false);
+      }, waitMs);
+      this.waiting.push(mine);
+    });
   }
 }
 

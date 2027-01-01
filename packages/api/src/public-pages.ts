@@ -7964,6 +7964,7 @@ export function publicPages(options: PublicPageOptions): {
       if (asked !== undefined) asked.busy = true;
       return false;
     },
+    wait: (): Promise<boolean> => sharedSlots.wait(),
     give: (): void => {
       sharedSlots.give();
     },
@@ -14263,7 +14264,7 @@ export function publicPages(options: PublicPageOptions): {
           // Shown only to this signed-in visitor (T-172c): nothing keeps a copy.
           let membersOnly = false;
           try {
-            if (!slots.take()) throw new Refusal(503, "busy");
+            if (!(await slots.wait())) throw new Refusal(503, "busy");
             let file: PublicFile | undefined;
             // Whose picture it is: another site's, in an exhibit of this one (T-207j).
             let owner = site;
