@@ -17,7 +17,7 @@
 // Exit codes: 0 every check passed, 1 one failed, 2 it can't run here.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -170,6 +170,8 @@ async function main(args) {
   const env = { ...process.env };
   const postgresPassword = env.OCULUS_CHECK_POSTGRES_PASSWORD ?? "";
   for (const name of Object.keys(env)) if (/^(OCULUS_|PG)/i.test(name)) delete env[name];
+  // The window of its own; the last step has the browser and the icon (S-3790).
+  env.OCULUS_DESKTOP_OPEN_IN = "window";
   const profile = join(env.LOCALAPPDATA, "Oculus", "window");
   const edge = join(env["ProgramFiles(x86)"], "Microsoft", "Edge", "Application", "msedge.exe");
   must(existsSync(edge), "Edge isn't installed.");
@@ -211,10 +213,10 @@ async function main(args) {
   };
 
   /** Double-clicks start-oculus.cmd, more or less: runs it, keeping what it prints. */
-  const start = (answers = []) => {
+  const start = (answers = [], extra = {}) => {
     const child = spawn("cmd.exe", ["/d", "/c", "scripts\\start-oculus.cmd"], {
       cwd: root,
-      env,
+      env: { ...env, ...extra },
       stdio: ["pipe", "pipe", "pipe"],
     });
     const run = { child, output: "", stoppingAt: undefined, endedAt: undefined, code: undefined };
@@ -385,6 +387,8 @@ async function main(args) {
         const secret = `Invented-${randomBytes(9).toString("hex")}`;
         const run = start([
           postgresPassword,
+          // Ask people to sign in (S-3790).
+          "yes",
           "Invented Historical Society",
           "Invented Archive",
           "Pat Example",
@@ -505,6 +509,86 @@ async function main(args) {
         await endEdge();
         const next = start();
         await closes(next, byX(await opened(next, "11-after-power-cut")));
+      },
+    ],
+    [
+      "In the browser, in front, with the icon beside the clock: it opens it again and stops it (S-3790)",
+      async () => {
+        const browser = { OCULUS_DESKTOP_OPEN_IN: "browser" };
+        rule("HideFirstRunExperience", 1);
+        const inBrowser = (w) =>
+          w.class === "Chrome_WidgetWin_1" && !/^Oculus$/.test(w.title) && /Oculus/.test(w.title);
+        /** Oculus's page is up in an ordinary browser window, and that window is in front. */
+        const inFront = async (name) => {
+          try {
+            await until(
+              async () => {
+                if (!(await look()).windows.some(inBrowser)) return false;
+                if (await covered()) return true;
+                return /^Chrome_WidgetWin_1 \| .*Oculus/.test(
+                  (await helper.ask({ do: "desk" })).front,
+                );
+              },
+              90_000,
+              "The browser didn't come to the front with Oculus.",
+            );
+          } finally {
+            await picture(name);
+          }
+        };
+        const closeBrowser = async () => {
+          await endEdge();
+          spawnSync("taskkill", ["/F", "/T", "/IM", "chrome.exe"], { stdio: "ignore" });
+          await until(
+            async () => !(await look()).windows.some(inBrowser),
+            15_000,
+            "The browser didn't close.",
+          );
+        };
+        const stillRuns = async () =>
+          must((await helper.ask({ do: "tray", press: "count" })) === 1, "The icon is gone.");
+        try {
+          const run = start([], browser);
+          await until(() => run.endedAt !== undefined, 120_000, "The black window stayed open.");
+          must(run.code === 0, `start-oculus.cmd ended with code ${String(run.code)}.`);
+          await inFront("12-in-the-browser");
+          await closeBrowser();
+          await sleep(5_000);
+          await stillRuns();
+          const pressed = await helper.ask({ do: "tray", press: "open" });
+          must(pressed === "done", `Clicking the icon: ${pressed}.`);
+          await inFront("13-from-the-icon");
+          await closeBrowser();
+          const again = start([], browser);
+          await until(() => again.endedAt !== undefined, 60_000, "The second start didn't end.");
+          must(again.code === 0, `The second start ended with code ${String(again.code)}.`);
+          await inFront("14-started-again");
+          await stillRuns();
+          const stopped = await helper.ask({ do: "tray", press: "stop" });
+          must(stopped === "done", `Stopping from the icon: ${stopped}.`);
+          const address = /running at (http:\S+)/.exec(run.output)?.[1] ?? "";
+          must(address !== "", "The black window didn't say the address.");
+          await until(
+            () =>
+              fetch(address).then(
+                () => false,
+                () => true,
+              ),
+            30_000,
+            "Oculus still answers after Stop Oculus.",
+          );
+          await until(
+            async () => (await helper.ask({ do: "tray", press: "count" })) === 0,
+            15_000,
+            "The icon stayed after Stop Oculus.",
+          );
+        } finally {
+          rule("HideFirstRunExperience", undefined);
+          await endEdge();
+          const log = join(env.APPDATA, "Oculus", "oculus.log");
+          if (existsSync(log))
+            console.log(`    oculus.log: ${readFileSync(log, "utf8").slice(-1500)}`);
+        }
       },
     ],
   ];

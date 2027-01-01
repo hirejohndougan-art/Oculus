@@ -81,7 +81,7 @@ async function probe(over: Partial<ProbeOptions> = {}): Promise<{
   const windows: { command: string; args: readonly string[] }[] = [];
   const defaults: string[] = [];
   const code = await runDesktopProbe({
-    env: { OCULUS_DESKTOP_HOME: folder },
+    env: { OCULUS_DESKTOP_HOME: folder, OCULUS_DESKTOP_OPEN_IN: "window" },
     platform: "linux",
     out: (line) => out.push(line),
     err: (line) => err.push(line),
@@ -186,6 +186,9 @@ describe("asking whether Oculus already runs (S-034e)", () => {
       // No app-window browser: the default browser instead.
       const plain = await probe({ findBrowser: () => undefined });
       expect(plain).toMatchObject({ code: 0, windows: [], defaults: [real.url] });
+      // Unless it opens in a window of its own, always the person's browser (S-3790).
+      const browser = await probe({ env: { OCULUS_DESKTOP_HOME: folder } });
+      expect(browser).toMatchObject({ code: 0, windows: [], defaults: [real.url] });
     } finally {
       await real.close();
     }

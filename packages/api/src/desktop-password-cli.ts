@@ -41,8 +41,11 @@ import {
   DesktopError,
   readDesktopSettings,
   settingsFolder,
+  writeDesktopSettings,
   type Env,
 } from "./desktop.js";
+
+import { NO_ACCOUNT_EMAIL } from "./desktop-database-cli.js";
 
 type Line = (line: string) => void;
 
@@ -73,11 +76,15 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   const { ask, out, err } = options;
   const platform = options.platform ?? process.platform;
   let url: string | undefined;
+  let folder: string;
+  let noAccount: boolean;
   try {
-    const folder = settingsFolder(platform, options.env, options.home ?? homedir());
+    folder = settingsFolder(platform, options.env, options.home ?? homedir());
     // An acceptance by the computer's administrator is said at every start (S-088b).
     for (const note of checkSettingsFolder(folder, platform, options.uid)) err(note);
-    url = readDesktopSettings(folder).databaseUrl;
+    const settings = readDesktopSettings(folder);
+    url = settings.databaseUrl;
+    noAccount = settings.noAccount === true;
   } catch (error) {
     if (error instanceof DesktopError) {
       err(error.message);
@@ -93,7 +100,9 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   }
 
   out("This sets a new password for an Oculus account on this computer.");
-  const email = await ask("The account's email address: ", { secret: false });
+  const email = noAccount
+    ? NO_ACCOUNT_EMAIL
+    : await ask("The account's email address: ", { secret: false });
   if (email === undefined || email.trim() === "") {
     err("No email address was given. Nothing was changed.");
     return 1;
@@ -111,6 +120,7 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
       err(RESTORE_UNFINISHED_MESSAGE);
       return 1;
     }
+    if (noAccount) return await firstPassword(db, folder, options);
     // This console is the mailbox: the token stays in this process.
     let token: string | undefined;
     const settled = new Promise<string>((resolve) => {
@@ -173,6 +183,37 @@ export async function runDesktopPassword(options: DesktopPasswordOptions): Promi
   } finally {
     await db.close();
   }
+}
+
+/** The first password where Oculus was set up without an account (S-3790). */
+async function firstPassword(
+  db: Database,
+  folder: string,
+  { ask, out, err, finished }: DesktopPasswordOptions,
+): Promise<number> {
+  const { setDesktopPassword } = await import("@oculus/db/on-demand");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const password = await ask("New password: ", { secret: true });
+    if (password === undefined) break;
+    const again = await ask("New password again: ", { secret: true });
+    if (again !== password) {
+      err("The two passwords aren't the same. Try again.");
+      continue;
+    }
+    const made = await setDesktopPassword(db, { email: NO_ACCOUNT_EMAIL, password });
+    if (made.ok) {
+      finished?.();
+      writeDesktopSettings(folder, { noAccount: false });
+      out(
+        `Done. Stop Oculus and start it again. It still opens by itself, and sensitive steps now ask for this password. To be asked each time Oculus opens, put "askForPassword": true in desktop.json and sign in as ${NO_ACCOUNT_EMAIL}.`,
+      );
+      return 0;
+    }
+    err(made.issues.map((i) => i.message).join(" "));
+    if (!made.issues.every((i) => i.path[0] === "password")) return 1;
+  }
+  err("No password was set. Nothing was changed.");
+  return 1;
 }
 
 // Through a link too: Node gives this module its real path (S-1537).

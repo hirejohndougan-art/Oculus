@@ -32,6 +32,7 @@ import {
   setUpFirstInstallAsBefore,
   type TestDatabase,
 } from "../../db/src/test-database.fixtures.js";
+import type { StartTray } from "./desktop-tray.js";
 import { runDesktop, type DesktopOptions, type WindowProcess } from "./desktop-cli.js";
 import { databaseLabel, updateBackupTag } from "./desktop.js";
 
@@ -132,6 +133,8 @@ function start(overrides: Partial<DesktopOptions> & { env?: DesktopOptions["env"
       OCULUS_DESKTOP_HOME: folder,
       OCULUS_DATABASE_URL: setUp.url,
       OCULUS_DESKTOP_BROWSER: "/invented/browser",
+      // The window of its own; the browser and the icon have tests below (S-3790).
+      OCULUS_DESKTOP_OPEN_IN: "window",
       OCULUS_FILES_DIR: filesFolder,
       ...overrides.env,
     },
@@ -481,6 +484,65 @@ describe("npm run desktop", () => {
     expect(run.windows).toHaveLength(0);
     run.stop();
     expect(await run.done).toBe(0);
+  });
+
+  describe("in the person's browser, with the icon beside the clock (S-3790)", () => {
+    const inBrowser = { OCULUS_DESKTOP_OPEN_IN: "browser" };
+    function icons(kinds: ("there" | "not shown")[]) {
+      const shown: {
+        address: string;
+        open: boolean;
+        closed: boolean;
+        end: (how: "stop" | "lost") => void;
+      }[] = [];
+      const startTray: StartTray = (input) => {
+        if (kinds.shift() === "not shown") return Promise.resolve(undefined);
+        let end: (how: "stop" | "lost") => void = () => undefined;
+        const ended = new Promise<"stop" | "lost">((resolve) => (end = resolve));
+        const icon = { ...input, closed: false, end };
+        shown.push(icon);
+        return Promise.resolve({ ended, close: () => (icon.closed = true) });
+      };
+      return { shown, startTray };
+    }
+
+    it("opens the browser once, keeps running, and stops from the icon", async () => {
+      const { shown, startTray } = icons([]);
+      const told: string[] = [];
+      const run = start({ env: inBrowser, startTray, running: (a) => told.push(a) });
+      const url = await running(run);
+      const icon = await until(() => shown[0]);
+      expect(told).toEqual([url]);
+      expect(icon).toMatchObject({ address: url, open: true });
+      // The icon opens the browser itself, so that it comes to the front.
+      expect(run.defaults).toEqual([]);
+      expect(run.windows).toEqual([]);
+      // Gone by itself (Explorer restarted it, say): put back, with no new page.
+      icon.end("lost");
+      const back = await until(() => shown[1]);
+      expect(back.open).toBe(false);
+      back.end("stop");
+      expect(await run.done).toBe(0);
+      expect(back.closed).toBe(true);
+      await expect(fetch(url)).rejects.toThrow();
+    });
+
+    it("opens the window where the icon can't be shown, so that closing it still stops Oculus", async () => {
+      const run = start({ env: inBrowser, startTray: icons(["not shown"]).startTray });
+      await running(run);
+      const window = await until(() => run.windows[0]);
+      window.close();
+      expect(await run.done).toBe(0);
+    });
+
+    it("without an icon, opens the browser and stops with Ctrl+C", async () => {
+      const run = start({ env: inBrowser });
+      const url = await running(run);
+      expect(await until(() => run.defaults[0])).toBe(url);
+      expect(run.windows).toEqual([]);
+      run.stop();
+      expect(await run.done).toBe(0);
+    });
   });
 
   it("keeps running when the window is handed to a browser already open", async () => {

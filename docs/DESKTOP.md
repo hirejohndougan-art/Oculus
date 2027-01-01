@@ -1,6 +1,6 @@
 # Running Oculus on your own computer
 
-Oculus is a web app, but you can run it on one computer and use it in its own window. Nothing goes on the internet. Your records stay in a PostgreSQL database on that computer (D-088).
+Oculus is a web app, but you can run it on one computer and use it in your browser there. Nothing goes on the internet. Your records stay in a PostgreSQL database on that computer (D-088).
 
 These steps are for Windows 11. On a Mac or Linux they are the same, except that in a terminal in the Oculus folder you run `npm ci && npm run build`, then `npm run desktop:database` once, then `npm run desktop` each time.
 
@@ -8,7 +8,7 @@ These steps are for Windows 11. On a Mac or Linux they are the same, except that
 
 1. **Node.js 22 or newer** (26 is best) from https://nodejs.org/, and **Git** from https://git-scm.com/.
 2. **PostgreSQL 15 or newer** from https://www.postgresql.org/download/windows/ (the EDB installer, about 10 minutes). It asks you to choose a password for the `postgres` account. Write it down; you need it once, below.
-3. **Edge or Chrome.** Windows 11 already has Edge. Oculus opens in an Edge window with no tabs or address bar.
+3. **A browser.** Oculus opens in the one you use already; Windows 11 comes with Edge.
 
 ## Get Oculus, once
 
@@ -22,17 +22,18 @@ That makes an `Oculus` folder wherever the Command Prompt was (usually your user
 
 ## Start Oculus
 
-Double-click `scripts\start-oculus.cmd` in the Oculus folder. To make a desktop icon, right-click it and choose **Show more options › Send to › Desktop (create shortcut)**. To give the shortcut the Oculus icon, right-click it, choose **Properties › Change Icon… › Browse…**, and pick `design\icon\favicon.ico` in the Oculus folder (T-109). The Oculus window itself shows the icon on its own: the app reads it from the admin's manifest.
+Double-click `scripts\start-oculus.cmd` in the Oculus folder. To make a desktop icon, right-click it and choose **Show more options › Send to › Desktop (create shortcut)**. To give the shortcut the Oculus icon, right-click it, choose **Properties › Change Icon… › Browse…**, and pick `design\icon\favicon.ico` in the Oculus folder (T-109).
 
 - The first time it installs what Oculus needs (this needs the internet) and builds Oculus (a few minutes). After an update it builds Oculus again first; it installs again only when the update changed what Oculus needs, so most updates start without the internet.
-- **The very first time** it then sets up Oculus's database (T-057). It asks for the `postgres` password you chose when installing PostgreSQL (used once, never saved), then your organization's name, the first site's name, your name and email, your time zone (press Enter to take this computer's; it decides the day access restrictions end) and the password you'll sign in with. It makes three accounts in PostgreSQL just for Oculus (one of them can only read what the public may see, for the public sites), with long random passwords kept in `%APPDATA%\postgresql\pgpass.conf`, and writes `%APPDATA%\Oculus\desktop.json`. If making the database goes wrong, it removes what it made, so you can simply try again. If it was stopped partway (the window closed, the computer restarted) and left Oculus's accounts or an empty database behind, the next try says so and offers to remove them and start again; it only offers when they hold nothing and have no rights anywhere else, and only removes them when you type `yes`. If a setup answer goes wrong (say the two passwords don't match), the database is kept and the next double-click asks the setup questions again.
+- **The very first time** it then sets up Oculus's database (T-057). It asks for the `postgres` password you chose when installing PostgreSQL (used once, never saved), then **whether Oculus should ask you to sign in on this computer** (S-3790). Yes: it asks for your organization's name, the first site's name, your name and email, your time zone (press Enter to take this computer's; it decides the day access restrictions end) and a password, and you sign in each time Oculus opens. No: it asks only for the three names, and Oculus just opens (see [Going straight in](#going-straight-in)). It makes three accounts in PostgreSQL just for Oculus (one of them can only read what the public may see, for the public sites), with long random passwords kept in `%APPDATA%\postgresql\pgpass.conf`, and writes `%APPDATA%\Oculus\desktop.json`. If making the database goes wrong, it removes what it made, so you can simply try again. If it was stopped partway (the window closed, the computer restarted) and left Oculus's accounts or an empty database behind, the next try says so and offers to remove them and start again; it only offers when they hold nothing and have no rights anywhere else, and only removes them when you type `yes`. If a setup answer goes wrong (say the two passwords don't match), the database is kept and the next double-click asks the setup questions again.
 - Each start also checks access restrictions (T-034f): records whose restriction ended are put back on the public site, and records a new restriction or unsigned deed holds back are taken off it. Each change shows in the record's history.
-- Oculus opens in its own window, and on this computer it goes straight in, in any web browser too (S-3760; see [Going straight in](#going-straight-in)). When it does ask, you sign in with your password alone: two-step sign-in is optional here (John, 2026-12-01; D-216), and the window says so the first time. See [Two-step sign-in on this computer](#two-step-sign-in-on-this-computer).
-- **Closing the Oculus window stops Oculus.** The black window behind it is Oculus running; leave it open while you work.
-- Starting it again while it's open just opens another window. It never installs or builds anything under a running Oculus, even after an update: the update is used the next time you start Oculus after closing it. **One exception:** the first update to this version (from a copy older than it) can't ask whether Oculus is open, and always installs and builds, so close Oculus before starting it that once. And if the launcher's own check can't run (say an install was interrupted), it goes on to install and build again rather than stop, even if Oculus happens to be open: if that happens, close Oculus and start it again.
+- Oculus opens in your browser, in front, and the black window closes (S-3790). Unless you chose to sign in, it goes straight in (S-3760; see [Going straight in](#going-straight-in)). When it does ask, you sign in with your password alone: two-step sign-in is optional here (John, 2026-12-01; D-216), and Oculus says so the first time. See [Two-step sign-in on this computer](#two-step-sign-in-on-this-computer).
+- **Oculus keeps running when you close the browser.** Its icon beside the clock (Windows may keep it under the **^** arrow; drag it out to always see it) opens it again in the browser, in front. **To stop Oculus, right-click the icon and choose Stop Oculus.** What it says while it runs is in `%APPDATA%\Oculus\oculus.log`.
+- On a Mac or Linux there is no icon: Oculus opens in the browser, and Ctrl+C in the terminal stops it.
+- **To have a window of its own instead**, as before S-3790, add `"openIn": "window"` to `desktop.json`: an Edge or Chrome window with no tabs or address bar. Closing that window stops Oculus, and the black window stays open behind it. If Windows doesn't let Oculus show its icon, it opens that way by itself.
+- Starting it again while it runs just opens it in the browser. It never installs or builds anything under a running Oculus, even after an update: the update is used the next time you start Oculus after stopping it. **One exception:** the first update to this version (from a copy older than it) can't ask whether Oculus is open, and always installs and builds, so close Oculus before starting it that once. And if the launcher's own check can't run (say an install was interrupted), it goes on to install and build again rather than stop, even if Oculus happens to be open: if that happens, close Oculus and start it again.
 - If you double-click it twice while it's updating, the second window says to wait for the first.
-- If closing the window ever leaves the black window running, click it and press Ctrl+C to stop Oculus.
-- On a Mac, quit the Oculus window with Cmd+Q; closing it isn't enough.
+- With a window of its own on a Mac, quit it with Cmd+Q; closing it isn't enough.
 - While it runs, Oculus tidies up by itself: every hour (starting five minutes after it opens) it deletes ended sign-ins and old reset links. There's nothing to schedule (S-063). The "someone is guessing your two-step codes" emails go out only once email is set up (see below); when it is, the ones from the last day are sent and older ones are only recorded.
 
 ## Your public sites
@@ -61,9 +62,10 @@ The Claude desktop app can work in this Oculus and add photos and files to it (S
 
 ## Going straight in
 
-On this computer Oculus doesn't ask who you are (John, 2027-01-01; D-1510): its window, and its address in any browser here, open signed in as the one person who uses it. **Anyone who can use this computer while Oculus is open can see and change everything in it**, donors' details included. Lock the computer when you leave it, or turn this off.
+On this computer Oculus doesn't ask who you are (John, 2027-01-01; D-1510): its address, in any browser here, opens signed in as the one person who uses it. **Anyone who can use this computer while Oculus is open can see and change everything in it**, donors' details included. Lock the computer when you leave it, or turn this off.
 
-- Sensitive steps, such as backups' settings and people's roles, still ask for your password.
+- Sensitive steps, such as backups' settings and people's roles, still ask for your password. If Oculus was set up without an account, there is no password, so they only ask you to confirm.
+- **To add a password later** to an Oculus set up without an account, run `npm run desktop:password` in the Oculus folder, then stop Oculus and start it again. It says the address to sign in with (an account's address can't be changed). Do this before giving a second person an account, since Oculus then asks who you are.
 - It asks you to sign in when more than one person has an account in this Oculus (so the record of who changed what stays true), or when you turned on two-step sign-in for yourself.
 - If you sign out, it stays signed out, with an **Open Oculus** button.
 - **To be asked every time**, add `"askForPassword": true` to `desktop.json` and start Oculus again.
@@ -91,7 +93,7 @@ On a server, everyone signs in with a password **and** a second step (a code fro
 
 **Oculus gets the latest from GitHub each time you start it (D-221).** When Oculus isn't already open, `start-oculus.cmd` first runs `git pull --ff-only` in the Oculus folder, then builds what changed as below. So to update, close Oculus and start it again. It never stops Oculus from starting: with no internet, no Git, or changes made in the folder that are in the way, it says so and starts the version you have. It follows `main`, which the nightly sessions merge to (D-003), so you get each night's work, reviewed or not, the next time you start it; the backup before a database change (below) is the way back. To stop it, add `"updateFromGitHub": false` to `desktop.json`, and update by hand as below.
 
-To update by hand: close Oculus first. Then, in the Oculus folder, `git pull` (or replace the folder's contents with a new download, keeping nothing of the old one), and double-click `start-oculus.cmd` as usual. It sees what changed by itself (it doesn't need git for that) and builds Oculus again; it needs the internet for a minute only when the update changed what Oculus needs, and says so. If you forget to close Oculus first, the double-click just opens another window on the running one; close it and start again to use the update. If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
+To update by hand: stop Oculus first. Then, in the Oculus folder, `git pull` (or replace the folder's contents with a new download, keeping nothing of the old one), and double-click `start-oculus.cmd` as usual. It sees what changed by itself (it doesn't need git for that) and builds Oculus again; it needs the internet for a minute only when the update changed what Oculus needs, and says so. If you forget to stop Oculus first, the double-click just opens the running one; stop it and start again to use the update. If the update changes the database, Oculus backs it up first and says where the backup is. If it can't make the backup, it changes nothing and says why. (It finds PostgreSQL's backup tools in `C:\Program Files\PostgreSQL`; if you installed PostgreSQL somewhere else, set `PG_BIN` to its `bin` folder.)
 
 To undo an update with one of those backups, ask for help: it means making a new, empty database in pgAdmin owned by `oculus_owner`, restoring into it with `npm run db:restore`, and pointing `desktop.json` at it. It rebuilds Oculus and updates the database by itself. After a restore everyone signs in again, and anything changed since that backup (a password, a two-step set-up, a role) is back as it was then. If the update you are undoing was the one that added public sites on this computer (T-071), an older Oculus refuses `desktop.json`'s `publicDatabaseUrl` and `publicPorts`: remove those two lines from the file before starting the older one (S-116).
 
@@ -132,11 +134,16 @@ Afterwards, anyone whose set-up was turned off must sign in with their password 
 - all of that holds with Edge's Startup boost and its background running turned on;
 - with an everyday Edge open, Oculus has its own window, and closing either leaves the other;
 - a second start opens a second window, and only closing the last one stops Oculus;
-- after everything is ended at once with Oculus open, the next start works, with no "Oculus is already starting" and no offer to restore pages.
+- after everything is ended at once with Oculus open, the next start works, with no "Oculus is already starting" and no offer to restore pages;
+- in the browser (S-3790): the black window closes by itself, the browser comes to the front with Oculus, Oculus keeps running when the browser is closed, a click on the icon and a second start each bring it back in front, and **Stop Oculus** ends it and its icon.
+
+All but the last are checked with `OCULUS_DESKTOP_OPEN_IN=window`, the window of its own.
 
 GitHub's Windows 11 machine shows its new user a "Microsoft account" page over the whole screen, so the mouse and keyboard can't be tried there: that machine closes the window with the message its X sends, and says Alt+F4 and the taskbar were not tried. The Windows Server machine, with the same Edge and nothing over the screen, tries them all with a real mouse and keyboard. The pictures each run takes are kept for a week on the run's page.
 
 **What needs a person, once (John, 2027-01-01: it works right), about 3 minutes** on a Windows 11 computer with Oculus set up, since GitHub's machines are set up fresh each time and can't restart:
+
+(With `"openIn": "window"` in `desktop.json`.)
 
 1. Double-click `scripts\start-oculus.cmd`. The Oculus window should open Oculus and nothing else.
 2. Restart Windows with the window still open, then double-click it again. It should open as before, with no question about restoring pages.
@@ -160,6 +167,8 @@ Everything is optional. In `desktop.json`:
 - `"backupBeforeUpdate"`: `false` to skip the backup before an update changes the database (not recommended).
 - `"keepUpdateBackups"`: how many of those `before-update-*` backups to keep in the settings folder's `backups` folder (default 5; the oldest are removed once an update has finished, never while one keeps failing, and the backup made before an update's first try is kept through that update). Backups you make yourself, or rename, are never removed. Each database counts on its own (S-088b): a backup's name ends in a short tag for its database (never its address), so one settings folder used with two databases keeps that many of each; backups from before this change carry no tag and are never removed.
 - `"publicDatabaseUrl"`: the read-only account the public sites use (or `OCULUS_PUBLIC_DATABASE_URL`).
+- `"openIn"`: `"browser"` (default) or `"window"`, a window of its own (S-3790).
+- `"noAccount"`: written by the first-time setup when nobody has an account here; don't change it by hand (S-3790).
 - `"askForPassword"`: `true` to ask for the password each time Oculus is opened (default `false`; S-3760).
 - `"port"`: the port Oculus uses on this computer (default 4780; another free one if that's taken).
 - `"publicPorts"`: each site's public port, by site ID. Oculus fills this in itself (from 4781 up) and keeps it; change a number only if another program needs that port.

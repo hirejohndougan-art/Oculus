@@ -41,6 +41,7 @@ import {
   readSettingsAcceptances,
   updateBackupName,
   updateBackupTag,
+  opensIn,
   readDesktopSettings,
   readLock,
   settingsFolder,
@@ -1310,6 +1311,17 @@ describe("asking for the password on this computer (S-3760)", () => {
       expect(readDesktopSettings(folder).askForPassword).toBe(true);
       writeFileSync(file, JSON.stringify({ askForPassword: "yes" }));
       expect(() => readDesktopSettings(folder)).toThrow(/askForPassword/);
+      // S-3790: no account, and where it opens (the person's browser unless told).
+      writeFileSync(file, JSON.stringify({ noAccount: true, openIn: "window" }));
+      const settings = readDesktopSettings(folder);
+      expect(settings.noAccount).toBe(true);
+      expect(opensIn({}, {})).toBe("browser");
+      expect(opensIn({}, settings)).toBe("window");
+      expect(opensIn({ OCULUS_DESKTOP_OPEN_IN: "browser" }, settings)).toBe("browser");
+      for (const wrong of [{ noAccount: 1 }, { openIn: "tab" }]) {
+        writeFileSync(file, JSON.stringify(wrong));
+        expect(() => readDesktopSettings(folder)).toThrow(/noAccount|openIn/);
+      }
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }

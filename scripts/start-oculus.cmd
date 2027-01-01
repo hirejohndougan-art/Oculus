@@ -1,11 +1,12 @@
 @echo off
-rem Starts Oculus on this computer in its own window (T-056, D-088).
-rem Double-click this file, or make a desktop shortcut to it. Closing the
-rem Oculus window stops it. The very first time it also sets up Oculus's
+rem Starts Oculus on this computer and opens it in your browser (T-056, D-088).
+rem Double-click this file, or make a desktop shortcut to it. This window
+rem closes once Oculus runs; its icon beside the clock opens it again and
+rem stops it (S-3790). The very first time it also sets up Oculus's
 rem database (T-057) and asks a few questions. The first time, and after each
 rem update, it builds Oculus first, which takes a few minutes; it installs
 rem what Oculus needs (from the internet) only when an update changes that.
-rem If Oculus is already open, it just opens another window on it (S-034e).
+rem If Oculus is already running, it just opens it (S-034e).
 setlocal
 cd /d "%~dp0.."
 
@@ -57,7 +58,7 @@ if not "%ERRORLEVEL%"=="0" goto failed
 
 :start
 rem Node directly (not npm run), so its exit code arrives as it is.
-node packages\api\dist\desktop-cli.js
+node packages\api\dist\desktop-cli.js --background
 rem 3: the database is made but the setup questions were never finished.
 if "%ERRORLEVEL%"=="3" if not defined RETRIED (
   set "RETRIED=1"

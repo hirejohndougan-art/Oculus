@@ -31,6 +31,7 @@
  *
  * Exit codes: 0 done, 1 refused or failed, 2 usage.
  */
+import { randomBytes } from "node:crypto";
 import {
   closeSync,
   openSync,
@@ -290,6 +291,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
       // Made by an earlier run: finish its setup questions if they weren't.
       const finished = settings.publicDatabaseUrl === undefined ? undefined : options.finished;
       const code = await resume(
+        folder,
         settings.ownerDatabaseUrl,
         env,
         ask,
@@ -524,6 +526,7 @@ async function runUnlocked(options: DesktopDatabaseOptions): Promise<number> {
   }
 
   return firstSetup(
+    folder,
     withPassword(ownerAddress, ownerPassword),
     env,
     ask,
@@ -555,8 +558,37 @@ function expectedRoles(writerAddress?: string, readerAddress?: string): Expected
   };
 }
 
+/** Answers the question about signing in, instead of typing it: yes or no. */
+export const SIGN_IN_VARIABLE = "OCULUS_SETUP_SIGN_IN";
+
+/** The address of the one person where nobody has an account; no mail reaches it (RFC 2606). */
+export const NO_ACCOUNT_EMAIL = "this-computer@oculus.invalid";
+
+/** Whether Oculus should ask people to sign in here (S-3790); undefined if it isn't answered. */
+async function asksToSignIn(env: Env, ask: Ask, out: Line): Promise<boolean | undefined> {
+  const read = (text: string): boolean | undefined =>
+    /^(y|yes)$/i.test(text.trim()) ? true : /^(n|no|)$/i.test(text.trim()) ? false : undefined;
+  const given = env[SIGN_IN_VARIABLE];
+  if (given !== undefined && given.trim() !== "") {
+    const answer = read(given);
+    if (answer !== undefined) return answer;
+  }
+  out("Should Oculus ask you to sign in on this computer?");
+  out("- Yes: you make an account now, and type its password each time Oculus opens.");
+  out("- No: Oculus just opens. Anyone using this computer as you can open it.");
+  for (let tries = 0; tries < 3; tries++) {
+    const typed = await ask("Ask to sign in? (yes or no; press Enter for no): ", { secret: false });
+    if (typed === undefined) return undefined;
+    const answer = read(typed);
+    if (answer !== undefined) return answer;
+    out("Type yes or no.");
+  }
+  return undefined;
+}
+
 /** The first-time setup questions (T-055), as the owner. */
 async function firstSetup(
+  folder: string,
   ownerUrl: string,
   env: Env,
   ask: Ask,
@@ -566,9 +598,15 @@ async function firstSetup(
   roles: ExpectedRoles,
 ): Promise<number> {
   out("");
-  out(
-    "Now the first-time setup: your organization, its first site, your own account and your time zone.",
-  );
+  out("Now the first-time setup.");
+  const signIn = await asksToSignIn(env, ask, out);
+  if (signIn === undefined) {
+    err("Setup stopped: the question wasn't answered. The database is kept; run this again.");
+    return 2;
+  }
+  // Before the account is made, so a stop in between never leaves a password
+  // nobody knows being asked for. With no account it is thrown away here.
+  writeDesktopSettings(folder, { noAccount: !signIn, askForPassword: signIn });
   const code = await runSetupCli(
     { ...env, OCULUS_DATABASE_URL: ownerUrl },
     ask,
@@ -578,7 +616,18 @@ async function firstSetup(
     undefined,
     // The writer got its grant above; the owner doesn't need one. Its
     // grants and the reader's are expected (S-102); anyone else's are not.
-    { identityGrant: false, roles },
+    {
+      identityGrant: false,
+      roles,
+      ...(signIn
+        ? {}
+        : {
+            noAccount: {
+              email: NO_ACCOUNT_EMAIL,
+              password: randomBytes(32).toString("base64url"),
+            },
+          }),
+    },
   );
   // A desktop install's database (T-105b, D-216): two-step sign-in is
   // optional here. Only the owner can make this mark; setup and a server
@@ -595,6 +644,7 @@ async function firstSetup(
 
 /** An earlier run made the database: finish the setup questions if they weren't answered. */
 async function resume(
+  folder: string,
   ownerAddress: string,
   env: Env,
   ask: Ask,
@@ -655,7 +705,7 @@ async function resume(
     return 1;
   }
   out("Oculus's database is made, but the first-time setup wasn't finished.");
-  return firstSetup(ownerAddress, env, ask, out, err, finished, roles);
+  return firstSetup(folder, ownerAddress, env, ask, out, err, finished, roles);
 }
 
 /**

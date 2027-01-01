@@ -26,11 +26,15 @@ import {
   grantWriterRole,
   migrate,
   openDatabase,
+  signIn,
   sql,
   Sql,
 } from "@oculus/db";
 import { runDesktop } from "./desktop-cli.js";
+import { readDesktopSettings } from "./desktop.js";
+import { runDesktopPassword } from "./desktop-password-cli.js";
 import {
+  NO_ACCOUNT_EMAIL,
   READER_ONLY_FAILED,
   SETUP_LOCK,
   runDesktopDatabase,
@@ -231,6 +235,8 @@ describe("npm run desktop:database, then npm run desktop", () => {
       OCULUS_SETUP_EMAIL: "root@example.org",
       // Asked before the passwords otherwise (T-034g).
       OCULUS_SETUP_TIME_ZONE: "America/Chicago",
+      // Whether to ask people to sign in (S-3790); its own tests are below.
+      OCULUS_SETUP_SIGN_IN: "yes",
       ...extra,
     };
   }
@@ -592,6 +598,67 @@ describe("npm run desktop:database, then npm run desktop", () => {
       await admin.close();
     }
   });
+
+  it("without an account: asks no address or password, and makes one later (S-3790)", async () => {
+    const n = names("noacc");
+    const lines: string[] = [];
+    const asked = answers([ADMIN_PASSWORD, "perhaps", ""]);
+    const code = await runDesktopDatabase({
+      env: env({
+        OCULUS_SETUP_SIGN_IN: "",
+        OCULUS_SETUP_EMAIL: "",
+        OCULUS_SETUP_TIME_ZONE: "",
+      }),
+      ask: asked.ask,
+      out: (l) => lines.push(l),
+      err: (l) => lines.push(`ERR ${l}`),
+      names: n,
+    });
+    expect(code, lines.join("\n")).toBe(0);
+    expect(asked.asked.slice(1).every((q) => q.startsWith("Ask to sign in?"))).toBe(true);
+    expect(lines.join("\n")).not.toContain(NO_ACCOUNT_EMAIL);
+    expect(readDesktopSettings(folder)).toMatchObject({ noAccount: true, askForPassword: false });
+
+    const url = readDesktopSettings(folder).databaseUrl ?? "";
+    process.env.PGPASSFILE = join(folder, "pgpass");
+    const db = openDatabase(url, { max: 1 });
+    const signsIn = async (email: string, password: string) =>
+      (await signIn(db, { email, password, source: "127.0.0.1" })).ok;
+    const account = (list: (string | undefined)[]) =>
+      runDesktopPassword({
+        env: { OCULUS_DESKTOP_HOME: folder },
+        ask: answers(list).ask,
+        out: (l) => lines.push(l),
+        err: (l) => lines.push(`ERR ${l}`),
+      });
+    try {
+      expect(await account([undefined])).toBe(1);
+      expect(readDesktopSettings(folder).noAccount).toBe(true);
+      expect(
+        await account(["short", "short", ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]),
+        lines.join("\n"),
+      ).toBe(0);
+      expect(readDesktopSettings(folder).noAccount).toBe(false);
+      expect(await signsIn(NO_ACCOUNT_EMAIL, ACCOUNT_PASSWORD)).toBe(true);
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
+
+  it("where Oculus asks people to sign in, the account questions are asked and it asks each time", async () => {
+    const n = names("asks");
+    const asked = answers([ADMIN_PASSWORD, "Yes", ACCOUNT_PASSWORD, ACCOUNT_PASSWORD]);
+    const code = await runDesktopDatabase({
+      env: env({ OCULUS_SETUP_SIGN_IN: "" }),
+      ask: asked.ask,
+      out: () => undefined,
+      err: () => undefined,
+      names: n,
+    });
+    expect(code).toBe(0);
+    expect(asked.asked).toHaveLength(4);
+    expect(readDesktopSettings(folder)).toMatchObject({ noAccount: false, askForPassword: true });
+  }, 120_000);
 
   it("adds the public reader to a database an earlier version made (T-071)", async () => {
     const n = names("older");

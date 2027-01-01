@@ -21,7 +21,7 @@ const servers: Record<string, FastifyInstance> = {};
 
 beforeAll(async () => {
   w = await makeWorld();
-  const make = (extra: { desktop?: boolean; desktopOpens?: boolean }) =>
+  const make = (extra: { desktop?: boolean; desktopOpens?: boolean; desktopNoAccount?: boolean }) =>
     buildServer({
       env: TEST_ENV,
       routes: [
@@ -37,6 +37,7 @@ beforeAll(async () => {
       ],
     });
   servers.desktop = await make({ desktop: true, desktopOpens: true });
+  servers.noAccount = await make({ desktop: true, desktopOpens: true, desktopNoAccount: true });
   servers.asks = await make({ desktop: true });
   servers.web = await make({ desktopOpens: true });
   // One person uses this computer's Oculus.
@@ -141,6 +142,60 @@ describe("opening Oculus without signing in", () => {
       body: {},
     });
     expect(run.status, JSON.stringify(run.body)).toBe(202);
+  });
+
+  it("with no account on this computer, a sensitive step asks only for a yes (S-3790)", async () => {
+    const yes = (on: string, who: { cookie: string; csrf: string }) =>
+      call(on, "POST", "/api/reauthenticate", { ...who, body: { with: "yes" } });
+    const enter = async () => {
+      const cookie = (await call("noAccount", "POST", OPEN)).cookie ?? "";
+      const me = await call("noAccount", "GET", "/api/me", { cookie });
+      return { cookie, csrf: String(me.body.csrfToken), me: me.body };
+    };
+    const first = await enter();
+    expect(first.me.noPassword).toBe(true);
+    // Where there is an account, a yes is no answer.
+    expect((await call("desktop", "GET", "/api/me", first)).body.noPassword).toBeUndefined();
+    expect((await yes("desktop", first)).status).toBe(400);
+    expect((await yes("asks", first)).status).toBe(400);
+    expect((await yes("web", first)).status).toBe(400);
+    // Nor once a second person uses it.
+    await w.db.execute(
+      sql`UPDATE public.users SET disabled_at = NULL WHERE id = ${w.cataloger}::uuid`,
+    );
+    expect((await yes("noAccount", first)).status).toBe(400);
+    await w.db.execute(
+      sql`UPDATE public.users SET disabled_at = clock_timestamp() WHERE id = ${w.cataloger}::uuid`,
+    );
+    // Nor for a session that someone signed in to.
+    const [root] = await w.db.rows<{ email: string }>(
+      sql`SELECT email FROM public.users WHERE id = ${w.root}::uuid`,
+    );
+    const half = await call("noAccount", "POST", "/api/sign-in", {
+      body: { email: root?.email, password: TEST_PASSWORD },
+    });
+    const full = await call("noAccount", "POST", "/api/sign-in/desktop", {
+      cookie: half.cookie ?? "",
+      csrf: String(half.body.csrfToken),
+    });
+    expect(full.status, JSON.stringify([half.body, full.body])).toBe(200);
+    const typed = {
+      cookie: full.cookie ?? "",
+      csrf: String(
+        (await call("noAccount", "GET", "/api/me", { cookie: full.cookie ?? "" })).body.csrfToken,
+      ),
+    };
+    expect((await yes("noAccount", typed)).status).toBe(400);
+    const done = await yes("noAccount", first);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    const cookie = done.cookie ?? "";
+    const csrf = String((await call("noAccount", "GET", "/api/me", { cookie })).body.csrfToken);
+    const run = await call("noAccount", "POST", "/api/system/backups/run", {
+      cookie,
+      csrf,
+      body: {},
+    });
+    expect(run.body).not.toMatchObject({ error: "reauthentication_required" });
   });
 
   it("asks who it is once there is a second person", async () => {

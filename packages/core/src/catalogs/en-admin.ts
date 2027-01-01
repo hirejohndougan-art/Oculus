@@ -2570,6 +2570,8 @@ export const EN_ADMIN: Readonly<Record<string, string>> = /*#__PURE__*/ Object.f
     "The account is disabled. Enable it first.",
   "admin.people.person.check_the_form_and_try_again": "Check the form and try again.",
   "admin.people.reauth.confirm_it_s_you": "Confirm it's you",
+  "admin.people.reauth.just_say_yes":
+    "Nobody signs in on this computer, so there's no password to enter. Continue with this step?",
   "admin.people.reauth.for_changes_to_people": "For changes to people",
   "admin.people.reauth.and_a_code": " and a code",
   "admin.people.reauth.your_password": "Your password",

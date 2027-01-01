@@ -30,7 +30,10 @@ export function Reauth(props: {
   const [emailed, setEmailed] = useState<string>();
   // S-309 (D-342): someone the sign-in rules let in with the password alone
   // re-enters only the password (the server decides again).
-  const passwordOnly = useMe().data?.passwordOnly === true;
+  const me = useMe().data;
+  // S-3790: nobody here has a password, so the person only says yes.
+  const noPassword = me?.noPassword === true;
+  const passwordOnly = noPassword || me?.passwordOnly === true;
   const [provider, setProvider] = useState<string>();
   /** Whether the provider stands in for the password now. */
   const [there, setThere] = useState(false);
@@ -92,7 +95,7 @@ export function Reauth(props: {
     const typed = code.trim();
     // No code: the desktop version, for someone with no two-step set-up
     // (T-105b, D-216); the server asks for one otherwise.
-    const first = there ? { with: "provider" } : { password };
+    const first = noPassword ? { with: "yes" } : there ? { with: "provider" } : { password };
     const body =
       typed === ""
         ? first
@@ -131,10 +134,12 @@ export function Reauth(props: {
         {t("admin.people.reauth.confirm_it_s_you")}
       </h2>
       <p>
-        {t("admin.people.reauth.what_enter_your_password_what2_again", {
-          what: props.what ?? t("admin.people.reauth.for_changes_to_people"),
-          what2: passwordOnly ? "" : t("admin.people.reauth.and_a_code"),
-        })}
+        {noPassword
+          ? t("admin.people.reauth.just_say_yes")
+          : t("admin.people.reauth.what_enter_your_password_what2_again", {
+              what: props.what ?? t("admin.people.reauth.for_changes_to_people"),
+              what2: passwordOnly ? "" : t("admin.people.reauth.and_a_code"),
+            })}
       </p>
       {provider === undefined ? null : (
         <Button variant="secondary" onPress={() => void withProvider()}>
@@ -153,7 +158,7 @@ export function Reauth(props: {
             {t("admin.people.reauth.use_password")}
           </Button>
         </Note>
-      ) : (
+      ) : noPassword ? null : (
         <Field
           label={t("admin.people.reauth.your_password")}
           name="password"
@@ -183,7 +188,7 @@ export function Reauth(props: {
         <Button
           type="submit"
           variant="primary"
-          isDisabled={busy || (there ? code.trim() === "" : password === "")}
+          isDisabled={busy || (!noPassword && (there ? code.trim() === "" : password === ""))}
         >
           {t("admin.people.reauth.confirm_and_continue")}
         </Button>

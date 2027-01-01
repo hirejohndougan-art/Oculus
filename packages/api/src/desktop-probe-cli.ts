@@ -26,6 +26,7 @@ import {
   defaultOpenWindow,
   findAppBrowser,
   openOnRunning,
+  opensIn,
   probeLock,
   readDesktopSettings,
   settingsFolder,
@@ -33,6 +34,7 @@ import {
   type Env,
   type WindowProcess,
 } from "./desktop.js";
+import { openInFront } from "./desktop-tray.js";
 
 type Line = (line: string) => void;
 
@@ -89,24 +91,32 @@ export async function runDesktopProbe(options: ProbeOptions): Promise<number> {
   // The database this start would use, compared as the launcher does; when
   // the settings can't say (no desktop.json yet), the running one is used.
   let database: string | undefined;
+  let browser = opensIn(env, {}) === "browser";
   try {
-    database = databaseLabel(chooseDatabaseUrl(env, readDesktopSettings(folder), folder));
+    const settings = readDesktopSettings(folder);
+    browser = opensIn(env, settings) === "browser";
+    database = databaseLabel(chooseDatabaseUrl(env, settings, folder));
   } catch {
     database = undefined;
   }
   if (database !== undefined && state.lock.database !== database) {
     options.err(
-      `Oculus is already running with another database (${state.lock.database}). Close its window first.`,
+      `Oculus is already running with another database (${state.lock.database}). Stop it first.`,
     );
     return OTHER_DATABASE;
   }
-  options.out(`Oculus is already running at ${state.lock.url}. Opening another window on it.`);
+  options.out(`Oculus is already running at ${state.lock.url}. Opening it.`);
   openOnRunning(
     state.lock.url,
     windowProfileFolder(platform, env, folder),
-    options.findBrowser ?? (() => findAppBrowser(platform, env)),
+    browser ? () => undefined : (options.findBrowser ?? (() => findAppBrowser(platform, env))),
     options.openWindow ?? defaultOpenWindow,
-    options.openDefault ?? defaultOpenDefault,
+    options.openDefault ??
+      (browser
+        ? (address) => {
+            openInFront(address, defaultOpenDefault, platform);
+          }
+        : defaultOpenDefault),
   );
   return 0;
 }

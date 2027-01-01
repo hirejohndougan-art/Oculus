@@ -203,6 +203,8 @@ export const ES_ADMIN: Readonly<Record<string, string>> = Object.freeze({
   "admin.people.person.they_can_sign_in_again":
     "Podrá volver a iniciar sesión con su contraseña y su acceso en dos pasos.",
   "admin.people.reauth.confirm_it_s_you": "Confirme que es usted",
+  "admin.people.reauth.just_say_yes":
+    "Nadie inicia sesión en esta computadora, así que no hay contraseña que escribir. ¿Continuar con este paso?",
   "admin.people.reauth.for_changes_to_people": "Para cambios en las personas",
   "admin.people.reauth.your_password": "Su contraseña",
   "admin.people.reauth.code_from_your_app_or":

@@ -461,12 +461,25 @@ export interface DesktopSettings {
   updateFromGitHub?: boolean;
   /** Ask for the password each time, as before S-3760 (default false). */
   askForPassword?: boolean;
+  /**
+   * Set up without an account (S-3790): nobody knows a password here, so
+   * sensitive steps ask only for a yes. Written by `npm run desktop:database`.
+   */
+  noAccount?: boolean;
+  /** Where Oculus opens: the person's own browser (default), or a window of its own (S-3790). */
+  openIn?: "browser" | "window";
   port?: number;
   /**
    * Each site's public port on this computer, by site ID (T-071), kept so
    * its public address stays the same between starts.
    */
   publicPorts?: Record<string, number>;
+}
+
+/** Where Oculus opens: `OCULUS_DESKTOP_OPEN_IN` first, then desktop.json, then the browser. */
+export function opensIn(env: Env, settings: DesktopSettings): "browser" | "window" {
+  const given = env.OCULUS_DESKTOP_OPEN_IN?.trim();
+  return given === "window" || given === "browser" ? given : (settings.openIn ?? "browser");
 }
 
 /** True when a postgresql:// URL carries a password (in the userinfo or `?password=`). */
@@ -521,14 +534,19 @@ export function readDesktopSettings(folder: string): DesktopSettings {
         );
       }
       settings.backupBeforeUpdate = entry;
-    } else if (key === "askForPassword") {
+    } else if (key === "askForPassword" || key === "noAccount") {
       if (typeof entry !== "boolean") {
+        throw new DesktopError("settings_invalid", `"${key}" in ${file} must be true or false.`);
+      }
+      settings[key] = entry;
+    } else if (key === "openIn") {
+      if (entry !== "browser" && entry !== "window") {
         throw new DesktopError(
           "settings_invalid",
-          `"askForPassword" in ${file} must be true or false.`,
+          `"openIn" in ${file} must be "browser" or "window".`,
         );
       }
-      settings.askForPassword = entry;
+      settings.openIn = entry;
     } else if (key === "updateFromGitHub") {
       if (typeof entry !== "boolean") {
         throw new DesktopError(

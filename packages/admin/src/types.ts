@@ -56,6 +56,8 @@ export interface Me {
    * (S-309, D-342): re-entry for a sensitive change asks only for it.
    */
   readonly passwordOnly?: boolean;
+  /** This computer's Oculus was set up without an account (S-3790): re-entry asks only for a yes. */
+  readonly noPassword?: boolean;
 }
 
 export interface PendingState {

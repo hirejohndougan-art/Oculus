@@ -32,6 +32,12 @@ public static class Desk {
     EnumWindows((h, l) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
     return all;
   }
+  // Hidden ones too: the icon beside the clock listens in one (S-3790).
+  public static List<IntPtr> Of(uint pid) {
+    var all = new List<IntPtr>();
+    EnumWindows((h, l) => { if (Pid(h) == pid) all.Add(h); return true; }, IntPtr.Zero);
+    return all;
+  }
   [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint f, bool i, uint a);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int i, StringBuilder s, int n, out int need);
   [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
@@ -172,6 +178,34 @@ function Invoke-Command2($c) {
       }
       $open = @([Desk]::Visible() | ForEach-Object { "$([Desk]::Class($_)) $([Desk]::Title($_))" })
       return @{ done = $false; why = 'no Close window in the menu'; names = $seen; open = $open }
+    }
+    'tray' {
+      # What Windows sends the icon when it's clicked (S-3790): left opens
+      # Oculus; right shows its menu, where "Stop Oculus" is then pressed.
+      $tray = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+        Where-Object { $_.CommandLine -match 'oculus-tray\.ps1' -and $_.CommandLine -notmatch 'OnlyOpen' })
+      if ($c.press -eq 'count') { return $tray.Count }
+      if ($tray.Count -ne 1) { return "$($tray.Count) icons" }
+      $id = [uint32]$tray[0].ProcessId
+      $up = if ($c.press -eq 'open') { 0x0202 } else { 0x0205 }
+      foreach ($h in [Desk]::Of($id)) {
+        if ([Desk]::Class($h) -like 'WindowsForms10.*') { [void][Desk]::PostMessage($h, 0x0800, [IntPtr]::Zero, [IntPtr]$up) }
+      }
+      if ($c.press -eq 'open') { return 'done' }
+      for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 300
+        foreach ($h in [Desk]::Visible()) {
+          if ([Desk]::Pid($h) -ne $id) { continue }
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
+          foreach ($e in (Get-Elements $root)) {
+            if ($e.Current.Name -eq 'Stop Oculus') {
+              $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+              return 'done'
+            }
+          }
+        }
+      }
+      return 'no Stop Oculus in its menu'
     }
     'picture' {
       $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

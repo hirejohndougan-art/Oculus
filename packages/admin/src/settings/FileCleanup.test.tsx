@@ -122,6 +122,31 @@ describe("Clean up removed files", () => {
     expect(posts.map((p) => p.body)).toEqual([{}, {}]);
   });
 
+  it("where nobody has an account on this computer, asks only for a yes (S-3790)", async () => {
+    const user = userEvent.setup();
+    let runs = 0;
+    const sent = server(STATUS, {
+      "GET /api/me": [200, { ...me([A1]), systemAdmin: true, noPassword: true }],
+      "POST /api/system/files/cleanup": () => {
+        runs += 1;
+        return runs === 1
+          ? [403, { error: "reauthentication_required" }]
+          : [200, { ...STATUS, dryRun: false, deleted: none }];
+      },
+      "POST /api/reauthenticate": [200, { ok: true }],
+    });
+    renderAt("/settings/removed-files");
+    await user.click(await screen.findByRole("button", { name: "Run a clean-up step" }));
+    expect(await screen.findByText(/there's no password to enter/)).toBeTruthy();
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+    expect(screen.queryByLabelText(/Code from your app/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Confirm and continue" }));
+    await waitFor(() => {
+      expect(runs).toBe(2);
+    });
+    expect(sent.find((s) => s.path === "/api/reauthenticate")?.body).toEqual({ with: "yes" });
+  });
+
   it("says why nothing can be cleaned up when the folder isn't this database's", async () => {
     server({ available: false, problem: "lease_mismatch" });
     renderAt("/settings/removed-files");

@@ -31,7 +31,7 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   backup,
   checkWriterConnection,
@@ -72,6 +72,7 @@ import {
   DEFAULT_DESKTOP_PORT,
   DesktopError,
   databaseLabel,
+  opensIn,
   desktopBackupSettings,
   checkSettingsFolder,
   DEFAULT_KEEP_UPDATE_BACKUPS,
@@ -101,6 +102,8 @@ import {
   publicOriginFor,
   type HeldPublicPorts,
 } from "./desktop-public.js";
+import { holdOculus, RUNNING, startInBackground } from "./desktop-background.js";
+import { openInFront, startTrayWith, type StartTray, type Tray } from "./desktop-tray.js";
 import { PUBLIC_DATABASE_URL_ENV, PUBLIC_SITES_ENV } from "./public-sites.js";
 import type { OculusReply, OculusRequest, OculusRoute } from "./routes.js";
 
@@ -122,6 +125,10 @@ export interface DesktopOptions {
   openDefault?: (url: string) => void;
   /** Resolves when the person asks to stop (default: SIGINT or SIGTERM). */
   stopRequested?: () => Promise<void>;
+  /** Shows the icon beside the clock (S-3790); left out, the black window stops Oculus. */
+  startTray?: StartTray;
+  /** Told Oculus's address once it answers (S-3790). */
+  running?: (address: string) => void;
   /** Finds the app-window browser (default: `findAppBrowser`). */
   findBrowser?: () => string | undefined;
   /** The built admin's folder (tests). */
@@ -345,6 +352,8 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let ownerFromSettings: boolean;
   let backupFirst: boolean;
   let askForPassword: boolean;
+  let noAccount: boolean;
+  let inBrowser: boolean;
   let keepBackups: number;
   let wantedPort: number;
   let publicUrl: string | undefined;
@@ -385,7 +394,11 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     );
     wantedPort = settings.port ?? DEFAULT_DESKTOP_PORT;
     backupFirst = settings.backupBeforeUpdate !== false;
-    askForPassword = settings.askForPassword === true;
+    // Only for the database it was said of, never another one named in the environment.
+    noAccount = settings.noAccount === true && (fromEnvUrl ?? "").trim() === "";
+    // With no account there is no password to ask for.
+    askForPassword = settings.askForPassword === true && !noAccount;
+    inBrowser = opensIn(env, settings) === "browser";
     keepBackups = settings.keepUpdateBackups ?? DEFAULT_KEEP_UPDATE_BACKUPS;
     const fromEnv = env.OCULUS_PORT;
     if (fromEnv !== undefined && fromEnv !== "") {
@@ -427,12 +440,23 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   if (lock.kind === "running") {
     if (lock.lock.database !== database) {
       err(
-        `Oculus is already running with another database (${lock.lock.database}). Close its window first.`,
+        `Oculus is already running with another database (${lock.lock.database}). Stop it first.`,
       );
       return 1;
     }
-    out(`Oculus is already running at ${lock.lock.url}. Opening another window on it.`);
-    openOnRunning(lock.lock.url, profile, findBrowser, openWindow, openDefault);
+    out(`Oculus is already running at ${lock.lock.url}. Opening it.`);
+    openOnRunning(
+      lock.lock.url,
+      profile,
+      inBrowser ? () => undefined : findBrowser,
+      openWindow,
+      options.openDefault ??
+        (inBrowser
+          ? (address) => {
+              openInFront(address, defaultOpenDefault, platform);
+            }
+          : defaultOpenDefault),
+    );
     return 0;
   }
   const { setUrl, release } = lock;
@@ -445,6 +469,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let publicListeners: HeldPublicPorts | undefined;
   let app: FastifyInstance | undefined;
   let window: WindowProcess | undefined;
+  let tray: Tray | undefined;
   try {
     out(`Using the database ${database}.`);
     if (urlHasPassword(url)) {
@@ -751,6 +776,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
         desktop: true,
         // S-3760 (D-1510): nobody is asked to sign in, unless desktop.json says so.
         desktopOpens: !askForPassword,
+        desktopNoAccount: noAccount,
         extraRoutes: withPublic
           ? [
               instanceRoute,
@@ -809,7 +835,25 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     out(`Oculus is running at ${address}`);
 
     const stop = options.stopRequested?.() ?? defaultStopRequested();
-    const browser = findBrowser();
+    options.running?.(address);
+    if (inBrowser && options.startTray !== undefined) {
+      // The icon opens the browser itself, in front (S-3790).
+      let first = true;
+      for (let tries = 0; tries < 3; tries++) {
+        tray = await options.startTray({ address, open: first });
+        if (tray === undefined) break;
+        first = false;
+        const how = await Promise.race([tray.ended, stop.then(() => "stop" as const)]);
+        if (how === "stop") {
+          out("Stopping Oculus…");
+          return 0;
+        }
+        out("The icon beside the clock went away by itself; putting it back.");
+      }
+      tray = undefined;
+      out("Windows didn't let Oculus show its icon beside the clock, so it opens in a window.");
+    }
+    const browser = inBrowser && options.startTray === undefined ? undefined : findBrowser();
     let windowClosed: Promise<"closed" | "handed_off" | "failed"> | undefined;
     if (browser !== undefined) {
       const started = Date.now();
@@ -859,6 +903,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
     // Whatever happened, nothing is left running: the window, the server,
     // the pool and the lock.
     try {
+      tray?.close();
       window?.kill();
     } catch {
       // Already gone.
@@ -894,16 +939,52 @@ if (
   process.argv[1] !== undefined &&
   import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
-  const code = await runDesktop({
-    env: process.env,
-    out: (line) => {
-      console.log(line);
-    },
-    err: (line) => {
-      console.error(line);
-    },
-  });
+  const program = fileURLToPath(import.meta.url);
+  const how = process.argv[2];
+  const code =
+    how === "--hold"
+      ? await holdOculus(program, process.env)
+      : how === "--background" && inBackground(process.env)
+        ? await startInBackground({
+            program,
+            folder: settingsFolder(process.platform, process.env, homedir()),
+            env: process.env,
+            out: (line) => {
+              console.log(line);
+            },
+          })
+        : await runDesktop({
+            env: process.env,
+            out: (line) => {
+              console.log(line);
+            },
+            err: (line) => {
+              console.error(line);
+            },
+            ...(how === "--tray"
+              ? {
+                  startTray: startTrayWith(),
+                  running: (address: string) => {
+                    process.send?.({ [RUNNING]: address }, () => undefined);
+                  },
+                }
+              : {}),
+          });
   process.exitCode = code;
+}
+
+/**
+ * Whether `--background` goes to the background: on Windows, opening in the
+ * browser. Settings that can't be read are for the run itself to explain.
+ */
+function inBackground(env: Env): boolean {
+  if (process.platform !== "win32") return false;
+  try {
+    const folder = settingsFolder(process.platform, env, homedir());
+    return opensIn(env, readDesktopSettings(folder)) === "browser";
+  } catch {
+    return false;
+  }
 }
 
 /** The user a postgresql:// address names, if it names one (S-102). */

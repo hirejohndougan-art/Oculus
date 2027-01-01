@@ -11,12 +11,20 @@
  * provider's, and the password counts as entered a day ago. Every step that
  * asks for a password just entered still asks for it.
  */
-import { clientLabel, hashSessionToken, newSessionId, newSessionToken } from "@oculus/core";
-import type { UserId } from "@oculus/core";
+import {
+  checkNewPassword,
+  clientLabel,
+  hashPassword,
+  hashSessionToken,
+  newSessionId,
+  newSessionToken,
+} from "@oculus/core";
+import type { Issue, UserId } from "@oculus/core";
 import type { Database } from "./client.js";
-import { completeDesktopSignIn } from "./second-factor.js";
+import { completeDesktopSignIn, THIS_COMPUTER } from "./second-factor.js";
 import {
   callOptions,
+  endAllSessionsForUser,
   failureFor,
   inTransaction,
   policyFromSettings,
@@ -26,9 +34,6 @@ import {
   type SessionFailure,
 } from "./sessions.js";
 import { sql } from "./sql.js";
-
-/** In `signed_in_with`: this computer itself, never a provider's ID. */
-export const THIS_COMPUTER = "00000000-0000-4000-8000-00000000c0de";
 
 export interface DesktopNotOpened {
   readonly ok: false;
@@ -83,4 +88,51 @@ export async function openDesktop(
   } catch (error) {
     return failureFor(error, call) as SessionFailure;
   }
+}
+
+/**
+ * A first password for the one person of a desktop install set up without
+ * an account (S-3790, D-1511), in place of the one nobody was told. Their
+ * address `email` stays: an account's never changes. Run on the computer
+ * itself (`npm run desktop:password`); never on a database without the
+ * owner's desktop mark, nor once somebody else uses it. Ends their sessions.
+ */
+export async function setDesktopPassword(
+  db: Database,
+  input: { readonly email: string; readonly password: string },
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly issues: readonly Issue[] }> {
+  const gone = {
+    ok: false,
+    issues: [
+      {
+        path: ["account"],
+        code: "custom",
+        message: "This only sets the first password where one person uses Oculus on this computer.",
+      },
+    ],
+  } as const;
+  const [person] = await db.rows<{ id: UserId; name: string; organizations: string[] }>(sql`
+    SELECT u.id::text AS id, u.display_name AS name,
+           ARRAY(SELECT o.name FROM public.organizations o) AS organizations
+    FROM public.users u WHERE u.email = ${input.email}`);
+  if (person === undefined) return gone;
+  const password = checkNewPassword(input.password, {
+    email: input.email,
+    displayName: person.name,
+    words: person.organizations,
+  });
+  if (!password.ok) {
+    return { ok: false, issues: password.issues.map((i) => ({ ...i, path: ["password"] })) };
+  }
+  const hash = await hashPassword(password.value);
+  return inTransaction(db, async (tx) => {
+    const changed = await tx.execute(sql`
+      UPDATE public.users SET password_hash = ${hash}, password_changed_at = clock_timestamp()
+      WHERE id = ${person.id}::uuid AND public.desktop_install_marked()
+        AND NOT EXISTS (SELECT 1 FROM public.users o
+                        WHERE o.id <> ${person.id}::uuid AND o.disabled_at IS NULL)`);
+    if (changed !== 1) return gone;
+    await endAllSessionsForUser(tx, person.id);
+    return { ok: true } as const;
+  });
 }

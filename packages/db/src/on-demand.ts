@@ -1694,4 +1694,4 @@ export {
   siteDeletionsAsked,
 } from "./site-deletions.js";
 export type { ManagedSite, SiteDeletion, SiteDeletionBlocks } from "./site-deletions.js";
-export { THIS_COMPUTER, openDesktop, type DesktopNotOpened } from "./desktop-open.js";
+export { setDesktopPassword, openDesktop, type DesktopNotOpened } from "./desktop-open.js";

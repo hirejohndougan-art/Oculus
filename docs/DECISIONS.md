@@ -7238,3 +7238,10 @@ A crash for memory never reaches the database, so Problems can't show it. `read_
 - `POST /api/sign-in/desktop/open`, only from the launcher's server (127.0.0.1) and only with the owner's desktop mark: a session for the one active account. With two or more, or a second step of the person's own, it asks as before. `"askForPassword": true` in desktop.json turns it off.
 - No password was typed, so the session is marked as a provider's are (0834: `signed_in_with`, here a fixed ID) and sensitive steps still ask. No migration.
 - Accepted: every program and Windows account on that computer can reach it while Oculus is open. Rejected: the first system manager where there are several people (the change log would name the wrong person).
+
+## D-1511: The desktop version opens in the person's browser and runs beside the clock; an account is optional when it is installed (S-3790, 2027-01-01, John's chat; amends D-088 and D-1510)
+
+- John: "open the logged in browser version and have a tray icon for it to run in the background", "in focus when started", and "During install ask if it will have a logged in version". Closing the browser no longer stops Oculus; the icon's Stop Oculus does. `"openIn": "window"` keeps the old window.
+- The icon is a PowerShell script of ours with Windows's own parts: nothing to install, and no Electron (D-088). Without it (a rule forbids scripts), Oculus opens in its window, so it can always be stopped.
+- With no account, the one person gets a made-up address and a random password nobody is told (`password_hash` can't be empty), and a sensitive step asks only for a yes: only from the launcher, on a marked database, for the session this computer opened, with one person and no second step. No migration.
+- An address can't change, so `npm run desktop:password` sets a first password for the made-up one. Rejected: asking for an address in that install, which is what John wanted to skip.

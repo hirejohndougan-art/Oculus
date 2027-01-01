@@ -8,11 +8,12 @@ name: windows window
 # change what the window does), and by hand.
 on:
   push:
-    branches: [main, "autopilot/S-034f*"]
+    branches: [main, "autopilot/S-034f*", "autopilot/S-3790"]
     paths:
       - ".github/workflows/windows-window.yml"
       - "scripts/windows-window*"
       - "scripts/start-oculus.cmd"
+      - "scripts/oculus-tray.ps1"
       - "scripts/desktop-*.mjs"
       - "packages/api/src/desktop*.ts"
   schedule:

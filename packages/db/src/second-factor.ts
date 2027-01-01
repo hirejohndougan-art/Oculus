@@ -2156,6 +2156,9 @@ function lockSessionRow(sessionId: SessionId): (tx: Queryable) => Promise<void> 
 }
 
 /** What `reauthenticate` takes: the password, the client address, and the second step. */
+/** In `signed_in_with`: this computer itself, never a provider's ID (S-3760). */
+export const THIS_COMPUTER = "00000000-0000-4000-8000-00000000c0de";
+
 export interface ReauthenticationInput {
   /** The password; left out only with `provider`. */
   readonly password?: string;
@@ -2165,6 +2168,13 @@ export interface ReauthenticationInput {
    * Oculus's own code is always needed with it.
    */
   readonly provider?: true;
+  /**
+   * Instead of the password (S-3790, D-1511): a desktop install set up
+   * without an account, where nobody knows one. Only for the session this
+   * computer opened itself, on a database with the owner's desktop mark,
+   * while its one person has no second step.
+   */
+  readonly thisComputer?: true;
   readonly source: string;
   readonly code?: string;
   readonly recoveryCode?: string;
@@ -2216,11 +2226,12 @@ export async function reauthenticate(
   const desktopAllowed = desktopAllowedBy(options);
   const hash = tokenHash(token);
   if (hash === undefined) return NO_SESSION;
-  if (!hasOnly(input, ["password", "source", "code", "recoveryCode", "provider"])) {
+  if (!hasOnly(input, ["password", "source", "code", "recoveryCode", "provider", "thisComputer"])) {
     return NO_SESSION;
   }
   const byProvider = own(input, "provider") === true;
-  if (byProvider && own(input, "password") !== undefined) return INVALID_REQUEST;
+  const byComputer = own(input, "thisComputer") === true;
+  if ((byProvider || byComputer) && own(input, "password") !== undefined) return INVALID_REQUEST;
   const code = codeInput(input);
   const source = sourceOf(input);
   // No code at all: the desktop's password-only re-entry (T-105a), or the
@@ -2228,6 +2239,7 @@ export async function reauthenticate(
   const noCode = own(input, "code") === undefined && own(input, "recoveryCode") === undefined;
   if ((code === undefined && !noCode) || source === undefined) return INVALID_REQUEST;
   if (byProvider && noCode) return CODE_REQUIRED;
+  if (byComputer && (byProvider || !noCode || !desktopAllowed)) return INVALID_REQUEST;
   const newToken = newSessionToken();
   try {
     // Neither, no code is a malformed request, as before T-105a.
@@ -2246,7 +2258,18 @@ export async function reauthenticate(
     const email = users[0]?.email;
     if (email === undefined) return NO_SESSION;
     const out: { verified?: VerifiedSignIn } = {};
-    if (byProvider) {
+    if (byComputer) {
+      const [here] = await db.rows<{ ok: boolean }>(sql`
+        SELECT public.desktop_install_marked()
+               AND EXISTS (SELECT 1 FROM public.sessions s
+                           WHERE s.id = ${sessionId}::uuid
+                             AND s.signed_in_with = ${THIS_COMPUTER}::uuid)
+               AND NOT EXISTS (SELECT 1 FROM public.users u
+                               WHERE u.id <> ${userId}::uuid AND u.disabled_at IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM public.second_factors f
+                               WHERE f.user_id = ${userId}::uuid AND f.state = 'active') AS ok`);
+      if (here?.ok !== true) return INVALID_REQUEST;
+    } else if (byProvider) {
       // Before the code, so a code isn't spent (or counted) without it.
       const confirmed = await db.rows(sql`SELECT 1 ${providerConfirmation(sessionId)}`);
       if (confirmed.length !== 1) return PROVIDER_NOT_CONFIRMED;

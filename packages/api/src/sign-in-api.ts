@@ -179,6 +179,11 @@ export interface SignInApiOptions {
    */
   readonly desktopOpens?: boolean;
   /**
+   * With `desktopOpens` (S-3790, D-1511): set up without an account, so
+   * nobody knows a password, and a sensitive step asks only for a yes.
+   */
+  readonly desktopNoAccount?: boolean;
+  /**
    * Sends a password reset link (T-040 makes the email; D-078's rules:
    * honour the signal, never log or keep the token). Required: the startup
    * (admin-server.ts) refuses to start in production without one.
@@ -763,6 +768,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
   }
 
   const desktopOpens = options.desktop === true && options.desktopOpens === true;
+  const noAccount = desktopOpens && options.desktopNoAccount === true;
 
   const routes: OculusRoute[] = [
     {
@@ -1361,13 +1367,15 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
         // with the provider this session began with, in place of the
         // password; Oculus's own code is always needed then.
         const byProvider = body.with === "provider";
-        if (body.with !== undefined && !byProvider) throw new Refusal(400, "bad_body");
+        // `with: "yes"` (S-3790): set up without an account; a yes is all there is to ask for.
+        const byYes = noAccount && body.with === "yes";
+        if (body.with !== undefined && !byProvider && !byYes) throw new Refusal(400, "bad_body");
         // No code at all: the desktop's (T-105b, D-216), or the password
         // alone's while the sign-in rule allows it (S-309, D-342); the
         // database still asks for one unless one of those holds and the
         // person has no set-up (400 `bad_body` when neither does).
         if (
-          (body.password === undefined) !== byProvider ||
+          (body.password === undefined) !== (byProvider || byYes) ||
           (body.code !== undefined && body.recoveryCode !== undefined)
         ) {
           throw new Refusal(400, "bad_body");
@@ -1377,7 +1385,11 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           keys,
           token,
           {
-            ...(body.password === undefined ? { provider: true } : { password: body.password }),
+            ...(body.password !== undefined
+              ? { password: body.password }
+              : byYes
+                ? { thisComputer: true }
+                : { provider: true }),
             source,
             ...(body.code === undefined ? {} : { code: body.code }),
             ...(body.recoveryCode === undefined ? {} : { recoveryCode: body.recoveryCode }),
@@ -1643,6 +1655,7 @@ export function signInRoutes(options: SignInApiOptions): OculusRoute[] {
           twoStepSetUp,
           twoStepSetUpLinkRequired,
           passwordOnly,
+          ...(noAccount ? { noPassword: true } : {}),
           // The desktop launcher opens public sites itself (T-071, D-109).
           ...(options.desktopOpensPublicSites === true
             ? { opensPublicSites: "desktop" as const }

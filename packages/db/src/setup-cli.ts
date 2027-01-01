@@ -131,6 +131,11 @@ export async function runSetupCli(
      * `OCULUS_WRITER_ROLE` and `OCULUS_PUBLIC_READER_ROLE`, if set.
      */
     readonly roles?: ExpectedRoles;
+    /**
+     * Without an account anyone signs in to (the desktop, S-3790): the email
+     * address and password aren't asked for, and the time zone is this computer's.
+     */
+    readonly noAccount?: { readonly email: string; readonly password: string };
   } = {},
 ): Promise<number> {
   const hostManagedSchema = hostManagedSchemaFrom(env);
@@ -261,7 +266,12 @@ export async function runSetupCli(
     out("");
     out("Setting up Oculus. Answer a few questions; nothing is saved until the end.");
     const answers: Record<string, string> = {};
+    const { noAccount } = setupOptions;
     for (const [key, variable, question] of ANSWERS) {
+      if (key === "email" && noAccount !== undefined) {
+        answers[key] = noAccount.email;
+        continue;
+      }
       const given = env[variable];
       if (given !== undefined && given.trim() !== "") {
         answers[key] = given.trim();
@@ -288,9 +298,12 @@ export async function runSetupCli(
     } else {
       const here = setupOptions.systemTimeZone ?? systemTimeZone();
       const offered = (await isKnownTimeZone(db, here)) ? here : "UTC";
-      out(
-        "Your organization's time zone decides the day an access restriction ends. A system manager can change it later in System settings.",
-      );
+      if (noAccount !== undefined) answers.timeZone = offered;
+      else {
+        out(
+          "Your organization's time zone decides the day an access restriction ends. A system manager can change it later in System settings.",
+        );
+      }
       for (let tries = 0; answers.timeZone === undefined; tries++) {
         if (tries >= TIME_ZONE_TRIES) {
           err("Setup stopped: no time zone Oculus knows was given. Nothing was saved.");
@@ -307,16 +320,19 @@ export async function runSetupCli(
         }
       }
     }
-    out(
-      "Choose a password of at least 15 characters. A few unrelated words make a good one. It is not shown as you type.",
-    );
-    const password = await ask("Password: ", { secret: true });
-    if (password === undefined) return endOfInput(err);
-    const again = await ask("Password again: ", { secret: true });
-    if (again === undefined) return endOfInput(err);
-    if (password !== again) {
-      err("Setup stopped: the two passwords were different. Nothing was saved; run it again.");
-      return 1;
+    let password = noAccount?.password;
+    if (password === undefined) {
+      out(
+        "Choose a password of at least 15 characters. A few unrelated words make a good one. It is not shown as you type.",
+      );
+      password = await ask("Password: ", { secret: true });
+      if (password === undefined) return endOfInput(err);
+      const again = await ask("Password again: ", { secret: true });
+      if (again === undefined) return endOfInput(err);
+      if (password !== again) {
+        err("Setup stopped: the two passwords were different. Nothing was saved; run it again.");
+        return 1;
+      }
     }
     finished?.();
     // Checked again as it writes, with every table locked (S-102).
@@ -337,11 +353,14 @@ export async function runSetupCli(
     out("");
     out(`Done. Oculus is set up for ${answers.organizationName ?? ""}.`);
     out(`- Site: ${answers.siteName ?? ""}`);
-    out(
-      `- System admin: ${answers.displayName ?? ""} (${normalizeEmail(answers.email) ?? answers.email ?? ""})`,
-    );
+    if (noAccount === undefined) {
+      out(
+        `- System admin: ${answers.displayName ?? ""} (${normalizeEmail(answers.email) ?? answers.email ?? ""})`,
+      );
+    }
     out(`- Time zone: ${answers.timeZone}`);
     out(`- A starter template, "Item", that you can change later.`);
+    if (noAccount !== undefined) return 0;
     out(
       "Next: on this computer, `npm run build` then `npm run desktop` (with the same OCULUS_DATABASE_URL, or the database in desktop.json) opens Oculus in its own window; on a server, start the admin as packages/admin/README.md describes (it also needs OCULUS_FILES_DIR, a folder of its own for uploaded files). Then sign in. At your first sign-in you set up two-step sign-in with an authenticator app.",
     );
