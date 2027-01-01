@@ -6,7 +6,7 @@ Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive
 
 ## 2027-01-01 3:40 PM CT · Chat with John · S-3750 built and held
 
-- The live site's scheduled backups failed for want of a database sign-in. The Backups page now takes it, on any server, or uses the one saved for updates once told to. A schedule never saved backs up everything, and Updates is the first of Settings' tabs. Tried in a browser against a real database. Full test is run 53202972811. No migration.
+- The live site's scheduled backups failed for want of a database sign-in. The Backups page now takes it, on any server, or uses the one saved for updates once told to. A schedule never saved backs up everything, and Updates is the first of Settings' tabs. Tried in a browser against a real database. The desktop version's background job gets the owner's address too, which it never had. Full test is run 53203693839. No migration.
 
 ## 2027-01-01 2:56 PM CT · Chat with John · Merged: S-3610, review run F57's fixes (John: "Merge")
 
