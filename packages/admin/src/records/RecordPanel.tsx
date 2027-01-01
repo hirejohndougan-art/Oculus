@@ -10,6 +10,7 @@ import { flushSync } from "react-dom";
 import { Button } from "../components/ui";
 import { t } from "../i18n";
 import styles from "./Records.module.css";
+import own from "./RecordPanel.module.css";
 
 /** Whether the panels inside are lines until opened. */
 export const PanelLines = createContext(false);
@@ -40,12 +41,12 @@ export function RecordPanel(props: {
     );
   }
   return (
-    <section className={`${styles.panel} ${styles.panelLine}`} aria-labelledby={props.titleId}>
-      <div className={styles.panelHead}>
-        <h2 id={props.titleId} className={styles.panelName}>
+    <section className={`${styles.panel} ${own.panelLine}`} aria-labelledby={props.titleId}>
+      <div className={own.panelHead}>
+        <h2 id={props.titleId} className={own.panelName}>
           {props.title}
         </h2>
-        <span className={props.warn === true ? styles.panelWarning : styles.panelStatus}>
+        <span className={props.warn === true ? own.panelWarning : own.panelStatus}>
           {props.status}
         </span>
         <span ref={opener}>
@@ -98,16 +99,16 @@ function SidePanel(props: {
     if (open) box.current?.focus();
   }, [open]);
   return (
-    <div className={styles.sidePanelPlace} hidden={!open}>
+    <div className={own.sidePanelPlace} hidden={!open}>
       {/* A press beside it shuts it; the keyboard has Escape and its Close button. */}
-      <div role="presentation" className={styles.sidePanelBack} onClick={onClose} />
+      <div role="presentation" className={own.sidePanelBack} onClick={onClose} />
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-label={props.title}
         tabIndex={-1}
-        className={styles.sidePanel}
+        className={own.sidePanel}
         onKeyDown={(event) => {
           if (event.defaultPrevented) return;
           if (event.key === "Escape") {
@@ -127,7 +128,7 @@ function SidePanel(props: {
           (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
         }}
       >
-        <div className={styles.sidePanelHead}>
+        <div className={own.sidePanelHead}>
           <strong>{props.title}</strong>
           <Button
             variant="secondary"
@@ -139,7 +140,7 @@ function SidePanel(props: {
         </div>
         {/* Panels inside this one are whole: a line would open over it. */}
         <PanelLines value={false}>
-          <div className={styles.panelBody}>{props.children}</div>
+          <div className={own.panelBody}>{props.children}</div>
         </PanelLines>
       </div>
     </div>

@@ -52,12 +52,6 @@ declare const styles: {
   readonly pager: string;
   readonly pair: string;
   readonly panel: string;
-  readonly panelBody: string;
-  readonly panelHead: string;
-  readonly panelLine: string;
-  readonly panelName: string;
-  readonly panelStatus: string;
-  readonly panelWarning: string;
   readonly parts: string;
   readonly pill: string;
   readonly player: string;
@@ -84,10 +78,6 @@ declare const styles: {
   readonly sectionTitle: string;
   readonly select: string;
   readonly selectButton: string;
-  readonly sidePanel: string;
-  readonly sidePanelBack: string;
-  readonly sidePanelHead: string;
-  readonly sidePanelPlace: string;
   readonly stack: string;
   readonly tabEmpty: string;
   readonly tabPanel: string;
