@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 4:20 PM CT · Chat with John · S-3760 built and held
+
+- The desktop version goes straight in for the one person who uses it. With two accounts, or a second step of their own, it asks as before; a server never does this. Tried in a browser. Built on S-3750; full test of both is run 53208027375. No migration.
+
 ## 2027-01-01 3:40 PM CT · Chat with John · S-3750 built and held
 
 - The live site's scheduled backups failed for want of a database sign-in. The Backups page now takes it, on any server, or uses the one saved for updates once told to. A schedule never saved backs up everything, and Updates is the first of Settings' tabs. Tried in a browser against a real database. The desktop version's background job gets the owner's address too, which it never had. Full test is run 53203693839. No migration.
