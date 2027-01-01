@@ -286,10 +286,10 @@ function ConsultationItem(props: {
             }))}
           />
           <TextInput
+            day
             label={t("nagpra.consult.received_on")}
             value={receivedOn}
             onChange={setReceivedOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <TextInput
@@ -377,10 +377,10 @@ function Consultations(props: { readonly doc: DocumentView }) {
         <>
           <h3 className={styles.legend}>{t("nagpra.consult.record")}</h3>
           <TextInput
+            day
             label={t("nagpra.consult.held_on")}
             value={heldOn}
             onChange={setHeldOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <Choice
@@ -432,10 +432,10 @@ function Consultations(props: { readonly doc: DocumentView }) {
             maxLength={1000}
           />
           <TextInput
+            day
             label={t("nagpra.consult.received_on")}
             value={receivedOn}
             onChange={setReceivedOn}
-            help={t("nagpra.docs.day_help")}
             maxLength={10}
           />
           <TextInput

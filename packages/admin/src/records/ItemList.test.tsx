@@ -42,9 +42,7 @@ describe("Item records", () => {
   it("lists the site's records with their status, linking each to its editor", async () => {
     const sent = server();
     const { router, container } = renderAt(`/sites/${SITE_1}`);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
     const link = await screen.findByRole("link", { name: ROW.title });
     expect(link.getAttribute("href")).toBe(`/sites/${SITE_1}/records/${RECORD_ID}`);
     const row = link.closest("tr");

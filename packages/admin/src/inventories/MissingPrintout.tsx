@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { problemText } from "../api";
 import print from "../accessions/Printouts.module.css";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { t } from "../i18n";
 import { localDayOf, localToday } from "../localDay";
 import { Thumbnail } from "../records/FilesPanel";
@@ -49,12 +49,12 @@ export function MissingPrintout(props: { readonly siteId: string; readonly siteN
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}/inventories`}>{t("inventory.back")}</BackLink>
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
           <h1 className={styles.pageTitle}>{t("inventory.print_missing")}</h1>
           <p className={styles.lead}>{t("inventory.print_missing_lead")}</p>
         </div>
-        <TextLink href={`/sites/${siteId}/inventories`}>{t("inventory.back")}</TextLink>
       </div>
       {read.data === undefined ? (
         read.error === null ? (

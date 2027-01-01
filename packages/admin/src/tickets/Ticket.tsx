@@ -11,7 +11,7 @@ import { ApiError, api } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import { Avatar } from "../colleagues/Avatar";
 import people from "../colleagues/colleagues.module.css";
-import { Button, TextLink } from "../components/ui";
+import { BackLink, Button, TextLink } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { useUnsavedChanges } from "../idle/unsaved";
 import { t } from "../i18n";
@@ -108,7 +108,7 @@ function One(props: { readonly number: string }) {
       return opened;
     },
   });
-  const back = <TextLink href="/tickets">{t("tickets.back")}</TextLink>;
+  const back = <BackLink href="/tickets">{t("tickets.back")}</BackLink>;
   if (found.data === undefined) {
     const missing = found.error instanceof ApiError && found.error.status === 404;
     return (

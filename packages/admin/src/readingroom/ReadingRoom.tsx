@@ -184,6 +184,7 @@ function ResearcherForm(props: {
   });
   const text = (key: keyof Draft, label: string, help?: string, max = 200) => (
     <TextInput
+      day={key === "rulesAgreedOn"}
       label={label}
       value={String(draft[key])}
       maxLength={max}
@@ -219,11 +220,7 @@ function ResearcherForm(props: {
       {text("phone", t("admin.readingroom.reading_room.phone"))}
       {text("affiliation", t("admin.readingroom.reading_room.affiliation"))}
       {text("topic", t("admin.readingroom.reading_room.topic_of_research"))}
-      {text(
-        "rulesAgreedOn",
-        t("admin.readingroom.reading_room.reading_room_rules_agreed_on"),
-        t("admin.readingroom.reading_room.a_day_such_as_2026_12"),
-      )}
+      {text("rulesAgreedOn", t("admin.readingroom.reading_room.reading_room_rules_agreed_on"))}
       <Choice
         label={t("admin.readingroom.reading_room.rules_agreed_by")}
         value={draft.rulesAgreedBy}
@@ -423,6 +420,7 @@ function OneResearcher(props: { readonly id: string }) {
             {visit.error === null ? null : failure(visit.error)}
             <div className={styles.actions}>
               <TextInput
+                day
                 label={t("admin.readingroom.reading_room.day_of_the_visit")}
                 value={day}
                 maxLength={10}

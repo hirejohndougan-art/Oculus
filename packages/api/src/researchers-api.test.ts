@@ -701,14 +701,16 @@ describe("names kept only for the organization's period, statistics without name
       ]),
     );
 
+    // To the end of this year, whichever it is: the visits above are made now.
+    const thisYear = new Date().getUTCFullYear();
     const stats = await call(
       "GET",
-      `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=2026-12`,
+      `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=${String(thisYear)}-12`,
       "manager",
     );
     expect(stats.status, stats.body).toBe(200);
     const months = stats.json.months as { month: string; visits: number; itemsOut: number }[];
-    expect(months).toHaveLength(84);
+    expect(months).toHaveLength((thisYear - 2019) * 12);
     expect(months.find((m) => m.month === "2020-03")?.visits).toBe(1);
     expect(months.find((m) => m.month === "2021-06")?.itemsOut).toBe(1);
     expect(months.find((m) => m.month === "2026-11")?.visits).toBeGreaterThanOrEqual(1);
@@ -724,7 +726,7 @@ describe("names kept only for the organization's period, statistics without name
     for (const as of ["cataloger", "otherManager", "stranger"]) {
       const r = await call(
         "GET",
-        `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=2026-12`,
+        `/api/reading-room/statistics?siteId=${w.a1}&from=2020-01&to=${String(thisYear)}-12`,
         as,
       );
       expect(r.status, as).not.toBe(200);

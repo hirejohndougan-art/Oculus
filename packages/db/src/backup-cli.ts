@@ -174,7 +174,7 @@ export async function runRestoreCli(
     );
     const out = result.signedOut;
     safe.out(
-      `Everyone is signed out: sign-ins from before the restore no longer work (${String(out.accounts)} accounts, ${String(out.sessions)} sessions from the backup ended, ${String(out.resetLinks)} pending password reset links cancelled).`,
+      `Everyone is signed out: sign-ins from before the restore no longer work (${String(out.accounts)} accounts, ${String(out.sessions)} sessions from the backup ended, ${String(out.resetLinks)} pending password reset links canceled).`,
     );
     safe.out(
       `Everything changed since the backup (made ${result.manifest.createdAt}) is undone, including passwords, two-step set-ups, recovery codes used since, roles, and accounts disabled since: check them in People before people sign in again. Share links and API keys turned off since then work again: turn them off again.`,

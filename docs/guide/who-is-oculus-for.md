@@ -12,8 +12,8 @@ An honest short answer, written by the people who build it. Check each other sys
 ## Another system is the better choice when
 
 - **ArchivesSpace** — you are a larger archive that needs its full archival workflow (accessions, deep multi-level description, a long-established community and support providers).
-- **AtoM** — you follow the ICA standards across a network of archives and want its multilingual, standards-first public catalogue as it is today.
-- **CollectiveAccess** — you need very heavily customised cataloguing profiles for an unusual collection and have someone to configure them.
+- **AtoM** — you follow the ICA standards across a network of archives and want its multilingual, standards-first public catalog as it is today.
+- **CollectiveAccess** — you need very heavily customized cataloging profiles for an unusual collection and have someone to configure them.
 - **CollectionSpace** — you are a museum that wants Spectrum procedures (loans, conservation, valuation) built in end to end and can run its hosting. Oculus covers only some of them so far (see the Spectrum report when it is published).
 
 ## Not for you yet if

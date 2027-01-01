@@ -9,7 +9,7 @@
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { BackLink, Note, TextLink } from "../components/ui";
 import { CarePanelLazy } from "../care/lazy";
 import { SalvagePanelLazy } from "../emergency/lazy";
 import frame from "../frame/Frame.module.css";
@@ -39,9 +39,7 @@ export function ContainerScreen() {
   }
   return (
     <>
-      <p>
-        <TextLink href={placePath(id)}>{t("admin.storage.container.back_to_storage")}</TextLink>
-      </p>
+      <BackLink href={placePath(id)}>{t("admin.storage.container.back_to_storage")}</BackLink>
       {contents.error === null ? null : (
         <Note tone="amber" alert>
           {contents.error instanceof ApiError && contents.error.status === 403

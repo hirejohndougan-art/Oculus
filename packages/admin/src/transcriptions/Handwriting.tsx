@@ -12,7 +12,7 @@ import { useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError, api, apiFile, problemText } from "../api";
-import { Button, Field, Note } from "../components/ui";
+import { BackLink, Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
 import { RecordPicker, type Picked } from "../records/RecordPicker";
 import records from "../records/Records.module.css";
@@ -138,9 +138,7 @@ export function Handwriting() {
 
   const heading = (
     <div>
-      <p>
-        <Link to={`/sites/${siteId}/transcriptions`}>{t("handwriting.back")}</Link>
-      </p>
+      <BackLink href={`/sites/${siteId}/transcriptions`}>{t("handwriting.back")}</BackLink>
       <h1 className={records.pageTitle}>{t("handwriting.title")}</h1>
       <p className={records.lead}>{t("handwriting.lead")}</p>
     </div>

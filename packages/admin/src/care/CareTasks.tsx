@@ -87,6 +87,7 @@ function TaskFields(props: {
         isRequired
       />
       <TextInput
+        day
         label={t("care.form.next_due")}
         value={form.nextDue}
         onChange={(nextDue) => {
@@ -316,6 +317,7 @@ function TaskRow(props: {
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>{t("care.mark_done_one", { what: task.what })}</legend>
           <TextInput
+            day
             label={t("care.done.on")}
             value={done.doneOn}
             onChange={(doneOn) => {

@@ -99,21 +99,24 @@ export function RecordPicker(props: {
     .slice(0, 10);
   return (
     <div role="group" aria-label={props.label}>
-      <TextInput
-        label={t("picker.words", { label: props.label })}
-        value={words}
-        maxLength={200}
-        onChange={setWords}
-      />
-      <Button
-        variant="secondary"
-        isDisabled={words.trim() === ""}
-        onPress={() => {
-          setAsked(words.trim());
-        }}
-      >
-        {t("picker.search")}
-      </Button>
+      <div className={styles.search}>
+        <TextInput
+          className={styles.searchField}
+          label={t("picker.words", { label: props.label })}
+          value={words}
+          maxLength={200}
+          onChange={setWords}
+        />
+        <Button
+          variant="secondary"
+          isDisabled={words.trim() === ""}
+          onPress={() => {
+            setAsked(words.trim());
+          }}
+        >
+          {t("picker.search")}
+        </Button>
+      </div>
       {found.error === null ? null : (
         <Note tone="amber" alert>
           {problemText(found.error)}

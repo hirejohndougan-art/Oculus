@@ -16,6 +16,7 @@ import type { MessageCatalog } from "../messages.js";
 export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   // Words many screens share.
   "common.loading": "Loading…",
+  "common.back_to": "Back to {place}",
   "common.screen_not_loaded":
     "This page could not be loaded. The connection may have dropped, or Oculus may have just been updated.",
   "common.load_again": "Load again",
@@ -222,7 +223,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "movements.intake.none": "None",
   "movements.moveout.heading": "Move the objects out in storage",
   "movements.moveout.lead":
-    "Each catalogued object of an exit that has happened gets its move out in the storage log, as a loan's objects do: choose where it went.",
+    "Each cataloged object of an exit that has happened gets its move out in the storage log, as a loan's objects do: choose where it went.",
   "movements.moveout.where": "Where object {number} went",
   "movements.moveout.record": "Record the move out",
   "movements.moveout.done": "Object {number}: its move out is recorded.",
@@ -238,7 +239,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "assessment.save": "Save the assessment",
   "assessment.added": "Assessment added.",
   "assessment.on": "Day it was assessed",
-  "assessment.on_help": "YYYY-MM-DD, not after today.",
+  "assessment.on_help": "Not after today.",
   "assessment.by": "Who assessed it",
   "assessment.condition": "Condition",
   "assessment.condition_note": "Condition notes",
@@ -268,7 +269,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "assessment.condition.fair": "Fair",
   "assessment.condition.needs_conservation": "Needs conservation",
   "assessment.housing.rehouse": "Rehouse",
-  "assessment.housing.mould": "Mould",
+  "assessment.housing.mould": "Mold",
   "assessment.housing.pests": "Pests",
   "assessment.housing.fragile": "Fragile",
   "assessment.processing.unprocessed": "Unprocessed",
@@ -282,7 +283,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "assessment.report_lead":
     "The current assessment of each of {site}’s assessed records, for grant applications and planning. Staff only.",
   "assessment.report_count":
-    "{count, plural, =0 {No assessed records match} one {# assessed record} other {# assessed records}}",
+    "{count, plural, =0 {No assessed records match.} one {# assessed record} other {# assessed records}}",
   "assessment.report_more":
     "More records are assessed than one report lists; filter to see the rest.",
   "assessment.report_totals": "{feet, number} linear feet and {items, number} items in all.",
@@ -297,7 +298,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "shares.offer.shown_while_locked":
     "Show it publicly there even while this site is locked or restricted",
   "shares.offer.shown_while_locked_help":
-    "If this site asks visitors for a password or is closed to the public, the other site shows this record and its scans to everyone only when this is ticked. Left unticked, they stay off the other site while this site is locked.",
+    "If this site asks visitors for a password or is closed to the public, the other site shows this record and its scans to everyone only when this is checked. Left unchecked, they stay off the other site while this site is locked.",
   "hidden.since": "Hidden since {when}",
   "hidden.publisher_only": "Only someone who may publish it can show it to the public again.",
   "hidden.done.hidden":
@@ -493,7 +494,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "labels.layout_tag": "Object tag: ID number, title and a barcode, no place",
   "labels.credit": "Add the credit line to exhibit labels",
   "labels.credit_help":
-    "Credit lines are staff-only fields and may name a donor, so they print only when you tick this.",
+    "Credit lines are staff-only fields and may name a donor, so they print only when you check this.",
   // Icons for a public site's browse categories (T-124i).
   "category_icons.title": "Icons for browse categories",
   "category_icons.help":
@@ -508,7 +509,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "people.grant.cancel": "Cancel the request…",
   "people.grant.cancel_title": "Cancel this request?",
   "people.grant.cancel_label": "Cancel the request",
-  "people.grant.cancelled": "The request is cancelled. Nothing changed.",
+  "people.grant.cancelled": "The request is canceled. Nothing changed.",
   "people.grant.ask": "Ask to make a system manager…",
   "people.grant.needs_second":
     "While there is another system manager, one asks to make someone a system manager and another confirms it.",
@@ -599,7 +600,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "setup.sign_in_two_step": "Everyone signs in with a password and a second step.",
   "setup.sign_in_password_alone":
     "People who haven’t set up a second step may sign in with the password alone.",
-  "setup.sign_in_password_fix": "Untick “Password only” in the sign-in rules.",
+  "setup.sign_in_password_fix": "Uncheck “Password only” in the sign-in rules.",
   "setup.sign_in_idle": "An unused session ends after",
   "setup.sign_in_absolute": "Every session ends after",
   "setup.sign_in_minutes": "{minutes, plural, one {# minute} other {# minutes}}",
@@ -632,7 +633,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.add_item.no_rights": "Your role on this site doesn't include making item records.",
   "wizard.add_item.no_template":
     "There is no template for items yet. A system manager can add one under Settings, Templates.",
-  "wizard.back_to_wizards": "← Wizards",
+  "wizard.back_to_wizards": "Back to Wizards",
   "wizard.add_item.lead":
     "A photograph, document, object, book or recording. One question at a time; you can stop and pick it up later.",
   "wizard.add_item.what_kind": "What kind of item?",
@@ -686,7 +687,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.add_loan.insurance": "Insurance",
   "wizard.add_loan.insurance_help": "Who insures it, the policy and the cover.",
   "wizard.add_loan.conditions": "Conditions",
-  "wizard.add_loan.authorised_by": "Authorised by",
+  "wizard.add_loan.authorised_by": "Authorized by",
   "wizard.add_loan.authorised_help": "Who approved the loan, if it has been approved.",
   "wizard.add_loan.number": "Loan number",
   "wizard.team.title": "Add a team member",
@@ -707,7 +708,6 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "wizard.team.limited_to": "Limited to:",
   "wizard.team.find_part": "Find the fonds, series or collection",
   "wizard.team.site": "Site",
-  "wizard.team.back_to_people": "Back to people",
   "auth.skip": "Skip to main content",
   "auth.tagline": "Collections and archive",
   "auth.email": "Email",
@@ -763,7 +763,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "auth.code.two_step_needed": "Two-step sign-in is needed here. Sign in again.",
   "auth.code.too_many": "Too many wrong codes. Sign in again.",
   "auth.code.took_too_long": "Your sign-in took too long and has ended. Sign in again.",
-  "auth.code.not_cancelled": "Your sign-in wasn't cancelled: {problem}",
+  "auth.code.not_cancelled": "Your sign-in wasn't canceled: {problem}",
   "auth.code.title_org": "Choose an organization",
   "auth.code.title_desktop": "Signing you in",
   "auth.code.title_code": "Enter your code",
@@ -798,7 +798,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "frame.nav.shared": "Shared with this site",
   "frame.nav.showings": "Shown across sites",
   "frame.nav.collections": "Collections",
-  "frame.nav.authorities": "Authorities",
+  "frame.nav.authorities": "Names and places",
   "frame.nav.reports": "Reports",
   "frame.nav.sets": "Sets",
   "frame.nav.capture": "Quick capture",
@@ -2375,7 +2375,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "omeka_import.upload.disk_full": "The server hasn't enough free disk space for the export.",
   "omeka_import.upload.not_whole": "The file didn't arrive whole. Try again.",
   "omeka_import.upload.exists":
-    "There is a snapshot already. Tick the box to use this export in its place.",
+    "There is a snapshot already. Check the box to use this export in its place.",
   "omeka_import.snapshot.none": "Nothing has been read yet.",
   "omeka_import.snapshot.from": "Read from {source}",
   "omeka_import.snapshot.finished": "Finished {when}.",
@@ -2581,20 +2581,20 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "conservation.status.proposed": "Proposed",
   "conservation.status.approved": "Approved",
   "conservation.status.completed": "Completed",
-  "conservation.status.cancelled": "Cancelled",
+  "conservation.status.cancelled": "Canceled",
   "conservation.treatment.summary": "{status}: proposed {on}",
   "conservation.treatment.approved_on": "Approved {on}",
   "conservation.treatment.propose": "Propose a treatment",
   "conservation.treatment.proposal": "Its condition and the treatment proposed",
-  "conservation.treatment.proposed_on": "Day proposed (YYYY-MM-DD)",
+  "conservation.treatment.proposed_on": "Day proposed",
   "conservation.treatment.conservator": "Conservator",
-  "conservation.treatment.started": "Started (YYYY-MM-DD)",
-  "conservation.treatment.completed": "Completed (YYYY-MM-DD)",
+  "conservation.treatment.started": "Started",
+  "conservation.treatment.completed": "Completed",
   "conservation.treatment.materials": "Materials",
   "conservation.treatment.methods": "Methods",
   "conservation.treatment.recommendations": "Recommendations for care",
   "conservation.treatment.recall": "Look at it again on",
-  "conservation.treatment.recall_on": "Look at it again on (YYYY-MM-DD, if needed)",
+  "conservation.treatment.recall_on": "Look at it again on (if needed)",
   "conservation.treatment.someone_else":
     "You proposed this treatment, so someone else who may publish the record approves it.",
   "conservation.treatment.cost": "Cost",
@@ -2609,7 +2609,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "conservation.treatment.cancel": "Cancel this treatment",
   "conservation.treatment.cancel_sure": "Cancel this treatment?",
   "conservation.treatment.cancel_text":
-    "It stays in the record's history as cancelled, and can't be changed or opened again.",
+    "It stays in the record's history as canceled, and can't be changed or opened again.",
   "conservation.treatment.keep": "Keep it",
   "conservation.treatment.history": "Show its history",
   "conservation.treatment.hide_history": "Hide its history",
@@ -2618,12 +2618,12 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "conservation.valuations.title": "Valuations",
   "conservation.valuations.none": "No valuations yet.",
   "conservation.valuation.add": "Add a valuation",
-  "conservation.valuation.on": "Day valued (YYYY-MM-DD)",
+  "conservation.valuation.on": "Day valued",
   "conservation.valuation.valuer": "Valued by",
   "conservation.valuation.amount": "Amount",
   "conservation.valuation.purpose": "Why it was valued",
   "conservation.valuation.note": "Note",
-  "conservation.valuation.revalue_on": "Value it again on (YYYY-MM-DD, if known)",
+  "conservation.valuation.revalue_on": "Value it again on (if known)",
   "conservation.valuation.revalue": "To be valued again on {on}",
   "conservation.valuation.summary": "{amount}, {on}, by {valuer} ({purpose})",
   "conservation.purpose.insurance": "Insurance",
@@ -2669,8 +2669,8 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "insurance.policy.kind": "Kind",
   "insurance.policy.insurer": "Insurer or indemnifying body",
   "insurance.policy.number": "Policy number",
-  "insurance.policy.begins": "Begins (YYYY-MM-DD)",
-  "insurance.policy.ends": "Ends (YYYY-MM-DD)",
+  "insurance.policy.begins": "Begins",
+  "insurance.policy.ends": "Ends",
   "insurance.policy.cover": "Cover, the most it pays in all",
   "insurance.policy.records": "Objects and units it names",
   "insurance.policy.site": "Find objects on the site",
@@ -3017,7 +3017,7 @@ export const EN_BASE: MessageCatalog = /*#__PURE__*/ Object.freeze({
   "public.voices.form.problem.wishes": "At most 2,000 characters.",
   "public.voices.form.problem.email":
     "Give an email address such as name@example.org, or leave it empty.",
-  "public.voices.form.problem.agree": "Tick this to send it. Until then nothing is sent.",
+  "public.voices.form.problem.agree": "Check this to send it. Until then nothing is sent.",
   "public.voices.form.problem.again": "This couldn't be sent. Try again.",
   // A unit's finding aid as a PDF (T-152d).
   "public.item.print_finding_aid": "Print this finding aid (PDF)",

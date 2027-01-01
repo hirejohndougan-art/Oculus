@@ -100,7 +100,7 @@ describe("RecordEvents", () => {
     await user.click(await screen.findByRole("button", { name: "Add an event" }));
     await user.click(screen.getByRole("button", { name: /What happened/ }));
     await user.click(await screen.findByRole("option", { name: "Digitized" }));
-    const day = screen.getByRole("textbox", { name: /Day it happened/ });
+    const day = screen.getByLabelText(/Day it happened/);
     await user.clear(day);
     await user.type(day, "2026-11-20");
     await user.type(screen.getByRole("textbox", { name: /Who did it \(in words\)/ }), "  Ann  ");

@@ -95,6 +95,7 @@ export function SignInProviders() {
       {editing === undefined ? (
         <div className={records.actions}>
           <Button
+            variant="secondary"
             onPress={() => {
               setEditing(null);
             }}
@@ -288,7 +289,9 @@ function ProviderForm(props: {
           <Button type="submit" variant="primary" isDisabled={save.isPending}>
             {t("settings.providers.save")}
           </Button>
-          <Button onPress={props.onDone}>{t("settings.providers.cancel")}</Button>
+          <Button variant="secondary" onPress={props.onDone}>
+            {t("settings.providers.cancel")}
+          </Button>
         </div>
       </form>
       {reauth.form}

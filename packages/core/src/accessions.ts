@@ -425,7 +425,7 @@ export function validateAccession(input: unknown): Validated<Accession> {
         issues.add(
           ["authorisedBy"],
           "required",
-          "Say who authorised it: a person or a committee, with the day.",
+          "Say who authorized it: a person or a committee, with the day.",
         );
       }
     }

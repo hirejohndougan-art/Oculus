@@ -11,7 +11,7 @@ You need the right to create archival units on the site. **Add**, at the top of 
 1. Choose **Import a finding aid**, then **Choose an EAD file**. It takes `.xml` files in EAD 2002 or EAD3 (EAD 1.0 is read as 2002, with a warning), up to **50 MB** and **5,000 units**. For a bigger collection, split the file, for example one file per series.
 2. Choose the **Template for the units** (required). Every unit follows it. Values it has no field for go to the unit's notes or are listed in the report.
 3. Optionally choose an **Identifier type** for the file's unit IDs (for example a legacy code type). Otherwise they aren't imported and new records still get your own numbers.
-4. Optionally tick **Fill missing required text and dates** with "Not given in the imported finding aid." (dates become the unknown year XXXX).
+4. Optionally check **Fill missing required text and dates** with "Not given in the imported finding aid." (dates become the unknown year XXXX).
 5. Press **Check the file**. This **saves nothing**. A large file can take a minute.
 6. Read the report: how many units of which level, and the sections described below.
 7. Press **Import N units as drafts**. You get "Imported N units as drafts." with a link, **Open the top unit**.
@@ -27,7 +27,7 @@ You need the right to create archival units on the site. **Add**, at the top of 
 ### What an import does
 
 - Every unit is made as a **draft**. Nothing is published, and **existing records are never overwritten**. Importing is all or nothing: one refusal undoes everything. Each unit's history says "EAD import".
-- Importing the same file again makes a second copy of every unit. Oculus warns you and asks you to tick **Import it again as a new copy**.
+- Importing the same file again makes a second copy of every unit. Oculus warns you and asks you to check **Import it again as a new copy**.
 - **There is no undo button.** The units are ordinary drafts: edit or delete them one by one. Check with whoever looks after your install before you plan to remove a big import.
 - The original file is kept with the import, staff only, and virus-scanned first. You can't download or remove it from the admin yet.
 
@@ -41,7 +41,7 @@ A note or unit marked internal in the file puts its notes into a **staff-only** 
 |---|---|
 | "The file is too large to import (at most 50 MB)." | Split it. |
 | "This file describes N units; one import can make at most 5,000…" | Split it, for example one file per series. |
-| "This file was imported before…" | Tick "Import it again as a new copy" only if you want a second copy. |
+| "This file was imported before…" | Check "Import it again as a new copy" only if you want a second copy. |
 | "The virus scanner found a virus in this file, so nothing was imported…" | Don't use the file. |
 | "The file couldn't be scanned for viruses just now…" | Try again in a minute. |
 | "Too many files checked in the last minute…" | Wait a minute. |
@@ -60,4 +60,4 @@ A very large export may be refused (at most 2,000 units), and you can download s
 
 A person's, family's or organization's record downloads as EAC-CPF, the authority-record companion to EAD. The file also tells the functions they carried out: every **Function (ISDF)** record that names them under **Carried out by** goes out with its name, dates and description. The public file tells only published functions, and only their public details.
 
-To bring a file in, open **Authorities** and choose **Import an EAC-CPF file**, then **Check the file**. If it describes functions, they are listed. Tick **Also make a draft record for each function** to keep their dates and descriptions as records of their own, linked to the new one. Left unticked, only their names are kept. A function that is already here by that name is never made twice or changed.
+To bring a file in, open **Names and places** and choose **Import an EAC-CPF file**, then **Check the file**. If it describes functions, they are listed. Check **Also make a draft record for each function** to keep their dates and descriptions as records of their own, linked to the new one. Left unchecked, only their names are kept. A function that is already here by that name is never made twice or changed.

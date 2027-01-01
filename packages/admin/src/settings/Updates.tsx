@@ -555,7 +555,7 @@ function UpdatesTab() {
               <p>{t("admin.settings.updates.staff_may_be_signed_out_while", { restartText })}</p>
               <div className={styles.actions}>
                 <Button
-                  variant="dark"
+                  variant="primary"
                   isDisabled={working}
                   onPress={() => void act("install", pending.version)}
                 >
@@ -652,7 +652,7 @@ function UpdatesTab() {
                 <p>{restartText}</p>
                 <div className={styles.actions}>
                   <Button
-                    variant="dark"
+                    variant="secondary"
                     isDisabled={working}
                     onPress={() => void act("rollback", rollback.version)}
                   >

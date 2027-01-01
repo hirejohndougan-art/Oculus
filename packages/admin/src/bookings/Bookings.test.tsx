@@ -142,7 +142,7 @@ describe("a loan request's assessment (S-634)", () => {
     const save = screen.getByRole("button", { name: "Save the assessment" });
     // Something found needs someone who found it.
     expect(save.hasAttribute("disabled")).toBe(true);
-    await user.type(screen.getByRole("textbox", { name: "Assessed by" }), "Ada Invented");
+    await user.type(screen.getByLabelText("Assessed by"), "Ada Invented");
     fireEvent.change(screen.getByLabelText("Assessed on"), { target: { value: "2026-05-25" } });
     await user.click(save);
     await waitFor(() => {

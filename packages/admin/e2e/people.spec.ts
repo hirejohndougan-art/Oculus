@@ -147,7 +147,7 @@ test("a system manager invites, grants a role, resets two-step sign-in and reads
   await accessible(page, "Invitation sent");
 
   // The helper's page: give a role.
-  await press(page.getByRole("link", { name: "Back to people" }));
+  await press(page.getByRole("link", { name: "Back to People" }));
   await press(page.getByRole("link", { name: helperName }));
   await expect(page.getByRole("heading", { level: 1, name: helperName })).toBeVisible();
   await accessible(page, "Person");

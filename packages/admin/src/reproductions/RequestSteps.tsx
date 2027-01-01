@@ -56,7 +56,7 @@ export function AnswerForm(props: { readonly view: RequestView; readonly onDone:
         maxLength={5_000}
         multiline
       />
-      <TextInput label={t("copies.decided_on")} value={on} onChange={setOn} maxLength={10} />
+      <TextInput day label={t("copies.decided_on")} value={on} onChange={setOn} maxLength={10} />
       {step.problem}
       <div className={styles.actions}>
         <Button
@@ -159,7 +159,7 @@ export function DeliverForm(props: { readonly view: RequestView; readonly onDone
         multiline
       />
       <TextInput label={t("copies.how")} value={how} onChange={setHow} maxLength={200} />
-      <TextInput label={t("copies.delivered_on")} value={on} onChange={setOn} maxLength={10} />
+      <TextInput day label={t("copies.delivered_on")} value={on} onChange={setOn} maxLength={10} />
       {step.problem}
       <div className={styles.actions}>
         <Button

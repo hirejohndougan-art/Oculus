@@ -45,7 +45,7 @@ describe("a gift's letter", () => {
     renderAt(`/donors/${AGENT}/gifts/${GIFT}/letter`);
     const sheet = await screen.findByRole("region", { name: "The letter as it prints" });
     expect(await within(sheet).findByText(/gift of 250.00 USD/)).toBeTruthy();
-    expect(within(sheet).getByText(/cheque 10423/)).toBeTruthy();
+    expect(within(sheet).getByText(/check 10423/)).toBeTruthy();
     expect(within(sheet).getByText(/keep this letter as your receipt/)).toBeTruthy();
   });
 

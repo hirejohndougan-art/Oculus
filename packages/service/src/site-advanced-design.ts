@@ -29,7 +29,7 @@ import type { ServiceRefusal, ServiceResult } from "./service.js";
 
 /** The warning a system manager reads before turning Advanced design on. */
 export const ADVANCED_DESIGN_WARNING =
-  "Advanced design lets this site's pages use colours, sizes and spacing outside its theme. Choices outside the theme can make pages hard or impossible to use for people with disabilities, and leave the site out of step with the ADA. The builder warns about each one, but won't stop it. Turn it on only if someone will check every warning.";
+  "Advanced design lets this site's pages use colors, sizes and spacing outside its theme. Choices outside the theme can make pages hard or impossible to use for people with disabilities, and leave the site out of step with the ADA. The builder warns about each one, but won't stop it. Turn it on only if someone will check every warning.";
 
 /** The setting as a site's managers see it. */
 export interface AdvancedDesignView {

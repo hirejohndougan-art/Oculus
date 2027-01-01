@@ -26,4 +26,6 @@ void loadAdminEnglish()
         <App />
       </StrictMode>,
     );
+    // No first screen has a file to choose, so its look comes after it (S-3690).
+    import("./styles/later.css").catch(() => undefined);
   });

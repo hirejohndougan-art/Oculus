@@ -553,7 +553,7 @@ describe("NAGPRA repatriation requests (T-171e)", () => {
     );
     const notes = ok(await service.readExit(officer, read.exit.id)).exit.notes ?? "";
     expect(notes).toContain("Invented courier's receipt 77.");
-    expect(notes).toContain("Cancelled: the transfer was taken back");
+    expect(notes).toContain("Canceled: the transfer was taken back");
   });
 
   it("weighs competing requests against each other, on another document of the site too", async () => {

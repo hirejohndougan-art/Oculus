@@ -214,7 +214,7 @@ export function FileCleanup() {
           </Note>
           {CAN_ADOPT.has(s.problem ?? "") ? (
             <div className={styles.actions}>
-              <Button variant="dark" isDisabled={busy} onPress={() => void adopt()}>
+              <Button variant="secondary" isDisabled={busy} onPress={() => void adopt()}>
                 {t("admin.settings.file_cleanup.only_oculus_using_it")}
               </Button>
             </div>
@@ -246,7 +246,11 @@ export function FileCleanup() {
             )}
           </dl>
           <div className={styles.actions}>
-            <Button variant="dark" isDisabled={busy || nothingToDo} onPress={() => void runStep()}>
+            <Button
+              variant="primary"
+              isDisabled={busy || nothingToDo}
+              onPress={() => void runStep()}
+            >
               {t("admin.settings.file_cleanup.run_a_clean_up_step")}
             </Button>
           </div>

@@ -8,7 +8,7 @@
 import { useRelationshipTypes } from "../settings/RelationshipTypes";
 import { useState } from "react";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { StatePill } from "../records/controls";
 import { KIND_LABELS, recordPath } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -31,9 +31,9 @@ export function AuthorityScreen(props: {
   const types = useRelationshipTypes();
   const inverse = new Map((types.data ?? []).map((t) => [t.type.key, t.type.inverseLabel]));
   const back = (
-    <TextLink href={`/sites/${siteId}/authorities`}>
+    <BackLink href={`/sites/${siteId}/authorities`}>
       {t("admin.authorities.authority_screen.back_to_authorities")}
-    </TextLink>
+    </BackLink>
   );
 
   if (uses.isPending) return <p role="status">{t("admin.authorities.authority_screen.loading")}</p>;
@@ -44,6 +44,7 @@ export function AuthorityScreen(props: {
     const missing = uses.error instanceof ApiError && uses.error.status === 404;
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>
           {missing
             ? t("admin.authorities.authority_screen.authority_not_found")
@@ -54,7 +55,6 @@ export function AuthorityScreen(props: {
             ? t("admin.authorities.authority_screen.there_is_no_such_authority")
             : problemText(uses.error)}
         </Note>
-        {back}
       </>
     );
   }

@@ -327,6 +327,7 @@ function WorkFields(props: {
     multiline = false,
   ) => (
     <TextInput
+      day={max === 10}
       label={label}
       value={form[key]}
       onChange={(v) => {
@@ -582,6 +583,7 @@ function ProposeTreatment(props: { readonly recordId: string; readonly onDone: (
         isRequired
       />
       <TextInput
+        day
         label={t("conservation.treatment.proposed_on")}
         value={proposedOn}
         onChange={setProposedOn}
@@ -730,6 +732,7 @@ function AddValuation(props: { readonly recordId: string; readonly onDone: () =>
     <fieldset className={styles.fieldset}>
       <legend className={styles.legend}>{t("conservation.valuation.add")}</legend>
       <TextInput
+        day
         label={t("conservation.valuation.on")}
         value={form.valuedOn}
         onChange={(valuedOn) => {
@@ -776,6 +779,7 @@ function AddValuation(props: { readonly recordId: string; readonly onDone: () =>
         }}
       />
       <TextInput
+        day
         label={t("conservation.valuation.revalue_on")}
         value={form.revalueOn}
         onChange={(revalueOn) => {

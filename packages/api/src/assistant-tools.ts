@@ -1578,7 +1578,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "install_theme",
     description:
-      "Installs a new theme (system managers only): its key, name, colours and text styles as list_themes shows them. Sites can then choose it.",
+      "Installs a new theme (system managers only): its key, name, colors and text styles as list_themes shows them. Sites can then choose it.",
     input_schema: schema({ theme: { type: "object" } }, ["theme"]),
     kind: "risky",
     summary: (input) => {
@@ -1696,7 +1696,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
       [
         "read_site_theme",
         "readSiteTheme",
-        "A site's theme and its colours and text styles, as live, with the version.",
+        "A site's theme and its colors and text styles, as live, with the version.",
       ],
       ["read_site_menus", "readSiteMenus", "A site's menus, live and draft, with the version."],
       [
@@ -1740,7 +1740,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
         "save_site_theme_draft",
         "saveSiteThemeDraft",
         "settings",
-        "Saves a site's theme choice and colours as its draft (read_site_theme for the shape).",
+        "Saves a site's theme choice and colors as its draft (read_site_theme for the shape).",
       ],
       [
         "save_site_menus_draft",
@@ -1838,7 +1838,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = Object.freeze([
   {
     name: "save_site_page_draft",
     description:
-      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: exhibits, news, events, books, newspapers, dictionary, lessons, deed (hiding exhibits hides only the list of them). Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. A page with `lesson` ({ grades: { from, to } from 0 for kindergarten to 12, subject, time, goals, activities: [{ title, text }], records: record IDs }) is a lesson for teachers, on the site's Lessons page. An exhibit's pages (its coverPageId, the main page, and its pageIds) are put under the main page's address by themselves; the reply's `moved` says which. An exhibit has its own `header` { blocks, blueprint, picture, back } (back: the words of its link back to the main site), `menu` and `more` (secondary menus), shaped as read_site_header_footer and read_site_menus show the site's; left out for a new exhibit they start as the site's header with a menu of its pages, and `header: 'site'` starts them again. Its menu and the link back always stay in its header; its footer is the site's. `look` { colors, fonts } holds only what it changes of the site's colours and fonts, by the theme's names (not footerBackground or footerText); it needs a header of its own, and colours too low in contrast are refused as a theme's are. read_site_exhibit's siteLook shows the site's. `card` { photos: [{ recordId or mediaId, description, focus: top, middle or bottom }] (at most 6), name, text (at most 160 characters), button, style: top, side or label, tone: dark or light, colors: 'site' } is what people click to open the exhibit, each part left out for its title, summary and first picture; a page's exhibit-card element (settings { which: 'all' or 'chosen', exhibits: [{ exhibit: { link: { type: 'page', pageId: its main page } } }], seconds }) shows it, and fades several. Nothing changes on the public site until publish_site_design, or publish_site_exhibit for an exhibit and its pages.",
+      "Saves one page, global block or exhibit of a site in its draft, whole (read_site_page first, change what you mean to), or takes one off with remove; the site's other pages stay as they are. hide and show list standard pages to hide from visitors or show again: exhibits, news, events, books, newspapers, dictionary, lessons, deed (hiding exhibits hides only the list of them). Standard pages (About, Contact, Collections, How to read our records and the legal pages) and the elements in a page's `locks` can be changed but not removed. A page with `draft: true` is left out when the design is published. A page with `lesson` ({ grades: { from, to } from 0 for kindergarten to 12, subject, time, goals, activities: [{ title, text }], records: record IDs }) is a lesson for teachers, on the site's Lessons page. An exhibit's pages (its coverPageId, the main page, and its pageIds) are put under the main page's address by themselves; the reply's `moved` says which. An exhibit has its own `header` { blocks, blueprint, picture, back } (back: the words of its link back to the main site), `menu` and `more` (secondary menus), shaped as read_site_header_footer and read_site_menus show the site's; left out for a new exhibit they start as the site's header with a menu of its pages, and `header: 'site'` starts them again. Its menu and the link back always stay in its header; its footer is the site's. `look` { colors, fonts } holds only what it changes of the site's colors and fonts, by the theme's names (not footerBackground or footerText); it needs a header of its own, and colors too low in contrast are refused as a theme's are. read_site_exhibit's siteLook shows the site's. `card` { photos: [{ recordId or mediaId, description, focus: top, middle or bottom }] (at most 6), name, text (at most 160 characters), button, style: top, side or label, tone: dark or light, colors: 'site' } is what people click to open the exhibit, each part left out for its title, summary and first picture; a page's exhibit-card element (settings { which: 'all' or 'chosen', exhibits: [{ exhibit: { link: { type: 'page', pageId: its main page } } }], seconds }) shows it, and fades several. Nothing changes on the public site until publish_site_design, or publish_site_exhibit for an exhibit and its pages.",
     input_schema: schema(
       {
         siteId: SITE_ID,

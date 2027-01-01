@@ -670,7 +670,7 @@ export function validateStorageMove(input: unknown): Validated<StorageMove> {
       checkLine(
         d.authorisedBy,
         ["authorisedBy"],
-        "The name of who authorised it",
+        "The name of who authorized it",
         MAX_MOVE_AUTHORISER_LENGTH,
         issues,
       );

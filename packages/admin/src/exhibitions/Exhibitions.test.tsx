@@ -235,7 +235,7 @@ describe("an exhibition's form (S-1980, S-1981)", () => {
     await screen.findByRole("textbox", { name: "Notes" });
     // Someone else saves; the person looks at the list and comes back.
     now = { ...VIEW, version: 5, exhibition: { ...VIEW.exhibition, title: "Theirs" } };
-    await user.click(screen.getByRole("link", { name: /Back to exhibitions/ }));
+    await user.click(screen.getByRole("link", { name: /Back to Exhibitions/ }));
     await user.click(await screen.findByRole("link", { name: VIEW.exhibition.title }));
     const title = await screen.findByRole<HTMLInputElement>("textbox", { name: /^Title/ });
     await waitFor(() => {

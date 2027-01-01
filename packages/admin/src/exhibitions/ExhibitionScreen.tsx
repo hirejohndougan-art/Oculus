@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, problemText, serverWords } from "../api";
 import { CatalogPicker } from "../accessions/CatalogPicker";
 import { BookedNoteLazy } from "../bookings/lazy";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { Choice, TextInput } from "../records/controls";
 import { isRecordId } from "../records/model";
 import { ownPlaces, useStorage } from "../storage/queries";
@@ -281,6 +281,9 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
 
   return (
     <>
+      <BackLink href="/exhibitions">
+        {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
+      </BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>
@@ -296,11 +299,6 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
                   version: view.version,
                 })}
           </p>
-        </div>
-        <div className={styles.actions}>
-          <TextLink href="/exhibitions">
-            {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
-          </TextLink>
         </div>
       </div>
 
@@ -370,11 +368,13 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
           onChange={set("gallery")}
         />
         <TextInput
+          day
           label={t("admin.exhibitions.exhibition_screen.opens_yyyy_mm_dd")}
           value={text.opensOn}
           onChange={set("opensOn")}
         />
         <TextInput
+          day
           label={t("admin.exhibitions.exhibition_screen.closes_yyyy_mm_dd")}
           value={text.closesOn}
           onChange={set("closesOn")}
@@ -455,6 +455,7 @@ function Form(props: { readonly view: ExhibitionView | undefined }) {
               {OBJECT_PARTS.map((part) => (
                 <TextInput
                   key={part}
+                  day={part === "onDisplayFrom" || part === "onDisplayUntil"}
                   label={OBJECT_LABELS[part]}
                   value={o[part]}
                   onChange={(v) => {
@@ -565,6 +566,9 @@ export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
     const missing = !valid || (read.error instanceof ApiError && read.error.status === 404);
     return (
       <>
+        <BackLink href="/exhibitions">
+          {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
+        </BackLink>
         <h1 className={styles.pageTitle}>
           {missing
             ? t("admin.exhibitions.exhibition_screen.exhibition_not_found")
@@ -575,9 +579,6 @@ export function ExhibitionScreen(props: { readonly isNew?: boolean }) {
             ? t("admin.exhibitions.exhibition_screen.there_is_no_such_exhibition")
             : problemText(read.error)}
         </Note>
-        <TextLink href="/exhibitions">
-          {t("admin.exhibitions.exhibition_screen.back_to_exhibitions")}
-        </TextLink>
       </>
     );
   }

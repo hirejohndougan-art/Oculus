@@ -79,6 +79,7 @@ export default function BookVisit(props: {
         <>
           <p className={records.meta}>{t("admin.uses.book.lead")}</p>
           <TextInput
+            day
             label={t("admin.uses.form.date")}
             value={date}
             onChange={setDate}

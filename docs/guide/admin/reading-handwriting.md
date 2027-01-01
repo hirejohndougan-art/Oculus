@@ -36,7 +36,7 @@ kraken get DOI-OF-THE-MODEL
 
 4. Back in Oculus, choose that file under **Results file**.
 5. Under **To check**, open a page. Each line of the picture is shown with what the machine read. Put right what is wrong, add a line it missed, and empty one that isn't writing. **Keep for later** saves your place.
-6. Press **I compared it: approve**. The text is now the page's text, marked as checked by a person, and staff can find it by searching. Tick **Show this text to visitors** if the public may read it. That needs the permission to publish. Visitors see it only where the picture itself is public.
+6. Press **I compared it: approve**. The text is now the page's text, marked as checked by a person, and staff can find it by searching. Check **Show this text to visitors** if the public may read it. That needs the permission to publish. Visitors see it only where the picture itself is public.
 
 **Reject** throws a reading out. The page can be added again and read with another model.
 

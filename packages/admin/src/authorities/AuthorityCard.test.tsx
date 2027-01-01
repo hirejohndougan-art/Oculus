@@ -171,9 +171,9 @@ describe("the card a name opens (S-2870)", () => {
     expect(screen.getByRole("link", { name: "Open the record" }).getAttribute("href")).toBe(
       `/sites/${SITE_1}/records/${ADA}`,
     );
-    expect(screen.getByRole("link", { name: "Back to the list" }).getAttribute("href")).toBe(
-      `/sites/${SITE_1}/authorities`,
-    );
+    expect(
+      screen.getByRole("link", { name: "Back to Names and places" }).getAttribute("href"),
+    ).toBe(`/sites/${SITE_1}/authorities`);
   });
 
   it("lists the records that use the name by the part it plays, and the people related to it", async () => {

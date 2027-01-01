@@ -12,7 +12,13 @@ export function useLoanLinks(): NavEntry[] {
   const loans = useLoans();
   if (loans.data === undefined) return [];
   return [
-    { to: "/loans", label: t("admin.loans.loan_nav.loan_book"), icon: "steamer-trunk", end: true },
+    {
+      to: "/loans",
+      label: t("admin.loans.loan_nav.loan_book"),
+      icon: "steamer-trunk",
+      end: true,
+      keeps: ["/loans/:loanId/*"],
+    },
     { to: "/loans/overdue", label: t("admin.loans.loan_nav.overdue"), icon: "hourglass" },
     { to: "/loans/due", label: t("admin.loans.due.title"), icon: "hourglass" },
     {

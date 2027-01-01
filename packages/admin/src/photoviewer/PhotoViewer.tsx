@@ -9,7 +9,7 @@
  *
  * Every title and note is text.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -176,7 +176,11 @@ function Stage(props: {
   );
 }
 
-/** One photo with its story, and how it is turned: tried here, kept by "Save". */
+/**
+ * One photo with its story, and how it is turned: tried here, kept by "Save".
+ * Only what is the photo's own starts again with the next one: Previous and
+ * Next stay where they are, and keep the keyboard.
+ */
 function Photo(props: {
   readonly siteId: string;
   readonly photo: ViewerPhoto;
@@ -198,7 +202,8 @@ function Photo(props: {
   const saved =
     (file === undefined ? photo.adjust : (file.adjust ?? undefined)) ?? NO_IMAGE_ADJUSTMENT;
   // What is saved changed: start from it again (while rendering, never in an effect).
-  const savedKey = imageAdjustmentKey(saved);
+  const own = `${photo.recordId}-${photo.fileId}`;
+  const savedKey = `${own} ${imageAdjustmentKey(saved)}`;
   const [tried, setTried] = useState({ from: savedKey, draft: saved });
   if (tried.from !== savedKey) setTried({ from: savedKey, draft: saved });
   const size = useNaturalSize(
@@ -207,7 +212,7 @@ function Photo(props: {
   );
   return (
     <>
-      <Stage photo={photo} adjust={tried.draft} />
+      <Stage key={own} photo={photo} adjust={tried.draft} />
       <div className={styles.story}>
         <div className={styles.close}>
           <Button variant="secondary" onPress={props.onClose}>
@@ -225,8 +230,9 @@ function Photo(props: {
             </p>
           )}
         </div>
-        {props.actions}
+        <Fragment key={own}>{props.actions}</Fragment>
         <TurnTools
+          key={`${own} turn`}
           siteId={siteId}
           recordId={photo.recordId}
           fileId={photo.fileId}
@@ -302,7 +308,6 @@ export function PhotoViewer(props: {
         {photo === undefined || index === undefined ? null : (
           <Dialog className={styles.dialog}>
             <Photo
-              key={`${photo.recordId}-${photo.fileId}`}
               siteId={props.siteId}
               photo={photo}
               onClose={props.onClose}

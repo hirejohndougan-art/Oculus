@@ -188,6 +188,7 @@ function AddEvent(props: {
         />
       ) : null}
       <TextInput
+        day
         label={t("admin.events.record_events.day_it_happened")}
         value={form.on}
         onChange={(on) => {

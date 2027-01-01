@@ -21,7 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { idOfCodeAddress } from "@oculus/core/public-address";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import type { ListedRecord } from "../records/model";
 import styles from "../records/Records.module.css";
@@ -282,6 +282,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
 
   return (
     <>
+      <BackLink href={`/sites/${siteId}/inventories`}>{t("inventory.back")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>{view.name}</h1>
@@ -294,7 +295,6 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
               : ` ${t("inventory.of_place", { place: view.scopeLabel })}`}
           </p>
         </div>
-        <TextLink href={`/sites/${siteId}/inventories`}>{t("inventory.back")}</TextLink>
       </div>
       {phone && open ? null : counts}
       {open ? null : (
@@ -371,7 +371,7 @@ export function InventoryScreen(props: { readonly siteId: string; readonly inven
               />
             </div>
             <div className={styles.actions}>
-              <Button type="submit" variant="dark" isDisabled={busy || code.trim() === ""}>
+              <Button type="submit" variant="primary" isDisabled={busy || code.trim() === ""}>
                 {t("inventory.scan_button")}
               </Button>
             </div>

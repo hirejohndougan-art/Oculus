@@ -17,7 +17,7 @@ import {
 import { api, lastError } from "../api";
 import { Problem, problemOf } from "../care/parts";
 import people from "../colleagues/colleagues.module.css";
-import { Button, TextLink } from "../components/ui";
+import { BackLink, Button } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import { useUnsavedChanges } from "../idle/unsaved";
 import { t } from "../i18n";
@@ -118,7 +118,7 @@ export default function NewTicket() {
 
   return (
     <>
-      <TextLink href="/tickets">{t("tickets.back")}</TextLink>
+      <BackLink href="/tickets">{t("tickets.back")}</BackLink>
       <h1 className={records.pageTitle}>{t("tickets.new")}</h1>
       <section className={records.panel} aria-label={t("tickets.new")}>
         <div className={styles.form}>

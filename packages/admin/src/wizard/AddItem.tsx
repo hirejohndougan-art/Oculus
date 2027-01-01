@@ -31,7 +31,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { FileTrigger } from "react-aria-components";
 import { t } from "../i18n";
 import { api, serverWords } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice, TextInput } from "../records/controls";
 import { CatalogPicker } from "../accessions/CatalogPicker";
@@ -50,6 +50,7 @@ import {
 } from "../records/model";
 import { useRecordTypes, useSiteAbilities, useTemplates } from "../records/queries";
 import styles from "../records/Records.module.css";
+import rows from "../records/Rows.module.css";
 import { RecordingNote, UploadGuide } from "../records/UploadGuide";
 import { mayCatalog } from "./way";
 import { QUESTION_ID, Wizard, type PossibleDuplicate, type SavedRecord } from "./Wizard";
@@ -611,9 +612,9 @@ function HaveChoices(props: {
 }): ReactNode {
   const name = useId();
   return (
-    <div role="radiogroup" aria-labelledby={QUESTION_ID} className={styles.haves}>
+    <div role="radiogroup" aria-labelledby={QUESTION_ID} className={rows.haves}>
       {props.options.map((o) => (
-        <label key={o.id} className={styles.have}>
+        <label key={o.id} className={rows.have}>
           <input
             type="radio"
             name={name}
@@ -673,9 +674,9 @@ export function AddItem(props: { readonly siteId: string }) {
   if (firstHave === undefined) {
     return (
       <>
+        <BackLink href={`/sites/${siteId}`}>{t("wizard.add_item.back_to_items")}</BackLink>
         <h1 className={styles.pageTitle}>{t("wizard.add_item.title")}</h1>
         <Note tone="amber">{t("wizard.add_item.no_template")}</Note>
-        <TextLink href={`/sites/${siteId}`}>{t("wizard.add_item.back_to_items")}</TextLink>
       </>
     );
   }

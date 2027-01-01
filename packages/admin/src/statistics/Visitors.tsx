@@ -142,8 +142,8 @@ export function Visitors() {
           setAsked({ from, to });
         }}
       >
-        <TextInput label={t("statistics.from")} value={from} onChange={setFrom} name="from" />
-        <TextInput label={t("statistics.to")} value={to} onChange={setTo} name="to" />
+        <TextInput day label={t("statistics.from")} value={from} onChange={setFrom} name="from" />
+        <TextInput day label={t("statistics.to")} value={to} onChange={setTo} name="to" />
         <Button type="submit" variant="primary">
           {t("statistics.show")}
         </Button>

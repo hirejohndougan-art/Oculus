@@ -10,7 +10,7 @@ For staff who care for objects, boxes and rooms. Everything here is staff only: 
 
 - **Find a place:** scan a barcode, or type a name such as D1-C05. Every box with a folder of that name is listed.
 - More than twenty boxes in one place come in batches, such as **Boxes 21–40**. Choose a batch to open or shut it. Folders in no box are under **Not in a box yet**.
-- Choose a folder to see the records in it. **Add inside**, **Move**, **Print label** and **Change** are for the place shown. To move several, or print their labels, tick them first.
+- Choose a folder to see the records in it. **Add inside**, **Move**, **Print label** and **Change** are for the place shown. To move several, or print their labels, check them first.
 - **Care, emergency and record labels** opens the place's own page. **Box sizes** has a page of its own, beside the shelf report.
 
 ## Condition: what it is like, and what it needs
@@ -75,9 +75,9 @@ Choose **Download the plan and salvage list (PDF)**. Print it for the door and k
 
 - **What became of each:** an object saved as **Missing** is flagged missing on its own page, in the item list and on the list of [missing items](inventory-checks.md#missing-items) to print. Saving it as **Recovered** clears that.
 - **Who is told:** list the owners, lenders, insurers and police, and the day each was told. If an object is on loan to you, Oculus names the lender so nobody forgets. An incident can be closed once everyone listed has been told.
-- **Condition report:** on an object in the incident, choose **Add a condition report**, say what you found and tick its pictures (add them on the object's own page first). It joins the object's condition history.
+- **Condition report:** on an object in the incident, choose **Add a condition report**, say what you found and check its pictures (add them on the object's own page first). It joins the object's condition history.
 - **Download the incident (PDF)** prints all of it, with the reports' pictures.
 
 ### If something is stolen
 
-Call the police first. Then, on the object in the incident, choose **Description for the police**. It fills in what the record says under the headings of Object ID, the standard police and customs use worldwide. Add marks, repairs and damage that no other one has, tick its pictures, and **download the description** to send or hand over. What you type there is not kept, so save the file.
+Call the police first. Then, on the object in the incident, choose **Description for the police**. It fills in what the record says under the headings of Object ID, the standard police and customs use worldwide. Add marks, repairs and damage that no other one has, check its pictures, and **download the description** to send or hand over. What you type there is not kept, so save the file.

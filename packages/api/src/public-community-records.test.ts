@@ -496,7 +496,7 @@ describe("an invited community's own description (T-174)", () => {
     // Without their agreement, or with a problem, nothing is sent and the link stays open.
     const unagreed = await post("/site/community-record", { ...FORM, t: token, agree: "" });
     expect(unagreed.statusCode).toBe(422);
-    expect(unagreed.body).toContain("Tick this to send it");
+    expect(unagreed.body).toContain("Check this to send it");
     expect(unagreed.body).toContain("&lt;b&gt;always&lt;/b&gt;");
     const untitled = await post("/site/community-record", { ...FORM, t: token, title: "" });
     expect(untitled.statusCode).toBe(422);

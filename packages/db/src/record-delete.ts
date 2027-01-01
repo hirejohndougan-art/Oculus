@@ -541,7 +541,7 @@ export async function deleteRecord(
         issue(
           ["recordId"],
           "treatment_picture",
-          "A conservation treatment shows this picture. Take it off the treatment first; one that is completed or cancelled is kept as it is, with its pictures.",
+          "A conservation treatment shows this picture. Take it off the treatment first; one that is completed or canceled is kept as it is, with its pictures.",
         ),
       );
     }

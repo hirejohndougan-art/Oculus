@@ -36,7 +36,7 @@ import {
   type Key,
 } from "react-aria-components";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { StatePill, TextInput } from "../records/controls";
 import { recordPath } from "../records/model";
@@ -175,7 +175,7 @@ export function Collections(props: { readonly siteId: string; readonly siteName:
             onChange={setWords}
             name="q"
           />
-          <Button variant="dark" type="submit">
+          <Button variant="secondary" type="submit">
             {t("admin.collections.collections.search")}
           </Button>
           {q.trim() === "" ? null : (
@@ -386,10 +386,9 @@ export function CollectionScreen(props: {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
     return (
       <>
-        <TextLink href={`/sites/${siteId}/collections`}>
-          {"← "}
-          {t("admin.collections.collections.collections")}
-        </TextLink>
+        <BackLink href={`/sites/${siteId}/collections`}>
+          {t("common.back_to", { place: t("admin.collections.collections.collections") })}
+        </BackLink>
         <h1 className={styles.pageTitle}>
           {missing
             ? t("admin.collections.collections.unit_not_found")

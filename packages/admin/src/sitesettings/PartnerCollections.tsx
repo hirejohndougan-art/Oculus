@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
-import { Button, Field, Note } from "../components/ui";
+import { BackLink, Button, Field, Note } from "../components/ui";
 import { t } from "../i18n";
 import { ConfirmPanel, TextInput } from "../records/controls";
 import { whenText } from "../records/model";
@@ -155,9 +155,7 @@ export function PartnerCollections() {
 
   const heading = (
     <div>
-      <p>
-        <Link to={`/sites/${siteId}/settings`}>{t("partners.back")}</Link>
-      </p>
+      <BackLink href={`/sites/${siteId}/settings`}>{t("partners.back")}</BackLink>
       <h1 className={records.pageTitle}>{t("partners.title")}</h1>
       <p className={records.lead}>{t("partners.lead")}</p>
     </div>
@@ -264,6 +262,7 @@ export function PartnerCollections() {
                     </>
                   ) : (
                     <Button
+                      variant="secondary"
                       isDisabled={act.isPending || partner.permission === undefined}
                       aria-label={t("partners.turn_on_named", { name: partner.name })}
                       onPress={() => {
@@ -450,8 +449,7 @@ function PartnerForm(props: {
         <Field
           {...field("on", ["permission", "on"])}
           label={t("partners.permission_on")}
-          help={t("partners.permission_on_help")}
-          maxLength={10}
+          type="date"
         />
         <Field
           {...field("document", ["permission", "document"])}

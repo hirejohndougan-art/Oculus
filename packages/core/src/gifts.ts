@@ -294,7 +294,7 @@ export function validateGift(input: unknown): Validated<Gift> {
     }
     if (d.chequeNumber !== undefined) {
       if (d.method !== "cheque") {
-        issues.add(["chequeNumber"], "not_a_cheque", "Only a cheque has a cheque number.");
+        issues.add(["chequeNumber"], "not_a_cheque", "Only a check has a check number.");
       } else if (
         typeof d.chequeNumber !== "string" ||
         !CHEQUE.test(d.chequeNumber) ||
@@ -304,7 +304,7 @@ export function validateGift(input: unknown): Validated<Gift> {
         issues.add(
           ["chequeNumber"],
           "invalid_cheque_number",
-          `A cheque number is up to ${String(MAX_CHEQUE_NUMBER)} letters, digits and dashes, never 12 digits or more (Oculus keeps no account numbers).`,
+          `A check number is up to ${String(MAX_CHEQUE_NUMBER)} letters, digits and dashes, never 12 digits or more (Oculus keeps no account numbers).`,
         );
       }
     }

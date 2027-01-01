@@ -80,7 +80,7 @@ describe("a donor's giving", () => {
     });
     show();
     const form = await screen.findByRole("form", { name: "Record a gift" });
-    await userEvent.type(within(form).getByRole("textbox", { name: /Received/ }), "2026-12-01");
+    await userEvent.type(within(form).getByLabelText(/Received/), "2026-12-01");
     await userEvent.type(within(form).getByRole("textbox", { name: /^Amount/ }), "25.50");
     await userEvent.click(within(form).getByRole("button", { name: "Record gift" }));
     expect(await within(form).findByText("The gift is recorded.")).toBeTruthy();

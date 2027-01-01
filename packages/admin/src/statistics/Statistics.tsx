@@ -109,8 +109,10 @@ export function Statistics() {
 
   if (report.error instanceof ApiError && report.error.status === 404) {
     return (
-      <section aria-labelledby="statistics-title">
-        <h1 id="statistics-title">{t("statistics.title")}</h1>
+      <section className={styles.stack} aria-labelledby="statistics-title">
+        <h1 id="statistics-title" className={styles.pageTitle}>
+          {t("statistics.title")}
+        </h1>
         <Note tone="amber">{t("statistics.not_yours")}</Note>
       </section>
     );
@@ -118,19 +120,22 @@ export function Statistics() {
   const data = report.data;
   const count = (n: number) => n.toLocaleString();
   return (
-    <section aria-labelledby="statistics-title">
-      <h1 id="statistics-title">{t("statistics.title")}</h1>
+    <section className={styles.stack} aria-labelledby="statistics-title">
+      <h1 id="statistics-title" className={styles.pageTitle}>
+        {t("statistics.title")}
+      </h1>
       <StatisticsNav siteId={siteId} />
       <p className={styles.meta}>{t("statistics.lead")}</p>
       <form
+        className={styles.filters}
         aria-label={t("statistics.span")}
         onSubmit={(event) => {
           event.preventDefault();
           setAsked({ from, to, unit });
         }}
       >
-        <TextInput label={t("statistics.from")} value={from} onChange={setFrom} name="from" />
-        <TextInput label={t("statistics.to")} value={to} onChange={setTo} name="to" />
+        <TextInput day label={t("statistics.from")} value={from} onChange={setFrom} name="from" />
+        <TextInput day label={t("statistics.to")} value={to} onChange={setTo} name="to" />
         <Choice
           label={t("statistics.by")}
           value={unit}
@@ -143,12 +148,18 @@ export function Statistics() {
             setUnit(v === "day" || v === "year" ? v : "month");
           }}
         />
-        <Button type="submit" variant="primary">
-          {t("statistics.show")}
-        </Button>{" "}
-        <Button variant="secondary" onPress={() => void download()} isDisabled={data === undefined}>
-          {t("statistics.csv")}
-        </Button>
+        <div className={styles.actions}>
+          <Button type="submit" variant="primary">
+            {t("statistics.show")}
+          </Button>
+          <Button
+            variant="secondary"
+            onPress={() => void download()}
+            isDisabled={data === undefined}
+          >
+            {t("statistics.csv")}
+          </Button>
+        </div>
       </form>
       {problem === null ? null : (
         <Note tone="amber" alert>

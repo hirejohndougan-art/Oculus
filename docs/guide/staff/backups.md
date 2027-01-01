@@ -13,7 +13,7 @@ Every backup holds every private record, donor detail and person's account. Trea
 
 In **System settings › Backups**:
 
-1. Tick **Make backups on a schedule**, and choose every day or every week, the time and your time zone (such as `America/Chicago`).
+1. Check **Make backups on a schedule**, and choose every day or every week, the time and your time zone (such as `America/Chicago`).
 2. Choose **What to back up**. A full backup is refused when the server's disk would run short; **Work out its size now** says how big one would be and whether it fits. On shared hosting your account's storage quota may be smaller than the disk's free space: check your plan's quota too (on SiteGround, Site Tools › Statistics).
 3. Choose how many backups to keep. When a new one is made, the oldest of the same kind beyond that number is deleted from the server (database backups and full backups are counted separately).
 4. **Save the schedule**. Oculus asks for your password and a two-step code first.

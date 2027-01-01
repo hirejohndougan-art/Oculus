@@ -361,6 +361,7 @@ function UseEditor(props: {
         isRequired
       />
       <TextInput
+        day
         label={t("admin.uses.form.date")}
         value={form.date}
         onChange={(date) => {

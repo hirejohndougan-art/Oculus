@@ -33,7 +33,7 @@ None of this changes the thing itself, or anyone else's list. A notification als
 
 - open and shut each group;
 - show only the unread, snoozed or dismissed ones, one group or one site, or search the words;
-- tick several, then mark them read, snooze them, dismiss them or bring them back;
+- check several, then mark them read, snooze them, dismiss them or bring them back;
 - turn off a group you don't want, under **What your bell shows**. Urgent ones still show.
 
 News about finished work stays for 30 days. Emails Oculus sends are the same as before.

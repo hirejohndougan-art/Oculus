@@ -45,6 +45,7 @@ import { momentFromHash } from "./moments";
 import { whenText } from "./model";
 import { filesKey, hasPages } from "./queries";
 import styles from "./Records.module.css";
+import rows from "./Rows.module.css";
 import { EmptyPicture } from "../icons/EmptyPicture";
 import { RecordingNote, UploadGuide } from "./UploadGuide";
 import { sizeText } from "./sizeText";
@@ -368,10 +369,10 @@ export function Thumbnail(props: {
   }, []);
   if (none !== false) {
     return (
-      <span className={styles.thumbPlaceholder}>
+      <span className={rows.thumbPlaceholder}>
         {props.label}
         {none === "not_here" ? (
-          <span className={styles.thumbNote}>
+          <span className={rows.thumbNote}>
             {t("admin.records.files_panel.too_large_to_preview_on")}
           </span>
         ) : null}
@@ -380,7 +381,7 @@ export function Thumbnail(props: {
   }
   return (
     <img
-      className={styles.thumb}
+      className={rows.thumb}
       loading={props.eager === true ? "eager" : "lazy"}
       src={attempt === 0 ? props.url : `${props.url}&attempt=${String(attempt)}`}
       alt=""
@@ -1012,7 +1013,7 @@ export function FilesPanel(props: Props) {
                     <td>
                       {VIEWABLE.has(f.mediaType) && servable(f) ? (
                         <AriaButton
-                          className={styles.thumbButton}
+                          className={rows.thumbButton}
                           id={previewId(f.id)}
                           aria-label={t("admin.records.files_panel.preview_name", { name: f.name })}
                           onPress={() => {

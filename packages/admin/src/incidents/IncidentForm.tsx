@@ -99,6 +99,7 @@ export function IncidentForm(props: {
         isRequired
       />
       <TextInput
+        day
         label={t("incidents.happened_on")}
         value={form.happenedOn}
         onChange={(happenedOn) => {
@@ -205,6 +206,7 @@ export function IncidentForm(props: {
                 }}
               />
               <TextInput
+                day
                 label={t("incidents.told.on")}
                 value={p.toldOn}
                 onChange={(toldOn) => {

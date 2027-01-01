@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { t } from "../i18n";
 import { localDayOf } from "../localDay";
 import styles from "../records/Records.module.css";
@@ -33,11 +33,12 @@ export default function RightsScreen() {
     queryKey: [...RIGHTS_KEY, "one", rightsId],
     queryFn: () => api<RightsView>(`/api/rights-records/${encodeURIComponent(rightsId)}`),
   });
-  const back = <TextLink href={`/sites/${siteId}/rights`}>{t("rights.back")}</TextLink>;
+  const back = <BackLink href={`/sites/${siteId}/rights`}>{t("rights.back")}</BackLink>;
   const view = read.data;
   if (view === undefined) {
     return (
       <>
+        {back}
         <h1 className={styles.pageTitle}>{t("rights.title")}</h1>
         {read.error === null ? (
           <p role="status">{t("common.loading")}</p>
@@ -48,7 +49,6 @@ export default function RightsScreen() {
               : problemText(read.error)}
           </Note>
         )}
-        <p>{back}</p>
       </>
     );
   }
@@ -59,8 +59,8 @@ export default function RightsScreen() {
       : t(`rights.status.${r.status}`);
   return (
     <>
+      {back}
       <div>
-        <p>{back}</p>
         <h1 className={styles.pageTitle}>
           {t("rights.name", { kind: t(`rights.kind.${r.kind}`), party: partyOf(r) })}
         </h1>

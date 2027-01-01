@@ -14,7 +14,7 @@ import { useState, type ReactNode } from "react";
 import { Link as AriaLink } from "react-aria-components";
 import { datesInWords, nameDisplay, type DateWords } from "@oculus/core/name-display";
 import { problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import ui from "../components/ui.module.css";
 import { t } from "../i18n";
 import { StatePill } from "../records/controls";
@@ -228,9 +228,7 @@ export function AuthorityCard(props: {
 
   return (
     <div className={styles.card}>
-      <p className={styles.back}>
-        <TextLink href={`/sites/${siteId}/authorities`}>{t("card.back")}</TextLink>
-      </p>
+      <BackLink href={`/sites/${siteId}/authorities`}>{t("card.back")}</BackLink>
       <section className={styles.top}>
         <div className={styles.band} />
         <div className={styles.topBody}>

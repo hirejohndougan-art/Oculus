@@ -625,7 +625,7 @@ export function nagpraRequestOperations(run: Runner): NagpraRequestOperations {
 
 /** A cancelled exit's notes: what staff wrote on it, then why it was cancelled. */
 function cancelledNotes(before: string | undefined): string {
-  const why = "Cancelled: the transfer was taken back on its NAGPRA request.";
+  const why = "Canceled: the transfer was taken back on its NAGPRA request.";
   if (before === undefined) return why;
   const room = MAX_STORAGE_NOTE_LENGTH - why.length - 2;
   return `${before.length <= room ? before : cut(before, room)}\n\n${why}`;

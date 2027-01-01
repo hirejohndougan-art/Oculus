@@ -694,7 +694,7 @@ export async function migrate(options: MigrateOptions): Promise<MigrateResult> {
       if (code === "57014") {
         throw new MigrationError(
           "lock_timeout",
-          `The wait for the migration lock was cancelled before lockTimeoutMs (${String(lockTimeoutMs)} ms): the role, database or server sets statement_timeout (${settings?.statementTimeout ?? "unknown"}), or someone cancelled it. Another migration run is probably holding the lock.`,
+          `The wait for the migration lock was canceled before lockTimeoutMs (${String(lockTimeoutMs)} ms): the role, database or server sets statement_timeout (${settings?.statementTimeout ?? "unknown"}), or someone canceled it. Another migration run is probably holding the lock.`,
           { cause: error },
         );
       }

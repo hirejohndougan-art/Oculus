@@ -280,7 +280,7 @@ describe("a file's technical details (S-591)", () => {
   it("shows the facts in words, and what is written in the file as text", async () => {
     const panel = await open(TECHNICAL);
     expect(await within(panel).findByText("Size: 6,000 × 4,000 pixels")).toBeTruthy();
-    expect(within(panel).getByText("Bits a colour: 16")).toBeTruthy();
+    expect(within(panel).getByText("Bits a color: 16")).toBeTruthy();
     expect(within(panel).getByText("Pages: 12")).toBeTruthy();
     expect(within(panel).getByText("Length: 1 min 15 s")).toBeTruthy();
     expect(within(panel).getByText("Sample rate: 48,000 Hz")).toBeTruthy();

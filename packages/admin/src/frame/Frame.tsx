@@ -91,6 +91,18 @@ const systemPages = (): NavGroup => ({
 
 const HelpPanel = lazyPart(() => import("../help/HelpPanel"));
 
+/** The wizards that do the work of a page of the menu, by the page's address (S-3700). */
+const WIZARDS_OF: Readonly<Record<string, readonly string[]>> = {
+  "/people": ["add-team-member"],
+  "/accessions": ["add-donation"],
+  "/intakes": ["add-object-entry"],
+  "/exits": ["add-object-exit"],
+  "/deeds": ["add-deed-form", "deed-of-gift"],
+  "/deaccessions": ["deaccession"],
+  "/loans": ["add-loan", "add-borrow", "loan-send", "loan-receive", "loan-return"],
+  "/storage": ["move-objects"],
+};
+
 export interface FrameContext {
   readonly me: Me;
   readonly chooseSite: (site: SiteChoice) => void;
@@ -334,19 +346,30 @@ export function Frame() {
     { to: "/my-profile", label: t("frame.my_profile"), icon: "address-book" },
     { to: "/language", label: t("language.menu"), icon: "ledger" },
     { to: "/claude-connections", label: t("frame.claude_connections"), icon: "key" },
-    ...link(person.twoStepMove === "offered" || (person.twoStepSetUp?.length ?? 0) > 0, {
-      to: "/two-step",
-      label: t("frame.two_step_set_up"),
-      icon: "key",
-    }),
+    ...link(
+      person.twoStepMove === "offered" ||
+        (person.twoStepSetUp?.length ?? 0) > 0 ||
+        // Its tab is there while its page is open, whatever the rules offer (S-3700).
+        location.pathname === "/two-step",
+      { to: "/two-step", label: t("frame.two_step_set_up"), icon: "key" },
+    ),
   ];
+  /** Each link with the wizards that do its area's work, so the sidebar marks that area (S-3700). */
+  const withWizards = (links: readonly NavEntry[]): NavEntry[] =>
+    links.map((entry) => {
+      const wizards = WIZARDS_OF[entry.to];
+      return wizards === undefined
+        ? entry
+        : { ...entry, holds: wizards.map((name) => `${site}/wizards/${name}`) };
+    });
   // Deed templates are with the deeds; the other administration pages with Settings.
   const deedLinks = adminLinks.filter((entry) => entry.to === "/deed-templates");
-  const peopleLinks = adminLinks.filter((entry) => entry.to !== "/deed-templates");
+  const peopleLinks = withWizards(adminLinks.filter((entry) => entry.to !== "/deed-templates"));
   const siteSettingsLinks = link(open !== undefined && siteSettings.data !== undefined, {
     to: `${site}/settings`,
     label: t("frame.nav.site_settings"),
     icon: "key",
+    holds: [`${site}/setup`],
   });
   // One link per area in the sidebar, its pages as tabs across their top (T-204a,
   // D-980): the same pages, on the same answers from the server, as before.
@@ -420,6 +443,7 @@ export function Frame() {
           to: `${site}/authorities`,
           label: t("frame.nav.authorities"),
           icon: "address-book",
+          holds: ["data-cleaning", "link-names", "wizards/add-person"].map((at) => `${site}/${at}`),
         }),
       ],
     },
@@ -427,7 +451,7 @@ export function Frame() {
       id: "donors",
       label: t("frame.nav.area.donors"),
       icon: "ribbon-badge",
-      links: [...donorLinks, ...deedLinks, ...deaccessionLinks],
+      links: withWizards([...donorLinks, ...deedLinks, ...deaccessionLinks]),
     },
     {
       id: "visitors",
@@ -435,7 +459,10 @@ export function Frame() {
       icon: "steamer-trunk",
       links: [
         // The loan pages and the reading room's each have a row of their own.
-        ...loanLinks.map((entry) => ({ ...entry, tab: t("admin.loans.loan_nav.loans") })),
+        ...withWizards(loanLinks).map((entry) => ({
+          ...entry,
+          tab: t("admin.loans.loan_nav.loans"),
+        })),
         ...readingRoomLinks.map((entry) => ({
           ...entry,
           tab: t("admin.readingroom.reading_room.reading_room"),
@@ -456,7 +483,7 @@ export function Frame() {
       label: t("frame.nav.area.storage"),
       icon: "archive-box",
       links: [
-        ...storageLinks,
+        ...withWizards(storageLinks),
         ...link(viewer, {
           to: `${site}/move-by-scanning`,
           label: t("scan_move.title"),

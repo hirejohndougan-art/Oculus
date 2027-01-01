@@ -36,10 +36,10 @@ interface Imported {
   readonly functionProblems?: readonly string[];
 }
 
-export function EacCpfImport(props: { readonly siteId: string }) {
+/** The panel for one; the page's own link opens it (S-3680). */
+export function EacCpfImport(props: { readonly siteId: string; readonly onClose: () => void }) {
   const templates = useTemplates(props.siteId);
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File>();
   const [templateKey, setTemplateKey] = useState("");
   const [plan, setPlan] = useState<Plan>();
@@ -75,18 +75,6 @@ export function EacCpfImport(props: { readonly siteId: string }) {
     }
   }
 
-  if (!open) {
-    return (
-      <Button
-        variant="link"
-        onPress={() => {
-          setOpen(true);
-        }}
-      >
-        {t("admin.authorities.eac_cpf_import.import_an_eac_cpf_file")}
-      </Button>
-    );
-  }
   return (
     <section className={styles.panel} aria-labelledby="eac-import-title">
       <h2 id="eac-import-title" className={styles.sectionTitle}>
@@ -143,7 +131,7 @@ export function EacCpfImport(props: { readonly siteId: string }) {
           variant="link"
           onPress={() => {
             // The file box is empty when opened again: so is what it held.
-            setOpen(false);
+            props.onClose();
             setFile(undefined);
             setPlan(undefined);
             setDone(undefined);

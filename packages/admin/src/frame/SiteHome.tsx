@@ -9,7 +9,7 @@
 import { SetUpCardLazy } from "../colleagues/lazy";
 import type { ReactNode } from "react";
 import { useOutletContext, useParams, useSearchParams, useLocation } from "react-router";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 
 import { ItemList } from "../records/ItemList";
 import { isRecordId } from "../records/model";
@@ -264,11 +264,11 @@ export function SiteCollection() {
           />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}/collections`}>
+              {t("admin.frame.site_home.back_to_collections")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.unit_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_archival")}</Note>
-            <TextLink href={`/sites/${site.siteId}/collections`}>
-              {t("admin.frame.site_home.back_to_collections")}
-            </TextLink>
           </>
         )
       }
@@ -324,11 +324,11 @@ export function SiteSet() {
           />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}/sets`}>
+              {t("admin.frame.site_home.back_to_sets")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.set_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_set")}</Note>
-            <TextLink href={`/sites/${site.siteId}/sets`}>
-              {t("admin.frame.site_home.back_to_sets")}
-            </TextLink>
           </>
         )
       }
@@ -530,11 +530,11 @@ export function SiteAuthority() {
           <AuthorityScreen key={recordId} siteId={site.siteId} recordId={recordId} />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}/authorities`}>
+              {t("admin.frame.site_home.back_to_authorities")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.authority_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_authority")}</Note>
-            <TextLink href={`/sites/${site.siteId}/authorities`}>
-              {t("admin.frame.site_home.back_to_authorities")}
-            </TextLink>
           </>
         )
       }
@@ -552,11 +552,11 @@ export function SiteRapidEntry() {
           <RapidEntry key={recordId} siteId={site.siteId} recordId={recordId} />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}`}>
+              {t("admin.frame.site_home.back_to_item_records")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.record_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_record")}</Note>
-            <TextLink href={`/sites/${site.siteId}`}>
-              {t("admin.frame.site_home.back_to_item_records")}
-            </TextLink>
           </>
         )
       }
@@ -579,11 +579,11 @@ export function SiteRecord() {
           />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}`}>
+              {t("admin.frame.site_home.back_to_item_records")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.record_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_record")}</Note>
-            <TextLink href={`/sites/${site.siteId}`}>
-              {t("admin.frame.site_home.back_to_item_records")}
-            </TextLink>
           </>
         )
       }
@@ -628,11 +628,11 @@ export function SiteSharedItem() {
           <SharedItemScreen key={shareId} siteId={site.siteId} shareId={shareId} />
         ) : (
           <>
+            <BackLink href={`/sites/${site.siteId}/shared`}>
+              {t("admin.frame.site_home.back_to_shared_items")}
+            </BackLink>
             <h1 className={styles.pageTitle}>{t("admin.frame.site_home.shared_item_not_found")}</h1>
             <Note tone="amber">{t("admin.frame.site_home.there_is_no_such_shared")}</Note>
-            <TextLink href={`/sites/${site.siteId}/shared`}>
-              {t("admin.frame.site_home.back_to_shared_items")}
-            </TextLink>
           </>
         )
       }

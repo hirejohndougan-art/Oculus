@@ -360,7 +360,8 @@ describe("the Fixity report (T-144b2)", () => {
     const res = await call("/api/system/preservation/fixity", "root");
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({ contents: 5, failing: 1, neverChecked: 0, cycleDays: 90 });
-    expect(typeof res.json.lastCheckedAt).toBe("string");
+    // A time the screen can read, not one in quotes (S-3710).
+    expect(Date.parse(String(res.json.lastCheckedAt))).toBeGreaterThan(0);
     const failing = res.json.failingFiles as {
       fileName: string;
       outcome: string;

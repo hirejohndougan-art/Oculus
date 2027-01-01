@@ -19,7 +19,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useDeaccessions } from "../deaccessions/queries";
@@ -121,12 +121,11 @@ export function AccessionRegister() {
 
   return (
     <>
+      <BackLink href="/accessions">
+        {t("common.back_to", { place: t("admin.accessions.printouts.accessions") })}
+      </BackLink>
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
-          <TextLink href="/accessions">
-            {"← "}
-            {t("admin.accessions.printouts.accessions")}
-          </TextLink>
           <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.accession_register")}</h1>
           <p className={frame.lead}>
             {t("admin.accessions.printouts.every_accession_in_the_order")}
@@ -141,12 +140,14 @@ export function AccessionRegister() {
         <>
           <div className={`${print.controls} ${print.screenOnly}`}>
             <TextInput
+              day
               label={t("admin.accessions.printouts.received_from")}
               value={from}
               onChange={setFrom}
               help={t("admin.accessions.printouts.a_day_such_as_2026")}
             />
             <TextInput
+              day
               label={t("admin.accessions.printouts.received_to")}
               value={to}
               onChange={setTo}
@@ -273,10 +274,9 @@ export function ThankYouLetter() {
   const [draft, setDraft] = useState<LetterDraft>();
 
   const back = (
-    <TextLink href={`/accessions/${accessionId}`}>
-      {"← "}
-      {t("admin.accessions.printouts.accession")}
-    </TextLink>
+    <BackLink href={`/accessions/${accessionId}`}>
+      {t("common.back_to", { place: t("admin.accessions.printouts.accession") })}
+    </BackLink>
   );
   if (reply.error !== null) {
     const missing = reply.error instanceof ApiError && reply.error.status === 404;
@@ -315,9 +315,9 @@ export function ThankYouLetter() {
 
   return (
     <>
+      {back}
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
-          {back}
           <h1 className={frame.pageTitle}>{t("admin.accessions.printouts.thank_you_letter")}</h1>
           <p className={frame.lead}>
             {t("admin.accessions.printouts.a_letter_thanking_source_agent_for", {

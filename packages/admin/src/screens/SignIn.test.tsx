@@ -569,7 +569,7 @@ describe("the code screen", () => {
     });
     renderAt("/sign-in/code");
     await userEvent.click(await screen.findByRole("button", { name: "Cancel and sign in again" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/wasn't cancelled/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/wasn't canceled/);
     expect(screen.getByRole("heading", { name: "Enter your code" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();

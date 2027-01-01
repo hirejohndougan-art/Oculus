@@ -66,7 +66,7 @@ import {
 import { createPortal } from "react-dom";
 import { Link, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthorityUses } from "../authorities/queries";
 import { LEVEL_NAMES, useCollectionUnit } from "../collections/queries";
 import { ApiError, api, problemText } from "../api";
@@ -74,7 +74,7 @@ import { t } from "../i18n";
 import { ItemWizardsLazy, UseWizardLazy } from "../wizard/lazy";
 import { withTranslations } from "../languageNames";
 import { KeptPromptPlace } from "../frame/kept";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, StatePill, TextInput } from "./controls";
 import { FieldInput } from "./FieldInput";
 import { PageUseList, readPageUses, type PageUses } from "./PageUses";
@@ -381,6 +381,30 @@ const MOVE_DONE: Readonly<Record<WorkflowMove, string>> = {
   },
 };
 
+/** While a tab's panels are being fetched (S-3710). */
+function TabWaiting() {
+  return <p className={styles.meta}>{t("common.loading")}</p>;
+}
+
+/** What a tab with nothing in it says: that it is loading, until everything it asked for is here (S-3710). */
+function TabEmpty() {
+  const [settled, setSettled] = useState(false);
+  const asking = useIsFetching() > 0;
+  useEffect(() => {
+    if (asking || settled) return undefined;
+    // A moment's grace: a panel asks for its own once it is drawn.
+    const wait = setTimeout(() => {
+      setSettled(true);
+    }, 150);
+    return () => {
+      clearTimeout(wait);
+    };
+  }, [asking, settled]);
+  return (
+    <p className={styles.tabEmpty}>{settled ? t("records.tabs.nothing") : t("common.loading")}</p>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 /** `/sites/:siteId/records/:recordId`. */
@@ -405,6 +429,9 @@ export function RecordScreen(props: {
     const missing = record.error instanceof ApiError && record.error.status === 404;
     return (
       <>
+        <BackLink href={`/sites/${props.siteId}`}>
+          {t("admin.records.record_editor.back_to_item_records")}
+        </BackLink>
         <h1 className={styles.pageTitle}>
           {missing
             ? t("admin.records.record_editor.record_not_found")
@@ -417,9 +444,6 @@ export function RecordScreen(props: {
                 problem: problemText(record.error),
               })}
         </Note>
-        <TextLink href={`/sites/${props.siteId}`}>
-          {t("admin.records.record_editor.back_to_item_records")}
-        </TextLink>
       </>
     );
   }
@@ -618,11 +642,10 @@ export function NewRecordScreen(props: { readonly siteId: string; readonly userI
 
   return (
     <>
+      <BackLink href={`/sites/${props.siteId}`}>
+        {t("common.back_to", { place: t("admin.records.record_editor.item_records") })}
+      </BackLink>
       <div>
-        <TextLink href={`/sites/${props.siteId}`}>
-          {"← "}
-          {t("admin.records.record_editor.item_records")}
-        </TextLink>
         <h1 className={styles.pageTitle}>{t("admin.records.record_editor.catalog_an_item")}</h1>
         <p className={styles.lead}>
           {t("admin.records.record_editor.choose_what_you_are_cataloging")}
@@ -1596,9 +1619,9 @@ function Editor(props: EditorProps) {
         ) : (
           <>
             {/* Said only when no panel has anything for this person (the style sheet hides it otherwise). */}
-            <p className={styles.tabEmpty}>{t("records.tabs.nothing")}</p>
+            <TabEmpty />
             <PanelLines value={!everyField}>
-              <Suspense fallback={null}>{content}</Suspense>
+              <Suspense fallback={<TabWaiting />}>{content}</Suspense>
             </PanelLines>
           </>
         )}
@@ -1607,24 +1630,25 @@ function Editor(props: EditorProps) {
 
   return (
     <>
+      <BackLink
+        href={
+          named
+            ? `/sites/${siteId}/authorities`
+            : kind === "archival_unit"
+              ? `/sites/${siteId}/collections`
+              : `/sites/${siteId}`
+        }
+      >
+        {t("common.back_to", {
+          place: named
+            ? t("records.back.names")
+            : kind === "archival_unit"
+              ? t("records.back.collections")
+              : t("admin.records.record_editor.item_records"),
+        })}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink
-            href={
-              named
-                ? `/sites/${siteId}/authorities`
-                : kind === "archival_unit"
-                  ? `/sites/${siteId}/collections`
-                  : `/sites/${siteId}`
-            }
-          >
-            {"← "}
-            {named
-              ? t("records.back.names")
-              : kind === "archival_unit"
-                ? t("records.back.collections")
-                : t("admin.records.record_editor.item_records")}
-          </TextLink>
           <h1 className={styles.pageTitle}>{title}</h1>
           <p className={styles.meta}>
             {KIND_LABELS[draft.kind] ?? draft.kind}
@@ -1943,7 +1967,7 @@ function Editor(props: EditorProps) {
             })}
           </Note>
           <div className={styles.actions}>
-            <Button variant="dark" onPress={() => void reload()}>
+            <Button variant="secondary" onPress={() => void reload()}>
               {t("admin.records.record_editor.reload_the_latest_version")}
             </Button>
             <Button

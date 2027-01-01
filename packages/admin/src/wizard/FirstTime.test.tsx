@@ -111,7 +111,7 @@ describe("the first-time path (S-543)", () => {
     // On by default for someone without an experienced role.
     await screen.findByRole("heading", { name: "Give it a short name (required)" });
     expect(
-      screen.getByRole<HTMLInputElement>("switch", { name: /First time cataloguing/ }).checked,
+      screen.getByRole<HTMLInputElement>("switch", { name: /First time cataloging/ }).checked,
     ).toBe(true);
     // (6) The steps are named in plain words, the current one marked.
     const list = screen.getByRole("list", { name: "The steps" });
@@ -173,6 +173,29 @@ describe("the first-time path (S-543)", () => {
       { label: "church picnic", vocabulary: "lcsh" },
     ]);
     expect(record.fields).not.toHaveProperty("level_of_description");
+  });
+
+  it("tells two fields asked in the same words apart (S-3710)", async () => {
+    const two: FieldTemplate = {
+      ...ITEM,
+      fields: [
+        f("creator", "Creator"),
+        f("photographer", "Photographer"),
+        f("date", "Date", { kind: "date" }),
+      ],
+    };
+    server(["cataloger"], {
+      "GET /api/templates": () => [
+        200,
+        { templates: [{ key: ITEM.key, version: 1, template: two }] },
+      ],
+    });
+    renderAt(`/sites/${SITE_1}/wizards/add-item`);
+    await answerWhatYouHave();
+    const list = await screen.findByRole("list", { name: "The steps" });
+    expect(within(list).getByText("Who made it? (Creator)")).toBeTruthy();
+    expect(within(list).getByText("Who made it? (Photographer)")).toBeTruthy();
+    expect(within(list).queryByText("Who made it?")).toBeNull();
   });
 
   it("offers the site's own terms and the starter list first, before any look-up (S-576)", async () => {
@@ -266,7 +289,7 @@ describe("the first-time path (S-543)", () => {
       await user.click(screen.getByRole("button", { name: "Next" }));
       await screen.findByRole("heading", { name });
     }
-    await user.click(screen.getByRole("switch", { name: /First time cataloguing/ }));
+    await user.click(screen.getByRole("switch", { name: /First time cataloging/ }));
     expect(await screen.findByRole("heading", { name: "Level of description" })).toBeTruthy();
   });
 
@@ -292,7 +315,7 @@ describe("the first-time path (S-543)", () => {
     await screen.findByRole("heading", { name: "A detail for experienced archivists" });
     expect(screen.getByText("Archivists call this: Level of description")).toBeTruthy();
     // Turned off, the usual wording comes back and the choice is kept in this browser.
-    await user.click(screen.getByRole("switch", { name: /First time cataloguing/ }));
+    await user.click(screen.getByRole("switch", { name: /First time cataloging/ }));
     await screen.findByRole("heading", { name: "Level of description" });
     expect(globalThis.localStorage.getItem("oculus.wizard.first-time")).toBe("off");
   });

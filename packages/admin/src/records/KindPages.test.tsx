@@ -156,9 +156,9 @@ describe("a person's page", () => {
     expect((await screen.findByRole("link", { name: "Mary Invented" })).getAttribute("href")).toBe(
       `/sites/${SITE_1}/records/${OTHER}`,
     );
-    expect(screen.getByRole("link", { name: /← Names and places/ }).getAttribute("href")).toBe(
-      `/sites/${SITE_1}/authorities`,
-    );
+    expect(
+      screen.getByRole("link", { name: /^Back to Names and places/ }).getAttribute("href"),
+    ).toBe(`/sites/${SITE_1}/authorities`);
   });
 
   it("offers the contact details only to people who work with donors", async () => {

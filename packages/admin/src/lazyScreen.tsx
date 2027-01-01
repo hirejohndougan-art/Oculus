@@ -38,6 +38,7 @@ function NotLoaded() {
     <div role="alert">
       <Note tone="amber">{t("common.screen_not_loaded")}</Note>
       <Button
+        variant="secondary"
         onPress={() => {
           page.reload();
         }}

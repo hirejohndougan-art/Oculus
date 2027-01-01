@@ -329,7 +329,8 @@ describe("the Formats report (T-144b1)", () => {
     expect(atRisk.map((c) => c.fileName).sort()).toEqual(["invented.bin", "invented.heic"]);
     // The pending upload and the missing copy are still waiting.
     expect(res.json.waiting).toBe(2);
-    expect(typeof res.json.lastIdentifiedAt).toBe("string");
+    // A time the screen can read, not one in quotes (S-3710).
+    expect(Date.parse(String(res.json.lastIdentifiedAt))).toBeGreaterThan(0);
   });
 
   it("refuses everyone else", async () => {

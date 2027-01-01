@@ -22,7 +22,7 @@ const media = (id: string, description: string, more: object = {}) => ({
   ...more,
 });
 const LAMP = media("m1", "A lamp", {
-  citation: { title: "The harbour lamp", holder: "Example State Library", permission: "credit" },
+  citation: { title: "The harbor lamp", holder: "Example State Library", permission: "credit" },
 });
 const CRATES = media("m2", "berry crates", { citation: { permission: "unsure" } });
 const FERRY = media("m3", "A ferry", { folderId: FOLDER });
@@ -118,7 +118,7 @@ describe("the pictures, found (S-2810)", () => {
     const { names } = open();
     await screen.findByRole("list", { name: "Pictures" });
     expect(names()).toEqual([
-      "The harbour lamp",
+      "The harbor lamp",
       "berry cratesNeeds a source",
       "A ferry",
       "An invented depot",
@@ -135,10 +135,10 @@ describe("the pictures, found (S-2810)", () => {
     // Who holds it, and the exhibit it is in, are words about it too.
     const find = screen.getByRole("textbox", { name: "Find a picture" });
     await userEvent.type(find, "state LIBRARY");
-    expect(names()).toEqual(["The harbour lamp"]);
+    expect(names()).toEqual(["The harbor lamp"]);
     await userEvent.clear(find);
     await userEvent.type(find, "history farms");
-    expect(names()).toEqual(["The harbour lamp"]);
+    expect(names()).toEqual(["The harbor lamp"]);
     await userEvent.type(find, " nothing");
     expect(screen.getByText("No pictures here.")).toBeTruthy();
   });
@@ -147,7 +147,7 @@ describe("the pictures, found (S-2810)", () => {
     open();
     await screen.findByRole("list", { name: "Pictures" });
     await press("List");
-    const row = screen.getByRole("row", { name: /The harbour lamp/ });
+    const row = screen.getByRole("row", { name: /The harbor lamp/ });
     expect(
       within(row)
         .getAllByRole("cell")
@@ -228,12 +228,12 @@ describe("one picture (S-2810)", () => {
       },
       [`PUT ${S}/media/m1/folder`]: [200, { folderId: FOLDER }],
     });
-    await userEvent.click(await screen.findByRole("button", { name: "The harbour lamp" }));
-    const about = within(await panel("The harbour lamp"));
+    await userEvent.click(await screen.findByRole("button", { name: "The harbor lamp" }));
+    const about = within(await panel("The harbor lamp"));
     expect(about.getByText("The History of Example exhibit", { exact: false }).textContent).toBe(
       "The History of Example exhibit, Farms page",
     );
-    expect(about.getByText("The harbour lamp. Example State Library.")).toBeTruthy();
+    expect(about.getByText("The harbor lamp. Example State Library.")).toBeTruthy();
     expect(about.getByText("1.2 MB, 1200 × 400 pixels")).toBeTruthy();
     const name = about.getByRole("textbox", { name: "Name" });
     await userEvent.clear(name);
@@ -258,9 +258,9 @@ describe("one picture (S-2810)", () => {
 
   it("closes its details when it is pressed again", async () => {
     open();
-    const lamp = await screen.findByRole("button", { name: "The harbour lamp" });
+    const lamp = await screen.findByRole("button", { name: "The harbor lamp" });
     await userEvent.click(lamp);
-    await panel("The harbour lamp");
+    await panel("The harbor lamp");
     await userEvent.click(lamp);
     expect(screen.queryByRole("region", { name: /^About/ })).toBeNull();
   });
@@ -273,7 +273,7 @@ describe("one picture (S-2810)", () => {
         return [200, { removed: true }];
       },
     });
-    await userEvent.click(await screen.findByRole("button", { name: "The harbour lamp" }));
+    await userEvent.click(await screen.findByRole("button", { name: "The harbor lamp" }));
     await press("Delete");
     const asked = within(screen.getByRole("group", { name: "Before it goes" }));
     expect(asked.getByText(/It is used in 1 place, which will show nothing there/)).toBeTruthy();
@@ -283,7 +283,7 @@ describe("one picture (S-2810)", () => {
     await press("Delete");
     await press("Delete it");
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "The harbour lamp" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "The harbor lamp" })).toBeNull();
     });
     expect(screen.queryByRole("region", { name: /^About/ })).toBeNull();
   });

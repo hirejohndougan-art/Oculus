@@ -44,6 +44,9 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
+.rows li:first-child {
+  padding-top: 0;
+}
 .rows li:last-child {
   border-bottom: 0;
 }

@@ -32,7 +32,7 @@ A full backup is made from the admin's Backups tab (it needs the files folder an
 
 ## Restoring: every step
 
-Restoring replaces everything with what the backup holds. Anything changed since it was made is undone, and everyone is signed out. Do it on the server, never from the admin. Practise on a spare database before you need it.
+Restoring replaces everything with what the backup holds. Anything changed since it was made is undone, and everyone is signed out. Do it on the server, never from the admin. Practice on a spare database before you need it.
 
 1. **Stop Oculus** (or the one-request front) so nobody writes while you restore.
 2. **Gather the pieces**: every part of the backup (a backup downloaded in parts has several; name any one and the rest are joined), your copy of the secret key and your settings.

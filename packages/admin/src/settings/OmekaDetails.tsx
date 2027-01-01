@@ -30,7 +30,7 @@ import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { useOutletContext, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import { useReauthenticated } from "../people/Reauth";
@@ -407,10 +407,9 @@ function MoveForm(props: {
       <div className={records.layout}>
         <div className={records.panel}>
           <div>
-            <TextLink href={`/settings/templates/${key}`}>
-              {"← "}
+            <BackLink href={`/settings/templates/${key}`}>
               {t("admin.settings.omeka_details.back_to_the_template")}
-            </TextLink>
+            </BackLink>
             <h2 className={records.sectionTitle}>
               {t("admin.settings.omeka_details.omeka_details_for_key", { key })}
             </h2>
@@ -554,9 +553,6 @@ function MoveForm(props: {
                     records: body.records.length,
                   })}
             </Button>
-            <TextLink href={`/settings/templates/${key}`}>
-              {t("admin.settings.omeka_details.back_to_the_template")}
-            </TextLink>
           </div>
           <ConfirmPanel
             isOpen={asking}

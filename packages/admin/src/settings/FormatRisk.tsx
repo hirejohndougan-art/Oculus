@@ -267,13 +267,14 @@ function FilesAtRisk() {
           <p>
             {list.hasNextPage ? (
               <Button
+                variant="secondary"
                 isDisabled={list.isFetchingNextPage}
                 onPress={() => void list.fetchNextPage()}
               >
                 {t("preservation.risk_files.more")}
               </Button>
             ) : null}{" "}
-            <Button isDisabled={saving} onPress={() => void save()}>
+            <Button variant="secondary" isDisabled={saving} onPress={() => void save()}>
               {t("preservation.risk_files.csv")}
             </Button>
           </p>
@@ -351,12 +352,13 @@ function MarkForm(props: {
         </Button>{" "}
         {entry.mark === null ? null : (
           <>
-            <Button isDisabled={busy} onPress={() => void send({ risk: null })}>
+            <Button variant="secondary" isDisabled={busy} onPress={() => void send({ risk: null })}>
               {t("preservation.registry.back", { risk: riskText(entry.ownRisk) })}
             </Button>{" "}
           </>
         )}
         <Button
+          variant="secondary"
           onPress={() => {
             props.onDone();
           }}
@@ -439,12 +441,17 @@ function RuleForm(props: {
         </Button>{" "}
         {entry.ruled === true ? (
           <>
-            <Button isDisabled={busy} onPress={() => void send({ master: null, access: null })}>
+            <Button
+              variant="secondary"
+              isDisabled={busy}
+              onPress={() => void send({ master: null, access: null })}
+            >
               {t("preservation.rules.back")}
             </Button>{" "}
           </>
         ) : null}
         <Button
+          variant="secondary"
           onPress={() => {
             props.onDone();
           }}
@@ -552,8 +559,9 @@ export function FormatRegistry() {
                         <RuleForm entry={f} tools={registry.data.tools ?? []} onDone={done} />
                       )
                     ) : (
-                      <>
+                      <div className={styles.actions}>
                         <Button
+                          variant="secondary"
                           aria-label={t("preservation.registry.change_of", { name: formatName(f) })}
                           onPress={() => {
                             setMessage(undefined);
@@ -561,7 +569,7 @@ export function FormatRegistry() {
                           }}
                         >
                           {t("preservation.registry.change")}
-                        </Button>{" "}
+                        </Button>
                         {copiesText(f) === "" ? null : (
                           <Button
                             variant="secondary"
@@ -574,7 +582,7 @@ export function FormatRegistry() {
                             {t("preservation.rules.choose")}
                           </Button>
                         )}
-                      </>
+                      </div>
                     )}
                   </td>
                 </tr>

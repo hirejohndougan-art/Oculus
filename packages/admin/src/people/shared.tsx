@@ -103,7 +103,7 @@ export function Confirm(props: {
       </h3>
       {props.children}
       <div className={styles.actions}>
-        <Button variant="dark" onPress={props.onConfirm} isDisabled={props.isDisabled ?? false}>
+        <Button variant="primary" onPress={props.onConfirm} isDisabled={props.isDisabled ?? false}>
           {props.confirmLabel}
         </Button>
         <Button variant="secondary" onPress={props.onCancel}>

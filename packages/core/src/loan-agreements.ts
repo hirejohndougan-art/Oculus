@@ -30,7 +30,7 @@ export const LOAN_AGREEMENT_BLANKS = [
   { key: "value", means: "What the loan is valued at" },
   { key: "insurance", means: "Who insures it" },
   { key: "terms", means: "The conditions of this loan" },
-  { key: "authorised_by", means: "Who authorised the loan for you" },
+  { key: "authorised_by", means: "Who authorized the loan for you" },
 ] as const;
 export type LoanAgreementBlank = (typeof LOAN_AGREEMENT_BLANKS)[number]["key"];
 

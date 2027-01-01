@@ -13,7 +13,7 @@ import { useParams } from "react-router";
 import { ApiError, api, serverWords } from "../api";
 import { dayText } from "../accessions/model";
 import print from "../accessions/Printouts.module.css";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { useMe } from "../frame/useMe";
 import { TextInput } from "../records/controls";
@@ -49,7 +49,7 @@ function PrintBar(props: { readonly loanId: string; readonly label: string }) {
   return (
     <div className={print.screenOnly}>
       <div className={styles.tapLinks}>
-        <TextLink href={`/loans/${props.loanId}`}>{t("admin.loans.papers.back_to_loan")}</TextLink>
+        <BackLink href={`/loans/${props.loanId}`}>{t("admin.loans.papers.back_to_loan")}</BackLink>
       </div>
       <div className={styles.actions}>
         <Button
@@ -86,9 +86,9 @@ export function LoanAgreement() {
       <p role="status">{t("common.loading")}</p>
     ) : (
       <>
+        <BackLink href={`/loans/${loanId}`}>{t("admin.loans.papers.back_to_loan")}</BackLink>
         <h1 className={frame.pageTitle}>{t("admin.loans.papers.agreement")}</h1>
         {failure(paper.error)}
-        <TextLink href={`/loans/${loanId}`}>{t("admin.loans.papers.back_to_loan")}</TextLink>
       </>
     );
   }
@@ -197,9 +197,9 @@ export function LoanReceipt() {
       <p role="status">{t("common.loading")}</p>
     ) : (
       <>
+        <BackLink href={`/loans/${loanId}`}>{t("admin.loans.papers.back_to_loan")}</BackLink>
         <h1 className={frame.pageTitle}>{t("admin.loans.papers.receipt")}</h1>
         {failure(error)}
-        <TextLink href={`/loans/${loanId}`}>{t("admin.loans.papers.back_to_loan")}</TextLink>
       </>
     );
   }
@@ -374,6 +374,7 @@ export function AgreementWording() {
   });
   return (
     <>
+      <BackLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.loans.papers.wording")}</h1>
@@ -383,7 +384,6 @@ export function AgreementWording() {
             })}
           </p>
         </div>
-        <TextLink href="/loans">{t("admin.loans.loan_screen.back_to_the_loan_book")}</TextLink>
       </div>
       {read.data === undefined ? (
         read.error === null ? (

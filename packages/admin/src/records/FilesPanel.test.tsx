@@ -240,9 +240,12 @@ describe("viewing and downloading (M-003)", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(await screen.findByRole("dialog", { name: "sky.webp" })).toBeTruthy();
     // Round from the last to the first, by keyboard on the button.
-    screen.getByRole("button", { name: "Next" }).focus();
+    const next = screen.getByRole("button", { name: "Next" });
+    next.focus();
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByRole("dialog", { name: "photo.jpg" })).toBeTruthy();
+    // The same button is still there, and keeps the keyboard.
+    expect(document.activeElement).toBe(next);
     expect(document.querySelector("object, embed, iframe")).toBeNull();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
@@ -368,7 +371,7 @@ describe("the files panel", () => {
     if (input === null) throw new Error("no file input");
     await userEvent.upload(input, [file("slow.tif", 10)]);
     await userEvent.click(await screen.findByRole("button", { name: "Cancel slow.tif" }));
-    expect(await screen.findByText("Cancelled.")).toBeTruthy();
+    expect(await screen.findByText("Canceled.")).toBeTruthy();
   });
 
   it("writes sizes people can read", () => {

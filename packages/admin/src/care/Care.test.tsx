@@ -113,7 +113,7 @@ describe("the care schedule", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Mark done: Oil the leather" }),
     );
-    const day = screen.getByRole<HTMLInputElement>("textbox", { name: /Day it was done/ });
+    const day = screen.getByLabelText<HTMLInputElement>(/Day it was done/);
     expect(day.value).toBe("2026-12-23");
     await userEvent.click(screen.getByRole("button", { name: /Also write on the record/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Condition check: fair" }));
@@ -286,7 +286,7 @@ describe("care on other pages", () => {
           checks: [
             {
               recordId: SADDLE,
-              title: "Invented plough",
+              title: "Invented plow",
               siteId: SITE_1,
               nextCheckOn: "2026-12-22",
               lastCheckOn: null,
@@ -300,7 +300,7 @@ describe("care on other pages", () => {
     });
     show(<CareDue />);
     expect(await screen.findByText("3 care tasks are due, 2 overdue")).toBeTruthy();
-    expect(screen.getByText("Condition check: Invented plough (2026-12-22)")).toBeTruthy();
+    expect(screen.getByText("Condition check: Invented plow (2026-12-22)")).toBeTruthy();
     expect(screen.getByText("Change the gel: Vault › Box 7 (2027-06-01)")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Open the care schedule" })).toHaveLength(1);
   });

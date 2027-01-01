@@ -56,7 +56,9 @@ export const COUNTED_RISK = sql`(CASE WHEN ff.risk = 'unidentified' THEN ff.risk
     (SELECT m.risk FROM public.format_risk_marks m
      WHERE m.organization_id = ff.organization_id AND m.format_key = ${FORMAT_KEY}), ff.risk) END)`;
 
-const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
+// Given to to_char as a value, so with no quotes round it: with them the times
+// came back quoted, and the screens could show no day (S-3710).
+const STAMP = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`;
 
 /**
  * Not waiting for or kept from a virus scan, and not a copy waiting to be

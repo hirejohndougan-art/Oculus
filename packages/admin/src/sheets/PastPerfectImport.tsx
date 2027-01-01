@@ -16,6 +16,7 @@ import { useReauthenticated } from "../people/Reauth";
 import { Choice } from "../records/controls";
 import { recordPath } from "../records/model";
 import { useTemplates } from "../records/queries";
+import ui from "../components/ui.module.css";
 import styles from "../records/Records.module.css";
 import { SheetFiles } from "./SheetFiles";
 import { FIELD_KINDS, SHEET_LEVELS, sheetProblem, type FileRow } from "./sheetApi";
@@ -336,8 +337,10 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
       </h1>
       <p className={styles.meta}>{t("admin.pastperfect.intro")}</p>
       <p className={styles.meta}>{t("admin.pastperfect.which_files")}</p>
-      <p>
-        <label htmlFor={fileInput}>{t("admin.pastperfect.files")}</label>{" "}
+      <div className={ui.field}>
+        <label className={ui.label} htmlFor={fileInput}>
+          {t("admin.pastperfect.files")}
+        </label>
         <input
           id={fileInput}
           type="file"
@@ -355,7 +358,7 @@ export default function PastPerfectImport(props: { readonly siteId: string }) {
             setProblem(undefined);
           }}
         />
-      </p>
+      </div>
       <Field
         label={t("admin.pastperfect.currency")}
         help={t("admin.pastperfect.currency_help")}

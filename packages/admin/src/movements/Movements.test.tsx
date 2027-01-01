@@ -305,10 +305,10 @@ describe("an exit's form and an intake's receipt (S-1983, S-1984)", () => {
     const notes = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
     expect(notes.value).toBe("First line\nSecond line");
     expect(notes.maxLength).toBe(2_000);
-    expect(screen.queryByRole("textbox", { name: "Day it left" })).toBeNull();
+    expect(screen.queryByLabelText("Day it left")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Status/ }));
     await userEvent.click(await screen.findByRole("option", { name: /Done/ }));
-    expect(screen.getByRole("textbox", { name: "Day it left" })).toBeTruthy();
+    expect(screen.getByLabelText("Day it left")).toBeTruthy();
   });
 
   it("fills in no place an object went to when there are several, and waits for unsaved changes", async () => {

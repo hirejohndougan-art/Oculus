@@ -2136,7 +2136,7 @@ describe("exhibits on the public host (T-088i1)", () => {
             pageIds: [ONE, TWO],
             summary: "How an invented town saved its <depot>.",
             opensOn: "2026-03-01",
-            closesOn: "2026-12-31",
+            closesOn: "2126-12-31",
           },
         ],
       },
@@ -2146,7 +2146,7 @@ describe("exhibits on the public host (T-088i1)", () => {
     expect(cover).toContain(
       '<p class="exhibit-summary">How an invented town saved its &lt;depot&gt;.</p>',
     );
-    expect(cover).toContain("On view 1 March 2026 to 31 December 2026");
+    expect(cover).toContain("On view 1 March 2026 to 31 December 2126");
     expect(cover).toContain(
       '<nav class="exhibit-menu" aria-label="Exhibit: Saving the &lt;depot&gt;">',
     );

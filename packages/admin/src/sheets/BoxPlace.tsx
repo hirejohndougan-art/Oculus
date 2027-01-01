@@ -37,12 +37,12 @@ export function BoxPlace(props: {
         />
       )}
       <TextInput
+        day
         label={t("admin.sheets.boxes.day")}
         value={props.movedOn}
         onChange={props.onDay}
         maxLength={10}
         isReadOnly={props.isDisabled === true}
-        help={t("admin.storage.storage_panel.yyyy_mm_dd")}
       />
       {boxes === undefined ? null : boxes.placeNeeded ? (
         <p>{t("admin.sheets.boxes.needed")}</p>

@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { ApiError, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import styles from "../records/Records.module.css";
 import settings from "../settings/Settings.module.css";
@@ -77,9 +77,7 @@ export function BoxesScreen() {
   const view = storage.data;
   return (
     <>
-      <p>
-        <TextLink href="/storage">{t("admin.storage.boxes.back_to_storage")}</TextLink>
-      </p>
+      <BackLink href="/storage">{t("admin.storage.boxes.back_to_storage")}</BackLink>
       <div className={styles.header}>
         <div>
           <h1 className={frame.pageTitle}>{t("admin.storage.boxes.all_containers")}</h1>
@@ -337,6 +335,7 @@ function Boxes(props: { readonly view: StorageView }) {
               onChange={setInto}
             />
             <TextInput
+              day
               label={t("admin.storage.boxes.day_of_the_merge")}
               value={movedOn}
               onChange={setMovedOn}

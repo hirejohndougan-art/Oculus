@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useOutletContext, useSearchParams } from "react-router";
 import { ApiError, api } from "../api";
 import type { FrameContext } from "../frame/Frame";
-import { Button, Field, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Field, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import { inviteProblem } from "./inviteProblem";
 import { useReauthenticated } from "./Reauth";
@@ -101,6 +101,7 @@ export function Invite() {
 
   return (
     <>
+      <BackLink href="/people">{t("admin.people.invite.back_to_people")}</BackLink>
       <div>
         <h1 className={frame.pageTitle}>{t("admin.people.invite.invite_someone")}</h1>
         <p className={frame.lead}>{t("admin.people.invite.they_get_an_email_with")}</p>
@@ -194,7 +195,6 @@ export function Invite() {
           {status === undefined ? null : <Note tone={status.tone}>{status.text}</Note>}
         </div>
       </form>
-      <TextLink href="/people">{t("admin.people.invite.back_to_people")}</TextLink>
     </>
   );
 }

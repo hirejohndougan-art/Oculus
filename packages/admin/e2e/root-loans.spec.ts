@@ -35,6 +35,11 @@ async function check(page: Page, screen: string): Promise<void> {
   await accessible(page, screen);
   await page.screenshot({ path: join(SHOTS, `${file}.png`), fullPage: true });
   await page.setViewportSize(PHONE);
+  // From the top: a form that took the focus leaves the page part way down,
+  // with a button half under the bar that stays at the top.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   await accessible(page, `${screen}, on a phone`);
   expect(await measure(page), `${screen}, on a phone`).toEqual([]);
   await page.screenshot({ path: join(SHOTS, `${file}-phone.png`), fullPage: true });
@@ -201,7 +206,7 @@ test("the loan screens pass the accessibility rules, whole and restricted", asyn
   await page.getByRole("link", { name: "Record Invented loan lantern going back" }).press("Enter");
   await expect(page.getByText("LO-E2E-1, Invented Coastal Museum")).toBeVisible();
   await check(page, "Recording a return, which loan");
-  for (const step of ["which items", "condition", "where", "the day", "how it travelled"]) {
+  for (const step of ["which items", "condition", "where", "the day", "how it traveled"]) {
     await page.getByRole("button", { name: "Next" }).press("Enter");
     if (step === "where") {
       await page.getByRole("textbox", { name: /Find the place/ }).fill("Invented loan");

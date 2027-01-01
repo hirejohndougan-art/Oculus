@@ -47,7 +47,7 @@ const DEFINITION: StageSetDefinition = {
       movers: ["cataloger"],
       requiredFields: ["title", "date"],
       needsImage: false,
-      note: "Check the colour card.",
+      note: "Check the color card.",
     },
     { key: "cataloged", label: "Cataloged", movers: [], requiredFields: [], needsImage: false },
   ],
@@ -158,7 +158,7 @@ describe("StagePanel", () => {
     fakeServer({ [`GET /api/records/${REC}/stage`]: [200, stageView()] });
     const { container } = wrap(<StagePanel siteId={SITE} recordId={REC} userId={ME} />);
     expect(await screen.findByText(/In “Photographed” since/)).toBeTruthy();
-    expect(screen.getByText("Check the colour card.")).toBeTruthy();
+    expect(screen.getByText("Check the color card.")).toBeTruthy();
     const moves = screen.getByRole("group", { name: "Moves you may make" });
     expect(
       within(moves)

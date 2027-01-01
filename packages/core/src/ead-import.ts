@@ -752,7 +752,7 @@ function fitLevels(units: readonly EadUnitInTree[], notices: Notices): ArchivalL
       notices.add(
         unitPath(u.path),
         "level_adjusted",
-        `A ${u.unit.level} here can't hold or sit under its neighbours in Oculus's arrangement, so it is imported as a ${level}.`,
+        `A ${u.unit.level} here can't hold or sit under its neighbors in Oculus's arrangement, so it is imported as a ${level}.`,
       );
     }
   });

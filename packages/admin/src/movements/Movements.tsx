@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, serverWords } from "../api";
 import { dayText } from "../accessions/model";
 import print from "../accessions/Printouts.module.css";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { useMe } from "../frame/useMe";
@@ -29,6 +29,7 @@ import { RecordPicker } from "../records/RecordPicker";
 import { useRecordTitles } from "../loans/queries";
 import { ownPlaces, useStorage } from "../storage/queries";
 import styles from "../records/Records.module.css";
+import rows from "../records/Rows.module.css";
 import { EntryTermsLazy, ReturnsDueLazy, SignaturePanelLazy } from "./lazy";
 import { useSignatures } from "./useSignatures";
 
@@ -436,7 +437,7 @@ export function MovementScreen(props: { readonly kind: MovementKind; readonly is
   }
   return (
     <>
-      {props.isNew === true ? <UseWizard job={MOVEMENT_WIZARDS[kind]} /> : null}
+      <BackLink href={c.route}>{t("common.back_to", { place: c.title })}</BackLink>
       <MovementForm
         key={`${id}-${String(read.data?.version)}`}
         kind={kind}
@@ -652,19 +653,19 @@ function MovementForm(props: {
       await queries.invalidateQueries({ queryKey: ["movements"] });
     },
   });
-  const text = (key: Exclude<keyof Draft, "objects">, text: string, help?: string) => (
+  const text = (key: Exclude<keyof Draft, "objects">, text: string, day = false) => (
     <TextInput
+      day={day}
       label={text}
       value={draft[key]}
       maxLength={200}
-      help={help}
       onChange={(v) => {
         set({ [key]: v });
       }}
     />
   );
   const accessioned = stored?.movement.status === "accessioned";
-  const day = t("admin.movements.movements.a_day_such_as_2026_12");
+  const day = true;
   return (
     <>
       <Heading
@@ -675,6 +676,7 @@ function MovementForm(props: {
             : `${c.title} ${stored.movement.number}`
         }
       />
+      {stored === undefined ? <UseWizard job={MOVEMENT_WIZARDS[kind]} /> : null}
       <form
         className={styles.panel}
         aria-label={c.title}
@@ -786,7 +788,7 @@ function MovementForm(props: {
               : t("admin.movements.movements.what_leaves")}
           </legend>
           {draft.objects.map((o, i) => (
-            <div key={i} className={styles.actions}>
+            <div key={i} className={rows.thing}>
               <TextInput
                 label={t("admin.movements.movements.object_value", { value: i + 1 })}
                 value={o.description}
@@ -991,7 +993,9 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
     return party?.recordId === undefined || party.name !== undefined ? [] : [party.recordId];
   });
   const titles = useRecordTitles(parties);
-  const back = <TextLink href={`${c.route}/${id}`}>{`← ${c.title}`}</TextLink>;
+  const back = (
+    <BackLink href={`${c.route}/${id}`}>{t("common.back_to", { place: c.title })}</BackLink>
+  );
   if (read.data === undefined) {
     return (
       <>
@@ -1035,8 +1039,8 @@ export function MovementReceipt(props: { readonly kind: MovementKind }) {
         ];
   return (
     <>
+      {back}
       <div className={print.screenOnly}>
-        {back}
         <div className={styles.actions}>
           <Button
             variant="primary"

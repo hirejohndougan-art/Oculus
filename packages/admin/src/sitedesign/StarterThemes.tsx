@@ -82,6 +82,7 @@ export function StarterThemes() {
       {count > 1 ? (
         <div className={settings.row}>
           <Button
+            variant="secondary"
             isDisabled={busy}
             onPress={() => {
               void install("/api/themes/starters", (n) =>

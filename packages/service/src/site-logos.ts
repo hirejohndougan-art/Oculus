@@ -155,7 +155,7 @@ const ANIMATED = (): ServiceRefusal =>
   refusal(
     ["file"],
     "animated_logo",
-    "A logo is a still image: this one is animated, or can't be checked for animation. Save it as a plain PNG, JPEG or WebP without animation (and without a large embedded colour profile).",
+    "A logo is a still image: this one is animated, or can't be checked for animation. Save it as a plain PNG, JPEG or WebP without animation (and without a large embedded color profile).",
   );
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

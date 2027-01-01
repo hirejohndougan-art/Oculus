@@ -11,7 +11,7 @@
  */
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../api";
-import { Note, TextLink } from "../components/ui";
+import { BackLink, Note } from "../components/ui";
 import { FieldInput } from "../records/FieldInput";
 import { Choice, TextInput } from "../records/controls";
 import {
@@ -265,12 +265,11 @@ export function AddPerson(props: { readonly siteId: string }) {
   if (template === undefined) {
     return (
       <>
+        <BackLink href={`/sites/${siteId}/wizards`}>
+          {t("common.back_to", { place: t("admin.wizard.add_person.wizards") })}
+        </BackLink>
         <h1 className={styles.pageTitle}>{t("admin.wizard.add_person.add_a_person")}</h1>
         <Note tone="amber">{t("admin.wizard.add_person.there_is_no_template_for_people")}</Note>
-        <TextLink href={`/sites/${siteId}/wizards`}>
-          {"← "}
-          {t("admin.wizard.add_person.wizards")}
-        </TextLink>
       </>
     );
   }

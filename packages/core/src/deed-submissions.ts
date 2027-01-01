@@ -352,7 +352,7 @@ function checkAnswer(
     }
     case "agreement": {
       if (typeof value !== "boolean")
-        issues.add(path, "invalid_agreement", "Tick the box, or leave it.");
+        issues.add(path, "invalid_agreement", "Check the box, or leave it.");
       else if (block.required === true && !value)
         issues.add(path, "required", `"${blockName(block)}" must be agreed to.`);
       return;

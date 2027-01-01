@@ -21,7 +21,7 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { useBlocker, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
@@ -394,7 +394,9 @@ function MappingForm(props: {
       >
         <div className={records.panel}>
           <div>
-            <TextLink href={`/settings/templates/${templateKey}`}>← {templateName}</TextLink>
+            <BackLink href={`/settings/templates/${templateKey}`}>
+              {t("common.back_to", { place: templateName })}
+            </BackLink>
             <h2 className={records.sectionTitle}>
               {t("admin.settings.dublin_core_editor.dublin_core_for_template_name", {
                 templateName,
@@ -590,9 +592,6 @@ function MappingForm(props: {
             >
               {t("admin.settings.dublin_core_editor.save_mapping")}
             </Button>
-            <TextLink href={`/settings/templates/${templateKey}`}>
-              {t("admin.settings.dublin_core_editor.back_to_the_template")}
-            </TextLink>
           </div>
         </div>
       </form>

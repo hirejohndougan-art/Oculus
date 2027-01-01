@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import { TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
 import { moneyText } from "./Giving";
@@ -577,12 +577,11 @@ function GiftsByYear() {
 export function GivingSetup() {
   return (
     <>
+      <BackLink href="/donors">
+        {t("common.back_to", { place: t("admin.accessions.giving_setup.donors") })}
+      </BackLink>
       <div className={styles.header}>
         <div>
-          <TextLink href="/donors">
-            {"← "}
-            {t("admin.accessions.giving_setup.donors")}
-          </TextLink>
           <h1 className={styles.pageTitle}>
             {t("admin.accessions.giving_setup.giving_setup_and_totals")}
           </h1>

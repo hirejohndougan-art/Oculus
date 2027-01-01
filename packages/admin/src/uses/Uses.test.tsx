@@ -226,7 +226,7 @@ describe("Book a visit from a research request (S-616)", () => {
         { ...view, use: { ...view.use, kind: "research-visit", date: "2026-05-02" } },
       ],
     });
-    const day = await screen.findByRole("textbox", { name: /Day/ });
+    const day = await screen.findByLabelText(/Day/);
     await userEvent.clear(day);
     await userEvent.type(day, "2026-05-02");
     const person = screen.getByRole("group", { name: "The person's record" });

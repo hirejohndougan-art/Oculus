@@ -33,7 +33,7 @@ An audit checks a sample of records against the real thing.
 3. For each record, choose **Right**, or **Wrong** and say what is wrong.
 4. When every record is checked, choose **Finish the audit**.
 
-**Nobody can check their own work.** If you catalogued, moved or checked an object, Oculus asks for someone else.
+**Nobody can check their own work.** If you cataloged, moved or checked an object, Oculus asks for someone else.
 
 Whatever was wrong stays on the list until someone chooses **Mark fixed**, also after the audit is finished.
 

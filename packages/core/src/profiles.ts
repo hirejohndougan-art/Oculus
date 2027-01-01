@@ -89,7 +89,7 @@ export const STARTER_STAGE_SETS: readonly StarterStageSet[] = Object.freeze([
         stage("photographed", "Photographed"),
         stage("cataloged", "Cataloged"),
         stage("proofread", "Proofread", {
-          note: "Someone other than the cataloguer reads the record through.",
+          note: "Someone other than the cataloger reads the record through.",
         }),
         stage("ready_to_publish", "Ready to publish"),
       ]),
@@ -724,7 +724,7 @@ const FROZEN: readonly CollectionProfile[] = (
       key: "small-library",
       label: "Small library",
       description:
-        "A small library or research room: books catalogued in MARC 21's terms with ISBN look-up, their authors, and digital items described with MODS.",
+        "A small library or research room: books cataloged in MARC 21's terms with ISBN look-up, their authors, and digital items described with MODS.",
       templates: ["library-book", "mods-item", "isaar-cpf-agent"],
       recordTypes: [
         type(

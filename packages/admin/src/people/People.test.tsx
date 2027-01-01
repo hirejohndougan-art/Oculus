@@ -153,7 +153,7 @@ describe("the people list", () => {
       "GET /api/audit?limit=1": [403, { error: "not_permitted" }],
     });
     renderAt(`/sites/${SITE_1}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "Items" });
     await waitFor(() => {
       expect(
         within(screen.getByRole("navigation", { name: "Oculus" })).queryByRole("link", {
@@ -666,7 +666,7 @@ describe("system managers on a person's page (T-150d)", () => {
     expect(screen.queryByRole("button", { name: "Confirm…" })).toBeNull();
     const confirm = screen.getByRole("region", { name: "Cancel this request?" });
     await userEvent.click(within(confirm).getByRole("button", { name: "Cancel the request" }));
-    await screen.findByText(/The request is cancelled/);
+    await screen.findByText(/The request is canceled/);
     expect(sent.some((s) => s.path.endsWith("/cancel"))).toBe(true);
   });
 });
@@ -825,7 +825,7 @@ describe("the audit trail", () => {
           action: "delete",
           title: "An invented cup",
           kind: "object",
-          changedFields: [],
+          changedFields: ["date_made", "makers_mark"],
           reason: null,
           deleted: true,
         },
@@ -837,6 +837,18 @@ describe("the audit trail", () => {
       "GET /api/people": [200, { people: [person()], truncated: false, rights: SYSTEM }],
       "GET /api/audit?limit=1": [200, { entries: [], next: null }],
       "GET /api/audit?limit=50": [200, page1],
+      "GET /api/templates": [
+        200,
+        {
+          templates: [
+            {
+              key: "dc-item",
+              version: 1,
+              template: { fields: [{ key: "date_made", label: "When it was made" }] },
+            },
+          ],
+        },
+      ],
       [`GET /api/audit?after=${encodeURIComponent(page1.next)}&limit=50`]: [200, page2],
       [`GET /api/audit?person=${PERSON}&*`]: [200, page2],
     });
@@ -850,6 +862,8 @@ describe("the audit trail", () => {
     expect(
       await screen.findByText(/Deleted “An invented cup” \(version 2, since deleted\)/),
     ).toBeTruthy();
+    // By its label, or in words when no template has it (S-3710): never the key.
+    expect(await screen.findByText(/When it was made, Makers mark/)).toBeTruthy();
     await userEvent.selectOptions(screen.getByLabelText("Person"), PERSON);
     await userEvent.type(screen.getByLabelText("From"), "2026-11-01");
     await userEvent.type(screen.getByLabelText("To"), "2026-11-20");
@@ -1330,7 +1344,7 @@ describe("the audit trail", () => {
     });
     renderAt("/audit");
     expect(await screen.findByText("Changed the identifier type “Object no.”")).toBeTruthy();
-    expect(screen.getByText("Changed: label, uniqueness")).toBeTruthy();
+    expect(screen.getByText("Changed: Label, Uniqueness")).toBeTruthy();
     expect(screen.getByText("Added the site “Invented Archives”")).toBeTruthy();
     expect(screen.getByText("Removed a file from “Invented quilt” (2 KB)")).toBeTruthy();
     expect(screen.getByText("Moved “Invented quilt” to “Shelf A”")).toBeTruthy();

@@ -130,7 +130,7 @@ function server(
 }
 
 async function frame() {
-  await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+  await screen.findByRole("heading", { level: 1, name: "Items" });
 }
 
 /**
@@ -182,6 +182,7 @@ describe("the idle warning", () => {
     const sent = server();
     renderAt(`/sites/${SITE_1}`);
     await frame();
+    await quiet(sent);
     const search = screen.getByLabelText(/^Search this site/);
     search.focus();
     const dialog = await untilWarning();
@@ -408,7 +409,7 @@ describe("the idle warning", () => {
     // Another tab used it; its message never came.
     model.lastUse = Date.now();
     await act(() => vi.advanceTimersByTimeAsync(11 * MINUTE));
-    expect(screen.getByRole("heading", { level: 1, name: "Invented archive site" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(sent.some((s) => s.path === "/api/sign-out")).toBe(false);
     expect(
@@ -513,7 +514,7 @@ describe("across tabs", () => {
       channel?.deliver("signed-out");
     });
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(screen.getByRole("heading", { level: 1, name: "Invented archive site" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
   });
 
   it("on another session's use, asks the server, and reloads when that session is now this browser's", async () => {
@@ -546,7 +547,7 @@ describe("across tabs", () => {
       channel?.deliver({ type: "signed-out", session: MARKER, reason: "manual" }, own);
     });
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(screen.getByRole("heading", { level: 1, name: "Invented archive site" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
   });
 
   it("signing out by hand tells the other tabs", async () => {

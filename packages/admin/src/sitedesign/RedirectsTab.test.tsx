@@ -106,7 +106,7 @@ describe("Design › Old links", () => {
     const user = userEvent.setup();
     const form = screen.getByRole("form", { name: "Add one" });
     await user.type(
-      screen.getByRole("textbox", { name: /When someone opens this old address/ }),
+      screen.getByLabelText(/When someone opens this old address/),
       "/s/archive/item/12",
     );
     await user.type(screen.getByRole("textbox", { name: /Send them to/ }), "//evil.example");
@@ -226,7 +226,7 @@ describe("Design › Old links", () => {
 
     const user = userEvent.setup();
     const form = screen.getByRole("form", { name: "Add one" });
-    const from = within(form).getByRole("textbox", { name: /When someone opens/ });
+    const from = within(form).getByLabelText(/When someone opens/);
     const to = within(form).getByRole("textbox", { name: /Send them to/ });
     await user.type(from, "/old-hours");
     await user.type(to, "ne");

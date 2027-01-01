@@ -571,7 +571,7 @@ export function researcherOperations(run: Runner): ResearcherOperations {
             ["checkoutId"],
             "wrong_status",
             from === "requested"
-              ? "This request has already gone out or been cancelled."
+              ? "This request has already gone out or been canceled."
               : "This isn't checked out now.",
           );
         }

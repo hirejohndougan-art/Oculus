@@ -131,9 +131,9 @@ describe("an accession's scans", () => {
     await userEvent.upload(input, [file("a.pdf", 10), file("b.pdf", 10), file("c.pdf", 10)]);
     await userEvent.click(await screen.findByRole("button", { name: "Cancel upload" }));
     const said = (await screen.findByRole("alert")).textContent;
-    expect(said).toContain("a.pdf: cancelled.");
-    expect(said).toContain("b.pdf: cancelled.");
-    expect(said).toContain("c.pdf: cancelled.");
+    expect(said).toContain("a.pdf: canceled.");
+    expect(said).toContain("b.pdf: canceled.");
+    expect(said).toContain("c.pdf: canceled.");
   });
 
   it("uploads several scans one after another, with no If-Match or site", async () => {

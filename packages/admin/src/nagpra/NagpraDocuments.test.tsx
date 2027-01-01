@@ -110,7 +110,7 @@ describe("NAGPRA summaries and inventories", () => {
       await screen.findByRole("textbox", { name: /^Title/ }),
       "Invented river survey",
     );
-    await user.type(screen.getByRole("textbox", { name: /Day the clock started/ }), "2025-01-15");
+    await user.type(screen.getByLabelText(/Day the clock started/), "2025-01-15");
     await user.click(screen.getByRole("button", { name: "Start it" }));
     await screen.findByRole("heading", { name: "Invented river survey" });
     const post = sent.find((s) => s.method === "POST" && s.path === "/api/nagpra/documents");
@@ -164,8 +164,8 @@ describe("NAGPRA summaries and inventories", () => {
     const user = userEvent.setup();
     renderAt(`/nagpra/documents/${DOC}`);
     await screen.findByText("Agreed in writing by: Invented Nation");
-    await user.type(screen.getByRole("textbox", { name: /Day it was decided/ }), "2026-12-20");
-    await user.type(screen.getByRole("textbox", { name: /New deadline/ }), "2027-07-15");
+    await user.type(screen.getByLabelText(/Day it was decided/), "2026-12-20");
+    await user.type(screen.getByLabelText(/New deadline/), "2027-07-15");
     await user.click(screen.getByRole("button", { name: "Granted" }));
     await waitFor(() => {
       expect(sent.some((s) => s.path.endsWith("/decide"))).toBe(true);
@@ -242,7 +242,7 @@ describe("NAGPRA summaries and inventories", () => {
     expect(sent.find((s) => s.path.endsWith(`/parties/${P1}`))?.body).toEqual({
       kind: "indian_tribe",
     });
-    await user.type(screen.getByRole("textbox", { name: /Day sent or held/ }), "2026-12-01");
+    await user.type(screen.getByLabelText(/Day sent or held/), "2026-12-01");
     await user.type(
       screen.getByRole("textbox", { name: /What it was about/ }),
       "Invitation to consult",
@@ -326,7 +326,7 @@ describe("NAGPRA summaries and inventories", () => {
     // The day it was received and its proof come back later (S-1775).
     const save = screen.getByRole("button", { name: "Save the outcome" });
     expect(save).toHaveProperty("disabled", true);
-    const [received] = screen.getAllByRole("textbox", { name: /^Day received/ });
+    const [received] = screen.getAllByLabelText(/^Day received/);
     const [proof] = screen.getAllByRole("textbox", { name: "Proof of receipt" });
     if (received === undefined || proof === undefined) throw new Error("no receipt fields");
     await user.type(received, "2026-12-05");
@@ -419,12 +419,12 @@ describe("NAGPRA summaries and inventories", () => {
     });
     const user = userEvent.setup();
     renderAt(`/nagpra/documents/${DOC}`);
-    const asked = () => screen.findByRole("textbox", { name: /^Day it was asked for/ });
+    const asked = () => screen.findByLabelText(/^Day it was asked for/);
     await user.type(await asked(), "2026-12-01");
     await user.type(screen.getByRole("textbox", { name: "Plan to finish" }), "Invented plan");
     await user.click(screen.getByRole("button", { name: "Record the request" }));
     await screen.findByText("Funding proposal: Invented grant");
-    await user.type(screen.getByRole("textbox", { name: /^Day it was decided/ }), "2026-12-10");
+    await user.type(screen.getByLabelText(/^Day it was decided/), "2026-12-10");
     await user.click(screen.getByRole("button", { name: "Denied" }));
     expect(((await asked()) as HTMLInputElement).value).toBe("");
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Plan to finish" }).value).toBe(
@@ -496,10 +496,7 @@ describe("NAGPRA summaries and inventories", () => {
       });
       const user = userEvent.setup();
       renderAt(`/nagpra/documents/${DOC}`);
-      await user.type(
-        await screen.findByRole("textbox", { name: /Day the request was received/ }),
-        "2026-03-02",
-      );
+      await user.type(await screen.findByLabelText(/Day the request was received/), "2026-03-02");
       const who = screen.getByRole("group", { name: /Who asks/ });
       await user.click(within(who).getByRole("checkbox", { name: "Invented Tribe of the River" }));
       const what = screen.getByRole("group", { name: "What they ask for" });
@@ -541,10 +538,7 @@ describe("NAGPRA summaries and inventories", () => {
       });
       const user = userEvent.setup();
       renderAt(`/nagpra/documents/${DOC}`);
-      await user.type(
-        await screen.findByRole("textbox", { name: /Day it was sent or done/ }),
-        "2026-06-02",
-      );
+      await user.type(await screen.findByLabelText(/Day it was sent or done/), "2026-06-02");
       await user.click(screen.getByRole("button", { name: "Record this step" }));
       await screen.findByText(/say why it was late/);
       expect(sent.find((s) => s.path.endsWith("/steps"))?.body).toEqual({
@@ -639,12 +633,9 @@ describe("NAGPRA summaries and inventories", () => {
       });
       const user = userEvent.setup();
       renderAt(`/nagpra/documents/${DOC}`);
-      await user.type(
-        await screen.findByRole("textbox", { name: /Day it was transferred/ }),
-        "2026-06-20",
-      );
+      await user.type(await screen.findByLabelText(/Day it was transferred/), "2026-06-20");
       await user.type(screen.getByRole("textbox", { name: "Exit number" }), "EX-1");
-      await user.type(screen.getByRole("textbox", { name: "Authorised by" }), "Invented Director");
+      await user.type(screen.getByRole("textbox", { name: "Authorized by" }), "Invented Director");
       await user.click(screen.getByRole("button", { name: "Record the transfer" }));
       const link = await screen.findByRole("link", { name: "Open the object exit" });
       expect(link.getAttribute("href")).toBe(`/exits/${EX}`);
@@ -689,12 +680,9 @@ describe("NAGPRA summaries and inventories", () => {
       });
       const user = userEvent.setup();
       renderAt(`/nagpra/documents/${DOC}`);
+      await user.type(await screen.findByLabelText(/Day the notice was submitted/), "2026-01-12");
       await user.type(
-        await screen.findByRole("textbox", { name: /Day the notice was submitted/ }),
-        "2026-01-12",
-      );
-      await user.type(
-        screen.getByRole("textbox", { name: /Day it was published in the Federal Register/ }),
+        screen.getByLabelText(/Day it was published in the Federal Register/),
         "2026-02-02",
       );
       await user.click(screen.getByRole("button", { name: "Save the notice's days" }));

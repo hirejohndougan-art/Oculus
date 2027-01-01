@@ -68,7 +68,7 @@ describe("a site with a password, in the frame", () => {
       "GET /api/records?limit=25": [200, { records: [], next: null }],
     });
     const { router } = renderAt(`/sites/${SITE_1}`);
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "Items" });
     await waitFor(() => {
       expect(sent.some((s) => s.path.startsWith("/api/records"))).toBe(true);
     });
@@ -113,7 +113,7 @@ describe("a site with a password, in the frame", () => {
     });
     const before = sent.filter((s) => s.path === "/api/people").length;
     await user.click(screen.getByRole("button", { name: "Open site" }));
-    await screen.findByRole("heading", { level: 1, name: "Invented archive site" });
+    await screen.findByRole("heading", { level: 1, name: "Items" });
     await waitFor(() => {
       expect(sent.filter((s) => s.path === "/api/people").length).toBeGreaterThan(before);
     });
@@ -170,9 +170,7 @@ describe("a site with a password, in the frame", () => {
     expect(screen.queryByText("That isn't this site's password.")).toBeNull();
     await user.type(field, PASSWORD);
     await user.click(screen.getByRole("button", { name: "Open site" }));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
     const posts = sent.filter((s) => s.path === `/api/sites/${SITE_1}/unlock`);
     expect(posts.map((p) => p.body)).toEqual([
       { password: "copper meadow ferry 1887" },
@@ -343,9 +341,7 @@ describe("a site with a password, in the frame", () => {
       "GET /api/working-site": [200, { createKinds: ["object"], review: false }],
     });
     renderAt(`/sites/${SITE_1}`);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Invented archive site" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Items" })).toBeTruthy();
     expect(sent.some((s) => s.path === "/api/site-locks")).toBe(false);
   });
 });

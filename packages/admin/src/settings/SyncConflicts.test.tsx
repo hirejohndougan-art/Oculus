@@ -30,7 +30,7 @@ const RECORD = "3c0b8d2f-5e6a-4b7c-9d8e-0f1a2b3c4d5e";
 const FAILING = "4d1c9e3a-6f7b-4c8d-8e9f-1a2b3c4d5e6f";
 const HASH_HERE = "a".repeat(64);
 const HASH_THERE = "b".repeat(64);
-const OTHER = "Invented harbour <img src=x onerror=alert(1)>";
+const OTHER = "Invented harbor <img src=x onerror=alert(1)>";
 
 const conflict = (chosen: null | { keep: string; chosenAt: string }) => ({
   recordId: RECORD,

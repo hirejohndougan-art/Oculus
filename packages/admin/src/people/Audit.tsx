@@ -5,7 +5,7 @@
  * installs and rollbacks of Oculus itself (T-060a).
  */
 import { useState, type SubmitEvent } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useOutletContext } from "react-router";
 import { t } from "../i18n";
 import { ApiError, api, problemText } from "../api";
@@ -13,6 +13,8 @@ import { Button, Field, Note } from "../components/ui";
 import type { FrameContext } from "../frame/Frame";
 import frame from "../frame/Frame.module.css";
 import records from "../records/Records.module.css";
+import type { TemplateSummary } from "../records/model";
+import { fieldLabel } from "../shares/model";
 import styles from "./People.module.css";
 import { grantText, refused, siteNames, usePeople, useRoleNames, type RoleNames } from "./shared";
 import { PERMISSION_NAMES, ROLE_NAMES, when, type AuditEntry, type AuditPage } from "./types";
@@ -125,6 +127,28 @@ const SYSTEM_EVENTS: Readonly<Record<string, string>> = {
   },
   get update_rolled_back() {
     return t("admin.people.audit.went_back_to_oculus");
+  },
+};
+
+/** The parts of a record that aren't its template's fields, as the record's page names them (S-3710). */
+const RECORD_PARTS: Readonly<Record<string, string>> = {
+  get siteId() {
+    return t("audit.part.site");
+  },
+  get templateKey() {
+    return t("audit.part.template");
+  },
+  get workflowState() {
+    return t("audit.part.status");
+  },
+  get recordTypeKey() {
+    return t("audit.part.record_type");
+  },
+  get coordinates() {
+    return t("audit.part.position");
+  },
+  get parentId() {
+    return t("audit.part.parent");
   },
 };
 
@@ -774,6 +798,25 @@ export function Audit() {
     getNextPageParam: (last) => last.next,
   });
 
+  // A changed field by the name its template gives it (S-3710); one no
+  // template has now, or read by someone who may not see them, by its key in words.
+  const templates = useQuery({
+    queryKey: ["audit", "field-names"],
+    queryFn: () => api<{ templates: TemplateSummary[] }>("/api/templates"),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const labels = new Map(
+    (templates.data?.templates ?? []).flatMap((one) =>
+      one.template.fields.map((field) => [field.key, field.label] as const),
+    ),
+  );
+  const fieldName = (key: string) => {
+    if (Object.hasOwn(RECORD_PARTS, key)) return RECORD_PARTS[key] ?? key;
+    const own = key.replace(/^fields\./, "");
+    return labels.get(own) ?? fieldLabel(own);
+  };
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     setFilter(draft);
@@ -921,7 +964,7 @@ export function Audit() {
                       ? [
                           e.changedFields.length > 0
                             ? t("admin.people.audit.changed_changed_fields", {
-                                changedFields: e.changedFields.join(", "),
+                                changedFields: e.changedFields.map(fieldName).join(", "),
                               })
                             : "",
                           e.reason === null
@@ -931,7 +974,9 @@ export function Audit() {
                           .filter(Boolean)
                           .join(". ")
                       : e.type === "definition" && e.changes.length > 0
-                        ? t("admin.people.audit.changed_changes", { changes: e.changes.join(", ") })
+                        ? t("admin.people.audit.changed_changes", {
+                            changes: e.changes.map(fieldName).join(", "),
+                          })
                         : e.type === "scan" && e.reason !== null
                           ? t("admin.people.audit.reason_reason", { reason: e.reason })
                           : e.type === "custom_role"

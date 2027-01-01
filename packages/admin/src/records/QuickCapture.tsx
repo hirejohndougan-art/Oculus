@@ -285,7 +285,7 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
     });
 
   return (
-    <div>
+    <div className={styles.stack}>
       <div className={styles.header}>
         <div>
           <h1 className={styles.pageTitle}>{t("admin.records.quick_capture.quick_capture")}</h1>
@@ -302,12 +302,14 @@ export function QuickCapture(props: { readonly siteId: string; readonly siteName
           {t("admin.records.quick_capture.add_photos_to_a_record")}
         </h2>
         <form
+          className={styles.search}
           onSubmit={(event) => {
             event.preventDefault();
             void search();
           }}
         >
           <TextInput
+            className={styles.searchField}
             label={t("admin.records.quick_capture.id_number_or_title")}
             value={find}
             onChange={setFind}

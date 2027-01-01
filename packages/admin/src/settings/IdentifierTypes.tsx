@@ -24,7 +24,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckboxButton, CheckboxField } from "react-aria-components";
 import { isSessionEnding, useUnsavedChanges } from "../idle/unsaved";
 import { ApiError, api } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note, TextLink } from "../components/ui";
 import { Choice, ConfirmPanel, TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
 import type { SettingsContext } from "./Settings";
@@ -441,6 +441,9 @@ function TypeForm(props: {
     >
       <div className={records.panel}>
         <div>
+          <BackLink href="/settings/identifier-types">
+            {tr("admin.settings.identifier_types.back_to_the_id_number")}
+          </BackLink>
           <h2 className={records.sectionTitle}>
             {stored === undefined
               ? tr("admin.settings.identifier_types.new_id_number_type")
@@ -691,9 +694,6 @@ function TypeForm(props: {
               ? tr("admin.settings.identifier_types.create_id_number_type")
               : tr("admin.settings.identifier_types.save_id_number_type")}
           </Button>
-          <TextLink href="/settings/identifier-types">
-            {tr("admin.settings.identifier_types.back_to_the_id_number")}
-          </TextLink>
         </div>
       </div>
     </form>

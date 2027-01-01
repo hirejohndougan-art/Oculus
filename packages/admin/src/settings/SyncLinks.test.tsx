@@ -30,7 +30,7 @@ const admin = {
 const SET = "5e2d0f4b-7a8c-4d9e-9f0a-2b3c4d5e6f70";
 const KEY = {
   id: "6f3e1a5c-8b9d-4e0f-8a1b-3c4d5e6f7081",
-  name: "Invented harbour <img src=x onerror=alert(1)>",
+  name: "Invented harbor <img src=x onerror=alert(1)>",
   setId: SET,
   hint: "AbC1",
   createdBy: admin.userId,

@@ -291,6 +291,10 @@
 .settingsWait {
   min-height: 44px;
 }
+/* What stands on a page by itself has the page's own room above and below, and no more (S-3680). */
+:where(.content, .screens, .settingsBody) > :where(p, ul, ol, dl) {
+  margin-block: 0;
+}
 .loading {
   padding: 28px;
 }

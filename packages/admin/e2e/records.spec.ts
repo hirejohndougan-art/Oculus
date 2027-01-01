@@ -111,7 +111,7 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(line(page, "Description")).toContainText("A tin lantern from an invented depot.");
 
   // Edit again and save.
-  await retype(page, "Description", "A tin lantern, cleaned and labelled.");
+  await retype(page, "Description", "A tin lantern, cleaned and labeled.");
   await press(page, "Save changes");
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
 
@@ -142,8 +142,8 @@ test("find a record, edit it, meet a conflict, publish, read its history and res
   await expect(line(page, "Description")).toContainText("A tin lantern from an invented depot.");
 
   // Back to the list by keyboard: the record is published there.
-  await press(page, "← Item records", "link");
-  await expect(page.getByRole("heading", { level: 1, name: siteName })).toBeVisible();
+  await press(page, "Back to Item records", "link");
+  await expect(page.getByRole("heading", { level: 1, name: "Items", exact: true })).toBeVisible();
   const row = page.getByRole("row", { name: new RegExp(recordTitle) });
   await expect(row.getByText("Published")).toBeVisible();
 

@@ -178,6 +178,10 @@
   font-size: var(--size-small);
   cursor: pointer;
 }
+/* In a table's row, level with the row's words (S-3680). */
+td .check {
+  margin-block: -12px;
+}
 .check[data-focus-visible] {
   outline: 3px solid var(--link);
   outline-offset: 2px;

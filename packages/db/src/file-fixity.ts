@@ -74,7 +74,9 @@ export type FixityFailure = Exclude<FixityOutcome, "ok">;
 
 type Timeable = Queryable & Partial<Pick<Database, "transaction">>;
 
-const STAMP = `'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'`;
+// Given to to_char as a value, so with no quotes round it: with them the times
+// came back quoted, and the screens could show no day (S-3710).
+const STAMP = `YYYY-MM-DD"T"HH24:MI:SS.US"Z"`;
 const DUE = sql`make_interval(days => ${FIXITY_DAYS} - ${FIXITY_SPARE_DAYS})`;
 const RETRY = sql`make_interval(days => ${FIXITY_RETRY_DAYS})`;
 const CYCLE = sql`make_interval(days => ${FIXITY_DAYS})`;

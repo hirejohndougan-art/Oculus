@@ -1541,7 +1541,7 @@ export async function applyBatchShow(
     return refusal(
       ["exhibitionId"],
       "exhibition_over",
-      "This exhibition is closed or cancelled: add objects to it one at a time if they were shown.",
+      "This exhibition is closed or canceled: add objects to it one at a time if they were shown.",
     );
   }
   const inSet = new Set(set.value.records.map((r) => r.id));

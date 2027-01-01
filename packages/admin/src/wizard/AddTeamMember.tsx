@@ -21,7 +21,7 @@ import { useNavigate } from "react-router";
 import { useState } from "react";
 import { ApiError, api } from "../api";
 import { t } from "../i18n";
-import { Note, TextLink } from "../components/ui";
+import { Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";
@@ -514,9 +514,6 @@ export function AddTeamMember(props: {
         madeWhat=""
         saveLabel={t("admin.wizard.add_team_member.send_the_invitation_or_give_the")}
       />
-      <p>
-        <TextLink href="/people">{t("wizard.team.back_to_people")}</TextLink>
-      </p>
     </>
   );
 }

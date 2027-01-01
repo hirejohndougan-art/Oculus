@@ -125,11 +125,11 @@ function LinkText(props: { readonly recordId: string }) {
         onChange={setPlaceId}
       />
       <TextInput
+        day
         label={t("admin.storage.storage_panel.day_they_were_placed")}
         value={movedOn}
         onChange={setMovedOn}
         maxLength={10}
-        help={t("admin.storage.storage_panel.yyyy_mm_dd")}
       />
       <div className={styles.actions}>
         <Button

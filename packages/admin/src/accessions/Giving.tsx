@@ -449,11 +449,13 @@ function AddMembership(props: {
           ]}
         />
         <TextInput
+          day
           label={t("admin.accessions.giving.joined_yyyy_mm_dd")}
           value={joinedOn}
           onChange={setJoinedOn}
         />
         <TextInput
+          day
           label={t("admin.accessions.giving.expires_yyyy_mm_dd_optional")}
           value={expiresOn}
           onChange={setExpiresOn}
@@ -514,6 +516,7 @@ function AddGift(props: {
       <p className={styles.meta}>{t("admin.accessions.giving.never_type_a_card_or")}</p>
       <div className={styles.grid}>
         <TextInput
+          day
           label={t("admin.accessions.giving.received_yyyy_mm_dd")}
           value={receivedOn}
           onChange={setReceivedOn}
@@ -593,6 +596,7 @@ function AddHours(props: { readonly agentId: string; readonly onSaved: () => voi
     >
       <div className={styles.grid}>
         <TextInput
+          day
           label={t("admin.accessions.giving.day_yyyy_mm_dd")}
           value={workedOn}
           onChange={setWorkedOn}

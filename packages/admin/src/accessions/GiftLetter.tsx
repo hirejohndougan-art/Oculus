@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useOutletContext, useParams } from "react-router";
 import { ApiError, api, problemText } from "../api";
-import { Button, Note, TextLink } from "../components/ui";
+import { BackLink, Button, Note } from "../components/ui";
 import frame from "../frame/Frame.module.css";
 import type { FrameContext } from "../frame/Frame";
 import { TextInput } from "../records/controls";
@@ -120,10 +120,9 @@ export function GiftLetter() {
   const donor = known.name ?? t("admin.accessions.gift_letter.friend");
   const [draft, setDraft] = useState<LetterDraft>();
   const back = (
-    <TextLink href={`/donors/${agentId}`}>
-      {"← "}
-      {t("admin.accessions.gift_letter.donor")}
-    </TextLink>
+    <BackLink href={`/donors/${agentId}`}>
+      {t("common.back_to", { place: t("admin.accessions.gift_letter.donor") })}
+    </BackLink>
   );
   if (gifts.error !== null) {
     return (
@@ -165,9 +164,9 @@ export function GiftLetter() {
   };
   return (
     <>
+      {back}
       <div className={`${styles.header} ${print.screenOnly}`}>
         <div>
-          {back}
           <h1 className={frame.pageTitle}>{t("admin.accessions.gift_letter.gift_letter")}</h1>
           <p className={frame.lead}>{t("admin.accessions.gift_letter.a_thank_you_letter_and")}</p>
         </div>

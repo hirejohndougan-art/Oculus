@@ -7,11 +7,11 @@
 Claude is **off** until a system manager turns it on, in **System settings › Claude**:
 
 1. Get an API key from Anthropic's console (console.anthropic.com). The organization pays Anthropic for what Claude uses.
-2. Paste it into **Anthropic API key**, tick **Claude is on for this organization**, and choose a **Model** (Opus is the most capable; Sonnet and Haiku are faster and cost less).
+2. Paste it into **Anthropic API key**, check **Claude is on for this organization**, and choose a **Model** (Opus is the most capable; Sonnet and Haiku are faster and cost less).
 3. Choose when Claude **asks the person first**: before every change (the default, and the safest), or only before risky ones. Publishing, withdrawing, deleting, uploads, removing files and changes the public sees at once always ask, whatever you choose.
 4. Save. Oculus asks for your password again first.
 
-The key is stored encrypted with the server's secret key (`OCULUS_SECRET_KEY`, see [Settings](settings.md)) and is never shown again: the page shows only its last four characters. To change it, paste a new one; to remove it, tick **Remove the stored key**, which also turns Claude off. If you change the secret key, paste the Claude key again afterwards (until S-142 teaches the reseal command to do it).
+The key is stored encrypted with the server's secret key (`OCULUS_SECRET_KEY`, see [Settings](settings.md)) and is never shown again: the page shows only its last four characters. To change it, paste a new one; to remove it, check **Remove the stored key**, which also turns Claude off. If you change the secret key, paste the Claude key again afterwards (until S-142 teaches the reseal command to do it).
 
 Nothing is ever sent to Anthropic while Claude is off. When it is on, what Claude reads to help someone (records, staff-only fields and, if you allow it, donor details) is sent to Anthropic's API over HTTPS. Oculus sends nothing anywhere else.
 
@@ -20,7 +20,7 @@ Nothing is ever sent to Anthropic while Claude is off. When it is on, what Claud
 Nobody can use Claude until you give them a level, under **Who can use Claude, and for what**:
 
 - **No Claude** (the default): no Claude button.
-- **Chosen sites**: Claude works only on the sites you tick, and only does the kinds of work you tick: making and changing records, uploading files, publishing, deleting, donors and deeds, site settings and public pages, people's roles. It can always read records on those sites.
+- **Chosen sites**: Claude works only on the sites you check, and only does the kinds of work you check: making and changing records, uploading files, publishing, deleting, donors and deeds, site settings and public pages, people's roles. It can always read records on those sites.
 - **Whole system**: Claude can do everything that person can do themselves. For a system manager, that includes System settings.
 
 **Claude never has more than the person it is helping.** A cataloger with the whole-system level still can't publish, because catalogers can't. The limit is checked by the database itself for every request Claude makes, whatever Claude asks for. And whatever the level, Claude can never change the Claude settings, anyone's level, sign-ins, passwords or updates: those stay with people.
@@ -31,7 +31,7 @@ Nobody can use Claude until you give them a level, under **Who can use Claude, a
 
 Besides the Claude panel inside Oculus, staff can connect **Claude's own apps** (claude.ai, the Claude desktop and phone apps, Claude Code) to Oculus. Claude then works in Oculus from there, on the person's own Claude plan: it needs **no Anthropic API key** in Oculus.
 
-**To turn it on:** System settings › Claude, tick **Staff can connect Claude's apps to Oculus**, and save. Give each person a level under *Who can use Claude* (nobody can connect without one).
+**To turn it on:** System settings › Claude, check **Staff can connect Claude's apps to Oculus**, and save. Give each person a level under *Who can use Claude* (nobody can connect without one).
 
 **To connect (each person):** in Claude, open **Settings › Connectors › Add custom connector**, name it Oculus and enter the address shown in System settings (for the Society: `https://oculus.dickinsonhistoricalsociety.org/api/mcp`). Leave the advanced settings empty and press **Connect**. An Oculus page opens ("Connect Claude to Oculus"): sign in if asked, choose what Claude may do, and press **Allow**. You go back to Claude, connected.
 
@@ -55,7 +55,7 @@ Claude has its own tools for the everyday work: records, files, collections, pub
 
 Claude's connectors are called from the web, which can't reach a copy of Oculus on your computer. So the desktop version has an **extension** for the Claude desktop app instead (Windows or Mac):
 
-1. In Oculus, open **System settings › Claude**, tick **Staff can connect Claude's apps to Oculus**, and save. Give yourself a level under *Who can use Claude*.
+1. In Oculus, open **System settings › Claude**, check **Staff can connect Claude's apps to Oculus**, and save. Give yourself a level under *Who can use Claude*.
 2. Press **Download the Oculus extension**, then open the file. The Claude app asks to install it. Choose the folders your photos and files are in.
 3. In Claude, say "Connect to Oculus". Oculus's page opens in your browser: sign in, choose what Claude may do, and press **Allow**.
 
@@ -68,7 +68,7 @@ Then ask for what you want, such as "Add the photos in my Barn folder to Oculus,
 
 ### Letting Claude read the server's logs
 
-On shared hosting a crash can end Oculus before it can record anything; only the server's log files show it. Under System settings › Claude, below the connector's switch, tick **Claude can read the server's log files** and save. It is off until you do.
+On shared hosting a crash can end Oculus before it can record anything; only the server's log files show it. Under System settings › Claude, below the connector's switch, check **Claude can read the server's log files** and save. It is off until you do.
 
 - Only a system manager's connection can use it, at any access.
 - Claude can read the end of three files: failed pages (`~/oculus-cgi.log`), the background jobs (`~/oculus-cron.log`) and updates (`~/oculus-update.log`). It can't change them, or open any other file. If the cron line writes its log elsewhere, put that whole path in `~/oculus.env` as `OCULUS_CRON_LOG`.

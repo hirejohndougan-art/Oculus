@@ -50,15 +50,15 @@ It works on a `.tar` file or an unpacked folder, on bags other programs made too
 1. Open an account with the service and make a private bucket.
 2. Make an access key that may read, write, list and delete in that bucket only.
 3. Enter the address (the service's, then the bucket, then a folder if you like), the region, the key's ID and its secret. The secret is kept encrypted with the server's secret key and never shown again.
-4. Press **Check the storage**, tick **Copy every file to this storage** and save.
+4. Press **Check the storage**, check **Copy every file to this storage** and save.
 
 - The background job sends files a few at a time, the smallest first. A large file goes in parts, over as many runs as it needs.
 - Each copy is checked as it arrives, and noted in the file's preservation history. After 90 days the storage is asked about it again; a copy that is gone is sent again.
 - **Nothing is deleted there by itself.** Withdrawing a record or removing a file here leaves its copy. The screen lists what is kept only off-site, and a system manager can delete it.
 - A file the virus scan found infected, or whose copy here failed its fixity check, isn't sent.
-- Finished bags are sent too if you tick that. They stay there after the 14 days they are kept here.
+- Finished bags are sent too if you check that. They stay there after the 14 days they are kept here.
 - To get files back, copy the organization's folder from the bucket into the files folder: the layout is the same.
-- After restoring Oculus on another server, the storage says it belongs to another copy of Oculus. Tick the box the screen then shows, once the old server is no longer used.
+- After restoring Oculus on another server, the storage says it belongs to another copy of Oculus. Check the box the screen then shows, once the old server is no longer used.
 
 This is apart from the server's second storage location (`OCULUS_SECOND_COPY_DIR` or `OCULUS_SECOND_COPY_BUCKET`), which whoever runs the server sets for every organization on it, and which lets go of a file after it is purged here.
 
@@ -97,7 +97,7 @@ Oculus never repairs a file by itself. The Fixity checks screen can put a damage
 - a **preservation copy** to keep: a TIFF of a picture, or a PDF/A of a PDF or an office document;
 - an **access copy**, smaller, to look at or send: JPEG or WebP, at most 2,400 pixels a side.
 
-The background job makes them a few at a time, never while someone uploads. The original never changes. Each copy is on the file's **History**, with the program that made it, its version and the copy's checksum. A TIFF isn't made when it would lose something, such as 16-bit colour. Oculus keeps a PDF/A only if the file says it is one, but it doesn't check every rule of PDF/A. Some copies need a program on the server; name its full path in `oculus.env`:
+The background job makes them a few at a time, never while someone uploads. The original never changes. Each copy is on the file's **History**, with the program that made it, its version and the copy's checksum. A TIFF isn't made when it would lose something, such as 16-bit color. Oculus keeps a PDF/A only if the file says it is one, but it doesn't check every rule of PDF/A. Some copies need a program on the server; name its full path in `oculus.env`:
 
 | Setting | Program | Makes |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ The background job makes them a few at a time, never while someone uploads. The 
 
 **Checking the TIFFs.** If JHOVE, a program that knows the TIFF standard, is on the server, name its full path as `OCULUS_JHOVE` in `oculus.env`. The background job then checks each preservation TIFF Oculus makes, and those it made before. What JHOVE said is on the file's **History**, and a TIFF it calls not valid goes on the Problems list. JHOVE needs Java.
 
-**Technical details.** The background job reads each file's technical details: an image's size, colour and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
+**Technical details.** The background job reads each file's technical details: an image's size, color and bit depth, a PDF's page count, a recording's length and codecs, and what a camera, scanner or person wrote inside the file (EXIF, IPTC and XMP). See them on a file's **History**. Files added before this are read a few at a time until all are done. Nothing has to be installed. If the server has these programs, name their full paths in `oculus.env` and Oculus asks them too:
 
 | Setting | Program | Adds |
 | --- | --- | --- |
@@ -125,9 +125,9 @@ Oculus also re-reads stored files in the background and compares them with their
 
 **System settings › Files › Page text** shows how much of the words on scanned pages and in PDFs has been read by machine: read, waiting, not read yet, and stopped, with why.
 
-A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Tick **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
+A file is read soon after it is added. Files added before Oculus could read pages, or whose reading stopped, wait until someone asks. **Read the text of every file not read yet** asks for all of them, on every site or one. It says first how many files that is and about how long the background job needs. Check **Also try the files that stopped again** after something changed that could help, such as a new language installed on the server.
 
-To stop reading by machine, untick **Read the words on scanned pages and in PDFs** and press **Save**. Files added meanwhile wait their turn, and text already read stays and can still be searched. Tick it again to go on. If the server's settings file has `OCULUS_OCR=off`, reading stays off whatever is chosen here, and the page says so.
+To stop reading by machine, uncheck **Read the words on scanned pages and in PDFs** and press **Save**. Files added meanwhile wait their turn, and text already read stays and can still be searched. Check it again to go on. If the server's settings file has `OCULUS_OCR=off`, reading stays off whatever is chosen here, and the page says so.
 
 - The background job reads a few files at a time, so the server stays quick. A page someone adds or asks for by itself is read before the rest.
 - A page a person has written or checked is never changed.
