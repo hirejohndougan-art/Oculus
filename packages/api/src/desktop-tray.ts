@@ -28,32 +28,34 @@ export type StartTray = (input: {
 /**
  * Opens Oculus, already running, in the person's browser and brings it to
  * the front: on Windows with the icon's script, which shows no second icon.
+ * The program that calls this stays until that is done: Windows ends its
+ * helpers with it, and PowerShell doesn't run detached, with no console.
  */
 export function openInFront(
   address: string,
   otherwise: (address: string) => void,
   platform: NodeJS.Platform = process.platform,
+  spawn: (command: string, args: readonly string[]) => ChildProcess = (command, args) =>
+    nodeSpawn(command, args, { stdio: "ignore", windowsHide: true }),
 ): void {
   if (platform !== "win32") {
     otherwise(address);
     return;
   }
+  let done = false;
+  const ended = (code?: unknown): void => {
+    if (done) return;
+    done = true;
+    if (code !== 0) otherwise(address);
+  };
   try {
-    const child = nodeSpawn(
-      "powershell.exe",
-      [...trayArgs(address, false, process.pid), "-OnlyOpen"],
-      {
-        stdio: "ignore",
-        detached: true,
-        windowsHide: true,
-      },
-    );
+    const child = spawn("powershell.exe", [...trayArgs(address, false, process.pid), "-OnlyOpen"]);
     child.once("error", () => {
-      otherwise(address);
+      ended();
     });
-    child.unref();
+    child.once("exit", ended);
   } catch {
-    otherwise(address);
+    ended();
   }
 }
 

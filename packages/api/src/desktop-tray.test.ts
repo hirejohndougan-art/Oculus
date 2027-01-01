@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { startTrayWith, trayArgs } from "./desktop-tray.js";
+import { openInFront, startTrayWith, trayArgs } from "./desktop-tray.js";
 
 const ADDRESS = "http://127.0.0.1:4780/";
 
@@ -69,5 +69,29 @@ describe("the icon beside the clock", () => {
     const silent = made(10);
     expect(await silent.started).toBeUndefined();
     expect(silent.child.killed).toBe(true);
+  });
+
+  it("opens a running Oculus in front with the same script, or the plain way if it can't", () => {
+    const opened: string[] = [];
+    const plain = (address: string) => opened.push(address);
+    const calls: (readonly string[])[] = [];
+    const open = (platform: NodeJS.Platform) => {
+      const child = new FakeChild();
+      openInFront(ADDRESS, plain, platform, (_command, args) => {
+        calls.push(args);
+        return child as unknown as ChildProcess;
+      });
+      return child;
+    };
+    open("linux");
+    expect(opened).toEqual([ADDRESS]);
+    expect(calls).toEqual([]);
+    open("win32").emit("exit", 0);
+    expect(calls[0]).toContain("-OnlyOpen");
+    expect(opened).toHaveLength(1);
+    const missing = open("win32");
+    missing.emit("error", new Error("ENOENT"));
+    missing.emit("exit", 1);
+    expect(opened).toHaveLength(2);
   });
 });

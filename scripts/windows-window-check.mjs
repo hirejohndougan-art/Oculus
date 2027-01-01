@@ -570,7 +570,7 @@ async function main(args) {
           must(address !== "", "The black window didn't say the address.");
           await until(
             () =>
-              fetch(address).then(
+              globalThis.fetch(address).then(
                 () => false,
                 () => true,
               ),

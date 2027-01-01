@@ -546,7 +546,7 @@ export function readDesktopSettings(folder: string): DesktopSettings {
           `"openIn" in ${file} must be "browser" or "window".`,
         );
       }
-      settings.openIn = entry;
+      settings.openIn = entry === "window" ? "window" : "browser";
     } else if (key === "updateFromGitHub") {
       if (typeof entry !== "boolean") {
         throw new DesktopError(
