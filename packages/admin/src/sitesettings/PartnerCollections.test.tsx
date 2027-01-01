@@ -87,7 +87,7 @@ describe("partner collections", () => {
     expect(hasUnsavedChanges()).toBe(false);
     await user.type(screen.getByLabelText(/^Partner's name/), "Invented Bay Library");
     expect(hasUnsavedChanges()).toBe(true);
-    await user.click(screen.getByRole("link", { name: "Site settings" }));
+    await user.click(screen.getByRole("link", { name: "Back to Site settings" }));
     expect(await screen.findByText("Leave without saving?")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Stay here" }));
     expect(screen.getByLabelText<HTMLInputElement>(/^Partner's name/).value).toBe(

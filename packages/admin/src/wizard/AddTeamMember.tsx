@@ -21,7 +21,7 @@ import { useNavigate } from "react-router";
 import { useState } from "react";
 import { ApiError, api } from "../api";
 import { t } from "../i18n";
-import { BackLink, Note } from "../components/ui";
+import { Note } from "../components/ui";
 import { useMe } from "../frame/useMe";
 import { Choice, TextInput } from "../records/controls";
 import styles from "../records/Records.module.css";

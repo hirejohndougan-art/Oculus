@@ -440,6 +440,7 @@ export async function openItems(page: Page, siteName: string): Promise<void> {
   await link.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Items", exact: true })).toBeVisible();
+  await expect(page.getByText(`object on ${siteName}.`)).toBeVisible();
 }
 
 /**
