@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2026-12-31 1:32 PM CT · Chat with John · Merged: B54 (S-3620, S-3630, S-3640, S-3650, S-3660, S-3670)
+
+- Round 1 of the back end look-over, with pictures, the map by year and Updates. The full test (run 53051931479) passed 16,323 tests and 86 of 87 in the browser on PostgreSQL 15 and 19. The one failure was a check on the Health page taken while the page was scrolled; the check was changed, no product code. John, told of it: "can you merge what did pass". The full test of the changed check is run 53065179439, not finished at the merge. Baseline 16,315 to 16,323. No migration.
+
 ## 2026-12-31 9:16 AM CT · Chat with John · Merged: B49 (S-3540, John: "Yes")
 
 - Each site keeps its own storage: its places are seen and changed only by people with a role there, and take only its own records. The full test passed on PostgreSQL 15 and 19 (run 52972174035): 16,315 tests and 87 in the browser. Baseline 16,308 to 16,315. **Database update 1508**: each stored place takes the site most of its records belong to, and nothing is moved. D-1508 amends D-115.
