@@ -565,6 +565,7 @@ async function main(args) {
           await inFront("14-started-again");
           await stillRuns();
           const stopped = await helper.ask({ do: "tray", press: "stop" });
+          if (stopped !== "done") await picture("15-menu-failed");
           must(stopped === "done", `Stopping from the icon: ${stopped}.`);
           const address = /running at (http:\S+)/.exec(run.output)?.[1] ?? "";
           must(address !== "", "The black window didn't say the address.");

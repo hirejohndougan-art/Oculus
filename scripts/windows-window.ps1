@@ -32,6 +32,12 @@ public static class Desk {
     EnumWindows((h, l) => { if (IsWindowVisible(h)) all.Add(h); return true; }, IntPtr.Zero);
     return all;
   }
+  // A click on the icon lets its program come to the front; a message alone doesn't.
+  [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(uint p);
+  public static void Allow(uint pid) {
+    keybd_event(0xFF, 0, 0, UIntPtr.Zero); keybd_event(0xFF, 0, 2, UIntPtr.Zero);
+    AllowSetForegroundWindow(pid);
+  }
   // Hidden ones too: the icon beside the clock listens in one (S-3790).
   public static List<IntPtr> Of(uint pid) {
     var all = new List<IntPtr>();
@@ -187,17 +193,21 @@ function Invoke-Command2($c) {
       if ($c.press -eq 'count') { return $tray.Count }
       if ($tray.Count -ne 1) { return "$($tray.Count) icons" }
       $id = [uint32]$tray[0].ProcessId
+      [Desk]::Allow($id)
       $up = if ($c.press -eq 'open') { 0x0202 } else { 0x0205 }
       foreach ($h in [Desk]::Of($id)) {
         if ([Desk]::Class($h) -like 'WindowsForms10.*') { [void][Desk]::PostMessage($h, 0x0800, [IntPtr]::Zero, [IntPtr]$up) }
       }
       if ($c.press -eq 'open') { return 'done' }
-      for ($i = 0; $i -lt 20; $i++) {
-        Start-Sleep -Milliseconds 300
+      $seen = @()
+      for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep -Milliseconds 100
         foreach ($h in [Desk]::Visible()) {
           if ([Desk]::Pid($h) -ne $id) { continue }
+          $seen += "$i $([Desk]::Class($h)) $([Desk]::Title($h))"
           $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
           foreach ($e in (Get-Elements $root)) {
+            $seen += "$i - $($e.Current.Name)"
             if ($e.Current.Name -eq 'Stop Oculus') {
               $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
               return 'done'
@@ -205,7 +215,8 @@ function Invoke-Command2($c) {
           }
         }
       }
-      return 'no Stop Oculus in its menu'
+      $all = @([Desk]::Of($id) | ForEach-Object { [Desk]::Class($_) })
+      return "no Stop Oculus in its menu; seen: $(($seen | Select-Object -First 30) -join '; '); its windows: $($all -join '; ')"
     }
     'picture' {
       $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
