@@ -136,7 +136,7 @@ If a step goes differently, the black window's last lines and the step's number 
 
 ## How it compares with the server version
 
-They are the same Oculus, built from the same `main` branch: every page and action the server has, the desktop version has too, and a test holds them together (S-3760). A site you make while Oculus is open has its public pages at once. The desktop version gets what is new when you close Oculus and start it again. What differs:
+They are the same Oculus, built from the same `main` branch: every page and action the server has, the desktop version has too, and a test holds them together (S-3780). A site you make while Oculus is open has its public pages at once. The desktop version gets what is new when you close Oculus and start it again. What differs:
 
 - **No email unless you set it up.** Oculus can send email through any mail account's SMTP settings (the `OCULUS_SMTP_…` settings in the README, D-085). Without them, "Forgot your password?" and invitations send nothing (see "If you forget your password" above).
 - **One computer.** Other people can't reach it. That needs the server version (T-051).

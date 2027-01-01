@@ -408,7 +408,7 @@ describe("npm run desktop:database, then npm run desktop", () => {
       };
       expect(Object.values(keptAgain.publicPorts ?? {})).toEqual([Number(movedPort)]);
 
-      // A site made while Oculus is open is there at once, as on a server (S-3760).
+      // A site made while Oculus is open is there at once, as on a server (S-3780).
       const at = again.find((l) => l.startsWith("Oculus is running at "))?.slice(21) ?? "";
       const signedIn = await fetch(new URL("/api/sign-in", at), {
         method: "POST",

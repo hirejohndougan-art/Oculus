@@ -441,7 +441,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
   let countsDb: Database | undefined;
   let publicListeners: HeldPublicPorts | undefined;
   let app: FastifyInstance | undefined;
-  /** The servers of sites made while Oculus was open, each with its port (S-3760). */
+  /** The servers of sites made while Oculus was open, each with its port (S-3780). */
   const late: { readonly app: FastifyInstance; readonly held: HeldPublicPorts }[] = [];
   let window: WindowProcess | undefined;
   try {
@@ -725,7 +725,7 @@ export async function runDesktop(options: DesktopOptions): Promise<number> {
       },
     };
     // Each site's public origin; one made while Oculus is open is added when
-    // it is first opened (S-3760), as on a server it is there at once.
+    // it is first opened (S-3780), as on a server it is there at once.
     const origins = new Map<string, string>();
     let starting: Promise<unknown> = Promise.resolve();
     const startSite = (siteId: string): Promise<string | undefined> => {

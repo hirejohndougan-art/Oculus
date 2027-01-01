@@ -167,7 +167,7 @@ export interface HeldPublicPorts extends PublicListeners {
   /**
    * Hands every connection from now on to `server` (the admin's, already
    * listening, unless `listening` is false: one that only answers these
-   * ports, S-3760). Until then, and after `close`, connections are refused.
+   * ports, S-3780). Until then, and after `close`, connections are refused.
    */
   attach(server: HttpServer, options?: { readonly listening?: boolean }): void;
 }
@@ -268,7 +268,7 @@ export function openPublicSiteRoute(options: {
   /** Site ID → public origin, as the launcher serves them. */
   readonly origins: ReadonlyMap<string, string>;
   /**
-   * Starts serving a site made since Oculus opened (S-3760), so it needn't
+   * Starts serving a site made since Oculus opened (S-3780), so it needn't
    * be closed first: its public origin, or undefined when it can't be.
    */
   readonly start?: (siteId: string) => Promise<string | undefined>;

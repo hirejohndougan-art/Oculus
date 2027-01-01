@@ -227,7 +227,7 @@ describe("the startup checks", () => {
     }
   });
 
-  it("gives the desktop version every page and action the server has (S-3760)", async () => {
+  it("gives the desktop version every page and action the server has (S-3780)", async () => {
     const routesOf = async (desktop: boolean) => {
       const app = await buildAdminServer({
         db,
