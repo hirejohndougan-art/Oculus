@@ -164,6 +164,56 @@ describe("the Sites screen", () => {
     });
   });
 
+  it("makes a site with the look chosen for it, live at once (S-3730)", async () => {
+    const theme = (key: string, name: string) => ({
+      theme: { key, name, description: "", colors: { page: "#ffffff", accent: "#123456" } },
+    });
+    const design = `/api/sites/${SITE_2}/design`;
+    const sent = serve(page(), {
+      "GET /api/themes": [
+        200,
+        { themes: [theme("reading-room", "Reading Room"), theme("timeline", "Timeline")] },
+      ],
+      "POST /api/sites": [201, { site: { id: SITE_2, name: "Cemetery" } }],
+      [`GET ${design}`]: [200, { draft: { theme: null } }],
+      [`PUT ${design}/theme`]: [200, { theme: { settings: { version: 1 } } }],
+      [`POST ${design}/publish`]: [200, { published: ["theme"] }],
+    });
+    renderAt("/manage-sites");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Make a site" }));
+    // The usual look unless another is chosen.
+    const usual = await screen.findByRole<HTMLInputElement>("radio", { name: "Reading Room" });
+    expect(usual.checked).toBe(true);
+    await user.click(screen.getByRole("radio", { name: "Timeline" }));
+    await user.type(screen.getByLabelText("Its name"), "Cemetery");
+    await user.click(screen.getByRole("button", { name: "Make the site" }));
+    await screen.findByText(/Cemetery is made\./);
+    expect(sent.filter((c) => c.method !== "GET").map((c) => c.body)).toEqual([
+      expect.objectContaining({ name: "Cemetery" }),
+      { themeKey: "timeline", adjustments: {} },
+      { only: ["theme"] },
+    ]);
+  });
+
+  it("says so when the site is made but its look couldn't be set (S-3730)", async () => {
+    serve(page(), {
+      "GET /api/themes": [
+        200,
+        { themes: [{ theme: { key: "timeline", name: "Timeline", colors: {} } }] },
+      ],
+      "POST /api/sites": [201, { site: { id: SITE_2, name: "Cemetery" } }],
+      [`GET /api/sites/${SITE_2}/design`]: [403, { error: "forbidden" }],
+    });
+    renderAt("/manage-sites");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Make a site" }));
+    await user.click(await screen.findByRole("radio", { name: "Timeline" }));
+    await user.type(screen.getByLabelText("Its name"), "Cemetery");
+    await user.click(screen.getByRole("button", { name: "Make the site" }));
+    expect(await screen.findByText(/Cemetery is made\. Its look couldn.t be set/)).toBeTruthy();
+  });
+
   it("makes a site, saying who manages it and that it starts closed", async () => {
     const sent = serve(page(), {
       "POST /api/sites": [201, { site: { id: SITE_2, name: "Cemetery" } }],

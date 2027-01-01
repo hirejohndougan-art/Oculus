@@ -29,6 +29,9 @@ import {
   sql,
   Sql,
 } from "@oculus/db";
+import { csrfTokenFor } from "@oculus/core";
+import { OCULUS_COOKIES } from "./cookies.js";
+import { CSRF_HEADER } from "./staff-api.js";
 import { runDesktop } from "./desktop-cli.js";
 import {
   READER_ONLY_FAILED,
@@ -378,12 +381,13 @@ describe("npm run desktop:database, then npm run desktop", () => {
       const stoppedAgain = new Promise<void>((resolve) => {
         stopAgain = resolve;
       });
+      const openedAgain: string[] = [];
       const second = runDesktop({
         env: { OCULUS_DESKTOP_HOME: folder, PGPASSFILE: join(folder, "pgpass") },
         out: (l) => again.push(l),
         err: (l) => again.push(`ERR ${l}`),
         findBrowser: () => undefined,
-        openDefault: () => undefined,
+        openDefault: (url) => openedAgain.push(url),
         stopRequested: () => stoppedAgain,
         adminDir,
       });
@@ -403,6 +407,63 @@ describe("npm run desktop:database, then npm run desktop", () => {
         publicPorts?: Record<string, number>;
       };
       expect(Object.values(keptAgain.publicPorts ?? {})).toEqual([Number(movedPort)]);
+
+      // A site made while Oculus is open is there at once, as on a server (S-3760).
+      const at = again.find((l) => l.startsWith("Oculus is running at "))?.slice(21) ?? "";
+      const signedIn = await fetch(new URL("/api/sign-in", at), {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: new URL(at).origin },
+        body: JSON.stringify({ email: "root@example.org", password: ACCOUNT_PASSWORD }),
+      });
+      const pending = signedIn.headers.getSetCookie().map((c) => c.split(";")[0] ?? "");
+      const whole = await fetch(new URL("/api/sign-in/desktop", at), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: new URL(at).origin,
+          cookie: pending.join("; "),
+          [CSRF_HEADER]: csrfTokenFor(pending[0]?.split("=")[1] ?? "") ?? "",
+        },
+        body: "{}",
+      });
+      expect(whole.status).toBe(200);
+      const cookies = whole.headers.getSetCookie().map((c) => c.split(";")[0] ?? "");
+      const token = cookies
+        .find((c) => c.startsWith(`${OCULUS_COOKIES.session}=`))
+        ?.slice(OCULUS_COOKIES.session.length + 1);
+      const ask = (path: string, body: object) =>
+        fetch(new URL(path, at), {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: new URL(at).origin,
+            cookie: cookies.join("; "),
+            [CSRF_HEADER]: csrfTokenFor(token ?? "") ?? "",
+          },
+          body: JSON.stringify(body),
+        });
+      const me = (await (
+        await fetch(new URL("/api/me", at), { headers: { cookie: cookies.join("; ") } })
+      ).json()) as { organizationId: string };
+      const made = await ask("/api/sites", {
+        organizationId: me.organizationId,
+        name: "Invented Annex",
+      });
+      expect(made.status).toBe(201);
+      const { site } = (await made.json()) as { site: { id: string } };
+      expect((await ask("/api/desktop/public-site", { siteId: site.id })).status).toBe(200);
+      const annex =
+        again
+          .find((l) => l.startsWith('Public site "Invented Annex": '))
+          ?.slice('Public site "Invented Annex": '.length) ?? "";
+      expect(openedAgain.at(-1)).toBe(annex);
+      const annexPort = new URL(annex).port;
+      expect(annexPort).not.toBe(movedPort);
+      const annexHome = await getAs(annexPort, "/");
+      expect(annexHome.body).toMatch(/<h1[^>]*>Invented Annex<\/h1>/);
+      expect((await getAs(annexPort, "/api/me")).status).toBe(404);
+      // The other site is served as before.
+      expect((await getAs(movedPort, "/")).status).toBe(200);
       stopAgain();
       expect(await second).toBe(0);
     } finally {

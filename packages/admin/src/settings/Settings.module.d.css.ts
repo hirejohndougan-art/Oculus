@@ -17,6 +17,9 @@ declare const styles: {
   readonly groupTab: string;
   readonly groupTabs: string;
   readonly grow: string;
+  readonly look: string;
+  readonly lookList: string;
+  readonly lookPicture: string;
   readonly muted: string;
   readonly pageTab: string;
   readonly pageTabs: string;

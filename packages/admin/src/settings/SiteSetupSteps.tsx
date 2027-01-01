@@ -29,18 +29,13 @@ import { t } from "../i18n";
 import { useReauthenticated } from "../people/Reauth";
 import { TextInput } from "../records/controls";
 import records from "../records/Records.module.css";
-import { Swatch } from "../sitedesign/Swatch";
-import type {
-  InstalledTheme,
-  SiteDesignDraft,
-  SiteThemeView,
-  ThemeDraftView,
-} from "../sitedesign/types";
+import type { SiteDesignDraft, SiteThemeView } from "../sitedesign/types";
 import { RightsChoicesSection } from "../sitesettings/RightsChoicesSection";
 import { isNewTypeKey, newTypeDraft, typeDraft, typeFromDraft } from "./identifierTypeForm";
 import { APPROVAL_STEP_KEY } from "./Publishing";
 import { Problems } from "./Settings";
 import styles from "./Settings.module.css";
+import { LookChooser, saveLook, useLooks } from "./SiteLook";
 import { confirmationOf, issuesOf, type Confirmation } from "./templateForm";
 
 // ---------------------------------------------------------------------------
@@ -355,51 +350,6 @@ export function PublishingStep(props: {
 // ---------------------------------------------------------------------------
 // The look
 
-interface Starter {
-  readonly key: string;
-  readonly name: string;
-  readonly description?: string;
-  readonly colors?: Readonly<Record<string, string>>;
-}
-
-/** A theme the step offers: installed, or a starter installed when chosen. */
-export interface LookChoice {
-  readonly key: string;
-  readonly name: string;
-  readonly description: string;
-  readonly colors: Readonly<Record<string, string>>;
-  readonly installed: boolean;
-}
-
-/** The installed themes first, then the starters not installed yet, each key once. */
-export function lookChoices(
-  installed: readonly InstalledTheme[],
-  starters: readonly Starter[],
-): LookChoice[] {
-  const out: LookChoice[] = installed.map(({ theme }) => ({
-    key: theme.key,
-    name: theme.name,
-    description: theme.description ?? "",
-    colors: theme.colors,
-    installed: true,
-  }));
-  const seen = new Set(out.map((c) => c.key));
-  for (const s of starters) {
-    if (seen.has(s.key)) continue;
-    seen.add(s.key);
-    out.push({
-      key: s.key,
-      name: s.name,
-      description: s.description ?? "",
-      colors: s.colors ?? {},
-      installed: false,
-    });
-  }
-  return out;
-}
-
-const SWATCH_ROLES = ["page", "surface", "accent", "headerBackground", "text"] as const;
-
 export function LookStep(props: {
   readonly siteId: string;
   /** Only system managers install the starter themes (T-081c). */
@@ -410,16 +360,7 @@ export function LookStep(props: {
   const queries = useQueryClient();
   const reauth = useReauthenticated(t("site_setup.reauth"));
   const site = encodeURIComponent(siteId);
-  const themes = useQuery({
-    queryKey: ["themes"],
-    queryFn: async () => (await api<{ themes: InstalledTheme[] }>("/api/themes")).themes,
-  });
-  const starters = useQuery({
-    queryKey: ["themes", "starters"],
-    queryFn: async () => (await api<{ starters: Starter[] }>("/api/themes/starters")).starters,
-    enabled: props.systemManager,
-    retry: false,
-  });
+  const { choices, themes } = useLooks(props.systemManager);
   const live = useQuery({
     queryKey: ["site", siteId, "theme"],
     queryFn: () =>
@@ -436,7 +377,6 @@ export function LookStep(props: {
   const current = live.data?.settings ?? null;
   const currentKey =
     current !== null && current.unreadableTheme === undefined ? current.themeKey : undefined;
-  const choices = lookChoices(themes.data ?? [], starters.data ?? []);
   const chosenKey = picked ?? currentKey ?? choices[0]?.key;
   const chosen = choices.find((c) => c.key === chosenKey);
 
@@ -495,16 +435,7 @@ export function LookStep(props: {
     if (chosen === undefined || live.data === undefined) return;
     const choice = chosen;
     attempt(async () => {
-      if (!choice.installed) {
-        await api(`/api/themes/starters/${encodeURIComponent(choice.key)}`, { body: {} });
-      }
-      const draft = await api<{ draft: SiteDesignDraft }>(`/api/sites/${site}/design`);
-      const theme = draft.draft.theme;
-      const saved = await api<{ theme: ThemeDraftView }>(`/api/sites/${site}/design/theme`, {
-        method: "PUT",
-        body: { themeKey: choice.key, adjustments: current?.adjustments ?? {} },
-        ...(theme === null ? { ifNoneMatch: true } : { ifMatch: theme.settings.version }),
-      });
+      const saved = await saveLook(siteId, choice, current?.adjustments ?? {});
       await publish(saved.theme.settings.version);
     }, choice.name);
   }
@@ -517,39 +448,16 @@ export function LookStep(props: {
         <p role="status">{t("common.loading")}</p>
       ) : null}
       {choices.length === 0 ? null : (
-        <fieldset className={records.fieldset}>
-          <legend className={records.legend}>{t("site_setup.look_legend")}</legend>
-          <ul className={styles.setupList}>
-            {choices.map((c) => (
-              <li key={c.key}>
-                <label className={styles.check}>
-                  <input
-                    type="radio"
-                    name="site-setup-look"
-                    value={c.key}
-                    checked={chosenKey === c.key}
-                    onChange={() => {
-                      setPicked(c.key);
-                      setDone(undefined);
-                      setWarnings(undefined);
-                    }}
-                  />
-                  {c.key === currentKey
-                    ? t("site_setup.look_current", { name: c.name })
-                    : c.installed
-                      ? c.name
-                      : t("site_setup.look_starter", { name: c.name })}
-                </label>
-                <span aria-hidden="true">
-                  {SWATCH_ROLES.map((r) => (
-                    <Swatch key={r} color={c.colors[r] ?? ""} />
-                  ))}
-                </span>
-                {c.description === "" ? null : <p className={records.meta}>{c.description}</p>}
-              </li>
-            ))}
-          </ul>
-        </fieldset>
+        <LookChooser
+          choices={choices}
+          chosen={chosenKey}
+          current={currentKey}
+          onChoose={(key) => {
+            setPicked(key);
+            setDone(undefined);
+            setWarnings(undefined);
+          }}
+        />
       )}
       <Problems error={error} />
       {warnings === undefined ? null : (

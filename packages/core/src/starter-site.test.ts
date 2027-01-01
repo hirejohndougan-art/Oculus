@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import {
+  drawBlueprint,
+  pageElements,
+  type DrawSite,
+  type WidgetElement,
+} from "./blueprint/index.js";
 import { validateSiteHeaderFooter } from "./site-header-footer.js";
 import {
   MENU_STANDARD_PAGES,
@@ -25,8 +31,9 @@ describe("starterSite (S-195)", () => {
     expect(hf.ok, JSON.stringify(hf)).toBe(true);
   });
 
-  it("has the archive site's pages and no home page of its own", () => {
+  it("has a home page of its own and the archive site's pages", () => {
     expect(site.pages.pages.map((p) => p.title)).toEqual([
+      "Home",
       "About",
       "Collections",
       "Research",
@@ -47,8 +54,46 @@ describe("starterSite (S-195)", () => {
       "/terms-of-use",
       "/accessibility",
     ]);
-    expect(site.pages.pages).toHaveLength(STARTER_PAGE_KEYS.length);
-    expect(site.pages.pages.some((p) => p.address === "/")).toBe(false);
+    expect(site.pages.pages).toHaveLength(STARTER_PAGE_KEYS.length + 1);
+    expect(site.pages.pages[0]?.address).toBe("/");
+  });
+
+  it("starts its home page with each part, those with nothing yet hidden (S-3720)", () => {
+    const home = site.pages.pages[0]?.blueprint;
+    if (home === undefined) throw new Error("no home page");
+    const all = [...pageElements(home.elements)];
+    const widgets = all.flatMap((e) => (e.elType === "widget" ? [e.widgetType] : []));
+    for (const kind of [
+      "site-search",
+      "icon-box",
+      "exhibit-card",
+      "random-items",
+      "recently-added",
+      "button-group",
+    ]) {
+      expect(widgets, kind).toContain(kind);
+    }
+    expect(new Set(all.map((e) => e.id)).size).toBe(all.length);
+    // Browse is a page Oculus makes, so its card goes there as a menu's link does.
+    expect(
+      all.flatMap((e) => (e.settings.link as { link?: { type: string } } | undefined)?.link ?? []),
+    ).toContainEqual({ type: "standard", page: "browse" });
+    // Nothing published and no mission written: the search, where to start and the invitation.
+    const drawn = drawBlueprint(home.elements, {
+      editor: false,
+      link: () => "/somewhere",
+      picture: () => undefined,
+      richText: (parts: unknown) => JSON.stringify(parts).replace(/^\[|"runs":\[/gu, ""),
+      name: "An invented archive",
+      year: 2027,
+      search: { action: "/search", name: "q", value: "" },
+      own: (e: WidgetElement) => (e.widgetType === "site-search" ? "<form></form>" : ""),
+      words: { newTab: "", link: "", widget: () => "" },
+    } as unknown as DrawSite);
+    expect(drawn).toContain("Explore the collection");
+    expect(drawn).toContain("Start exploring");
+    expect(drawn).toContain("Offer materials");
+    expect(drawn).not.toMatch(/Online exhibits|Our mission|Our vision|\[/u);
   });
 
   it("links its menus only to its own pages", () => {

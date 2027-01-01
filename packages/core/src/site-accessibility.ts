@@ -19,6 +19,9 @@
  * legal page (D-170) that still holds the approved starter wording's
  * `[placeholders]` is serious; other bracketed text on one is a warning.
  *
+ * So are the blanks a new site starts with (S-3740): any still on a page or
+ * in the header or footer is a warning, and publishing can go on.
+ *
  * What the stored parts' own checks already guarantee is not repeated
  * here: colour contrast (checked whenever a theme or a site's colours are
  * saved or published, D-135), a description on every image and the logo
@@ -40,6 +43,8 @@ import {
   type SiteMenus,
 } from "./site-menus.js";
 import { legalPlaceholdersLeft } from "./legal-starters.js";
+import { blanksInBlocks, blanksInElements } from "./starter-blanks.js";
+import { legalPageAt } from "./site-page-parts.js";
 export { LEGAL_STARTER_PLACEHOLDERS, legalPlaceholdersLeft } from "./legal-starters.js";
 import { pageBlocks, type SitePageBlock, type SitePages } from "./site-pages.js";
 import { layoutWidgets, widgetPaths } from "./builder-layout.js";
@@ -495,6 +500,24 @@ function checkLegalPlaceholders(
   }
 }
 
+/** The blanks a new site starts with that are still there (S-3740). */
+function checkBlanks(
+  out: Findings,
+  blanks: readonly string[],
+  path: (string | number)[],
+  key: string,
+  where: string,
+): void {
+  if (blanks.length === 0) return;
+  out.add(
+    "minor",
+    "blank_left",
+    path,
+    key,
+    `${where} still has ${blanks.length === 1 ? "a blank" : "blanks"} to fill in, and visitors will see ${blanks.length === 1 ? "it" : "them"}: ${blanks.join(", ")}`,
+  );
+}
+
 /**
  * A page of Blueprint's editor (T-199d): what it shows, as blocks. A picture
  * marked as decoration, or behind an element, needs no description.
@@ -666,6 +689,17 @@ export function checkDesignAccessibility(
       }
     }
     checkLegalPlaceholders(out, page, i, where);
+    if (legalPageAt(page.address) === undefined) {
+      checkBlanks(
+        out,
+        page.blueprint === undefined
+          ? blanksInBlocks(pageBlocks(page))
+          : blanksInElements(page.blueprint),
+        ["pages", i],
+        `pages/${page.id}/blanks`,
+        `${where} (${page.address})`,
+      );
+    }
   });
   // The global blocks (T-088f1, D-172): shown on every page that places
   // them, or as a page's popup (T-088g), so checked like a page's blocks
@@ -682,7 +716,20 @@ export function checkDesignAccessibility(
   });
   const hfNames = { header: "Header", footer: "Footer" } as const;
   for (const part of ["header", "footer"] as const) {
-    const { layout: built, blueprint } = design.headerFooter[part];
+    const { layout: built, blueprint, blocks } = design.headerFooter[part];
+    checkBlanks(
+      out,
+      blueprint !== undefined
+        ? blanksInElements(blueprint)
+        : blanksInBlocks(
+            built === undefined
+              ? blocks
+              : (headerFooterWidgets(built) as unknown as readonly SitePageBlock[]),
+          ),
+      ["headerFooter", part],
+      `headerFooter/${part}/blanks`,
+      hfNames[part],
+    );
     if (blueprint !== undefined) {
       checkElements(
         out,

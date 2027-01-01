@@ -17,6 +17,7 @@ import type {
   Settings,
 } from "@oculus/core/blueprint";
 import {
+  readElementTarget,
   readTarget,
   writeTarget,
   type LinkedPage,
@@ -282,7 +283,7 @@ function toPage(setting: Setting, value: unknown, v: Values, id: string): unknow
       // "#contact": an anchor on this page.
       const spot = typed.startsWith("#") ? spotName(typed.slice(1)) : "";
       if (spot !== "") return { spot };
-      const link = readTarget(typed, v.pages);
+      const link = readElementTarget(typed, v.pages);
       if (link === undefined) {
         if (v.lenient === true) return undefined;
         throw new LinkProblem(id, typed);
