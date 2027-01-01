@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-01 3:40 PM CT · Chat with John · S-3750 built and held
+
+- The live site's scheduled backups failed for want of a database sign-in. The Backups page now takes it, on any server, or uses the one saved for updates once told to. A schedule never saved backs up everything, and Updates is the first of Settings' tabs. Tried in a browser against a real database. Full test is run 53202972811. No migration.
+
 ## 2027-01-01 2:56 PM CT · Chat with John · Merged: S-3610, review run F57's fixes (John: "Merge")
 
 - The full test passed on PostgreSQL 15 and 19 (run 53183605534): 16,337 tests and 87 browser tests. Main had gained only docs. Baseline 16,333 to 16,337. No migration. S-139 and S-140 stay held.
