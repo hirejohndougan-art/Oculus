@@ -37,6 +37,11 @@ test("Health holds the setup, the server's checks and the problems", async ({ pa
       mkdirSync(shots, { recursive: true });
       await page.screenshot({ path: join(shots, `health-${name}.png`), fullPage: true });
     }
+    // From the top: the wizard scrolled down to its next step, which left the
+    // tabs half under the bar that stays at the top.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await accessible(page, `Health (${name})`);
   }
   // The Problems list's old address goes to that part of the page.
