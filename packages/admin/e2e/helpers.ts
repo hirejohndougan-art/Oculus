@@ -717,7 +717,7 @@ async function pressPatiently(page: Page, name: string, done: () => Promise<bool
 export async function throwAway(page: Page, siteId: string): Promise<void> {
   await page.getByRole("button", { name: "Move to the Trash" }).click();
   await pressPatiently(page, "Move it to the Trash", () =>
-    Promise.resolve(/\/design\/exhibits$/.test(new URL(page.url()).pathname)),
+    Promise.resolve(new URL(page.url()).pathname.endsWith("/design/exhibits")),
   );
   await page.goto(`/sites/${siteId}/design/exhibits?show=trash`);
   const erase = page.getByRole("button", { name: /^Delete forever now: / });
