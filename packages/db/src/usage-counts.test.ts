@@ -62,6 +62,25 @@ describe("addUsageCounts", () => {
 });
 
 describe("usageReport", () => {
+  it("asks one question at a time, for it may be given one connection (S-3840)", async () => {
+    let asking = 0;
+    let most = 0;
+    const one: Queryable = {
+      async rows<R extends Row = Row>(query: Sql): Promise<R[]> {
+        asking += 1;
+        most = Math.max(most, asking);
+        try {
+          return await db.rows<R>(query);
+        } finally {
+          asking -= 1;
+        }
+      },
+      execute: (query) => db.execute(query),
+    };
+    await usageReport(one, org, site, "2026-01-01", "2026-12-31", "year");
+    expect(most).toBe(1);
+  });
+
   it("finds the titles by the records' own key, never by reading every record (S-1540)", async () => {
     const plans: string[] = [];
     // As many records as a small archive has, without their versions: never kept.

@@ -15,7 +15,7 @@
 import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { recordProblem, type Queryable } from "@oculus/db";
-import { readFileEnd, serverLogFile } from "./server-logs.js";
+import { readFileEnd, SERVER_LOGS, serverLogFile, trimLog } from "./server-logs.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -121,6 +121,11 @@ export async function watchForCrashes(
         errorName: "JobsDied",
         errorCode: OUT_OF_MEMORY.test(said?.text ?? "") ? "out_of_memory" : "unknown",
       });
+    }
+    // Read by now, and this run's own part is measured after it (S-3840).
+    for (const log of SERVER_LOGS) {
+      const path = serverLogFile(env, log);
+      if (path !== undefined) await trimLog(path);
     }
     let logBytes = 0;
     try {

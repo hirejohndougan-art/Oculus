@@ -89,6 +89,40 @@ export async function readFileEnd(
   }
 }
 
+/** A log is cut once it is larger than this, to its last `KEPT_BYTES` (S-3840). */
+export const TRIM_OVER_BYTES = 5 * 1024 * 1024;
+export const KEPT_BYTES = 1024 * 1024;
+
+/**
+ * Keeps a log from growing for good: past `TRIM_OVER_BYTES` only its last
+ * `KEPT_BYTES`, from a whole line on, stay. Written in place, so whatever
+ * appends to the file goes on at its new end; a line added during the cut
+ * may be lost. A link, or anything but this account's own plain file, is
+ * left alone, and so is a log that can't be cut.
+ */
+export async function trimLog(path: string, over = TRIM_OVER_BYTES, keep = KEPT_BYTES) {
+  let file;
+  try {
+    file = await open(path, constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return;
+  }
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size <= over) return;
+    const buffer = Buffer.alloc(keep);
+    const { bytesRead } = await file.read(buffer, 0, keep, stat.size - keep);
+    const end = buffer.subarray(0, bytesRead);
+    const kept = end.subarray(end.indexOf(0x0a) + 1);
+    await file.truncate(0);
+    await file.write(kept, 0, kept.length, 0);
+  } catch {
+    // It is only longer than it need be.
+  } finally {
+    await file.close();
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 /** Whether a long run of letters and digits looks like a key rather than a name. */

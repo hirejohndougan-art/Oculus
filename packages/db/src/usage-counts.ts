@@ -256,15 +256,15 @@ export async function usageReport(
             WHERE ${where} AND kind = 'page'
             GROUP BY subject ORDER BY 2 DESC, 1 LIMIT ${USAGE_TOP}) u
       ORDER BY u.n DESC, u.subject`);
-  const [items, downloads, searches, empty, referrers, scans, pages] = await Promise.all([
-    top("view"),
-    top("download"),
-    top("search"),
-    top("search_empty"),
-    top("referrer"),
-    topScans(),
-    topPages(),
-  ]);
+  // One after another: `db` may be a transaction, one connection, which the
+  // driver stops taking several questions at once on (S-3840).
+  const items = await top("view");
+  const downloads = await top("download");
+  const searches = await top("search");
+  const empty = await top("search_empty");
+  const referrers = await top("referrer");
+  const scans = await topScans();
+  const pages = await topPages();
   const asTop = (rows: typeof items): Top[] =>
     rows.map((r) => ({ recordId: r.subject, title: r.title, count: Number(r.n) }));
   return {

@@ -1,6 +1,15 @@
 // Crashes the server couldn't record itself, found by the next cron run (S-952).
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql, type Database } from "@oculus/db";
@@ -62,6 +71,31 @@ describe("the crash watch", () => {
     expect((await problems()).map((p) => p.code)).toEqual(["out_of_memory", "unknown"]);
     // The run now at work left its own mark.
     expect(JSON.parse(readFileSync(mark(), "utf8"))).toMatchObject({ pid: process.pid });
+  });
+
+  it("cuts a log grown too long, and measures this run's part from there (S-3840)", async () => {
+    const line = `${"x".repeat(99)}\n`;
+    const log = join(home, "oculus-cron.log");
+    writeFileSync(log, line.repeat(60_000));
+    writeFileSync(join(home, "oculus-update.log"), line);
+    await watchForCrashes(db, { HOME: home }, { now: NOW });
+    const size = statSync(log).size;
+    expect(size).toBeGreaterThan(1_000_000);
+    expect(size).toBeLessThanOrEqual(1024 * 1024);
+    expect(readFileSync(log, "utf8").startsWith(line)).toBe(true);
+    expect(JSON.parse(readFileSync(mark(), "utf8"))).toMatchObject({ logBytes: size });
+    expect(readFileSync(join(home, "oculus-update.log"), "utf8")).toBe(line);
+    // What is appended afterwards follows on.
+    appendFileSync(log, "after\n");
+    expect(readFileSync(log, "utf8").endsWith(`${line}after\n`)).toBe(true);
+  });
+
+  it("never cuts a link's file (S-3840)", async () => {
+    const real = join(home, "elsewhere");
+    writeFileSync(real, "x\n".repeat(3_000_000));
+    symlinkSync(real, join(home, "oculus-cron.log"));
+    await watchForCrashes(db, { HOME: home }, { now: NOW });
+    expect(statSync(real).size).toBe(6_000_000);
   });
 
   it("leaves a run still at work alone", async () => {
