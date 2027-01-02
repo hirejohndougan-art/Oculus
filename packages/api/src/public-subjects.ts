@@ -279,6 +279,11 @@ export class PublicSubjects {
   /** Whether a pass has started since this was made (for `settled`). */
   private passStarted = false;
 
+  /** Whether a pass is at work now (S-3810). */
+  get working(): boolean {
+    return this.inFlight.size > 0;
+  }
+
   /** One pass: the marker once per organization, then each site that needs a count. */
   async check(): Promise<void> {
     if (this.stopped || this.mode === "read") return;

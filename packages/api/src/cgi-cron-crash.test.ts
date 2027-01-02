@@ -67,7 +67,7 @@ it("lists the run that died, with why, and leaves no mark after one that ends", 
     (line) => said.push(line),
     { adminFiles: new Map() },
   );
-  expect(said).toEqual([]);
+  expect(said).toEqual([expect.stringContaining("At work then: not known.")]);
   expect(code).toBe(0);
   expect(existsSync(join(home, CRON_RUN_FILE))).toBe(false);
   const found = await w.db.rows(sql`

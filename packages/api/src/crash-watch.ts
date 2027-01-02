@@ -6,6 +6,8 @@
  * - **The background jobs:** a run leaves `~/.oculus-cron-run` (its process
  *   ID, when it began and how long the log was) and takes it away when it
  *   ends, well or not. One still there whose process is gone died partway.
+ *   The mark also names the jobs at work, kept up to date each second, and
+ *   the run after a death writes them in the log (S-3810).
  * - **Pages:** index.php writes "Oculus gave no answer" with the time; those
  *   since the last run began are counted.
  *
@@ -33,18 +35,28 @@ interface Run {
   readonly pid: number;
   readonly startedAt: number;
   readonly logBytes: number;
+  /** The jobs at work when it was last written (S-3810). */
+  readonly underWay?: readonly string[];
 }
+
+/** How often a run notes which jobs are at work. */
+const NOTE_EVERY_MS = 1000;
+/** A job's name, as admin-server.ts gives it: nothing else read from the file is repeated. */
+const JOB_NAME = /^[A-Za-z]{1,40}$/u;
 
 function readRun(path: string): Run | undefined {
   try {
     const value: unknown = JSON.parse(readFileSync(path, "utf8"));
     if (typeof value !== "object" || value === null) return undefined;
-    const { pid, startedAt, logBytes } = value as Record<string, unknown>;
+    const { pid, startedAt, logBytes, underWay } = value as Record<string, unknown>;
     if (!Number.isSafeInteger(pid) || !Number.isSafeInteger(startedAt)) return undefined;
     return {
       pid: pid as number,
       startedAt: startedAt as number,
       logBytes: Number.isSafeInteger(logBytes) ? (logBytes as number) : 0,
+      underWay: Array.isArray(underWay)
+        ? underWay.filter((n): n is string => typeof n === "string" && JOB_NAME.test(n))
+        : [],
     };
   } catch {
     return undefined;
@@ -85,6 +97,11 @@ export async function watchForCrashes(
     readonly lastRunAt?: number | undefined;
     readonly now?: number;
     readonly pid?: number;
+    /** The jobs at work now, asked every second and kept in the mark (S-3810). */
+    readonly underWay?: () => readonly string[];
+    readonly noteEveryMs?: number;
+    /** Told, in words, which jobs were at work in a run that died. */
+    readonly say?: (line: string) => void;
   } = {},
 ): Promise<() => void> {
   const nothing = (): void => undefined;
@@ -121,6 +138,10 @@ export async function watchForCrashes(
         errorName: "JobsDied",
         errorCode: OUT_OF_MEMORY.test(said?.text ?? "") ? "out_of_memory" : "unknown",
       });
+      const jobs = before.underWay ?? [];
+      options.say?.(
+        `Oculus: the background jobs begun at ${new Date(before.startedAt).toISOString()} stopped partway. At work then: ${jobs.length === 0 ? "not known" : jobs.join(", ")}.`,
+      );
     }
     let logBytes = 0;
     try {
@@ -130,13 +151,33 @@ export async function watchForCrashes(
     }
     // Written beside it and moved into place, so a link there is replaced, never followed.
     const next = `${mark}.${String(pid)}`;
-    rmSync(next, { force: true });
-    writeFileSync(next, JSON.stringify({ pid, startedAt: now, logBytes }), {
-      mode: 0o600,
-      flag: "wx",
-    });
-    renameSync(next, mark);
+    const write = (underWay: readonly string[]): void => {
+      rmSync(next, { force: true });
+      writeFileSync(next, JSON.stringify({ pid, startedAt: now, logBytes, underWay }), {
+        mode: 0o600,
+        flag: "wx",
+      });
+      renameSync(next, mark);
+    };
+    write([]);
+    const { underWay } = options;
+    let noted = "";
+    const timer =
+      underWay === undefined
+        ? undefined
+        : setInterval(() => {
+            try {
+              const names = underWay();
+              if (names.join() === noted || readRun(mark)?.pid !== pid) return;
+              write(names);
+              noted = names.join();
+            } catch {
+              // Only the note of what was at work is lost.
+            }
+          }, options.noteEveryMs ?? NOTE_EVERY_MS);
+    timer?.unref();
     return () => {
+      clearInterval(timer);
       try {
         if (readRun(mark)?.pid === pid) rmSync(mark, { force: true });
       } catch {

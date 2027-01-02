@@ -112,6 +112,7 @@ export async function runCgiCron(
   let app: Awaited<ReturnType<typeof buildAdminServer>> | undefined;
   let started = false;
   let crashWatchOver: () => void = () => undefined;
+  let underWay: () => readonly string[] = () => [];
   try {
     if (publicUrl !== undefined && publicUrl.trim() !== "") {
       publicDb = openDatabase(publicUrl, publicPoolOptions());
@@ -126,6 +127,8 @@ export async function runCgiCron(
     const { watchForCrashes } = await import("./crash-watch.js");
     crashWatchOver = await watchForCrashes(db, env, {
       lastRunAt: last === undefined ? undefined : Date.now() - last.sinceStartSeconds * 1000,
+      underWay: () => underWay(),
+      say: err,
     });
     // Bodies index.php spooled for requests that never ended cleanly (the
     // PHP process killed): it deletes its own otherwise (S-199, D-282).
@@ -177,6 +180,9 @@ export async function runCgiCron(
         // Whether the update job has stopped (T-127): one look a run; the
         // default first look, half an hour in, never comes in a run this short.
         updateJobNoticeFirstAfterMs: 10,
+        jobsUnderWay: (names) => {
+          underWay = names;
+        },
       },
       ...(paths === undefined
         ? {}

@@ -9,6 +9,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   JOBS_WASM_PAGES,
+  JOBS_HEAP_MB,
   jobsCommand,
   parseEnvFile,
   runAsCommand,
@@ -154,13 +155,29 @@ describe("the background jobs' WebAssembly memory on shared hosting (S-1001)", (
     script,
   ];
 
+  const heap = `--max-old-space-size=${String(JOBS_HEAP_MB)}`;
+
   it("is made smaller than the host's cron line says, for that command only", () => {
-    expect(jobsCommand(line("16384"), {})).toEqual(line("2048"));
+    expect(jobsCommand(line("16384"), {})).toEqual([heap, ...line("2048")]);
     expect(JOBS_WASM_PAGES).toBe(READER_JOBS_PAGES);
-    expect(jobsCommand(line("1024"), {})).toEqual(line("1024"));
+    expect(jobsCommand(line("1024"), {})).toEqual([heap, ...line("1024")]);
     expect(jobsCommand(line("16384", "other.js"), {})).toEqual(line("16384", "other.js"));
-    expect(jobsCommand(line("16384"), { OCULUS_OCR_MEMORY_MB: "1024" })).toEqual(line("16384"));
+    expect(jobsCommand(line("16384"), { OCULUS_OCR_MEMORY_MB: "1024" })).toEqual([
+      heap,
+      ...line("16384"),
+    ]);
     expect(jobsCommand([], {})).toEqual([]);
+  });
+
+  it("leaves the jobs' heap as the cron line or NODE_OPTIONS says it (S-3810)", () => {
+    for (const said of ["--max-old-space-size=1500", "--max_old_space_size=1500"]) {
+      expect(jobsCommand([said, ...line("2048")], {})).toEqual([said, ...line("2048")]);
+      expect(jobsCommand(line("2048"), { NODE_OPTIONS: `--no-warnings ${said}` })).toEqual(
+        line("2048"),
+      );
+    }
+    // With what Node takes before any work, under SiteGround's 1,977 MB.
+    expect(JOBS_HEAP_MB + 1040).toBeLessThan(1977 - 100);
   });
 
   it("reaches the command it starts", async () => {
@@ -171,7 +188,8 @@ describe("the background jobs' WebAssembly memory on shared hosting (S-1001)", (
       writeFileSync(join(dir, "oculus.env"), `SEEN='${seen}'\n`);
       writeFileSync(
         script,
-        'require("node:fs").writeFileSync(process.env.SEEN, process.execArgv.join(" "));',
+        'require("node:fs").writeFileSync(process.env.SEEN, process.execArgv.join(" ") + " " + ' +
+          'String(require("node:v8").getHeapStatistics().heap_size_limit < 900 * 1024 * 1024));',
       );
       const code = await runWithEnv(
         [join(dir, "oculus.env"), "--", process.execPath, "--wasm-max-mem-pages=16384", script],
@@ -179,7 +197,7 @@ describe("the background jobs' WebAssembly memory on shared hosting (S-1001)", (
         () => undefined,
       );
       expect(code).toBe(0);
-      expect(readFileSync(seen, "utf8")).toBe("--wasm-max-mem-pages=2048");
+      expect(readFileSync(seen, "utf8")).toBe(`${heap} --wasm-max-mem-pages=2048 true`);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

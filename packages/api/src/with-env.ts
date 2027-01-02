@@ -73,23 +73,40 @@ export const JOBS_WASM_PAGES = 2048;
 const WASM_PAGES = /^--wasm-max-mem-pages=(\d+)$/;
 
 /**
+ * The JavaScript heap the background jobs may use, in MB (S-3810). Left
+ * alone, Node sizes it by the whole machine's memory, so a run doing ordinary
+ * work let its heap grow until it stood at SiteGround's limit of 1,977 MB of
+ * address space, where the next small request ended every job ("Fatal
+ * process out of memory: Zone"). Node takes about 1,040 MB before any work;
+ * with this much more it collects its garbage instead of growing.
+ */
+export const JOBS_HEAP_MB = 768;
+const HEAP_FLAG = /^--max[-_]old[-_]space[-_]size(?:=|$)/;
+
+/**
  * The background jobs' command with a smaller `--wasm-max-mem-pages` than
  * the host's cron line asks for (S-1001, D-982). Node reserves the whole
  * amount for a small helper of its own in the main thread, and for each
  * thread's WebAssembly: at the 1 GB the line said, a run reading a page
  * passed SiteGround's limit and died. 128 MB reads a letter page at 600 dpi.
  * Changed here because the cron line is typed in the host's own panel. An
- * install that sets `OCULUS_OCR_MEMORY_MB` keeps its line as it is.
+ * install that sets `OCULUS_OCR_MEMORY_MB` keeps that flag as it is. The
+ * heap's limit (`JOBS_HEAP_MB`) is added unless the line or `NODE_OPTIONS`
+ * says one.
  */
 export function jobsCommand(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
-  if ((env.OCULUS_OCR_MEMORY_MB ?? "").trim() !== "") return args;
   const script = args.findIndex((a) => !a.startsWith("-"));
   if (script < 0 || !/(?:^|[\\/])cgi-cron\.js$/.test(args[script] ?? "")) return args;
-  return args.map((a, i) => {
-    const pages = i < script ? WASM_PAGES.exec(a)?.[1] : undefined;
+  const heapSaid = [...args.slice(0, script), ...(env.NODE_OPTIONS ?? "").split(/\s+/)].some((a) =>
+    HEAP_FLAG.test(a),
+  );
+  const command = heapSaid ? args : [`--max-old-space-size=${String(JOBS_HEAP_MB)}`, ...args];
+  if ((env.OCULUS_OCR_MEMORY_MB ?? "").trim() !== "") return command;
+  return command.map((a, i) => {
+    const pages = i < script + (heapSaid ? 0 : 1) ? WASM_PAGES.exec(a)?.[1] : undefined;
     return pages !== undefined && Number(pages) > JOBS_WASM_PAGES
       ? `--wasm-max-mem-pages=${String(JOBS_WASM_PAGES)}`
       : a;

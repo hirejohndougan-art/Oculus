@@ -677,6 +677,8 @@ export interface AdminServerOptions {
 
 /** The background jobs' timings (S-063); each left out keeps its default. */
 export interface HousekeepingTimes {
+  /** Given, once they have started, what names the jobs at work at any moment (S-3810). */
+  readonly jobsUnderWay?: (names: () => readonly string[]) => void;
   /** Default `CLEANUP_FIRST_AFTER_MS` (cleanup-runner.ts). */
   readonly cleanupFirstAfterMs?: number;
   /** Default `CLEANUP_EVERY_MS`. */
@@ -1314,6 +1316,8 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // its folder or a setting had already claimed downloads, which three such
   // starts gave up for good, and begun writing in the folder it was refused.
   const atStart: (() => void)[] = [];
+  /** Each of those jobs by name, and whether it is at work now (S-3810). */
+  const underWay: [name: string, working: () => boolean][] = [];
   const runsDownloads =
     options.housekeeping !== false && (options.servingMode !== "one-request" || cronRun);
   const downloadWorker = runsDownloads
@@ -1399,6 +1403,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, CARD_PICTURES_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["cardPictures", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1453,6 +1458,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, OCR_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["ocrPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1496,6 +1502,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, SYNC_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["syncPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1530,6 +1537,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, LINKS_EVERY_MS);
           timer?.unref();
           if (cronRun) atStart.push(pass);
+          underWay.push(["linkPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1568,6 +1576,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, PARTNERS_EVERY_MS);
           timer?.unref();
           if (cronRun) atStart.push(pass);
+          underWay.push(["partnerPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1601,6 +1610,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, DATES_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["datePass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1668,6 +1678,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, FORMAT_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["formatPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1745,6 +1756,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, FIXITY_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["fixityPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1819,6 +1831,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, SECOND_COPY_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["secondCopyPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -1875,6 +1888,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, COPY_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["copyPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2083,6 +2097,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, BAG_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["bagPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2145,6 +2160,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, OFFSITE_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["offsitePass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2203,6 +2219,7 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
           const timer = cronRun ? undefined : setInterval(pass, ARCHIVEMATICA_EVERY_MS);
           timer?.unref();
           atStart.push(pass);
+          underWay.push(["archivematicaPass", () => running !== undefined]);
           return {
             async stop(): Promise<void> {
               if (timer !== undefined) clearInterval(timer);
@@ -2822,6 +2839,12 @@ export async function buildAdminServer(options: AdminServerOptions): Promise<Fas
   // Started once the server is built, so a start that fails counts nothing.
   publicSubjects?.start();
   for (const begin of atStart) begin();
+  if (typeof options.housekeeping === "object") {
+    options.housekeeping.jobsUnderWay?.(() => [
+      ...underWay.flatMap(([name, working]) => (working() ? [name] : [])),
+      ...(publicSubjects?.working === true ? ["publicCounts"] : []),
+    ]);
+  }
   // A few minutes after the start, never delaying it (T-106).
   updateChecker?.start();
   automaticUpdates?.start();

@@ -64,6 +64,29 @@ describe("the crash watch", () => {
     expect(JSON.parse(readFileSync(mark(), "utf8"))).toMatchObject({ pid: process.pid });
   });
 
+  it("names the jobs at work when a run died (S-3810)", async () => {
+    let now = ["ocrPass", "fixityPass"];
+    const over = await watchForCrashes(
+      db,
+      { HOME: home },
+      { now: NOW - 300_000, pid: gone(), underWay: () => now, noteEveryMs: 5 },
+    );
+    const noted = () =>
+      (JSON.parse(readFileSync(mark(), "utf8")) as { underWay: string[] }).underWay;
+    await expect.poll(noted).toEqual(["ocrPass", "fixityPass"]);
+    now = ["fixityPass"];
+    await expect.poll(noted).toEqual(["fixityPass"]);
+    const died = readFileSync(mark(), "utf8");
+    over();
+    // As the host leaves it, with a name no job has: that one is never repeated.
+    writeFileSync(mark(), died.replace('"fixityPass"', '"fixityPass","not a job\\n"'));
+    const said: string[] = [];
+    await watchForCrashes(db, { HOME: home }, { now: NOW, say: (line) => said.push(line) });
+    expect(said).toEqual([
+      "Oculus: the background jobs begun at 2026-12-24T00:05:00.000Z stopped partway. At work then: fixityPass.",
+    ]);
+  });
+
   it("leaves a run still at work alone", async () => {
     const before = await problems();
     const run = JSON.stringify({ pid: process.ppid, startedAt: NOW - 300_000, logBytes: 0 });
