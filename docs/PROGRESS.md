@@ -4,6 +4,10 @@ One entry per run, newest at the top. Format: see [AUTOPILOT.md](AUTOPILOT.md).
 
 Entries before 2026-12-07 are in [archive/PROGRESS-before-2026-12-07.md](archive/PROGRESS-before-2026-12-07.md).
 
+## 2027-01-02 12:50 AM CT · Chat with John · Merged: S-3750, S-3760 and S-3790
+
+- Backups with the saved database password, the desktop version without signing in, and the desktop version in the browser with an icon beside the clock. The full test failed twice on the phone check first: after erasing an exhibit, the list's re-read was refused by the per-session limit and the old list stayed, saying nothing. It now says so. Full test is run 53250623996. No migration.
+
 ## 2027-01-01 9:24 PM CT · Chat with John · S-3800 built and merged: the Cards exhibit style
 
 - A sixth way to start an exhibit page, and an element in the page builder: one photo and its story at a time. Without scripts the cards are a plain list. The exhibit's opening page is the title card the mockup had. Full test is run 53231223330. No migration.

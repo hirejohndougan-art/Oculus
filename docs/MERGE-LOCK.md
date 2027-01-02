@@ -210,3 +210,5 @@ MERGED WITH JOHN'S LEAVE: S-3610, the review's fixes · autopilot/S-3610 · 2027
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-01 2:56 PM CT
 MERGED WITH JOHN'S LEAVE: John's list, B56 · autopilot/list-b56 · 2027-01-01 6:04 PM CT
 LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-01 6:04 PM CT
+MERGED WITH JOHN'S LEAVE: S-3750, S-3760 and S-3790, backups and the desktop version · autopilot/S-3790 · 2027-01-02 12:50 AM CT
+LOCKED: JOHN'S HOLD · nobody merges code to main until John lifts it. This line does not run out after 3 hours; docs-only pushes are fine. See HOLD AGAIN in BUILD-LEAN.md · 2027-01-02 12:50 AM CT
