@@ -705,7 +705,21 @@ export async function throwAway(page: Page, siteId: string): Promise<void> {
   await expect(erase.first()).toBeVisible();
   for (let left = await erase.count(); left > 0; left -= 1) {
     await erase.first().click();
-    await page.getByRole("button", { name: "Erase it for good" }).click();
+    const yes = page.getByRole("button", { name: "Erase it for good" });
+    await yes.click();
+    // The per-session limits are real: when one refuses, wait out the minute and press it again.
+    const refused = page.getByText(/Too many tries/);
+    await expect
+      .poll(async () => (await erase.count()) === left - 1 || (await refused.count()) > 0)
+      .toBe(true)
+      .catch(async () => {
+        const said = await page.locator("main").innerText();
+        throw new Error(`The exhibit wasn't erased. The page says: ${said.slice(0, 1500)}`);
+      });
+    if ((await refused.count()) > 0) {
+      await page.waitForTimeout(61_000);
+      await yes.click();
+    }
     await expect(erase).toHaveCount(left - 1);
   }
   await expect(page.getByText("The Trash is empty.")).toBeVisible();
