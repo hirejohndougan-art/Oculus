@@ -106,6 +106,7 @@ describe("a new exhibit's pages", () => {
       ["timeline", ["text-editor", "timeline"]],
       ["map_tour", ["heading", "image", "places-map", "text-editor"]],
       ["one_object", ["data-table", "heading", "image", "text-editor"]],
+      ["cards", ["story-cards"]],
     ]);
     expect(isExhibitLayout("map_tour")).toBe(true);
     for (const other of ["", "Plain", "toString", 1, undefined])

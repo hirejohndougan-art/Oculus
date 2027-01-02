@@ -45,6 +45,7 @@ export const EN_BUILDER: MessageCatalog = Object.freeze({
   "builder.el.file_download": "File to download",
   "builder.el.exhibit_pages": "Pages of the exhibit",
   "builder.el.exhibit_card": "Exhibit card",
+  "builder.el.story_cards": "Cards, one at a time",
   "builder.el.credits": "Credits",
   "builder.el.image_carousel": "Photo carousel",
   "builder.el.slides": "Slides",

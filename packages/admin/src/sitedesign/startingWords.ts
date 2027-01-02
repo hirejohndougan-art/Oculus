@@ -56,5 +56,11 @@ export const startingWords = (): StartingWords => ({
       meaning: t("exhibits.start.object_meaning"),
       story: t("exhibits.start.object_story"),
     },
+    cards: {
+      title: t("exhibits.start.cards_title"),
+      date: t("exhibits.start.time_date"),
+      name: t("exhibits.start.cards_name"),
+      text: t("exhibits.start.cards_text"),
+    },
   },
 });

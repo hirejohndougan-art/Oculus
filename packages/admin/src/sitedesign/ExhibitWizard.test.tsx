@@ -103,7 +103,8 @@ it("goes through every step, saves each by itself, and opens the builder", async
   expect(JSON.stringify(page(0))).toContain("Who lit them.");
   await press("Next");
   await asks("What should your first story page look like?");
-  expect(screen.getAllByRole("radio")).toHaveLength(5);
+  expect(screen.getAllByRole("radio")).toHaveLength(6);
+  expect(screen.getByRole("radio", { name: /^Cards/ })).toBeTruthy();
   await userEvent.click(screen.getByRole("radio", { name: /One thing up close/ }));
   await press("Next");
   await asks("Choose the header");

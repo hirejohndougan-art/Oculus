@@ -71,6 +71,7 @@ export const VERSIONED_STATIC_PATHS: ReadonlySet<string> = new Set([
   "/site/exhibit-cards.css",
   "/site/exhibit-cards.js",
   "/site/slides.js",
+  "/site/cards.js",
 ]);
 
 /**

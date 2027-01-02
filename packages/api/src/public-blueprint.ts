@@ -38,6 +38,7 @@ import { fontStack } from "./public-fonts.js";
 import { isShown, pictureSrc } from "./public-sites.js";
 import { pt } from "./public-words.js";
 import { blueprintMarkup, scriptAsset, type SafeHtml } from "./pages.js";
+import { CARDS_SCRIPT } from "./cards-script.js";
 import { SLIDES_SCRIPT } from "./slides-script.js";
 import { assetVersion } from "./static-cache.js";
 import { citedIn, type Look, type PageImage, type PageMedia } from "./public-pages.js";
@@ -45,6 +46,9 @@ import { citedIn, type Look, type PageImage, type PageMedia } from "./public-pag
 /** What turns slides by themselves (S-2510): linked only by a page that has some. */
 export const SLIDES_ASSET = scriptAsset(SLIDES_SCRIPT);
 export const SLIDES_VERSION = assetVersion(SLIDES_SCRIPT);
+/** What makes an exhibit's cards a deck (S-3800), likewise. */
+export const CARDS_ASSET = scriptAsset(CARDS_SCRIPT);
+export const CARDS_VERSION = assetVersion(CARDS_SCRIPT);
 
 export { elementBlocks, headerMenus, pageElements };
 
@@ -122,6 +126,8 @@ const UNBOXED: ReadonlySet<string> = new Set([
   "breadcrumbs",
   "exhibit-pages",
   "exhibit-card",
+  // Each card is a box of its own.
+  "story-cards",
 ]);
 
 /**
@@ -281,6 +287,16 @@ export function blueprintHtml(
       noPages: "",
       noContents: "",
       noFigures: "",
+      cards: {
+        label: pt(look.language, "public.cards.label"),
+        back: pt(look.language, "public.cards.back"),
+        next: pt(look.language, "public.blueprint.next"),
+        previousCard: pt(look.language, "public.cards.previous_card"),
+        nextCard: pt(look.language, "public.cards.next_card"),
+        all: pt(look.language, "public.cards.all"),
+        close: pt(look.language, "public.close"),
+        again: pt(look.language, "public.cards.again"),
+      },
       chart: (what) => pt(look.language, "public.blueprint.chart", { what }),
       figures: pt(look.language, "public.blueprint.figures"),
       other: pt(look.language, "public.blueprint.other"),

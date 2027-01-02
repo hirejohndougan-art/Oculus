@@ -1161,6 +1161,8 @@ export const EXHIBIT_SCRIPT = `"use strict";
     var back = asked;
     asked = null;
     turn++;
+    // One card at a time (/site/cards.js): the card with that photo shows first.
+    if (back) back.dispatchEvent(new CustomEvent("photoback", { bubbles: true }));
     if (back) setTimeout(function () { back.focus(); }, 0);
   }, true);
   // The line under a photo that leads to its record, or says where else it is from: its source.

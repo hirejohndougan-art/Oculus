@@ -216,6 +216,7 @@ describe("the ways an exhibit's first page can start (T-207p)", () => {
     ["timeline", "timeline", /bpb-timeline.*\[What happened\]/],
     ["map_tour", "map-tour", /<h2[^>]*>\[Name of the stop\]<\/h2>/],
     ["one_object", "a-closer-look", /The facts.*<th[^>]*>Made of<\/th>.*\[Materials\]/],
+    ["cards", "the-story", /<li id="card-excards-excard1".*\[Name of the item\].* data-cards-next/],
   ])(
     "%s publishes at its own address, the main page's list and introduction kept",
     async (layout, end, shown) => {
@@ -233,6 +234,25 @@ describe("the ways an exhibit's first page can start (T-207p)", () => {
       expect(page.body).not.toMatch(/bpb-empty-widget|class="map"|bpb-widget-image/);
     },
   );
+
+  it("cards bring what makes them a deck, on the touch screen too, and no other page does (S-3800)", async () => {
+    // The one published above: two pages of one title would ask first.
+    const made = { address: "/exhibits/invented-cards" };
+    const script = /src="([^"]*\/site\/cards\.js\?v=[0-9a-f]{16})"/;
+    const body = async (end: string) => (await get(`${made.address}${end}`)).body;
+    expect(await body("")).not.toMatch(script);
+    const web = script.exec(await body("/the-story"))?.[1] ?? "";
+    expect(web).toMatch(/^\/site\/cards\.js/);
+    const served = await get(web);
+    expect([served.statusCode, served.headers["content-type"]]).toEqual([
+      200,
+      expect.stringContaining("javascript"),
+    ]);
+    const touch = await body("/touch/the-story");
+    expect(script.exec(touch)?.[1]).toContain(`${made.address}/touch/site/cards.js`);
+    expect(touch).toContain("bpb-cards__side--next");
+    expect((await get(script.exec(touch)?.[1] ?? "")).statusCode).toBe(200);
+  });
 
   it("refuses one there isn't", async () => {
     const other = await w.service.startSiteExhibit(as(), w.a1, "Other", "story");

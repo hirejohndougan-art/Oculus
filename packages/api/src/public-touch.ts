@@ -236,7 +236,7 @@ const GONE_PARTS = new Set([
 /** The folds of an item's page that are for someone at their own desk. */
 const GONE_FOLDS = new Set(["citations", "details", "seen"]);
 /** Its own scripts that a touch screen runs. */
-const SCRIPTS = /^\/site\/(?:zoom|tags)\.js(?:\?|$)/;
+const SCRIPTS = /^\/site\/(?:zoom|tags|cards)\.js(?:\?|$)/;
 /** Attributes that hold an address of something loaded. */
 const LOADED = ["src", "poster", "data-zoom", "data-original"];
 

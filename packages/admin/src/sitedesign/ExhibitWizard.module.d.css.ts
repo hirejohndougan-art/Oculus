@@ -5,6 +5,8 @@ declare const styles: {
   readonly both: string;
   readonly color: string;
   readonly colors: string;
+  readonly deck: string;
+  readonly deckAt: string;
   readonly example: string;
   readonly foot: string;
   readonly kind: string;
@@ -12,6 +14,7 @@ declare const styles: {
   readonly large: string;
   readonly line: string;
   readonly lines: string;
+  readonly one: string;
   readonly page: string;
   readonly pair: string;
   readonly path: string;

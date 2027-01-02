@@ -14,6 +14,7 @@ describe("what is under a touch address", () => {
       "/site.css?v=0123456789abcdef",
       "/site/touch.js?v=1",
       "/site/zoom.js",
+      "/site/cards.js?v=0123456789abcdef",
       `/site/exhibit-styles/${ID}-blueprint.css?v=1`,
       `/site/page-styles/${ID}.css`,
       "/site/fonts/lora-latin.woff2",
